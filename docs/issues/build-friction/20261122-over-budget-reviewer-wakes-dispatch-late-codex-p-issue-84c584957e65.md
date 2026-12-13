@@ -1206,3 +1206,62 @@ Occurrence: over-budget wait game-dll-build:2026-12-13T16:30:55.864Z (issue-63de
 - Queue-to-launch latency: 13 min 24 s (target in acceptance: <=5 min). One wake.queued, one launch on a healthy adapter, no duplicate launch.
 
 This confirms the unchanged mechanism: a failing primary adapter plus no self-scheduled drain means the fallback waits for an unrelated wake event. Direct observations above; the causal explanation is the previously recorded one, not a new claim.
+
+## Agent suggestion
+
+### 2026-12-13T21:38:41.902Z — build-wait-reviewer
+
+Recurrence of the dispatch defect, captured from the waiting side (build-wait-reviewer, read-only, 2026-12-13): over-budget wait exe-build-queue:17570.124 (issue-6971cd1af6e8) queued wake-a66c1e989e4e at 18:59:07.552Z. build_friction.wake_reviewer chose adapter `codex` first; .dev/agent-wake/logs/2026-12-13T18-59-07.552Z-build-wait-reviewer.log records:
+- 18:59:34.773Z ERROR codex_models_manager::cache: unknown variant `max`, expected one of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`
+- 18:59:35.059Z ERROR failed to refresh available models (same unknown variant `max`)
+- turn.failed model_not_found: "The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account."
+The request then fell back to opencode and ended with attempts=2, adapter=opencode, launched 21:29:41.068Z. So the codex primary is still unusable for reviewer wakes (third observed class today, after the 16:31Z occurrence already noted here), and every automatic review pays the failed-adapter cost before the fallback runs.
+
+Separately, this wake was also held 150.5 min by the build-first admission rule (39 wake.deferred, wait_reason build_in_progress:game_dll_building / batch_build_pending; policy max_active_wakes_during_build=0, non-overridable). That is intended per R-WAKE-ADMISSION-01, but it means the observed end-to-end wait-review latency here cannot be attributed to the codex failure alone: queued 18:59:07.552Z -> launched 21:29:41.068Z, of which the adapter fallback accounts for ~1 min and build-first admission for the rest. Suggested check: pick opencode first when codex fails its model refresh, and record adapter-failure seconds separately from admission-deferral seconds on the request so the two causes stay separable. No source edited.
+
+## Agent suggestion
+
+### 2026-12-13T21:48:51.128Z — build-wait-reviewer
+
+Occurrence 2026-12-13T19:51:08Z, wake-b0838e34957b for issue-c3b92694c5fd (wait exe-build:0:2026-12-13T19:50:06.952Z). wake.queued 19:51:08.177Z; two wake.launched: codex 21:29:41.129Z pid 2276 and opencode 21:36:33.356Z pid 21896; queue->final launch 6325.2s. Cause here is admission, not the codex model error: from 19:51:09.383Z to 21:14:41.555Z admission repeatedly deferred with wait_reason build_in_progress:{batch_build_active|game_dll_building|batch_build_pending}; agent-wake.py:192-193 marks the build rule overridable=False, so max_defer_seconds=1800 never releases it, and the wait reviewer is starved by the build train it reviews. Also 13 wake.daemon.error WinError 32/[WinError 5] rows on wake-b0838e34957b.json.tmp between 20:50:15Z and 21:19:30Z with pids 5252/23884/31724, and two agent-wake daemons alive at review time (31724 started 19:24:39Z, 25344 started 21:39:29Z). Full review: issue-c3b92694c5fd.
+
+## Agent suggestion
+
+### 2026-12-13T21:56:34.544Z — build-wait-reviewer
+
+Recurrence of the dispatch defect, 2026-12-13 (build-wait-reviewer, read-only). Over-budget wait game-dll-build:2026-12-13T19:57:04.950Z (issue-9c6e3b45fbc1, wake-02d3745c3179), from .dev/agent-wake/events.jsonl:
+- wake.queued 19:58:07.068Z; no claim until 21:39:41.747Z (101.6 min) after 44 wake.deferred rows: 21 batch_build_pending, 16 game_dll_building, 4 batch_build_active, 3 wake_quota.
+- 3 claims / 3 launches for one wake: codex pid 7408 at 21:39:41.788Z (codex exited; wake.retry to opencode 21:40:30.276Z), opencode pid 30284 at 21:41:17.937Z, opencode pid 26092 at 21:41:18.078Z. One session opened at 21:41:20.935Z, so the duplicate launches converged in this case.
+- Starts were forced, not gated cleanly: defer_override:resource_pressure at 1553/1535/1538 MB free RAM (21:39:41.738Z, 21:41:17.894Z, 21:41:17.927Z).
+- 22 wake.daemon.error rows on the same request file across 4 daemon pids (23884 x10, 5252 x9, 31724 x2, 25344 x1): [Errno 13] x9, [WinError 5] x8, [WinError 32] x5 while renaming wake-02d3745c3179.json.tmp.
+So two defects stack on this occurrence: the build_in_progress/wake_quota gate holds reviewer wakes for the entire build, and several wake daemons race on one request file. Acceptance (<=5 min, exactly one wake.launched, no duplicate launches) is still unmet. Adds a multi-daemon/file-rename cause class to this issue; no source edited.
+
+## Review (evidence)
+
+### 2026-12-13T22:02:44.928Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for the late-dispatch defect, observed 2026-12-13 by build-wait-reviewer (read-only; no source edit, no fix, no proof claimed).
+
+OCCURRENCE wake-60536d0a0d8e (issue-82ee75556a6f, wait `exe-build-queue:21240.966`)
+- `wake.queued` 2026-12-13T20:00:21.586Z → `wake.launched` 21:50:16.024Z = **6,594.4 s (109.9 min) late**; the override record itself carries `age_seconds: 6594.4`.
+- In between: 39 `wake.deferred`; 4 `wake.deferred.override` at 21:50:15.966Z with reason `defer_override:resource_pressure:ram:2918mb` (and 2917 mb, duplicated lines); 47 `wake.daemon.error` on `.dev/agent-wake/requests/wake-60536d0a0d8e.json.tmp` (Errno 13 Permission denied / WinError 32 in use / WinError 5 access denied) spread 21:46:29–21:49:28; 1 `wake.failed` 21:50:15.999Z; `wake.claimed` 21:50:15.996Z; `wake.session.opened` 21:50:17.681Z, session `ses_d8e9d68d4ffed4ArBHTDBFVtP9`, attempts=1.
+
+TODAY'S VOLUME (`.dev/agent-wake/events.jsonl`, wall_time starts 2026-12-13)
+- 75 `wake.queued`, 329 `wake.deferred`, 9 `wake.deferred.override`, 88 `wake.launched`, 58 `wake.failed`, 30 `wake.retry`, 315 `wake.daemon.error` (129 WinError 5, 105 Errno 13, 79 WinError 32, 2 WinError 2 — all `.tmp`→`.json` rename/open of wake request files).
+
+OBSERVED BEHAVIOUR
+- The wake was launched even though a `wake.failed` was recorded for the same wake in the same second and 47 rename errors preceded it, so the rename failure is not terminal; its cost is latency plus duplicated claim/launch records (2 `wake.claimed`, 2 `wake.launched` for one wake).
+- Deferral reason is resource pressure (RAM), yet the override fires at nearly the same RAM (2917–2918 mb), so the threshold that deferred the wake and the threshold that overrode it are indistinguishable in the record — unknown whether the defer gate is hysteresis or simply time-based fallback.
+
+SUGGESTED NEXT CHECK
+- For one review wake, log the defer decision inputs (RAM threshold, active wake count, queue age, overriding rule) on the `wake.deferred.override` line, then replay one forced deferral to confirm the same wake yields exactly one claim and one launch.
+
+OWNER: unclaimed. This entry adds occurrence evidence only.
+
+## Agent suggestion
+
+### 2026-12-13T22:04:45.178Z — build-wait-reviewer
+
+New occurrence for the duplicate-launch path (issue-17bc3c1684ce, wake-2d33bd5da7d8). One wake.queued at 2026-12-13T20:30:26.142Z, but two wake.claimed + two wake.launched: 21:50:16.016/125Z pid 23884 and 21:58:24.444/460Z pid 25344, then one wake.session.opened 21:58:25.428Z. Between them, 49 wake.daemon.error events all on the same request rename: 26x WinError 5 Access is denied, 14x Errno 13 Permission denied, 9x WinError 32 in-use, all for .dev/agent-wake/requests/wake-2d33bd5da7d8.json.tmp -> .json. Deferrals (38) cite cpu_percent 97.44-100.0 and available_ram_mb 601.1-1466.2. Evidence: .dev/agent-wake/events.jsonl. This tests the issue's own proof expectation (one wake.launched, no duplicate launches) and it fails. Suggested smallest next check: identify how many agent-wake daemon processes are alive and make claim/rename single-owner and retry-safe; record the daemon PIDs in the event fields.

@@ -26,6 +26,31 @@ BUILD_READY = ROOT / "build" / "game" / "ready.json"
 BUILD_CURRENT = ROOT / "build" / "game" / "current.json"
 BUILD_ATTEMPT = ROOT / "build" / "game" / "last-attempt.json"
 BUILD_PROGRESS = ROOT / "build" / "game" / "progress.json"
+DEV_LOOP_STATE = DEV_ROOT / "state.json"
+POLICY_PATH = ROOT / "config" / "dev-loop" / "agent-wake-policy.json"
+ARCHIVE_ROOT = STATE_ROOT / "archive"
+DAEMON_PID_PATH = STATE_ROOT / "daemon.pid"
+MAINTENANCE_STAMP = STATE_ROOT / "maintenance.json"
+
+DEFAULT_POLICY = {
+    "version": 1,
+    "max_active_wakes": 2,
+    "max_active_wakes_during_build": 0,
+    "min_available_ram_mb": 3072.0,
+    "max_host_cpu_percent": 75.0,
+    "child_priority": "below_normal",
+    "child_priority_during_build": "idle",
+    "surface": "session",
+    "max_defer_seconds": 1800.0,
+    "defer_event_min_seconds": 600.0,
+    "stale_awaiting_send_hours": 12.0,
+    "request_archive_days": 14.0,
+    "daemon_interval_seconds": 5.0,
+}
+
+ACTIVE_STATUSES = {"claimed", "launched"}
+TERMINAL_STATUSES = {"delivered", "cancelled", "failed"}
+PRIORITY_FLAGS = {"below_normal": 0x00004000, "idle": 0x00000040}
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -74,6 +99,142 @@ def append_event(event: str, fields: dict, reason: str = "") -> None:
     }
     with EVENTS_PATH.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(record, separators=(",", ":")) + "\n")
+
+
+def policy() -> dict:
+    """Wake admission policy; the config file overrides the documented defaults."""
+    values = dict(DEFAULT_POLICY)
+    for key, value in read_json(POLICY_PATH).items():
+        if value is not None:
+            values[key] = value
+    return values
+
+
+def epoch(value: object) -> float:
+    try:
+        return datetime.datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def host_sample() -> dict:
+    """Single host resource reading from the shared sampling owner."""
+    try:
+        from devscripts.dev_loop import build_resource_sampler
+        return build_resource_sampler.sample_host_once()
+    except Exception as error:  # noqa: BLE001 - admission fails closed below
+        return {"available": False,
+                "reason": f"host_sample_failed:{type(error).__name__}"}
+
+
+def build_state() -> tuple[bool, str]:
+    """Return (active, reason) for a build that would compete for host CPU/RAM."""
+    state = read_json(DEV_LOOP_STATE)
+    game = state.get("game_build")
+    if isinstance(game, dict) and str(game.get("status") or "") in {
+            "building", "running"}:
+        return True, "game_dll_building"
+    batch = state.get("active_batch")
+    if isinstance(batch, dict) and batch:
+        targets = {str(item) for item in batch.get("targets") or []}
+        completed = {str(item) for item in batch.get("completed") or []}
+        if targets - completed and not batch.get("failed"):
+            return True, "batch_build_active"
+    if state.get("batch_pending"):
+        return True, "batch_build_pending"
+    if str(state.get("build_status") or "") in {"building", "running"}:
+        return True, "exe_build_active"
+    progress = read_json(BUILD_PROGRESS)
+    if str(progress.get("status") or "") in {"building", "running"}:
+        return True, "game_dll_progress_active"
+    return False, ""
+
+
+def active_wakes() -> list[dict]:
+    """Launched requests whose adapter child is still alive."""
+    rows = []
+    for request in load_requests():
+        if str(request.get("status") or "") != "launched":
+            continue
+        child = int(request.get("child_pid") or 0)
+        if child and pid_alive(child):
+            rows.append(request)
+    return rows
+
+
+def admission(request: dict, *, values: dict | None = None,
+              sample: dict | None = None, active: int | None = None,
+              building: tuple[bool, str] | None = None,
+              now: float | None = None) -> dict:
+    """Decide whether one wake may start now, and why.
+
+    Build-first: no wake starts while a build is active or pending, because
+    the compile job count is RAM-bound and wake sessions sit on the same
+    budget. CPU/RAM deferral is overridable after ``max_defer_seconds`` so
+    reviewer work is not starved; the build rule and the quota never are.
+    """
+    values = values or policy()
+    sample = sample if sample is not None else host_sample()
+    active = len(active_wakes()) if active is None else active
+    building = building if building is not None else build_state()
+    now = time.time() if now is None else now
+    age = max(0.0, now - epoch(request.get("created_utc")))
+    base = {"sample": sample, "active": active, "age_seconds": round(age, 1),
+            "building": building[0], "build_reason": building[1]}
+
+    def deferred(reason: str, *, overridable: bool) -> dict:
+        if overridable and age >= float(values["max_defer_seconds"]):
+            return {**base, "admit": True, "override": True,
+                    "reason": f"defer_override:{reason}"}
+        return {**base, "admit": False, "override": False, "reason": reason}
+
+    if building[0] and active >= int(values["max_active_wakes_during_build"]):
+        return deferred(f"build_in_progress:{building[1]}", overridable=False)
+    if active >= int(values["max_active_wakes"]):
+        return deferred("wake_quota", overridable=False)
+    if not sample.get("available"):
+        return deferred(
+            f"resource_sample_unavailable:{sample.get('reason') or 'unknown'}",
+            overridable=True)
+    ram = sample.get("available_ram_mb")
+    if isinstance(ram, (int, float)) and float(ram) < float(
+            values["min_available_ram_mb"]):
+        return deferred(f"resource_pressure:ram:{int(ram)}mb", overridable=True)
+    cpu = sample.get("cpu_percent")
+    if isinstance(cpu, (int, float)) and float(cpu) > float(
+            values["max_host_cpu_percent"]):
+        return deferred(f"resource_pressure:cpu:{float(cpu):.0f}pct",
+                        overridable=True)
+    return {**base, "admit": True, "override": False, "reason": ""}
+
+
+def _record_deferral(request: dict, decision: dict, values: dict) -> None:
+    """Persist the wait reason and emit at most one reminder per reason/window."""
+    reason = str(decision.get("reason") or "")
+    previous = str(request.get("wait_reason") or "")
+    last = epoch(request.get("deferred_utc"))
+    now = time.time()
+    request["wait_reason"] = reason
+    request["defer_seconds"] = int(decision.get("age_seconds") or 0)
+    request["updated_utc"] = utc_now()
+    write_json(Path(request["_path"]), request)
+    if previous == reason and now - last < float(
+            values["defer_event_min_seconds"]):
+        return
+    request["deferred_utc"] = utc_now()
+    write_json(Path(request["_path"]), request)
+    sample = decision.get("sample") or {}
+    append_event(
+        "wake.deferred",
+        {"wake": request.get("id"), "agent": request.get("agent"),
+         "issue": request.get("issue"), "wait_reason": reason,
+         "active_wakes": decision.get("active"),
+         "cpu_percent": sample.get("cpu_percent"),
+         "available_ram_mb": sample.get("available_ram_mb"),
+         "build": decision.get("build_reason"),
+         "age_seconds": decision.get("age_seconds")},
+        "wake held for host resources or the build slot")
 
 
 def pid_alive(pid: int) -> bool:
@@ -154,13 +315,34 @@ def add_request(args: argparse.Namespace) -> dict:
         "attempt_id": args.attempt_id,
         "timeout_seconds": float(args.timeout_seconds or 0),
     }
+    issue = str(args.issue or "")
+    if issue:
+        # One live wake per issue, agent, and condition kind. Companion wakes
+        # for different conditions (build-failed vs build-published) stay
+        # separate because only one of them can fire.
+        for existing in load_requests():
+            if (existing.get("status") in ACTIVE_STATUSES | {"queued"}
+                    and str(existing.get("agent") or "") == args.agent
+                    and str(existing.get("issue") or "") == issue
+                    and str((existing.get("condition") or {}).get("kind")
+                            or "") == args.when):
+                append_event("wake.deduplicated",
+                             {"wake": existing.get("id"),
+                              "agent": args.agent, "issue": issue,
+                              "condition": args.when},
+                             "duplicate wake for the same issue, agent, and condition")
+                return existing
+    surface = str(getattr(args, "surface", "") or policy().get("surface")
+                  or "headless")
+    if surface not in {"headless", "tab", "session"}:
+        surface = "headless"
     now = utc_now()
     request = {
         "id": _request_id(),
         "agent": args.agent,
         "issue": args.issue,
         "adapter": args.adapter,
-        "surface": getattr(args, "surface", "headless"),
+        "surface": surface,
         "model": args.model,
         "opencode_agent": args.opencode_agent,
         "opencode_server": getattr(args, "opencode_server", ""),
@@ -185,6 +367,11 @@ def add_request(args: argparse.Namespace) -> dict:
     append_event("wake.queued", {"wake": request["id"], "agent": args.agent,
                                  "issue": args.issue, "condition": condition},
                  "wake request queued")
+    try:
+        ensure_daemon()
+    except Exception as error:  # noqa: BLE001 - an add must never fail on this
+        append_event("wake.daemon.error", {"error": str(error)},
+                     "wake queued but the drain daemon did not start")
     return request
 
 
@@ -453,6 +640,191 @@ def _open_url(url: str) -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def _session_url(session_id: str) -> str:
+    """Desktop deep link that opens an existing session as a visible tab."""
+    return f"opencode://session/{session_id}"
+
+
+def _should_open_tab(request: dict) -> bool:
+    """Autonomous opencode wakes adopt the session tab; `tab` is confirm-mode."""
+    return (str(request.get("adapter") or "") == "opencode"
+            and str(request.get("surface") or "") in {"session", "headless"})
+
+
+def _start_follower(request: dict, log_path: Path) -> None:
+    """Start the bounded helper that opens the wake's session as a GUI tab."""
+    if request.get("follower_pid") and pid_alive(int(request["follower_pid"])):
+        return
+    follow_log = Path(str(log_path)).with_suffix(".follow.log")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if os.name == "nt":
+        flags |= PRIORITY_FLAGS["idle"]
+    with follow_log.open("ab") as log:
+        process = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()),
+             "follow", "--wake", str(request.get("id") or "")],
+            cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+            creationflags=flags)
+    request["follower_pid"] = process.pid
+    request["follower_started_utc"] = utc_now()
+    request["updated_utc"] = utc_now()
+    if request.get("_path"):
+        write_json(Path(request["_path"]), request)
+
+
+def follow(wake_id: str, *, attempts: int = 24, interval: float = 5.0) -> dict:
+    """Open a launched wake's session as a visible desktop tab, bounded in time."""
+    last_reason = "session not found"
+    for attempt in range(max(1, attempts)):
+        reconcile_sessions()
+        request = next(
+            (row for row in load_requests() if row.get("id") == wake_id), None)
+        if request is None:
+            return {"wake": wake_id, "opened": False, "reason": "request missing"}
+        if request.get("tab_opened_utc"):
+            return {"wake": wake_id, "opened": False, "reason": "already opened"}
+        session_id = str(request.get("session_id") or "")
+        if session_id:
+            url = _session_url(session_id)
+            try:
+                _open_url(url)
+            except Exception as error:  # noqa: BLE001 - report, keep the wake
+                request["tab_error"] = str(error)
+                request["updated_utc"] = utc_now()
+                write_json(Path(request["_path"]), request)
+                append_event("wake.tab.failed",
+                             {"wake": wake_id, "session_id": session_id,
+                              "error": str(error)},
+                             "wake session tab could not be opened")
+                return {"wake": wake_id, "opened": False,
+                        "reason": f"open failed: {error}"}
+            request["tab_url"] = url
+            request["tab_opened_utc"] = utc_now()
+            request["updated_utc"] = utc_now()
+            write_json(Path(request["_path"]), request)
+            append_event("wake.session.opened",
+                         {"wake": wake_id,
+                          "agent": request.get("agent"),
+                          "issue": request.get("issue"),
+                          "session_id": session_id,
+                          "url": url,
+                          "attempts": attempt + 1},
+                         "wake session opened as a visible desktop tab")
+            return {"wake": wake_id, "opened": True, "session_id": session_id,
+                    "url": url}
+        status = str(request.get("status") or "")
+        if status in {"delivered", "failed", "cancelled"} and not session_id:
+            last_reason = f"wake {status} without a matched session"
+            break
+        time.sleep(max(1.0, interval))
+    append_event("wake.tab.skipped",
+                 {"wake": wake_id, "reason": last_reason},
+                 "no visible tab: the wake session was not found on the GUI service")
+    return {"wake": wake_id, "opened": False, "reason": last_reason}
+
+
+def daemon_alive() -> int:
+    try:
+        pid = int(DAEMON_PID_PATH.read_text(encoding="utf-8").strip() or 0)
+    except (OSError, ValueError):
+        return 0
+    return pid if pid and pid_alive(pid) else 0
+
+
+def ensure_daemon() -> int:
+    """Start the single wake daemon when the queue needs draining.
+
+    Only the shared checkout state root owns a daemon; tests and overlays that
+    override ``MIMITA_AGENT_WAKE_ROOT`` never spawn one.
+    """
+    if wake_state.state_root().resolve() != STATE_ROOT.resolve():
+        return 0
+    if os.environ.get("MIMITA_AGENT_WAKE_NO_DAEMON", "").strip():
+        return 0
+    paused, _reason = wake_state.is_paused()
+    if paused:
+        return 0
+    alive = daemon_alive()
+    if alive:
+        return alive
+    STATE_ROOT.mkdir(parents=True, exist_ok=True)
+    lock = STATE_ROOT / "daemon.lock"
+    try:
+        fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        try:
+            if time.time() - lock.stat().st_mtime > 60.0:
+                lock.unlink()
+            else:
+                return daemon_alive()
+        except OSError:
+            return daemon_alive()
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            return daemon_alive()
+    try:
+        os.close(fd)
+        log_path = LOG_ROOT / "daemon.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if os.name == "nt":
+            flags |= PRIORITY_FLAGS["idle"]
+        with log_path.open("ab") as log:
+            process = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "daemon",
+                 "--interval", str(policy()["daemon_interval_seconds"])],
+                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                creationflags=flags)
+        DAEMON_PID_PATH.write_text(str(process.pid), encoding="utf-8")
+        append_event("wake.daemon.spawned", {"pid": process.pid},
+                     "wake daemon started so deferred work drains when pressure clears")
+        return process.pid
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
+def maintenance(*, now: float | None = None) -> dict:
+    """Cancel stale confirm-tabs and archive terminal requests."""
+    values = policy()
+    now = time.time() if now is None else now
+    stale_seconds = float(values["stale_awaiting_send_hours"]) * 3600.0
+    archive_seconds = float(values["request_archive_days"]) * 86400.0
+    month = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m")
+    cancelled: list[str] = []
+    archived = 0
+    for path in request_paths():
+        request = read_json(path)
+        status = str(request.get("status") or "")
+        created = epoch(request.get("created_utc"))
+        touched = epoch(request.get("updated_utc") or request.get("created_utc"))
+        if status == "awaiting-send" and now - created >= stale_seconds:
+            request["status"] = "cancelled"
+            request["error"] = "stale awaiting-send wake"
+            request["updated_utc"] = utc_now()
+            write_json(path, request)
+            append_event("wake.cancelled",
+                         {"wake": request.get("id"),
+                          "reason": "stale_awaiting_send"},
+                         "confirm-tab wake expired without a human send")
+            cancelled.append(str(request.get("id") or ""))
+            status = "cancelled"
+        if status in TERMINAL_STATUSES and now - touched >= archive_seconds:
+            target = ARCHIVE_ROOT / month
+            target.mkdir(parents=True, exist_ok=True)
+            try:
+                os.replace(path, target / path.name)
+            except OSError:
+                continue
+            archived += 1
+    write_json(MAINTENANCE_STAMP,
+               {"utc": utc_now(), "cancelled": cancelled, "archived": archived})
+    return {"cancelled": cancelled, "archived": archived}
+
+
 def _adapter_command(request: dict, prompt: str, prompt_path: Path) -> list[str]:
     adapter = str(request.get("adapter") or "opencode")
     agent = str(request.get("agent") or "agent")
@@ -496,7 +868,8 @@ def _adapter_command(request: dict, prompt: str, prompt_path: Path) -> list[str]
     return [command]
 
 
-def launch(request: dict, *, dry_run: bool = False) -> dict:
+def launch(request: dict, *, dry_run: bool = False,
+           during_build: bool = False) -> dict:
     paused, reason = wake_state.is_paused()
     if paused:
         raise WakePaused(f"wake queue is paused ({reason})")
@@ -568,22 +941,38 @@ def launch(request: dict, *, dry_run: bool = False) -> dict:
     env["MIMITA_AGENT_ID"] = str(request.get("agent") or "agent")
     env["MIMITA_WAKE_ID"] = str(request.get("id") or "")
     env["MIMITA_WAKE_ISSUE"] = str(request.get("issue") or "")
+    values = policy()
+    priority = str(values["child_priority_during_build" if during_build
+                       else "child_priority"] or "below_normal")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if os.name == "nt":
+        creationflags |= PRIORITY_FLAGS.get(priority,
+                                            PRIORITY_FLAGS["below_normal"])
+    preexec = None
+    if os.name != "nt":
+        preexec = lambda: os.nice(10)  # noqa: E731 - single-use child niceness
     with log_path.open("ab") as log:
         process = subprocess.Popen(
             command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
             shell=(str(request.get("adapter") or "") == "generic"),
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            creationflags=creationflags, preexec_fn=preexec)
     request["status"] = "launched"
     request["child_pid"] = process.pid
+    request["child_priority"] = priority
     request["launched_utc"] = utc_now()
     request["updated_utc"] = utc_now()
+    request["wait_reason"] = ""
     write_json(Path(request["_path"]), request)
     append_event("wake.launched", {"wake": request["id"],
                                    "agent": request.get("agent"),
                                    "adapter": request.get("adapter"),
                                    "pid": process.pid,
+                                   "priority": priority,
+                                   "during_build": bool(during_build),
                                    "log": str(log_path)},
                  "wake adapter started")
+    if _should_open_tab(request):
+        _start_follower(request, log_path)
     return {"wake": request["id"], "pid": process.pid,
             "command": command, "log": str(log_path)}
 
@@ -603,9 +992,24 @@ def run_once(*, dry_run: bool = False) -> list[dict]:
     paused, reason = wake_state.is_paused()
     if paused:
         return [{"disabled": True, "reason": reason}]
+    values = policy()
     results = [] if dry_run else reconcile_sessions()
-    for request in load_requests():
+    sample = host_sample()
+    building = build_state()
+    active = len(active_wakes())
+    ordered = sorted(load_requests(),
+                     key=lambda row: str(row.get("created_utc") or ""))
+    for request in ordered:
         if request.get("status") == "launched":
+            if (not dry_run
+                    and _should_open_tab(request)
+                    and request.get("session_id")
+                    and not request.get("tab_opened_utc")
+                    and not request.get("follower_started_utc")):
+                # Adopt a wake launched before the visible-tab surface existed.
+                _start_follower(
+                    request,
+                    Path(str(request.get("log_path") or LOG_ROOT / "wake.log")))
             child = int(request.get("child_pid") or 0)
             if child and not pid_alive(child):
                 if request.get("session_id"):
@@ -660,8 +1064,26 @@ def run_once(*, dry_run: bool = False) -> list[dict]:
         write_json(Path(request["_path"]), request)
         if not met:
             continue
+        decision = admission(request, values=values, sample=sample,
+                             active=active, building=building)
+        if not decision["admit"]:
+            if not dry_run:
+                _record_deferral(request, decision, values)
+            results.append({"wake": request["id"], "status": "deferred",
+                            "wait_reason": decision["reason"]})
+            continue
+        if decision.get("override"):
+            append_event(
+                "wake.deferred.override",
+                {"wake": request["id"], "agent": request.get("agent"),
+                 "reason": decision["reason"],
+                 "age_seconds": decision.get("age_seconds"),
+                 "active_wakes": decision.get("active")},
+                "wake exceeded its max deferral; starting under resource pressure")
         try:
-            results.append(launch(request, dry_run=dry_run))
+            results.append(launch(request, dry_run=dry_run,
+                                  during_build=bool(decision.get("building"))))
+            active += 1
         except Exception as error:  # noqa: BLE001 - queue must survive adapters
             request["status"] = "failed"
             request["error"] = str(error)
@@ -806,15 +1228,32 @@ def status() -> dict:
     counts = {"queued": 0, "claimed": 0, "launched": 0,
               "awaiting-send": 0, "tab-linked": 0, "delivered": 0,
               "failed": 0, "cancelled": 0}
+    deferred = []
     for request in load_requests():
         key = str(request.get("status") or "unknown")
         counts[key] = counts.get(key, 0) + 1
+        if key in {"queued", "claimed"} and request.get("wait_reason"):
+            deferred.append({
+                "wake": request.get("id"),
+                "agent": request.get("agent"),
+                "issue": request.get("issue"),
+                "wait_reason": request.get("wait_reason"),
+                "created_utc": request.get("created_utc"),
+            })
+    building = build_state()
     return {
         "paused": paused,
         "reason": reason,
         "env_disabled": wake_state.env_paused(),
         "state_file": str(wake_state.state_path()),
+        "policy_path": str(POLICY_PATH),
         "requests": counts,
+        "active_wakes": len(active_wakes()),
+        "max_active_wakes": policy().get("max_active_wakes"),
+        "building": building[0],
+        "build_reason": building[1],
+        "deferred": deferred,
+        "daemon_pid": daemon_alive(),
         "checked_utc": utc_now(),
     }
 
@@ -831,9 +1270,12 @@ def main() -> int:
                               "journal-event", "timeout", "manual"))
     add.add_argument("--adapter", default="opencode",
                      choices=("opencode", "codex", "generic"))
-    add.add_argument("--surface", default="headless",
-                     choices=("headless", "tab"),
-                     help="opencode delivery: headless run (default) or a visible GUI tab with the prompt prefilled")
+    add.add_argument("--surface", default=None,
+                     choices=("headless", "tab", "session"),
+                     help=("opencode delivery: headless run, a visible confirm "
+                           "tab with the prompt prefilled (tab), or the policy "
+                           "default that opens the created session as a visible "
+                           "tab (session)"))
     add.add_argument("--fallback-adapter", action="append", default=[],
                      choices=("opencode", "codex", "generic"))
     add.add_argument("--model", default="")
@@ -857,8 +1299,13 @@ def main() -> int:
     run.add_argument("--once", action="store_true")
     run.add_argument("--dry-run", action="store_true")
     daemon = sub.add_parser("daemon")
-    daemon.add_argument("--interval", type=float, default=2.0)
+    daemon.add_argument("--interval", type=float, default=5.0)
     daemon.add_argument("--dry-run", action="store_true")
+    follow_parser = sub.add_parser("follow")
+    follow_parser.add_argument("--wake", required=True)
+    follow_parser.add_argument("--attempts", type=int, default=24)
+    follow_parser.add_argument("--interval", type=float, default=5.0)
+    sub.add_parser("maintenance")
     cancel = sub.add_parser("cancel")
     cancel.add_argument("wake_id")
     pause = sub.add_parser("pause")
@@ -911,36 +1358,68 @@ def main() -> int:
         append_event("wake.resumed", {
             "by": agent, "env_disabled": wake_state.env_paused()},
             "automatic wake resumed")
+        try:
+            record["daemon_pid"] = ensure_daemon()
+        except Exception:  # noqa: BLE001 - resume must still succeed
+            record["daemon_pid"] = 0
         print(json.dumps(record, indent=2, sort_keys=True))
         return 0
     if args.command == "status":
         print(json.dumps(status(), indent=2, sort_keys=True))
+        return 0
+    if args.command == "follow":
+        print(json.dumps(follow(args.wake, attempts=args.attempts,
+                                interval=args.interval),
+                         indent=2, sort_keys=True))
+        return 0
+    if args.command == "maintenance":
+        print(json.dumps(maintenance(), indent=2, sort_keys=True))
         return 0
     if args.command == "run":
         results = run_once(dry_run=args.dry_run)
         print(json.dumps(results, indent=2, sort_keys=True))
         return 0
     if args.command == "daemon":
-        append_event("wake.daemon.started", {"interval": args.interval})
+        DAEMON_PID_PATH.parent.mkdir(parents=True, exist_ok=True)
+        DAEMON_PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
+        append_event("wake.daemon.started", {"interval": args.interval,
+                                             "pid": os.getpid()})
         last_paused = None
-        while True:
-            paused, reason = wake_state.is_paused()
-            if paused:
-                if last_paused is not True:
-                    append_event("wake.daemon.paused", {"reason": reason},
-                                 "wake daemon idle while queue is paused")
-                last_paused = True
-            else:
-                if last_paused is True:
-                    append_event("wake.daemon.resumed", {},
-                                 "wake daemon resumed after pause")
-                last_paused = False
-                try:
-                    run_once(dry_run=args.dry_run)
-                except Exception as error:  # noqa: BLE001 - daemon stays alive
-                    append_event("wake.daemon.error", {"error": str(error)},
-                                 "wake daemon iteration failed")
-            time.sleep(max(0.5, args.interval))
+        last_maintenance = 0.0
+        try:
+            while True:
+                if time.time() - last_maintenance >= 3600.0:
+                    try:
+                        maintenance()
+                    except Exception as error:  # noqa: BLE001 - daemon survives
+                        append_event("wake.daemon.error",
+                                     {"error": f"maintenance: {error}"},
+                                     "wake daemon maintenance failed")
+                    last_maintenance = time.time()
+                paused, reason = wake_state.is_paused()
+                if paused:
+                    if last_paused is not True:
+                        append_event("wake.daemon.paused", {"reason": reason},
+                                     "wake daemon idle while queue is paused")
+                    last_paused = True
+                else:
+                    if last_paused is True:
+                        append_event("wake.daemon.resumed", {},
+                                     "wake daemon resumed after pause")
+                    last_paused = False
+                    try:
+                        run_once(dry_run=args.dry_run)
+                    except Exception as error:  # noqa: BLE001 - daemon stays alive
+                        append_event("wake.daemon.error", {"error": str(error)},
+                                     "wake daemon iteration failed")
+                time.sleep(max(0.5, args.interval))
+        finally:
+            try:
+                if daemon_alive() == os.getpid():
+                    DAEMON_PID_PATH.unlink(missing_ok=True)
+            except OSError:
+                pass
+            append_event("wake.daemon.stopped", {"pid": os.getpid()})
     return 0
 
 

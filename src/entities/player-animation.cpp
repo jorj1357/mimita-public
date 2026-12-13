@@ -99,8 +99,74 @@ struct ArmAimFollowState {
     float rightResponseSeconds = 0.0f;
     std::uint32_t lastTick = 0;
     std::uint32_t spawnGeneration = 0;
+    // Animation smoothness detectors (issue-7c963343e9bf,
+    // task animation-pose-diagnostics). Measurement only: these fields are
+    // never read by the pose solve and never change an applied correction.
+    glm::vec3 leftLastDeltaDeg{0.0f};
+    glm::vec3 rightLastDeltaDeg{0.0f};
+    bool leftHasLastDelta = false;
+    bool rightHasLastDelta = false;
+    std::uint32_t leftReversals = 0;
+    std::uint32_t rightReversals = 0;
+    std::uint32_t leftWindowTick = 0;
+    std::uint32_t rightWindowTick = 0;
+    glm::vec3 lastCameraDir{0.0f};
+    bool hasLastCameraDir = false;
+    float lastCameraStepDeg = 0.0f;
+    bool cameraStill = false;
+    glm::vec3 lastAimDir{0.0f};
+    bool hasLastAimDir = false;
+    std::uint32_t aimDirStaleTicks = 0;
+    std::uint64_t lastOscillationMs = 0;
+    std::uint64_t lastArmSnapMs = 0;
+    std::uint64_t lastTargetStaleMs = 0;
+    std::uint32_t oscillationCount = 0;
+    std::uint32_t armSnapCount = 0;
+    std::uint32_t targetStaleCount = 0;
+    std::uint32_t cameraDiagTick = 0;
 };
 static std::unordered_map<const Player*, ArmAimFollowState> gArmAimFollow;
+
+// Detector constants, stated once. The reversal window and tolerance come from
+// the animation spec ("Arm aim stability", diagnosis contract).
+static constexpr std::uint32_t kArmOscillationWindowTicks = 8;
+static constexpr std::uint32_t kArmOscillationMinReversals = 3;
+static constexpr float kArmOscillationToleranceDeg = 1.0f;
+static constexpr float kArmOscillationMinDeltaDeg = 0.05f;
+static constexpr float kCameraStillStepDeg = 0.05f;
+static constexpr float kArmSnapFloorDeg = 5.0f;
+
+// Bounded selector for the arm detectors. The configured diagnostic actor is
+// always selected; up to four other recently active actors are selected too so
+// an NPC or remote row is covered without letting a systemic defect flood the
+// journal.
+static bool armDetectorSelected(const std::string& actor,
+                               const std::string& diagnosticActor)
+{
+    if (!diagnosticActor.empty() && actor == diagnosticActor)
+        return true;
+    static std::unordered_map<std::string, std::uint64_t> sSelected;
+    constexpr std::size_t kMaxSelected = 4;
+    const std::uint64_t now = nowMs();
+    auto it = sSelected.find(actor);
+    if (it != sSelected.end()) {
+        it->second = now;
+        return true;
+    }
+    if (sSelected.size() >= kMaxSelected) {
+        auto oldest = sSelected.begin();
+        for (auto iter = sSelected.begin(); iter != sSelected.end(); ++iter) {
+            if (iter->second < oldest->second)
+                oldest = iter;
+        }
+        if (now - oldest->second < 10000)
+            return false;
+        sSelected.erase(oldest);
+    }
+    sSelected[actor] = now;
+    return true;
+}
+
 
 static float shortestAngleDeg(float from, float to)
 {
@@ -113,6 +179,22 @@ static float quatAngleDeg(const glm::quat& a, const glm::quat& b)
 {
     const float d = std::clamp(std::fabs(glm::dot(a, b)), 0.0f, 1.0f);
     return glm::degrees(2.0f * std::acos(d));
+}
+
+// Rotation vector (axis * angle in degrees) for a correction delta. Used by the
+// arm oscillation detector to compare successive correction directions.
+static glm::vec3 quatRotationVectorDeg(const glm::quat& q)
+{
+    glm::quat n = glm::normalize(q);
+    if (n.w < 0.0f)
+        n = glm::quat(-n.w, -n.x, -n.y, -n.z);
+    const float angleRad =
+        2.0f * std::acos(std::clamp(n.w, -1.0f, 1.0f));
+    const glm::vec3 axis(n.x, n.y, n.z);
+    const float axisLen = glm::length(axis);
+    if (axisLen < 1e-6f || std::fabs(angleRad) < 1e-6f)
+        return glm::vec3(0.0f);
+    return (axis / axisLen) * glm::degrees(angleRad);
 }
 
 static glm::quat rotationBetweenDirections(const glm::vec3& from,
@@ -1895,9 +1977,150 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                                 stepDeg = 0.0f;
                             }
                             errorDeg = quatAngleDeg(qApplied, qAim);
+                            const glm::quat appliedPrev = previous;
                             previous = qApplied;
                             valid = true;
                             qAim = qApplied;
+
+                            // ── Arm smoothness detectors (measurement only) ──
+                            // Camera/target stillness is evaluated once per fixed
+                            // tick, on the first arm/head branch of the tick.
+                            if (follow.cameraDiagTick != movementSimulationTick) {
+                                follow.cameraDiagTick = movementSimulationTick;
+                                if (follow.hasLastCameraDir) {
+                                    const float camDot = glm::clamp(
+                                        glm::dot(glm::normalize(follow.lastCameraDir),
+                                                 glm::normalize(aimDirection)),
+                                        -1.0f, 1.0f);
+                                    follow.lastCameraStepDeg =
+                                        glm::degrees(std::acos(camDot));
+                                }
+                                follow.cameraStill =
+                                    follow.hasLastCameraDir &&
+                                    follow.lastCameraStepDeg <= kCameraStillStepDeg;
+                                if (glm::length(aimDirection) > 1e-5f) {
+                                    follow.lastCameraDir = aimDirection;
+                                    follow.hasLastCameraDir = true;
+                                }
+                                const float planarSpeedMps =
+                                    glm::length(glm::vec2(vel.x, vel.y)) / 2.0f;
+                                const float stepBudgetM = std::max(
+                                    0.05f, planarSpeedMps * dt * 2.0f);
+                                const bool aimDirUnchanged = follow.hasLastAimDir &&
+                                    glm::length(aimDirection - follow.lastAimDir) < 1e-5f;
+                                // "Moved more than the step budget" uses the
+                                // 0.05 m floor: the speed term already scales
+                                // with dt, so a speed-derived comparison would
+                                // never be true at a steady speed.
+                                if (aimDirUnchanged && planarSpeedMps * dt > 0.05f &&
+                                    !dead && !ragdollModeActive) {
+                                    ++follow.aimDirStaleTicks;
+                                } else {
+                                    follow.aimDirStaleTicks = 0;
+                                }
+                                follow.lastAimDir = aimDirection;
+                                follow.hasLastAimDir = true;
+                                if (follow.aimDirStaleTicks >= 2 &&
+                                    nowMs() - follow.lastTargetStaleMs >= 1000) {
+                                    follow.lastTargetStaleMs = nowMs();
+                                    ++follow.targetStaleCount;
+                                    StructuredLogger::instance().writeEvent(
+                                        StructuredCategory::Animation,
+                                        StructuredLevel::Important,
+                                        "anim.arm.target_stale", username,
+                                        "aim target did not refresh while the actor moved",
+                                        static_cast<std::uint32_t>(movementSimulationTick),
+                                        {{"actor", username},
+                                         {"avatar", avatarName()},
+                                         {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                                         {"stale_ticks", follow.aimDirStaleTicks},
+                                         {"speed_mps", planarSpeedMps},
+                                         {"budget_m", stepBudgetM},
+                                         {"reason", "aim_target_not_refreshed"},
+                                         {"stale_count", follow.targetStaleCount}});
+                                }
+                            }
+
+                            if (!absoluteHead) {
+                                glm::vec3& lastDelta = isLeft
+                                    ? follow.leftLastDeltaDeg
+                                    : follow.rightLastDeltaDeg;
+                                bool& hasLastDelta = isLeft
+                                    ? follow.leftHasLastDelta
+                                    : follow.rightHasLastDelta;
+                                std::uint32_t& reversals = isLeft
+                                    ? follow.leftReversals
+                                    : follow.rightReversals;
+                                std::uint32_t& windowTick = isLeft
+                                    ? follow.leftWindowTick
+                                    : follow.rightWindowTick;
+                                const glm::vec3 deltaDeg = quatRotationVectorDeg(
+                                    glm::normalize(qApplied * glm::inverse(appliedPrev)));
+                                if (windowTick == 0 ||
+                                    movementSimulationTick - windowTick >=
+                                        kArmOscillationWindowTicks) {
+                                    windowTick = movementSimulationTick;
+                                    reversals = 0;
+                                }
+                                if (hasLastDelta &&
+                                    glm::length(deltaDeg) > kArmOscillationMinDeltaDeg &&
+                                    glm::dot(lastDelta, deltaDeg) < 0.0f) {
+                                    ++reversals;
+                                }
+                                if (glm::length(deltaDeg) > kArmOscillationMinDeltaDeg) {
+                                    lastDelta = deltaDeg;
+                                    hasLastDelta = true;
+                                }
+                                const bool oscGate = armDetectorSelected(
+                                    username, animationTetherDiagnosticActor());
+                                if (oscGate && reversals >= kArmOscillationMinReversals &&
+                                    follow.cameraStill &&
+                                    errorDeg <= kArmOscillationToleranceDeg &&
+                                    nowMs() - follow.lastOscillationMs >= 1000) {
+                                    follow.lastOscillationMs = nowMs();
+                                    ++follow.oscillationCount;
+                                    StructuredLogger::instance().writeEvent(
+                                        StructuredCategory::Animation,
+                                        StructuredLevel::Important,
+                                        "anim.arm.oscillation", username,
+                                        "applied arm correction reversed direction while still",
+                                        static_cast<std::uint32_t>(movementSimulationTick),
+                                        {{"actor", username},
+                                         {"avatar", avatarName()},
+                                         {"arm", isLeft ? "left" : "right"},
+                                         {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                                         {"reversals", reversals},
+                                         {"window_ticks", kArmOscillationWindowTicks},
+                                         {"camera_still", follow.cameraStill},
+                                         {"camera_step_deg", follow.lastCameraStepDeg},
+                                         {"target_error_deg", errorDeg},
+                                         {"tolerance_deg", kArmOscillationToleranceDeg},
+                                         {"oscillation_count", follow.oscillationCount}});
+                                }
+                                const float snapBudgetDeg = std::max(
+                                    kArmSnapFloorDeg,
+                                    follow.lastCameraStepDeg + kArmSnapFloorDeg);
+                                if (oscGate && stepDeg > snapBudgetDeg &&
+                                    nowMs() - follow.lastArmSnapMs >= 1000) {
+                                    follow.lastArmSnapMs = nowMs();
+                                    ++follow.armSnapCount;
+                                    StructuredLogger::instance().writeEvent(
+                                        StructuredCategory::Animation,
+                                        StructuredLevel::Important,
+                                        "anim.arm.snap", username,
+                                        "applied arm correction step exceeded its budget",
+                                        static_cast<std::uint32_t>(movementSimulationTick),
+                                        {{"actor", username},
+                                         {"avatar", avatarName()},
+                                         {"arm", isLeft ? "left" : "right"},
+                                         {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                                         {"step_deg", stepDeg},
+                                         {"budget_deg", snapBudgetDeg},
+                                         {"camera_step_deg", follow.lastCameraStepDeg},
+                                         {"response_s", response},
+                                         {"arm_snap_count", follow.armSnapCount}});
+                                }
+                            }
                         }
                         const glm::quat worldApplied = glm::normalize(
                             restQuat * qApplied * glm::inverse(restQuat));
@@ -2081,9 +2304,11 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             tetherMaxOut <= tetherMaxBudget * 1.05}});
     }
 
-    // Foot IK and weapon clearance diagnostics are sampled at 1 Hz for the
-    // requested diagnostic actor only, so a busy scene stays bounded.
-    if (animationTetherDiagnosticActor() == username && !dead) {
+    // Foot IK, aim follow, and weapon clearance diagnostics are sampled at 1 Hz
+    // for the bounded arm-detector actor set (the configured diagnostic actor
+    // plus a few recently active actors), so a busy scene stays bounded while an
+    // NPC or remote row is still covered.
+    if (armDetectorSelected(username, animationTetherDiagnosticActor()) && !dead) {
         static std::unordered_map<const Player*, std::uint64_t> lastProcDiagMs;
         const std::uint64_t nowProc = nowMs();
         const std::uint64_t last = lastProcDiagMs[this];
@@ -2205,7 +2430,15 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"left_arm_follow_blend",
                       follow ? follow->leftBlend : 1.0f},
                      {"right_arm_follow_blend",
-                      follow ? follow->rightBlend : 1.0f}});
+                      follow ? follow->rightBlend : 1.0f},
+                     {"camera_still", follow ? follow->cameraStill : false},
+                     {"camera_step_deg",
+                      follow ? follow->lastCameraStepDeg : 0.0f},
+                     {"ragdoll", ragdollModeActive},
+                     {"dead", dead},
+                     {"pose_tick",
+                      static_cast<std::uint32_t>(movementSimulationTick)},
+                     {"gait_phase", footIk.valid ? footIk.phase : -1.0f}});
             }
             if (proceduralWorld != nullptr &&
                 proceduralProfile.clearance.enabled &&

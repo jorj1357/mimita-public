@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "max_active_wakes": 2,
+  "max_active_wakes_during_build": 0,
+  "min_available_ram_mb": 3072,
+  "max_host_cpu_percent": 75.0,
+  "child_priority": "below_normal",
+  "child_priority_during_build": "idle",
+  "surface": "session",
+  "max_defer_seconds": 1800.0,
+  "defer_event_min_seconds": 600.0,
+  "stale_awaiting_send_hours": 12.0,
+  "request_archive_days": 14.0,
+  "daemon_interval_seconds": 5.0
+}

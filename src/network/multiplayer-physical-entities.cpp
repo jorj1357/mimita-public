@@ -328,8 +328,17 @@ void mpProcessPhysicalEntityDespawnEventPacket(
     }
     MimitaImpact::DestructibleAsyncCutWorker::instance().forget(
         event->networkId);
-    if (PhysicalEntitySystem::instance().removeByNetworkId(event->networkId))
+    const bool removed =
+        PhysicalEntitySystem::instance().removeByNetworkId(event->networkId);
+    if (removed)
+    {
         printf("[PHYS CLIENT] despawn networkId=%u\n", event->networkId);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "physical_entity.mirror_despawned", std::to_string(event->networkId),
+            "client removed a replicated physical entity mirror", 0,
+            nlohmann::json{{"network_id", event->networkId}});
+    }
     VehicleSystem::instance().despawnByChassisNetworkId(event->networkId);
 }
 

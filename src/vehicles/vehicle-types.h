@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 struct VehicleWheelSpec {
     glm::vec3 hub{0.0f};

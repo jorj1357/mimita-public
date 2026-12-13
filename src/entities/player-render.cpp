@@ -79,6 +79,102 @@ glm::mat4 playerRenderPartTransform(const Player& player, const PhysicalBodyPart
 {
     const AnimationRuntimeSettings& settings = animationRuntimeSettings();
     const float alpha = animationRenderAlpha();
+
+    // Animation pose interpolation diagnostics (issue-7c963343e9bf,
+    // task animation-pose-diagnostics). One sample per second per actor; the
+    // first caller after the deadline pays the part scan. Read-only: it never
+    // changes alpha, a transform, or an interpolation input.
+    {
+        struct InterpDiagState {
+            std::uint64_t lastSampleMs = 0;
+            std::uint32_t pinnedStreak = 0;
+            std::uint32_t disabledCount = 0;
+            std::uint32_t sampledCount = 0;
+        };
+        static std::unordered_map<const Player*, InterpDiagState> sInterpStates;
+        if (sInterpStates.size() > 256)
+            sInterpStates.clear();
+        InterpDiagState& diag = sInterpStates[&player];
+        const std::uint64_t nowInterpMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        if (nowInterpMs - diag.lastSampleMs >= 1000) {
+            diag.lastSampleMs = nowInterpMs;
+            std::uint32_t parts = 0;
+            std::uint32_t withPrevious = 0;
+            for (const PhysicalBodyPart& bodyPart : player.physicalBody.parts) {
+                if (bodyPart.nodeIndex < 0)
+                    continue;
+                ++parts;
+                if (bodyPart.hasPreviousWorldTransform)
+                    ++withPrevious;
+            }
+            const float speedUnits = glm::length(
+                glm::vec2(player.vel.x, player.vel.y));
+            // Provisional movement-metric scale shared with src/npc/npc.cpp.
+            constexpr float kWorldUnitsPerMeter = 2.0f;
+            const float speed = speedUnits / kWorldUnitsPerMeter;
+            const bool moving = speed > 0.5f;
+            const bool pinned = settings.renderPoseInterpolation &&
+                alpha >= 0.999f && moving;
+            diag.pinnedStreak = pinned ? diag.pinnedStreak + 1 : 0;
+            ++diag.sampledCount;
+            const char* actorClass = player.isNpcActor ? "npc_local"
+                : player.movementSimulationTick == 0 ? "remote_human"
+                : player.dead ? "local_dead" : "local_player";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.interpolation.sampled", player.username,
+                "render presentation alpha and previous-pose coverage",
+                static_cast<std::uint32_t>(player.movementSimulationTick),
+                {{"actor", player.username},
+                 {"actor_class", actorClass},
+                 {"render_tick_fraction", alpha},
+                 {"alpha", alpha},
+                 {"alpha_pinned", pinned},
+                 {"pinned_streak", diag.pinnedStreak},
+                 {"interpolation_enabled", settings.renderPoseInterpolation},
+                 {"has_previous", withPrevious > 0},
+                 {"parts_interpolated", withPrevious},
+                 {"parts", parts},
+                 {"pose_tick", static_cast<std::uint32_t>(player.movementSimulationTick)},
+                 {"speed_mps", speed},
+                 {"samples", diag.sampledCount}});
+            if (pinned && diag.pinnedStreak >= 3 &&
+                diag.pinnedStreak % 10 == 3) {
+                ++diag.disabledCount;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.pose.interpolation.disabled", player.username,
+                    "interpolation enabled but presentation alpha never advances",
+                    static_cast<std::uint32_t>(player.movementSimulationTick),
+                    {{"actor", player.username},
+                     {"actor_class", actorClass},
+                     {"alpha", alpha},
+                     {"pinned_streak", diag.pinnedStreak},
+                     {"speed_mps", speed},
+                     {"interpolation_enabled", settings.renderPoseInterpolation},
+                     {"reason", "alpha_pinned_at_1.0"},
+                     {"disabled_count", diag.disabledCount}});
+            }
+            if (moving && withPrevious == 0 && parts > 0) {
+                ++diag.disabledCount;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.pose.interpolation.disabled", player.username,
+                    "moving actor has no previous pose to interpolate from",
+                    static_cast<std::uint32_t>(player.movementSimulationTick),
+                    {{"actor", player.username},
+                     {"actor_class", actorClass},
+                     {"alpha", alpha},
+                     {"parts", parts},
+                     {"interpolation_enabled", settings.renderPoseInterpolation},
+                     {"reason", "no_previous_pose"},
+                     {"disabled_count", diag.disabledCount}});
+            }
+        }
+    }
+
     mimita_actor_rendering::PoseV1 request{};
     std::memcpy(request.current, &part.worldTransform[0][0], sizeof(request.current));
     std::memcpy(request.previous, &part.previousWorldTransform[0][0], sizeof(request.previous));
@@ -124,7 +220,36 @@ glm::mat4 playerRenderPartTransform(const Player& player, const PhysicalBodyPart
     const glm::vec3 previousPosition(part.previousWorldTransform[3]);
     const float step = glm::length(currentPosition - previousPosition);
     if (!std::isfinite(step) || step > 8.0f)
+    {
+        // anim.pose.previous_stale (issue-7c963343e9bf): the >8 m guard is a
+        // last-resort symptom guard, not a fix. Report it instead of silently
+        // presenting the raw pose for this frame.
+        static std::unordered_map<std::string, std::uint64_t> lastStaleLogMs;
+        const auto nowStaleMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        std::uint64_t& previousStaleMs = lastStaleLogMs[player.username];
+        if (nowStaleMs - previousStaleMs >= 1000) {
+            previousStaleMs = nowStaleMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.previous_stale", player.username,
+                "previous pose rejected by the >8 m fallback guard",
+                0,
+                {{"actor", player.username},
+                 {"avatar", player.avatarName()},
+                 {"part", part.name},
+                 {"step_m", std::isfinite(step) ? step * 0.5f : -1.0f},
+                 {"step_units", std::isfinite(step) ? step : -1.0f},
+                 {"guard_units", 8.0f},
+                 {"units_per_meter", 2.0f},
+                 {"alpha", alpha},
+                 {"pose_tick", static_cast<std::uint32_t>(player.movementSimulationTick)},
+                 {"reason", "previous_step_over_8m"},
+                 {"presents", "raw_pose"}});
+        }
         return part.worldTransform;
+    }
 
     glm::vec3 p0(0.0f), p1(0.0f), s0(1.0f), s1(1.0f), skew0(0.0f), skew1(0.0f);
     glm::quat q0(1.0f, 0.0f, 0.0f, 0.0f), q1(1.0f, 0.0f, 0.0f, 0.0f);

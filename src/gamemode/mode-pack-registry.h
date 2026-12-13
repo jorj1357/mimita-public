@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -52,10 +53,16 @@ public:
 private:
     ModePackRegistry() = default;
 
+    // Removes and re-appends project-script disaster definitions in place. The
+    // pack vector is not replaced, so a pack pointer held by the current tick
+    // stays valid.
+    void refreshScriptDisasters();
+
     std::vector<ModePack> mPacks;
     std::vector<std::string> mDiagnostics;
     std::string mDirectory;
     std::vector<std::pair<std::string, std::filesystem::file_time_type>> mFileTimes;
+    std::uint64_t mScriptDisasterRevision = 0;
 };
 
 } // namespace MimitaGamemode

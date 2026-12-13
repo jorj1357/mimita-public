@@ -1,0 +1,61 @@
+# Animation regressions
+
+Domain regression index. Each linked record owns its chronology and evidence.
+
+Entries: 1
+
+This domain was missing an index while `pose-jitter-REG-2026-11-30.md` already
+existed. The index is also the durable place for the animation smoothness
+scenario/assertion IDs required by `issue-7c963343e9bf`: a row may only claim PASS
+with a pinned run identity and journal evidence, and an unrun or unsampled row is
+NOT TESTED.
+
+---
+
+## Evidence-backed recurring problems and fixes
+
+| Recurring pattern | Evidence-backed response |
+|---|---|
+| A pose visibly steps although the authored behavior intends a continuous blend. | Identify the first divergent stage per actor class with `anim.pose.tick_pair` and `anim.pose.step.check` before tuning; a missing sample is NOT TESTED, not a zero-violation pass. |
+| An arm "jitters" while the camera is still. | Require `anim.arm.oscillation`/`anim.arm.snap`/`anim.arm.target_stale` samples for the same actor and tick; damping must not hide a stale target. |
+| A remote or NPC limb trails or snaps relative to its root. | Compare the root render tick and the limb pose tick on the same actor; the declared presentation stride is the only allowed lag. |
+| A jitter report is "fixed" by a green build. | Build success proves compilation only. The row needs a pinned artifact, a journal sample, and (for visible behavior) human acceptance. |
+
+---
+
+## Scenario and assertion register (issue-7c963343e9bf)
+
+Status vocabulary: NOT TESTED, FAIL, PASS. Only PASS may be reported as a guarded
+behavior, and only with the pinned run identity in this table.
+
+| Assertion ID | Scenario | Actor / action row | Required events | Status |
+|---|---|---|---|---|
+| A-POSE-STEP-PRESENT | `animation_pose_smoothness_walk_v1` | local predicted player / walk-stop-reverse-strafe | `anim.pose.step.check` | NOT TESTED |
+| A-POSE-INTERP-PRESENT | `animation_pose_smoothness_walk_v1` | local predicted player | `anim.pose.interpolation.sampled` | NOT TESTED |
+| A-POSE-TICKPAIR-PRESENT | `animation_pose_smoothness_walk_v1` | local predicted player | `anim.pose.tick_pair` | NOT TESTED |
+| A-ARM-FOLLOW-PRESENT | `animation_pose_smoothness_walk_v1` | local predicted player | `anim.pose.aim` | NOT TESTED |
+| A-ARM-OSC-ABSENT | `animation_pose_smoothness_walk_v1` | local predicted player | `anim.arm.oscillation` absent | NOT TESTED |
+| A-NPC-TICKPAIR-WITHIN-STRIDE | none yet | locally simulated NPC / idle and walk | `anim.pose.tick_pair` on `npc_local` | NOT TESTED |
+| A-REMOTE-TICKPAIR-WITHIN-STRIDE | none yet | remote human and replicated NPC | `anim.pose.tick_pair` on `remote_human`/`npc_remote` | NOT TESTED |
+| A-ARMED-WALK-AIM-STABLE | none yet | local player, Juggernaut heavy shotgun | `anim.pose.aim`, `anim.arm.oscillation` absent | NOT TESTED |
+
+Evaluator fixtures for these assertions live in
+`devscripts/quality/test_animation_pose_assertions.py` (positive and negative cases
+for missing event, reordered event, wrong actor identity, setup-only sample, exact
+boundary, and an absent detector that must not be read as a pass). Fixture proof is
+not runtime proof.
+
+---
+
+## Entry 1 — Pose jitter between client and server
+
+- Recorded: 2026-11-30
+- Status: OPEN INVESTIGATION — the diagnosis contract exists, the required
+  `anim.pose.*`/`anim.arm.*` emitters were absent at HEAD until 2026-12-13, no
+  pinned passing run exists
+- Summary: Walking pose steps between the interpolated client root and the
+  server's per-tick pose; the `>8 m` previous-pose fallback was observed firing.
+  The record owns the chronology and the contract reference.
+- Detail: [pose-jitter-REG-2026-11-30.md](pose-jitter-REG-2026-11-30.md)
+- Related issue: `issue-1510df0047db`; parent `issue-7c963343e9bf`
+- Owner map: `docs/investigations/2026-12-13-animation-pose-event-owner-map.md`

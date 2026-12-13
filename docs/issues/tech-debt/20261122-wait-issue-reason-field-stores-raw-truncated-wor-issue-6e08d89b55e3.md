@@ -603,3 +603,38 @@ Fresh occurrence (build-wait-reviewer, wake-822e69dbb18a, review of issue-f1a20c
 ### 2026-12-10T18:47:34.070Z — build-wait-reviewer
 
 Confirming occurrence from build-wait review issue-6d874dec9ead: wait game-dll-build:2026-12-10T18:09:30.195Z (elapsed 60.349s, attempt game-dll-20261210T180931480742Z-57c470, request build-request-c49d8998d4e5) stores reason '86.165,"build_attempt_id":"game-dll-20261210T180931480742Z-57c470",..."generation":1181...' - mid-JSON tail from devscripts/dev-loop.py:3241 detail=line[-240:]. Same pattern in issue-2575aec696bc (attempt 7e59c0). Evidence: .dev/build-timings/game-dll-20261210T180931480742Z-57c470.json (total 438.759s, compile failed luau-script-host.cpp:748). No fix claimed here.
+
+## Agent suggestion
+
+### 2026-12-13T21:38:24.250Z — build-wait-reviewer
+
+Additional occurrence for the same defect, exe-build-queue variant (build-wait-reviewer, read-only, 2026-12-13T18:59:32Z): issue-6971cd1af6e8 evidence.reason is a mid-JSON tail of the previous EXE worker line: `8.551,"build_attempt_id":"game-dll-20261213T184928955535Z-8876c5","source_generation":92,"generation":1208,"revision":"663be72a...","progress_write_ms":27.619,"record_overhead_ms":34.497}`.
+
+Code path differs from the game-build case in the existing evidence: `check_wait_budget` sets `reason = self.active_build_detail or self.last_message` (dev-loop.py:4140 for exe-build-queue, :4122 for exe-build), and `_record_build_output` sets `active_build_detail = line.rstrip()[-240:]` (dev-loop.py:4332-4337) for the EXE worker stdout. In this occurrence the queue was actually blocked behind an unrelated game DLL attempt, so the reason field is not only unreadable but unrelated to the wait; sibling issue-82ee75556a6f shows the good case for the same kind (`Mode 3 batch pending: generation 16, game DLL; ...`).
+
+Smallest safe fix if claimed: for exe-build-queue, build the reason from the queue state (pending target + the active blocking build attempt/generation) instead of active_build_detail, and strip/omit JSON payload tails. No source edited here.
+
+## Agent suggestion
+
+### 2026-12-13T21:55:07.664Z — build-wait-reviewer
+
+Fresh occurrence (build-wait-reviewer, wake-02d3745c3179, review of issue-9c6e3b45fbc1): wait game-dll-build:2026-12-13T19:57:04.950Z, elapsed 60.453s, attempt game-dll-20261213T195705449841Z-53c3b1 (generation 1206, request build-request-1590b8ca9ff2).
+
+The truncated-reason half did NOT recur: evidence.reason is the readable "building whole-game revision 99bb5b8f0ec0" (emitted by devscripts/dev_loop/game_build.py:2147 and forwarded through _record_game_build_output).
+
+The stale-identity half DID recur: evidence.build_id = 2026-12-13T18:49:22.592833Z is the cold EXE artifact (.dev/builds/2026-12-13T18-49-22.592833Z/build-identity.json, request 2026-12-13T18:48:33.031Z-82020974:mode3:cold, source_generation 92) and evidence.generation is null, while the in-flight attempt was game-dll-20261213T195705449841Z-53c3b1 / generation 1206. Source unchanged: dev-loop.check_wait_budget game-dll branch records self.latest_build and self.game_build_generation (dev-loop.py:4161-4162; game_build_generation is assigned only on completion).
+
+The attempt was real work, not a stall: total 1913.177s, completed 2026-12-13T20:28:58.627Z, failed at compile with worker_error "compile failed: 1 file(s) in 1599.842s"; first error is the src/vehicles/vehicle-system.cpp:8 include chain into C:/mimita-reference/rocketsim/src/Math/MathTypes/MathTypes.h:14 (constexpr Vec member 'x'). attempt_timeout was 3600s, so this was not a timeout.
+
+Journal note: no dev-loop.wait.over_budget event is persisted on disk for this wait_id (rg of logs and .dev finds only the wake request), so there is no journal path to cite for this occurrence. No duplicate issue filed; no source edited; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-13T21:56:34.207Z — build-wait-reviewer
+
+Fresh occurrence on wait game-dll-build:2026-12-13T19:57:04.950Z (issue-9c6e3b45fbc1, review by build-wait-reviewer, wake-02d3745c3179). The stale-identity half recurred; the truncated-reason half did NOT.
+
+- evidence.build_id = 2026-12-13T18:49:22.592833Z = .dev/builds/2026-12-13T18-49-22.592833Z/build-identity.json (cold EXE artifact, sha256 63aa3daeac91f385a428a1fe6831af638e9afd07a41806e12f78506ba4152c96, source_generation 92, request 2026-12-13T18:48:33.031Z-82020974:mode3:cold), not the in-flight DLL attempt.
+- evidence.generation = null. The in-flight attempt was game-dll-20261213T195705449841Z-53c3b1, generation 1206, source_generation 6, request build-request-1590b8ca9ff2.
+- evidence.reason = "building whole-game revision 99bb5b8f0ec0" is readable this time, unlike the [GAME_FILE]/worker JSON tails recorded for earlier waits.
+Source unchanged: dev-loop.check_wait_budget game-dll branch records build_id=self.latest_build and generation=self.game_build_generation (set only on completion). The attempt id is recoverable only by matching request_ids in .dev/build-timings/. No duplicate issue filed; no fix claimed.

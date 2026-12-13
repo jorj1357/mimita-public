@@ -14,10 +14,12 @@
 #include "combat/weapon-runtime.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "audio/audio.h"
@@ -30,6 +32,7 @@
 #include "effects/effect-part.h"
 #include "effects/hit-effects.h"
 #include "entities/animation-gait.h"
+#include "entities/animation-tick-rate.h"
 #include "entities/player-avatar-animations.h"
 #include "physics/movement/crouch-capsule.h"
 #include "physics/config.h"
@@ -297,6 +300,121 @@ void Player::updateModelWorldTransforms()
         if (!part.hasPreviousWorldTransform) {
             part.previousWorldTransform = part.worldTransform;
             part.hasPreviousWorldTransform = true;
+        }
+    }
+
+    // Animation pose-step diagnostics (issue-7c963343e9bf,
+    // task animation-pose-diagnostics). One sampler per actor, reading only the
+    // authoritative fixed-tick pose that render interpolation consumes. It never
+    // writes a pose, tick, transform, or interpolation input.
+    {
+        struct PoseStepDiagState {
+            std::uint64_t lastCheckMs = 0;
+            std::uint64_t lastSnapMs = 0;
+            std::uint64_t lastStaleMs = 0;
+            std::uint32_t snapCount = 0;
+            std::uint32_t staleCount = 0;
+        };
+        static std::unordered_map<const Player*, PoseStepDiagState> sPoseStepStates;
+        if (sPoseStepStates.size() > 256)
+            sPoseStepStates.clear();
+        PoseStepDiagState& diag = sPoseStepStates[this];
+        // Provisional movement-metric scale shared with src/npc/npc.cpp: two
+        // world units per metre. Recorded in each sample so a later calibration
+        // change is visible in the evidence instead of silently re-scaling it.
+        constexpr float kWorldUnitsPerMeter = 2.0f;
+        const std::uint64_t nowPoseMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        float maxStep = 0.0f;
+        const char* maxPart = "none";
+        std::uint32_t partCount = 0;
+        std::uint32_t staleParts = 0;
+        auto scanParts = [&](const std::vector<PhysicalBodyPart>& list) {
+            for (const PhysicalBodyPart& part : list) {
+                if (part.nodeIndex < 0)
+                    continue;
+                ++partCount;
+                if (!part.hasPreviousWorldTransform) {
+                    ++staleParts;
+                    continue;
+                }
+                const float step = glm::length(
+                    glm::vec3(part.worldTransform[3]) -
+                    glm::vec3(part.previousWorldTransform[3]));
+                if (std::isfinite(step) && step > maxStep) {
+                    maxStep = step;
+                    maxPart = part.name.c_str();
+                }
+            }
+        };
+        scanParts(physicalBody.parts);
+        scanParts(physicalBody.extraParts);
+        const float planarSpeedMps = glm::length(glm::vec2(vel.x, vel.y)) /
+            kWorldUnitsPerMeter;
+        const float tickSeconds = AnimTick::simTicksToSeconds(1.0f);
+        const float tickMs = tickSeconds * 1000.0f;
+        const float maxStepM = maxStep / kWorldUnitsPerMeter;
+        const float budgetM = std::max(
+            0.05f, planarSpeedMps * tickSeconds * 2.0f);
+        const bool overBudget = partCount > 0 && maxStepM > budgetM;
+        const char* actorClass = isNpcActor ? "npc_local"
+            : (dead ? "local_dead" : "local_player");
+        if (nowPoseMs - diag.lastCheckMs >= 1000) {
+            diag.lastCheckMs = nowPoseMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.step.check", username,
+                "per-tick pose displacement against the actor movement budget",
+                static_cast<std::uint32_t>(movementSimulationTick),
+                {{"actor", username},
+                 {"actor_class", actorClass},
+                 {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                 {"max_step_m", maxStepM},
+                 {"budget_m", budgetM},
+                 {"frame_ms", tickMs},
+                 {"speed_mps", planarSpeedMps},
+                 {"units_per_meter", kWorldUnitsPerMeter},
+                 {"part", maxPart},
+                 {"parts", partCount},
+                 {"stale_parts", staleParts},
+                 {"sample_domain", "fixed_tick"},
+                 {"overflow", overBudget}});
+        }
+        if (overBudget && nowPoseMs - diag.lastSnapMs >= 1000) {
+            diag.lastSnapMs = nowPoseMs;
+            ++diag.snapCount;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.snap", username,
+                "pose part step exceeded the movement budget",
+                static_cast<std::uint32_t>(movementSimulationTick),
+                {{"actor", username},
+                 {"actor_class", actorClass},
+                 {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                 {"part", maxPart},
+                 {"step_m", maxStepM},
+                 {"budget_m", budgetM},
+                 {"speed_mps", planarSpeedMps},
+                 {"frame_ms", tickMs},
+                 {"units_per_meter", kWorldUnitsPerMeter},
+                 {"reason", "step_over_budget"},
+                 {"snap_count", diag.snapCount}});
+        }
+        if (staleParts > 0 && nowPoseMs - diag.lastStaleMs >= 1000) {
+            diag.lastStaleMs = nowPoseMs;
+            ++diag.staleCount;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.previous_stale", username,
+                "pose parts have no previous transform to interpolate from",
+                static_cast<std::uint32_t>(movementSimulationTick),
+                {{"actor", username},
+                 {"actor_class", actorClass},
+                 {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                 {"missing_previous_parts", staleParts},
+                 {"parts", partCount},
+                 {"stale_count", diag.staleCount}});
         }
     }
 }

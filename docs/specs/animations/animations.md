@@ -1397,6 +1397,15 @@ Accuracy indicators:
 - The visible arm pose remains the fixed-tick pose used by weapon attachment and
   hit capsules; no render-only arm pose is introduced.
 
+Detector constants (2026-12-13): the oscillation detector counts direction
+reversals inside an eight fixed-tick window, requires at least three reversals,
+and treats the target as in tolerance at `target_error_deg <= 1.0`. A direction
+reversal counts only when both successive correction rotation vectors are longer
+than `0.05` deg. Camera stillness is a camera-forward step of at most `0.05` deg
+per fixed tick. The arm snap budget is `max(5 deg, camera_step_deg + 5 deg)`.
+These are detector thresholds, not pose tuning values; they are emitted in the
+bad events so a sample can be re-evaluated without recompiling.
+
 ### R-ARM-AIM-01 - Weapon ADS arm follow has its own response
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
@@ -2007,4 +2016,35 @@ are pending because the preceding launch did not reach gameplay.
 
 Evidence/context: exact user correction in `issue-1510df0047db`; rule
 `R-ARM-AIM-01`.
+
+### 2026-12-13 — Detectors report stale/interpolated poses instead of hiding them
+
+The smoothness diagnosis contract gained required good events and bad detectors
+on 2026-11-30 and 2026-12-02, but at HEAD only `anim.pose.aim` existed, limited
+to one diagnostic actor at 1 Hz with dead actors excluded. Measurement is now
+implemented in the existing owners before any pose or aim tuning:
+`anim.pose.step.check`, `anim.pose.snap`, `anim.pose.tick_pair`,
+`anim.pose.tick_pair_mismatch`, `anim.pose.interpolation.sampled`,
+`anim.pose.interpolation.disabled`, `anim.pose.previous_stale`,
+`anim.arm.oscillation`, `anim.arm.snap`, and `anim.arm.target_stale`.
+
+The pose-step owner is `Player::updateModelWorldTransforms` because it is the one
+function every actor class runs before presentation; the tick-pair owner is the
+fixed-tick caller that knows whether the pose advanced (`physicsMainUpdate`) and
+the remote replica update that knows the interpolated root tick. The arm
+detectors read the existing `ArmAimFollowState`; the head/arm aim solve is
+unchanged. Detector thresholds are recorded in the diagnosis contract above and
+emitted in each bad event.
+
+Bounded sampling: step/interpolation samples are per actor at 1 Hz, bad events
+are edge-triggered with a 1 Hz per-actor cap, and the arm detectors select the
+configured diagnostic actor plus at most four recently active actors.
+
+Falsifiable check: a pinned run shows each event for the local player, a local
+NPC, and a remote actor; a deliberately strided or budget-skipped pose makes
+`anim.pose.tick_pair_mismatch` fire; removing the emitters makes the matching
+regression assertion fail as NOT TESTED rather than pass.
+
+Evidence/context: `issue-7c963343e9bf`; owner map in
+`docs/investigations/2026-12-13-animation-pose-event-owner-map.md`.
 

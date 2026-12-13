@@ -11,6 +11,7 @@ Each active regression has exactly one detail file in one domain folder. The dom
 - [Networking](networking/README.md)
 - [Hot reload](hotreload/README.md)
 - [NPC movement](npc-movement/README.md)
+- [Animations](animations/README.md)
 - [Dev loop](dev-loop/README.md)
 - [Gameplay](gameplay/README.md)
 - [Presentation](presentation/README.md)

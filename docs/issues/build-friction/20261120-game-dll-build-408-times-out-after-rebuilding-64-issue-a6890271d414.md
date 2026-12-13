@@ -60,3 +60,9 @@ User context ctx-56baf2654137 asks: “why did it stall why its taking 17 min”
 ### 2026-11-29T02:30:11.127Z — animation-m2m3
 
 Cross-link: issue-f9cc49c2ea26 records the whole-cache quarantine/cold-rebuild lesson. Direct evidence from the 2026-11-29 cold rebuild: attempt game-dll-20261129T001258503932Z-d3aa4f, sources=651, jobs=7, compiled=506 before the cut, failed_phase=attempt_timeout at 1082.79 s against 1080 s, queue_wait max=1018.48 s / mean=648.449 s, host CPU mean 79.1% peak 100%, minimum free memory 124.3 MB. The cache was quarantined by the payload clean-rebuild work, not by this attempt. Suggested actions in the new issue: targeted depfile-closure invalidation (npc.h closure = 98 TUs), auto-recompile stale/missing objects, symbol-owned retry, auto-resume the same request from the partial cache, and scale the cap with pending TUs/jobs. No behavior claim here; evidence only.
+
+## Agent suggestion
+
+### 2026-12-13T20:43:04.946Z — survive-luau-loop
+
+Recurrence 2026-12-13: build game-dll-20261213T184928955535Z-8876c5 (request build-request-d5bfb010fd7a) failed with failed_phase=attempt_timeout after 3600s at ~500/740 TUs, 2 jobs, because the -idirafter include fix changed the flags identity and forced a full rebuild. Successor attempts hit real compile errors (RocketSim C++20/gnu extensions in src/vehicles/vehicle-system.cpp) and then a transient packet_registry_codegen --check failure caused by a concurrent packet-ledger save. Net: three attempts, ~2.5h of shared build time, generation stayed 1206/1210. Suggestion: when a flags-identity change forces a full rebuild, raise the per-attempt cap or job count instead of timing out at 3600s, and mark the attempt as flags-identity-full-rebuild in the postmortem so the cause is visible.

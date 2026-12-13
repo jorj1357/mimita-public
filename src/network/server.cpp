@@ -9,7 +9,6 @@
 */
 
 #include "network/server.h"
-#include "luau/luau-script-host.h"
 #include "network/server-perf-flags.h"
 #include "utils/thread-name.h"
 #include "perf/precise-wait.h"
@@ -72,6 +71,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -866,9 +866,16 @@ int runServer(const LaunchOptions& options)
     // accepted player connection. Reconnects keep that player ID.
     gServerHostPlayerId = 0;
     // R-LUAU-REMOTE-01: --luau-project pins the hosted Luau project before
-    // the first tick; joining clients receive its client scripts.
+    // the first tick; joining clients receive its client scripts. This file is
+    // resident-owned (config/source-owners.json) and must not reference the
+    // game-owned LuauScriptHost symbol: doing so broke the cold EXE link with
+    // `undefined reference to LuauScriptHost::setProject` (issue-79cacd8c85d9,
+    // build exe-build-20261213T134047-c8b802ed). The game-owned server runtime
+    // already reads this documented environment variable when its project
+    // override is empty (src/luau/luau-script-host.cpp, isServer role), and the
+    // dev-loop sets it for every launch, so the pin behavior is unchanged.
     if (!options.luauProject.empty())
-        LuauScriptHost::setProject(options.luauProject);
+        _putenv_s("MIMITA_LUAU_PROJECT", options.luauProject.c_str());
     setvbuf(stdout, nullptr, _IONBF, 0);
 
     // Disable audio on dedicated server — it only wastes resources

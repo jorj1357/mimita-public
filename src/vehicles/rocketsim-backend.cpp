@@ -162,7 +162,7 @@ bool RocketSimBackend::initialize(const World& world, std::string& error)
                                                {}, 120.0f));
         if (!mArena)
             throw std::runtime_error("RocketSim::Arena::Create returned null");
-        auto mesh = std::make_unique<btTriangleMesh>(true, false);
+        auto mesh = std::make_unique<btTriangleMesh>();
         size_t triangleCount = 0;
         uint64_t geometryHash = 1469598103934665603ull;
         auto hashFloat = [&geometryHash](float value) {
@@ -180,7 +180,7 @@ bool RocketSimBackend::initialize(const World& world, std::string& error)
                 world.collisionMesh.hidden[i])
                 continue;
             const CollisionTriangle& tri = world.collisionMesh.triangles[i];
-            auto mesh = std::make_unique<btTriangleMesh>(true, false);
+            auto mesh = std::make_unique<btTriangleMesh>();
             // Bullet's RocketSim collision space is in meters. Swap X/Y to
             // bridge MiMITA right/forward into RocketSim forward/right and
             // reverse winding because the axis swap changes handedness.

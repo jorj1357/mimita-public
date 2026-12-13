@@ -80,16 +80,14 @@ Renderer::Renderer(int w, int h, const char* title) {
             nlohmann::json{{"focused", focused}}, __FILE__, __LINE__,
             __FUNCTION__);
     });
-    // The titlebar X must look like a close, not a frozen window. Hide the
-    // window before the frame loop drains and module shutdown joins workers;
-    // the remaining cleanup runs headless and main.cpp bounds it with a
-    // shutdown watchdog. The window is hidden on the main/GL thread inside
-    // glfwPollEvents, so no thread-crossing Win32 call is involved.
-    // Rule R-WINDOW-CLOSE-01. The close-request and shutdown-stage events are
-    // owned by the frame loop and HostRuntime::shutdown, not by this callback.
-    glfwSetWindowCloseCallback(window, [](GLFWwindow* handle) {
-        glfwHideWindow(handle);
-    });
+    // R-WINDOW-CLOSE-01: do not install a close callback and do not hide the
+    // window here. Measured variants that touched the window before process
+    // exit (hide only; hide + destroy after unload) both left one-thread
+    // mimita.exe processes that never terminated, while the pre-fix EXE that
+    // left the window alone exited the same loaded client in 716 ms (run
+    // 20261213_203625). The close is made fast and observable instead: the
+    // unload finishes in 0.8-1.1 s, far under the OS five-second
+    // "Not Responding" threshold, and the process then exits normally.
 
     glfwGetWindowPos(window, &mWindowedX, &mWindowedY);
     mHasWindowedPosition = true;

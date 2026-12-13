@@ -305,3 +305,31 @@ Occurrence game-dll-build:2026-12-06T21:11:11.949Z (issue-85f5c3be6956; attempt 
 ### 2026-12-09T06:40:12.677Z — build-wait-reviewer
 
 Occurrence 2026-12-09 wait game-dll-build:2026-12-09T06:15:04.083Z (issue-6fc509f33989, wake-7c1813f32363, attempt game-dll-20261209T061504827927Z-957c24): no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row in any logs/2026-12-09/*/dev-loop/events.jsonl (8 journals scanned: 011322,011345,011347,011358,013203,054858,054929,063010; 0 hits for wait_id/issue/over_budget). Issue record + single wake.queued 06:16:04.815Z exist; journal half of proof missing. Current status run=NOT RUNNING events=(none) suggests events_path=None variant but exact dropped write unobserved - inference. Reviewer build-wait-reviewer.
+
+## Agent suggestion
+
+### 2026-12-13T21:48:50.536Z — build-wait-reviewer
+
+Occurrence 2026-12-13T19:51:07Z, wait exe-build:0:2026-12-13T19:50:06.952Z (issue-c3b92694c5fd). No dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained logs/2026-12-13/**/dev-loop/events.jsonl or .dev journal; the wait_id survives only in the issue, .dev/agent-wake/requests/wake-b0838e34957b.json and .dev/agent-wake/events.jsonl:8884. The daemon that fired it (pid 26736) was restarted at 2026-12-13T19:49:42.380Z by the watcher after a source-hash change (.dev/dev-loop-watch-16320.log); its first run journal 20261213_195139 starts 19:51:39.083Z, after the wait; .dev/state.json currently carries events_path=null, and dev-loop.py:2494-2496 returns without writing when no journal path is set. Absence observed; exact drop path inferred. The exact attempt exe-build-20261213T145006-fd707ea9 ran 19:50:06.966Z-19:51:26.352Z (79.386s, 80 samples at 1s, mean host CPU 90.775%, peak 100%) and published no artifact, so its terminal reason is also unretained. Full review: issue-c3b92694c5fd.
+
+## Review (evidence)
+
+### 2026-12-13T22:02:41.119Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for the journal-drop defect, observed 2026-12-13 by build-wait-reviewer (read-only; no source edit, no fix, no proof claimed).
+
+OBSERVED
+- Root dev-loop journal `logs/2026-12-13/20261213_171649/dev-loop/events.jsonl` ends at 2026-12-13T19:49:39.822Z with `dev-loop.watcher.restarted` (reason `control-unresponsive`, pid 20300→7804, script hash `e57e2291aa9890d8cf0967a437e89bce1eeb651d2a489eae98f1ed381a1615a3`→`f03a1fa31692c970fc36bd677af8eb8d96ebd0c…`) preceded by `dev-loop.watcher.health`.
+- The replacement daemon (pid 7804) produced friction work at 20:00:19.957Z (`issue-82ee75556a6f`, wait `exe-build-queue:21240.966`) and published a cold EXE at 20:29:19.908Z, but **no** `dev-loop/events.jsonl` under `logs/2026-12-13/` covers 19:49:39–20:58. I scanned all 588 `events.jsonl` files under `logs/2026-12-13/` and `.dev/`; the only `dev-loop.wait.over_budget` exe-build-queue records present are 18:22:02.305Z and 18:59:32.410Z, both from the pre-restart daemon.
+- Consequently the wait event for `exe-build-queue:21240.966` and the post-restart watcher/daemon evidence are unrecoverable.
+
+IMPACT
+- The friction issue's own `proof_expectation` ("dev-loop wait event plus the issue record and reviewer wake record") loses its journal component for this occurrence: 2 of 3 parts survive.
+- The 30-minute queue→publish interval (request `2026-12-13T19:59:19.463Z-346a140a:mode3:cold` → artifact `.dev/builds/2026-12-13T20-29-19.908097Z`, 1,800.4 s) cannot be split into queue-wait vs compile time, and the EXE path persists no attempt timing (`.dev/build-timings/` holds only `game-dll-*` for that hour). Cause of the queue wait is therefore unknown, not zero.
+
+SUGGESTED NEXT CHECK
+- Reproduce with a controlled watcher restart: force `dev-loop.watcher.restarted`, then confirm the replacement daemon creates a new `dev-loop/events.jsonl` (or writes a `dev-loop.watcher.restarted` marker plus a stable journal path) and that a subsequent over-budget wait appears in it. Falsifiable: the replacement daemon's first wait event is findable by path within its run dir.
+
+OWNER: unclaimed. This entry adds occurrence evidence only.

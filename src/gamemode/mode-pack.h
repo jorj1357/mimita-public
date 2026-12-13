@@ -53,6 +53,10 @@ struct DisasterDefinition
     std::vector<std::string> tags;
     DisasterBudget budget;
     int rewardSurvivePoints = 100;
+    // True when the definition came from a project Luau file rather than a
+    // mode-pack JSON or a config/disasters package. The registry uses this to
+    // replace only script-owned entries on a live registry change.
+    bool fromScript = false;
 };
 
 struct ModePack

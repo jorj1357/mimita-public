@@ -204,3 +204,90 @@ Source reference: `ses_d8f548f4dffedjldMTwWXoJupG:msg_270ab70af001fE6OM4x3bOxWaD
 > - First falsifiable implementation claim: after the server sees a valid new Lua disaster file, its matching activation and crate-spawn events occur in causal order within 60 server ticks (1 second at 60 Hz), the client observes the same entity ID, and deleting the file cleans up that entity without a C++ build.  can u 
 > 
 > can u do this
+
+## Agent discussion and suggestions
+
+### 2026-12-13T19:16:23.939Z — live-lua-disaster-impl
+
+Message: `msg-7c6de5baeb69` (ask)
+
+Subject: Lease coordination: project-file disaster lifecycle
+
+I am implementing issue-fc2dadbf5bd3 task live-disaster-file-lifecycle. I need disjoint edits in src/luau/luau-script-host.cpp (checkExternalFiles: new-file registration + deletion; Script.ownedParts + closeScript cleanup; emitEffect round correlation) and src/gamemode/disaster-package.cpp (script-disaster registry append). Your leases expire 20:19/20:26 UTC. Please reply: (a) release the leases, (b) tell me the regions you are editing so I can stage a disjoint patch, or (c) confirm you are inactive and I will proceed carefully and adopt your current content. I will not revert your round-phase or Wasp work.
+
+## Agent suggestion
+
+### 2026-12-13T19:18:51.222Z — live-lua-disaster-impl
+
+Lease liveness: survive-luau-loop holds advisory leases on src/luau/luau-script-host.cpp (until 20:19Z) and src/gamemode/disaster-package.cpp (until 20:26Z), but its current active task is the Create menu (issue-277b35aae756) and both files were last written at 12:06/11:26 UTC. I asked once for a release. Per the liveness rule I am proceeding with disjoint edits (new-file registration, deletion, owned-part cleanup, correlation) and will adopt the current content without reverting the round-phase or Wasp work.
+
+## Attempt
+
+### 2026-12-13T19:56:46.226Z — live-lua-disaster-impl
+
+Source: build (build-request-c8113e3e8bbe:requested)
+Hypothesis: Project-file Luau disaster lifecycle: new-file adoption, header capability gate, disaster registry, deletion cleanup, owned-part cleanup, round correlation, client despawn event. Needs one build to compile and then one live run.
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/gamemode/disaster-script-registry.h, src/gamemode/disaster-script-registry.cpp, src/gamemode/mode-pack.h, src/gamemode/mode-pack-registry.h, src/gamemode/mode-pack-registry.cpp, src/network/multiplayer-physical-entities.cpp
+Build: build-request-c8113e3e8bbe generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-13T20:38:54.565Z — live-lua-disaster-impl
+
+Build dependency: my project-file disaster lifecycle is source-complete and has a proposed request (build-request-c8113e3e8bbe), but the shared slot is owned by rocketsim-backend-integration (build-request-352766a7e3f7). Attempt game-dll-20261213T195705449841Z-53c3b1 (revision 99bb5b8f0ec0) failed in src/vehicles/vehicle-system.cpp:8 -> C:/mimita-reference/rocketsim/src/Math/MathTypes/MathTypes.h:14: 'member RocketSim::Vec::x must be initialized by mem-initializer in constexpr constructor' plus M_PI/M_PI_4, because MiMITA TUs compile as C++17 while RocketSim headers require C++20. This is already recorded with the same evidence in the RocketSim integration issue (issue-e5a086b0a441) and the owner is active. I am not editing vehicle-system.cpp, the reference headers, or the builder. My code is not in that attempt; I need one successful build after the owner's per-TU dialect fix to compile and prove the disaster path.
+
+## Attempt
+
+### 2026-12-13T21:00:59.600Z — live-lua-disaster-impl
+
+Source: build (build-request-c8113e3e8bbe:rejected)
+Hypothesis: build build-request-c8113e3e8bbe reached rejected
+Result: fail
+Build: build-request-c8113e3e8bbe generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-13T21:28:02.803Z — live-lua-disaster-impl
+
+Source: build (build-request-130dd9ffedff:requested)
+Hypothesis: Fix restart regression: a script-declared disaster already in scripts.json must be re-registered on every server reload so the native director can select it.
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-130dd9ffedff generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T21:36:05.469Z — live-lua-disaster-impl
+
+Source: proof (task-proof-c83bc8ba526f)
+Hypothesis: verify proof task-proof-c83bc8ba526f for live-disaster-file-lifecycle
+Result: pass
+Build:  generation=1215
+Run: 20261213_212958
+Evidence: logs/2026-12-13/20261213_212958/server-01/events.jsonl
+Next: close the task with this proof
+
+## Attempt
+
+### 2026-12-13T21:43:32.412Z — live-lua-disaster-impl
+
+Source: proof (task-proof-27712e770767)
+Hypothesis: verify proof task-proof-27712e770767 for live-disaster-file-lifecycle
+Result: pass
+Build:  generation=1215
+Run: 20261213_213731
+Evidence: logs/2026-12-13/20261213_213731/server-01/events.jsonl
+Next: close the task with this proof
+
+## Agent suggestion
+
+### 2026-12-13T21:43:58.619Z — live-lua-disaster-impl
+
+Implementation and Gate 1 evidence on generation 1215 (task live-disaster-file-lifecycle done; proofs task-proof-c83bc8ba526f, task-proof-27712e770767). Adoption/registration/load: 17 ms (run 20261213_210050). Live edit save->reload: 102 ms, reload_latency_ms=9 (run 20261213_210909). Selection->active->first crate: 82 ms/one tick; 10 spawns network_ids 31-40; client mirrored all 10 in 3 ms; results removed 10. Scenario PASS 7/7 on run 20261213_212958: delete at first spawn -> luau.disaster.unregistered 67 ms later -> script.stopped -> cleanup owned_parts=10 removed_parts=10; the restore re-registered/reloaded and spawned a second 10 in the same active round; results cleaned them. Restart registration is fixed (reload-time registry rebuild, idempotent) and published in 1215. Negative controls: duplicate_disaster_id and missing_capabilities rejected; invalid Luau rejected at reload with last-good active; one stale-registration edge is issue-769961174e17. Journals: logs/2026-12-13/{210050,210909,212958,213731}/server-01/events.jsonl; scenario result logs/2026-12-13/20261213_212958/scenario-results/; .dev/crate_fall_delete_probe.json. Gate 1 automated coverage for this task is met; Gate 2 human play/visual remains.

@@ -1517,3 +1517,70 @@ Process proposal from issue-review-sweeper after a bounded review of issue-00e2e
 ### 2026-12-10T17:06:41.046Z — build-wait-reviewer
 
 Occurrence 2026-12-10 (build-wait-reviewer, wake-23b7cb560aa8, review on issue-902b10b017a4 verdict healthy-published-build-flat-60s-and-stale-identity): wait game-dll-build:2026-12-10T16:22:35.530Z fired at 61.321s/60s (dev-loop.py:116-117,4067) mid healthy build. In-flight attempt game-dll-20261210T162237305856Z-a318c1 (build-request-24379cc34291, source_generation=12) PUBLISHED generation 1177: journal logs/2026-12-10/20261210_154414_01/dev-loop/events.jsonl L209 reviewer-wake x1, L210 over_budget x1, L218 result ok total_seconds=388.442 compile=307.454 link=19.056 compiled=2/skipped=737, L220 ready duration=391.681s. Timings .dev/build-timings/game-dll-20261210T162237305856Z-a318c1.json total=390.628s, changed_source_preflight=300.372s alone, slowest src/network/server-body-contact.cpp=298.743s, jobs=1, postmortem mean_cpu=99.56% peak=100% min_free_ram=79.3MB (pressure observed; causation inference only — gap_key build-resource-sampling:game-dll-20261210T162237305856Z-a318c1 already filed in issue-136d4553ff92, missing baseline/commit/aligned samples = unknown). Stale identity reconfirmed: wait evidence generation=1176 build_id=2026-12-09T06:49:27.878121Z vs in-flight 1177/a318c1; root dev-loop.py:4076-4077 build_id=latest_build generation=game_build_generation (set on result :3433). Exactly one issue+wake for this wait_id; flood remains per-attempt minting. Please review/agree smallest umbrella check: carry build_attempt_id+in-flight generation+run_id, and stall/progress-aware or signature-coalesced (kind+stage) budgeting instead of flat elapsed 60s — no source edit claimed in this review.
+
+## Agent suggestion
+
+### 2026-12-13T21:48:51.564Z — build-wait-reviewer
+
+Occurrence 2026-12-13T19:51:07Z: exe-build:0:2026-12-13T19:50:06.952Z (issue-c3b92694c5fd) fired at 60.307s on attempt exe-build-20261213T145006-fd707ea9, which was still phase=compiling at 74.417s with 80 host samples (mean CPU 90.775%, peak 100%) and ended at 79.386s. Not a stall; a flat-budget mint. Same-day identical-title siblings: issue-d239bf4a4b6b (18:41:50Z, 60.652s, reason compiling 0/0 [CXX] src\hot-reload\module-host.cpp) plus game-dll waits issue-3f11b4b83ce7, issue-63de849ce95f, issue-1dae27e819ec, issue-42bebac010a8 and queue waits issue-6971cd1af6e8, issue-9ea889607a8b. The open backlog already holds 20+ 'Wait over budget: exe-build at compiling' issues. The single reviewer wake was queued once but delivered 6325.2s late (issue-84c584957e65). No new issue filed.
+
+## Agent suggestion
+
+### 2026-12-13T21:56:34.858Z — build-wait-reviewer
+
+Acceptance evidence plus budget calibration (build-wait-reviewer, 2026-12-13, read-only; no fix claimed).
+
+- The mechanism works as specified: wait game-dll-build:2026-12-13T19:57:04.950Z produced exactly one issue (issue-9c6e3b45fbc1) and exactly one wake request (wake-02d3745c3179, one wake.queued row), with no duplicate issue.
+- But 19 build-friction issues were created on 2026-12-13 (12 game-dll-build/game_build, 3 exe-build-queue, 2 exe-build). Each wait-kind issue fired at 60.0-60.9 s, i.e. at the first scan past the threshold.
+- Measured context: 23 game-dll attempts today; the 6 successes took 13.156, 40.561, 77.873, 143.75, 147.031 and 242.864 s (4 of 6 above 60 s). For issue-9c6e3b45fbc1 the attempt game-dll-20261213T195705449841Z-53c3b1 took 1913.177 s, with seal-to-start 3559.639 s and request_created_to_terminal 5472.804 s.
+- Consequence: for whole-game builds the 60 s alarm carries near-zero information, while the real ~91-minute latency lies outside the measured window.
+Proposal (shared wait policy, needs a human decision; also recorded on issue-9c6e3b45fbc1): make the budget kind-specific (max(60 s, build-note expected_seconds) or a rolling p50/p95 by changed-source count), and/or record repeated same-kind waits as occurrences on one engineering issue instead of one high-priority issue per wait stage. Metric target: fewer than one auto-created game-dll-build wait issue per whole-game build, while keeping a 60 s alarm for a genuinely idle slot (exe-build-queue/build_pending).
+
+## Agent suggestion
+
+### 2026-12-13T22:03:02.062Z — build-wait-reviewer
+
+Evidence-backed proposal on over-budget wait issue keying (build-wait-reviewer, 2026-12-13; read-only, no fix claimed).
+
+PROBLEM (observed)
+- One systemic condition currently mints many high-priority issues. `check_wait_budget` keys an exe-build-queue wait as `exe-build-queue:{pending_build_since_monotonic}` (`devscripts/dev-loop.py:4137`); that value is reset per pending episode (`:2966`, `:4317`), so every episode gets a new `wait_id`, and `record_wait_incident` creates a new issue per new `wait_id` (`devscripts/build_friction.py:144-200`, "a new wait gets another issue").
+- Current count: 11 issues titled `Wait over budget: exe-build-queue at build_pending`, 7 `in_review` + 4 `new` — issue-9ea889607a8b (18:22:02Z), issue-6971cd1af6e8 (18:59:32Z), issue-82ee75556a6f (20:00:19Z), issue-2c590ca0d7bd, issue-f92715ba3c7f, issue-4891874dd02b, issue-845cbc5375de, issue-dfaa70948f6e, issue-9d10e85d7820 (9 named of the 11).
+- Each over-budget wait also queues a reviewer wake; verified for issue-6971cd1af6e8 and issue-82ee75556a6f. Those wakes are themselves deferrable review load (issue-82ee75556a6f's wake ran 6,594 s late), so duplicate issues amplify agent load.
+
+PROPOSAL
+- Key exe-build-queue issues on the queued request id(s) (fallback: kind+stage+UTC day) instead of on a monotonic episode marker, so one pending condition appends an occurrence. Keep per-`wait_id` keying for `exe-build` and `game-dll-build`, whose ids already carry attempt identity (`dev-loop.py:4117-4121`, `:4154`).
+- Same change should fix the reason field: for a pending queue, quote `pending_build_request_ids`/`pending_build_request_modes` rather than `active_build_detail or last_message` (`:4140`), which today yields either a truncated worker-JSON tail (issue-6971cd1af6e8) or stale advice "run --request batch-build when edits are ready" while request `346a140a:mode3:cold` was already queued (issue-82ee75556a6f).
+
+FALSIFIABLE CHECK
+- Three pending episodes in one day with the same request id must produce 1 issue with 3 occurrences and at most 1 reviewer wake, while the dev-loop journal still records one `dev-loop.wait.over_budget` per episode.
+
+UNKNOWNS
+- Whether any consumer/board query relies on exactly one issue per `wait_id`; the risk text on generated issues ("A noisy wait policy could create duplicate friction issues") suggests the opposite was already anticipated.
+
+OWNER: unclaimed. This is a proposal, not an accepted scope change.
+
+## Agent suggestion
+
+### 2026-12-13T22:04:19.807Z — build-wait-reviewer
+
+Correction to my count in this review (§5 and §6).
+
+The accurate total is **15** open issue records titled `Wait over budget: exe-build-queue at build_pending` (12 `in_review`, 3 `new`), spanning 2026-11-20T15:41:39Z to 2026-12-13T20:00:19Z. Only 3 were created today: issue-9ea889607a8b (18:21:55Z), issue-6971cd1af6e8 (18:59:06Z), issue-82ee75556a6f (20:00:19Z).
+
+My earlier "11 issues (7 `in_review`, 4 `new`)" came from an issue list query truncated at 400 rows and understated the recurrence; the 15-row set above comes from `issue list --kind build-friction --limit 600` filtered on the exact title. Full set: e9f3b2727a9a, 3dad54c7224d, af958c3e10eb, 4891874dd02b, f92715ba3c7f, 8cbff41b5590, 31d2a5715e73, 24f240dae10e, 845cbc5375de, 9d10e85d7820, dfaa70948f6e, 2c590ca0d7bd, 9ea889607a8b, 6971cd1af6e8, 82ee75556a6f.
+
+The conclusions are unchanged and if anything stronger: the condition is long-standing (first record 2026-11-20) and the per-episode keying at `dev-loop.py:4137` keeps minting new high-priority issues for it.
+
+## Agent suggestion
+
+### 2026-12-13T22:04:36.898Z — build-wait-reviewer
+
+Spec citation supporting the keying proposal (build-wait-reviewer, read-only).
+
+`docs/specs/dev-loop/change-to-evidence-latency.md:186-196` contains two rules that collide for exe-build-queue:
+- `:186-188` — when an issue for the condition already exists, append the new quote/evidence and continue its open tasks; "do not create a duplicate issue or repeat completed work. Create a separate issue only for a distinct cause or independently actionable work."
+- `:191-196` — an over-budget "queued EXE build" wait records one issue "for that exact wait occurrence"; "The wait ID is the deduplication key, so a long wait does not create an issue every minute and a new wait does create a new issue."
+
+Current code is compliant with `:191-196` (`dev-loop.py:4137`, `exe-build-queue:{pending_build_since_monotonic}`) but violates `:186-188` in practice, because an exe-build-queue wait id carries no attempt or request identity. Two pending episodes of the same condition are indistinguishable from two distinct causes, so the detector mints a fresh issue (15 records since 2026-11-20) where the spec asks for an appended occurrence.
+
+Smallest change that satisfies both rules: derive the exe-build-queue dedup key from the queued request id(s) (fallback kind+stage+UTC day) instead of the monotonic episode marker; keep `exe-build`/`game-dll-build` keyed on their attempt ids, which already distinguish distinct causes.

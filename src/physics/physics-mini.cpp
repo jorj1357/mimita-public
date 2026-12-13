@@ -16,6 +16,7 @@
 #include "game/resident-state-module.h"
 #include <chrono>
 #include <cmath>
+#include <unordered_map>
 #include "input/input-commands.h"
 #include "perf/perf.h"
 #include "perf/perf-spike.h"
@@ -569,6 +570,68 @@ static void physicsMainUpdate_Internal(
                                       command.movementDirectionPressed); }
         gPhysicsStageCost.animationMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - animationStart).count();
+    }
+
+    // Animation tick-pair diagnostics (issue-7c963343e9bf). The actor root
+    // advances every physics tick; the pose advances only when `updateAnimation`
+    // is true, so a strided or budget-skipped pose must be observable instead of
+    // being hidden by presentation interpolation. Measurement only: no pose,
+    // tick, or budget value is written here.
+    {
+        struct TickPairDiagState {
+            std::uint32_t poseTick = 0;
+            std::uint32_t rootTick = 0;
+            std::uint64_t lastSampleMs = 0;
+            std::uint64_t lastMismatchMs = 0;
+            std::uint32_t mismatchCount = 0;
+        };
+        static std::unordered_map<const Player*, TickPairDiagState> sTickPairs;
+        if (sTickPairs.size() > 256)
+            sTickPairs.clear();
+        TickPairDiagState& pair = sTickPairs[&p];
+        const std::uint32_t rootTick =
+            static_cast<std::uint32_t>(p.movementSimulationTick);
+        if (updateAnimation || pair.poseTick == 0)
+            pair.poseTick = rootTick;
+        const bool samePair = pair.poseTick == rootTick;
+        const std::uint32_t lagTicks =
+            rootTick >= pair.poseTick ? rootTick - pair.poseTick : 0;
+        const std::uint64_t nowPairMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        const char* actorClass = p.isNpcActor ? "npc_local" : "local_player";
+        if (nowPairMs - pair.lastSampleMs >= 1000) {
+            pair.lastSampleMs = nowPairMs;
+            pair.rootTick = rootTick;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.tick_pair", p.username,
+                "root tick and pose tick for the same actor sample",
+                rootTick,
+                {{"actor", p.username},
+                 {"actor_class", actorClass},
+                 {"root_tick", rootTick},
+                 {"pose_tick", pair.poseTick},
+                 {"same_pair", samePair},
+                 {"lag_ticks", lagTicks},
+                 {"pose_advanced_this_tick", updateAnimation}});
+        }
+        if (!samePair && nowPairMs - pair.lastMismatchMs >= 1000) {
+            pair.lastMismatchMs = nowPairMs;
+            ++pair.mismatchCount;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.tick_pair_mismatch", p.username,
+                "root advanced on a tick where the pose did not",
+                rootTick,
+                {{"actor", p.username},
+                 {"actor_class", actorClass},
+                 {"root_tick", rootTick},
+                 {"pose_tick", pair.poseTick},
+                 {"lag_ticks", lagTicks},
+                 {"mismatch_count", pair.mismatchCount},
+                 {"reason", "pose_not_advanced"}});
+        }
     }
 
     // debug override

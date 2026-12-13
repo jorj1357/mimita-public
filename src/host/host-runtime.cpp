@@ -2040,15 +2040,13 @@ void HostRuntime::shutdown() {
     };
 
     if (gRenderDevice && gRenderDevice->window) {
-        // Release the desktop cursor before the window leaves the screen so a
-        // locked cursor cannot be trapped for the duration of the unload.
-        // Cursor mode itself stays owned by InputRouter (host-window-capability
-        // decision log 2026-12-09); this is the packaged resident clip release.
+        // Release the desktop cursor before the synchronous unload so a locked
+        // cursor cannot be trapped while the process finishes. Cursor mode
+        // itself stays owned by InputRouter (host-window-capability decision
+        // log 2026-12-09); this is the packaged resident clip release.
         mimita::host::releaseResidentCursorClip();
-        glfwHideWindow(gRenderDevice->window);
-        glfwPollEvents();
     }
-    lap("window-hidden");
+    lap("cursor-release");
 
     stopReadyWatcher();
     lap("ready-watcher");

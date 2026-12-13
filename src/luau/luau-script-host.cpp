@@ -11,6 +11,7 @@
 #include "luau/luau-script-host.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -43,6 +44,7 @@
 #include "effects/effect-part.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "gamemode/disaster-script-registry.h"
 #include "gamemode/map-config.h"
 #include "gamemode/match-roles.h"
 #include "game/resident-state-module.h"
@@ -103,19 +105,265 @@ std::string extractLine(const std::string& message)
     return {};
 }
 
+std::string trimCopy(std::string value)
+{
+    std::size_t begin = 0;
+    while (begin < value.size() &&
+           std::isspace(static_cast<unsigned char>(value[begin])))
+        ++begin;
+    std::size_t end = value.size();
+    while (end > begin &&
+           std::isspace(static_cast<unsigned char>(value[end - 1])))
+        --end;
+    return value.substr(begin, end - begin);
+}
+
+bool validDirectiveId(const std::string& value)
+{
+    if (value.empty() || value.size() > 64)
+        return false;
+    for (const unsigned char c : value)
+        if (c >= 0x80 || !(std::isalnum(c) || c == '.' || c == '_' || c == '-'))
+            return false;
+    return true;
+}
+
+std::string scriptIdFromFileName(const std::string& fileName)
+{
+    const std::string stem = fs::path(fileName).stem().string();
+    std::string id;
+    id.reserve(stem.size());
+    for (const unsigned char c : stem)
+        id.push_back(std::isalnum(c) || c == '.' || c == '_' || c == '-' ? c : '_');
+    if (id.size() > 64)
+        id.resize(64);
+    if (id.empty())
+        id = "script";
+    return id;
+}
+
+// One external-file authoring surface shared by humans and AI agents. The
+// readable working/scripts/*.luau mirror is the surface; scripts.json stays the
+// canonical manifest. A new file must declare its capabilities; a file that
+// also declares @disaster becomes a selectable disaster definition.
+struct ScriptFileHeader
+{
+    std::string bind = "world";
+    bool hasContext = false;
+    std::string context = "server";
+    bool hasCapabilities = false;
+    std::vector<std::string> capabilities;
+
+    bool hasDisaster = false;
+    std::string disasterId;
+    std::string disasterName;
+    std::string disasterDescription;
+    std::string disasterCatalog;
+    float disasterDurationSeconds = 45.0f;
+    int disasterWeight = 10;
+
+    std::string error;
+};
+
+bool parseHeaderTokens(const std::string& value,
+                       std::unordered_map<std::string, std::string>& out,
+                       std::string& error)
+{
+    std::size_t i = 0;
+    while (i < value.size())
+    {
+        while (i < value.size() &&
+               std::isspace(static_cast<unsigned char>(value[i])))
+            ++i;
+        if (i >= value.size())
+            break;
+        const std::size_t keyStart = i;
+        while (i < value.size() && value[i] != '=' &&
+               !std::isspace(static_cast<unsigned char>(value[i])))
+            ++i;
+        if (i >= value.size() || value[i] != '=')
+        {
+            error = "expected key=value";
+            return false;
+        }
+        const std::string key = value.substr(keyStart, i - keyStart);
+        ++i;
+        std::string token;
+        if (i < value.size() && value[i] == '"')
+        {
+            ++i;
+            while (i < value.size() && value[i] != '"')
+            {
+                if (value[i] == '\\' && i + 1 < value.size())
+                    ++i;
+                token.push_back(value[i++]);
+            }
+            if (i >= value.size())
+            {
+                error = "unterminated quoted value";
+                return false;
+            }
+            ++i;
+        }
+        else
+        {
+            const std::size_t tokenStart = i;
+            while (i < value.size() &&
+                   !std::isspace(static_cast<unsigned char>(value[i])))
+                ++i;
+            token = value.substr(tokenStart, i - tokenStart);
+        }
+        if (key.empty())
+        {
+            error = "empty directive key";
+            return false;
+        }
+        out[key] = token;
+    }
+    return true;
+}
+
+ScriptFileHeader parseScriptFileHeader(const std::string& source)
+{
+    ScriptFileHeader header;
+    std::size_t position = 0;
+    while (position <= source.size())
+    {
+        const std::size_t lineEnd = source.find('\n', position);
+        std::string line = source.substr(
+            position, lineEnd == std::string::npos ? std::string::npos
+                                                   : lineEnd - position);
+        position = lineEnd == std::string::npos ? source.size() + 1 : lineEnd + 1;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.rfind("--", 0) != 0)
+            continue;
+        std::string body = trimCopy(line.substr(2));
+        if (body.empty() || body.front() != '@')
+            continue;
+        body = trimCopy(body.substr(1));
+        std::size_t split = 0;
+        while (split < body.size() &&
+               !std::isspace(static_cast<unsigned char>(body[split])))
+            ++split;
+        const std::string name = body.substr(0, split);
+        const std::string value = trimCopy(body.substr(split));
+        if (name == "bind")
+        {
+            header.bind = value.empty() ? "world" : value;
+        }
+        else if (name == "context")
+        {
+            header.hasContext = true;
+            header.context = value;
+        }
+        else if (name == "capabilities" || name == "capability")
+        {
+            header.hasCapabilities = true;
+            std::string list = value;
+            for (char& c : list)
+                if (c == ',')
+                    c = ' ';
+            std::size_t start = 0;
+            while (start < list.size())
+            {
+                while (start < list.size() &&
+                       std::isspace(static_cast<unsigned char>(list[start])))
+                    ++start;
+                const std::size_t end = list.find(' ', start);
+                const std::string capability = list.substr(
+                    start, end == std::string::npos ? std::string::npos
+                                                    : end - start);
+                if (!capability.empty())
+                    header.capabilities.push_back(capability);
+                start = end == std::string::npos ? list.size() : end + 1;
+            }
+        }
+        else if (name == "disaster")
+        {
+            header.hasDisaster = true;
+            std::unordered_map<std::string, std::string> tokens;
+            std::string error;
+            if (!parseHeaderTokens(value, tokens, error))
+            {
+                header.error = "@disaster: " + error;
+                continue;
+            }
+            for (const auto& token : tokens)
+            {
+                const std::string& key = token.first;
+                const std::string& text = token.second;
+                if (key == "id")
+                    header.disasterId = text;
+                else if (key == "name")
+                    header.disasterName = text;
+                else if (key == "description")
+                    header.disasterDescription = text;
+                else if (key == "catalog")
+                    header.disasterCatalog = text;
+                else if (key == "duration_seconds")
+                {
+                    try
+                    {
+                        header.disasterDurationSeconds = std::stof(text);
+                    }
+                    catch (const std::exception&)
+                    {
+                        header.error = "@disaster: duration_seconds is not a number";
+                    }
+                }
+                else if (key == "weight")
+                {
+                    try
+                    {
+                        header.disasterWeight = std::stoi(text);
+                    }
+                    catch (const std::exception&)
+                    {
+                        header.error = "@disaster: weight is not an integer";
+                    }
+                }
+                else
+                {
+                    header.error = "@disaster: unknown field \"" + key + "\"";
+                }
+            }
+        }
+    }
+
+    if (header.error.empty() && header.hasContext &&
+        header.context != "server" && header.context != "client")
+        header.error = "@context must be server or client";
+    if (header.error.empty() && header.hasDisaster)
+    {
+        if (!validDirectiveId(header.disasterId))
+            header.error = "@disaster: id is missing or not a valid id";
+        else if (!header.disasterCatalog.empty() &&
+                 !validDirectiveId(header.disasterCatalog))
+            header.error = "@disaster: catalog is not a valid id";
+        else if (header.disasterDurationSeconds < 5.0f ||
+                 header.disasterDurationSeconds > 300.0f)
+            header.error = "@disaster: duration_seconds must be 5..300";
+        else if (header.disasterWeight < 1 || header.disasterWeight > 1000)
+            header.error = "@disaster: weight must be 1..1000";
+    }
+    if (header.error.empty() && header.hasCapabilities)
+    {
+        std::sort(header.capabilities.begin(), header.capabilities.end());
+        header.capabilities.erase(
+            std::unique(header.capabilities.begin(), header.capabilities.end()),
+            header.capabilities.end());
+        if (header.capabilities.empty())
+            header.error = "@capabilities: list is empty";
+        else if (header.capabilities.size() > 64)
+            header.error = "@capabilities: more than 64 entries";
+    }
+    return header;
+}
+
 std::string bindDirective(const std::string& source)
 {
-    const std::string marker = "-- @bind ";
-    const std::size_t start = source.find(marker);
-    if (start == std::string::npos)
-        return "world";
-    const std::size_t end = source.find('\n', start);
-    std::string value = source.substr(start + marker.size(),
-        end == std::string::npos ? std::string::npos
-                                 : end - start - marker.size());
-    while (!value.empty() && (value.back() == '\r' || value.back() == ' '))
-        value.pop_back();
-    return value.empty() ? "world" : value;
+    return parseScriptFileHeader(source).bind;
 }
 
 struct Script;
@@ -172,7 +420,15 @@ struct ScriptRuntime
     std::uint64_t nextPollMs = 0;
     std::uint64_t pollIntervalMs = kPollIntervalMs;
     std::uint64_t changeDetectedMs = 0;
-    std::string lastRejectedHash;
+    // External-file authoring state. The readable working/scripts directory is
+    // flat, so a filename is the reconciliation key. `externalPollSeeded`
+    // prevents a manifest-only script whose readable file was never observed
+    // from being treated as a delete on the first poll.
+    std::unordered_set<std::string> observedExternalFiles;
+    bool externalPollSeeded = false;
+    std::unordered_set<std::string> headerScripts;
+    std::unordered_map<std::string, std::string> disasterByScript;
+    std::unordered_map<std::string, std::string> rejectedExternalHashes;
     std::uint64_t lastBudgetEventTick = 0;
     std::uint64_t clock = 0;
     double clientSeconds = 0.0;
@@ -245,6 +501,11 @@ struct Script
     std::size_t memoryMax = kScriptMemoryCap;
     std::uint64_t safepoints = 0;
     std::uint64_t safepointMax = kScriptSafepointCap;
+
+    // Parts this script created. The host removes leftovers when the script
+    // stops, unregisters, or is deleted, so a broken or deleted script cannot
+    // orphan replicated bodies.
+    std::vector<std::uint32_t> ownedParts;
 };
 
 thread_local ScriptRuntime* t_runtime = nullptr;
@@ -327,6 +588,11 @@ json scriptFields(const Script& script)
                 {"api_version", script.apiVersion}};
 }
 
+// Defined after gLastRoundPhase. Every server-script effect carries the current
+// round identity so a spawn/damage/cleanup joins to the round and disaster
+// without a second logger.
+json roundCorrelationFields();
+
 void emitScript(const Script& script, const char* name, const char* reason,
                 const std::string& message = {},
                 StructuredLevel level = StructuredLevel::Important)
@@ -340,6 +606,10 @@ void emitEffect(Script& script, const char* name, json fields)
     fields["script_id"] = script.id;
     fields["source_hash"] = script.hash;
     fields["path"] = script.path;
+    const json correlation = roundCorrelationFields();
+    for (auto it = correlation.begin(); it != correlation.end(); ++it)
+        if (!fields.contains(it.key()))
+            fields[it.key()] = it.value();
     if (script.pendingFirstEffect)
     {
         fields["since_reload_ms"] = steadyNowMs() - script.activatedMs;
@@ -489,6 +759,15 @@ std::uint32_t activeTick()
 LuauScriptHost::RoundPhaseContext gLastRoundPhase;
 std::vector<LuauScriptHost::RoundPhaseContext> gPendingRoundPhases;
 std::uint32_t gScriptSoundSerial = 0;
+
+json roundCorrelationFields()
+{
+    if (gLastRoundPhase.phase.empty())
+        return json::object();
+    return json{{"round", gLastRoundPhase.round},
+                {"seed", gLastRoundPhase.seed},
+                {"disaster_id", gLastRoundPhase.disasterId}};
+}
 
 glm::vec3 playerForward(const MimitaNet::ServerPlayer& player)
 {
@@ -2052,6 +2331,7 @@ int api_entity_spawn_part(lua_State* L){
     const std::uint32_t id = system.spawnPart(spec);
     if (PhysicalEntity* entity = system.find(id))
     {
+        script->ownedParts.push_back(id);
         entity->strength = material.strength;
         entity->velocity = fieldVec3(L, 1, "vx", "vy", "vz", glm::vec3(0.0f));
         emitEffect(*script, "luau.world.part_spawned",
@@ -2074,6 +2354,9 @@ int api_entity_remove_part(lua_State* L)
         return 0;
     const std::uint32_t id = static_cast<std::uint32_t>(luaL_checkinteger(L, 1));
     const bool removed = PhysicalEntitySystem::instance().remove(id);
+    script->ownedParts.erase(
+        std::remove(script->ownedParts.begin(), script->ownedParts.end(), id),
+        script->ownedParts.end());
     if (t_runtime)
     {
         for (auto it = t_runtime->heldParts.begin();
@@ -3528,8 +3811,26 @@ bool compileScript(Script& script, std::string& error)
     return true;
 }
 
+void releaseOwnedParts(Script& script)
+{
+    if (script.ownedParts.empty())
+        return;
+    const std::size_t owned = script.ownedParts.size();
+    std::size_t removed = 0;
+    PhysicalEntitySystem& system = PhysicalEntitySystem::instance();
+    for (const std::uint32_t id : script.ownedParts)
+        if (system.remove(id))
+            ++removed;
+    script.ownedParts.clear();
+    json fields = scriptFields(script);
+    fields["owned_parts"] = owned;
+    fields["removed_parts"] = removed;
+    emitEvent("luau.script.cleanup", "script_closed", {}, fields);
+}
+
 void closeScript(Script& script)
 {
+    releaseOwnedParts(script);
     if (script.state)
     {
         lua_close(script.state);
@@ -3545,6 +3846,86 @@ void closeScript(Script& script)
     script.interactionFns.clear();
     script.triggerTouchFns.clear();
     script.triggerLeaveFns.clear();
+    script.roundPhaseFns.clear();
+}
+
+void unregisterScriptDisaster(ScriptRuntime& runtime, const std::string& scriptId,
+                              const std::string& projectId, const char* reason)
+{
+    const auto entry = runtime.disasterByScript.find(scriptId);
+    if (entry == runtime.disasterByScript.end())
+        return;
+    const std::string disasterId = entry->second;
+    MimitaGamemode::DisasterScriptRegistry::instance().remove(disasterId);
+    emitEvent("luau.disaster.unregistered", reason, {},
+              json{{"world_id", projectId},
+                   {"disaster_id", disasterId},
+                   {"script_id", scriptId},
+                   {"reason", reason}});
+    runtime.disasterByScript.erase(entry);
+}
+
+void unregisterAllScriptDisasters(ScriptRuntime& runtime, const char* reason)
+{
+    if (runtime.role != "server")
+        return;
+    while (!runtime.disasterByScript.empty())
+        unregisterScriptDisaster(runtime, runtime.disasterByScript.begin()->first,
+                                 runtime.projectId, reason);
+}
+
+void registerScriptDisaster(
+    ScriptRuntime& runtime,
+    const MimitaWorldProject::WorldProjectScriptDocument& doc,
+    const ScriptFileHeader& header, const std::string& projectId)
+{
+    if (!header.hasDisaster)
+    {
+        unregisterScriptDisaster(runtime, doc.scriptId, projectId,
+                                 "header_removed");
+        return;
+    }
+    const auto existing = runtime.disasterByScript.find(doc.scriptId);
+    if (existing != runtime.disasterByScript.end() &&
+        existing->second != header.disasterId)
+        unregisterScriptDisaster(runtime, doc.scriptId, projectId, "id_changed");
+
+    MimitaGamemode::DisasterScriptDefinition definition;
+    definition.id = header.disasterId;
+    definition.name = header.disasterName.empty() ? header.disasterId
+                                                  : header.disasterName;
+    definition.description = header.disasterDescription;
+    definition.durationSeconds = header.disasterDurationSeconds;
+    definition.weight = header.disasterWeight;
+    definition.catalog = header.disasterCatalog;
+    definition.scriptId = doc.scriptId;
+    definition.sourceHash = doc.sourceSha256;
+    definition.path = doc.path;
+    MimitaGamemode::DisasterScriptDefinition current;
+    const bool had = MimitaGamemode::DisasterScriptRegistry::instance().find(
+        definition.id, &current);
+    const bool changed =
+        !had || current.sourceHash != definition.sourceHash ||
+        current.scriptId != definition.scriptId ||
+        current.path != definition.path ||
+        current.name != definition.name ||
+        current.durationSeconds != definition.durationSeconds ||
+        current.weight != definition.weight ||
+        current.catalog != definition.catalog;
+    MimitaGamemode::DisasterScriptRegistry::instance().upsert(definition);
+    runtime.disasterByScript[doc.scriptId] = definition.id;
+    if (!changed)
+        return;
+    emitEvent("luau.disaster.registered", had ? "updated" : "added", {},
+              json{{"world_id", projectId},
+                   {"disaster_id", definition.id},
+                   {"script_id", definition.scriptId},
+                   {"source_hash", definition.sourceHash},
+                   {"relative_path", definition.path},
+                   {"duration_seconds", definition.durationSeconds},
+                   {"weight", definition.weight},
+                   {"catalog", definition.catalog},
+                   {"from_script", true}});
 }
 
 void failScript(Script& script, const char* phase, const std::string& error)
@@ -3585,6 +3966,7 @@ void releaseActorHold(ScriptRuntime& runtime, std::uint32_t playerId)
 
 void closeRuntime(ScriptRuntime& runtime, const char* reason)
 {
+    unregisterAllScriptDisasters(runtime, "runtime_closed");
     for (auto& script : runtime.scripts)
     {
         if (script)
@@ -3699,12 +4081,6 @@ bool callRefWithTable(ScriptRuntime& runtime, Script& script, int ref,
     return true;
 }
 
-bool sourceDiffers(const MimitaWorldProject::WorldProjectScriptDocument& doc,
-                   const std::string& source)
-{
-    return MimitaWorldProject::sha256Hex(source) != doc.sourceSha256;
-}
-
 bool checkExternalFiles(
     ScriptRuntime& runtime, const std::string& projectId,
     std::vector<MimitaWorldProject::WorldProjectScriptDocument>& docs)
@@ -3718,7 +4094,13 @@ bool checkExternalFiles(
     if (!fs::is_directory(scriptsDir, ec))
         return false;
 
-    bool changed = false;
+    struct ExternalFile
+    {
+        std::string name;
+        std::string text;
+        std::string hash;
+    };
+    std::vector<ExternalFile> files;
     for (const fs::directory_entry& entry : fs::directory_iterator(scriptsDir, ec))
     {
         if (ec || !entry.is_regular_file())
@@ -3728,61 +4110,244 @@ bool checkExternalFiles(
         std::ifstream input(entry.path(), std::ios::binary);
         if (!input)
             continue;
-        std::string text((std::istreambuf_iterator<char>(input)),
+        ExternalFile file;
+        file.name = entry.path().filename().string();
+        file.text.assign(std::istreambuf_iterator<char>(input),
                          std::istreambuf_iterator<char>());
-        const std::string base = entry.path().filename().string();
-        for (auto& doc : docs)
+        file.hash = MimitaWorldProject::sha256Hex(file.text);
+        files.push_back(std::move(file));
+    }
+    std::sort(files.begin(), files.end(),
+              [](const ExternalFile& a, const ExternalFile& b) {
+                  return a.name < b.name;
+              });
+
+    std::unordered_set<std::string> present;
+    present.reserve(files.size());
+    for (const ExternalFile& file : files)
+        present.insert(file.name);
+
+    bool changed = false;
+
+    // A deletion is inferred only for a file this runtime observed on a previous
+    // poll. A manifest-only script whose readable mirror was never seen is not
+    // removed just because it is absent from the directory.
+    if (runtime.externalPollSeeded)
+    {
+        for (auto it = runtime.observedExternalFiles.begin();
+             it != runtime.observedExternalFiles.end();)
         {
-            if (fs::path(doc.path).filename().string() != base)
+            const std::string name = *it;
+            if (present.count(name))
+            {
+                ++it;
                 continue;
-            if (!sourceDiffers(doc, text))
-                break;
-            try
-            {
-                const std::string bytecode = Luau::compile(text);
-                if (bytecode.empty())
-                    throw std::runtime_error("Luau compiler produced no bytecode");
             }
-            catch (const std::exception& failure)
-            {
-                const std::string rejectedHash = MimitaWorldProject::sha256Hex(text);
-                if (rejectedHash == runtime.lastRejectedHash)
-                    return false;
-                runtime.lastRejectedHash = rejectedHash;
-                const std::string message = failure.what();
-                json fields{{"world_id", projectId},
-                            {"script_id", doc.scriptId},
-                            {"relative_path", doc.path},
-                            {"old_hash", doc.sourceSha256},
-                            {"new_hash", rejectedHash},
-                            {"phase", "compile"},
-                            {"reason", "external_compile_error"},
-                            {"error", message}};
-                const std::string line = extractLine(message);
-                if (!line.empty())
-                    fields["line"] = line;
-                fields["active_hash"] = doc.sourceSha256;
-                emitEvent("code_editor.live_reload.rejected",
-                          "external_compile_error", message, fields);
-                emitEvent("code_editor.external_change.rejected",
-                          "external_compile_error", message, fields);
-                return false;
-            }
-            json fields{{"world_id", projectId},
-                        {"relative_path", doc.path},
-                        {"old_hash", doc.sourceSha256},
-                        {"new_hash", MimitaWorldProject::sha256Hex(text)},
-                        {"change_source", "external"}};
-            emitEvent("code_editor.external_change.detected", "external",
-                      {}, fields, StructuredLevel::Verbose);
-            doc.source = text;
-            doc.byteLength = text.size();
-            doc.sourceSha256 = MimitaWorldProject::sha256Hex(text);
-            runtime.changeDetectedMs = steadyNowMs();
+            it = runtime.observedExternalFiles.erase(it);
+            const auto doc = std::find_if(
+                docs.begin(), docs.end(),
+                [&](const MimitaWorldProject::WorldProjectScriptDocument& d) {
+                    return fs::path(d.path).filename().string() == name;
+                });
+            if (doc == docs.end())
+                continue;
+            const std::string scriptId = doc->scriptId;
+            const std::string path = doc->path;
+            const std::string hash = doc->sourceSha256;
+            unregisterScriptDisaster(runtime, scriptId, projectId,
+                                     "file_removed");
+            runtime.headerScripts.erase(scriptId);
+            runtime.rejectedExternalHashes.erase(name);
+            emitEvent("code_editor.external_file.deleted", "external", {},
+                      json{{"world_id", projectId},
+                           {"script_id", scriptId},
+                           {"relative_path", path},
+                           {"source_hash", hash},
+                           {"change_source", "external"}});
+            docs.erase(doc);
             changed = true;
-            break;
         }
     }
+
+    for (const ExternalFile& file : files)
+    {
+        auto doc = std::find_if(
+            docs.begin(), docs.end(),
+            [&](const MimitaWorldProject::WorldProjectScriptDocument& d) {
+                return fs::path(d.path).filename().string() == file.name;
+            });
+        const bool isNew = doc == docs.end();
+        if (!isNew && doc->sourceSha256 == file.hash)
+        {
+            runtime.observedExternalFiles.insert(file.name);
+            continue;
+        }
+
+        const ScriptFileHeader header = parseScriptFileHeader(file.text);
+        const std::string activeHash = isNew ? std::string() : doc->sourceSha256;
+        const std::string relativePath =
+            isNew ? "scripts/" + file.name : doc->path;
+
+        auto reject = [&](const char* reason, const std::string& message) {
+            const auto previous = runtime.rejectedExternalHashes.find(file.name);
+            if (previous != runtime.rejectedExternalHashes.end() &&
+                previous->second == file.hash)
+                return;
+            runtime.rejectedExternalHashes[file.name] = file.hash;
+            json fields{{"world_id", projectId},
+                        {"relative_path", relativePath},
+                        {"new_hash", file.hash},
+                        {"active_hash", activeHash},
+                        {"change_source", "external"},
+                        {"phase", "validate"},
+                        {"reason", reason}};
+            if (!isNew)
+                fields["script_id"] = doc->scriptId;
+            if (!message.empty())
+                fields["error"] = message;
+            const std::string line = extractLine(message);
+            if (!line.empty())
+                fields["line"] = line;
+            emitEvent("code_editor.external_file.rejected", reason, message,
+                      fields);
+            emitEvent("code_editor.external_change.rejected", reason, message,
+                      fields);
+            if (!isNew)
+                emitEvent("code_editor.live_reload.rejected", reason, message,
+                          fields);
+        };
+
+        if (!header.error.empty())
+        {
+            reject("invalid_header", header.error);
+            continue;
+        }
+        if (isNew && !header.hasCapabilities)
+        {
+            reject("missing_capabilities",
+                   "a new external script must declare -- @capabilities");
+            continue;
+        }
+        if (!isNew && runtime.headerScripts.count(doc->scriptId) &&
+            !header.hasCapabilities)
+        {
+            reject("missing_capabilities",
+                   "the -- @capabilities header must remain present");
+            continue;
+        }
+
+        try
+        {
+            const std::string bytecode = Luau::compile(file.text);
+            if (bytecode.empty())
+                throw std::runtime_error("Luau compiler produced no bytecode");
+        }
+        catch (const std::exception& failure)
+        {
+            reject("external_compile_error", failure.what());
+            continue;
+        }
+
+        MimitaWorldProject::WorldProjectScriptDocument next;
+        if (isNew)
+        {
+            next.scriptId = scriptIdFromFileName(file.name);
+            next.path = relativePath;
+            next.kind = "world";
+            next.context = header.hasContext ? header.context : "server";
+            next.apiVersion = "1";
+            const bool duplicateId = std::any_of(
+                docs.begin(), docs.end(),
+                [&](const MimitaWorldProject::WorldProjectScriptDocument& d) {
+                    return d.scriptId == next.scriptId;
+                });
+            if (!validDirectiveId(next.scriptId) || duplicateId)
+            {
+                reject(duplicateId ? "duplicate_script_id" : "invalid_script_id",
+                       "cannot derive a unique script id from \"" + file.name +
+                           "\"");
+                continue;
+            }
+        }
+        else
+        {
+            next = *doc;
+            if (header.hasContext && header.context != doc->context)
+            {
+                reject("context_change_not_allowed",
+                       "an external file cannot change its manifest context");
+                continue;
+            }
+        }
+
+        if (header.hasCapabilities)
+            next.capabilities = header.capabilities;
+        next.source = file.text;
+        next.byteLength = file.text.size();
+        next.sourceSha256 = file.hash;
+
+        if (header.hasDisaster && next.context != "server")
+        {
+            reject("disaster_requires_server",
+                   "@disaster is server-authoritative and requires @context server");
+            continue;
+        }
+        if (header.hasDisaster)
+        {
+            std::string owner;
+            for (const auto& entry : runtime.disasterByScript)
+                if (entry.first != next.scriptId &&
+                    entry.second == header.disasterId)
+                {
+                    owner = entry.first;
+                    break;
+                }
+            if (!owner.empty())
+            {
+                reject("duplicate_disaster_id",
+                       "disaster id \"" + header.disasterId +
+                           "\" is already registered by script \"" + owner + "\"");
+                continue;
+            }
+        }
+
+        if (isNew)
+        {
+            docs.push_back(std::move(next));
+            runtime.headerScripts.insert(docs.back().scriptId);
+            emitEvent("code_editor.external_file.detected", "external", {},
+                      json{{"world_id", projectId},
+                           {"script_id", docs.back().scriptId},
+                           {"relative_path", docs.back().path},
+                           {"source_hash", docs.back().sourceSha256},
+                           {"bytes", docs.back().byteLength},
+                           {"capabilities", docs.back().capabilities},
+                           {"change_source", "external"}});
+            registerScriptDisaster(runtime, docs.back(), header, projectId);
+        }
+        else
+        {
+            emitEvent("code_editor.external_change.detected", "external", {},
+                      json{{"world_id", projectId},
+                           {"script_id", next.scriptId},
+                           {"relative_path", next.path},
+                           {"old_hash", doc->sourceSha256},
+                           {"new_hash", next.sourceSha256},
+                           {"change_source", "external"}},
+                      StructuredLevel::Verbose);
+            *doc = next;
+            if (header.hasCapabilities)
+                runtime.headerScripts.insert(doc->scriptId);
+            registerScriptDisaster(runtime, *doc, header, projectId);
+        }
+        runtime.rejectedExternalHashes.erase(file.name);
+        runtime.changeDetectedMs = steadyNowMs();
+        runtime.observedExternalFiles.insert(file.name);
+        changed = true;
+    }
+
+    runtime.observedExternalFiles = present;
+    runtime.externalPollSeeded = true;
     return changed;
 }
 
@@ -3949,7 +4514,26 @@ bool reloadRuntime(
     runtime.scripts = std::move(next);
     runtime.signature = signature;
     runtime.hasLoaded = true;
-    runtime.lastRejectedHash.clear();
+
+    // Rebuild script-owned disaster definitions from the active documents on
+    // every server reload. A file already in scripts.json is unchanged on the
+    // next start, so the external-change path alone would never register it.
+    if (runtime.role == "server")
+    {
+        for (const auto& script : runtime.scripts)
+        {
+            if (!script || script->failed || script->context != "server")
+                continue;
+            const ScriptFileHeader header = parseScriptFileHeader(script->source);
+            if (!header.hasDisaster || !header.error.empty())
+                continue;
+            MimitaWorldProject::WorldProjectScriptDocument doc;
+            doc.scriptId = script->id;
+            doc.path = script->path;
+            doc.sourceSha256 = script->hash;
+            registerScriptDisaster(runtime, doc, header, projectId);
+        }
+    }
 
     if (runtime.scripts.empty())
     {

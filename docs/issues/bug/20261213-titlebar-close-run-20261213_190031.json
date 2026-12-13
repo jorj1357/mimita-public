@@ -1,0 +1,23 @@
+## measurement identity
+
+- run: `20261213_190031`
+- game generation: `1206` (dll `c57eba275288`)
+- mode/map/profile: `current` / `arena1` / `tdm-validation`
+- run dir: `C:\mimita-v9\logs\2026-12-13\20261213_190031`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-13\20261213_190031\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-13\20261213_190031\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-13\20261213_190031\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `game.host.shutdown.completed` | 1 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `game.host.shutdown.completed` | `total_ms` | ms | 1 | 1063.000 | 1063.000 | 1063.000 | 1063.000 | 1063.000 | 1063.000 |
+

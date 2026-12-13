@@ -6,7 +6,9 @@ import importlib.util
 import os
 import sys
 import tempfile
+import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -287,6 +289,228 @@ class WakePromptTests(unittest.TestCase):
             self.assertIn("requests", info)
             state.clear_paused("unit-test")
             self.assertFalse(state.is_paused()[0])
+
+
+class WakeAdmissionTests(unittest.TestCase):
+    """Host-pressure admission, quota, FIFO, dedupe, and cleanup contracts."""
+
+    def setUp(self) -> None:
+        self.module = load_agent_wake()
+        self.policy = self.module.policy()
+        self.saved_env = {
+            key: os.environ.get(key)
+            for key in ("MIMITA_WAKE_DISABLED", "MIMITA_AGENT_WAKE_ROOT",
+                        "MIMITA_AGENT_WAKE_NO_DAEMON")
+        }
+        os.environ.pop("MIMITA_WAKE_DISABLED", None)
+        os.environ["MIMITA_AGENT_WAKE_NO_DAEMON"] = "1"
+        self.healthy = {"available": True, "cpu_percent": 10.0,
+                        "available_ram_mb": 8000.0}
+
+    def tearDown(self) -> None:
+        for key, value in self.saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def request(self, *, age_seconds: float = 0.0, **overrides) -> dict:
+        created = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
+        request = {
+            "id": "wake-0123456789ab",
+            "agent": "build-wait-reviewer",
+            "issue": "issue-0123456789ab",
+            "status": "queued",
+            "created_utc": created.isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z"),
+            "_path": "unused.json",
+        }
+        request.update(overrides)
+        return request
+
+    def decide(self, request: dict, **kwargs) -> dict:
+        kwargs.setdefault("values", self.policy)
+        kwargs.setdefault("sample", self.healthy)
+        kwargs.setdefault("active", 0)
+        kwargs.setdefault("building", (False, ""))
+        return self.module.admission(request, **kwargs)
+
+    def test_admission_defers_while_a_build_is_active(self) -> None:
+        decision = self.decide(self.request(),
+                               building=(True, "game_dll_building"))
+        self.assertFalse(decision["admit"])
+        self.assertTrue(decision["reason"].startswith("build_in_progress:"))
+        self.assertIn("game_dll_building", decision["reason"])
+
+    def test_admission_defers_over_quota(self) -> None:
+        decision = self.decide(self.request(),
+                               active=int(self.policy["max_active_wakes"]))
+        self.assertFalse(decision["admit"])
+        self.assertEqual(decision["reason"], "wake_quota")
+
+    def test_admission_defers_below_ram_floor(self) -> None:
+        decision = self.decide(
+            self.request(),
+            sample={"available": True, "cpu_percent": 10.0,
+                    "available_ram_mb": 2500.0})
+        self.assertFalse(decision["admit"])
+        self.assertTrue(decision["reason"].startswith("resource_pressure:ram"))
+
+    def test_admission_defers_above_cpu_ceiling(self) -> None:
+        decision = self.decide(
+            self.request(),
+            sample={"available": True,
+                    "cpu_percent": self.policy["max_host_cpu_percent"] + 5,
+                    "available_ram_mb": 8000.0})
+        self.assertFalse(decision["admit"])
+        self.assertTrue(decision["reason"].startswith("resource_pressure:cpu"))
+
+    def test_admission_fails_closed_when_no_sampler(self) -> None:
+        decision = self.decide(
+            self.request(),
+            sample={"available": False, "reason": "psutil_unavailable"})
+        self.assertFalse(decision["admit"])
+        self.assertIn("resource_sample_unavailable", decision["reason"])
+
+    def test_pressure_overrides_after_max_defer_but_build_never_does(self) -> None:
+        aged = self.request(age_seconds=self.policy["max_defer_seconds"] + 60)
+        override = self.decide(
+            aged, sample={"available": True, "cpu_percent": 10.0,
+                          "available_ram_mb": 2000.0})
+        self.assertTrue(override["admit"])
+        self.assertTrue(override["override"])
+        blocked = self.decide(aged, building=(True, "batch_build_active"))
+        self.assertFalse(blocked["admit"])
+        self.assertFalse(blocked["override"])
+
+    def test_run_once_launches_oldest_first_and_defers_the_rest(self) -> None:
+        oldest = self.request(id="wake-oldest", age_seconds=900)
+        middle = self.request(id="wake-middle", age_seconds=600)
+        newest = self.request(id="wake-newest", age_seconds=300)
+        launched: list[str] = []
+
+        def fake_launch(request: dict, **_kwargs) -> dict:
+            launched.append(str(request["id"]))
+            return {"wake": request["id"]}
+
+        with mock.patch.object(self.module, "reconcile_sessions",
+                              return_value=[]), \
+                mock.patch.object(self.module, "load_requests",
+                                  return_value=[newest, oldest, middle]), \
+                mock.patch.object(self.module, "host_sample",
+                                  return_value=self.healthy), \
+                mock.patch.object(self.module, "build_state",
+                                  return_value=(False, "")), \
+                mock.patch.object(self.module, "active_wakes",
+                                  return_value=[]), \
+                mock.patch.object(self.module, "condition_met",
+                                  return_value=(True, "manual")), \
+                mock.patch.object(self.module, "write_json"), \
+                mock.patch.object(self.module, "_record_deferral") as deferral, \
+                mock.patch.object(self.module, "append_event"), \
+                mock.patch.object(self.module, "launch", side_effect=fake_launch):
+            results = self.module.run_once()
+        self.assertEqual(launched, ["wake-oldest", "wake-middle"])
+        deferred = [row for row in results if row.get("status") == "deferred"]
+        self.assertEqual(len(deferred), 1)
+        self.assertEqual(deferred[0]["wait_reason"], "wake_quota")
+        self.assertEqual(deferral.call_count, 1)
+
+    def test_add_request_dedupes_same_issue_agent_and_condition(self) -> None:
+        existing = self.request(condition={"kind": "manual"})
+        args = self.module.argparse.Namespace(
+            agent="build-wait-reviewer", issue="issue-0123456789ab",
+            dedupe_key="", prompt="do work", prompt_file="", when="manual",
+            adapter="opencode", surface="session", fallback_adapter=[],
+            model="", opencode_agent="", opencode_server="",
+            adapter_command="", journal="", event="", field="", value="",
+            min_generation=0, revision="", attempt_id="",
+            timeout_seconds=0)
+        with mock.patch.object(self.module, "load_requests",
+                               return_value=[existing]), \
+                mock.patch.object(self.module, "append_event") as event:
+            result = self.module.add_request(args)
+        self.assertEqual(result, existing)
+        self.assertEqual(event.call_args.args[0], "wake.deduplicated")
+
+    def test_healthier_request_for_a_different_condition_is_not_deduped(self) -> None:
+        existing = self.request(condition={"kind": "build-failed"})
+        args = self.module.argparse.Namespace(
+            agent="build-wait-reviewer", issue="issue-0123456789ab",
+            dedupe_key="", prompt="do work", prompt_file="", when="manual",
+            adapter="opencode", surface="session", fallback_adapter=[],
+            model="", opencode_agent="", opencode_server="",
+            adapter_command="", journal="", event="", field="", value="",
+            min_generation=0, revision="", attempt_id="",
+            timeout_seconds=0)
+        with mock.patch.object(self.module, "load_requests",
+                               return_value=[existing]), \
+                mock.patch.object(self.module, "write_json"), \
+                mock.patch.object(self.module, "append_event"), \
+                mock.patch.object(self.module, "ensure_daemon",
+                                  return_value=0):
+            result = self.module.add_request(args)
+        self.assertNotEqual(result.get("id"), existing.get("id"))
+        self.assertEqual(result.get("surface"), "session")
+
+    def test_maintenance_cancels_stale_confirm_tabs_and_archives_terminal(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            requests = root / "requests"
+            requests.mkdir()
+            stale = self.request(id="wake-stale", status="awaiting-send",
+                                 age_seconds=48 * 3600,
+                                 updated_utc=datetime.now(timezone.utc)
+                                 .replace(microsecond=0).isoformat()
+                                 .replace("+00:00", "Z"))
+            old_terminal = self.request(id="wake-old", status="delivered",
+                                        age_seconds=40 * 86400)
+            self.module.write_json(requests / "wake-stale.json", stale)
+            self.module.write_json(requests / "wake-old.json", old_terminal)
+            with mock.patch.object(self.module, "REQUEST_ROOT", requests), \
+                    mock.patch.object(self.module, "ARCHIVE_ROOT",
+                                      root / "archive"), \
+                    mock.patch.object(self.module, "MAINTENANCE_STAMP",
+                                      root / "maintenance.json"), \
+                    mock.patch.object(self.module, "append_event"):
+                result = self.module.maintenance()
+            self.assertEqual(result["cancelled"], ["wake-stale"])
+            self.assertEqual(result["archived"], 1)
+            cancelled = self.module.read_json(requests / "wake-stale.json")
+            self.assertEqual(cancelled["status"], "cancelled")
+            self.assertFalse((requests / "wake-old.json").exists())
+
+    def test_follow_opens_session_tab_without_a_prefilled_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "wake.json"
+            request = self.request(session_id="ses_abc", surface="session",
+                                   status="launched", child_pid=0)
+            self.module.write_json(path, request)
+            loaded = {**request, "_path": str(path)}
+            opened: list[str] = []
+            with mock.patch.object(self.module, "reconcile_sessions",
+                                   return_value=[]), \
+                    mock.patch.object(self.module, "load_requests",
+                                      return_value=[loaded]), \
+                    mock.patch.object(self.module, "_open_url",
+                                      side_effect=opened.append), \
+                    mock.patch.object(self.module, "append_event") as event:
+                result = self.module.follow("wake-0123456789ab", attempts=1)
+            saved = self.module.read_json(path)
+            self.assertTrue(result["opened"])
+            self.assertEqual(opened, ["opencode://session/ses_abc"])
+            self.assertIn("tab_opened_utc", saved)
+            self.assertEqual(event.call_args.args[0], "wake.session.opened")
+
+    def test_legacy_headless_wake_still_opens_the_session_tab(self) -> None:
+        self.assertTrue(self.module._should_open_tab(
+            self.request(surface="headless", adapter="opencode")))
+        self.assertTrue(self.module._should_open_tab(
+            self.request(surface="session", adapter="opencode")))
+        self.assertFalse(self.module._should_open_tab(
+            self.request(surface="tab", adapter="opencode")))
+        self.assertFalse(self.module._should_open_tab(
+            self.request(surface="session", adapter="codex")))
 
 
 if __name__ == "__main__":

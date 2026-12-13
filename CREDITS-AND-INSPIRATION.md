@@ -1,3 +1,11 @@
+2026 12 13 1411 jorj
+
+https://github.com/bulletphysics/bullet3 bullet phiscs refrcen, generarl phiscs here 
+
+https://github.com/ZealanL/RocketSim rocketsim  do 20 min of gamepla per secong , has like wheels phsics i think?
+
+https://github.com/adventure-gpt/catsim-public catsim for rocket leauge , bti for bit recreation 100% tick for ticka ccurate? 
+
 2026 12 08 1021 jorj
 
 https://github.com/lewistardif/RocketLeagueMinecraft/blob/main/crates/rl_car_core/src/camera.rs 

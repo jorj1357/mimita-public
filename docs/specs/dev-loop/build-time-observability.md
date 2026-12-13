@@ -104,6 +104,74 @@ Dependency stats are collected in parallel and the scan reports parse and stat
 time separately; neither is compile time. A new lane with identical source should become an
 incremental or cached build, not another full cold build.
 
+### R-BUILD-CACHE-EXPLAIN-01 — Cache decision explainability
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| open | Whole-game DLL cache diagnostics | root dev-loop; `devscripts/game_build_worker.py` and `devscripts/dev_loop/game_build.py` | - | 2026-12-13 |
+
+Numbers: no new compile or runtime threshold; cache summary examples are bounded.
+
+Good events: `dev-loop.game-build.started` explains the current and previous
+cache identity; the terminal `dev-loop.game-build.scan` accounts for each
+translation unit and reports typed invalidation totals.
+
+Bad events: a full compile has unclassified translation units, or an identity
+change has no input-level explanation.
+
+Falsifier: the attempt record alone cannot explain why any translation unit
+was compiled or skipped.
+
+**Owner:** `devscripts/game_build_worker.py::flags_identity`,
+`Progress.record_cache_invalidations`, and `build`;
+`devscripts/dev_loop/game_build.py::_worker_metrics_summary`; and
+`devscripts/build-report.py` for persisted history.
+
+Every game-DLL attempt records why each translation unit was compiled or
+reused, and whether it uses the same object-cache identity as the last
+published build. The attempt summary and existing
+`dev-loop.game-build.started` / `dev-loop.game-build.scan` records carry:
+
+- The current cache identity and normalized inputs: compiler identity, build
+  mode, PCH setting, ordered include-search entries, defines, and other compile
+  flags that affect object contents.
+- The previous published cache identity and normalized inputs, plus a bounded
+  field-by-field difference. If previous inputs are unavailable, report
+  `unknown` and why; never infer the changed flag from the hash alone.
+- The exact object-cache directory selected and its pre-build inventory:
+  object count, depfile count, invalid/empty counts, whether the directory was
+  newly created, and whether objects were seeded into it.
+- Per-translation-unit compile/skip outcomes and typed causes, aggregated by
+  cause in the terminal scan. Causes distinguish absent depfile, unparsable or
+  empty depfile, missing/empty object, changed source, changed dependency, PCH
+  change, explicit force, and cache-identity mismatch. Keep bounded example
+  paths per cause in summary fields while preserving the existing per-TU stream.
+- External static dependencies in a separate record, with dependency name,
+  cache key, hit/miss, result, and measured duration. RocketSim archive reuse is
+  never counted as game-object reuse.
+
+When identity differs from the previous published build, the record states
+whether a fresh cache is required by changed compile inputs. If inputs match
+but the selected cache is absent or incomplete, it reports cache loss/reuse
+failure. A changed include-search order is a compile-input change and must
+invalidate affected objects; the worker must not reuse objects across
+incompatible settings.
+
+**Good evidence:** the started record explains the selected identity and its
+comparison to the previous published identity; the terminal scan accounts for
+every source as compiled or skipped with a reason; the postmortem reports
+per-reason totals and separately measured external dependency results.
+
+**Bad evidence:** a full rebuild reports only `missing or invalid dependency
+file` for every source without saying whether the cache directory was new,
+whether flags changed, or whether a prior compatible cache exists; hashes
+differ with no input comparison; RocketSim hits are presented as game-object
+hits; or missing diagnostic values are written as zero.
+
+**Falsifier:** a reader cannot determine from the attempt record alone why a
+translation unit was compiled or skipped, or distinguish a required recompile
+after a compile-input change from accidental cache loss.
+
 ## Time and identity rules
 
 - Store event timestamps as UTC ISO 8601 with `Z`, following the universal
@@ -840,6 +908,7 @@ writer cannot block another.
 
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
+| 2026-12-13 | Record normalized compiler/cache identity inputs, compare them to the previous published build, inventory the selected cache before compilation, aggregate typed invalidation reasons, and report external dependency caches separately | Attempt `game-dll-20261213T184928955535Z-8876c5` reported 739 `missing or invalid dependency file` invalidations under a new cache identity, but its record did not explain the changed setting. Review of the active worker diff verified the cause: RocketSim include directories changed from `-I` to `-idirafter` so Bullet's `VERSION` file could not shadow the standard C++ `<version>` header. This intentional global compile-input change required a new object identity. The attempt separately reported the RocketSim archive as a cache hit, so external-dependency reuse and game-object reuse must be visible independently. Never bypass compile-flag identity because stale objects can create invalid DLLs. | issue-1d8c82e7b1ee / ctx-642c53b3a129 | agent proposal |
 | 2026-12-10 | Normalize every depfile dependency through any `.dev/build-snapshots/<id>/source/` prefix to its live-tree path, and make the cache-marker fast path reject a set whose newest object is older than any project `src/`/`include/` header or source | Generation-1192 linked a `server-packets.o` compiled against a pre-growth `ServerGamemodeState` for over an hour. Its depfile named the 17:50 snapshot, so `relative_to(SOURCE_ROOT)` failed, the live header was never stat'ed, and the object stayed "fresh" while `server-gamemode.o` used the new layout. `matchMode` was read 0x68 bytes early, over the empty `std::vector<KillRewardRecord>`, and the json log copied `{data=nullptr,size=0}` as a std::string -> four ACCESS_VIOLATION reads at 0x0 in run 20261210_223230. The fast no-op marker additionally validated only the PCH and external deps, so a project edit could not invalidate it | User report; issue-91d829eed477 | agent proposal |
 | 2026-12-09 | Persist and display per-request creation, approval, dev-loop queue, and terminal timing separately from attempt wall time; use the ready artifact's `published_utc` as successful non-no-op request terminal | Natural attempt 5e50dd spent 195.258 s from request creation to approval, 6.933 s approval-to-queued, 0.038 s queued-to-building, 0.028 s building-to-attempt, and 966.302 s approval-to-ready. The attempt summary completion precedes `ready.json` by 27 ms, while the dashboard history exposed attempt timing only. The acceptance clock alone hides approval delay; the request-created clock alone hides which queue owned it | User's active build-observability goal; issue-136d4553ff92 | agent proposal |
 | 2026-12-08 | Include per-file queue wait and available compiler-profile details beside compile duration for the bounded top five slow TUs in the postmortem | The attempt JSONL already has these typed rows, while the summary kept only compile durations and aggregate queue statistics; the extra view makes the dominant compilation cost directly actionable without rescanning logs | User's active build-observability goal; issue-136d4553ff92 | human |

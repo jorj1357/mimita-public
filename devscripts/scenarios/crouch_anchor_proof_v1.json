@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "crouch_anchor_proof_v1",
+  "description": "R-MOVE-CROUCH-ANCHOR-01 runtime proof in one run: grounded standing/crouched capsule geometry, a crouched jump launch and landing, and an authoritative server capsule sample. Counterstrike mode uses weapon set 1 whose slot 3 is the rocket launcher, so equipping slot 3 and firing gives the server projectile sweep that builds the authoritative capsule snapshot. Run once per anchor mode with the identical profile/map/spawn.",
+  "launch": {
+    "profile": "crouch-proof",
+    "launch_mode": 41,
+    "map": "dust2cyberiav4",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "real client for R-MOVE-CROUCH-ANCHOR-01 capsule evidence",
+    "run_scope": "isolated"
+  },
+  "setup": [
+    {"id": "wait_client_spawn", "wait_for_event": "client.actor.spawn_activated.received", "timeout_seconds": 180},
+    {"id": "settle_spawn", "wait_seconds": 6}
+  ],
+  "steps": [
+    {"id": "standing_snapshot", "command": "agent.snapshot", "args": ["crouch-stand"], "delay_ms_after": 400},
+    {"id": "crouch_air", "command": "agent.crouch", "args": ["1"], "delay_ms_after": 2500},
+    {"id": "crouch_release", "command": "agent.crouch", "args": ["0"], "delay_ms_after": 1200},
+    {"id": "crouch_grounded", "command": "agent.crouch", "args": ["1"], "delay_ms_after": 1200},
+    {"id": "crouched_snapshot", "command": "agent.snapshot", "args": ["crouch-crouched"], "delay_ms_after": 400},
+    {"id": "jump", "command": "agent.action", "args": ["jump"], "delay_ms_after": 200},
+    {"id": "apex_snapshot", "command": "agent.snapshot", "args": ["crouch-apex"], "delay_ms_after": 400},
+    {"id": "wait_land", "wait_seconds": 4},
+    {"id": "landed_snapshot", "command": "agent.snapshot", "args": ["crouch-landed"], "delay_ms_after": 300},
+    {"id": "equip_rocket", "command": "agent.terminal", "args": ["equipslot", "3"], "delay_ms_after": 1200},
+    {"id": "aim_away", "command": "agent.aim", "args": ["0.0", "0.0", "60.0"], "delay_ms_after": 300},
+    {"id": "fire_projectile", "command": "agent.shoot", "args": [], "delay_ms_after": 1500},
+    {"id": "server_sample_snapshot", "command": "agent.snapshot", "args": ["crouch-server-sample"], "delay_ms_after": 300},
+    {"id": "crouch_off", "command": "agent.crouch", "args": ["0"], "delay_ms_after": 1200},
+    {"id": "standing_again_snapshot", "command": "agent.snapshot", "args": ["crouch-stand-again"], "delay_ms_after": 300},
+    {"id": "parity_equip", "command": "agent.terminal", "args": ["equipslot", "3"], "delay_ms_after": 800},
+    {"id": "parity_aim", "command": "agent.aim", "args": ["0.0", "0.0", "5000.0"], "delay_ms_after": 300},
+    {"id": "parity_fire", "command": "agent.shoot", "args": [], "delay_ms_after": 250},
+    {"id": "parity_crouch", "command": "agent.crouch", "args": ["1"], "delay_ms_after": 1200},
+    {"id": "parity_snapshot", "command": "agent.snapshot", "args": ["crouch-parity"], "delay_ms_after": 300},
+    {"id": "parity_crouch_off", "command": "agent.crouch", "args": ["0"], "delay_ms_after": 600}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "crouch.capsule"},
+    {"type": "event_absent", "event": "server.tick.stall"}
+  ],
+  "timeout_seconds": 900
+}

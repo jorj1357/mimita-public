@@ -190,8 +190,10 @@ The router:
   the affected owners.
 
 Normal context is delivered at the next activation. High-priority context also
-queues wake requests for active agents. The user's exact words are the durable
-source of truth; summaries and interpretations are separate fields.
+queues one wake request for one active agent. The user's exact words are the
+durable source of truth; summaries and interpretations are separate fields.
+One wake, not a fan-out: each extra wake is a full session competing with
+builds for CPU and RAM, and the whole context is broadcast anyway.
 
 Before acting on or replying to a requirement that may have been raised before,
 an agent MUST inspect the linked user contexts for the best matching canonical

@@ -149,6 +149,61 @@ class BuildResourceAdmission:
         self._stop.set()
 
 
+def sample_host_once() -> dict:
+    """One bounded host CPU/RAM sample from the single resource-sampling owner.
+
+    Wake admission and any other caller that needs a "may I start work now"
+    reading uses this instead of growing a second sampler. Prefers psutil and
+    falls back to kernel32 on Windows; returns ``available: False`` when no
+    sampler works so callers can fail closed.
+    """
+    try:
+        psutil = importlib.import_module("psutil")
+        cpu = float(psutil.cpu_percent(interval=0.2))
+        memory = psutil.virtual_memory()
+        swap = psutil.swap_memory()
+        return {
+            "available": True,
+            "source": "psutil",
+            "logical_cpu_count": max(1, int(psutil.cpu_count() or 1)),
+            "cpu_percent": round(cpu, 2),
+            "available_ram_mb": round(float(memory.available) / (1024 * 1024), 1),
+            "memory_used_percent": round(float(memory.percent), 2),
+            "swap_percent": round(float(swap.percent), 2),
+            "swap_free_mb": round(float(swap.free) / (1024 * 1024), 1),
+        }
+    except Exception:
+        pass
+    if os.name != "nt":
+        return {"available": False, "reason": "no_host_sampler"}
+    try:
+        metrics = _WindowsHostMetrics()
+        metrics.sample()
+        time.sleep(0.2)
+        sample = metrics.sample()
+        pagefile_total = float(sample.get("pagefile_total_bytes") or 0)
+        pagefile_used = float(sample.get("pagefile_used_bytes") or 0)
+        cpu = sample.get("cpu_percent")
+        return {
+            "available": True,
+            "source": "win32",
+            "logical_cpu_count": int(sample.get("logical_cpu_count") or 1),
+            "cpu_percent": round(float(cpu), 2) if cpu is not None else None,
+            "available_ram_mb": round(
+                float(sample.get("memory_available_bytes") or 0) / (1024 * 1024), 1),
+            "memory_used_percent": round(
+                float(sample.get("memory_used_percent") or 0.0), 2),
+            "swap_percent": round(
+                100.0 * pagefile_used / pagefile_total, 2) if pagefile_total else None,
+            "swap_free_mb": round(
+                (pagefile_total - pagefile_used) / (1024 * 1024), 1)
+            if pagefile_total else None,
+        }
+    except Exception as error:  # noqa: BLE001 - a sampler never breaks a caller
+        return {"available": False,
+                "reason": f"host_sample_failed:{type(error).__name__}"}
+
+
 def memory_aware_compile_job_capacity(available_ram_mb: float,
                                       logical_cpu_count: int,
                                       requested_jobs: int = 0) -> int:

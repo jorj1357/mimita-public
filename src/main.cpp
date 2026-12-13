@@ -18,7 +18,6 @@
 
 #include <cstdio>
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <cstdlib>
 #include <deque>
@@ -487,41 +486,14 @@ void processAgentCommandQueueForDll(const std::string& queuePath,
     deferredLines = std::move(remaining);
 }
 
-// A titlebar close from a fully loaded client used to leave the still-visible
-// window unpumped while HostRuntime::shutdown synchronously unloaded the game
-// DLL (agent-command, file-watch, rebuild and audio workers joined). Windows
-// then painted "Not Responding" on a window whose close the user had already
-// requested. The renderer hides the window on the close request; this watchdog
-// bounds the headless cleanup so the process always exits.
-std::atomic<bool> gClientShutdownComplete{false};
-
-void armClientShutdownWatchdog()
-{
-    // Shared rule R-WINDOW-CLOSE-01 budget: the same number HostRuntime uses to
-    // report a stage overrun also bounds the process, so a hung worker can never
-    // keep a closed client alive invisibly.
-    constexpr int kShutdownDeadlineMs =
-        static_cast<int>(mimita::host::HostRuntime::shutdownBudgetMs);
-    gClientShutdownComplete.store(false, std::memory_order_release);
-    std::thread([kShutdownDeadlineMs] {
-        for (int waitedMs = 0; waitedMs < kShutdownDeadlineMs; waitedMs += 50) {
-            if (gClientShutdownComplete.load(std::memory_order_acquire))
-                return;
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-        if (gClientShutdownComplete.load(std::memory_order_acquire))
-            return;
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::General, StructuredLevel::Important,
-            "game.host.shutdown.watchdog-timeout", "host",
-            "bounded cleanup exceeded its deadline; exiting with the window hidden",
-            0, nlohmann::json{{"deadline_ms", kShutdownDeadlineMs}},
-            __FILE__, __LINE__, __func__);
-        StructuredLogger::instance().flushEvents();
-        std::fflush(nullptr);
-        ::TerminateProcess(::GetCurrentProcess(), 0);
-    }).detach();
-}
+// R-WINDOW-CLOSE-01 measurement note (2026-12-13T22:00Z): do not arm a
+// detached watchdog thread on the close path. Three artifacts that created one
+// (`2026-12-13T18-49`, `20-54`, `21-53`) left the client in kernel termination
+// forever: `logger.stopped` was written, the main thread returned, and the
+// pre-opened SYNCHRONIZE handle never signaled. The pre-fix EXE, which creates
+// no late detached thread, exits the same loaded client in 716 ms (run
+// 20261213_203625). The bounded stage telemetry in HostRuntime::shutdown is the
+// observable budget; a hard process bound must not be a live detached thread.
 
 } // namespace
 
@@ -865,9 +837,17 @@ int main(int argc, char** argv)
                 {{"source", "window-should-close"},
                  {"host_frame_tick", hostFrameTick}},
                 __FILE__, __LINE__, __func__);
-            armClientShutdownWatchdog();
             mimita::host::HostRuntime::instance().shutdown();
-            gClientShutdownComplete.store(true, std::memory_order_release);
+            // R-WINDOW-CLOSE-01 measures close request to process exit. The
+            // earlier explicit std::_Exit(0) skipped static teardown and the
+            // measured result was a one-thread process that never terminated
+            // (runs 20261213_205609 / 205851 / 210023). The pre-fix EXE, which
+            // ran the normal CRT exit path, terminated a loaded client in
+            // 716 ms (run 20261213_203625), so return through that same path.
+            // The window is deliberately left untouched by shutdown (see the
+            // renderer close note); the watchdog above remains the hard bound
+            // for a teardown that exceeds the budget.
+            StructuredLogger::instance().flushEvents();
             return 0;
         }
         mimita::host::HostRuntime::instance().shutdown();

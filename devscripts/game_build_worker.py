@@ -142,6 +142,22 @@ PCH_EXCLUDED_SOURCES = {
     "src/npc/npc-behavior-module.cpp",
 }
 
+# Translating units that include the pinned RocketSim headers. RocketSim needs
+# C++20 (MathTypes.h `constexpr Vec()` assigns members in its body, which is
+# C++20-only) and GNU extensions (RLConst.h uses M_PI/M_PI_4). MiMITA compiles
+# every other TU as C++17, and a global dialect change would invalidate all 739
+# objects and cannot finish inside the 3600 s attempt ceiling, so the dialect is
+# applied per TU. Evidence: attempts game-dll-20261213T195705449841Z-53c3b1 and
+# game-dll-20261213T202924651667Z-3999f3 both failed in
+# src/vehicles/vehicle-system.cpp at MathTypes.h:14. Issue: issue-e5a086b0a441.
+ROCKETSIM_CXX20_SOURCES = {
+    "src/vehicles/vehicle-system.cpp",
+    "src/vehicles/rocketsim-backend.cpp",
+}
+
+# The shared PCH is built as C++17 and cannot be mixed with a C++20 TU.
+PCH_EXCLUDED_SOURCES |= ROCKETSIM_CXX20_SOURCES
+
 INCLUDE_DIRS = [
     "include",
     "src",
@@ -1222,6 +1238,9 @@ def object_key(item: dict) -> str:
     identity = f"{path}:{item['sha256']}"
     if path in PCH_EXCLUDED_SOURCES:
         identity += ":pch-off-v1"
+    if path in ROCKETSIM_CXX20_SOURCES:
+        # Keep a C++20 object from ever satisfying a C++17 request.
+        identity += ":gnu++20-v1"
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
 
 
@@ -2357,16 +2376,33 @@ def build(args: argparse.Namespace) -> int:
          str(rocketsim_source_root / "src"),
          str(rocketsim_source_root / "libsrc" / "bullet3-3.24")]
         if rocketsim_backend_enabled else [])
+    # The pinned RocketSim checkout must never shadow standard headers. Its
+    # Bullet root contains a VERSION file (content "3.24") and NTFS is
+    # case-insensitive, so a plain -I of libsrc/bullet3-3.24 makes
+    # `#include <version>` (pulled by nlohmann via avatar.h -> player.h)
+    # resolve to that text file and every MiMITA TU fails with
+    # "expected unqualified-id before numeric constant".
+    # Evidence: game-dll-20261213T181532195498Z-ce3c05 failed phase=compile on
+    # src/debug/debug-visuals-scene.cpp with
+    # C:\mimita-reference\rocketsim\libsrc\bullet3-3.24/version:1:1.
+    # -idirafter searches after the standard system directories, so bullet's
+    # BulletCollision/... and RocketSim.h still resolve while <version>,
+    # <algorithm>, <cmath> keep their standard meaning. Issue: issue-e5a086b0a441.
+    dependency_include_flags = [
+        token
+        for directory in dependency_include_dirs
+        for token in ("-idirafter", directory)
+    ]
     # The actual command reads headers from the frozen snapshot (relative to the
     # compile cwd), while the cache identity is computed from the historical
     # repository paths so an unchanged tree keeps its existing object cache.
     base_flags = [*common_flags,
                   *[f"-I{directory}" for directory in INCLUDE_DIRS],
-                  *[f"-I{directory}" for directory in dependency_include_dirs],
+                  *dependency_include_flags,
                   f"-I{glfw_inc}", *DEFINE_FLAGS]
     logical_flags = [*common_flags,
                      *[f"-I{ROOT / directory}" for directory in INCLUDE_DIRS],
-                     *[f"-I{directory}" for directory in dependency_include_dirs],
+                     *dependency_include_flags,
                      f"-I{glfw_inc}", *DEFINE_FLAGS]
     if args.pch:
         # Keep the repository PCH: only pch.h and its includes stay live; every
@@ -2554,6 +2590,10 @@ def build(args: argparse.Namespace) -> int:
                     break
         command = [*ccache_prefix, cxx, *source_flags,
                    *module_extra_flags(source_path)]
+        if source_path in ROCKETSIM_CXX20_SOURCES:
+            # Last -std wins. RocketSim headers require C++20 + GNU extensions;
+            # see ROCKETSIM_CXX20_SOURCES.
+            command.append("-std=gnu++20")
         if time_report:
             # Diagnostic-only: this flag does not change generated code or the
             # persistent object-cache identity. It is limited to explicitly

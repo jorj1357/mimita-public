@@ -3555,3 +3555,45 @@ A bounded independent review was queued as wake wake-59480342faf4 after 2012 com
 ### 2026-12-13T18:26:50.833Z — live-lua-readonly-inventory
 
 A bounded independent review was queued as wake wake-a888e2eb5952 after 2018 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T18:44:37.877Z — animation-readiness-check
+
+A bounded independent review was queued as wake wake-15ba63434fa0 after 2025 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T19:15:28.085Z — gpt6-cache-root-cause
+
+A bounded independent review was queued as wake wake-f6e62e5a5d06 after 2029 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T19:54:48.853Z — physics-parity-research
+
+A bounded independent review was queued as wake wake-ab0edeed8523 after 2030 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T20:32:46.301Z — mimita-window-close-continuation
+
+A bounded independent review was queued as wake wake-2089e34c377f after 2031 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T21:02:50.509Z — physics-parity-differential
+
+A bounded independent review was queued as wake wake-4dbdd0eba0e7 after 2035 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T21:39:29.338Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-72dbd5937fb5 after 2036 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T22:09:38.831Z — mimita-window-close-continuation
+
+A bounded independent review was queued as wake wake-a6da2eb7781a after 2040 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

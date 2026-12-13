@@ -632,10 +632,15 @@ above. It does not reduce the target.
   compile and runtime messages carry `path:line`. The terminal and the editor
   output pane show the same message plus `script_id`, `source_hash`, and phase.
 - **External edits.** A bounded reconciliation scan (100 ms) over
-  `working/scripts/*.luau` validates a changed file before it reaches the store;
-  a valid file updates the working copy and activates at the next tick, an
-  invalid file emits the rejection events and leaves the last-good script
-  active. Script edits never rebuild C++.
+  `working/scripts/*.luau` adopts a newly added file or a changed file before it
+  reaches the store; a valid file updates the working copy and activates at the
+  next tick, an invalid file emits the rejection events and leaves the last-good
+  script active. A new file must declare a non-empty `-- @capabilities` header;
+  a header-registered file must keep it. Removing a file the server previously
+  observed removes its manifest entry, stops the script, and removes parts it
+  owned. A script may also declare `-- @disaster` to register a selectable
+  disaster definition (see `disaster-luau-packages.md`). Script edits never
+  rebuild C++.
 - **Measurement.** `reload_latency_ms` is detection-to-activation;
   `since_reload_ms` on the first behavior event after activation is
   activation-to-first-effect. Both are reported with run, generation, and
@@ -659,6 +664,16 @@ readable project scripts, and bounded live reload as one vertical slice so the
 gravity-gun world and the existing-mode NPC script use the same API. Event-driven
 `ReadDirectoryChangesW` watching is a follow-up; the bounded scan is the
 reconciliation fallback named above.
+
+Decision log (2026-12-13, issue `issue-fc2dadbf5bd3`, context
+`ctx-04c430210a6e`): the reconciliation scan also adopts new files and deletions.
+A new external file must declare `-- @capabilities`; a header-registered file
+must keep the header on later edits. Missing or empty is rejected with
+`code_editor.external_file.rejected` and the last-good hash stays active. This
+gives default-deny for authored files without changing the legacy manifest
+semantics where an empty list means unrestricted. Part ownership is tracked per
+script and leftovers are removed on stop/unregister/delete
+(`luau.script.cleanup`).
 
 ### Sandbox capabilities: items, weapons, grab, prompts, remote project (2026-12-10)
 

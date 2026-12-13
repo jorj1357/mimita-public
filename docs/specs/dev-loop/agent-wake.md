@@ -145,9 +145,92 @@ When an opencode adapter child exits and the request already has a reconciled
 be retried as `failed` or relaunched. The session id proves delivery, not that
 the requested work succeeded.
 
+### Session tab surface (2026-12-13)
+
+The default opencode surface is `session`: the adapter still starts the wake
+headless (autonomous, no human send), then a bounded follower opens the created
+session as a visible desktop tab.
+
+- `launch` starts the adapter child, then spawns
+  `agent-wake.py follow --wake <id>` at idle priority.
+- `follow` reuses `reconcile_sessions()` to match the `wake <id>` title, then
+  opens `opencode://session/<session_id>`. The desktop app opens the session
+  from its own server without a confirmation dialog; only folder links ask.
+- `wake.session.opened` records the session id, URL, and attempt count.
+  `wake.tab.failed` and `wake.tab.skipped` record a missing session or a
+  failed protocol open instead of failing silently.
+- `--surface session` is the policy default. `--surface headless` and any wake
+  launched before this surface existed (`surface` absent or `headless`) are
+  adopted the same way, because both are autonomous delivery; `--surface tab`
+  stays the prefilled confirm mode the human must send.
+- The follower is bounded (24 attempts, 5 s apart) and never retries a wake
+  whose status is already terminal.
+
+### R-WAKE-ADMISSION-01 — one wake yields to the build and the host
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | automatic agent wake dispatch | `devscripts/agent-wake.py`, `config/dev-loop/agent-wake-policy.json` | "one active wake per issue/agent" becomes per issue/agent/condition | 2026-12-13 |
+
+**Desired behavior (magic wand).** While any build is active or pending, no wake
+starts, so the compiler keeps its RAM budget and compile-job count. Otherwise at
+most two wakes run; a further request waits with a recorded reason and starts in
+creation order when the host is healthy. Every started opencode wake is visible
+as a desktop tab. A wake never costs the build a compile job, and agent tool
+subprocesses never outrank the compiler.
+
+**Numbers.** `max_active_wakes` 2, `max_active_wakes_during_build` 0,
+`min_available_ram_mb` 3072 (`1536 + 2 * 768`, two compile jobs),
+`max_host_cpu_percent` 75, `max_defer_seconds` 1800, adapter priority
+`below_normal` (`idle` while a build is active).
+
+`config/dev-loop/agent-wake-policy.json` owns the numbers. Admission runs in
+`run_once` before every `launch`:
+
+- `max_active_wakes` (default 2) bounds live adapter children.
+- `max_active_wakes_during_build` (default 0) is build-first: while any build
+  is active, pending, or has an unfinished batch, no wake starts.
+- `min_available_ram_mb` (default 3072) is the RAM floor. It equals the
+  `memory_aware_compile_job_capacity` budget for two compile jobs
+  (`1536 + 2 * 768`), so a wake never costs the build a job.
+- `max_host_cpu_percent` (default 75) defers a wake on a busy host.
+- `max_defer_seconds` (default 1800) overrides CPU, RAM, or sampler deferrals
+  for aged requests; it never overrides the build rule or the quota.
+- Deferral keeps the status `queued`, records `wait_reason` and `defer_seconds`
+  on the request, and emits `wake.deferred` at most once per reason per
+  `defer_event_min_seconds`.
+- Requests are admitted in `created_utc` order, so older work cannot starve.
+- One live wake exists per issue, agent, and condition kind. A duplicate add
+  returns the live request and emits `wake.deduplicated`; companion wakes with
+  different conditions (build-failed vs build-published) stay separate.
+- Adapter children start at `below_normal` priority, or `idle` while a build
+  is active, so agent tool subprocesses never outrank the compiler.
+
+### Drain and maintenance
+
+- `add` and `resume` ensure exactly one daemon (pid file plus a start lock).
+  The daemon re-runs `run_once` every `daemon_interval_seconds` (default 5) so
+  a deferred wake starts when pressure clears, without any timer polling by
+  the human or another agent.
+- `maintenance` (daemon start and hourly) cancels `awaiting-send` confirm tabs
+  older than `stale_awaiting_send_hours` and moves terminal requests older than
+  `request_archive_days` to `.dev/agent-wake/archive/<YYYY-MM>/`.
+- `pause` stops the daemon from launching; the daemon stays idle and resumes
+  automatically after `resume`.
+
+Good events: `wake.deferred` with `wait_reason`, `cpu_percent`,
+`available_ram_mb`, and `active_wakes`; `wake.deferred.override` for an aged
+request; `wake.launched` with `priority` and `during_build`;
+`wake.session.opened`; `wake.deduplicated`; `wake.cancelled` with
+`reason=stale_awaiting_send`; `wake.daemon.spawned`. Bad events: a launch while
+a build is active, a launch above quota, a deferral without `wait_reason`, or
+a second live wake for the same issue, agent, and condition.
+
 ## Safety
 
-- one active wake per issue/agent
+- one active wake per issue/agent/condition
+- admission by host CPU, available RAM, and the build state
+- build-first: no wake starts while a build is active or pending
 - respect issue ownership and leases
 - respect halt/freeze
 - cooldown after failure
@@ -223,21 +306,42 @@ create duplicate issues when an existing issue fits.
 - A failed wake records why and backs off.
 - A human can stop automatic wake with `pause` without stopping the dev-loop or
   game, see the paused state with `status`, and restart it with `resume`.
+- A wave of queued wakes is admitted at most `max_active_wakes` at a time and
+  none while a build is active or pending.
+- A wake deferred by host pressure keeps a `wait_reason` and starts when the
+  pressure clears, in creation order.
+- An opencode wake appears as a visible desktop session tab without the human
+  opening the session list.
 - `sync`, `send`, `ask`, and `reply` surface current/claimable issue context.
 - Issue-linked message bodies and standalone suggestions are durably appended.
 - No issue is assigned solely because an agent viewed or discussed it.
 ## High-priority user context
 
-A high-priority `user_context` record may queue one manual wake request for each
-active agent, excluding the source agent. The wake prompt names the context and
+A high-priority `user_context` record may queue one manual wake request for one
+active agent (the highest-priority eligible one), excluding the source agent.
+The wake prompt names the context and
 asks the agent to review the linked issue, acknowledge the context, or repair
 its routing. Normal user context does not wake an idle agent; it is delivered at
 the next `sync`/activation. All context is also broadcast as a `user-context`
 message, so waking is an urgency mechanism, not the only delivery path. While
 the wake queue is paused or the coordination halt is active, no context wake is
 queued; the context still arrives through `sync` at the next activation.
+Waking one agent instead of three is deliberate: each extra wake is a full
+session competing with builds for CPU and RAM.
 
 ## Decision log
+
+- 2026-12-13: Add host-pressure admission, build-first wake blocking, visible
+  session tabs, below-normal adapter priority, duplicate-wake merging, stale
+  confirm-tab cleanup, request archiving, and a single-agent high-priority
+  context wake. Rationale: `run_once` launched every eligible request, so one
+  drain started four wakes in 0.2 s while the host had 2,579 MB available and
+  the game-DLL build held one RAM-bound compile job; `opencode://session/<id>`
+  existed but was unused, so wakes were invisible outside the session list.
+  Human choices (context `ctx-972670188299`, issue `issue-2af0dca8021c`):
+  2 active wakes normally, 0 during a build, auto-open a tab per wake,
+  below-normal priority with idle during builds, clean up stale wakes and
+  archive terminal requests, and wake one agent per high-priority context.
 
 - 2026-12-01: Add a persisted all-adapter pause switch
   (`agent-wake.py pause|resume|status`, `.dev/agent-wake/paused.json`,

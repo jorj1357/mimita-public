@@ -72,6 +72,11 @@ Schema:
 | `seconds.object_scan` | cache/object scan time |
 | `seconds.queue_wait_max` / `queue_wait_mean` | per-TU worker queue wait |
 | `cache.compiled`, `cache.skipped`, `cache.invalidations` | cache behavior |
+| `cache.identity.current` / `cache.identity.previous` | normalized compile-input identities and prior published identity |
+| `cache.identity.diff` | bounded field-level explanation for identity changes, or explicit unknown with reason |
+| `cache.inventory_before` | selected object-cache path, object/depfile counts, invalid/empty counts, new-directory and seed status |
+| `cache.invalidation_reasons` | typed per-cause counts and at most ten example source paths per cause |
+| `external_dependencies` | independent external archive cache key, hit/miss, result, and measured duration (for example RocketSim) |
 | `slowest_compiles` | top 5 TUs by compile seconds |
 | `slowest_translation_units` | top 5 typed rows by compile duration, each with `path`, `compile_seconds`, `compile_duration_ms`, and `queue_wait_ms`; optional `compiler_timing` carries parsed, explicitly non-additive compiler phases |
 | `slowest_translation_units_source` | `postmortem` when rows are saved in the attempt summary, or `attempt_timeline_reconstructed` when recent history derives missing rows from that attempt's JSONL; `null` when no rows are available |
@@ -127,11 +132,14 @@ postmortem schema, the build-note fields, and this table.
 - Recent build history shows the measured `manifest_snapshot` stage duration for successful and failed attempts; when a summary lacks it, it reconstructs the value from that attempt's `stage.completed` or `stage.failed` timeline row and labels it as reconstructed.
 - A started stage without a matching terminal stage event remains unavailable; the dashboard does not present the whole-build terminal time as an exact stage duration.
 - Resource pressure is visible as mean/peak CPU and minimum free memory.
+- Every full compile explains whether it followed a deliberate compile-input/cache-identity change, an explicit cold build, or unexpected cache loss. Unknown comparisons are labeled `unknown` with a reason.
+- RocketSim static-library cache results and duration are separate from game-object reuse, so an external dependency hit cannot conceal a game-DLL object-cache miss.
 
 ## Decision log
 
 | Date | Decision | Rationale | Context | Owner |
 |---|---|---|---|---|
+| 2026-12-13 | Require postmortems to explain object-cache identity changes, initial cache inventory, typed invalidation totals, and external dependency-cache results separately | The 739-file compile in `game-dll-20261213T184928955535Z-8876c5` followed a verified RocketSim include-search change (`-I` to `-idirafter`) that correctly changed compile identity, but its attempt record did not explain that cause. The RocketSim archive itself was a cache hit. | issue-1d8c82e7b1ee / ctx-642c53b3a129 | agent proposal |
 | 2026-12-08 | Keep per-TU compile and queue timings as typed `slowest_translation_units` rows in the postmortem, and let recent build history reconstruct the same rows from the attempt timeline when an older successful summary lacks them | Natural G1123 recorded the timings in its JSONL but its saved postmortem omitted the typed list; G1124 had the list. A timeline fallback keeps the dashboard explainable across both summary shapes without changing build behavior | issue-136d4553ff92 | agent implementation |
 | 2026-12-08 | Include `manifest_snapshot` seconds in the postmortem and recent build history, reconstructing the value from the attempt timeline for older summaries | The natural G1109 no-op took 3.733s; its largest named stage was manifest snapshot at 1.214s, but only the raw timeline exposed it. Showing the duration makes the largest no-op stage auditable without changing build behavior | issue-136d4553ff92 | agent implementation |
 | 2026-12-08 | Preserve typed driver-stage durations for failed attempts and show them in recent history; reconstruct only from a matching `stage.completed` or `stage.failed` event | Natural attempt 899026 failed after a completed 20.858s manifest snapshot, but its saved summary omitted stage durations and the recent-history fallback excludes failed attempts. Earlier attempt 8e50d9 began the same stage and failed without a terminal stage event, so its exact stage time must remain unavailable until the owner emits one | issue-136d4553ff92 | agent implementation |

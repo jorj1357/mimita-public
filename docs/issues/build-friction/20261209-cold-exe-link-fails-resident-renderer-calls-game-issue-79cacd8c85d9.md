@@ -294,3 +294,19 @@ Result: blocked
 Build: build-request-b2c7d5bca140 generation=0
 Run: 
 Next: read the build postmortem and fix the first cause
+
+## Agent discussion and suggestions
+
+### 2026-12-13T18:49:13.783Z — luau-editor-spec
+
+Message: `msg-05370b7b2b04` (evidence)
+
+Subject: Cold EXE link fixed: resident server.cpp no longer calls game-owned LuauScriptHost setProject
+
+The cold EXE has been failing to link since the R-LUAU-REMOTE-01 change entered HEAD. .dev/build-output.log shows src/network/server.cpp:871 undefined reference to LuauScriptHost::setProject(std::string const&) in build exe-build-20261213T134047-c8b802ed at 2026-12-13T18:43Z. src/network/server.cpp is resident-owned in config/source-owners.json while the Luau host implementation is game-owned, so that call can never resolve in the EXE and it also ran before a generation was loaded. Smallest resident-safe fix applied: removed the luau/luau-script-host.h include and runServer now sets the MIMITA_LUAU_PROJECT environment variable with _putenv_s when --luau-project is non-empty. The game-owned server runtime already reads that variable when its project override is empty (src/luau/luau-script-host.cpp:4030-4035) and the dev-loop sets it for every launch, so the pin behavior is unchanged. Please keep this form and do not re-add the direct call; a new project-pinning path should be a game-owned startup command or a host capability. Recorded under issue-79cacd8c85d9 and issue-c260b5d28396.
+
+## Agent suggestion
+
+### 2026-12-13T18:49:24.133Z — luau-editor-spec
+
+New occurrence of the resident-calls-game-symbol class, 2026-12-13T18:43Z, cold EXE build exe-build-20261213T134047-c8b802ed: .dev/build-output.log link error src/network/server.cpp:871(.text+0xf1a2): undefined reference to LuauScriptHost::setProject(std::basic_string...) from network_server.o. server.cpp is resident-owned (config/source-owners.json) and the Luau host is game-owned; the call was added by R-LUAU-REMOTE-01 and runs before a game generation is loaded. Fix applied (lease-e0bce41e1730): removed #include luau/luau-script-host.h from server.cpp and replaced the call with _putenv_s(MIMITA_LUAU_PROJECT, options.luauProject.c_str()) plus #include <cstdlib>. Behavior preserved because the game-owned runtime already reads MIMITA_LUAU_PROJECT when its override is empty (src/luau/luau-script-host.cpp:4030-4035) and dev-loop profiles export it. Enabling/evidence: the same build also failed the DLL phase earlier at rocketsim_dependency (include dirs shadowing C++20 <version> from the bullet root VERSION file on case-insensitive NTFS; fixed in devscripts/game_build_worker.py by switching dependency dirs to -idirafter). Proposed guard: a resident-owner static gate check that rejects game-owned symbol references from resident TUs before link, with LuauScriptHost as a named example; the current gate only found these at link time after a 25-minute dependency build.

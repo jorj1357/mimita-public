@@ -645,3 +645,47 @@ Smallest experiment: 24h trial for game-dll-build/game_build only, grouping in `
 ### 2026-12-13T18:00:22.903Z — crouch-hitbox-modes
 
 Resource-pressure observation (2026-12-13, UTC sample around 17:50Z, 1 s process sample): root `dev-loop.py --status --no-coord` reported active build request build-request-352766a7e3f7, two build jobs, CPU=100%, RAM=3316.3 MB, policy=auto `host-saturated-aggressive-jobs`; no game server/client was running (`evidence-watch list --json`: processes=[]), so player count=0 and gameplay workload=none. The environment reports 12 logical CPUs (`NUMBER_OF_PROCESSORS=12`). Per-process PID/role/CPU and top competitors are unknown: `Get-CimInstance Win32_Process/Win32_ComputerSystem` was denied and the filtered `Get-Process` sample exposed no compiler/build process. The dev-loop status showed mode=60 as stale run metadata; there was no live journal to confirm a current mode. This is direct evidence of build pressure, but not enough to attribute the aggregate CPU or memory to specific PIDs. Related active build belongs to issue-c260b5d28396; this evidence is linked here because it exposes an observability gap.
+
+## Agent suggestion
+
+### 2026-12-13T21:38:24.206Z — build-wait-reviewer
+
+Measured wait-budget evidence from the 2026-12-13T18:59:32Z exe-build-queue occurrence (issue-6971cd1af6e8), read-only by build-wait-reviewer.
+
+(1) Budget noise, measured from the shared brain: of 521 build-friction issues whose evidence carries elapsed_seconds+budget_seconds (all kinds; 460 game-dll-build, 45 exe-build, 15 exe-build-queue, 1 other), 384 are <=1.0 s over the 60.0 s budget (73.7%) and 506 are <=5.0 s over (97.1%); minimum overshoot 0.003 s, maximum 91.855 s. The detector fires on the first 1 s check past a hard 60 s floor, so most of these issues record sampling latency, not a wait a human would notice. Evidence: devscripts/build_friction.py record_wait_incident + dev-loop.py check_wait_budget WAIT_ISSUE_SECONDS, plus each issue evidence.progress_write_ms ~27.6 and record_overhead_ms ~34.5 in this occurrence.
+
+(2) elapsed_seconds is first-crossing only: this occurrence recorded 60.474 s, but the queue stayed pending while game DLL attempt game-dll-20261213T184928955535Z-8876c5 ran and hit its 3602 s worker timeout at 2026-12-13T19:49:34.799Z. pending_build_since ~18:58:32Z and the owning run 20261213_171649 journal ends 19:49:39.822Z without starting an EXE build, so the true blocked time is >=3,067 s (>=51x the recorded value). check_wait_budget adds the wait_id to reported_wait_ids (dev-loop.py:4168-4176) and never writes back a resolution duration, so the issue understates real queue latency by design.
+
+(3) Reviewer latency: wake-a66c1e989e4e was queued 18:59:07.552Z and opened 21:29:47.232Z = 150.5 min, after 39 wake.deferred events (wait_reason build_in_progress:game_dll_building / batch_build_pending / batch_build_active, active_wakes=0, non-overridable per agent-wake.py admission lines 192-193). This is intended by R-WAKE-ADMISSION-01 issued today at user request, but it means build-wait reviews are always post-build. Options for human decision (not applied): allow one read-only reviewer wake during a build, or drain deferred reviewer wakes immediately when the build slot frees.
+
+Suggested smallest next check for this tracker: emit a queue-wait record with the triggering control request id, pending start, and a resolution event with the real duration; then decide a stage-aware budget or N-consecutive-occurrence throttle using the distribution above. No source change made.
+
+## Agent suggestion
+
+### 2026-12-13T21:48:51.933Z — build-wait-reviewer
+
+Occurrence 2026-12-13T19:51:07Z, wait exe-build:0:2026-12-13T19:50:06.952Z (issue-c3b92694c5fd). Recorded build_id=2026-12-13T18:49:22.592833Z is the last published EXE artifact, not the in-flight attempt exe-build-20261213T145006-fd707ea9 (started 19:50:06.966Z, ended 19:51:26.352Z, 79.386s, no artifact published). generation=0 and source_generation=0 match the request, and request_ids=["2026-12-13T19:50:06.385Z-4cc5435e:mode3:cold"] is populated (unlike the 2026-12-03 launch-triggered case with empty request_ids). Stage and elapsed are correct; only the attempt identity is stale. No code change.
+
+## Agent suggestion
+
+### 2026-12-13T21:49:08.507Z — build-wait-reviewer
+
+Occurrence 2026-12-13T19:51:07Z, wait exe-build:0:2026-12-13T19:50:06.952Z (issue-c3b92694c5fd). Recorded build_id=2026-12-13T18:49:22.592833Z is the last published EXE artifact, not the in-flight attempt exe-build-20261213T145006-fd707ea9 (started 19:50:06.966Z, ended 19:51:26.352Z, 79.386s, no artifact published). generation=0 and source_generation=0 match the request, and request_ids=["2026-12-13T19:50:06.385Z-4cc5435e:mode3:cold"] is populated (unlike the 2026-12-03 launch-triggered case with empty request_ids). Stage and elapsed are correct; only the attempt identity is stale. No code change.
+
+## Agent suggestion
+
+### 2026-12-13T21:49:45.167Z — build-wait-reviewer
+
+Correction: the preceding 2026-12-13T19:51:07Z occurrence text appears twice (identical) because the first append returned [Errno 22] Invalid argument on docs/issues/README.md after writing the issue document, and the retry wrote it again. Treat the two identical rows as one occurrence. No evidence deleted.
+
+## Agent suggestion
+
+### 2026-12-13T21:55:12.039Z — build-wait-reviewer
+
+Occurrence from build-wait review issue-9c6e3b45fbc1 (build-wait-reviewer, wake-02d3745c3179): the uniform 60s budget is firing on normal whole-game builds, not only on avoidable idle waits.
+
+Measured from .dev/agent-coord/brain.db: 17 "Wait over budget" build-friction issues were created on 2026-12-13 alone (11 game-dll-build/game_build, 3 exe-build-queue, 3 exe-build), every one with elapsed 60.0-62.6s; all are still new/in_review, priority high, unowned.
+
+The waited-on attempt game-dll-20261213T195705449841Z-53c3b1 then ran 1913.177s (phase compile 1599894.779ms) and failed in src/vehicles/vehicle-system.cpp:8. Other game-DLL totals in the same window: 242.864s, 40.561s, 13.156s. A 60s threshold therefore fires on essentially every whole-game build while its elapsed value adds no distinguishing signal.
+
+Proposal for human decision (not implemented, shared wait policy): make the budget kind-specific, e.g. game-dll-build >= max(60s, postmortem expected_seconds) or a p50/p95 per changed-source count, and keep 60s for exe-build-queue/build_pending where idling is itself the defect. Candidate metric target: fewer than 1 auto-created game-dll-build wait issue per whole-game build, while still creating one within 60s for a genuinely idle slot. Current mandated behavior is docs/specs/dev-loop/change-to-evidence-latency.md:191-196; docs/specs/dev-loop/agent-build-queue.md:416-418 requires repeated waits to propose a concrete engineering change and a metric target.

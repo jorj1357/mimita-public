@@ -16,6 +16,7 @@
 #include "config/actor-collision-config.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
+#include "entities/player-avatar-animations.h"
 #include "gamemode/disaster-environment.h"
 #include "gamemode/match-roles.h"
 #include "network/network-weapons.h"
@@ -533,6 +534,10 @@ struct ActorContactView
     float yaw = 0.0f;
     float sizeScale = 1.0f;
     std::string presetId;
+    // R-MOVE-CROUCH-ANCHOR-01: a crouched actor's physical-contact capsule
+    // must match the movement owner's sampled shape, not the standing height.
+    float heightScale = 1.0f;
+    int crouchAnchorMode = 1;
     bool dead = true;
 };
 
@@ -554,6 +559,12 @@ std::vector<ActorContactView> collectActors(const DisasterPrimitiveContext& cont
             view.yaw = p.yaw;
             view.sizeScale = p.sizeScale;
             view.presetId = p.actorPresetId;
+            const bool crouching =
+                (p.inputStateFlags & NET_STATE_CROUCHING) != 0;
+            view.heightScale = crouching
+                ? animationRuntimeSettings().crouchHeightScale : 1.0f;
+            view.crouchAnchorMode = crouching
+                ? animationRuntimeSettings().crouchHitboxAnchorMode : 1;
             view.dead = false;
             actors.push_back(std::move(view));
         }
@@ -676,7 +687,8 @@ void tickContacts(DisasterPrimitiveState& state,
             const ActorCollisionProfile& profile =
                 ActorCollisionConfig::instance().profileFor(actor.presetId);
             const Capsule capsule = actorPairCapsuleFor(
-                profile, actor.pos, actor.yaw, actor.sizeScale, false);
+                profile, actor.pos, actor.yaw, actor.sizeScale, false,
+                actor.heightScale, actor.crouchAnchorMode);
 
             const glm::vec3 ab = capsule.b - capsule.a;
             const float lengthSq = glm::dot(ab, ab);

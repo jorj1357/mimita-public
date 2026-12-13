@@ -42,10 +42,12 @@
 #include "modules/api/network-policy-api.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cmath>
 #include <cstdio>
 #include <glm/glm.hpp>
+#include <unordered_map>
 
 // Shared online-mode context pointer (defined in main.cpp), used by the
 // predicted kill-heal rollback inside clearPredictedDeath so the HP restore and
@@ -2138,6 +2140,68 @@ void updateRenderedReplica(
         ? false
         : (animTickForward ? animTickDelta >= animationStrideTicks
                            : animTickDelta != 0u);
+
+    // Animation tick-pair diagnostics (issue-7c963343e9bf,
+    // task animation-pose-diagnostics). The actor root is receive-time
+    // interpolated on the render tick; the limbs advance on the last pose tick.
+    // `lag_ticks` is the pair distance measured before this frame's pose update,
+    // so `same_pair` means "within the declared presentation stride". A lag
+    // beyond the declared stride is a real mismatch, not the documented LOD
+    // tradeoff. Measurement only.
+    if (remotePresentationAlive)
+    {
+        struct RemotePairDiagState {
+            std::uint64_t lastSampleMs = 0;
+            std::uint64_t lastMismatchMs = 0;
+            std::uint32_t mismatchCount = 0;
+        };
+        static std::unordered_map<std::uint32_t, RemotePairDiagState> sRemotePairs;
+        if (sRemotePairs.size() > 512)
+            sRemotePairs.clear();
+        RemotePairDiagState& pairDiag = sRemotePairs[interpolation.networkEntityId];
+        const std::uint64_t nowPairMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        const std::uint32_t lagTicks = animTickForward ? animTickDelta : 0u;
+        const bool withinStride = lagTicks <= animationStrideTicks;
+        const char* actorClass = player.isNpcActor ? "npc_remote"
+                                                   : "remote_human";
+        if (nowPairMs - pairDiag.lastSampleMs >= 1000) {
+            pairDiag.lastSampleMs = nowPairMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.tick_pair", player.username,
+                "remote root render tick and limb pose tick",
+                render.serverTick,
+                {{"actor", player.username},
+                 {"actor_class", actorClass},
+                 {"root_tick", render.serverTick},
+                 {"pose_tick", interpolation.lastAnimationServerTick},
+                 {"lag_ticks", lagTicks},
+                 {"declared_stride_ticks", animationStrideTicks},
+                 {"lod_distance_m", animLodDistanceM},
+                 {"same_pair", withinStride},
+                 {"animation_tick_changed", animationTickChanged}});
+        }
+        if (!withinStride && nowPairMs - pairDiag.lastMismatchMs >= 1000) {
+            pairDiag.lastMismatchMs = nowPairMs;
+            ++pairDiag.mismatchCount;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.tick_pair_mismatch", player.username,
+                "limb pose tick lags the interpolated root beyond the declared stride",
+                render.serverTick,
+                {{"actor", player.username},
+                 {"actor_class", actorClass},
+                 {"root_tick", render.serverTick},
+                 {"pose_tick", interpolation.lastAnimationServerTick},
+                 {"lag_ticks", lagTicks},
+                 {"declared_stride_ticks", animationStrideTicks},
+                 {"lod_distance_m", animLodDistanceM},
+                 {"mismatch_count", pairDiag.mismatchCount},
+                 {"reason", "pose_tick_behind_root"}});
+        }
+    }
     if (remotePresentationAlive && animationTickChanged)
     {
         const bool tickLockedNpc = player.isNpcActor && player.animationSet &&

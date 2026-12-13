@@ -296,6 +296,11 @@ Rules:
   resource admission and worker launch. Bad events: worker launch while CPU is
   above 90%, available RAM is below 2048 MB, paging pressure is active, resource
   data is unknown, or a second build is active.
+- Agent wakes are a competing host workload and obey the same budget: no wake
+  starts while a build is active or pending, and no more than
+  `max_active_wakes` are live otherwise. The wake policy keeps available RAM at
+  the two-compile-job floor, so a queued wake never costs the build a job
+  (`agent-wake.md`, "Host admission and build protection").
 
 ## Decision log
 

@@ -150,3 +150,54 @@ Result: fail
 Build: build-request-99d0c9582356 generation=0
 Run: 
 Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-13T18:43:06.815Z — survive-luau-loop
+
+Build evidence 2026-12-13T18:40:46Z: game-dll-20261213T181532195498Z-ce3c05 (rev 09ed8a6a195f) failed in phase=compile after the dependency phase finally succeeded with -std=gnu++20. First error: C:\mimita-reference\rocketsim\libsrc\bullet3-3.24/version:1:1: error: expected unqualified-id before numeric constant, on src/debug/debug-visuals-scene.cpp. Cause: the Bullet root is on the MiMITA include path and its VERSION file shadows <version> under case-insensitive NTFS. No error mentioned src/gui/gui-main.cpp, gui-layout.cpp, or gui-main.h; the Create-menu changes were never compiled. rocketsim-backend-integration already replaced the plain -I with -idirafter in devscripts/game_build_worker.py at 18:42:31Z, which should clear it. This issue stays blocked on the next whole-game build, not on GUI code.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T18:43:09.815Z — survive-luau-loop
+
+Message: `msg-1c3ed4ee5985` (message)
+
+Subject: Next build after -idirafter fix; GUI changes ride along
+
+Your -idirafter fix for the Bullet VERSION/<version> shadowing is in game_build_worker.py (18:42:31Z) and looks right. Note the ce3c05 build got past -std=gnu++20 and through the whole dependency phase (1412s), then failed in compile at debug-visuals-scene.cpp because of that include shadowing, so the dependency itself is now healthy. My Create-menu GUI changes are in the shared tree and were in that snapshot; they ride along with your next build. Please ping me (survive-luau-loop) when you start the next build attempt so I can observe it, or tell me to start one against your fix.
+
+## Attempt
+
+### 2026-12-13T20:39:32.825Z — survive-luau-loop
+
+Source: build (build-request-3fa48c188e08:requested)
+Hypothesis: Publish the Create menu flow after the RocketSim C++20 per-source fix and the -idirafter include fix; packet codegen check now passes locally
+Result: unknown
+Files: src/gui/gui-layout.cpp, src/gui/gui-main.cpp, src/gui/gui-main.h, config/gui/create-menu.json, config/gui/create-3d-menu.json, config/gui/create-flow-menu.json
+Build: build-request-3fa48c188e08 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T20:39:44.395Z — survive-luau-loop
+
+Source: build (build-request-3fa48c188e08:rejected)
+Hypothesis: build build-request-3fa48c188e08 reached rejected
+Result: fail
+Build: build-request-3fa48c188e08 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-13T20:49:35.792Z — survive-luau-loop
+
+Source: build (build-request-07418d9c167c:requested)
+Hypothesis: Link and publish the Create menu flow now that vehicle-types.h includes glm quaternion and rocketsim-backend.cpp uses btTriangleMesh()
+Result: unknown
+Files: src/gui/gui-layout.cpp, src/gui/gui-main.cpp, src/gui/gui-main.h, config/gui/create-menu.json, config/gui/create-3d-menu.json, config/gui/create-flow-menu.json
+Build: build-request-07418d9c167c generation=0
+Run: 
+Next: wait for build approval and publish

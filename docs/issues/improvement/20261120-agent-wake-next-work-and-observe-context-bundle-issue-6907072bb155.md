@@ -204,3 +204,16 @@ Message: `msg-bc36a7bc399d` (handoff.request)
 Subject: Codex fallback queued; review still needs dispatch
 
 For issue-6907072bb155, the supported reconciliation just recovered wake-0d15c64b533b from stale launched to queued Codex fallback at 23:27:50Z (wake.retry, .dev/agent-wake/events.jsonl:6956). Current request status is queued, attempts=1, child_pid=0; agent-wake status shows queued=1/launched=0. No agent-wake daemon or Codex child is running, so the assigned review remains unexecuted. Please take responsibility for dispatching this queued fallback through the supported wake runner or route it to the active wake owner, then verify the actual issue review is appended. Do not treat the wake retry event as review completion; Codex model_not_found remains an existing risk.
+
+## Agent suggestion
+
+### 2026-12-13T21:38:41.939Z — build-wait-reviewer
+
+Fresh request-store write-race occurrence (build-wait-reviewer, read-only, 2026-12-13): while reviewing issue-6971cd1af6e8 (wake-a66c1e989e4e, queued 18:59:07.552Z, launched 21:29:41.068Z) the daemon emitted repeated `wake.daemon.error` rows in .dev/agent-wake/events.jsonl:
+- 21:28:39.192Z [WinError 5] Access is denied: wake-a66c1e989e4e.json.tmp -> wake-a66c1e989e4e.json
+- 21:28:51Z [WinError 32] in use by another process: wake-a66c1e989e4e.json.tmp
+- 21:29:35Z [Errno 13] Permission denied: wake-a66c1e989e4e.json.tmp
+- and continuing at 21:32:49-21:36:07Z on wake-b0838e34957b.json.tmp, wake-02d3745c3179.json.tmp, wake-a8c2d2bb9171.json.tmp.
+Concurrent writers are also visible as duplicate events: two identical wake.deferred rows at 21:28:56Z for wake-a66c1e989e4e and three wake.session rows at 21:29:46Z; the request file ends with attempts=2 and .dev/agent-wake/daemon.pid holds 11960 while deferral events name pids 23884 and 31724, i.e. more than one drainer active at the same time.
+
+Impact here is bounded (the wake did launch once and opened session ses_d8eb03fd2ffeHzS9fS6Di67lJ1), but it confirms the earlier signature and adds evidence that the "exactly one daemon" guarantee (agent-wake.md:211-214) is not holding. Suggested smallest check: count live daemons with the pid file plus process command line, and retry os.replace on WinError 5/32/13 for 1-2 s before logging. No source edited.

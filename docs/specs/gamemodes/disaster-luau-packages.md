@@ -47,6 +47,53 @@ plus an auto-generated manifest entry. Absolute paths are forbidden. The
 manifest hashes `disaster.luau` exactly like any other package file; a hash
 mismatch is a rejected package, never a silent run.
 
+### Project-file form (2026-12-13)
+
+The first live slice authors a disaster as one project script at
+`working/scripts/<id>.luau`. The readable file is the authoring surface;
+`working/scripts.json` remains the canonical manifest. A server-side
+reconciliation scan (100 ms) adopts a new file, validates it, persists it
+through `WorldProjectStore`, and activates it at the next safe tick.
+
+The file declares its authority and definition in header directives:
+
+```lua
+-- @bind world
+-- @context server
+-- @capabilities game.round, game.on_round_phase, entity.spawn_part, entity.remove_part, part.get_state, log.info
+-- @disaster id=crate_fall name="Crate Fall" duration_seconds=45 catalog=survive
+```
+
+- `@capabilities` is required for a newly added external file and for every
+  later edit of such a file. Missing or empty is a rejection; the last-good
+  revision stays active. `*` is allowed only when written explicitly.
+- `@context` is `server` (default) or `client`. A `@disaster` file must be
+  `server`; a client-context file is a presentation script, not a disaster.
+- `@disaster` declares `id` (required, unique), `name`, `description`,
+  `duration_seconds` (5..300), `weight` (advisory until the director honors
+  weight), and `catalog` (empty applies to every pack with a catalog).
+- The host parses the header without executing the script. Validation then
+  compiles the source. A definition is registered in the process-wide
+  `DisasterScriptRegistry`; `ModePackRegistry` appends it to the active pack's
+  `disasters` list in place, so the native director can select it and the pack
+  vector/pointers stay valid.
+- Deleting a file the server observed removes its manifest entry, unregisters
+  its disaster, stops the script, and removes parts the script owned. A
+  manifest-only script whose readable file was never observed is not removed
+  merely for being absent.
+- A disaster definition is joined to behavior by `id`: the script reads
+  `mimita.game.round().disaster_id` and starts only in the `active` phase.
+- Evidence: `code_editor.external_file.detected|rejected|deleted`,
+  `luau.disaster.registered|unregistered`, `luau.script.loaded|cleanup`, and the
+  capability events, each carrying `world_id`, `script_id`, `disaster_id` (when
+  applicable), `source_hash`, and the server tick. `emitEffect` adds `round`,
+  `seed`, and `disaster_id` when a round phase is known.
+
+Open gap for this slice: the native director still selects by `(seed, pack id,
+disaster id)`; `weight` is recorded but not yet used. A script disaster that is
+unregistered mid-round stops and cleans its parts; the current round keeps the
+start identity and has no further behavior.
+
 ## Runtime definition
 
 A definition is one server-side Luau document that calls
@@ -249,6 +296,29 @@ a replay of earlier phases. Capability: `game.round` (read-only),
 
 ## Decision log
 
+- **2026-12-13 — the active project file is the disaster authoring surface.**
+  Decision: a project `working/scripts/<id>.luau` that declares
+  `-- @capabilities` and `-- @disaster` registers a selectable disaster
+  definition; `working/scripts.json` stays canonical and the native director
+  keeps selection. No repo `config/disasters` entry and no C++ build is needed
+  per authored disaster. Rationale: this is the user's stated outcome (one new
+  Luau file = one new disaster), it reuses the existing 100 ms reconciliation
+  scan, project manifest/blob persistence, and disaster scheduler, and it avoids
+  a second catalog. Rejected: repo-config-only (two files, one outside the
+  active project) and a separate Luau VM/director (duplicate owner). Reference:
+  `issue-fc2dadbf5bd3`, context `ctx-04c430210a6e`.
+
+- **2026-12-13 — external files declare capabilities explicitly; default
+  deny.** Decision: a newly added external `.luau` file must carry a non-empty
+  `-- @capabilities` header, and every later edit of a header-registered file
+  must keep it; missing or empty is rejected and the last-good revision stays
+  active. Rationale: the author cannot edit the manifest, and the existing empty
+  capability list means "unrestricted". Rejected: making an empty list deny-all
+  globally (breaks every script created by `script-save`, which writes an empty
+  list). Also rejected: trusting the manifest from the file system (lets a file
+  grant itself authority by rewriting `scripts.json`). Reference:
+  `issue-fc2dadbf5bd3`, context `ctx-04c430210a6e`.
+
 - **2026-12-13 — native owns phase timing; Luau reads one phase callback per
   transition.** Decision: add `game.round` and `game.on_round_phase` to the
   existing server script phase instead of moving the round timer or selection
@@ -280,4 +350,5 @@ a replay of earlier phases. Capability: `game.round` (read-only),
 - Whether a running disaster may hot-swap at a phase boundary instead of only
   on restart.
 - Package approval/distribution for shared/downloaded disasters.
-- The single-file no-asset form versus always requiring a folder/manifest.
+- Resolved for the first no-asset slice: the project single-file form is
+  normative; the folder/manifest form remains for packages with assets.

@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "id": "live_lua_disaster_crate_fall_v1",
+  "description": "Add crate_fall.luau to the active Survive project, prove it is adopted and registered live, selected by the native director, spawns replicated crates, and cleans up. No C++ build occurs between the file save and the first crate.",
+  "launch": {
+    "profile": "survive-core",
+    "launch_mode": 78,
+    "map": "funworld3",
+    "run_scope": "isolated",
+    "visibility": "headless"
+  },
+  "steps": [
+    {
+      "id": "wait_selected",
+      "wait_for_event": "survive.disaster.selected",
+      "where": {"disaster_id": "crate_fall"},
+      "timeout_seconds": 480
+    },
+    {
+      "id": "wait_spawn",
+      "wait_for_event": "luau.world.part_spawned",
+      "where": {"script_id": "crate_fall"},
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_cleanup",
+      "wait_for_event": "luau.world.part_removed",
+      "where": {"script_id": "crate_fall"},
+      "timeout_seconds": 120
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "luau.disaster.registered",
+      "where": {"disaster_id": "crate_fall"}
+    },
+    {
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {"script_id": "crate_fall"}
+    },
+    {
+      "type": "event_present",
+      "event": "survive.disaster.selected",
+      "where": {"disaster_id": "crate_fall"}
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "luau.world.part_spawned",
+      "where": {"script_id": "crate_fall"},
+      "minimum": 10
+    },
+    {
+      "type": "event_present",
+      "event": "physical_entity.mirror_spawned"
+    },
+    {
+      "type": "event_sequence",
+      "events": [
+        {"event": "luau.disaster.registered", "where": {"disaster_id": "crate_fall"}},
+        {"event": "luau.script.loaded", "where": {"script_id": "crate_fall"}},
+        {"event": "survive.disaster.selected", "where": {"disaster_id": "crate_fall"}},
+        {"event": "luau.world.part_spawned", "where": {"script_id": "crate_fall"}}
+      ]
+    },
+    {
+      "type": "event_sequence",
+      "events": [
+        {"event": "luau.world.part_spawned", "where": {"script_id": "crate_fall"}},
+        {"event": "luau.world.part_removed", "where": {"script_id": "crate_fall"}}
+      ]
+    }
+  ],
+  "timeout_seconds": 720
+}

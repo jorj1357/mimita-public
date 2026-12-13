@@ -3920,7 +3920,9 @@ class CoordStore:
         agents = [str(row["agent"]) for row in self.conn.execute(
             "SELECT agent FROM agents WHERE status='active' AND agent<>?",
             (source_agent,))]
-        for target in agents[:3]:
+        # One context wake, not a fan-out: every extra wake is a full agent
+        # session competing with the build for CPU and RAM.
+        for target in agents[:1]:
             prompt = (f"New high-priority user context {context_id}.\n\n"
                       f"{quote}\n\nRun `agent-coord context list --high "
                       f"--agent {target}` and review its linked issue. "

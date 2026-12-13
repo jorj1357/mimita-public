@@ -199,6 +199,49 @@ backend independently or advance the other backend for the same entity.
   clients render replicated state. Do not apply client contact impulses to the
   authoritative ball.
 
+## Decision log
+
+### 2026-12-13 — Dependency include dirs are searched after the standard headers
+
+Decision: the pinned RocketSim and Bullet include dirs are passed with
+`-idirafter` (and `-idirafter` alone) instead of `-I` in
+`devscripts/game_build_worker.py`; the adapter's own includes
+(`<RocketSim.h>`, `<BulletCollision/...>`, `<Sim/...>`) still resolve because
+they have no standard-header counterpart.
+Rationale: the pinned Bullet root contains a `VERSION` file whose content is
+`3.24`; NTFS is case-insensitive, so an `-I` of `libsrc/bullet3-3.24` made
+`#include <version>` (pulled by nlohmann through `avatar.h` -> `player.h`)
+resolve to that text file. Attempt `game-dll-20261213T181532195498Z-ce3c05`
+failed in `src/debug/debug-visuals-scene.cpp` with
+`bullet3-3.24/version:1:1: expected unqualified-id before numeric constant`
+and compiled 0 of 13 changed sources; no MiMITA TU was at fault.
+Rejected alternatives: editing the pinned checkout (it is hash-checked and must
+stay clean), removing the Bullet include dir (the adapter includes
+`BulletCollision/...` directly), and applying the dependency dirs only to the
+adapter TU (more moving parts for the same result).
+Falsifiable check: with the change, `debug-visuals-scene.cpp` and every other
+ordinary TU compile, and the first build with a solved dependency phase reaches
+the MiMITA link instead of failing on a `version` file.
+
+### 2026-12-13 — `--luau-project` crosses the resident boundary through the environment
+
+Decision: resident `src/network/server.cpp` must not call the game-owned
+`LuauScriptHost`; it sets `MIMITA_LUAU_PROJECT` from `--luau-project` and the
+game-owned server runtime consumes it when its project override is empty
+(`src/luau/luau-script-host.cpp`).
+Rationale: `config/source-owners.json` marks `server.cpp` resident and the Luau
+host game-owned, so the direct call produced
+`undefined reference to LuauScriptHost::setProject` in cold EXE
+`exe-build-20261213T134047-c8b802ed` (issue-79cacd8c85d9 class) and ran before a
+generation was loaded anyway. The dev-loop already exports the same variable
+for every launch, so behavior is unchanged.
+Rejected alternatives: adding a host ABI field (an EXE/host-contract change for
+one string), and removing `--luau-project` support (would drop the pin for
+human-launched servers).
+Falsifiable check: the cold EXE links with no game-owned Luau symbol, and a
+launch with `--luau-project survive_the_disasters` still loads that project on
+the server.
+
 ## Acceptance and migration
 
 ### Phase 0: dependencies and build

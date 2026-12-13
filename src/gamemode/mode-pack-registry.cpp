@@ -17,6 +17,7 @@
 #include "debug/debug-log.h"
 #include "gamemode/capability-registry.h"
 #include "gamemode/disaster-package.h"
+#include "gamemode/disaster-script-registry.h"
 #include "utils/json-comments.h"
 
 namespace MimitaGamemode {
@@ -268,6 +269,29 @@ void ModePackRegistry::clear()
     mDiagnostics.clear();
     mDirectory.clear();
     mFileTimes.clear();
+    mScriptDisasterRevision = 0;
+}
+
+void ModePackRegistry::refreshScriptDisasters()
+{
+    std::vector<std::string> warnings;
+    for (ModePack& pack : mPacks)
+    {
+        pack.disasters.erase(
+            std::remove_if(pack.disasters.begin(), pack.disasters.end(),
+                           [](const DisasterDefinition& disaster) {
+                               return disaster.fromScript;
+                           }),
+            pack.disasters.end());
+        if (pack.disasterCatalog.empty())
+            continue;
+        DisasterScriptRegistry::instance().appendDefinitions(
+            pack.disasterCatalog, pack.disasters, &warnings);
+    }
+    for (const std::string& warning : warnings)
+        Debug::warn(Debug::Category::Duel, "[DISASTER SCRIPT] %s\n",
+                    warning.c_str());
+    mScriptDisasterRevision = DisasterScriptRegistry::instance().revision();
 }
 
 bool ModePackRegistry::pollReload()
@@ -291,10 +315,15 @@ bool ModePackRegistry::pollReload()
     std::sort(current.begin(), current.end(),
         [](const auto& a, const auto& b) { return a.first < b.first; });
 
-    if (current == mFileTimes)
+    const bool scriptChanged =
+        DisasterScriptRegistry::instance().revision() != mScriptDisasterRevision;
+    if (!scriptChanged && current == mFileTimes)
         return false;  // nothing changed since the last successful load
 
-    return loadDirectory(mDirectory);
+    if (current != mFileTimes)
+        return loadDirectory(mDirectory);
+    refreshScriptDisasters();
+    return true;
 }
 
 bool ModePackRegistry::loadDirectory(const std::string& dir,
@@ -385,6 +414,7 @@ bool ModePackRegistry::loadDirectory(const std::string& dir,
     mDiagnostics.clear();
     mDirectory = dir;
     mFileTimes = std::move(times);
+    refreshScriptDisasters();
     if (diagnostics) diagnostics->clear();
     return true;
 }

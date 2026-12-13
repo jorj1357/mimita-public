@@ -387,11 +387,26 @@ back through the store; it never bypasses path, hash, or size validation. A
 failed validation leaves the prior store content and the prior active script
 revision in place.
 
+New `.luau` files added directly under `working/scripts/` are adopted into
+`scripts.json` by the server reconciliation scan when they declare a non-empty
+`-- @capabilities` header. A file the server previously observed and that is then
+removed is deleted from the manifest, its script is stopped, and parts it owned
+are removed. The readable file is the authoring surface; `scripts.json` and the
+blobs remain canonical.
+
 Decision log (2026-12-10, issue `issue-5534074d9309`): add readable
 `working/scripts/*.luau` files while keeping the blob store and
 `working/scripts.json` as the canonical revision data. Rationale: creators and
 AI tools must inspect and edit real files without a second writer or a split
 revision.
+
+Decision log (2026-12-13, issue `issue-fc2dadbf5bd3`): the readable directory is
+also an add/remove surface. A new file is adopted into the manifest only when it
+declares `-- @capabilities`; a removal is propagated for a file the server
+observed. Rationale: an external author (including an AI agent) cannot safely
+edit the manifest, so the source header carries declared authority and the
+reconciliation scan owns adoption. A manifest-only script is never removed just
+because its readable mirror was not observed.
 
 Good evidence events: `code_editor.script.document.persisted` contains
 `world_id`, `script_id`, revision, source hash, API version, capabilities,

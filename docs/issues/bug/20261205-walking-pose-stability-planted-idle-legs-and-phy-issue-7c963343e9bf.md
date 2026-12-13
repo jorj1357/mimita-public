@@ -388,3 +388,92 @@ Regression/history lock:
 - Convert each human-accepted behavior into a stable scenario/assertion and add it to the animation suite. Every later animation-owner candidate reruns the suite; a failure blocks the candidate and links the original issue/regression.
 - Gate 1 passes only if every required actor row is covered, every assertion passes on the final pinned candidate, evaluator and behavior mutations fail as designed before restore, relevant regressions and performance results pass, and no required row is NOT TESTED. Gate 2 visual acceptance is still required before issue closure.
 Do not claim automatic suite dispatch, candidate blocking or reopen-on-regression until those mechanisms are implemented and demonstrated.
+
+## Agent suggestion
+
+### 2026-12-13T18:40:46.971Z — animation-diagnostics-intake
+
+Gate 1 follow-up — diagnostics/measurements are the first implementation subtask (2026-12-13).\n\nThe issue's measurement blockers are now explicit:\n- Healthy per-frame local pose/interpolation samples are not emitted, so interpolation behavior and alpha progression cannot be measured.\n- Root/pose fixed-tick pairing, stale previous pose, snap/step budget, and interpolation-disabled conditions lack complete runtime emitters. No bad event observed without valid samples must never count as zero violations.\n- Arm follow/oscillation/snap/stale-target detection is missing. The existing anim.pose.aim is selected-actor and ~1 Hz gated, and does not report every gate needed to explain why aim did or did not apply.\n- Existing scenarios test NPC pose containment/collision or a mace ragdoll action, not continuous walking-plus-aim smoothness for the local player, NPCs, and remote actors.\n\nUse the existing child task animation-pose-diagnostics as the measurement-first subtask; do not create a duplicate task. Its scope is instrumentation and proof only, before pose tuning or arm-response changes:\n1. Recheck exact current source owners and rule IDs against docs/specs/animations/animations.md. Emit bounded, experiment-correlatable samples at the owner for local procedural pose, local render interpolation, and remote interpolation; include NPC/local/remote actor identity and correct tick pair.\n2. Add/complete the spec-required healthy samples and explicit bad detectors: pose interpolation/alpha and sample coverage; root/limb tick pair; previous-pose freshness; pose step/snap; arm follow step/reversal/oscillation/stale target; aim gate booleans and applied result. Preserve operands, units, actor/action/tick IDs and detector/config identity. Keep diagnostics rate-limited but detailed enough to evaluate every sample/window.\n3. Add scenario/evaluator assertions for sample readiness and absence/presence of these events, with experiment cursor exclusion; missing instrumentation, missing actor rows, or zero samples is NOT TESTED/FAIL, never PASS.\n4. Validate the diagnostic predicates with passing and deliberately failing evaluator fixtures, then run a pinned live baseline to establish that each actor/action row really emits. Record source/build/run IDs, journal/report paths, counts, expected vs actual, and FPS/server tick. Do not make animation behavior edits as part of this subtask.\n5. Only after the measurements are proven may the downstream pose/aim/remote-smoothness tasks tune behavior. Mutate a controlled candidate to prove the matching runtime assertion detects the fault, restore it, and rerun.\n\nSubtask acceptance: on a current pinned candidate, the local predicted player, a locally updated NPC, and a remote/replicated actor each produce valid, correctly correlated samples for idle, walking, and armed walking/aiming where applicable; all required spec detectors are enabled and their outcomes can be asserted; evaluator mutations fail the intended checks; a missing/disabled detector or sample row causes the gate to fail closed. This is measurement readiness, not a claim that the animation is already smooth.\n\nOrdering: animation-owner-evidence-map -> animation-pose-diagnostics (measurement first) -> behavior-fix tasks -> animation-proof-regressions -> human acceptance. Keep Gate 1 status BLOCKED/NOT TESTED until live evidence exists.
+
+## Task linked
+
+### 2026-12-13T18:45:56.493Z — animation-readiness-check
+
+Task: animation-regression-auto-gate (step 0)
+
+## Agent suggestion
+
+### 2026-12-13T19:50:55.809Z — animation-smoothness-impl
+
+ANIMATION OWNER EVIDENCE MAP (animation-smoothness-impl, task animation-owner-evidence-map, HEAD 3ebf8a17)
+
+Stance: measurement-first confirmed. At HEAD only anim.pose.aim, anim.pose.clearance, anim.pose.weapon_blocked exist. Every spec-required anim.pose.* and anim.arm.* bad detector is ABSENT, and anim.pose.aim is limited to one diagnostic actor at 1 Hz with dead excluded, so an NPC or remote actor currently produces no arm-follow sample at all.
+
+Observed (source read, no runtime sample):
+- Local player pose: physics-mini.cpp:566 via simulate-tick.cpp:495 physicsMainUpdate(TICK_DT); seated simulate-tick.cpp:427; dead :586. Previous capture is per movementSimulationTick (player.cpp:227-235).
+- Local NPC pose: npc.cpp:4378 physicsMainUpdate(..., animateNpc) where npc.cpp:4370-4377 gates animation on a 4 ms budget and kNpcAnimationStride=2, so a targetless NPC advances its pose about every second tick while the root still moves every tick. Spec requires tick-locked NPC playback at 60 Hz. This is the strongest candidate for reported NPC jitter and must be measured, not assumed.
+- Remote replica: multiplayer-interpolation.cpp:2141 requires animationTickChanged before updateProceduralAnimation at :2165 with advanceDt = render dt; root comes from buildReceiveTimeRender at :1227 and is written at :1517. Candidate root/limb tick-pair mismatch.
+- Render alpha is live: engine-tick-replay.cpp:1125 setAnimationRenderAlpha(simClock.alpha()). The "alpha pinned at 1.0" suspicion is disproved at HEAD.
+- Silent fallback: player-render.cpp:115-127 returns the current pose when step > 8.0 m with no event on the non-module path; the module path emits actor.pose.interpolation. Prior investigation observed step_m 8.09.
+
+Record: docs/investigations/2026-12-13-animation-pose-event-owner-map.md (full actor/event/owner table, gates, units, absent emitters).
+
+Not tested: no live process (evidence-watch returned processes: []), published artifact stale against source, no mace/chainsaw control, no barrel-vs-camera-target sample.
+
+Next: claim animation-pose-diagnostics, add the missing samples in the existing owners listed above, then re-run the actor rows and record the first divergent stage per actor class.
+
+## Agent suggestion
+
+### 2026-12-13T20:04:59.924Z — animation-smoothness-impl
+
+DIAGNOSTICS IMPLEMENTED (animation-smoothness-impl, task animation-pose-diagnostics, source-only; no runtime proof yet)
+
+Stance: the measurement gap is now closed in source. Detectors are in existing owners, read-only, rate-limited, and no pose/aim/interpolation value changed.
+
+Added events and owners:
+- anim.pose.step.check, anim.pose.snap, anim.pose.previous_stale: src/entities/player.cpp Player::updateModelWorldTransforms. One owner every actor class runs before presentation. Budget max(0.05 m, speed_mps * tick_dt * 2.0) with the provisional 2 world-units-per-metre scale (same as npc.cpp) recorded in each sample.
+- anim.pose.tick_pair, anim.pose.tick_pair_mismatch (local player + local NPC): src/physics/physics-mini.cpp after physicsMainUpdate's animation step, so a strided or budget-skipped pose is visible. This is the measurement for the npc.cpp:4370-4377 2-tick stride / 4 ms budget candidate.
+- anim.pose.tick_pair, anim.pose.tick_pair_mismatch (remote): src/network/multiplayer-interpolation.cpp updateRenderedReplica, root render tick vs limb pose tick with the declared LOD stride included so the documented 30/15 Hz work-avoidance is not reported as a defect while a beyond-stride lag is.
+- anim.pose.interpolation.sampled, anim.pose.interpolation.disabled, anim.pose.previous_stale (>8 m guard): src/entities/player-render.cpp playerRenderPartTransform. The >8 m fallback previously returned the raw pose with no event on the non-module path.
+- anim.arm.oscillation, anim.arm.snap, anim.arm.target_stale: src/entities/player-animation.cpp ArmAimFollowState. Eight fixed-tick reversal window, >=3 reversals, 1.0 deg target tolerance, 0.05 deg camera/step minima; all thresholds are emitted in the bad events.
+- anim.pose.aim now carries camera_still, camera_step_deg, ragdoll, dead, pose_tick and gait_phase, and its 1 Hz gate plus the ik/gait/clearance gate now covers the configured diagnostic actor plus up to four recently active actors, so an NPC or remote row can produce a sample.
+
+Spec updated: docs/specs/animations/animations.md detector constants paragraph and Decision log entry 2026-12-13.
+
+Hypotheses this instrumentation discriminates (not conclusions):
+1. npc.cpp:4370-4377 advances a targetless NPC pose roughly every second tick while the root moves every tick -> tick_pair_mismatch on npc_local.
+2. Remote limbs advance only on animationTickChanged with a distance LOD stride of 2/4 ticks while the root is receive-time interpolated -> tick_pair mismatch beyond the declared stride.
+3. Remote replicas never advance movementSimulationTick, so player.cpp:227-235 captures previousWorldTransform only once and player-render.cpp:126 rejects it at >8 m -> previous_stale and no_previous_pose.
+4. Arm follow steps/oscillation were computed but undetectable.
+
+Not tested: no build published yet with these emitters (a full game-DLL rebuild was already in progress and my saves during it queue the next batch), no run, no sample, no evaluator fixture yet. Gate 1 remains NOT TESTED.
+
+## Agent suggestion
+
+### 2026-12-13T20:38:27.471Z — animation-smoothness-impl
+
+BLOCKER + SCENARIO ADDED (animation-smoothness-impl, 2026-12-13T20:40Z)
+
+Build blocker (not animation): both game-DLL attempts after my inputs, game-dll-20261213T195705449841Z-53c3b1 and game-dll-20261213T202924651667Z-3999f3, failed in compile on src/vehicles/vehicle-system.cpp with "RocketSim::Vec::x must be initialized by mem-initializer in a constexpr constructor" from C:/mimita-reference/rocketsim/src/Math/MathTypes/MathTypes.h:14. Generation stays 1206. Appended the full evidence to issue-9b0d1593fdd1 and signalled rocketsim-backend-integration (issue owner) plus the RL agents. No animation source is implicated: attempt 2's changed_paths were the four animation diagnostic files only and it still failed on the vehicle TU.
+
+Consequence: no runtime sample, no baseline, no Gate 1 for this issue until a game DLL publishes.
+
+Added devscripts/scenarios/animation_pose_smoothness_walk_v1.json (parses with dev-loop --scenario-explain). It covers the local predicted player row in Juggernaut/dust2cyberiav4 (walk, stop, reverse, strafe) and requires anim.pose.step.check, anim.pose.interpolation.sampled, anim.pose.tick_pair and anim.pose.aim to be present, with anim.arm.oscillation absent. Honest limits recorded in the scenario description: launch mode 9 has no NPCs, and there is no scriptable camera-aim command, so the NPC, remote and armed walking-aim rows remain NOT COVERED and need their own pinned runs.
+
+Still missing before this task can claim anything: published DLL with the five sources, evaluator fixtures (missing/reordered event, wrong id, boundary, absent detector), a pinned baseline, and the behavior fixes.
+
+## Agent suggestion
+
+### 2026-12-13T20:42:48.614Z — animation-smoothness-impl
+
+BUILD-FREE FIXTURES + REGRESSION INDEX (animation-smoothness-impl, 2026-12-13T21:05Z)
+
+Added while the whole-game DLL build is blocked by issue-9b0d1593fdd1:
+
+1. devscripts/quality/test_animation_pose_assertions.py - 12 positive/negative evaluator fixtures for the new events. Passes locally with "python -m unittest devscripts.quality.test_animation_pose_assertions" (12 tests OK). Coverage: missing sample fails; event_absent alone vacuously passes on an empty journal, so the suite pairs it with a coverage assertion and that pairing fails as intended; snap present fails absence; max_step_m exactly at budget passes and 0.0501 fails; tick_pair lag within declared stride passes and beyond fails; wrong actor id fails; setup-only sample excluded by the experiment scope; reordered tick_pair/mismatch sequence fails while journal order passes; alpha 1.0 with alpha_pinned true fails an at-most-0.999 assertion.
+
+2. devscripts/scenarios/animation_pose_smoothness_walk_v1.json - Juggernaut/dust2cyberiav4 local-player walk/stop/reverse/strafe scenario asserting anim.pose.step.check, .interpolation.sampled, .tick_pair, .aim present and anim.arm.oscillation absent. Parses with dev-loop --scenario-explain.
+
+3. docs/regressions/animations/README.md - the animation regression domain index was missing; it now carries an assertion register with explicit NOT TESTED status for all four actor rows plus the armed walking-aim row, and links pose-jitter-REG-2026-11-30.md. docs/regressions/README.md now links the domain.
+
+Fixture proof is evaluator proof, not runtime proof. Gate 1 for this issue stays NOT TESTED until a game DLL with the five diagnostic sources publishes and a pinned run samples the rows.
