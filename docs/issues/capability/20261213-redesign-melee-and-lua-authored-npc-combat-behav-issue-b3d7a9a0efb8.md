@@ -210,3 +210,159 @@ NEXT DEPENDENCY-ORDERED WORK:
 3. Prove one NPC's goal change after a live Lua edit, including rollback and behavior mutation.
 4. Migrate target selection, movement-technique choice, weapon/combat, plant/defuse and squad policy one slice at a time; delete corresponding C++ policy after each slice is proven.
 5. Complete Gate 1 on the final FCS Lua brain, then request human Gate 2 review.
+
+## User quote
+
+### 2026-12-14T15:22:41.840Z — sound-and-npc-issue-intake
+
+Via sound-and-npc-issue-intake; supports unspecified:
+
+> also addd to npc beoming lua issue like npcs dont rotate their weapons consistently enough liek they keep using the smae shotgun over adn over
+
+## Agent suggestion
+
+### 2026-12-14T15:22:42.178Z — sound-and-npc-issue-intake
+
+Follow-up behavior requirement: NPCs need to rotate/select weapons with enough variety instead of repeatedly using the same shotgun. Treat weapon selection and its timing/cooldown as Luau-owned NPC policy, using the shared native legality/equip path. Measure per-NPC weapon selection/equip events over a pinned encounter, report selection counts/distribution and longest repeated-weapon streak, and prove a live Luau policy edit changes the selection behavior without a C++ behavior edit. Link the existing Lua-authored random-weapon TDM issue issue-2b0780a4d20c for its independent rotation-mode slice; this broader requirement applies to NPC behavior across authored policies.
+
+## User quote
+
+### 2026-12-14T15:23:01.254Z — sound-and-npc-issue-intake
+
+Via sound-and-npc-issue-intake; supports unspecified:
+
+> canu make a issue that we needt om aek it so remote sounds from other ppl  get a json for their sounds like the shotugn sounds htey keep using`n`nalso addd to npc beoming lua issue like npcs dont rotate their weapons consistently enough liek they keep using the smae shotgun over adn over
+
+## User quote
+
+### 2026-12-14T15:23:16.393Z — sound-and-npc-issue-intake
+
+Via sound-and-npc-issue-intake; supports unspecified:
+
+> canu make a issue that we needt om aek it so remote sounds from other ppl  get a json for their sounds like the shotugn sounds htey keep using
+
+also addd to npc beoming lua issue like npcs dont rotate their weapons consistently enough liek they keep using the smae shotgun over adn over
+
+## Agent suggestion
+
+### 2026-12-14T15:23:17.070Z — sound-and-npc-issue-intake
+
+The exact user message is now appended as one verbatim quote. Treat its first paragraph as the separate remote sound JSON request tracked by issue-5497c63600c2; this issue owns the NPC weapon-rotation paragraph.
+
+## User quote
+
+### 2026-12-14T15:31:15.415Z — npc-luau-cold-handoff
+
+Via npc-luau-cold-handoff; supports Refines the cold-start NPC/Luau goal: live editable generalized NPC policies, faster objective-aware FCS rush with aggressive legal combat, reusable archetype presets without machine-specific paths, payload and locomotion issues routed to existing owners, and a tick-accurate human movement reference recording.:
+
+> so whats next for being able to give the issue codl to an agent and then all npc behavior is now  runnning thru .lua files 
+
+so like
+u can edit .lua and then it changes npc behavior live like
+
+for fun CS mode, the problem is they dont rush fast enoug
+
+so like insidie teh .lua it would ahve liek idk
+
+values? like 
+
+local desired speed = 999
+
+so it wants constantly to go as close to that speed as possible
+or
+
+priority list like
+terrorist = 1. plant the bomb, 2. if planted dont let it get defused, 3. kill ppl who are in the way of that
+CT = 1. dont let them platnt eh bomb, 2. if planetd defuse it, 3. kill ppl who are in the wa of that
+
+or like the goal of each npc is to idk
+
+i just wnat it to be like
+both teams NPCs are like 
+killing asmucha s psosible, hsooting as much asposible
+and npc behavior is generalized like lua is usable for 
+
+like a rolling npc the griever for zombie tower so it can go up/down stairs and stuff 
+flying npcs we alr have that with the wasps just not smooth movement but its good
+npcs can have differrnt actor presets like
+
+local actorpreset = path\\to\\actor preset
+or an internally defined library of actor presets so its path agnostic 
+
+etc
+
+so 
+
+and payload mode on mimita pipes map 
+
+the problem there is 1. paload cart is not solid i can get stuck inside ofit
+and 2. npcs both are not behaivng how supposed to 
+
+npcs aernt rocke tjumping
+npcs nede to take multiple paths to the same goal 
+npcs  dont bhop or air strafe
+its like  almost
+
+would it be smart for me to do a scenario/replay of me doing rocket jumps? rocjet jumps, bhop, air strafe, down dash onto slopes to get speed, dash on a slope to get speed, changing what u strafe with like instead of A/D u can do W and rotate about front axis
+etc
+
+cuz then u have actual tick data of waht its liek
+then we can reconstruct and get an AI to have its decision makgin behavior recover that path or other paths
+
+## Context
+
+### 2026-12-14T15:33:11.720Z — npc-luau-cold-handoff
+
+expected_behavior: Every NPC behavior policy is authored in server Luau and can be edited live, with the new policy revision controlling the NPC at the next safe decision boundary without a C++ behavior edit or full game build. The shared policy contract supports human-like, rolling, and flying actors through path-independent preset identities and reusable observations/actions. C++ remains the single authority for movement physics, collision, navigation mechanisms, legal weapon execution, damage, networking, and fixed ticks. Fun Counter Strike NPCs use aggressive but objective-aware T/CT policy; payload NPCs use the same policy/capability base while their mode-specific behavior stays tracked in the existing payload issues.
+acceptance: 1. A cold source/API inventory lists every NPC decision owner, Luau capability, native consumer, proof event and migration state (present/partial/absent/unverified), and identifies stale C++ policy text in the spec. 2. The NPC spec consistently assigns behavior decisions to Luau and native execution/authority to C++. 3. All decision branches are migrated in dependency-ordered slices; after each slice passes runtime proof, its competing C++ policy is removed. 4. First live slice proves an FCS NPC changes a distinct goal/action after a live Luau edit, with script hash to decision to legal native action to visible outcome joined causally; malformed-edit rollback and behavior mutation are proven. 5. Shared policies cover objective/combat priorities, target/weapon choice, navigation/traversal, bhop, air-strafe, slope dash/down-dash, rocket jump, recovery and archetype-specific locomotion through reusable capabilities. 6. Payload cart solidity and payload NPC route/behavior are independently proved and remain linked to issue-87d8c9c7ffb1, issue-676d43d88c5a and issue-a2f28921218c. 7. Relevant regressions and server tick/client frame budgets pass on pinned runs. 8. Gate 1 proof is complete before the human reviews the same visible final run for feel (Gate 2). No source-complete or human-accepted claim without those respective proofs.
+evidence: {'text': 'Observed source/spec: NPC policy target is server Luau, but legacy npc-behavior.md sections still say C++ selects techniques; C++ decision providers/call sites remain in npc-behavior-module.cpp, npc.cpp, npc-combat.cpp, npc-navigator.cpp and server-npcs.cpp. Luau can set presets and reload scripts, but current events do not causally connect a script hash to an NPC decision, native action and outcome. Existing issue records own FCS rush/corners (issue-be1adb51b6ac), payload NPC/cart (issue-676d43d88c5a), 3D route spine (issue-a2f28921218c), and cart collision (issue-87d8c9c7ffb1). Replay spec targets per-tick input/state capture but says implementation is partial. Runtime: no implementation/build/runtime proof was performed in this activation. Unknown: exact live NPC Luau movement/fire capabilities, actual recorder fields, full migration completeness and current gameplay quality.'}
+
+## Plan ready
+
+### 2026-12-14T15:33:17.471Z — npc-luau-cold-handoff
+
+Packet: docs/handoffs/2026-12-14-luau-npc-cold-agent-handoff.md
+Estimate hours: 4.00
+Next check: Cold read-only agent verifies the spec/source discrepancies and current replay/API capabilities; then returns a dependency-ordered, proof-ready first FCS Luau slice without starting implementation.
+
+## User quote
+
+### 2026-12-14T17:26:57.788Z — npc-decision-luau-map
+
+Via npc-decision-luau-map; supports unspecified:
+
+> can u map every c++ npc decision to the luau things
+
+nothing should be assigned to npc beahvior in c++ aside frmo like
+the general like
+allowing them to even exist or definnig them
+
+asm uch of it as possible move it into lua bc new realziing its better smoother quicker to write cc++ engine then build it and hten .lua is live scriptable no cpp relaoad
+
+so whole spec no more c++ npc beahvior, npc entire
+
+antthing relting to npc behavior, pathfinding, where they are going, where they were what their objective is what weapon they equip what they do what they say how tehy mvoe what techniuqe, in spec, all this is in lua
+
+C++ shoudl expose minimal required set of rules for lua to use for npcs then u can combo the rules into al ot diffrent th ings
+
+huge slow giant enemy, fast fun cs npcs, super hard 1v1 duel enemy, 100 plr swarm hive mind version etc all that from lua alone
+
+can u trace and put that info into the issue tracker
+
+## Agent suggestion
+
+### 2026-12-14T17:30:22.967Z — npc-decision-luau-map
+
+SOURCE-TRACE / OWNERSHIP DECISION (2026-12-14): Updated `docs/specs/npc-behavior/npc-behavior.md` with a source-by-source policy ownership map. C++ policy migration domains found: (1) roster/spawn/profile/loadout policy in `src/npc/npc-spawn.cpp` and `src/network/server-npcs.cpp`; (2) perception/memory/prediction in `src/npc/npc.cpp`, `npc-perception.cpp`; (3) hostility/target/focus in `npc-targeting.cpp`, `npc-behavior-module.cpp`, `team-brain.cpp`, `server-npcs.cpp`; (4) utility/objectives/roles/squad/site and game-mode choices in `npc-utility.cpp`, `npc-behavior-module.cpp`, `team-brain.cpp`, `npc.cpp`, `server-gamemode.cpp`; (5) goal/path/route/commitment/recovery in `npc-navigator.cpp`, `npc.cpp`, `server-npcs.cpp`; (6) movement technique/sequence including bhop, air-strafe, dash/down-dash, slope, rocket jump, traversal and stuck recovery in `npc.cpp`, `npc-traversal.cpp`, `npc-navigator.cpp`, `npc-state-machine.cpp`, `npc-behavior-module.cpp`; (7) aim/weapon cycle/attack/fire/grenade/self-launch policy in `npc.cpp`, `npc-combat.cpp`, `npc-behavior-module.cpp`; (8) state/timing/retreat/action arbitration in `npc-state-machine.cpp`, `npc-utility.cpp`, `npc-behavior-module.cpp`; (9) archetype and behavior profile composition in `npc-behavior.cpp`, `npc-spawn.cpp`, `npc.cpp`; (10) NPC dialogue/emotion policy routed through `actor-chat-and-emotion.md` and `ingame-chat.md`.
+
+TARGET: Luau chooses every policy, priority, condition, sequence, timer, target, objective, weapon, route, movement technique, dialogue/emotion and archetype composition. Native C++ is limited to existence/identity/lifecycle, world/perception/nav facts, generic bounded queries and action requests, deterministic primitives, validation, shared physics/collision/weapon/damage/network execution, and factual events/rendering. Large slow enemies, Counter-Strike rushers, elite duel opponents, flyers, rollers and coordinated swarms are Luau compositions over those generic capabilities.
+
+CURRENT GAP: `src/luau/luau-script-host.cpp` registers `set_behavior`, `set_loadout`, `request_goal`, and `clear_goal`; this is not a complete per-tick policy/action API. Existing C++ logic remains and must be removed slice-by-slice only after live script decision → native validated action → observed result proof. Existing events (`luau.script.reloaded`, `luau.npc.behavior`, `npc.goal-changed`, `npc.target-changed`, `npc.fire-gate`, `npc.shot`, `npc.movement-metric`) do not yet provide complete causal linkage with decision IDs, script revision, reason, requested action, validated action and outcome. Do not claim live NPC behavior editing until the full path is proved.
+
+CROSS-LINKS: FCS objective/rush issue `issue-be1adb51b6ac`; payload behavior `issue-676d43d88c5a`; route spine `issue-a2f28921218c`; cart collision `issue-87d8c9c7ffb1`; Lua-first architecture `issue-495b31431059`. This map is source-level only; no implementation, build, runtime proof or Gate 2 human acceptance was performed in this task.
+
+## Agent suggestion
+
+### 2026-12-14T17:35:25.721Z — npc-decision-luau-map
+
+SPEC CLARIFICATION: Luau owns NPC behavior parameters as well as decisions. Skill tiers, weapon cadence/cycles, perception thresholds, navigation preferences, technique probabilities/timing and archetype values belong in Luau modules/data. `config/behavior-profiles.json` and `config/npc-difficulty.json` are legacy migration inputs, not the final live tuning owner. Shared physical movement mechanics (`config/movement/*.json`) and actor collision mechanics remain native. The tuning inventory now marks this distinction and supersedes its old JSON phase-gate checklist.

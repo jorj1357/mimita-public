@@ -62,6 +62,7 @@ import ForumThread from "./pages/ForumThread"
 import Friends from "./pages/Friends"
 import AdminReports from "./pages/AdminReports"
 import AdminAnalytics from "./pages/AdminAnalytics"
+import Portfolio from "./pages/Portfolio"
 
 /* =========================
    APP
@@ -117,6 +118,7 @@ ReactDOM.createRoot(
         <Route path="/link" element={<Link />} />
         <Route path="/clientsignin" element={<ClientSignIn />} />
         <Route path="/jorj1357" element={<Jorj />} />
+        <Route path="/jorj1357/portfolio" element={<Portfolio />} />
 
         <Route path="/games" element={<Games />} />
         <Route path="/games/aim-test-v1" element={<AimTestV1 />} />

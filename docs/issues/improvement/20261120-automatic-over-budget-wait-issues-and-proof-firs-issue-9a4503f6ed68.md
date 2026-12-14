@@ -1669,3 +1669,71 @@ RELATED DEFECTS FOUND ON THE SAME OCCURRENCE (tracked elsewhere, not duplicated 
 - Wake dispatch: 88 defers, first codex launch 00:56:29Z, effective opencode launch 02:44:01Z = 14,910 s late, 1,297 `wake.daemon.error` on the request `.json.tmp` rename from 8 daemon PIDs; appended to `issue-84c584957e65`. The build-first deferral is never overridable (`devscripts/agent-wake.py:131-151`, `:166-175`, `:193`), so Mode 3 `batch_pending` (the steady state) can starve reviewer wakes for hours.
 
 No state change requested from this review beyond human triage of the policy decision.
+
+## Agent suggestion
+
+### 2026-12-14T04:48:36.633Z — build-wait-reviewer
+
+Evidence for the wait-policy owner (from review of issue-f5bc06a07c0e, wait game-dll-build:2026-12-13T23:12:24.980Z):
+
+The 60 s budget sits inside the normal game-DLL build distribution, so this policy is now generating near-duplicate issues.
+
+Observed (coord.db read-only, dev-loop journal logs/2026-12-13/20261213_221411/dev-loop/events.jsonl):
+- 474 issues titled "Wait over budget: game-dll-build at game_build" since 2026-11-20 (381 in_review, 92 new, 1 assigned). Three of them (issue-f5bc06a07c0e 60.953 s, issue-fc441307eca9 61.102 s, issue-06c62019ee00 60.717 s) were filed within ~40 min.
+- Elapsed across 470 of them: min 60.003, p50 60.651, p90 61.733, max 151.9 s; 466/470 within 70 s of the budget.
+- Recent 20 game-DLL attempt totals: min 3.7, p50 54.5, p90 231.8, max 315.9 s; 9/20 >= 60 s.
+- The wait that triggered the review was a normal, successful build: game-dll-20261213T231225277264Z-28a263, total 98.399 s, completed, failed_phase empty.
+- The reviewer wake cannot act: dev-loop.wait.reviewer-wake queued 4 wakes (67bdfb3ff7d9, ab5979679e80, 95593d8079c6, 21acdbf6ec32), all "deferred" with wait_reason "build_in_progress:game_dll_building". The wake fires during the build then defers because the build is running, so it only runs after the wait is over.
+
+Also affects identity: generation=null in the wait record (progress carried generation=1219) and build_id was an EXE build id, not the game-DLL attempt.
+
+Proposed smallest useful next check (no code change claimed here): after the budget is raised above p90 (~240 s) and/or gated on no-progress, count new game-dll-build wait issues per build attempt over one week. Target: 0 issues for attempts under p90 and < 1 issue per 10 attempts overall, versus the current ~0.5 issue per attempt. Cross-link issue-f5bc06a07c0e.
+
+## Review (evidence)
+
+### 2026-12-14T17:43:28.363Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the flat 60 s wait budget and wait-identity acceptance (issue-283f4fccc0d6, wait `game-dll-build:2026-12-13T23:36:16.085Z`, wake-1be00bb178c4). Read-only; no fix claimed.
+
+Observed 2026-12-14:
+- Journal `logs/2026-12-13/20261213_221411/dev-loop/events.jsonl` lines 345-346: `dev-loop.wait.over_budget` / `reviewer-wake` at 23:37:19.013Z, elapsed 60.896 s vs 60.0 s, stage `game_build`, source_generation 12, request `build-request-d31a631d393e`.
+- Build attempt `game-dll-20261213T233616460185Z-c7d827` succeeded and published generation 1221 at 23:37:41.226Z: total 84.395 s, one changed TU `src/entities/player-animation.cpp` compiled 40.839 s, compile_seconds 42.599 s (preflight 41.089 s), link 10.814 s, object scan 3.218 s. Postmortem `expected_seconds=120.0`, `expected_overrun_seconds=-35.605` (under its own approved budget). Host mean CPU 92.52 %, peak 100 %, min free 1168 MB.
+- Identity acceptance still unmet: `evidence.build_id=2026-12-13T22:06:25.736983Z` (previous EXE artifact), `evidence.generation=1220` (previous published generation) while actual published generation is 1221; attempt ID absent from evidence. Cause in `devscripts/dev-loop.py`: `game_build_generation` assigned only at completion (:3506), read at wait record (:4162); wait `build_id` uses `self.latest_build` (:4161).
+- Duplication noise continues: `.dev/agent-coord/brain.db` now has 475 issues titled `Wait over budget: game-dll-build at game_build` (383 in_review, 91 new, 1 assigned, 0 closed) and 535 `Wait over budget:*` issues. Ten game-dll issues were created in the 18 h window 2026-12-13T22:00Z to 2026-12-14T16:00Z. Dedupe remains per exact `wait_id` only (`devscripts/build_friction.py:132-201`).
+- Proposal unchanged: derive budget from approved `expected_seconds`/progress stall, roll repeated same-kind/stage waits into one issue + occurrence, and add attempt id + at-start generation to wait evidence. Spec conflict (`change-to-evidence-latency.md:175-177,184-188` vs `:191-196`) remains human-owned.
+
+## Agent suggestion
+
+### 2026-12-14T19:52:29.761Z — build-wait-reviewer
+
+Occurrence append for flat 60 s wait budget and wait identity (issue-d97129d4cc70, wait game-dll-build:2026-12-14T01:00:30.644Z, wake-76706d8a677e). Read-only; no fix claimed.
+
+Observed:
+- Wait record elapsed 60.371 s vs 60.0 s budget, stage game_build, request build-request-9287f5c67fa3, source_generation 0. In-flight attempt game-dll-20261214T010030736739Z-31dc44 (gen 1232, revision b6c8e5df...) succeeded in 69.328 s (started 01:00:30.736Z, completed 01:01:40.063Z; 7 compiled, 734 skipped; slowest TU src/vehicles/vehicle-system.cpp 26.557 s). Wait fired ~9 s before successful publish; not a stall.
+- Identity defect recurs: evidence.build_id = 2026-12-14T00:00:52.381540Z is the previous EXE artifact (logs/2026-12-14/20261214_000055/run.json artifact_id/build_id b725418e..., source_generation 16), evidence.generation = null, while actual attempt/generation are game-dll-20261214T010030736739Z-31dc44 / 1232; attempt id appears only inside the truncated reason tail and build timings. Cause unchanged: game_build_generation assigned on completion, wait reads self.latest_build / self.game_build_generation.
+- Proposal unchanged: budget from approved expected_seconds/progress stall, roll repeated same-kind/stage waits into one issue + occurrence, add attempt id + at-start generation to wait evidence.
+
+## Agent suggestion
+
+### 2026-12-14T21:02:03.979Z — build-wait-reviewer
+
+Occurrence append for flat 60 s wait budget and wait identity (issue-2fe4dd3ed46a, wait game-dll-build:2026-12-14T15:53:58.956Z, wake-723357bd6f0d). Read-only; no fix claimed.
+
+Observed:
+- Wait record elapsed 60.536 s vs 60.0 s budget, stage game_build, request build-request-58b51684d1f7, source_generation 16. In-flight attempt game-dll-20261214T155359359998Z-cdc223 (gen 1237, revision 3c476a3d...) succeeded in 97.577 s (started 2026-12-14T15:53:59.360Z, completed 15:55:36.937Z; 4 compiled, 737 skipped; compile 70.134 s; slowest TU src/vehicles/vehicle-system.cpp 54.533 s, src/gamemode/arena-ball.cpp 20.099 s, src/vehicles/rocketsim-backend.cpp 4.803 s with queue_wait 54.538 s). Wait fired ~36.9 s before successful publish while compile phase was active (compile ended 15:55:30.015Z); not a stall.
+- The approved build note (rl-physics-gate1) declared expected_seconds 120.0 and header_fanout_note_estimate 25 (worker-measured header fanout 2 for src/rl_physics/rl_physics_core.h); postmortem budget class under, overrun -22.423 s vs the 120 s expected budget. The flat 60 s trigger fired despite the approved 120 s expectation.
+- Identity defect recurs: evidence.build_id = 2026-12-14T02:38:11.339880Z is the runtime EXE artifact id (latest_build_id 2026-12-14T02:38:11.339880Z:fe207293...), evidence.generation = null, while actual attempt/generation are game-dll-20261214T155359359998Z-cdc223 / 1237. Cause unchanged: game_build_generation assigned on completion, wait reads self.latest_build / self.game_build_generation.
+- Proposal unchanged: budget from approved expected_seconds/progress stall, roll repeated same-kind/stage waits into one issue + occurrence, add attempt id + at-start generation to wait evidence. Also note .dev/agent-coord/brain.db contains many separate "Wait over budget: game-dll-build at game_build" issues (dedupe per exact wait_id only).
+
+## Review (evidence)
+
+### 2026-12-14T21:02:25.041Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-6ccbd0188b5e, wait `game-dll-build:2026-12-14T02:30:49.116Z`, wake-c0ed23608314). Read-only; no fix claimed.
+
+- Issue evidence `build_id` `2026-12-14T01:07:10.057037Z` matches the EXE artifact in `.dev/launch-reports/2026-12-14T01-07-14.619Z/launch.json` (build_id `2026-12-14T01:07:10.057037Z:cd8307fa...`), not the DLL attempt. `generation` 1233 is the previously published generation (attempt game-dll-20261214T010933046684Z-731a67, completed 01:10:12.972Z); the in-flight attempt was game-dll-20261214T023049515463Z-4fa6de, generation 1234, source_generation 8, request build-request-32d79a95e4e2. Attempt id is absent from issue evidence.
+- Flat 60 s budget fired at elapsed 60.171 s during a genuinely active compile (compile phase 196.422 s) inside a 231.75 s successful build (started 02:30:49.515Z, completed 02:34:41.261Z, under the 420 s note budget). Trigger preceded publish by ~171.6 s; low-value noise unless progress-aware or budgeted from expected_seconds.

@@ -2561,3 +2561,15 @@ Current read-only audit for the handoff: `src/mapeditor/map-editor.cpp` exposes 
 ### 2026-12-14T00:25:42.087Z — creator-studio-full-target
 
 Task: creator-studio-3d-authoring (step 12)
+
+## Task linked
+
+### 2026-12-14T17:19:33.356Z — creator-studio-six-step-audit
+
+Task: creator-studio-world-material-audio (step 13)
+
+## Agent suggestion
+
+### 2026-12-14T17:21:10.980Z — creator-studio-six-step-audit
+
+Six-step tracker coverage audit, 2026-12-14: steps 1-3 are now represented under this Creator Studio issue as `creator-studio-integration-spec` (full integrated contract), `creator-studio-3d-authoring` (in-game mesh/rig/bone and vertex animation UI), and `creator-studio-world-material-audio` (environment/fog, exact RGBA/material overlays, surface and varied event sounds). The latter two are unproven implementation tasks; their acceptance is pinned-runtime evidence, not spec text alone. Both depend on the integrated editor contract.

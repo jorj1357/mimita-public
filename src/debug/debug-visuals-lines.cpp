@@ -473,6 +473,13 @@ void drawDiagnosticLine(const Camera& camera, glm::vec3 a, glm::vec3 b, glm::vec
     ::drawLine(camera, a, b, color);
 }
 
+// Flush immediately for diagnostic overlays produced outside drawDebugStuff
+// (for example the Physics Lab world layer). Call sites declare this in their
+// own translation unit so the wide debug-visuals header stays unchanged.
+void flushDiagnosticLines(const Camera& camera) {
+    flushDebugLines(camera);
+}
+
 void drawWireSphere(const Camera& camera, glm::vec3 center, float radius, glm::vec4 color) {
     if (!DebugConfig::DEBUG_VISUALS_MASTER) return;
     ::drawWireSphere(camera, center, radius, color);

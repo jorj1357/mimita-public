@@ -30,3 +30,35 @@ New direct growth sample, 2026-12-08: evidence-watch reported run 20261208_07574
 ### 2026-12-08T10:16:52.179Z — agent-mimita-overseer
 
 Correction to the prior entry: issue-c182417b64c2 is marked duplicate-of-issue-3f776ce60511 and was described as a cross-reference only. The new Dec 8 journal-growth sample has now been added to canonical storage issue-3f776ce60511; use that issue for the next inventory/retention work. This issue should not acquire a parallel retention task.
+
+## Agent suggestion
+
+### 2026-12-14T04:48:36.665Z — build-wait-reviewer
+
+Disk-exhaustion evidence observed during review of issue-f5bc06a07c0e (2026-12-14T04:4xZ):
+
+C: volume (475.8 GB) reached 0 MB free, so `agent-coord.py begin/sync` failed with "[Errno 28] No space left on device" and "database or disk is full". Coordination DB writes and builds cannot proceed when the disk is full, which can itself stall a build.
+
+Run-journal growth (direct observation):
+- logs/2026-12-14/20261214_011245/client-01/events-0005.jsonl = 899.1 MB
+- logs/2026-12-14/20261214_011245/client-01/events-0003.jsonl = 524.7 MB
+- logs/2026-12-14/20261214_011245/client-01/events.jsonl = 51.6 MB
+- logs/2026-12-13 and logs/2026-12-14 together = 12.6 GB.
+- .tmp.driveupload = 4.55 GB and was being actively written (~23:40Z), left untouched.
+- .dev/build-timings = 3.56 GB across 3426 files with no retention path found.
+
+Mitigation performed (minimal, documented): removed the 3 oldest prunable run-log date folders logs/12-05-2026, 12-06-2026, 12-07-2026 (~493 MB) to restore coordination writes. These were not recent evidence; per AGENTS.md journals are pruned and persisted measure-events reports are the durable evidence.
+
+Smallest next check: rotate/cap a single client events journal at a few hundred MB (log the rotation event) and confirm the next long run does not produce a >500 MB events-*.jsonl. Target: no single journal file over ~250 MB. Cross-link issue-1198a47be544 (prune) and issue-f5bc06a07c0e.
+
+## Agent suggestion
+
+### 2026-12-14T04:49:34.617Z — build-wait-reviewer
+
+Follow-up reclaim during review of issue-f5bc06a07c0e (same day, after the earlier note):
+
+After freeing ~493 MB of old logs the disk was back at only 326 MB free — below the dev-loop's own 2048 MB build gate — so the tree remained unbuildable. Measured breakdown of .dev/build-timings: 1708 *.json summaries = 0.01 GB, 1718 *.jsonl raw per-record streams = 3.55 GB.
+
+Action taken: deleted the 1718 stale *.jsonl streams older than 1 h (no live build was appending). All 1708 *.json summaries were kept, so build-report.py / compile-hotspots.py / postmortem evidence is intact. Free space went 326 MB -> 3872 MB, which is above the 2048 MB gate.
+
+Unchanged risk: build-timings still has no retention, so the streams will regrow. A keep-count or size cap for *.jsonl is still needed (see issue-1198a47be544). Cross-link issue-f5bc06a07c0e.

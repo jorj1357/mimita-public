@@ -1314,7 +1314,43 @@ The final desired architecture is:
       SHARED RENDERING
 ```
 
-**One GUI architecture. JSON-defined. Hot reloadable. Resolution-independent. Tick-based. Accessible. Efficient. Composable. No feature-specific hardcoded presentation.**
+**One GUI architecture. Luau-defined. Hot reloadable. Resolution-independent. Tick-based. Accessible. Efficient. Composable. No feature-specific hardcoded presentation.**
+
+### Luau-authored GUI behavior and playful widgets — 2026-12-14
+
+The desired GUI authoring surface is Luau for all game-specific screens,
+layouts, widget composition, interaction behavior, and presentation effects.
+The native layer retains the window, input, rendering, accessibility, safety,
+and capability-boundary primitives; it does not own individual game screens or
+button behavior. Luau UI definitions hot-reload from validated revisions and
+retain the last known-good screen when a candidate fails. Existing shared
+widget composition and effect modifiers remain the reusable primitives.
+
+Creators can make expressive behavior such as animated/wavy buttons, deliberate
+asymmetry, and playful evasive controls, while the UI hit-test and accessibility
+owners retain bounded input, keyboard/controller alternatives, focus rules,
+and readable states. Each widget behavior is authored through the common UI
+capability API; scripts cannot capture input outside their surface, bypass
+permissions, or create unbounded render work. GUI scripts use the same live
+revision, collaboration, error reporting, and rollback flow as other project
+resources. JSON is not a second source of truth for game-specific GUI behavior;
+any retained JSON is migration/import data only and must resolve into the
+active Luau revision.
+
+Good events: `gui.script.validated`, `gui.revision.activated`,
+`gui.revision.rejected`, and existing widget interaction events identify
+screen/widget IDs, source hash, revision, input device, and result. Bad events
+identify denied capabilities, failed focus/hit-test, invalid script, and
+fallback to the last-good revision. Acceptance reloads a screen while running,
+verifies button action and keyboard/controller access, and introduces a syntax
+failure to prove the prior screen remains usable.
+
+Decision log (2026-12-14, issue `issue-495b31431059`): make Luau the authored
+source for game-specific GUI screens and interactions while retaining native
+UI infrastructure as the bounded capability host. Rationale: creators should
+be able to change interaction and presentation live without a native rebuild,
+and reusable widgets keep behavior composable. Falsifier: a game-specific
+button requires a C++ edit, or rejected UI code disables the last valid screen.
 
 ## Dry-fire crosshair feedback (2026-10-26)
 

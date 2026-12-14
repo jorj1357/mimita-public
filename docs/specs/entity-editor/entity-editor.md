@@ -1691,3 +1691,50 @@ save/reopen must preserve the goal fields exactly, and `arena.goal.detected`
 continues to prove scoring. A missing/stale overlay or differing saved/scoring
 values fails. This is an authoring requirement; runtime support is not yet
 verified.
+
+## Precision authoring, reusable object rules, and runtime insertion — 2026-12-14
+
+The unified world/Map Editor supports creating a project from an empty world
+and editing an existing mode's map, authored objects, and placed assets while
+viewing the complete loaded world. The viewport provides an XYZ view gizmo;
+selecting an axis frames that axis, and a direct toggle switches orthographic
+and perspective projection. A visible world grid has editable spacing, color,
+and transparency. Numeric transforms accept finite values down to 0.000001
+world units where the owning geometry/physics representation can retain them;
+the UI reports quantization and never claims precision the runtime cannot
+preserve. Articulated meshes support hierarchy-aware picking.
+
+Authored interactions bind to stable object IDs and reusable tags/components,
+not object names or scene paths. A reusable rule may select an explicit stable
+ID or a tag and dispatch to the existing interaction/action owner. Object
+instance state is keyed by stable ID, so opening `kingdom-1-gate` cannot open
+other doors that share the `door` tag. Validation rejects duplicate IDs and
+ambiguous references before activation. Tags classify objects; they do not
+replace per-instance identity or server-authoritative permission checks.
+
+While play is active, an authorized creator can insert a primitive or authored
+object into the current revision. An unanchored object enters the existing
+server physics world and falls under its normal simulation. If its material and
+the contacted structure have destruction enabled, the existing destructible
+world owner decides whether the impact dents, fractures, or passes through;
+the editor does not create a second damage or collision solver.
+
+Good events: `map-editor.view.changed` records projection/axis/grid settings;
+`map-editor.selection.changed` records selected stable ID and hierarchy;
+`map-editor.object.spawned` records ID, revision, anchored state, and physics
+handoff; `map-editor.rule.target.resolved` records exact ID/tag matches.
+Bad events include duplicate/unstable IDs, rule resolution by display name or
+path, unsupported transform precision, or a spawned body missing from
+authoritative physics. Acceptance uses two same-tag kingdom doors and proves
+only the referenced instance opens; drops a block onto a destructible test roof
+and verifies existing impact/destruction events; saves and reopens exact IDs
+and transforms.
+
+Decision log (2026-12-14, issue `issue-495b31431059`): extend the unified
+authoring contract with precision viewport navigation, stable ID/tag object
+rules, and insertion into the running world. Rationale: creators must author
+and inspect the actual world while it runs, while IDs preserve independent
+object state and existing runtime owners remain authoritative. Falsifier: two
+objects sharing a tag share state, a saved selection changes identity, the
+editor claims precision lost by the runtime, or a live-spawned body is absent
+from authoritative physics.

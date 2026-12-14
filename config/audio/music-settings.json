@@ -1,8 +1,8 @@
 {
     "firstBootComplete": true,
     "musicEnabled": false,
-    "musicVolume": 0.5,
+    "musicVolume": 0.0,
     "personalMusic": true,
-    "playbackSpeed": 0.6999999284744263,
+    "playbackSpeed": 0.8999999761581421,
     "playlistMode": "linear"
 }

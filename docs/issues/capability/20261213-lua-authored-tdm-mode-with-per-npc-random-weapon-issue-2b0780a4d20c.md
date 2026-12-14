@@ -133,3 +133,9 @@ Sender: npc-lua-weapon-rotation
 Paths: src/luau/luau-script-host.cpp
 
 This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-14T15:22:42.506Z — sound-and-npc-issue-intake
+
+Related requirement from the broader Lua NPC behavior thread issue-b3d7a9a0efb8: observed NPCs keep using the same shotgun over and over, so weapon rotation needs to be measurable and sufficiently varied. Include per-NPC weapon selection/equip counts and longest same-weapon streak in runtime proof; retain this mode issue as the dedicated random-weapon TDM slice.

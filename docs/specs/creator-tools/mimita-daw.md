@@ -131,6 +131,36 @@ service.
 
 ## Decision log
 
+### 2026-12-14 — Author weapon sound variants in the in-game audio editor
+
+Decision: The in-game audio editor should support a creator workflow for
+weapon sounds: clone an existing sound into a new editable asset, combine or
+layer multiple sound assets into one result, trim the result, preview it, save
+it as a distinct asset, and select that asset from the weapon's JSON
+configuration. Keep the original sound unchanged. For the remote shotgun audio
+request, the editor workflow complements per-weapon remote playback controls
+and clip offsets; remote playback remains owned by the weapon/audio runtime.
+
+Rationale: The user wants to control the remote shotgun sound and create
+alternatives by copying the existing sound and combining it with other audio,
+all from inside MiMITA. A clear before/after result is: before, remote NPC
+gunfire repeatedly plays the same long shotgun clip; after, the weapon JSON
+controls remote playback and its clip window, and the creator can make/select
+shorter combined variants in the in-game audio editor.
+
+Evidence/context: User request recorded in issue `issue-5497c63600c2` on
+2026-12-14. Exact desired shotgun clip example: `start_seconds=0.01`,
+`end_seconds=0.02`. This is an authoring requirement, not evidence that the
+editor or remote playback supports it today.
+
+Proof direction: In the editor, clone the source without modifying it, combine
+two selected sounds, trim and preview the result, save/reopen it with the same
+content hash, and select the resulting asset in shotgun JSON. In a pinned
+two-client run, the remote actor plays that asset using the configured clip
+window while local shooter audio remains correct. The issue owner must split
+or sequence editor authoring and remote runtime integration if their existing
+owners require separate implementation passes.
+
 ### 2026-12-04 — Apply the integrated Creator Studio performance target
 
 Decision: DAW playback and editing must meet the named-workload 240-FPS
@@ -145,6 +175,43 @@ interactive game thread.
 
 Evidence/context: user context `ctx-5762bdd1075c`; tracker
 `issue-5534074d9309`.
+
+## Live collaborative editing and content-addressed samples — 2026-12-14
+
+Each DAW participant keeps a local draft and can inspect the single
+host-authoritative project revision. Clients submit typed note, automation,
+track, clip, and mixer operations with stable operation IDs, resource/revision
+IDs, and base revisions. The host validates permissions, bounds, compatible
+timeline state, sample availability, and base revision before ordering and
+broadcasting an accepted operation. Same-property conflicts preserve both
+drafts and route through the shared live-revision resolution flow.
+
+Samples are identified by content hash, independent of display name and local
+path. A host may request an authorized upload or a client may request a
+download; verified bytes are published to the project asset set and clients
+fetch the referenced hash through the shared project transfer path. Show
+progress, destination, and reason to the user. Verify declared hash, file type,
+license/provenance, and size limits; hash equality proves byte identity only,
+not that content is safe. A missing sample is explicit and never silently
+substituted. Live collaboration and transfer use the world-project and live
+revision owners; the DAW does not invent a second network protocol.
+
+Good events: `audio_editor.operation.accepted/rejected` and
+`audio_editor.sample.transfer.started/completed/rejected` include project,
+revision, operation, author, sample hash, validation result, transfer direction,
+and progress. Acceptance has two clients edit the same shared song, transfer a
+sample once by hash, resolve a same-property conflict without losing either
+draft, and reopen the persisted revision offline. Bad events include a client
+applying an unaccepted note, a name/path being used as sample identity, a hash
+mismatch, or an invalid sample replacing valid project content.
+
+Decision log (2026-12-14, issue `issue-421c5be1669f`): specify DAW collaboration
+as host-validated operations over independently editable local drafts, and
+reuse the project content-addressed asset transfer for samples. Rationale:
+collaborators need one visible shared result while keeping offline work,
+asset provenance, and conflict recovery. Falsifier: one participant's edit
+silently overwrites another's draft or equal sample hashes resolve to different
+bytes.
 
 ## Related specifications
 

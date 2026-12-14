@@ -3677,3 +3677,17 @@ Read-only source check for Admin's 'what do now so you can make animations/verti
 Cross-issue dependency proposal for the RPG vertical: keep the full playable end goal in this RPG issue, but do not duplicate the generic 3D editor contract. The Goblin Brute/King/Titan flow depends on `creator-studio-3d-authoring` under Creator Studio issue `issue-5534074d9309` for mesh topology, rigging, bone and vertex animation, materials/textures, and GLB save/reopen. Extend existing tasks `rpg-monster-library`, `rpg-model-library-export`, `rpg-map-weapon-authoring`, and `rpg-luau-live-authoring` so the end-to-end proof composes those assets with creature stats/AI, claws or fists, attack/damage/knockback, varied sounds, XP/gold plus the 10% permanent Kingdom Key drop, inventory pickup popup, and the shared door interaction. The key remains in the infinite logical inventory; opening the door is server-authoritative and shared, alpha becomes 0.5 with collision disabled, then closes after 600 server ticks. Prove this with pinned runtime events and cross-client observation; a successful editor build alone is not proof.
 
 The latest user asks for this complete end state, with no reduced editor target. The full target belongs in the owner specs; issue tasks record implementation order and dependencies. Existing specs `docs/specs/creators/model-and-texture-editor.md`, `docs/specs/animations/animation-editor.md`, and `docs/specs/creators/monster-authoring.md` have already been expanded toward that target and remain draft pending owner review. The current in-game animation editor still targets only six semantic parts, and the source search for mesh/rig operation event emitters returned no implementation hits, so do not mark generic model/animation authoring proven yet.
+
+## Task linked
+
+### 2026-12-14T17:19:34.532Z — creator-studio-six-step-audit
+
+Task: rpg-monster-key-door-integration (step 18)
+
+## Agent suggestion
+
+### 2026-12-14T17:21:11.560Z — creator-studio-six-step-audit
+
+Six-step tracker coverage audit, 2026-12-14: RPG steps 4-6 are represented by existing `rpg-luau-live-authoring`, `rpg-monster-library`, `rpg-map-weapon-authoring`, `rpg-model-library-export`, and `rpg-end-to-end-proof`, plus the new `rpg-monster-key-door-integration`. The integration task requires the permanent, non-consuming key; visible pickup; server-shared door accessible to everyone while open; alpha 1.0->0.5, collision off, exact 600 authoritative ticks, cross-client journals, and negative/mutation cases. The end-to-end proof task depends on that integration and the relevant RPG feature tasks.
+
+Acceptance text correction needed: the issue still says “All 12 unowned tasks”; the tracker now has 18 linked RPG tasks. The durable close condition must be “every currently linked task has implementation evidence and a verified proof,” with counts derived from the live task list, not a fixed number. Current evidence: only 8 of the 18 task proofs are marked proven; the other 10 remain unproven. Do not close this parent issue based on the old count or proposal text.

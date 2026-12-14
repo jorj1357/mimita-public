@@ -1,0 +1,68 @@
+{
+  "id": "rocketgpu-official-planes",
+  "source": {
+    "repository": "https://github.com/thecosmicskye/RocketGPU",
+    "commit": "506bb8ab02909beedaab4cf6e510e1b59254e197",
+    "version": "1.4.1",
+    "file": "src/rocketgpu.cpp",
+    "function": "ArenaLayout::OfficialPlanes()",
+    "constants_file": "include/rocketgpu/detail/constants.hpp",
+    "retrieved_utc": "2026-12-14T16:50:00Z"
+  },
+  "coordinate_note": "RocketGPU ArenaPlane positions/normals are in Rocket League unreal units (UU, 100 UU = 1 physical metre). RocketGPU/RocketSim Bullet physics uses 50 UU per Bullet metre, so Bullet-space values are UU / 50.",
+  "constants_uu": {
+    "ArenaExtentX": 4096.0,
+    "ArenaExtentY": 5120.0,
+    "ArenaHeight": 2048.0
+  },
+  "material": {
+    "per_plane_material": "none; ArenaPlane carries only point and normal",
+    "collider": "btStaticPlaneShape(normal, 0) placed at point via rigid-body origin",
+    "shape_collision_margin_bt": 0.0,
+    "broadphase_proxy_slab_bt": 0.0,
+    "broadphase_contact_threshold_bt": 0.02,
+    "shared_world_friction": 0.30,
+    "shared_world_restitution": 0.30
+  },
+  "ordering": {
+    "official_planes_vector": ["floor", "ceiling", "side_x_negative", "side_x_positive"],
+    "bullet_static_source_ids": [100, 101, 102, 103],
+    "bullet_plane_ranks": [0, 1, 2, 3],
+    "contact_order_key": "1000 + plane_rank",
+    "sweep_add_order": "plane_rank 0 floor, 1 ceiling, 2 -X wall, 3 +X wall"
+  },
+  "planes": [
+    {
+      "name": "floor",
+      "rank": 0,
+      "point_uu": [0.0, 0.0, 0.0],
+      "normal": [0.0, 0.0, 1.0],
+      "point_bt": [0.0, 0.0, 0.0],
+      "normal_bt": [0.0, 0.0, 1.0]
+    },
+    {
+      "name": "ceiling",
+      "rank": 1,
+      "point_uu": [0.0, 0.0, 2048.0],
+      "normal": [0.0, 0.0, -1.0],
+      "point_bt": [0.0, 0.0, 40.96],
+      "normal_bt": [0.0, 0.0, -1.0]
+    },
+    {
+      "name": "side_x_negative",
+      "rank": 2,
+      "point_uu": [-4096.0, 0.0, 0.0],
+      "normal": [1.0, 0.0, 0.0],
+      "point_bt": [-81.92, 0.0, 0.0],
+      "normal_bt": [1.0, 0.0, 0.0]
+    },
+    {
+      "name": "side_x_positive",
+      "rank": 3,
+      "point_uu": [4096.0, 0.0, 0.0],
+      "normal": [-1.0, 0.0, 0.0],
+      "point_bt": [81.92, 0.0, 0.0],
+      "normal_bt": [-1.0, 0.0, 0.0]
+    }
+  ]
+}

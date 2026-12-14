@@ -56,36 +56,33 @@ the EXE. A change that needs a new host call site is a
 `HOT_RELOAD_BOUNDARY_VIOLATION`; generalize the existing capability/event
 surface instead.
 
-## Live numeric tuning (2026-12-03)
+## Luau-owned NPC policy (2026-12-14)
 
-Decision logic lives in C++. Every number that logic uses lives in JSON and is
-hot-reloaded. This applies to combat cadence, target selection, movement
-technique choice, traversal, recovery, and navigation.
+All NPC movement and navigation decisions live in server Luau, including
+destination and route choice, commitment/replanning policy, traversal links,
+stuck recovery, and movement-technique choice and sequencing. C++ provides
+bounded world/navmesh facts and executes validated inputs through shared
+movement and collision. See the ownership map in
+`docs/specs/npc-behavior/npc-behavior.md` and migration issue
+`issue-b3d7a9a0efb8`.
 
-- Per-profile values: `config/behavior-profiles.json` (`skill_tiers` and
-  `techniques`).
-- Global fallbacks: `config/npc-difficulty.json`.
-- Physical movement values: `config/movement/*.json`.
-- No parallel NPC tuning file.
-- No gameplay-facing numeric literal in an NPC decision branch. Structural
-  values, array bounds, math constants, and deterministic RNG normalization are
-  allowed and recorded as such.
-- The resolved values are cached on the actor and refreshed on config revision.
-  A valid edit applies on the next decision tick without a rebuild or NPC
-  respawn. An action already in progress keeps its starting values until it ends
-  or is interrupted.
-- `devscripts/check-npc-tuning-literals.py` is the enforcement gate. It names the
-  config field that should own a new literal.
+NPC behavior parameters are authored with the live Luau policy. Shared physical
+movement values remain in `config/movement/*.json` and are consumed by the
+physics owner. `config/behavior-profiles.json` and `config/npc-difficulty.json`
+are legacy migration inputs, not the target policy source. Apply valid Luau
+edits at a defined decision boundary without rebuild or respawn; an action
+already in progress keeps its captured start parameters until it ends or is
+interrupted. The literal gate remains a historical guard against new native
+policy values while migration proceeds.
 
-Movement-technique arbitration is movement intent, so it belongs to the hot
-`npc-behavior` module. The host supplies bounded eligibility facts (grounded,
-abilities, route, hazard, stuck, target, slope, health, ammo, cooldowns); the
-module returns at most one optional technique per decision window. Required
-traversal (gap dash, climb jump, rocket step) is a separate flag and wins over
-the optional choice. The host executes the chosen technique through the shared
-movement/collision path. Existing host-side bhop, slope, and air-strafe branches
-are a transitional boundary gap; new work must extend the existing decision
-event, not add another one-off host call.
+The Luau policy supplies eligibility, priority, technique arbitration and
+sequence. The host exposes bounded facts such as grounded state, ability
+availability, route candidates, hazard, stuck progress, target, slope, health,
+ammo and cooldowns; it accepts generic movement/action requests and executes
+them through the shared movement/collision path. Required traversal is a fact
+about reachable route edges; Luau decides whether and when to use the available
+traversal action. Existing host-side bhop, slope and air-strafe branches are
+migration gaps. Do not add a new C++ NPC policy branch.
 
 ## Wall climbing and shortcut selection (2026-11-29)
 

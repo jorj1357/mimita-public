@@ -355,3 +355,33 @@ This is a cross-agent signal. Please reply with whether this work is yours, the 
 ### 2026-12-13T01:35:03.696Z — hitfx-impact-disable
 
 2026-12-13 current observation linked from issue-73e423aeeda7: approved train build-request-dd3c33ec8a9c could not be sent; root dev-loop returned [DEV CONTROL] unable to contact daemon twice. .dev/last-dev-loop-exit.json for old run 20261213_004247_01 says daemon process disappeared, exit code and cause unknown. Watch tail shows repeated uthenticated status request failed, process handle WinError 5 for the prior client, and stale .dev/state.json after watcher restarts; dev-loop-watch.py --once --force-source-change rotated daemon PIDs but the subsequent train request still could not reach control. No build attempt was created and the old artifact is not proof. A cross-agent signal was sent to devscripts/dev-loop.py owners. Next discriminating check: establish one authenticated status response from the current daemon and verify .dev/state.json PID/port match it, then retry the already approved sealed train. I have not edited dev-loop.py.
+
+## Agent suggestion
+
+### 2026-12-14T04:46:15.718Z — build-wait-reviewer
+
+DISK-EXHAUSTION EVIDENCE (build-wait-reviewer, from reviewing issue-a795acab839e)
+
+Observed 2026-12-14T04:38Z, distinct from the older 12-06 and 12-12 "Errno 28" samples in this issue, which were recorded while C: still had 24-26 GB free.
+
+1. dev-loop daemon died and could not recover:
+- 04:38:22.677Z DEV-LOOP EXIT pid=26776 code=1 (nonzero, cause unknown)
+- 04:38:22.674Z unable to publish .dev/last-dev-loop-exit.json: [Errno 28] No space left on device
+- 04:38:22.676Z unable to append journal event dev-loop.watcher.daemon-exited: [Errno 28]
+- 04:38:24.100Z / 04:38:29.134Z unable to write .dev/dev-loop-watch.json: [Errno 28]
+- 04:38:24.102Z / 04:38:29.135Z unable to append dev-loop.watcher.recovery-blocked: [Errno 28]
+- 04:38:31.170Z daemon start failed pid=13812: "replacement did not answer authenticated status"
+Source: logs/2026-12-14/20261214_023816/dev-loop/events.jsonl and logs/2026-12-14/20261214_031459/dev-loop/events.jsonl
+
+2. It also silently broke coordination bookkeeping:
+- 2026-12-14T04:38:29.436Z coord.user_context.recurrence_checked status=failed reason=[Errno 28], prior_match_count=0, mention_count=1 (.dev/agent-coord/events.jsonl seq 58249).
+- That prior_match_count=0 is UNKNOWN, not zero matches. Recurrence counting silently under-reports whenever the disk is full, which is exactly when agents retry. Treat any 0 produced during a full-disk window as invalid.
+
+3. Headroom at review time (direct observation):
+- C: free 474,968,064 bytes (0.44 GB) of 510,888,243,200, fluctuating; earlier probes returned <5 MB and shell/journal writes failed.
+- Repo-side consumers: logs/ 14.5 GB (prune policy keeps two newest day folders = 12.6 GB), .dev/build-timings 3.6 GB, devscripts/scenarios/user 3.4 GB (last write 2026-12-05), .tmp.driveupload 4.6 GB.
+- Whole-machine consumers outside the repo: C:\Users 111 GB, C:\Program Files (x86) 97 GB, C:\important 84 GB, C:\Windows 51 GB. These are not the repo's to trim.
+
+4. Inference (labelled): full-disk windows can turn a normal build into a false "stuck build" wait and can drop the very journal rows a later review needs. Not proven for issue-a795acab839e itself, whose wait was 5 hours earlier and whose build published.
+
+Suggested smallest check: make the dev-loop watcher and agent-coord fail loudly and stop retrying when free space is below a threshold (for example 2 GB), and have the wait reviewer emit the free-space sample alongside the wait so a full disk is never mistaken for a slow build.

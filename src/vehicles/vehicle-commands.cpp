@@ -23,6 +23,7 @@
 #include "physics/movement/physics-collision.h"
 #include "physics/physical-entity.h"
 #include "terminal/terminal-state.h"
+#include "vehicles/rocketsim-backend.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-render.h"
 #include "vehicles/vehicle-system.h"
@@ -1656,6 +1657,54 @@ void registerVehicleCommands()
                 " brake=" + args[1] + " steer=" + args[2] +
                 " jump=" + args[3] + " boost=" + args[4] +
                 " powerslide=" + args[5] + " ballcam=" + args[6]);
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "rl_checkpoint_probe",
+        "Run Gate-1 RocketGPU native checkpoint/read-only/fallback proof",
+        "rl_checkpoint_probe",
+        [](const std::vector<std::string>&) {
+            const RocketGpuCheckpointProbeResult result =
+                runRocketGpuCheckpointProbe();
+            Terminal::instance().addLog(
+                result.ok
+                    ? "[RL] RocketGPU checkpoint probe PASS"
+                    : "[RL] RocketGPU checkpoint probe FAIL: " + result.error);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.checkpoint_probe", "rocketgpu",
+                result.ok
+                    ? "RocketGPU native checkpoint determinism and read-only proof passed"
+                    : "RocketGPU native checkpoint probe failed",
+                0,
+                {{"backend", "rocketgpu"},
+                 {"ok", result.ok},
+                 {"checkpoint_bit_exact", result.checkpointBitExact},
+                 {"fresh_restore_bit_exact", result.freshRestoreBitExact},
+                 {"reset_ok", result.resetOk},
+                 {"snapshot_read_only", result.snapshotReadOnly},
+                 {"fallback_blocked", result.fallbackBlocked},
+                 {"ticks", result.ticks},
+                 {"hash_a", result.hashA},
+                 {"hash_b", result.hashB},
+                 {"initial_z_m", result.initialZ},
+                 {"final_x_m", result.finalX},
+                 {"final_y_m", result.finalY},
+                 {"final_z_m", result.finalZ},
+                 {"settle_x_m", result.settleX},
+                 {"settle_y_m", result.settleY},
+                 {"settle_z_m", result.settleZ},
+                 {"settle_speed_mps", result.settleSpeed},
+                 {"settle_on_ground", result.settleOnGround},
+                 {"step_ownership_enforced", result.stepOwnershipEnforced},
+                 {"state_digest_exact", result.stateDigestExact},
+                 {"full_state_load_exact", result.fullStateLoadExact},
+                 {"diagnostics_available", result.diagnosticsAvailable},
+                 {"digest_hash", result.digestHash},
+                 {"digest_bytes", result.digestBytes},
+                 {"error", result.error}},
+                __FILE__, __LINE__, __func__);
         }
     });
 }

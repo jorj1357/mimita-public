@@ -184,6 +184,11 @@
       "path": "src/network/net_mode.cpp",
       "owner": "resident",
       "reason": "process CLI parsing and usage text; only the cold bootstrap calls it"
+    },
+    {
+      "path": "devscripts/rocketgpu_fullstate_worker.cpp",
+      "owner": "tool",
+      "reason": "standalone RocketGPU full-state verification worker; not linked into the game"
     }
   ],
   "link_inputs": {

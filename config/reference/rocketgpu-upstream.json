@@ -1,0 +1,18 @@
+{
+  "id": "rocketgpu-upstream",
+  "repository": "https://github.com/thecosmicskye/RocketGPU",
+  "pinned_revision": "506bb8ab02909beedaab4cf6e510e1b59254e197",
+  "version": "1.4.1",
+  "license": "MIT",
+  "license_file_sha256": "2f5f8e91eb504a75111309e79c35b6e8bc5130ed3acbc3e6e787f6bf59df0f57",
+  "notice_file_sha256": "a089aa61236880c940cd384aa02bb62b3fdc1aceba116611e48f1064f5ff9f0f",
+  "attribution": [
+    "Copyright (c) 2022 ZealanL",
+    "Copyright (c) 2026 Cosmic Skye"
+  ],
+  "upstream_relationship": "Unofficial RocketSim-compatible derivative; NOTICE says it is not an official RocketSim repository and remains a fork candidate until upstream approves adoption.",
+  "usage_concern": "RocketGPU source is MIT and may be used with notice preservation. The full-state suite data is a separate AGPL-3.0 dataset; keep it under .dev/references and do not redistribute recordings or the upstream scorer with MiMITA source.",
+  "build_root": "C:/mimita-reference/rocketgpu",
+  "dependency_cache": "build/dependencies/rocketgpu",
+  "isolated_worker": "build/dependencies/rocketgpu/worker"
+}

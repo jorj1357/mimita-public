@@ -1,0 +1,90 @@
+mimita creatiev suite
+
+end goal 2026 12 14 1528 jorj
+
+- in as littletime as possible, create whatever yyou want
+  - as little time as possible: 
+    - use the tools ove and over
+    - note friction points e.g. i have to fill out 5 things befoer i can even make a video
+    - theres no auto video starter template and so idk where to even start 
+    - etc
+    - and then dont let these hapen dont let friction happen
+  - like auniverse
+  - make software, videos, cinematic films, video games, 3d models, 2d art, social networking platforms, AI models, 
+  - its like a universe, should be able to recover IRL universe and everyting is editable inside of mimita 
+- DASHBOARD/IDEA TRACKER
+  - bc there is a lot of stuff goign on 
+  - need:
+    - which client in ur serveer is doing what
+      - clietn A in video editor
+      - client B and C editing audio D 
+      - client E in map editor 
+      - client F testing map editor file sha256idhere, N genreations behind/ahead server canon map, with N differences
+        - might be cool to do red/green divergences like , crate was there last generation but deleted, so red non collide block goes thre, 0.5 alpha maybe 
+- normalized data saving
+  - whatever it is  it gets versioned and downloaded and backed up and cloned and inspected and etc etc 
+  - and rollbacks and history etc
+  - AND AUTOSAVES
+  - no editing sometihng and then it doenst save
+  - need an event based autosaver that saves to some directroy and puts a tip like Autosaved at iso8601 time, N time ago
+  - and a size limit
+  - and a quicker like undo/redo history like 100 long for now? just on ur pc, local, so u can ctrl + z ur own edits
+    - but prob shoudtn be able to ctrl z others edits 
+    - needt o actuallt go in and delete
+    - and then u have to accept/reject a deletion
+    - u get that request batched , so u arent accepting every deletion over and over manually
+- video editor
+  - powerful like after effects and plugins
+  - scriptable at the core  liek davinci kinda but more scritpable and ai controllable
+  - ez to use like capcut
+  - emergent visuasl liek layering simple effects on top of eac other over and over = looks cool 
+  - perfromoance targets of 240fps 60hz 
+  - live collaboration, N clients, all using queued work so server doesnt die , server gets client requests like  i want to add this file
+- audio editor
+  - do fl studio but live collaboratioanble
+  - study other existing live collabroation daws
+- 3d editor
+  - this is the map editor but expanded 
+  - its what we ahve righ tnow 2026 12 14 1532
+  - we just need 
+    - prove animation ediotr better
+    - vertices/edges/faces editing like blender
+    - blender binds
+      - g = move
+      - s = scale
+      - r = rotate
+    - blender things
+      - orthographic view/normal 
+      - gizmo thing in top right the sphere u can click and drag and it rotaets ur view
+      - BUT THIS IS MODE 2 OF NAVIAGTAION the better mode is wasd camera not vlender camera 
+- image editor
+  - like krita
+- code editor!!!!!!!!!!!!!!!!!!
+  - big todo: ingame file searching and code editing like ctrl + a cmds and stuff
+  - big todo: an ai model that can run either local free or api low cost that can edit code for u 
+
+networking things  or general lua capabilities 
+
+- shared
+  - networking
+    - cursor pos
+      - mode 1 : send 60hz? 
+      - mdoe 2: interpolate but send like 10hz 1hz idk
+    - file sending
+      - data sotrage idk how to do it 
+      - sending a 1gb video
+        - downlaod N bits per sec? like limiter?
+        - or each 
+        - idk
+        - if u dont want the file u can skip it and just use a placeholder lik ethis file u donthave onur computer and u have to get it 
+        - its name: this
+        - proprerties: this, file name, path, size, last edited or permisions to edit etc 
+        - sha256 id: this
+          - id plz
+          - so if u rename it it doenst break 
+  - window creation
+    - in lua totally
+    - make N windows
+  - buttons that do tings
+    - click button = do someting
+    - request click = server simulate/validate or someihng = replicated to other clients = now all agree on state 

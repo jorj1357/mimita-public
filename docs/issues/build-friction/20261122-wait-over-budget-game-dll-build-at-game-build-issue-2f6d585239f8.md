@@ -35,3 +35,9 @@ RECOMMENDED FIX (report only; claim separately on issue-9a4503f6ed68)
 4. Populate wait evidence from the in-flight attempt (attempt id, generation, revision, changed paths, slowest phase) instead of stale latest_successful_build_id / game_build_generation.
 
 CONFIDENCE: high on the benign nature and the policy/flood cause (pinned attempt summary + timeline + wake journal); high that this occurrence was not a build failure.
+
+## Assignment
+
+### 2026-12-14T21:45:01.060Z — Atlas
+
+Owner: Atlas

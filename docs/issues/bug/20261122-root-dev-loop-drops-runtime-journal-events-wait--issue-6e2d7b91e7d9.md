@@ -356,3 +356,51 @@ INFERENCE, limited
 - The issue record and the wake record are independent of events_path, which is why the issue appeared while the wait event did not.
 
 Not claiming completion. Next check that would settle the mechanism: record the effective events_path and its existence in the wait-decision path (or immediately before the append) so one occurrence shows whether the directory was missing or the process died.
+
+## Agent suggestion
+
+### 2026-12-14T17:45:54.331Z — build-wait-reviewer
+
+Occurrence from issue-2a98208545a5 review (build-wait-reviewer, wake-a36dcf80135f, read-only, no fix claimed).
+
+wait game-dll-build:2026-12-14T00:33:35.236Z: no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained logs/**/dev-loop/events.jsonl or .dev journal (rg for wait_id/issue id = 0 hits outside issue doc and wake request). Issue record + exactly one wake.queued (WAKE_40f9270693034cf0a6d86df8e992ea8e, 2026-12-14T00:34:36.490Z) survive; the journal half of the proof is missing.
+
+Observed: .dev/state.json events_path=C:\mimita-v9\logs\2026-12-14\20261214_023816\dev-loop\events.jsonl and journal_exists=false; the run dir active at wait time logs/2026-12-14/20261214_000055 contains only run.json (no dev-loop directory). .dev/dev-loop-console.log contains 210 `[DEV RUNTIME] unable to record launch evidence: [Errno 2] No such file or directory: 'C:\mimita-v9\logs\2026-12-14\20261214_023816\dev-loop\events.jsonl'` lines plus 1 `[Errno 28] No space left on device`. Exact drop path for the 00:33:35 wait is inferred (same missing-parent ENOENT append), not directly observed; the current-run path failure is directly observed. The waited-on attempt game-dll-20261214T003335925130Z-6ebfd6 succeeded in 68.448 s, so this is journal loss, not a stalled build. Matches this issue's ENOENT shape.
+
+## Agent suggestion
+
+### 2026-12-14T19:50:54.087Z — build-wait-reviewer
+
+Occurrence from issue-79294bdf119a review (build-wait-reviewer, wake-c15e9bd85887, read-only, no fix claimed).
+
+wait game-dll-build:2026-12-14T00:56:26.293Z (issue-79294bdf119a): no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained logs/**/dev-loop/events.jsonl or .dev journal (rg for wait_id/issue id = 0 hits outside issue doc, wake request, and the later 19:33 wait's reviewer-wake launch_result listing this wake as deferred). Issue record + exactly one wake.queued (wake-c15e9bd85887, 2026-12-14T00:57:27.620Z) survive; the journal half of the proof is missing.
+
+Observed: the run dir active at wait time logs/2026-12-14/20261214_002336 contains only run.json (no dev-loop directory). Of 41 retained run dirs under logs/2026-12-14, only 20261214_192338 has dev-loop/events.jsonl (139,165 bytes; current .dev/state.json events_path). .dev/dev-loop-console.log has 240 `[DEV RUNTIME] unable to record launch evidence: [Errno 2] No such file or directory: 'C:\mimita-v9\logs\2026-12-14\20261214_023816\dev-loop\events.jsonl'` lines plus 1 `[Errno 28] No space left on device`. Exact drop path for the 00:56:26 wait is inferred (same missing-parent ENOENT append), not directly observed; the current-run path failure is directly observed. The waited-on attempt game-dll-20261214T005627153951Z-91fec8 ran 211.245 s and failed compile, so this is journal loss, not a stalled build. Matches this issue's ENOENT shape.
+
+## Agent suggestion
+
+### 2026-12-14T19:52:29.076Z — build-wait-reviewer
+
+Occurrence from issue-d97129d4cc70 review (build-wait-reviewer, wake-76706d8a677e, read-only, no fix claimed).
+
+wait game-dll-build:2026-12-14T01:00:30.644Z: no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists in any retained logs/**/dev-loop/events.jsonl or .dev journal (scanned 519 events.jsonl files under logs; 0 hits for wait_id/issue). Issue record + exactly one wake.queued (WAKE_b7584f9a2b4b406daf6e7edb0aaed5b4, 2026-12-14T01:01:31.820Z) survive; journal half of proof missing. Run dir around the wait logs/2026-12-14/20261214_000055 contains only run.json (no dev-loop dir; manifest updated 00:23:36Z). .dev/dev-loop-console.log currently shows 252 unable-to-record ENOENT lines for logs/2026-12-14/20261214_023816/dev-loop/events.jsonl, so the same missing-parent append shape is inferred for this occurrence, not directly observed. The waited-on attempt game-dll-20261214T010030736739Z-31dc44 succeeded in 69.328 s, so this is journal loss, not a stalled build.
+
+## Agent suggestion
+
+### 2026-12-14T21:01:41.907Z — build-wait-reviewer
+
+Occurrence from issue-2fe4dd3ed46a review (build-wait-reviewer, wake-723357bd6f0d, read-only, no fix claimed).
+
+wait game-dll-build:2026-12-14T15:53:58.956Z: no dev-loop.wait.over_budget or dev-loop.wait.reviewer-wake row exists for this wait_id/issue in any retained logs/**/dev-loop/events.jsonl. Only logs/2026-12-14/20261214_192338/dev-loop/events.jsonl is retained (3 wait/reviewer-wake rows, all other waits; wake-723357bd6f0d appears there only inside a later 19:34 launch_result deferral list). Issue record + exactly one wake.queued (WAKE_57dc83da3c524dcba5df1e353a69b322, wake-723357bd6f0d, 2026-12-14T15:55:00.538Z) survive; the journal half of the proof is missing.
+
+Direct observation for this occurrence: .dev/dev-loop-console.log line 610158 has `[DEV CONTROL] request=2026-12-14T15:53:58.687Z-2ecf7166 action=agent-build` immediately followed by `[DEV CONTROL] unable to record journal event: [Errno 2] No such file or directory: 'C:\mimita-v9\logs\2026-12-14\20261214_023816\dev-loop\events.jsonl'`. The daemon events_path at wait time was the deleted 20261214_023816 run dir (that run dir contains no dev-loop directory; current .dev/state.json events_path is logs/2026-12-14/20261214_192338/dev-loop/events.jsonl). Console currently has 12 "unable to record journal event: [Errno 2]" and 240 "unable to record launch evidence: [Errno 2]" lines. The waited-on attempt game-dll-20261214T155359359998Z-cdc223 succeeded in 97.577 s, so this is journal loss, not a stalled build. Matches this issue's ENOENT shape.
+
+## Review (evidence)
+
+### 2026-12-14T21:02:25.463Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for the journal-drop defect (issue-6ccbd0188b5e, wait `game-dll-build:2026-12-14T02:30:49.116Z`, wake-c0ed23608314). Read-only; no fix claimed.
+
+No `dev-loop.wait.over_budget` or `dev-loop.wait.reviewer-wake` record exists for this wait_id in retained journals: scanned 519 `events.jsonl` files under `logs`, 0 hits for wait_id. Run dir active at wait time `logs/2026-12-14/20261214_023816` contains only `client-01/` and `run.json` (no `dev-loop/`); of 41 run dirs on 2026-12-14 only `20261214_192338` has `dev-loop/events.jsonl`. `.dev/dev-loop-console.log` has 252 `unable to record ... No such file or directory: '...20261214_023816\dev-loop\events.jsonl'` lines and 40 `No space left on device` lines. Direct absence observed; exact drop path for 02:30 inferred as the same missing-parent ENOENT append.

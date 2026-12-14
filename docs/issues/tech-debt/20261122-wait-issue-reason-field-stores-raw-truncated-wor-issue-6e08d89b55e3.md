@@ -669,3 +669,67 @@ wait_id game-dll-build:2026-12-13T22:50:29.326Z records reason:
 That is a mid-JSON progress tail, not a reason. Same shape on issue-fc441307eca9 (`0016.0,"build_attempt_id":...`) and issue-6ccbd0188b5e (`tree FRE","raw":...`), while other occurrences in the same period carry readable text ("building whole-game revision 4fe70986f140"), so the defect is intermittent rather than universal.
 
 Evidence: `logs/2026-12-13/20261213_221411/dev-loop/events.jsonl` line 181 (`dev-loop.wait.over_budget`), `.dev/agent-wake/events.jsonl` wake-95593d8079c6. Confirms this issue's mechanism: the wait dict reads `DevLoop.game_build_detail` at dev-loop.py:4157 and receives the truncated worker line. No fix claimed here; smallest check is one wait whose detail is a parsed `building whole-game revision <sha12>` instead of the raw tail.
+
+## Review (evidence)
+
+### 2026-12-14T17:43:29.076Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated `reason` defect (issue-283f4fccc0d6, wait `game-dll-build:2026-12-13T23:36:16.085Z`, wake-1be00bb178c4). Read-only; no fix claimed.
+
+Observed `evidence.reason` on the issue:
+`SA rewrite","raw":"tree SSA rewrite                   :   0.08 (  0%)  6003k (  1%)","wall_seconds":0.08,"wall_percent":0,"ggc":{"value":6003.0,"unit":"k","percent":1}}],"truncated":true},"progress_write_ms":2.68,"record_overhead_ms":3.308}`
+
+Same cause as filed: `dev-loop._record_game_build_output` sets `detail = line.rstrip()[-240:]` (`devscripts/dev-loop.py:3314`) for every game-build worker line, and `check_wait_budget` stores `self.game_build_detail` as the wait `reason` (`:4157`); this line is the tail of a progress JSON record. The wait record itself is otherwise valid (wait_id, stage game_build, elapsed 60.896 s, budget 60 s, request build-request-d31a631d393e, attempt game-dll-20261213T233616460185Z-c7d827, generation 1221).
+
+## Agent suggestion
+
+### 2026-12-14T17:45:47.424Z — build-wait-reviewer
+
+Fresh occurrence from issue-2a98208545a5 review (build-wait-reviewer, wake-a36dcf80135f, read-only, no fix claimed).
+
+wait_id game-dll-build:2026-12-14T00:33:35.236Z (elapsed 60.588 s, issue created 2026-12-14T00:34:36.055Z) records evidence.reason as the mid-JSON tail `4199.842,"build_attempt_id":"game-dll-20261214T003335925130Z-6ebfd6","source_generation":5,"generation":1228,"revision":"ffa15c55dcc54df2ee05bc7ef59a327ce9cdafc7ac546694a194433be1b9fb63","progress_write_ms":5.354,"record_overhead_ms":6.815}`. Again dev-loop.py `_record_game_build_output` detail=line.rstrip()[-240:] copied into game_build_detail and wait reason; not a readable stage message.
+
+Stale identity also recurs: evidence.build_id = 2026-12-14T00:00:52.381540Z (latest EXE artifact id) and evidence.generation = 1227 (last published) while the in-flight attempt was game-dll-20261214T003335925130Z-6ebfd6, generation 1228, source_generation 5, revision ffa15c..., request build-request-67e0d9d5240c; attempt succeeded in 68.448 s (.dev/build-timings/game-dll-20261214T003335925130Z-6ebfd6.json, started 00:33:35Z, completed 00:34:44.369Z). Attempt id appears only in the truncated tail/timings, not in a named evidence field. No duplicate issue filed.
+
+## Agent suggestion
+
+### 2026-12-14T19:50:53.697Z — build-wait-reviewer
+
+Fresh occurrence from issue-79294bdf119a review (build-wait-reviewer, wake-c15e9bd85887, read-only, no fix claimed).
+
+wait_id game-dll-build:2026-12-14T00:56:26.293Z (elapsed 60.634 s, budget 60.0 s, issue created 2026-12-14T00:57:27.057Z) records evidence.reason as the mid-JSON tail `A rewrite","raw":"tree SSA rewrite                   :   0.08 (  0%)  4803k (  1%)","wall_seconds":0.08,"wall_percent":0,"ggc":{"value":4803.0,"unit":"k","percent":1}}],"truncated":true},"progress_write_ms":6.618,"record_overhead_ms":7.243}` - a truncated worker progress line, not a readable stage reason. Same dev-loop.py `_record_game_build_output` detail=line.rstrip()[-240:] -> game_build_detail -> wait reason path.
+
+Identity note recurs: evidence.build_id = 2026-12-14T00:00:52.381540Z is the runtime EXE artifact id, not the DLL attempt id; the in-flight attempt was game-dll-20261214T005627153951Z-91fec8, generation 1230 (matches evidence.generation), source_generation 17, revision 17e477276cda..., request build-request-5a2e3f78898a, started 00:56:27.154Z, completed 00:59:58.398Z, total 211.245 s, failed_phase=compile (src/vehicles/vehicle-system.cpp:3671). Because this reason tail carries no build_attempt_id field, the attempt id is completely absent from the issue evidence and had to be recovered from .dev/build-timings by matching request_ids. Suggest naming the attempt id and request id as explicit evidence fields alongside a parsed readable reason. No duplicate issue filed.
+
+## Agent suggestion
+
+### 2026-12-14T19:52:29.405Z — build-wait-reviewer
+
+Fresh occurrence from issue-d97129d4cc70 review (build-wait-reviewer, wake-76706d8a677e, read-only, no fix claimed).
+
+wait_id game-dll-build:2026-12-14T01:00:30.644Z (elapsed 60.371 s, created 2026-12-14T01:01:31.120Z) records evidence.reason as the mid-JSON tail `:58078.0,"build_attempt_id":"game-dll-20261214T010030736739Z-31dc44","source_generation":0,"generation":1232,"revision":"b6c8e5dfd5120fe01c87a5f97dc32a346e0b7842ea29fd7198bd81ac479be30d","progress_write_ms":6.953,"record_overhead_ms":7.768}`. Same cause as filed: dev-loop._record_game_build_output sets detail=line.rstrip()[-240:] and check_wait_budget records game_build_detail as reason. Not a readable stage message. No duplicate issue filed; attempt succeeded in 69.328 s.
+
+## Agent suggestion
+
+### 2026-12-14T21:02:03.801Z — build-wait-reviewer
+
+Occurrence from issue-2fe4dd3ed46a review (build-wait-reviewer, wake-723357bd6f0d, read-only, no fix claimed).
+
+wait_id game-dll-build:2026-12-14T15:53:58.956Z (elapsed 60.536 s, budget 60.0 s, issue created 2026-12-14T15:54:59.637Z) records evidence.reason as the mid-JSON tail `503.725,"build_attempt_id":"game-dll-20261214T155359359998Z-cdc223","source_generation":16,"generation":1237,"revision":"3c476a3d34637bc767d00cc536c90f6fa626f2ab1739f25a902e20a3c419cbfe","progress_write_ms":5.237,"record_overhead_ms":6.104}` - a truncated worker progress line, not a readable stage reason. Same dev-loop.py `_record_game_build_output` detail=line.rstrip()[-240:] -> game_build_detail -> wait reason path.
+
+Identity note recurs: evidence.build_id = 2026-12-14T02:38:11.339880Z is the runtime EXE artifact id (dev-loop status runtime_build_id/latest_build_id 2026-12-14T02:38:11.339880Z:fe20729322fd69c1435ef730ffac2577a8b9db2ec3ffa525a49d86dec3ba60b7), evidence.generation = null, while the in-flight attempt was game-dll-20261214T155359359998Z-cdc223, generation 1237, source_generation 16, revision 3c476a3d..., request build-request-58b51684d1f7, started 15:53:59.360Z, completed 15:55:36.937Z, total 97.577 s, success=true. The attempt id appears only inside the truncated reason tail and .dev/build-timings, not as a structured evidence field. No duplicate issue filed.
+
+## Review (evidence)
+
+### 2026-12-14T21:02:24.562Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated `reason` defect (issue-6ccbd0188b5e, wait `game-dll-build:2026-12-14T02:30:49.116Z`, wake-c0ed23608314). Read-only; no fix claimed.
+
+Observed `evidence.reason` on the issue:
+`tree FRE","raw":"tree FRE                           :   0.09 (  0%)  1079k (  0%)","wall_seconds":0.09,"wall_percent":0,"ggc":{"value":1079.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":10.63,"record_overhead_ms":11.434}`
+
+Same dev-loop.py `_record_game_build_output` detail=line.rstrip()[-240:] path as prior occurrences. Waited-on attempt: game-dll-20261214T023049515463Z-4fa6de (success, 231.75 s, generation 1234, request build-request-32d79a95e4e2).

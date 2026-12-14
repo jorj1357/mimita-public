@@ -167,6 +167,54 @@ history, not to serve world assets or private account backups. IPFS's own docs
 also warn that public peer discovery exposes provider IDs and content IDs;
 private account backups therefore require encryption before distribution.
 
+## Whole-project history and collaborative asset transfer — 2026-12-14
+
+The complete editable project is one versioned tree, including maps, scripts,
+NPC/monster definitions, animations, weapons, effects, audio/video timelines,
+source media references, and dependency/license records. Every file/resource
+has a stable resource ID and content hash; display names and local paths are
+metadata, not identity. A save creates an ordered operation/revision record;
+undo is a new inverse operation; rollback moves the active revision pointer;
+fork creates a new lineage that retains attribution and dependency provenance.
+The system can restore a project and its referenced samples/media from any
+verified available copy that has each required content hash.
+
+The host validates upload/download requests, authorization, declared type,
+size/resource quotas, hash, and project membership before publishing assets.
+Other clients receive the new revision and fetch missing content by hash, with
+visible progress, destination, and reason. Every transfer and revision event
+uses a stable event ID and an RFC 3339 UTC timestamp with millisecond precision
+(for example `2026-12-14T13:04:51.782Z`); local timezone is never embedded in
+the canonical timestamp. Hashes establish byte identity, not safety, license,
+permission, or availability. Validation results and license provenance remain
+visible; imported files are never executed as native code.
+
+Clients may configure a local recovery directory and maximum backup cadence.
+When the interval elapses, create an atomic snapshot of the project manifest
+and revision references, reusing immutable content-addressed blobs rather than
+copying unchanged data. The default cadence is 60 seconds and is configurable
+per client. Recovery does not depend on polling or one external service; peers
+exchange new revision/content events, and snapshots are local recovery points.
+A missing peer is reported as unavailable, never as durable backup proof.
+
+Good events: `world-project.revision.saved`,
+`world-project.asset.transfer.started/completed/rejected`, and
+`world-project.snapshot.created` identify project/revision/resource IDs,
+content hashes, author, event ID, timestamp, destination, and validation.
+Bad events identify hash mismatch, unauthorized transfer, missing dependency,
+or snapshot failure while preserving the last valid revision. Acceptance
+restores a forked project on a second client from hashes alone, verifies
+identical bytes and lineage/credit, and demonstrates that a failed/partial
+transfer cannot replace the active project.
+
+Decision log (2026-12-14, issue `issue-421c5be1669f`): treat maps and creator
+media as one content-addressed, forkable project history with event-driven
+transfer and configurable local snapshots. Rationale: the same revision,
+provenance, and recovery rules must serve worlds, samples, scripts, and editor
+projects without equating hashing with trust or persistence. Falsifier: a fork
+loses attribution, equal hashes resolve to different bytes, or a partial
+transfer becomes active.
+
 ## 7. Extensibility and scope boundaries
 
 Future world scripts use a sandboxed Lua profile first, with capabilities for

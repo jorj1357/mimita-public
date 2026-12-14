@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import subprocess
+import traceback
 import sys
 import threading
 import time
@@ -1118,8 +1119,13 @@ class Progress:
 
 
 def select_game_sources(manifest: dict) -> list[dict]:
+    # R-RL-PHYSICS-ISOLATION-01: the isolated RL physics core has its own
+    # cached C++20 target and is linked as an archive, never compiled as a game
+    # translation unit under the game-wide C++17 flags.
     return sorted(
-        (item for item in manifest.get("sources", []) if item.get("owner") == GAME_OWNER),
+        (item for item in manifest.get("sources", [])
+         if item.get("owner") == GAME_OWNER
+         and not str(item.get("path", "")).startswith("src/rl_physics/")),
         key=lambda item: item["path"])
 
 
@@ -2460,6 +2466,9 @@ def build(args: argparse.Namespace) -> int:
         f"effective_class={worker_priority.get('effective_class', 'unknown')}; "
         f"compiler_child_flags=0x{compiler_creationflags:x}")
     rocketsim_dependency = None
+    rl_physics_target = None
+    rocketgpu_dependency = None
+    rl_rocketgpu_target = None
     if rocketsim_backend_enabled:
         dependency_started = progress.subphase_start(
             "dependency.rocketsim_static",
@@ -2503,6 +2512,143 @@ def build(args: argparse.Namespace) -> int:
         link_identity = hashlib.sha256(
             "\n".join(link_identity_parts).encode("utf-8")).hexdigest()[:16]
         progress.set(dependency_artifacts={"rocketsim": rocketsim_dependency})
+        dependency_started = progress.subphase_start(
+            "dependency.rl_physics_isolated",
+            source="src/rl_physics", compiler=str(cxx),
+            requested_standard="c++17", jobs=jobs)
+        try:
+            from rl_physics_target import (
+                RLPhysicsTargetError, ensure_rl_physics_target)
+            rl_physics_target = ensure_rl_physics_target(
+                repo_root=ROOT, compiler=cxx, jobs=jobs,
+                run_build_tool=run_build_tool, progress=progress,
+                rocketsim=rocketsim_dependency)
+        except Exception as error:
+            elapsed = round(time.monotonic() - dependency_started, 3)
+            message = str(error)
+            progress.subphase_end(
+                "dependency.rl_physics_isolated", dependency_started,
+                outcome="failed", error=message, elapsed_seconds=elapsed)
+            progress.finish(
+                "rl_physics_target_failed",
+                failed_phase="rl_physics_target", error=message,
+                phase="rl_physics_target_failed")
+            write_last_attempt(
+                "failed", "rl_physics_target", error=message,
+                elapsed_seconds=elapsed)
+            emit_result({"status": "failed", "phase": "rl_physics_target",
+                         "error": message, "build_attempt_id": attempt_id,
+                         "revision": revision})
+            print(f"[GAME BUILD] RL physics target failed: {message}",
+                  file=sys.stderr, flush=True)
+            return 2
+        progress.subphase_end(
+            "dependency.rl_physics_isolated", dependency_started,
+            outcome=("cache_hit" if rl_physics_target["core_cache_hit"]
+                     and rl_physics_target["worker_cache_hit"] else "built"),
+            core_cache_key=rl_physics_target["core_cache_key"],
+            worker_cache_key=rl_physics_target["worker_cache_key"],
+            core_archive_sha256=rl_physics_target["core_archive_sha256"],
+            core_build_seconds=rl_physics_target["core_build_seconds"],
+            worker_build_seconds=rl_physics_target["worker_build_seconds"])
+        progress.data["dependency_artifacts"] = {
+            "rocketsim": rocketsim_dependency,
+            "rl_physics": rl_physics_target}
+        link_identity_parts.append(
+            "rl-physics-core-sha256=" +
+            rl_physics_target["core_archive_sha256"])
+        link_identity = hashlib.sha256(
+            "\n".join(link_identity_parts).encode("utf-8")).hexdigest()[:16]
+    rocketgpu_root = Path(os.environ.get(
+        "MIMITA_ROCKETGPU_ROOT", r"C:\mimita-reference\rocketgpu"))
+    if rocketgpu_root.is_dir():
+        dependency_started = progress.subphase_start(
+            "dependency.rocketgpu_cpu",
+            source="external/rocketgpu pinned checkout",
+            compiler=str(cxx), requested_standard="c++17", jobs=jobs)
+        try:
+            from rocketgpu_dependency import (
+                RocketGPUDependencyError, ensure_rocketgpu_runtime)
+            rocketgpu_dependency = ensure_rocketgpu_runtime(
+                repo_root=ROOT, compiler=cxx, jobs=jobs,
+                run_build_tool=run_build_tool, progress=progress)
+        except Exception as error:
+            elapsed = round(time.monotonic() - dependency_started, 3)
+            message = f"{error}\n{traceback.format_exc()}"
+            progress.subphase_end(
+                "dependency.rocketgpu_cpu", dependency_started,
+                outcome="failed", error=message, elapsed_seconds=elapsed)
+            progress.finish(
+                "rocketgpu_dependency_failed",
+                failed_phase="rocketgpu_dependency", error=message,
+                phase="rocketgpu_dependency_failed")
+            write_last_attempt(
+                "failed", "rocketgpu_dependency", error=message,
+                elapsed_seconds=elapsed)
+            emit_result({"status": "failed", "phase": "rocketgpu_dependency",
+                         "error": message, "build_attempt_id": attempt_id,
+                         "revision": revision})
+            print(f"[GAME BUILD] RocketGPU dependency failed: {message}",
+                  file=sys.stderr, flush=True)
+            return 2
+        progress.subphase_end(
+            "dependency.rocketgpu_cpu", dependency_started,
+            outcome="cache_hit" if rocketgpu_dependency["cache_hit"]
+            and rocketgpu_dependency["worker_cache_hit"] else "built",
+            cache_key=rocketgpu_dependency["cache_key"],
+            worker_cache_key=rocketgpu_dependency["worker_sha256"],
+            library_sha256=rocketgpu_dependency["library_sha256"],
+            build_seconds=rocketgpu_dependency["build_seconds"],
+            worker_build_seconds=rocketgpu_dependency["worker_build_seconds"])
+        progress.data.setdefault("dependency_artifacts", {})[
+            "rocketgpu"] = rocketgpu_dependency
+    dependency_started = progress.subphase_start(
+        "dependency.rl_rocketgpu_simulation",
+        source="src/rl_physics/rl_simulation.cpp + RocketGPU adapter",
+        compiler=str(cxx), requested_standard="gnu++17", jobs=jobs)
+    try:
+        from rl_physics_target import (
+            RLPhysicsTargetError, ensure_rl_rocketgpu_target)
+        rl_rocketgpu_target = ensure_rl_rocketgpu_target(
+            repo_root=ROOT, compiler=cxx, jobs=jobs,
+            run_build_tool=run_build_tool, progress=progress,
+            rocketgpu=rocketgpu_dependency)
+    except Exception as error:
+        elapsed = round(time.monotonic() - dependency_started, 3)
+        message = f"{error}\n{traceback.format_exc()}"
+        progress.subphase_end(
+            "dependency.rl_rocketgpu_simulation", dependency_started,
+            outcome="failed", error=message, elapsed_seconds=elapsed)
+        progress.finish(
+            "rl_rocketgpu_target_failed",
+            failed_phase="rl_rocketgpu_target", error=message,
+            phase="rl_rocketgpu_target_failed")
+        write_last_attempt(
+            "failed", "rl_rocketgpu_target", error=message,
+            elapsed_seconds=elapsed)
+        emit_result({"status": "failed", "phase": "rl_rocketgpu_target",
+                     "error": message, "build_attempt_id": attempt_id,
+                     "revision": revision})
+        print(f"[GAME BUILD] RL RocketGPU target failed: {message}",
+              file=sys.stderr, flush=True)
+        return 2
+    progress.subphase_end(
+        "dependency.rl_rocketgpu_simulation", dependency_started,
+        outcome="cache_hit" if rl_rocketgpu_target["cache_hit"] else "built",
+        cache_key=rl_rocketgpu_target["cache_key"],
+        archive_sha256=rl_rocketgpu_target["archive_sha256"],
+        build_seconds=rl_rocketgpu_target["build_seconds"])
+    progress.data.setdefault("dependency_artifacts", {})[
+        "rl_rocketgpu_simulation"] = rl_rocketgpu_target
+    link_identity_parts.append(
+        "rl-rocketgpu-simulation-sha256=" +
+        rl_rocketgpu_target["archive_sha256"])
+    if rocketgpu_dependency is not None:
+        link_identity_parts.append(
+            "rocketgpu-library-sha256=" +
+            rocketgpu_dependency["library_sha256"])
+    link_identity = hashlib.sha256(
+        "\n".join(link_identity_parts).encode("utf-8")).hexdigest()[:16]
     progress.worker_started_monotonic = worker_entry_started
     progress.data["worker_started_utc"] = worker_entry_utc
     progress.data["phase"] = "toolchain_setup"
@@ -3463,6 +3609,12 @@ def build(args: argparse.Namespace) -> int:
     vendor_objects: list[Path] = [identity_provider_object]
     if rocketsim_dependency is not None:
         vendor_objects.append(Path(rocketsim_dependency["library"]))
+    if rl_physics_target is not None:
+        vendor_objects.append(ROOT / rl_physics_target["core_archive"])
+    if rl_rocketgpu_target is not None:
+        vendor_objects.append(ROOT / rl_rocketgpu_target["archive"])
+    if rocketgpu_dependency is not None:
+        vendor_objects.append(Path(rocketgpu_dependency["library"]))
     vendor_dir = out_root / "vendor"
     vendor_dir.mkdir(parents=True, exist_ok=True)
     glad_source = SOURCE_ROOT / "src" / "glad.c"
@@ -3715,8 +3867,16 @@ def build(args: argparse.Namespace) -> int:
         "linker": args.linker,
         "linker_path": str(linker_path),
         "compiler_stamp": compiler_stamp,
-        "dependencies": ({"rocketsim": rocketsim_dependency}
-                         if rocketsim_dependency is not None else {}),
+        "dependencies": ({
+            **({"rocketsim": rocketsim_dependency}
+               if rocketsim_dependency is not None else {}),
+            **({"rl_physics": rl_physics_target}
+               if rl_physics_target is not None else {}),
+            **({"rl_rocketgpu": rl_rocketgpu_target}
+               if rl_rocketgpu_target is not None else {}),
+            **({"rocketgpu": rocketgpu_dependency}
+               if rocketgpu_dependency is not None else {}),
+        }),
         "jobs": progress.data.get("jobs_peak", jobs),
         "jobs_initial": progress.data.get("jobs_initial", jobs),
         "jobs_final": progress.data.get("jobs_final", jobs),

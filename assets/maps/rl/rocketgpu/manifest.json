@@ -1,0 +1,112 @@
+{
+  "collision_mesh_subdir": "soccar",
+  "engine": "RocketGPU",
+  "engine_version": "1.4.1",
+  "planes": "config/reference/rocketgpu-official-planes.json",
+  "planes_sha256": "8a498ab84a98c2e52e36c26e9931f42f332880cfbedbabba442556a5d30f37d7",
+  "reference_manifest_sha256": "5741b495fee13f0cb486d64b3ef250f684c0679a4075729366c3a70e709a7f6c",
+  "revision": "506bb8ab02909beedaab4cf6e510e1b59254e197",
+  "schema": "mimita.rocketgpu.arena.v1",
+  "slots": [
+    {
+      "bytes": 16364,
+      "file": "soccar/mesh_0.cmf",
+      "sha256": "894c2c67a95393aed7ad62a3c8592a7caeb8d95fa59df9b0d1d0b736a70a8e33",
+      "slot": 0
+    },
+    {
+      "bytes": 16364,
+      "file": "soccar/mesh_1.cmf",
+      "sha256": "2958c5ea2142cce72e758ebba5b43862cff692bc8c0ecbd49c4e0d1ecae96b15",
+      "slot": 1
+    },
+    {
+      "bytes": 16364,
+      "file": "soccar/mesh_2.cmf",
+      "sha256": "2edd351ca6851fee71261efd019b48e8da31b66d8d3d78f7fb2e3022ae6c6275",
+      "slot": 2
+    },
+    {
+      "bytes": 16364,
+      "file": "soccar/mesh_3.cmf",
+      "sha256": "3847dfe41e79d2cf6ee724d7663dc48282ea45089f8982db6f6022076581fb42",
+      "slot": 3
+    },
+    {
+      "bytes": 18248,
+      "file": "soccar/mesh_4.cmf",
+      "sha256": "3849fa12f500f50bd8c686dc3ff71daea1b15cd662bd97af0e866cbb569aac9f",
+      "slot": 4
+    },
+    {
+      "bytes": 18248,
+      "file": "soccar/mesh_5.cmf",
+      "sha256": "1b93f5b578aa90e2c2897429a5778f10fab4a535cb1e47cdf69d56f96d5d25bc",
+      "slot": 5
+    },
+    {
+      "bytes": 18248,
+      "file": "soccar/mesh_6.cmf",
+      "sha256": "096383bf6f30240ca0c29d0d31188e2eea262e2958205d4601b86fb61a7757a4",
+      "slot": 6
+    },
+    {
+      "bytes": 18248,
+      "file": "soccar/mesh_7.cmf",
+      "sha256": "e2046da459d2979abfc8b7800ce737347fe7fd4796d47be29db63b45afd7f4ee",
+      "slot": 7
+    },
+    {
+      "bytes": 416,
+      "file": "soccar/mesh_8.cmf",
+      "sha256": "1d12cdf14fb8b135fe7043cef77d8f5d0a7554d393f9dd1205507d21332879b4",
+      "slot": 8
+    },
+    {
+      "bytes": 416,
+      "file": "soccar/mesh_9.cmf",
+      "sha256": "08b24c695118c9ea66fd0cd6e3285dece34b627e57747a8c26d577866e198250",
+      "slot": 9
+    },
+    {
+      "bytes": 2480,
+      "file": "soccar/mesh_10.cmf",
+      "sha256": "0522e623573de1ce15ff22b33b585f5f2b0cac793a741c5f1ae008eadae4f848",
+      "slot": 10
+    },
+    {
+      "bytes": 2480,
+      "file": "soccar/mesh_11.cmf",
+      "sha256": "4e690db4006d584980e45099b34093ecb2d13ffae216c49c357be0e30da8ae3a",
+      "slot": 11
+    },
+    {
+      "bytes": 2480,
+      "file": "soccar/mesh_12.cmf",
+      "sha256": "48e163695b7aa53ea0e986648b62d92586f58180bb410de53dc54b06c73e1167",
+      "slot": 12
+    },
+    {
+      "bytes": 2480,
+      "file": "soccar/mesh_13.cmf",
+      "sha256": "22d25e043aaa87e9dfa78274fa5fcb0c7ac996029c3d4a9e5dc2c7e62935ddf2",
+      "slot": 13
+    },
+    {
+      "bytes": 416,
+      "file": "soccar/mesh_14.cmf",
+      "sha256": "2663094ec89317d28a8d5e0cfaa95894810f6b528abf8445e8541e4a74498de2",
+      "slot": 14
+    },
+    {
+      "bytes": 416,
+      "file": "soccar/mesh_15.cmf",
+      "sha256": "c827eac071f05c77d1bf4ff6779a3c67382997ed9ea899581a43aa9766997bbc",
+      "slot": 15
+    }
+  ],
+  "source_geometry": "assets/maps/rl/arena2_normalized.glb",
+  "source_geometry_sha256": "10bff520c40b5fc42c82c3b0a437ec0754ab7db57e45f91c5f2e0b3d85109665",
+  "total_bytes": 150032,
+  "total_triangles": 8020
+}

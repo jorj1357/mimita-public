@@ -1,5 +1,8 @@
 #pragma once
 
+#include "rl_physics/rl_physics_core.h"
+#include "rl_physics/rl_simulation.h"
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -7,26 +10,62 @@
 #include <unordered_map>
 #include <vector>
 
-#include <glm/glm.hpp>
-
 struct World;
 struct VehicleSpec;
 struct VehicleInput;
 struct VehicleState;
 struct PhysicalEntity;
 
-namespace RocketSim { class Arena; class Car; }
-namespace RocketSim { struct CarState; }
-class btTriangleMesh;
-class btBvhTriangleMeshShape;
-class btTriangleInfoMap;
+enum class RLPhysicsBackendKind : uint8_t {
+    RocketSim = 0,
+    RocketGpu = 1,
+};
 
-// R-RL-BACKEND-OWNER-01: owns the RocketSim arena island for one RL world.
-// MiMITA supplies inputs and mirrors the resulting states for presentation and
-// networking; it must not integrate an entity while this backend owns it.
+struct RocketGpuCheckpointProbeResult {
+    bool ok = false;
+    bool checkpointBitExact = false;
+    bool freshRestoreBitExact = false;
+    bool resetOk = false;
+    bool snapshotReadOnly = false;
+    bool fallbackBlocked = false;
+    uint64_t ticks = 0;
+    uint64_t hashA = 0;
+    uint64_t hashB = 0;
+    float initialZ = 0.0f;
+    float finalX = 0.0f;
+    float finalY = 0.0f;
+    float finalZ = 0.0f;
+    float settleX = 0.0f;
+    float settleY = 0.0f;
+    float settleZ = 0.0f;
+    float settleSpeed = 0.0f;
+    bool settleOnGround = false;
+    bool stepOwnershipEnforced = false;
+    bool stateDigestExact = false;
+    bool fullStateLoadExact = false;
+    bool diagnosticsAvailable = false;
+    uint64_t digestHash = 0;
+    uint64_t digestBytes = 0;
+    std::string error;
+};
+
+// Gate-1 deterministic checkpoint/read-only/fallback probe. Runs on an
+// independent temporary RocketGPU instance and never mutates live gameplay.
+RocketGpuCheckpointProbeResult runRocketGpuCheckpointProbe();
+
+// R-RL-BACKEND-OWNER-01: owns the selected external RL physics arena island.
+// R-RL-PHYSICS-ISOLATION-01: delegates physics to the isolated production core
+// or the production RocketGPU simulation; this class only adapts MiMITA
+// entities to and from the selected backend.
 class RocketSimBackend {
 public:
     static RocketSimBackend& instance();
+
+    void selectBackend(RLPhysicsBackendKind kind);
+    RLPhysicsBackendKind selectedBackend() const { return mKind; }
+    const char* backendName() const;
+    const char* stepOperation() const;
+    rl_physics::BackendIdentity backendIdentity() const;
 
     bool initialize(const World& world, std::string& error);
     bool ensureCar(const VehicleState& vehicle, const VehicleSpec& spec,
@@ -39,7 +78,7 @@ public:
     bool stepAndSync(const std::vector<std::pair<uint32_t, PhysicalEntity*>>& cars,
                      PhysicalEntity* ball,
                      std::string& error);
-    bool carState(uint32_t vehicleId, RocketSim::CarState& out) const;
+    bool carState(uint32_t vehicleId, rl_physics::CarState& out) const;
     bool ownsEntity(uint32_t entityId) const;
     const std::string& geometryHash() const { return mGeometryHash; }
     size_t geometryTriangleCount() const { return mGeometryTriangleCount; }
@@ -51,16 +90,24 @@ private:
     RocketSimBackend(const RocketSimBackend&) = delete;
     RocketSimBackend& operator=(const RocketSimBackend&) = delete;
 
+    struct RocketGpuState;
+
+    bool initializeRocketGpu(std::string& error);
+    bool ensureRocketGpuCar(const VehicleState& vehicle,
+                            const PhysicalEntity& entity,
+                            std::string& error);
+    bool stepAndSyncRocketGpu(
+        const std::vector<std::pair<uint32_t, PhysicalEntity*>>& cars,
+        PhysicalEntity* ball, std::string& error);
+    bool createRocketGpuSimulation(std::string& error);
+
+    RLPhysicsBackendKind mKind = RLPhysicsBackendKind::RocketSim;
     bool mInitialized = false;
     const World* mWorld = nullptr;
-    std::unique_ptr<RocketSim::Arena> mArena;
-    std::vector<std::unique_ptr<btTriangleMesh>> mTriangleMeshes;
-    std::vector<std::unique_ptr<btTriangleInfoMap>> mTriangleInfoMaps;
-    std::vector<std::unique_ptr<btBvhTriangleMeshShape>> mTriangleShapes;
-    std::unordered_map<uint32_t, RocketSim::Car*> mCars;
+    std::unique_ptr<rl_physics::Core> mCore;
+    std::unique_ptr<RocketGpuState> mRocketGpu;
     std::unordered_map<uint32_t, uint32_t> mEntityByVehicle;
     uint32_t mBallEntityId = 0;
     std::string mGeometryHash;
     size_t mGeometryTriangleCount = 0;
 };
-

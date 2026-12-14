@@ -37,6 +37,7 @@
 #include "physics/ray-utils.h"
 #include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
+#include "vehicles/rl-physics-owner.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-system.h"
 #include "vehicles/vehicle-test-driver.h"
@@ -2236,6 +2237,10 @@ bool adoptClientVehiclePose(ServerPlayer& player, uint32_t vehicleId,
         PhysicalEntitySystem::instance().find(state->entityId);
     if (!chassis)
         return false;
+    // R-RL-BACKEND-OWNER-01: the server's selected RocketGPU simulation is
+    // the single writer while it owns this chassis; never adopt a client pose.
+    if (rocketGpuOwnsPhysicsEntity(chassis->id))
+        return false;
     const glm::vec3 position(pose.position[0], pose.position[1],
                              pose.position[2]);
     const glm::vec3 velocity(pose.velocity[0], pose.velocity[1],
@@ -3149,6 +3154,8 @@ void handleVehiclePosePacket(
         PhysicalEntitySystem::instance().find(state->entityId);
     if (!chassis)
         return reject("chassis_missing");
+    if (rocketGpuOwnsPhysicsEntity(chassis->id))
+        return reject("external_physics_owner");
 
     const glm::vec3 position(pkt->position[0], pkt->position[1],
                              pkt->position[2]);

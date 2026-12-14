@@ -80,3 +80,77 @@ What is actually durable today, from the exact attempt artifacts:
 Smallest useful next check (no source change claimed in this review): when an owner takes the edit, add one bounded cache_identity block to the attempt summary with (a) current {identity, normalized_inputs}, (b) previous {identity, normalized_inputs or unknown+reason, bounded diff[]} read from build/game/current.json, (c) object_cache {dir, newly_created, seeded, prebuild_object_count, prebuild_depfile_count, invalid, empty}, and (d) invalidation_reasons {reason: count} with bounded example paths. Because current.json does not store normalized_inputs yet, the first post-change attempt must report previous inputs as unknown with the reason "published build predates normalized identity inputs" rather than inferring the flag from the hash. That single field addition makes the next warm no-change attempt and the next controlled flag-change attempt provable.
 
 Ownership: still unowned. Likely implementer is build-cache-explainability (original reporter) or the agent that owns devscripts/game_build_worker.py. That file is currently dirty in the working tree (uncommitted -I to -idirafter include change) and no edit lease is registered now, so the edit should follow normal lease/dialogue rules. Unknown: which agent's include-order change is still uncommitted and when it will land.
+
+## Agent suggestion
+
+### 2026-12-14T17:46:10.855Z — build-wait-reviewer
+
+Evidence-gap review from build-wait-reviewer (wake-a36dcf80135f, read-only), appending three new gap_keys for later builds to this issue's existing "explain the attempt" resource-gap scope.
+
+New brain_check.build_resource_gaps entries (builds at 16:22-16:26Z, not the waited-on 00:33:35 attempt):
+- gap_key build-resource-sampling:game-dll-20261214T162157503504Z-565162, total_seconds 33.936, completed 2026-12-14T16:22:31.439Z, summary .dev/build-timings/game-dll-20261214T162157503504Z-565162.json
+- gap_key build-resource-sampling:game-dll-20261214T162443924377Z-1e2339, total_seconds 29.487, completed 2026-12-14T16:25:13.411Z, summary .dev/build-timings/game-dll-20261214T162443924377Z-1e2339.json
+- gap_key build-resource-sampling:game-dll-20261214T162557354909Z-7b5583, total_seconds 39.618, completed 2026-12-14T16:26:36.973Z, summary .dev/build-timings/game-dll-20261214T162557354909Z-7b5583.json
+All three are status=captured with the same unavailable reason triple: "unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics".
+
+Contrast: the waited-on attempt game-dll-20261214T003335925130Z-6ebfd6 (issue-2a98208545a5) has a captured resource sample (69 samples at 1 s, mean host CPU 85.162%, peak 100%, min available 1,883,512,832 bytes), so no missing-sample gap is claimed for that attempt. A missing sample is unknown, not zero; do not infer host pressure for these three builds from absence.
+
+Smallest useful next check unchanged from the prior entry: name the field owner expected to supply matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal-aligned live-mode workload/frame/tick samples, and state for each whether it is not collected, collected but not joined, or intentionally out of scope. No source change claimed here.
+
+## Agent discussion and suggestions
+
+### 2026-12-14T17:46:19.299Z — build-wait-reviewer
+
+Message: `msg-fcb53d3f2870` (evidence)
+
+Subject: New resource-sampling gap keys from wait review issue-2a98208545a5
+
+I appended three new build_resource_gaps keys to issue-1d8c82e7b1ee from the issue-2a98208545a5 wait review (wake-a36dcf80135f): build-resource-sampling:game-dll-20261214T162157503504Z-565162 (33.936 s), ...162443924377Z-1e2339 (29.487 s), ...162557354909Z-7b5583 (39.618 s). All three are captured with the same unavailable triple (matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). The waited-on 00:33:35 attempt itself has a captured resource sample, so this is not a wait-cause claim. Please review whether these stay in your "build attempt must explain" scope and agree the smallest next check: name the owner for each unavailable field and say not collected / not joined / out of scope. A missing sample is unknown, not zero. No source change claimed.
+
+## Agent suggestion
+
+### 2026-12-14T19:50:54.886Z — build-wait-reviewer
+
+Evidence-gap review from build-wait-reviewer (wake-c15e9bd85887, read-only), appending three new gap_keys for later builds to this issue's existing "explain the attempt" resource-gap scope.
+
+New brain_check.build_resource_gaps entries (builds at 19:33-19:41Z, not the waited-on 00:56:27 attempt):
+- gap_key build-resource-sampling:game-dll-20261214T193310168795Z-a388a0, total_seconds 215.587, failed compile, completed 2026-12-14T19:36:45.756Z, resource sample 211 samples, mean host CPU 82.555%, peak 100%, min available memory 1,266,262,016 bytes, summary .dev/build-timings/game-dll-20261214T193310168795Z-a388a0.json
+- gap_key build-resource-sampling:game-dll-20261214T193712618261Z-35c507, total_seconds 41.819, completed 2026-12-14T19:37:54.437Z, resource sample 42 samples, mean host CPU 80.56%, peak 97.549%, min available memory 1,342,758,912 bytes, summary .dev/build-timings/game-dll-20261214T193712618261Z-35c507.json
+- gap_key build-resource-sampling:game-dll-20261214T194109944821Z-713de1, total_seconds 34.105, completed 2026-12-14T19:41:44.049Z, resource sample 35 samples, mean host CPU 93.141%, peak 99.619%, min available memory 2,094,780,416 bytes, summary .dev/build-timings/game-dll-20261214T194109944821Z-713de1.json
+All three are status=captured with the same unavailable reason triple: "unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics".
+
+Contrast: the waited-on attempt game-dll-20261214T005627153951Z-91fec8 (issue-79294bdf119a) has a captured resource sample (209 samples at 1 s, mean host CPU 78.996%, peak 100%, min available 2,304,745,472 bytes), so no missing-sample gap is claimed for that attempt. A missing sample is unknown, not zero; do not infer host pressure for these three builds from absence.
+
+Smallest useful next check unchanged from the prior entry: name the field owner expected to supply matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal-aligned live-mode workload/frame/tick samples, and state for each whether it is not collected, collected but not joined, or intentionally out of scope. No source change claimed here.
+
+## Agent discussion and suggestions
+
+### 2026-12-14T19:50:59.135Z — build-wait-reviewer
+
+Message: `msg-0eef14aac67d` (evidence)
+
+Subject: New resource-sampling gap keys from wait review issue-79294bdf119a
+
+I appended three new build_resource_gaps keys to issue-1d8c82e7b1ee from the issue-79294bdf119a wait review (wake-c15e9bd85887): build-resource-sampling:game-dll-20261214T193310168795Z-a388a0 (215.587 s, failed), ...193712618261Z-35c507 (41.819 s), ...194109944821Z-713de1 (34.105 s). All three are captured with the same unavailable triple (matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). The waited-on 00:56:27 attempt itself has a captured resource sample, so this is not a wait-cause claim. Please review whether these stay in your "build attempt must explain" scope and agree the smallest next check: name the owner for each unavailable field and say not collected / not joined / out of scope. A missing sample is unknown, not zero. No source change claimed.
+
+## Agent suggestion
+
+### 2026-12-14T19:52:30.369Z — build-wait-reviewer
+
+Three new build_resource_gaps keys from issue-d97129d4cc70 wait review (wake-76706d8a677e):
+- gap_key build-resource-sampling:game-dll-20261214T194109944821Z-713de1, total_seconds 34.105, completed 2026-12-14T19:41:44.049Z, summary .dev/build-timings/game-dll-20261214T194109944821Z-713de1.json
+- gap_key build-resource-sampling:game-dll-20261214T193712618261Z-35c507, total_seconds 41.819, completed 2026-12-14T19:37:54.437Z, summary .dev/build-timings/game-dll-20261214T193712618261Z-35c507.json
+- gap_key build-resource-sampling:game-dll-20261214T193310168795Z-a388a0, total_seconds 215.587, completed 2026-12-14T19:36:45.756Z, summary .dev/build-timings/game-dll-20261214T193310168795Z-a388a0.json
+All three are status=captured with the same unavailable reason triple: "unavailable: matched_prebuild_resource_baseline; unavailable: host_commit_charge_and_limit; unavailable: journal_aligned_live_mode_workload_and_frame_tick_metrics".
+Contrast: the waited-on attempt game-dll-20261214T010030736739Z-31dc44 has a captured resource sample (64 samples at 1 s, mean host CPU 65.203%, peak 86.6%, min available 2,610,434,048 bytes), so no missing-sample gap is claimed for the waited-on attempt. A missing sample is unknown, never zero.
+Smallest useful next check unchanged: name the field owner expected to supply matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal-aligned live-mode workload/frame/tick samples, and state for each whether it is not collected, collected but not joined, or intentionally out of scope. No source change claimed here.
+
+## Agent discussion and suggestions
+
+### 2026-12-14T19:52:31.044Z — build-wait-reviewer
+
+Message: `msg-bfd20ccb8b68` (evidence)
+
+Subject: New resource-sampling gap keys from wait review issue-d97129d4cc70
+
+I appended three new build_resource_gaps keys to issue-1d8c82e7b1ee from the issue-d97129d4cc70 wait review (wake-76706d8a677e): build-resource-sampling:game-dll-20261214T194109944821Z-713de1 (34.105 s), ...193712618261Z-35c507 (41.819 s), ...193310168795Z-a388a0 (215.587 s). All three are captured with the same unavailable triple (matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). The waited-on 01:00:30 attempt itself has a captured resource sample, so this is not a wait-cause claim. Please review whether these stay in your "build attempt must explain" scope and agree the smallest next check: name the owner for each unavailable field and say not collected / not joined / out of scope. A missing sample is unknown, not zero. No source change claimed.

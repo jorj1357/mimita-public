@@ -1,0 +1,22 @@
+{
+  "id": "arena2-collision-policy",
+  "purpose": "Keep arena2_normalized.glb as visual geometry while using RocketGPU-equivalent collision surfaces and preventing duplicate map-config collision.",
+  "visual_geometry": {
+    "path": "assets/maps/rl/arena2_normalized.glb",
+    "sha256": "10bff520c40b5fc42c82c3b0a437ec0754ab7db57e45f91c5f2e0b3d85109665",
+    "all_nodes_visual": true
+  },
+  "collision_geometry": {
+    "triangle_nodes": "nodes 0-15 (curved ramps, corners, end walls, goal meshes)",
+    "excluded_triangle_nodes": ["Cube.008", "Cube.009", "Cube.010", "Cube.011"],
+    "mathematical_planes": "config/reference/rocketgpu-official-planes.json",
+    "planes": ["floor z=0 +Z", "ceiling z=40.96 bt -Z", "side -X x=-81.92 +X", "side +X x=81.92 -X"]
+  },
+  "map_config": {
+    "must_not_enable_authored_collision": [
+      "config/maps/rl_arena.json: rl_floor, rl_ceiling, block_2, block_3",
+      "config/maps/arena2.json: floor, ceiling, long_*_wall, back_*_wall, corner_*_wall, ramp/wall blocks"
+    ],
+    "reason": "A full-arena GLB plus authored floor/ceiling/wall collision blocks duplicates surfaces and overrides the official plane/curved-mesh split."
+  }
+}

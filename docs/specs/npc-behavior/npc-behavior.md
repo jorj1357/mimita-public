@@ -70,6 +70,81 @@ branches in C++. Editing an existing policy through Luau must not relink the
 EXE. A new one-off host call site that duplicates policy is a
 `HOT_RELOAD_BOUNDARY_VIOLATION`.
 
+### Source ownership map and migration contract (2026-12-14)
+
+This is a complete ownership map by NPC decision domain and current source
+owner. It is intentionally grouped by decision, not by every helper function:
+helpers that calculate facts stay native only when they do not choose policy.
+Every listed C++ policy implementation is a migration gap until its decision
+is made by the selected server Luau behavior and the competing C++ branch is
+removed. Native C++ remains responsible for actor existence, stable identity,
+world facts, bounded queries, action validation/execution, authoritative
+simulation, and factual telemetry.
+
+| Decision domain | Current C++ owner / observed decision surface | Luau policy owner after migration | Native capability that remains |
+|---|---|---|---|
+| Actor roster, spawn/respawn, role/profile resolution, loadout initialization | `src/npc/npc-spawn.cpp` (`spawnNpc`, `npcInitLoadout`, `npcApplyLoadout`, `npcApplyBehaviorDifficulty`); `src/network/server-npcs.cpp` roster/profile/respawn flow | Role or mode script selects archetype, profile, spawn request and requested loadout; Luau owns respawn policy where mode-defined | Create/destroy authoritative actor, assign stable actor ID, validate role/archetype IDs, apply requested spawn/loadout |
+| Perception cadence, memory, prediction, threat/sensing filters | `src/npc/npc.cpp` perception/update branches; `src/npc/npc-perception.cpp` (`npcPerceptionPerceive`, `npcPerceptionStep`); `src/npc/npc-behavior-module.cpp` | Per-actor script chooses what to sense, when, what to remember, decay/predict and how facts affect belief | Enumerate bounded candidate actors; ray/LOS/collision queries; return timestamped factual observations |
+| Hostility, target selection, focus, aim target | `src/npc/npc-targeting.cpp`; `src/npc/npc-behavior-module.cpp` (`selectTarget`, `decideTargetingPolicy`); `src/npc/team-brain.cpp` (`selectFocus`) and `server-npcs.cpp` target update | Script chooses hostile policy, target score/tie-break, focus sharing, retarget and persistence | Return candidates and teams/positions; validate actor references; replicate selected target |
+| Objectives, utility, role assignment, team/squad strategy, bomb/payload priorities | `src/npc/npc-utility.cpp` (`scoreUtilityGoal`, `selectUtilityGoal`, `actionForGoal`); `npc-behavior-module.cpp` (`decide`, `assignPayloadRole`, `scoreGoal`, `actionForGoalEvent`); `team-brain.cpp` (`updateAssignments`, `chooseAttackSite`, `updateSquad`, `objectiveTargetPosition`); `src/npc/npc.cpp`, `src/network/server-gamemode.cpp` | Mode/role scripts define ordered goals, utility, team coordination, CT/T priorities, defend/attack/plant/defuse/payload choices, swarm focus and recovery | Expose authoritative objective/bomb/cart/team state and bounded queries; execute objective interactions and score/state transitions |
+| Navigation goal, route choice, path alternatives, commitment, stuck recovery | `src/npc/npc-navigator.cpp` (`update`, `updateCommitment`, backtrack/local-correction helpers); `src/npc/npc.cpp` goal construction and navigation branches; `src/network/server-npcs.cpp` route/target plumbing | Luau chooses destination, route candidate/variation, commitment, replan timing, flank/cover/rejoin strategy and recovery action | Query bounded navmesh/graph paths, reachable links, distances and hazards; execute selected movement through shared movement solver |
+| Movement technique and input sequence (rush, bhop, air-strafe, dash/down-dash, slope chain, rocket jump, jump/drop, wall/climb, juke) | `src/npc/npc.cpp`; `src/npc/npc-traversal.cpp` (`npcCanRocketJump`, rocket-weapon selection); `src/npc/npc-navigator.cpp`; `src/npc/npc-behavior-module.cpp` (`decideDash`); `src/npc/npc-state-machine.cpp` | Script selects technique, eligibility, sequence, timing, facing/strafe inputs, interruption and recovery; reusable techniques are libraries composed by each archetype | Report movement facts/ability availability and accept validated movement input/action; shared physics performs acceleration, dash, jump, collision and contact |
+| Weapon choice, switch order, reload/cadence policy, attack intent, aim skill, fire permission, grenade/self-launch tactics | `src/npc/npc.cpp` weapon-cycle and attack branches; `src/npc/npc-combat.cpp` (`aimErrorDegrees`, `effectiveAimErrorDegrees`, `tryFire`, `trySelfLaunch`); `npc-behavior-module.cpp` (`decideAttack`, `decideFireGate`, `decideAim`, `decideWeaponChoice`, `decideGrenade`) | Script chooses weapon preference/rotation, when to reload/switch/attack, aim target/skill, firing cadence, grenade/self-launch tactics and risk policy | Validate ownership/ammo/cooldown/weapon legality; execute shared weapon/projectile/contact/damage path and report actual result |
+| State transitions, tactical actions, retreat, hold/strafe/random movement | `src/npc/npc-state-machine.cpp`; `npc-behavior-module.cpp` (`decideStateTiming`, `decideActorState`); `src/npc/npc-utility.cpp` | Script owns states, transitions, timers, conditions, action arbitration and behavior memory | Store bounded actor state/blackboard and apply requested action; native lifecycle states (alive/dead/respawning) remain authoritative facts |
+| Actor preset and locomotion/archetype behavior (giant, fast shooter, duel rival, flyer, roller, swarm) | `src/npc/npc.cpp` preset/policy gates; `src/npc/npc-behavior.cpp` profile resolution; `src/npc/npc-spawn.cpp` role/loadout application | Luau archetype modules compose reusable perception, objective, combat, locomotion and coordination policies; named preset IDs are stable/content-defined | Resolve actor definition/model/hitbox/physics capabilities and enforce bounds; no per-archetype policy branch |
+| What/when/how the NPC speaks or expresses emotion | Existing behavior/profile and actor-chat decision sites; routed contracts are `docs/specs/npc-behavior/actor-chat-and-emotion.md` and `docs/specs/ingame-chat/ingame-chat.md` | Script selects dialogue/emotion/gesture and conditions/timing using the NPC's authored state | Validate/route chat, moderation, audio playback, animation/rendering and replication |
+| Deterministic policy numbers and random decisions | `src/npc/npc-behavior.cpp` profile/tier loading and reload; literals/branches across the decision owners above | Live Luau modules own policy numbers, priorities and deterministic rolls; authored presets/config are script data | Provide deterministic per-actor/per-tick RNG primitive, validated config/script loading, revisions and rollback |
+| Animation/action presentation choice | NPC action/state branches in `src/npc/npc.cpp` and actor presentation owners | Luau selects semantic action/clip/emote intent | Native animation evaluation, interpolation, IK, pose replication and rendering |
+| Decision evidence | `src/npc/npc.cpp`, `src/npc/npc-combat.cpp`, `src/network/server-npcs.cpp`, `src/luau/luau-script-host.cpp` emit facts; existing events include `npc.goal-changed`, `npc.target-changed`, `npc.fire-gate`, `npc.shot`, `npc.movement-metric`, `luau.script.reloaded`, and `luau.npc.behavior` | Luau supplies decision ID, policy ID/version, reason and requested action; its policy explains why | Native emits observed input/state/action/outcome facts. Events must causally join script revision → decision → validated action → visible result |
+
+The compiled behavior provider's current decision entry points include
+`decide`, `assignPayloadRole`, `actionForGoalEvent`, `decideGrenade`,
+`scoreGoal`, `selectTarget`, `decideAttack`, `decideFireGate`, `decideAim`,
+`decideWeaponChoice`, `decideDash`, `decideTargetingPolicy`,
+`decideStateTiming`, and `decideActorState` in
+`src/npc/npc-behavior-module.cpp`. These are incumbent policy owners to migrate
+or dismantle, not the native capability API. Higher-level procedural choices
+also exist in `NpcSystem::updateOneNpc` and its helpers in `src/npc/npc.cpp`,
+policy portions of `NpcCombat::tryFire` in `src/npc/npc-combat.cpp`,
+`scoreUtilityGoal`/`selectUtilityGoal`/`actionForGoal` in
+`src/npc/npc-utility.cpp`, the navigation planner and commitment code in
+`src/npc/npc-navigator.cpp`, and `TeamBrain` strategy in
+`src/npc/team-brain.cpp`. A migration review must follow each call chain until
+it reaches a generic host observation or action, and remove policy branches
+from the native caller after script-backed proof.
+
+Actor preset references use stable content IDs resolved by the Luau module
+registry, not absolute or repo-relative filesystem paths. A Luau archetype is a
+composable policy/data package; actor model, hitbox and physical capabilities
+remain native actor-definition data. This makes presets portable across project
+layout changes and allows giant, fast shooter, duel, flying, rolling and swarm
+behaviors to share modules without C++ archetype branches.
+
+The current exposed Luau NPC API is not yet sufficient for this target: source
+currently registers `set_behavior`, `set_loadout`, `request_goal`, and
+`clear_goal` in `src/luau/luau-script-host.cpp`; it does not expose a complete
+per-tick NPC policy/action surface. This inventory is based on source search on
+2026-12-14 (roots: `src/npc`, `src/network/server-npcs.cpp`,
+`src/luau/luau-script-host.cpp`). The next implementation task must refresh the
+search and map every policy branch to a Luau decision function and a generic
+host fact/action API before moving that branch. Do not describe the NPC as
+Lua-controlled merely because a script can assign a preset or request a goal.
+
+Native must not retain fallback policy that silently acts when Luau is absent,
+except a clearly reported fail-closed lifecycle/safety path. A script reload
+must preserve actor state, apply revised policy at a defined decision boundary,
+and roll back to the last valid revision on syntax/schema/runtime failure.
+Policy updates are server-authoritative and hot-applied without C++ relink or
+NPC respawn. Factual physics/collision/weapon legality is not policy and must
+remain in the shared engine path.
+
+Migration is incremental but the final invariant is global: every NPC policy
+branch in all modes is Luau-authored, live-editable and revision-identifiable.
+The intended reusable content includes a large slow enemy, fast fun Counter-
+Strike actors, a high-skill 1v1 opponent, flying and rolling archetypes, and
+large coordinated swarms. No mode-, role-, weapon-, or archetype-specific
+decision branch is added to C++ during migration.
+
 ## Live numeric tuning and decision ownership (2026-12-13)
 
 > **NPC decision logic and character behavior live in Luau. The native C++ base
@@ -101,28 +176,30 @@ Definitions:
 
 | Data | Owner |
 |---|---|
-| Per-profile NPC decision numbers (chances, cooldowns, weights, ticks, ranges, tolerances, technique enable flags) | `config/behavior-profiles.json` |
-| Skill-tier baselines (`idle`, `beginner`, `intermediate`, `advanced`, `elite`, `ultra_elite`) | `config/behavior-profiles.json` under `skill_tiers` |
-| Global fallback numbers used when a profile omits a value | `config/npc-difficulty.json` |
+| NPC behavior numbers, skill tiers, priorities, chances, cooldowns, ranges and technique parameters | The live Luau behavior/archetype module and its Luau-authored data |
+| Legacy profile and difficulty values during migration | `config/behavior-profiles.json` and `config/npc-difficulty.json`, imported only for compatibility until each policy slice moves |
 | Physical movement values (dash impulse, air acceleration, gravity, speed caps, friction) | `config/movement/*.json` |
 | NPC decision logic and behavior policy | Server Luau script selected by the role/world/mode |
 | Capability checks and authoritative action execution | Native C++ base and existing movement, weapon, contact, damage, and networking owners |
 | Physical execution, collision, authoritative validation, fixed 60 Hz tick | host |
 
-Do not add a parallel NPC tuning file or a mode-specific C++ combat branch. The
-existing `config/behavior-profiles.json` and `config/npc-difficulty.json` are
-the NPC tuning data consumed by Luau. `config/movement/*.json` remains the only
-owner of physical movement values; Luau policy references those values through
-the native capability surface and must not duplicate physical constants.
+NPC behavior code and behavior-specific values live in live-editable Luau
+modules/data. Do not add a parallel JSON policy system or a mode-specific C++
+behavior branch. Existing `config/behavior-profiles.json` and
+`config/npc-difficulty.json` are migration inputs and are retired from the
+active policy path as equivalent Luau data is proved. `config/movement/*.json`
+continues to own shared physical movement mechanics; NPC Luau reads physical
+facts/capabilities through the native API and does not redefine the physics.
 
 ### Luau migration and legacy profile compatibility
 
-All NPC policies use the selected server Luau script as the decision owner.
-Existing behavior profile precedence remains the source of tuning data:
-explicit actor/mode profile, skill-tier defaults, then global fallback in
-`config/npc-difficulty.json`. Luau reads the resolved values. The C++ host must
-not apply a competing decision from those values. Both script and tuning
-revisions are observable so each choice can be reproduced. The Random Weapon
+All NPC policies and behavior parameters use the selected server Luau module
+as the source of truth. Archetypes compose shared Luau policy modules and
+Luau-authored parameter tables. Existing behavior profiles and difficulty
+values are imported as migration inputs only; once a slice moves, the live
+Luau module owns its resolved values and native C++ cannot make a competing
+decision from legacy configuration. Both script and data revisions are
+observable so each choice can be reproduced. The Random Weapon
 TDM contract (`docs/specs/gamemodes/npc-random-weapon-tdm.md`,
 `issue-2b0780a4d20c`) is one application: Luau chooses weapon and hold time;
 C++ validates equip/fire and executes the weapon action.
@@ -438,13 +515,13 @@ and profile floor, and one burst must leave the player a reasonable opportunity
 to react. Balance that opportunity through the existing difficulty and weapon
 timing owners, not by changing revolver ammunition or hit validation globally.
 
-## 3. C++ movement technique repertoire
+## 3. Luau-authored movement technique repertoire
 
-NPCs select a movement technique from a C++ repertoire. A behavior profile
-controls which techniques are eligible and how likely they are through numeric
-JSON fields; it does not author the sequence. Each technique is a C++ procedure
-over shared actor inputs and conditions, and it does not implement a second
-movement or collision system.
+NPCs select and sequence movement techniques in the active server Luau policy.
+Profiles and archetype modules provide editable numbers and behavior; they do
+not dispatch into a C++ policy procedure. A technique uses shared actor facts
+and calls the generic native action surface. Native movement and collision
+remain the shared execution system.
 
 Each technique should be able to state:
 
@@ -467,9 +544,9 @@ technique; it must not produce unbounded random key noise or bypass movement
 rules. Geometry and current ability availability are checked before a move
 starts and while it runs.
 
-The first technique set should include these examples. Each is a C++ procedure
-over shared actor inputs; the JSON fields only tune its enable flag, numbers,
-and selection weight:
+The reusable Luau technique library should include these examples. Each is a
+script-authored sequence over shared actor facts; editable profile data supplies
+its parameters:
 
 ### Contact-triggered down-dash and forward-dash chain
 
@@ -972,13 +1049,11 @@ The repository already has pieces that can be used immediately:
   chance branches are transitional; the target ownership is the hot
   `npc-behavior` technique arbiter described in section 17.
 
-These bullets describe current implementation owners and migration gaps, not
-the target policy boundary. In the target, designers tune profile and physical
-movement data through the existing JSON owners, while server Luau authors the
-sequence, eligibility, selection, and timing. Native C++ validates and
-executes those actions through shared owners. Existing host-side decision
-branches are transitional until their behavior is migrated and proved through
-the script path.
+These bullets describe current implementation controls and migration gaps, not
+the target policy boundary. Existing JSON controls may still affect behavior
+today, but they are transitional. The target is that behavior code and its
+parameters are authored in live Luau; only shared physical-mechanics values
+remain with the movement configuration and native physics owner.
 
 ### What can be configured today
 
@@ -996,16 +1071,22 @@ the script path.
 - Select a movement preset in the role or NPC difficulty configuration.
   `config/movement/movement-source.json` currently enables auto-bhop. The
   global `dashChance`, `downDashChance`, `jukeFrequency`, and the
-  `techniques.*` fields tune the existing C++ techniques. A sequence such as
-  “on contact, wait one tick, dash, then down-dash” is a C++ procedure; its
-  enable flag, chance, cooldown, and tick waits are JSON fields.
+  `techniques.*` fields are legacy inputs consumed by existing C++ techniques
+  during migration. In the target, a sequence such as “on contact, wait one
+  tick, dash, then down-dash” is authored and sequenced in Luau; the active
+  script owns its eligibility and timing while native code validates and
+  executes each requested movement action.
 
-These are the current tuning controls. The weapon visit cycle and movement
-technique sequences are C++ behavior; every number they use is in the profile
-or the global fallback. A designer does not author executable sequences in
-JSON.
+These are current compatibility controls only. Their presence does not satisfy
+the Luau target: the weapon visit cycle, movement technique sequences and all
+other behavior policy must be moved to Luau modules/data and hot-applied.
 
-## 7. Elite skill tier implementation — 2026-10-25, ownership corrected 2026-12-03
+## 7. Elite skill tier implementation — historical implementation notes; Luau owns target policy
+
+The following configuration describes the legacy C++ consumer during
+migration. It is not the final authoring format: skill-tier behavior, skill
+parameters and profile composition belong in live Luau modules/data. Keep this
+snapshot only to identify existing values that must be migrated and proved.
 
 The default strong behavior is a config-authored `skill_tier` baseline. The tier
 values live in `config/behavior-profiles.json` under `skill_tiers`; C++ validates
@@ -1594,12 +1675,14 @@ closed solid or stationary without an explicit recovery/action state for more
 than 1 s; `npc.root.pushout.rejected` only appears when no ordered exit clears;
 every forced displacement has a matching `npc.recovery.teleport`.
 
-## 17. Live numeric tuning schema (2026-12-03)
+## 17. Legacy JSON tuning schema (migration reference, 2026-12-03)
 
-This section makes the rule at the top of this document implementable. Every
-field is hot-reloaded. A missing field keeps the last valid value; an invalid
-value is rejected with a diagnostic and does not silently fall back to a
-different behavior.
+This section records the existing JSON implementation so agents can migrate
+each value without losing behavior. It is not the desired behavior-authoring
+surface. NPC policy code and behavior values move into live Luau; only shared
+physical movement mechanics remain in their existing configuration owner. A
+migrated value must be revisioned with the Luau script and apply without C++
+relink or NPC respawn.
 
 ### 17.1 `config/behavior-profiles.json`
 
@@ -2276,6 +2359,19 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
 `npc.rocket-jump` and 20 `npc.drop-step` events.
 
 ## Decision log
+
+- 2026-12-14 — Every NPC policy decision across every mode belongs to server
+  Luau, including goals, navigation choices, perception policy, target and
+  weapon selection, combat intent, movement techniques, recovery, team behavior,
+  dialogue, emotion and archetype composition. C++ supplies actor lifecycle and
+  identity, bounded world facts, generic validated actions, and shared
+  authoritative physics/combat/network/presentation. Existing native policy is
+  migration debt and must be mapped then removed after script-backed runtime
+  proof. Rationale: live script edits let designers iterate without C++ relink
+  and let one generic capability surface compose very different enemies and
+  modes. Falsifier: a policy edit requires a C++ change/relink, or a Luau
+  revision cannot be causally joined to its decision, executed action and
+  observed outcome. Context: `issue-b3d7a9a0efb8`.
 
 - 2026-12-06 — Payload NPCs always run from their map spawn and never respawn
   or redeploy at the cart. Rejoin uses the authored route and movement

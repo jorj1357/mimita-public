@@ -48,6 +48,49 @@ No cryptocurrency, tradable hosting reward, or real-world-value token is
 approved by this document. Any such proposal requires a separate public
 decision covering legal, financial, abuse, and sustainability consequences.
 
+## First-run installation and compatible native revisions — 2026-12-14
+
+The downloadable `mimita.exe` is the launcher/updater entry point. On first
+launch it installs a versioned application under the user's local MiMITA data
+directory, records the active version, and keeps the previous working version
+available for rollback. Startup checks a signed release manifest and offers a
+clear update/install action with version, size, source, and verification state.
+An update downloads to a new version directory, verifies signature and hashes,
+then switches the active pointer and launches the new executable; it never
+overwrites the only runnable copy. An interrupted or invalid update leaves the
+previous version launchable. Local development builds are distinct from
+official releases and cannot silently replace them.
+
+When a host runs a different native/game-DLL revision, clients receive a
+verified revision identity plus a concise change manifest and may accept,
+decline, or keep their current compatible version. The session negotiates a
+declared compatibility profile before joining; a client never downloads or
+executes an unverified DLL solely because a host offered it. Revisions can be
+selected as upgrades, downgrades, or sidegrades/forks where publisher and
+platform permit. Official community-reviewed releases and local/private
+revisions have distinct trust labels and provenance. Rejection preserves the
+current install and offers compatible-session choices or explains why no join
+is possible. Content-addressed project storage remains the owner of world/media
+assets; this section does not treat native code as ordinary media.
+
+Good events: `distribution.install.started/verified/activated/rolled_back`,
+`distribution.revision.offered/accepted/rejected`, and
+`distribution.compatibility.negotiated` include version/revision IDs, signer,
+manifest hash, client choice, compatibility result, and active version.
+Bad events identify signature/hash failure, interrupted staging, incompatible
+join, or rollback failure. Acceptance exercises a clean install, update,
+interrupted update, invalid signature, rollback, and client accept/decline
+against a host on another revision. No release trust or successful install is
+claimed from a manifest download alone.
+
+Decision log (2026-12-14, issue `issue-495b31431059`): make the downloaded
+executable a versioned launcher/updater and treat host-proposed native revisions
+as separately verified, explicitly accepted compatibility choices.
+Rationale: newcomers need a clear install path while keeping the prior runnable
+version and user choice. Falsifier: a failed update removes the prior install,
+or a client executes a host revision without a verified manifest and explicit
+acceptance.
+
 ## Ownership and dependencies
 
 - Replay recording and export own replay data and render fidelity.

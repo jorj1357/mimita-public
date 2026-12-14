@@ -1315,3 +1315,91 @@ SMALLEST USEFUL NEXT CHECK
 
 UNKNOWNS
 Whether the 1,297 errors came from genuinely concurrent daemons or from one daemon retrying; and whether dual launch (codex then opencode) happened for other wake ids — not counted in this entry.
+
+## Review (evidence)
+
+### 2026-12-14T17:43:28.746Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for over-budget reviewer wake dispatch (issue-283f4fccc0d6, wake-1be00bb178c4, wait `game-dll-build:2026-12-13T23:36:16.085Z`). Read-only; no fix claimed.
+
+Observed in `.dev/agent-wake/events.jsonl` and `.dev/agent-wake/requests/wake-1be00bb178c4.json`:
+- `wake.queued` 2026-12-13T23:37:17.905Z (agent build-wait-reviewer, issue issue-283f4fccc0d6, condition manual); exactly one queued event / one request file.
+- 191 `wake.deferred` events from 2026-12-13T23:37:18.975Z to 2026-12-14T17:26:47.585Z: 155 `build_in_progress:batch_build_pending`, 33 `build_in_progress:game_dll_building`, 3 `wake_quota`.
+- 626 `wake.daemon.error` events from 11 distinct daemon PIDs (772, 1916, 5052, 5252, 15936, 17536, 18392, 23884, 25344, 27256, 31724) between 23:37:43.572Z and 2026-12-14T17:24:08.073Z, all on rename `wake-1be00bb178c4.json.tmp -> wake-1be00bb178c4.json` (`[WinError 5] Access is denied`, `[WinError 32] ... used by another process`, `[Errno 13] Permission denied`).
+- Two `wake.deferred.override` events: 15:45:48.300Z (`defer_override:resource_pressure:ram:2621mb`, age 58110.4 s) and 17:30:24.990Z (`defer_override:resource_pressure:ram:1515mb`, age 64387.1 s).
+- `wake.claimed`/`wake.launched` codex at 15:45:48.320Z/15:45:48.373Z (pid 12112) failed; `.dev/agent-wake/logs/2026-12-13T23-37-17.903Z-build-wait-reviewer.log` shows `The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account` plus model-cache `unknown variant 'max'` errors. `wake.retry` to opencode at 15:46:48.359Z did not launch until `wake.deferred.override` and `wake.claimed`/`wake.launched` at 17:30:25.009Z/17:30:25.037Z (pid 22136); session matched 17:30:27Z.
+- Queue-to-effective-launch latency: 64,387.1 s = 17 h 53 m 07 s, far outside the <=5 min target in this issue's acceptance.
+
+## Agent suggestion
+
+### 2026-12-14T17:46:02.996Z — build-wait-reviewer
+
+Occurrence from issue-2a98208545a5 review (build-wait-reviewer, read-only, no fix claimed).
+
+wake-a36dcf80135f for wait game-dll-build:2026-12-14T00:33:35.236Z (issue-2a98208545a5):
+- queued once: wake.queued 2026-12-14T00:34:36.490Z (WAKE_40f9270693034cf0a6d86df8e992ea8e); only 1 wake.queued exists.
+- 153 wake.deferred from 2026-12-14T00:34:37.349Z to 17:26:47.592Z: 130 build_in_progress:batch_build_pending, 19 build_in_progress:game_dll_building, 4 wake_quota.
+- 2 wake.deferred.override (max deferral exceeded, starting under resource pressure): 15:45:48Z codex launched pid 19944; wake.retry 15:46:48Z (codex process exited, trying fallback opencode); 17:30:25Z opencode claimed/launched pid 30220; wake.session.opened 17:30:28.655Z (ses_d8a64f183ffer665RtZUKdHA5S).
+- Queue-to-session latency 60,952 s = 16 h 55 m 52 s. Two wake.launched rows for one wake.queued (codex then opencode); no wake.session.opened row for the 15:45:48 codex attempt.
+- 159 wake.daemon.error lines reference the wake-a36dcf80135f request file: 96 WinError 5, 33 WinError 32, 29 Errno 13, 1 WinError 2 (all on .json.tmp -> .json rename/request file access). Same competing-daemon/lock shape as recorded above; cause of this occurrence's latency is mostly the non-overridable build/batch deferral plus the codex fallback.
+Source: .dev/agent-wake/events.jsonl, .dev/agent-wake/requests/wake-a36dcf80135f.json.
+
+## Agent suggestion
+
+### 2026-12-14T19:50:54.510Z — build-wait-reviewer
+
+Occurrence from issue-79294bdf119a review (build-wait-reviewer, read-only, no fix claimed).
+
+wake-c15e9bd85887 for wait game-dll-build:2026-12-14T00:56:26.293Z (issue-79294bdf119a):
+- queued once: wake.queued 2026-12-14T00:57:27.620Z (agent build-wait-reviewer, issue issue-79294bdf119a); only 1 wake.queued exists; request file attempts=2, defer_seconds=67382.
+- 175 wake.deferred from 2026-12-14T00:57:28.472Z to 19:37:55.160Z: 147 build_in_progress:batch_build_pending, 23 build_in_progress:game_dll_building, 5 wake_quota.
+- 2 wake.deferred.override: 19:01:31.130Z (defer_override:resource_pressure:ram:2584mb, age 65043.5 s) -> wake.claimed 19:01:31.145Z / wake.launched 19:01:31.200Z codex pid 29840; wake.retry 19:02:25.141Z and 19:02:25.154Z (adapter opencode); 19:40:30.910Z (defer_override:resource_pressure:ram:2329mb, age 67383.3 s) -> wake.claimed 19:40:30.932Z / wake.launched 19:40:30.972Z opencode pid 16872; wake.session.opened 19:40:33.488Z (session ses_d89edd741ffe5w0eKDG5la15Ze, attempts 1).
+- Queue-to-session latency 67,385.868 s = 18 h 43 m 05.9 s, far outside the <=5 min acceptance target. Two wake.launched rows for one wake.queued (codex then opencode); no wake.session.opened row for the 19:01:31 codex attempt.
+- 497 wake.daemon.error lines reference the wake-c15e9bd85887 request file: 176 WinError 5, 169 WinError 32, 152 Errno 13 (all on wake-c15e9bd85887.json.tmp -> wake-c15e9bd85887.json rename / request-file access). Same competing-daemon/lock shape as recorded above; cause of this occurrence's latency is mostly the non-overridable build/batch deferral plus the codex fallback.
+Source: .dev/agent-wake/events.jsonl, .dev/agent-wake/requests/wake-c15e9bd85887.json.
+
+## Agent suggestion
+
+### 2026-12-14T19:52:30.106Z — build-wait-reviewer
+
+Occurrence from issue-d97129d4cc70 review (build-wait-reviewer, read-only, no fix claimed).
+
+wake-76706d8a677e for wait game-dll-build:2026-12-14T01:00:30.644Z:
+- queued exactly once: wake.queued 2026-12-14T01:01:31.820Z (WAKE_b7584f9a2b4b406daf6e7edb0aaed5b4); one request file .dev/agent-wake/requests/wake-76706d8a677e.json.
+- 180 wake.deferred from 2026-12-14T01:01:33.023Z to 19:37:55.175Z: 153 build_in_progress:batch_build_pending, 22 build_in_progress:game_dll_building, 5 wake_quota.
+- 298 wake.daemon.error from 13 daemon PIDs (772, 1916, 2440, 5052, 5252, 15936, 17536, 18392, 23884, 25344, 26100, 27256, 31724) between 01:01:55.942Z and 19:36:58.640Z, all on wake-76706d8a677e.json.tmp/.json: 217 WinError 5, 51 WinError 32, 30 Errno 13.
+- Two wake.deferred.override: 19:01:31.204Z (ram:2584mb, age 64799.4 s) and 19:40:30.998Z (ram:2329mb, age 67139.2 s).
+- Two wake.claimed/wake.launched: codex 19:01:31.223Z/19:01:31.301Z pid 20736 (wake log shows codex_models_manager errors, including unknown variant max) then wake.retry 19:02:21.250Z/281Z adapter opencode; effective opencode adapter/claimed/launched 19:40:31.005Z/19:40:31.008Z/19:40:31.030Z pid 5176; wake.session.opened 19:40:33.479Z session ses_d89edd71bffeIxaV87vJdubgF0.
+- Queue-to-session latency = 67,141.7 s (18 h 39 m 2 s). Two wake.launched for one wake.queued; no wake.session.opened for the codex attempt.
+Same competing-daemon/lock and non-overridable build/batch deferral shape recorded above.
+
+## Agent suggestion
+
+### 2026-12-14T21:02:03.689Z — build-wait-reviewer
+
+Occurrence from issue-2fe4dd3ed46a review (build-wait-reviewer, read-only, no fix claimed).
+
+wake-723357bd6f0d for wait game-dll-build:2026-12-14T15:53:58.956Z:
+- queued exactly once: wake.queued 2026-12-14T15:55:00.538Z (WAKE_57dc83da3c524dcba5df1e353a69b322); one request file .dev/agent-wake/requests/wake-723357bd6f0d.json (created 15:55:00.535Z, attempts 2).
+- 69 wake.deferred from 2026-12-14T15:55:02.763Z to 20:45:14.165Z: 52 build_in_progress:batch_build_pending, 14 build_in_progress:game_dll_building, 3 wake_quota.
+- 68 wake.daemon.error between 16:31:45.013Z and 20:47:03.603Z, all on wake-723357bd6f0d.json.tmp/.json: 31 WinError 5, 20 WinError 32, 17 Errno 13.
+- Two wake.deferred.override: 20:24:19.702Z (defer_override:resource_pressure:ram:2342mb, age 16159.2 s) -> wake.claimed 20:24:19.735Z / wake.launched 20:24:19.782Z codex pid 21488 (wake log shows codex_models_manager unknown variant `max` errors), then wake.retry 20:25:10.629Z adapter opencode; second override 20:50:12.247Z (ram:1270mb, age 17711.7 s) -> wake.adapter / wake.claimed 20:50:12.276Z / wake.launched 20:50:12.310Z opencode pid 13164; wake.session.opened 20:50:14.521Z session ses_d89ae09f5ffeGU7bOL5dKu9Bj6.
+- Queue-to-session latency = 17,713.98 s (4 h 55 m 13.98 s). Two wake.launched for one wake.queued; no wake.session.opened for the codex attempt.
+Same competing-daemon/lock and non-overridable build/batch deferral shape recorded above.
+
+## Review (evidence)
+
+### 2026-12-14T21:02:25.873Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for late/duplicate over-budget reviewer wake dispatch (issue-6ccbd0188b5e, wait `game-dll-build:2026-12-14T02:30:49.116Z`, wake-c0ed23608314). Read-only; no fix claimed.
+
+Observed in `.dev/agent-wake/events.jsonl` and `.dev/agent-wake/requests/wake-c0ed23608314.json`:
+- `wake.queued` 2026-12-14T02:31:50.284Z (WAKE_4786055c784e4d4cbb14353327c56087, agent build-wait-reviewer, issue issue-6ccbd0188b5e, condition manual); exactly one request file, attempts=2.
+- 165 `wake.deferred` 02:31:51.995Z-20:45:19.970Z: 139 `build_in_progress:batch_build_pending`, 19 `build_in_progress:game_dll_building`, 7 `wake_quota`.
+- 389 `wake.daemon.error` from 12 daemon PIDs 02:32:21.838Z-20:49:42.631Z (171 Errno 13/Permission denied, 130 WinError 32, 88 WinError 5) on `wake-c0ed23608314.json.tmp`/`.json`.
+- Two `wake.deferred.override`: 20:24:19.618Z (`defer_override:resource_pressure:ram:2342mb`) -> `wake.claimed` 20:24:19.634Z / `wake.launched` 20:24:19.692Z codex pid 13440; `wake.retry` 20:25:14.116Z to opencode; 20:50:12.143Z (`defer_override:resource_pressure:ram:1270mb`) -> `wake.adapter` 20:50:12.152Z, `wake.claimed` 20:50:12.157Z / `wake.launched` 20:50:12.214Z opencode pid 20316; `wake.session.opened` 20:50:14.557Z (ses_d89ae0a50ffeJoRc2eXhOHR9B6, attempts 1). Queue-to-session latency 65,904.273 s = 18 h 18 m 24.3 s.
+- Two `wake.launched` for one `wake.queued`; no `wake.session.opened` for the codex attempt.

@@ -1,33 +1,38 @@
-# NPC tuning inventory (Phase 1)
+# NPC tuning inventory and migration ledger
 
-Status: companion checklist for `docs/specs/npc-behavior/npc-behavior.md` section 17.
-Purpose: name every Phase 1 NPC decision value, its current owner, its config
-destination, and whether it has moved. A value missing from this table is a spec
-gap, not an acceptable hidden literal.
+Status: legacy implementation inventory for the Luau-owned policy contract in
+`docs/specs/npc-behavior/npc-behavior.md`.
+Purpose: track which NPC policy values and branches still live in native code,
+the target Luau owner, and the migration state. This is a migration ledger, not
+permission for NPC decision logic to remain in C++.
 
 Rules:
 
-- **Logic stays in C++.** This table lists numbers and enable flags only.
-- **Config is the source of truth.** The defaults below are starting values, not
-  additional authority.
-- **Human-editable JSONC.** `config/behavior-profiles.json` keeps comments and
-  formatting. `devscripts/npc-tune.py` is the comment-preserving writer.
-- **No parallel tuning file.** Per-profile values live in
-  `config/behavior-profiles.json` (`skill_tiers`, `techniques`); global fallbacks
-  live in `config/npc-difficulty.json`; physical movement values stay in
-  `config/movement/*.json`.
+- **Luau owns policy and its decision values.** Existing JSON and C++ readers
+  are compatibility/migration state. The destination is the live Luau policy
+  and profile data model defined by the NPC behavior spec.
+- Physical simulation values (acceleration, gravity, friction, collision sizes)
+  remain with the shared movement/actor physics owners. They are mechanics, not
+  NPC choices.
+- Preserve authored JSONC while these legacy files remain supported; do not add
+  a parallel source of truth during migration.
 
 Status values:
 
-- `migrate` — currently a C++ literal or tier value; Phase 1 moves it to JSON.
-- `already-config` — already owned by JSON; keep the existing owner.
-- `phase-2` — a gameplay value that stays in the literal-gate baseline for now.
+- `migrate` — currently consumed by C++; move the policy choice and its value
+  into live Luau.
+- `already-config` — the number exists in configuration, but Luau must become
+  its policy consumer.
+- `phase-2` — pending migration; it is not exempt from the Luau ownership rule.
+- `native-mechanics` — shared physical simulation/actor mechanics, not an NPC
+  behavior decision.
 - `structural` — not a tuning value; exempt from the gate.
 
 ## 1. Skill-tier values
 
 Source: `src/npc/npc-behavior.cpp` `applySkillTier`.
-Destination: `config/behavior-profiles.json` `skill_tiers.<tier>`.
+Destination: Luau-authored skill-tier data composed by the active archetype
+module. The JSON location below is only the current migration source.
 
 | Field | Units | Default source | Status |
 |---|---|---|---|
@@ -110,8 +115,9 @@ Destination: `config/behavior-profiles.json` `skill_tiers.<tier>`.
 
 Source: `src/npc/npc.cpp`, `src/npc/npc-traversal.cpp`,
 `src/npc/npc-combat.cpp`, `src/npc/npc-navigator.cpp`.
-Destination: `techniques.*` in the active profile, with
-`config/npc-difficulty.json` `techniques.*` as global fallback.
+Destination: reusable live Luau technique modules and Luau-authored parameters.
+`techniques.*` in profile JSON and `config/npc-difficulty.json` are migration
+inputs only. Shared movement physics parameters remain in movement config.
 
 ### Dash
 
@@ -234,23 +240,25 @@ non-rocket loadout makes the move unreachable by design.
 | `navigation.max_surfaces_per_column` | count | `kMaxSurfacesPerColumn = 4` | 4 | migrate |
 | `navigation.max_plan_expansions` | count | `kMaxPlanExpansions = 12000` | 12000 | migrate |
 
-## 3. Combat and movement values already in JSON
+## 3. Behavior values already configured in JSON (migration inputs)
 
 | Value | Current owner | Status |
 |---|---|---|
-| Fire delay min/max | `config/npc-difficulty.json` `fireDelayMin`, `fireDelayMax` | already-config |
-| Loadout / starting weapon / switch cooldowns | `config/npc-difficulty.json` | already-config |
-| Perception FOV/range/reaction/memory | `config/npc-difficulty.json` | already-config |
-| Wall avoidance/search/explore | `config/npc-difficulty.json` | already-config |
-| Low-obstacle hop | `config/npc-difficulty.json` | already-config |
-| Area escape | `config/npc-difficulty.json` | already-config |
-| Dash impulse, air acceleration, gravity, speed caps, friction | `config/movement/*.json` | already-config |
-| Collision capsule/push/support | `config/actor-collision.json` | already-config |
+| Fire delay min/max | `config/npc-difficulty.json` `fireDelayMin`, `fireDelayMax` → Luau weapon policy | migrate |
+| Loadout / starting weapon / switch cooldowns | `config/npc-difficulty.json` → Luau mode/archetype policy; native validates and applies request | migrate |
+| Perception FOV/range/reaction/memory | `config/npc-difficulty.json` → Luau perception policy | migrate |
+| Wall avoidance/search/explore | `config/npc-difficulty.json` → Luau navigation policy | migrate |
+| Low-obstacle hop | `config/npc-difficulty.json` → Luau traversal policy | migrate |
+| Area escape | `config/npc-difficulty.json` → Luau recovery policy | migrate |
+| Dash impulse, air acceleration, gravity, speed caps, friction | `config/movement/*.json` → shared physics | native-mechanics |
+| Collision capsule/push/support | `config/actor-collision.json` → shared actor collision | native-mechanics |
 
-## 4. Phase 2 baseline (gate allowlist, not migrated yet)
+## 4. Native policy branches still to migrate
 
-These are gameplay decision values that stay in the literal-gate baseline for
-Phase 1. They must migrate in Phase 2; the baseline must shrink.
+These are C++ decision branches found in the legacy phase-gate inventory. They
+are migration debt, not an approved C++ policy baseline. Every choice and its
+behavior-specific values move to Luau; the native side retains only facts,
+bounded queries, generic validation and shared execution.
 
 | Area | Source | Examples |
 |---|---|---|
@@ -264,12 +272,11 @@ Phase 1. They must migrate in Phase 2; the baseline must shrink.
 | Combat aim/lead offsets | `src/npc/npc-combat.cpp` | muzzle offset, aim convergence speeds |
 | Spawn/pose | `src/npc/npc-spawn.cpp`, `npc-avatar.cpp` | spawn delays, pose offsets (review before moving) |
 
-## 5. Phase 1 completion checklist
+## 5. Historical JSON phase-gate checklist (superseded)
 
-- [ ] `skill_tiers` exists in `config/behavior-profiles.json` with every tier.
-- [ ] Every `techniques.*` field in this table is in the profile/global config.
-- [ ] C++ decision files read the resolved struct, not literals.
-- [ ] `devscripts/npc-tune.py` preserves comments and passes self-tests.
-- [ ] `devscripts/check-npc-tuning-literals.py` runs against the baseline.
-- [ ] `npc.technique` shows the resolved values and config revision.
-- [ ] Pinned mimita-pipes run proves level change, technique mix, and live edit.
+This checklist documents the retired JSON-only migration stage. Passing it does
+not meet the Luau behavior requirement. Completion now requires that the named
+policy branches and behavior parameters are Luau-owned, hot-reload without C++
+relink or actor respawn, and produce the decision/action/outcome causal evidence
+specified in `docs/specs/npc-behavior/npc-behavior.md` and
+`issue-b3d7a9a0efb8`.

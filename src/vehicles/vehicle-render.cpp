@@ -3,9 +3,11 @@
 #include "vehicles/vehicle-render.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <string>
 
@@ -21,6 +23,7 @@
 #include "gamemode/map-config.h"
 #include "physics/physical-entity.h"
 #include "render/procedural-cylinder.h"
+#include "rl_physics/rl_simulation.h"
 #include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-system.h"
@@ -215,6 +218,17 @@ void drawVehicleWheels(const Camera& camera)
             spec->wheelTexture.empty() ? "assets/textureshq/dark1.png"
                                        : spec->wheelTexture);
 
+        // Bounded layer trace for jitter diagnosis: records the authoritative
+        // physics tick and render frame independently across solver, entity,
+        // render, wheel, and camera transforms. Enabled only by env var.
+        const bool traceLayers =
+            state.id == vehicles.localVehicleId() &&
+            std::getenv("MIMITA_RL_LAYER_TRACE") != nullptr;
+        glm::vec3 traceWheelHub[4] = {};
+        glm::vec3 traceWheelCenter[4] = {};
+        float traceWheelRadius[4] = {};
+        bool traceWheelHit[4] = {};
+
         // 2026-12-06: draw all three contact rays and the scaled wheel envelope;
         // the debug chassis box below is the actual collision AABB.
         for (size_t i = 0; i < spec->wheels.size() &&
@@ -252,6 +266,12 @@ void drawVehicleWheels(const Camera& camera)
             }
             const glm::vec3 center =
                 hub + suspensionAxis * suspensionLength;
+            if (traceLayers && i < 4) {
+                traceWheelHub[i] = hub;
+                traceWheelCenter[i] = center;
+                traceWheelRadius[i] = visualRadius;
+                traceWheelHit[i] = wheel.rayHit;
+            }
 
             // Visual-vs-collider truth: the drawn wheel centre must sit one
             // collision radius above the ray contact. A sample away from that
@@ -422,6 +442,82 @@ void drawVehicleWheels(const Camera& camera)
                                 visualRadius, radiusColor);
                 drawDebugCircle(camera, center, axisZ, axisX,
                                 visualRadius, radiusColor);
+            }
+        }
+
+        if (traceLayers) {
+            static uint64_t sTraceFrame = 0;
+            static uint64_t sTraceSamples = 0;
+            ++sTraceFrame;
+            if (sTraceSamples < 1200 && (sTraceFrame % 5) == 0) {
+                ++sTraceSamples;
+                rl_physics::StateSnapshot snapshot;
+                rl_physics::Simulation* sim = rl_physics::activeRlSimulation();
+                std::string backend = "none";
+                if (sim) {
+                    const rl_physics::BackendIdentity identity =
+                        sim->getBackendIdentity();
+                    backend = identity.name;
+                    snapshot = sim->getState();
+                }
+                const rl_physics::CarSnapshot* car = nullptr;
+                for (const rl_physics::CarSnapshot& candidate :
+                     snapshot.cars) {
+                    if (candidate.entityId == entity->id) {
+                        car = &candidate;
+                        break;
+                    }
+                }
+                const glm::vec3 entityPosition(entity->transform[3]);
+                const glm::vec3 previousEntityPosition(
+                    entity->previousTransform[3]);
+                const glm::vec3 renderPosition(renderTransform[3]);
+                nlohmann::json wheels = nlohmann::json::array();
+                for (int w = 0; w < 4; ++w) {
+                    wheels.push_back(
+                        {{"hub", {traceWheelHub[w].x, traceWheelHub[w].y,
+                                  traceWheelHub[w].z}},
+                         {"center", {traceWheelCenter[w].x,
+                                     traceWheelCenter[w].y,
+                                     traceWheelCenter[w].z}},
+                         {"radius_m", traceWheelRadius[w]},
+                         {"ray_hit", traceWheelHit[w]}});
+                }
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Rendering, StructuredLevel::Important,
+                    "vehicle.render.layer_trace", std::to_string(state.id),
+                    "physics tick vs render frame layer trace", 0,
+                    {{"vehicle_id", state.id},
+                     {"entity_id", entity->id},
+                     {"backend", backend},
+                     {"physics_tick", snapshot.tick},
+                     {"entity_simulation_tick",
+                      PhysicalEntitySystem::instance().simulationTick()},
+                     {"render_frame", sTraceFrame},
+                     {"render_alpha",
+                      PhysicalEntitySystem::instance().renderAlpha()},
+                     {"native_position",
+                      {car ? car->nativePosition.x : 0.0f,
+                       car ? car->nativePosition.y : 0.0f,
+                       car ? car->nativePosition.z : 0.0f}},
+                     {"converted_position",
+                      {car ? car->position.x : 0.0f,
+                       car ? car->position.y : 0.0f,
+                       car ? car->position.z : 0.0f}},
+                     {"state_origin",
+                      {state.origin.x, state.origin.y, state.origin.z}},
+                     {"entity_position",
+                      {entityPosition.x, entityPosition.y,
+                       entityPosition.z}},
+                     {"entity_previous_position",
+                      {previousEntityPosition.x, previousEntityPosition.y,
+                       previousEntityPosition.z}},
+                     {"render_model_position",
+                      {renderPosition.x, renderPosition.y, renderPosition.z}},
+                     {"camera_position",
+                      {camera.pos.x, camera.pos.y, camera.pos.z}},
+                     {"wheel_transforms", wheels}},
+                    __FILE__, __LINE__, __func__);
             }
         }
 

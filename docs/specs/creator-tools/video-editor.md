@@ -438,3 +438,306 @@ an export or preview where a beat-snapped audio, visual, text, or replay event
 lands at a different project time; a reconstructed source tick that differs
 from its recording; or a declared-load editing interaction that loses timing
 feedback or fails its responsiveness target.
+
+### 2026-12-14 — Tick measured transport response and reusable clip workflows
+
+Decision: video-editor transport latency is measured from the simulation/client
+tick that accepts Space (or the mapped play command) to the tick/sample position
+at which playback begins, with a separate wall-clock measurement for audio
+device onset. The project clock remains rational and device independent; audio
+sample indices and output frames map to that clock, never substitute for
+simulation ticks. Report median, p95, maximum, sample count, dropped/late ticks,
+audio-buffer onset, and device/configuration. Acceptance requires zero
+intervening client ticks where the command is accepted but transport state does
+not advance; measured tick count and wall time are reported rather than claiming
+zero physical audio latency.
+
+The editor also supports a content-reuse workflow: select ranges from long
+videos/replays, create named clips with stable source hashes and source ranges,
+organize them into reusable bins/collections, and place the same clip in one or
+more timelines without duplicating source media. A collection can carry
+editorial status/tags and an ordered schedule/export manifest for creator
+planning. Templates and scripts may assemble clips and effects through the
+existing validated project API; they cannot bypass undo, media checks, or
+project revision history. Lua automation follows the shared sandboxed creator
+capability contract.
+
+Good events: `video_editor.transport.command.accepted` and
+`video_editor.transport.started` share a command ID and include client tick,
+project time, sample position, and wall-time onset;
+`video_editor.clip.reused` includes source hash, source range, and destination
+project/track. Bad events identify a lost command, source-hash mismatch,
+frame/tick clock substitution, or blocked interactive input during processing.
+Acceptance reports the latency distribution on a pinned run and verifies that
+placing a clip twice does not duplicate media bytes or alter source timing.
+
+Rationale: responsiveness is causal from “tick where I pressed play” to “tick
+playback starts,” while exported video still requires sample/frame clocks.
+Reusable clip collections support long recordings and planned content.
+Falsifier: an accepted command starts on a later unreported tick, or the same
+clip reference resolves to different source bytes.
+
+### 2026 12 14 1657 jorj writing 
+
+mimita vidoe editore
+
+2026 12 14 1609 jorj 
+
+what vidoe editor end goal
+
+- enirely inisde of mimita ALL KEYFRAMEABLE, ANIMATEABLE, ON WAHTVER FPS/TICKRATE U WANT, LIVE COLLABORATIONABLE, AND AI CAN DO ALL THINGS HUMAN CAN DO + MORE 
+  - import some mp4 or mp3 or .gif or .jpg or .png etc anyting
+  - put text ons creen with animations
+  - get general effects like
+    - inverrt color
+    - contrast editintg
+    - motion blur
+    DEPTH OF FIELD 
+    - FISHEYE/LENS THING
+    - chromatic aberration
+    - texture breahte
+    - monochrome 
+    - green screen
+  - transitions
+    - star fade like vid 1 is out of star, vid 2 is in the star
+    - fade to black
+    - fade to white
+    - slideshow
+    - 3d cube
+  - ACTUAL CONTENT MAKING TOO
+    - auto remove silences for clips
+    - auto add subtitles
+    - auto read transcript and put subtitles from that
+    - auto object following/panning 
+  - templaets
+    - so u make 1 thing and just reuse it
+    - dont ever ahve to make it again jsut reuse it
+    - and submit to the mimtia github so that 1 eprson makes it = all ppl can use it and benefit frmo it
+      flow
+
+flow
+
+- open mimita
+- go to create
+- press video 
+- press make new project
+- project deafutl name: iso 8601 time as of button press UTC , type = auto adds the text u write to it after the time, and reusing the existing text editing cfunction u can ctrl + a  and ctrl + x it and then write whatver u want 
+- options
+  - for this entire step u can just press “ok” and it will use defaults dont makme it so u have to fill every single step out
+    - focus on speed and seamlessnesss and fun and quickness 
+  - fps
+    - default 60 bc 60hz tickrate
+  - import replay(s)
+    - press a button in mimta = save last 15 sec , P, exports rpleay and also saves the .json?
+    - neednew binds like save last 60 sec, 
+    - cmds to start/stop recording, in the game 
+    - ez export and share 
+  - resoution
+    - default 1920x1080?
+      - PRESETS
+        - 1024x768 
+        - or
+        - 1280x720
+- click create
+- im in the video editor now
+- tab 1 = media import
+- tab 2 = compose them together 
+- tab 3 = export/finalize? 
+- might need new tab for super fine grained editign of things 
+- TAB 2.5 = MUSIC SYNC
+  - import a song or multiple songs
+  - or pick from pre timed songs to make editts to 
+  - each song has
+    - bpm
+    - markers of cool parts on the song
+      - with colors like
+      - this is a slowe seciton
+      - this isfaster
+    - info like length, size, path, etc
+  - import a song + do a bpm click to get the bpm of the song
+    - click… click… click.. oh its 158 bpm cool
+  - put timing points on the song liek markers
+    - u can do automatic
+      - need to figure out atuomatic but detect beat and put the markers there
+    - u can do manual
+      - put markers urself with the song
+    - u can do both
+      - automatic bpm markers + ur own version of markers 
+  - THEN
+    - we need 
+    - a native video editor thing that makes it so things snchronize naturallt to the msuic 
+    - liek davinci resovle a problem i had was i was just reusing cop pasting the same clip over and over
+    - we need to not dothat
+    - 1 clip/layer that has some effects in it somehow
+    - andn it auto starts/stops based on the timer that u already put for the song
+    - lets do this especially for speed up/slow down and fov chanegs
+    - so u can zoom in/out based on the speed of the song
+    - or speed up/slow down based on the osng like
+    - for parts of the song that get quiet so u can come back in to be loud/impactful, quieter part = slow video to 0%, then go back to 100% when song back to normal 
+    - and 0% speed to 100% speed, that range idk, math it so it naturally ends up at the position it should be so u arent skipping
+    - like
+    - 0% on tick 128, 100% on tick 129
+    - betwen tick 128 and 129, idk do like a big speed percent? so u catch up? or just skip it? idk need to code it here 
+- tab 2.6 = music lyrics?
+  - cuz in capcut i would listen to the actual song
+  - over nad over
+  - and then 
+  - at this time
+  - drag the keyframe marker thing
+  - slowly
+  - and it is so painstaking
+  - just auto get the beats of the song
+  - and to the auto gotten beats of the song put lyrics
+  - this entire tab’s purpose is to sync lyrics frmo the song to the video 
+  - and do it in special ways like the text is just data
+  - but u can get cool animated text or diffrent methods of showing text like jugg edit or the y2k style edts
+  - but just avoid having to do the same repetitive actions over and over just do it all at once
+  - and then ocne u do it u can reuse the same song
+  - AND TIME STRETCH IS GOOD LIKE U CAN time stretch up or down or 0 or 9999999 etc and beats all snchronized fine 
+
+perf header
+
+- ENSURE 240FPS 60HZ PERFORMANCE EVEN WIHT A BUNCH OF EFFECETS 
+  - or just sometjing going on while its exporting 
+- but
+- already present: my mimtia replays of me plauing
+  - the .mp4s
+  - and the .jsons of me plauing
+  - drag and drop either of them , if its a mimita suppored json then it can recreate the scene 1 to 1 but camera editable and stuff
+  - so u can go tick for tick like what h appened at each tick
+- drag and drop a json of me plauing, some mp4s of overlays
+  - need in engine method to makeoverlays and stuff that looks nice like noise 
+- scrub thru it wiht the timeline, 240fps no issues
+  - OPTIONAL: play audio at that tick when u jump to that tick/frame in teh timeline
+    - timeline in ticks or frames? idk
+    - frames b default 
+    - but need to be able to edit per tick the positon/actions of things in the replay 
+    - and then the .json u made , its kept as original, but ur edits to it  in the video editor project  is made as a clone/copy/its own thing
+- go to idk tick 6137 where i got a epic kill on GamingHank274
+  - select the camera from the in window object/entity viewer
+    - u can view any parts of the map/place u are in at any tick
+      - select projectiles, 
+      - bullet tracer visuals, 
+      - weapon models
+      - a model
+      - a model’s arm
+      - a model’s arm’s vertices/edges/faces
+      - a vertices/edges/faces position/orienttion/data/texture/etc
+      - ultra ultra editable 
+      - ths should be like a generalized system, inspector/entity editor
+      - that was the intention at th estart, a entity editor that handles all editing  using same underlying funcitons 
+  - keyframe one of its many properties, the camera
+    - position
+    - rotation
+      - xyz? or quaternon?
+      - multiple dimensions like 4 or more? etc
+      - or 2 dimensions? if 2d ainimaton
+    - fov
+    - movement/keyframe interpolation mode
+      - editable in a ingame blender style keframe viewer editor
+      - do it like blender bc as of 2026 12 14 1633 its i like it better than the davinci resolve thing
+      - i rather doit like that 
+  - make it go from over there to over here like over 60 ticks 
+  - roll, rotate, pos movement, keframe all of it
+    - SMOOTH TOO 
+    - no snappign 
+    - its smooth 
+  - do that for the entire thign 
+  - and do that for actor positions like make them shoot over here to mkae it look cooler 
+    - divergent from the original replay 
+  - etc, fov changes, camera angles
+  - then, put text on screen for lyrics
+    - MUSIC TAB
+    - do it all in the music tab get the markers and lyrics all written down 
+    - then, the editor jus tmakes pretty visuasl like 
+    - u ahev text, how do u want it to appear
+    - just normal
+  - text options
+    - make it 3d
+    - xyz rotation
+    - font u want
+    - big/small
+    - rotate about whatever axis
+    - FOV of the camera viewing the text like big/small,
+      - support 0.01 fov to 359.9 fov
+      - idk why we dont its so cool
+      - no other game i see has supported that much range idk why not i wnat todo that 
+    - color, 
+      - per letter
+      - per set of letters
+      - all keyframeable like
+      - “rainbow” each letter a diffrent color
+      - each letter changes rainbow colors over the timeline
+      - and has its own unique own like time itll change, some rotate e.g. if rrainbow is a circle, some is 1 degree per sec/frame/tick(?), some is 0.2 degree per time unit, some is 5 degree etc , some is -1, some is -999
+  - use these text options to snchronize the whole song
+    - also suppor other languages liek russian for guerlain and japanese
+
+putting text on screen , snchronzie to the music
+fov snchronize
+DEPTH OF FIELD effect so the backgrund is  blurred but foreground cooler
+updscaling? idk
+
+then , do this
+
+go to the export tab? idk
+
+select point A on timeline, press I
+point B, e.g. 300 ticks forward, press O 
+now that is ur In and Out points
+go to the export tab
+
+QUICK EXPORT button just export I and O , if no I and O then export the entire active timeline/thing u were using 
+but just export 
+
+export settings
+1. what path
+2. what resoltion
+++ altho we alread defined that
+3. all those random wahtever settings liek bitrate and whatever
+
+press export
+go back into the game u can run around while it exports and u can watch the progress in the tips thing in the bottom right
+
+exporting...exorting...done!!!!!! click this tip to view it
+click = opens the path on ur comptuer with the video highlighted so that u  dont play it accdientallt 
+and now u ahve a video yayyyyy its an edit to music with fov edits and cool edits of it with slowing down/starting etc 
+all is keframeable all is doable 
+all is doen thru a gui
+all is live collaborationable 
+
+live collaboration method ?
+shoudl be generalized for all createive things 
+
+clients send requests to the server about what they want todo 
+
+flow like this
+
+1. im client A 
+2. make server A, imthe host/admin 
+3.  run a cmomand? somehow? idk, ingame, in the map
+  btw we need like inagme indicatros of what u are doing like
+  idle,
+  in video editor
+  in audio editor
+  in map editor
+  in map eidotr 3d editor
+  in image ediotr/2d editor 
+  in dashboard/note editor
+  in code editor
+  out of game
+    and like since when
+    since N ticks ago
+    so u can watch it counting up like
+    6782... 6983... 7014... 7284...
+    typing...
+    "bro can u check vidoe editor and send ur files"
+    EpicGamer111 is in video editor for N ticks
+  command can be like "videoeditor 0 | 1" , 0 = get out, 1 = be in it
+  the console is accessible from any state of the gmae at all, always all the time
+  with the ` key
+  it is always accessible and u can playy the whole game thru the terminal 
+4. join the server vidoe editor
+  if just u, same flow , client sending requests to server
+  if u and N other clients, same flow, client ssending request to servre
+  server process them in a queue of work so dont diminish 60hz
+    SHOW THE QUEUE IN THE DASHBOARD we need a dashboard to show 

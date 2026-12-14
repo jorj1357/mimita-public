@@ -49,6 +49,7 @@
 #include "npc/npc-combat.h"
 #include "network/server.h"
 #include "killfeed/killfeed.h"
+#include "rl_lab/rl_lab_runtime_ui.h"
 
 extern DuelManager gDuelManager;
 extern GamemodeManager gGamemodeManager;
@@ -58,6 +59,9 @@ void engineTickUIHUD(Engine& engine, float dt)
 {
     { MIMITA_PERF_SCOPE("HUD::Replay"); engineTickUIReplayHUD(engine, dt); }
     { MIMITA_PERF_SCOPE("HUD::Game"); engineTickUIGameHUD(engine, dt); }
+    { MIMITA_PERF_SCOPE("HUD::PhysicsLab");
+      Camera& labCamera = engine.activeCamera ? *engine.activeCamera : THE_CAMERA;
+      rl_lab::tickAndDrawPhysicsLab(engine.window(), labCamera, dt); }
 
     KillfeedManager& kf = KillfeedManager::instance();
 

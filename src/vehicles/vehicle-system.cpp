@@ -6923,13 +6923,12 @@ void VehicleSystem::update(float dt, const World& world)
         PhysicalEntitySystem::instance().simulationTick()));
 
     const char* backendEnv = std::getenv("MIMITA_RL_PHYSICS_BACKEND");
-    const bool rocketsimRequested = backendEnv &&
-        std::string(backendEnv) == "rocketsim" &&
-        (mActiveProfileId == "rl_soccar_freeplay" ||
-         mActiveProfileId == "rl_soccar");
+    const std::string backendRequested = backendEnv ? backendEnv : "";
     const bool rlPhysicsProfile =
         mActiveProfileId == "rl_soccar_freeplay" ||
         mActiveProfileId == "rl_soccar";
+    const bool rocketsimRequested = rlPhysicsProfile &&
+        (backendRequested == "rocketsim" || backendRequested == "rocketgpu");
     RocketSimBackend& rocketsim = RocketSimBackend::instance();
     static bool rocketsimWasRequested = false;
     static std::string lastBackendSelection;
@@ -6964,9 +6963,15 @@ void VehicleSystem::update(float dt, const World& world)
     else
     {
         // R-RL-BACKEND-OWNER-01: one selected backend owns each entity for this tick.
+        const RLPhysicsBackendKind requestedKind =
+            backendRequested == "rocketgpu"
+                ? RLPhysicsBackendKind::RocketGpu
+                : RLPhysicsBackendKind::RocketSim;
+        rocketsim.selectBackend(requestedKind);
         rocketsimWasRequested = true;
         const uint64_t tick =
             PhysicalEntitySystem::instance().simulationTick();
+        const char* selectedBackendName = rocketsim.backendName();
         auto ownershipFailure = [&](const std::string& reason) {
             // Fail closed: leave the selected entities frozen and report why.
             // Never silently fall through to the MiMITA integrator.
@@ -6980,9 +6985,10 @@ void VehicleSystem::update(float dt, const World& world)
                 StructuredCategory::Physics, StructuredLevel::Important,
                 "vehicle.physics.backend.ownership_conflict",
                 std::to_string(tick),
-                "RocketSim backend failed to retain exclusive entity ownership",
+                std::string(selectedBackendName) +
+                    " backend failed to retain exclusive entity ownership",
                 static_cast<uint32_t>(tick),
-                {{"backend", "rocketsim"}, {"reason", reason},
+                {{"backend", selectedBackendName}, {"reason", reason},
                  {"fallback", false}}, __FILE__, __LINE__, __func__);
         };
 
@@ -6999,23 +7005,30 @@ void VehicleSystem::update(float dt, const World& world)
             ownershipFailure(backendError);
             return;
         }
-        if (lastBackendSelection != "rocketsim")
+        const rl_physics::BackendIdentity backendIdentity =
+            rocketsim.backendIdentity();
+        if (lastBackendSelection != selectedBackendName)
         {
             structuredLogger.writeEvent(
                 StructuredCategory::Physics, StructuredLevel::Important,
-                "vehicle.physics.backend.selected", "rocketsim",
-                "RocketSim selected as authoritative RL physics backend",
+                "vehicle.physics.backend.selected", selectedBackendName,
+                std::string(selectedBackendName) +
+                    " selected as authoritative RL physics backend",
                 static_cast<uint32_t>(tick),
-                {{"backend", "rocketsim"}, {"tick_rate_hz", 120},
-                 {"reference_revision", MIMITA_ROCKETSIM_GIT_REVISION},
-                 {"library_sha256", MIMITA_ROCKETSIM_LIBRARY_SHA256},
-                 {"cache_key", MIMITA_ROCKETSIM_CACHE_KEY},
-                 {"geometry_hash", rocketsim.geometryHash()},
+                {{"backend", selectedBackendName},
+                 {"tick_rate_hz", backendIdentity.tickRateHz},
+                 {"engine_version", backendIdentity.engineVersion},
+                 {"reference_revision", backendIdentity.revision},
+                 {"library_sha256", backendIdentity.librarySha256},
+                 {"cache_key", backendIdentity.cacheKey},
+                 {"geometry_hash", backendIdentity.geometryHash},
+                 {"arena_manifest_sha256",
+                  backendIdentity.arenaManifestSha256},
                  {"collision_triangle_count",
                   rocketsim.geometryTriangleCount()},
-                 {"entity_owner", "RocketSimBackend"}},
+                 {"entity_owner", std::string(selectedBackendName) + "-backend"}},
                 __FILE__, __LINE__, __func__);
-            lastBackendSelection = "rocketsim";
+            lastBackendSelection = selectedBackendName;
         }
 
         std::vector<std::pair<uint32_t, PhysicalEntity*>> activeCars;
@@ -7079,7 +7092,7 @@ void VehicleSystem::update(float dt, const World& world)
         for (const auto& entry : activeCars)
         {
             VehicleState* state = find(entry.first);
-            RocketSim::CarState rsState;
+            rl_physics::CarState rsState;
             if (!state || !entry.second ||
                 !rocketsim.carState(entry.first, rsState))
                 continue;
@@ -7148,27 +7161,31 @@ void VehicleSystem::update(float dt, const World& world)
             structuredLogger.tryWriteEvent(
                 StructuredCategory::Physics, StructuredLevel::Trace,
                 "vehicle.physics.backend.sampled",
-                "rocketsim:" + std::to_string(state->id) + ":" +
-                    std::to_string(tick),
-                "RocketSim authoritative vehicle state mirror",
+                std::string(selectedBackendName) + ":" +
+                    std::to_string(state->id) + ":" + std::to_string(tick),
+                std::string(selectedBackendName) +
+                    " authoritative vehicle state mirror",
                 static_cast<uint32_t>(tick),
-                {{"backend", "rocketsim"}, {"entity_id", state->entityId},
+                {{"backend", selectedBackendName},
+                 {"entity_id", state->entityId},
                  {"vehicle_id", state->id}, {"tick", tick},
                  {"experiment_id", std::getenv("MIMITA_RL_EXPERIMENT_ID")
                      ? std::getenv("MIMITA_RL_EXPERIMENT_ID") : "freeplay"},
                  {"substep", 0}, {"operation_order", 3},
                  {"operation_sequence",
-                  {"1:map_input", "2:RocketSim::Arena::Step(1)",
-                   "3:sync_state_to_MiMITA"}},
+                  {std::string("1:map_input"),
+                   std::string("2:") + rocketsim.stepOperation(),
+                   std::string("3:sync_state_to_MiMITA")}},
                  {"branch_backend_selected", true},
                  {"backend_step_count", 1},
                  {"duplicate_owner_count", 0},
                  {"actual_equation",
-                  "state[k+1] = RocketSim::Arena::Step(1) at dt=1/120 s"},
-                 {"reference_operation", "RocketSim::Arena::Step(1)"},
+                  std::string("state[k+1] = ") + rocketsim.stepOperation() +
+                      " at dt=1/120 s"},
+                 {"reference_operation", rocketsim.stepOperation()},
                  {"tick_rate_hz", 120},
-                 {"rocketsim_dependency_build_id",
-                  MIMITA_ROCKETSIM_CACHE_KEY},
+                 {"backend_dependency_cache_key",
+                  backendIdentity.cacheKey},
                  {"causal_parent_event_ids", nlohmann::json::array()},
                  {"input_state",
                   {{"throttle", state->throttle}, {"brake", state->brake},
@@ -7186,7 +7203,7 @@ void VehicleSystem::update(float dt, const World& world)
                    state->originAngularVelocity.y,
                    state->originAngularVelocity.z}},
                  {"wheel_mask", state->wheelMask},
-                 {"has_flip", rsState.HasFlipOrJump()},
+                 {"has_flip", rsState.hasFlipOrJump()},
                  {"boost", state->boostCharge}},
                 __FILE__, __LINE__, __func__);
         }
@@ -7196,19 +7213,22 @@ void VehicleSystem::update(float dt, const World& world)
             structuredLogger.tryWriteEvent(
                 StructuredCategory::Physics, StructuredLevel::Trace,
                 "vehicle.physics.backend.sampled",
-                "rocketsim:ball:" + std::to_string(ball->id) + ":" +
-                    std::to_string(tick),
-                "RocketSim authoritative ball state mirror",
+                std::string(selectedBackendName) + ":ball:" +
+                    std::to_string(ball->id) + ":" + std::to_string(tick),
+                std::string(selectedBackendName) +
+                    " authoritative ball state mirror",
                 static_cast<uint32_t>(tick),
-                {{"backend", "rocketsim"}, {"entity_id", ball->id},
+                {{"backend", selectedBackendName},
+                 {"entity_id", ball->id},
                  {"entity_kind", "ball"}, {"tick", tick},
                  {"experiment_id", std::getenv("MIMITA_RL_EXPERIMENT_ID")
                      ? std::getenv("MIMITA_RL_EXPERIMENT_ID") : "freeplay"},
                  {"substep", 0}, {"operation_order", 3},
                  {"operation_sequence",
-                  {"1:seeded_or_retained_RocketSim_ball_state",
-                   "2:RocketSim::Arena::Step(1)",
-                   "3:sync_state_to_MiMITA"}},
+                  {std::string("1:seeded_or_retained_") +
+                       selectedBackendName + "_ball_state",
+                   std::string("2:") + rocketsim.stepOperation(),
+                   std::string("3:sync_state_to_MiMITA")}},
                  {"backend_step_count", 1},
                  {"duplicate_owner_count", 0},
                  {"tick_rate_hz", 120},
@@ -7219,7 +7239,8 @@ void VehicleSystem::update(float dt, const World& world)
                                  ball->angularVelocity.y,
                                  ball->angularVelocity.z}},
                  {"expected_result",
-                  "RocketSim ball state after one fixed Arena::Step"},
+                  std::string(selectedBackendName) +
+                      " ball state after one fixed Arena::Step"},
                  {"difference_from_mimita",
                   "requires paired-backend scenario measurement"}},
                 __FILE__, __LINE__, __func__);

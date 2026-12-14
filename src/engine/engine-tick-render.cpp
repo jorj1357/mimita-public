@@ -62,6 +62,7 @@
 
 #include "pobjects/persistent-physics.h"
 #include "debug/debug-visuals.h"
+#include "rl_lab/rl_lab_runtime_ui.h"
 #include "debug/debug-diag.h"
 #include "debug/debug-log.h"
 #include "debug/config-npc.h"
@@ -1302,6 +1303,10 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     }
 
     worldPassRan = true;
+
+    // R-RL-LAB-03: render actual production solver states without requiring
+    // the general debug-visual master toggle.
+    rl_lab::drawProductionLabWorld(camera);
 
     if (gDebugVisEnabled) {
         MIMITA_PERF_SCOPE("Rendering::Debug::NpcSceneOverlay");
