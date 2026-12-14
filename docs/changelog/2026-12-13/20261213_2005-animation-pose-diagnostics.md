@@ -199,6 +199,32 @@ now pose-relative: the actor's root delta is subtracted and reported separately 
 `root_step_m`, so a body correction is its own class. No arm behavior change is in
 the tree.
 
+## Local camera 60 Hz staircase (generation 1230, run 20261214_005450)
+
+The user described the snapping as "60hz movement ... tick 1 then tick 2". Measured
+with the new `camera.render.step_probe`: in every moving window the camera occupied
+**55-61 distinct positions per second** while the same second rendered **62-316
+frames**. The view is quantized to the fixed tick.
+
+Cause: `src/engine/engine-tick-camera.cpp` anchors the camera to the fixed-tick
+`player.pos` at four sites. The pose interpolates with `animationRenderAlpha()`;
+the observer did not. This is why the authored mace (camera-space viewmodel) looks
+smooth while the world and body appear to step.
+
+Fix, published in generation 1233 and measured (run `20261214_011122`): a
+presentation-only interpolated camera anchor (previous tick -> current at the pose
+alpha, existing 8-unit teleport guard). Moving windows now show distinct camera
+positions median 109 and max 403, with many windows at ratio 1.000, versus the
+55-61 before. Arm metrics unchanged on the same run (oscillation 1, arm step p50
+6.42, local snaps 3).
+
+Arm clamp (same run, generation 1230): `anim.arm.solve.trace` step_deg p50 6.37,
+max 10.9 (previously max 34-79); `anim.arm.oscillation` 1 (previously 11-19);
+local-player snaps 4 versus 48 in the user's live combat session. Bounding the
+per-tick change of the applied absolute-arm correction to
+`max(5 deg, camera_step + 5 deg)` removed the large arm flail on the measured
+metric without changing the target derivation.
+
 ## Remaining work
 
 ### Generation 1217 and 1218 pinned runs (same scenario)

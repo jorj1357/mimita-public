@@ -10366,3 +10366,9 @@ A bounded independent review was queued as wake wake-44b0e265abbe after 2050 com
 ### 2026-12-14T00:22:45.195Z — creator-studio-full-target
 
 A bounded independent review was queued as wake wake-9ccd2aa2d37d after 2053 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-14T00:55:55.380Z — npc-full-luau-audit
+
+A bounded independent review was queued as wake wake-ec224b43ed97 after 2054 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

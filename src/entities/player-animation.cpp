@@ -134,6 +134,7 @@ struct ArmAimFollowState {
     float rightLastLenDeg = 0.0f;
     std::uint64_t lastSolveTraceMs = 0;
     float aimStepDeg = 0.0f;
+    std::uint32_t clampedSteps = 0;
 };
 static std::unordered_map<const Player*, ArmAimFollowState> gArmAimFollow;
 
@@ -1995,6 +1996,29 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             }
                             errorDeg = quatAngleDeg(qApplied, qAim);
                             const glm::quat appliedPrev = previous;
+                            // Bound how fast the applied arm correction may
+                            // change. The absolute-arm solve is expressed in the
+                            // clip-relative basis, which moves with the gait, so
+                            // a fast walk can request a large correction change
+                            // while the camera is still (measured: 57 deg/tick at
+                            // 0.3 deg of camera motion). Clamping the change to
+                            // the declared arm budget stops the arm flailing
+                            // without touching the target derivation.
+                            if (!absoluteHead) {
+                                const float allowDeg = std::max(
+                                    kArmSnapFloorDeg,
+                                    follow.lastCameraStepDeg + kArmSnapFloorDeg);
+                                const float changeDeg =
+                                    quatAngleDeg(appliedPrev, qApplied);
+                                if (changeDeg > allowDeg && changeDeg > 1e-4f) {
+                                    qApplied = glm::slerp(
+                                        appliedPrev, qApplied,
+                                        allowDeg / changeDeg);
+                                    stepDeg = quatAngleDeg(appliedPrev, qApplied);
+                                    errorDeg = quatAngleDeg(qApplied, qAim);
+                                    ++follow.clampedSteps;
+                                }
+                            }
                             previous = qApplied;
                             valid = true;
                             qAim = qApplied;

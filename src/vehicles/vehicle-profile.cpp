@@ -523,6 +523,70 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
             selected.calculateFrictionEffectiveMassAtContact);
     }
 
+    if (root.contains("physicsTuning") && root["physicsTuning"].is_object())
+    {
+        const json& tuning = root["physicsTuning"];
+        VehiclePhysicsTuningProfile& out = profile.physicsTuning;
+        out.suspensionStiffness = readFloat(
+            tuning, "suspensionStiffness", out.suspensionStiffness,
+            0.0f, 1.0e6f);
+        out.suspensionDampingCompression = readFloat(
+            tuning, "suspensionDampingCompression",
+            out.suspensionDampingCompression, 0.0f, 1.0e5f);
+        out.suspensionDampingRelaxation = readFloat(
+            tuning, "suspensionDampingRelaxation",
+            out.suspensionDampingRelaxation, 0.0f, 1.0e5f);
+        out.suspensionMaxTravelM = readFloat(
+            tuning, "suspensionMaxTravelM", out.suspensionMaxTravelM,
+            0.0f, 2.0f);
+        out.suspensionSubtractionM = readFloat(
+            tuning, "suspensionSubtractionM", out.suspensionSubtractionM,
+            0.0f, 2.0f);
+        out.suspensionForceScaleFront = readFloat(
+            tuning, "suspensionForceScaleFront",
+            out.suspensionForceScaleFront, 0.0f, 1.0e4f);
+        out.suspensionForceScaleBack = readFloat(
+            tuning, "suspensionForceScaleBack",
+            out.suspensionForceScaleBack, 0.0f, 1.0e4f);
+        out.normalDotThreshold = readFloat(
+            tuning, "normalDotThreshold", out.normalDotThreshold, 0.0f, 1.0f);
+        out.normalFallbackClipInv = readFloat(
+            tuning, "normalFallbackClipInv", out.normalFallbackClipInv,
+            0.0f, 100.0f);
+        out.wallExtraReachM = readFloat(
+            tuning, "wallExtraReachM", out.wallExtraReachM, 0.0f, 2.0f);
+        out.impulseCapPerSecond = readFloat(
+            tuning, "impulseCapPerSecond", out.impulseCapPerSecond,
+            0.0f, 1.0e7f);
+        out.bilateralScale = readFloat(
+            tuning, "bilateralScale", out.bilateralScale, 0.0f, 10.0f);
+        out.frictionMassDivisor = readFloat(
+            tuning, "frictionMassDivisor", out.frictionMassDivisor,
+            0.1f, 100.0f);
+        out.curveSideThresholdMps = readFloat(
+            tuning, "curveSideThresholdMps", out.curveSideThresholdMps,
+            0.0f, 10.0f);
+        out.wheelDriveAccelMps2 = readFloat(
+            tuning, "wheelDriveAccelMps2", out.wheelDriveAccelMps2,
+            0.0f, 500.0f);
+        out.wheelDriveReducedScale = readFloat(
+            tuning, "wheelDriveReducedScale", out.wheelDriveReducedScale,
+            0.0f, 10.0f);
+        out.lateralFriction = readCurve(tuning, "lateralFriction",
+                                        out.lateralFriction);
+        out.handbrakeLatFrictionFactor = readCurve(
+            tuning, "handbrakeLatFrictionFactor",
+            out.handbrakeLatFrictionFactor);
+        out.handbrakeLongFrictionFactor = readCurve(
+            tuning, "handbrakeLongFrictionFactor",
+            out.handbrakeLongFrictionFactor);
+        out.steerAngleFromSpeed = readCurve(
+            tuning, "steerAngleFromSpeed", out.steerAngleFromSpeed);
+        out.powerslideSteerAngleFromSpeed = readCurve(
+            tuning, "powerslideSteerAngleFromSpeed",
+            out.powerslideSteerAngleFromSpeed);
+    }
+
     if (root.contains("bindings") && root["bindings"].is_object())
     {
         for (auto it = root["bindings"].begin();

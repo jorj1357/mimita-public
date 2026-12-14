@@ -75,6 +75,40 @@ Next (in order):
    flip. That decides between a boundary exemption and a real aim bug.
 3. Then re-measure; only a remaining steady-state angular violation justifies a pose fix.
 
+## Latest state (2026-12-14 ~01:10Z)
+
+**Confirmed: the local camera was the 60 Hz staircase.** camera.render.step_probe
+(generation 1230, run 20261214_005450) reported 55-61 distinct camera positions per
+second in every moving window while rendering 62-316 frames. The pose interpolates with
+animationRenderAlpha(); the camera anchor (player.pos) never did. This is the literal
+"tick 1, then tick 2" the user reported, and it also explains why the authored mace
+(camera-space viewmodel) looks smooth.
+
+**Fix written, publishing in progress:** a presentation-only interpolated camera anchor
+(previous tick to current at the pose alpha, 8-unit teleport guard) in
+src/engine/engine-tick-camera.cpp via localCameraAnchor(player), used at the four anchor
+sites. It compiled in attempt 91fec8, which then failed on another agent's
+src/vehicles/vehicle-system.cpp; the follow-up attempt was a no_op because the object was
+already cached, so a comment change was made to force recompile and publish
+(build-request-b6d7d40a1dfe). Acceptance: distinct_positions per second rises well above
+60 while moving.
+
+**Arm clamp measured good** (generation 1230): anim.arm.solve.trace step_deg p50 6.37,
+max 10.9 (was 34-79); anim.arm.oscillation 1 (was 11-19); local snaps 4 in the walk run vs
+48 in the live combat session. The applied absolute-arm correction change per tick is
+clamped to max(5 deg, camera_step + 5 deg) for both armed and unarmed arms.
+
+**Ragdoll:** the corpse freeze root cause (newest-N solver window) is fixed in generation
+1227 by a rotating window, plus ragdoll.corpse.starved telemetry. The regression checker
+exists (ragdoll_corpse_fairness_v1 + config/coverage/ragdoll-regression-gate.json) and
+fails closed, but the synthetic kill path is unproven: horde mode 44 is melee, and
+agent.shoot produces no attack there. Next: use agent.melee to build a corpse pile of 8 or
+more (the assertion already requires 8 so it cannot pass vacuously).
+
+**Still open:** local-player snaps on a combat workload (48 events) need re-measurement
+after the camera fix; ragdoll corpse-pile validation; gate wiring into publish; mutation
+proof; Gate 2 visual acceptance.
+
 ## Open items for the next activation
 
 0. **The 80-vs-300 unit comparison was confounded** (variable NPC set and player path per

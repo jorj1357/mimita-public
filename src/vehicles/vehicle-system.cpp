@@ -3014,6 +3014,44 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     // when the vehicle physics trace category is on, so ordinary play pays
     // nothing and the journal stays bounded (docs/specs/vehicles/rl-freeplay-1to1.md §8a).
     const bool samplesEnabled = vehiclePhysicsTraceEnabled();
+    // Creator feel-tuning surface: every value below defaults to the
+    // compile-time constant, so an absent profile block is the baseline.
+    const VehiclePhysicsTuningProfile& tuning = profile.physicsTuning;
+    // Profile curves override the reference curves only when present, so the
+    // default path keeps reading rl-constants.h as the single baseline owner.
+    const auto sampleLateralFriction = [&tuning](float input) {
+        return tuning.lateralFriction.empty()
+                   ? mimita::rl::curve(mimita::rl::kLateralFriction, input)
+                   : vehicleProfileCurveSample(tuning.lateralFriction, input,
+                                               0.2f);
+    };
+    const auto sampleHandbrakeLat = [&tuning](float input) {
+        return tuning.handbrakeLatFrictionFactor.empty()
+                   ? mimita::rl::curve(mimita::rl::kHandbrakeLatFrictionFactor,
+                                       input)
+                   : vehicleProfileCurveSample(
+                         tuning.handbrakeLatFrictionFactor, input, 0.1f);
+    };
+    const auto sampleHandbrakeLong = [&tuning](float input) {
+        return tuning.handbrakeLongFrictionFactor.empty()
+                   ? mimita::rl::curve(mimita::rl::kHandbrakeLongFrictionFactor,
+                                       input)
+                   : vehicleProfileCurveSample(
+                         tuning.handbrakeLongFrictionFactor, input, 0.5f);
+    };
+    const auto sampleSteerAngle = [&tuning](float input) {
+        return tuning.steerAngleFromSpeed.empty()
+                   ? mimita::rl::curve(mimita::rl::kSteerAngleFromSpeed, input)
+                   : vehicleProfileCurveSample(tuning.steerAngleFromSpeed,
+                                               input, 0.03454f);
+    };
+    const auto samplePowerslideSteer = [&tuning](float input) {
+        return tuning.powerslideSteerAngleFromSpeed.empty()
+                   ? mimita::rl::curve(
+                         mimita::rl::kPowerslideSteerAngleFromSpeed, input)
+                   : vehicleProfileCurveSample(
+                         tuning.powerslideSteerAngleFromSpeed, input, 0.12610f);
+    };
     const glm::vec3 preVelocity = entity->velocity;
     const glm::vec3 preAngularVelocity = entity->angularVelocity;
 
@@ -3036,7 +3074,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     // load until the suspension compresses, so this is contact evidence, not a
     // hidden force. Never applied when the car is upright (up.z >= 0.7), so a
     // car hovering above the floor cannot report grounded.
-    constexpr float kWallContactExtraReachM = 0.20f;
+    const float wallContactExtraReachM = tuning.wallExtraReachM;
     // R-RL-WHEEL-CONTACT-KIND-01: a sample's solid source is journaled both for
     // the best ray and per sample so the overlay's endpoint can be attributed.
     const auto solidIdFor = [&world](int triangle) -> unsigned int {
@@ -3064,12 +3102,12 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // RocketSim subtracts MAX_SUSPENSION_TRAVEL from the configured rest
         // length before handing it to the raycast vehicle.
         const float rest = std::max(
-            ws.restLength - mimita::rl::kSuspensionMaxTravelM, 0.01f);
+            ws.restLength - tuning.suspensionMaxTravelM, 0.01f);
         const float radius =
             std::max(ws.radius * profile.wheelContact.radiusScale, 0.01f);
         const float rayLength = std::max(
             (rest + travel + radius) * profile.wheelContact.reachScale -
-                mimita::rl::kSuspensionSubtractionM,
+                tuning.suspensionSubtractionM,
             0.01f);
         // Three rays across the visual wheel width. One centre line cannot
         // represent a 0.22 m wheel; the inner/outer rays make the collider
@@ -3180,7 +3218,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 glm::vec3 extendedNormal(0.0f, 0.0f, 1.0f);
                 int extendedTriangle = -1;
                 if (raycastCandidates(world, origin, dir,
-                                      rayLength + kWallContactExtraReachM,
+                                      rayLength + wallContactExtraReachM,
                                       candidates, extendedDistance,
                                       extendedNormal, &extendedTriangle))
                 {
@@ -3191,7 +3229,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                     extendedReachHit = true;
                     kind = VehicleWheelState::ContactKind::PrimaryExtended;
                     sampleMaxDistance =
-                        rayLength + kWallContactExtraReachM;
+                        rayLength + wallContactExtraReachM;
                     // R-RL-WALL-SEAM-01: every envelope use is explicit.
                     static thread_local uint64_t sLastSpecialReachTick = 0;
                     const uint64_t reachTick =
@@ -3208,7 +3246,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                             {{"vehicle_id", state.id},
                              {"kind", "wall_extra_reach"},
                              {"wheel", i},
-                             {"extra_reach_m", kWallContactExtraReachM},
+                             {"extra_reach_m", wallContactExtraReachM},
                              {"ray_distance_m", extendedDistance},
                              {"ray_length_m", rayLength},
                              {"factor", extendedDistance /
@@ -3261,6 +3299,48 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 bestPoint = rayPoint;
                 bestKind = kind;
                 bestMaxDistance = sampleMaxDistance;
+            }
+        }
+
+        // Along-surface probes. The three width rays spread across the wheel
+        // width, which is horizontal when the car drives on a wall, so a
+        // surface that curves along the climb direction is invisible to them.
+        // Probe fore and aft in the suspension plane and accept a real
+        // in-reach hit as the load-bearing contact. Only runs when no width ray
+        // is in reach, so normal driving pays nothing.
+        if (!anyPrimaryInReach)
+        {
+            glm::vec3 alongAxis = glm::cross(widthAxis, dir);
+            if (glm::dot(alongAxis, alongAxis) > 1e-8f)
+                alongAxis = glm::normalize(alongAxis);
+            else
+                alongAxis = glm::vec3(0.0f);
+            const float alongOffset = std::max(0.5f * std::max(ws.width, 0.01f) *
+                                                   profile.wheelContact.widthScale,
+                                               0.08f) * 1.6f;
+            for (float sign : {1.0f, -1.0f})
+            {
+                const glm::vec3 origin = hub + alongAxis * (alongOffset * sign);
+                float probeDistance = 0.0f;
+                glm::vec3 probeNormal(0.0f, 0.0f, 1.0f);
+                int probeTriangle = -1;
+                if (!raycastCandidates(world, origin, dir, rayLength, candidates,
+                                       probeDistance, probeNormal,
+                                       &probeTriangle))
+                    continue;
+                const glm::vec3 probePoint = origin + dir * probeDistance;
+                const float contactDistance = glm::length(probePoint - hub);
+                if (hit && contactDistance >= distance)
+                    continue;
+                hit = true;
+                distance = contactDistance;
+                normal = probeNormal;
+                triangleId = probeTriangle;
+                bestOrigin = origin;
+                bestPoint = probePoint;
+                bestKind = VehicleWheelState::ContactKind::PrimaryInReach;
+                bestMaxDistance = rayLength;
+                anyPrimaryInReach = true;
             }
         }
 
@@ -3447,7 +3527,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             // R-RL-WHEEL-CONTACT-KIND-01: only a current-pose in-reach ray
             // may produce this force; envelope/sweep hits are evidence only.
             const float pushbackThreshold =
-                rest + radius - mimita::rl::kSuspensionSubtractionM;
+                rest + radius - tuning.suspensionSubtractionM;
             if (anyPrimaryInReach && distance < pushbackThreshold)
             {
                 const float overlap = pushbackThreshold - distance;
@@ -3534,7 +3614,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         mimita::rl::kDriveSpeedTorque,
         std::fabs(glm::dot(entity->velocity, forward)));
     const float wheelDriveScale =
-        contactCount < 3 ? driveScale * 0.25f : driveScale;
+        contactCount < 3 ? driveScale * tuning.wheelDriveReducedScale : driveScale;
 
     // Pass 2: suspension, friction, drive.
     for (int i = 0; i < count; ++i)
@@ -3547,8 +3627,8 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
 
         const bool front = ws.hub.x > 0.0f;
         const float forceScale = front
-            ? mimita::rl::kSuspensionForceScaleFront
-            : mimita::rl::kSuspensionForceScaleBack;
+            ? tuning.suspensionForceScaleFront
+            : tuning.suspensionForceScaleBack;
         const float denom = glm::dot(c.normal, up);
         // 2026-12-13 experiment: the reference zeroes the suspension relative
         // velocity when the contact normal is at/below 0.1 against car up.
@@ -3565,9 +3645,9 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             relVelThresholdApplied ? 0.0f : normalSpeed * clipInv;
 
         const float rest = std::max(
-            ws.restLength - mimita::rl::kSuspensionMaxTravelM, 0.01f);
+            ws.restLength - tuning.suspensionMaxTravelM, 0.01f);
         const float springK =
-            mimita::rl::kSuspensionStiffness * forceScale;
+            tuning.suspensionStiffness * forceScale;
         // RocketSim/Bullet's 25/40 damping coefficients are tuned for Bullet's
         // internal vehicle solver. This port applies the spring directly, so use
         // the critical damping of the same spring per wheel; otherwise a landing
@@ -3578,8 +3658,8 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // critical damping held the chassis at full suspension extension, so
         // the spring never carried the car and it settled at a visible tilt.
         const float dampingRate = relVel < 0.0f
-            ? mimita::rl::kSuspensionDampingCompression
-            : mimita::rl::kSuspensionDampingRelaxation;
+            ? tuning.suspensionDampingCompression
+            : tuning.suspensionDampingRelaxation;
         const float damping = dampingRate * forceScale;
 
         float spring = std::max(
@@ -3599,7 +3679,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             spring = std::max(0.0f, spring - damping * relVel);
         }
         float impulse = (spring * dt + dampingImpulse) * state.springScale;
-        impulse = std::min(impulse, 12000.0f * dt);
+        impulse = std::min(impulse, tuning.impulseCapPerSecond * dt);
 
         wheel.load = impulse / std::max(dt, 1e-5f);
         wheel.grounded = true;
@@ -3627,11 +3707,10 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             // U-turn. The template owns the sign convention (right stick
             // positive must yaw right).
             float steerAngle =
-                mimita::rl::curve(mimita::rl::kSteerAngleFromSpeed, speed);
+                sampleSteerAngle(speed);
             if (state.handbrakeVal > 0.0f)
             {
-                const float powerslide = mimita::rl::curve(
-                    mimita::rl::kPowerslideSteerAngleFromSpeed, speed);
+                const float powerslide = samplePowerslideSteer(speed);
                 steerAngle += (powerslide - steerAngle) * state.handbrakeVal;
             }
             steerAngle *= state.steer * spec.steering.directionSign;
@@ -3669,11 +3748,10 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // from sticky-forward to slippery-sideways, scaled by the ground
         // normal when not driving.
         float curveInput = 0.0f;
-        if (std::fabs(sideSample) > 0.05f)
+        if (std::fabs(sideSample) > tuning.curveSideThresholdMps)
             curveInput = std::fabs(sideSample) /
                 (std::fabs(alongSample) + std::fabs(sideSample) + 1e-4f);
-        float lateral = mimita::rl::curve(
-            mimita::rl::kLateralFriction, curveInput);
+        float lateral = sampleLateralFriction(curveInput);
         float longitudinal = 1.0f;
         if (std::fabs(realThrottle) <= 0.05f)
         {
@@ -3689,10 +3767,8 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             std::clamp(state.handbrakeVal, 0.0f, 1.0f);
         if (handbrakeAmount > 0.0f)
         {
-            const float latFactor = mimita::rl::curve(
-                mimita::rl::kHandbrakeLatFrictionFactor, curveInput);
-            const float longFactor = mimita::rl::curve(
-                mimita::rl::kHandbrakeLongFrictionFactor, curveInput);
+            const float latFactor = sampleHandbrakeLat(curveInput);
+            const float longFactor = sampleHandbrakeLong(curveInput);
             lateral *= (latFactor - 1.0f) * handbrakeAmount + 1.0f;
             longitudinal *=
                 (longFactor - 1.0f) * handbrakeAmount + 1.0f;
@@ -3724,9 +3800,9 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // impulse, then btVehicleRL scales by the lateral curve, mass/3 and
         // dt. Applying the full effective-mass impulse cancelled all sideways
         // velocity in one tick; the creator felt that as stickiness.
-        const float frictionScale = mass / 3.0f;
+        const float frictionScale = mass / tuning.frictionMassDivisor;
         const float sideImpulse =
-            -side * effectiveMass * lateral * spec.tire.mu * 0.2f *
+            -side * effectiveMass * lateral * spec.tire.mu * tuning.bilateralScale *
             frictionScale * dt;
         frictionImpulses[i] = axle * sideImpulse;
         frictionPoints[i] = pointAtCom;
@@ -3764,7 +3840,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                  {"damping_impulse", dampingImpulse},
                  {"damping_impulse_cap",
                   (-relVel) * wheelMass},
-                 {"total_impulse_cap", 12000.0f * dt},
+                 {"total_impulse_cap", tuning.impulseCapPerSecond * dt},
                  {"impulse_n_s", impulse},
                  {"load_n", wheel.load},
                  {"spring_scale", state.springScale},
@@ -3842,7 +3918,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
                 accel = dirSign *
                         (profile.ground.brakingDecelMps2 * 0.25f);
             else
-                accel = dirSign * (4.0f * wheelDriveScale *
+                accel = dirSign * (tuning.wheelDriveAccelMps2 * wheelDriveScale *
                                    std::fabs(realThrottle));
         }
         else if (std::fabs(along) > 1e-4f)

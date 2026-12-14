@@ -233,3 +233,15 @@ So the car now lands on all four wheels and settles in about half the time. Runs
 Also in flight: build 1228 (sha256 bd9c18bb2dc16a0cb8a16f2152b859ffef34d9ec8623386f0df446cb01f97005) adds a scoped chassis-contact yield (R-RL-WHEEL-SUPPORT-OWNER-01): a chassis-world contact is dropped only when >=2 wheels are loaded, the normals agree at >=0.8 and penetration <=0.02 m; deep, different-face and corner/edge cases keep the full manifold. Regression gate: rocket_landing_roof_v1, rocket_landing_tilted_v1, rocket_landing_side_wheels_v1, rocket_rigidbody_settle_v1, rocket_rigidbody_settle_perturbed_v1, rocket_no_underground_v1.
 
 Note on W1 (flatten the climb face): the wall is assets/maps/rl_arena.glb (16 meshes, one stadium_wall material, produced by devscripts/rl-arena-material.py from assets/maps/rl/arena.glb). A blind vertex edit risks the goal recesses (meshes 8-15) and the top curve, so it needs the mesh owner or a screenshot-verified pass. The measured adhesion budget is the alternative: v_max = sqrt((0.5+stickyWall)*6.5*R); at the measured transition radius R=2.5-7 m, 15 m/s needs stickyWall 5.3-14.9.
+
+## Attempt
+
+### 2026-12-14T00:57:35.870Z — physics-wall-landing
+
+Source: build (build-request-9287f5c67fa3:requested)
+Hypothesis: JSON feel-tuning surface plus wall along-surface probes
+Result: unknown
+Files: src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp, config/vehicle-profiles/rl_soccar_freeplay.json
+Build: build-request-9287f5c67fa3 generation=0
+Run: 
+Next: wait for build approval and publish

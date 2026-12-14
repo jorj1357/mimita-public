@@ -1119,3 +1119,142 @@ Scenario attempts on generation 1227 (all isolated, horde mode 44, dust2cyberiav
 So the checker is honest but the synthetic corpse pile is not yet manufacturable through the scripted commands we have: mode 44 is melee, and the melee attack command path (agent.melee / agent.weaponbutton primary, as in melee_probe_v1) has not been tried for corpses. Next attempt: melee the horde with agent.melee to generate >= 8 corpses, and keep the >= 8 assertion so it cannot pass vacuously.
 
 Fix status: the rotating corpse solver window and ragdoll.corpse.starved telemetry are published in generation 1227 and have not been exercised on a corpse pile. The live run 20261214_002336 remains the best natural workload for that check (26 corpses, 0 settled before the fix).
+
+## Attempt
+
+### 2026-12-14T00:50:54.081Z — animation-smoothness-impl
+
+Source: build (build-request-968d163da32b:requested)
+Hypothesis: Camera step probe to confirm or reject the 60 Hz camera-anchor hypothesis
+Result: unknown
+Files: src/engine/engine-tick-replay.cpp
+Build: build-request-968d163da32b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-14T00:52:54.248Z — animation-smoothness-impl
+
+Source: build (build-request-8b6966b92fd0:requested)
+Hypothesis: Bound arm correction rate for unarmed fast-walk jitter
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-8b6966b92fd0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-14T00:56:20.892Z — animation-smoothness-impl
+
+Source: build (build-request-5a2e3f78898a:requested)
+Hypothesis: Camera anchor interpolation after the 60 Hz staircase was measured
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp
+Build: build-request-5a2e3f78898a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-14T00:58:47.437Z — animation-smoothness-impl
+
+CAMERA 60 Hz STAIRCASE CONFIRMED; ARM CLAMP MEASURED GOOD (animation-smoothness-impl, 2026-12-14T00:56Z)
+
+User report: "snapping like itslike 60hz movement and i am there at tick 1 then tick 2 and i dont smoothm ove" and "still arm jittering all around when u ahve nothign equppied and go fast".
+
+Camera probe (generation 1230, run 20261214_005450, walk scenario, client journal):
+- camera.render.step_probe, 16 moving windows: distinct_positions per second tops out at 55-61 in EVERY window (60, 61, 58, 59, 55, 53...) while the same window rendered 62-316 frames.
+- That is a hard quantization to the fixed tick: the camera can only occupy ~60 positions per second regardless of frame rate. The user's description was literal and exact.
+- Cause: src/engine/engine-tick-camera.cpp anchors the camera to the fixed-tick player.pos at four sites (follow, smoothCollision x2, first-person eye offset). The pose interpolates with animationRenderAlpha(); the observer did not.
+
+Arm clamp (same run, generation 1230):
+- anim.arm.solve.trace step_deg p50 6.37, max 10.9 (previously max 34-79, with an identical 176.9 deg boundary artifact before the accounting fix).
+- anim.arm.oscillation 1 (previously 11-19 across runs).
+- local_player anim.pose.snap 4 (head 2, rightLeg 1, leftArm 1) versus 48 in the user's live combat session.
+So bounding the per-tick change of the applied absolute-arm correction to max(5 deg, camera_step + 5 deg) removed the large arm flail on the measured metric without touching the target derivation.
+
+Fix now building (build-request-5a2e3f78898a): a presentation-only interpolated camera anchor (previous tick position -> current, at animationRenderAlpha), with the existing 8-unit teleport guard so respawns are not smeared. Physics, hit poses and the fixed-tick simulation are unchanged.
+
+Acceptance for this fix: rerun the walk scenario and require camera.render.step_probe distinct_positions to rise well above 60 per second while moving, with the arm metrics no worse. Then re-check on the user's live combat workload and their eyes (Gate 2).
+
+## Attempt
+
+### 2026-12-14T01:00:44.944Z — animation-smoothness-impl
+
+Source: build (build-request-e9a353338bdc:requested)
+Hypothesis: Retry camera anchor interpolation; previous attempt failed on src/vehicles/vehicle-system.cpp which another agent edited mid-build
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp
+Build: build-request-e9a353338bdc generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-14T01:01:00.002Z — animation-smoothness-impl
+
+Source: build (build-request-fd75e8cb7e41:requested)
+Hypothesis: Retry camera anchor interpolation; previous attempt failed on src/vehicles/vehicle-system.cpp which another agent edited mid-build
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp
+Build: build-request-fd75e8cb7e41 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-14T01:03:32.835Z — animation-smoothness-impl
+
+Source: build (build-request-20dbfb784377:requested)
+Hypothesis: Camera anchor interpolation retry: camera file compiled in the failed attempt; the blocker was another agent's vehicle-system.cpp
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp
+Build: build-request-20dbfb784377 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-14T01:03:33.573Z — animation-smoothness-impl
+
+Message: `msg-5ef03eaa6215` (build-approval)
+
+Subject: Build approval requested: build-request-20dbfb784377
+
+Build request build-request-20dbfb784377 from animation-smoothness-impl is waiting for a peer decision.
+
+Paths: src/engine/engine-tick-camera.cpp
+Expected seconds: 150
+Why: Camera anchor interpolation retry: camera file compiled in the failed attempt; the blocker was another agent's vehicle-system.cpp
+
+Reply with `agent-coord.py build approve build-request-20dbfb784377` or `agent-coord.py build reject build-request-20dbfb784377 --reason "..."`.
+
+## Attempt
+
+### 2026-12-14T01:09:27.807Z — animation-smoothness-impl
+
+Source: build (build-request-b6d7d40a1dfe:requested)
+Hypothesis: Publish the camera anchor interpolation after the no_op attempt
+Result: unknown
+Files: src/engine/engine-tick-camera.cpp
+Build: build-request-b6d7d40a1dfe generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-14T01:12:19.058Z — animation-smoothness-impl
+
+CAMERA 60 Hz STAIRCASE FIXED — MEASURED (generation 1233, run 20261214_011122)
+
+Before (generation 1230): moving windows showed 55-61 distinct camera positions per second regardless of frame rate (62-316 frames rendered).
+After (generation 1233, interpolated anchor): moving windows show distinct_positions median 109, max 403, with many windows at ratio 1.000 (a new position every frame).
+Same scenario, same client journal path: logs/2026-12-14/20261214_011122/client-01/events.jsonl.
+
+Arm metrics unchanged/no worse on the same run: anim.arm.oscillation 1, anim.arm.solve.trace step_deg p50 6.42 max 11.71, local_player anim.pose.snap 3 (was 4 in the 1230 walk run and 48 in the user's live combat session).
+
+Conclusion: the "60hz movement, tick 1 then tick 2" symptom was the camera anchor, not the character. The pose already interpolated; the observer did not. Anchoring the camera to the interpolated previous->current position at animationRenderAlpha() removed the staircase. Physics, hit poses and fixed-tick simulation are unchanged; the only cost is one tick (about 16 ms) of presentation lag, which is normal.
+
+Still to verify: the same measurement on the user's live combat workload (the walk scenario is clean but not combat), and their visual acceptance (Gate 2). Remaining regressions: ragdoll corpse-pile validation with a melee kill path, gate wiring into publish, mutation proof.

@@ -7,6 +7,7 @@
 #include "mapeditor/map-editor.h"
 #include "gui/hud/chat-window.h"
 #include "gui/menus/pause-menu.h"
+#include <chrono>
 #include <cstdio>
 #include <random>
 #include <thread>
@@ -1123,6 +1124,58 @@ void engineTickReplay(Engine& engine, float dt)
     // samples. Gameplay (collision, damage, hitboxes) still uses the fixed-tick
     // authoritative transform.
     setAnimationRenderAlpha((float)simClock.alpha());
+
+    // Camera presentation step probe (issue-7c963343e9bf). The local camera is
+    // anchored to the fixed-tick player position, so a render frame can present
+    // the same camera position several times per tick. Count how many distinct
+    // camera positions occur per second against the frame count: ~frames/60
+    // means the view is stepping at the tick rate, ~frames means it is
+    // continuous. Measurement only.
+    {
+        static std::uint64_t sProbeWindowMs = 0;
+        static glm::vec3 sLastProbeCam{0.0f};
+        static bool sHasProbeCam = false;
+        static std::uint32_t sProbeFrames = 0;
+        static std::uint32_t sProbeDistinct = 0;
+        static float sProbeMinDelta = 1.0e9f;
+        static float sProbeMaxDelta = 0.0f;
+        const std::uint64_t nowProbeMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        if (sProbeWindowMs == 0)
+            sProbeWindowMs = nowProbeMs;
+        const glm::vec3 camNow = THE_CAMERA.pos;
+        if (sHasProbeCam) {
+            const float delta = glm::length(camNow - sLastProbeCam);
+            if (delta > 1.0e-4f) {
+                ++sProbeDistinct;
+                sProbeMinDelta = std::min(sProbeMinDelta, delta);
+                sProbeMaxDelta = std::max(sProbeMaxDelta, delta);
+            }
+        }
+        sLastProbeCam = camNow;
+        sHasProbeCam = true;
+        ++sProbeFrames;
+        if (nowProbeMs - sProbeWindowMs >= 1000) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Rendering, StructuredLevel::Important,
+                "camera.render.step_probe", "local_camera",
+                "distinct camera positions per rendered frame window", 0,
+                {{"frames", sProbeFrames},
+                 {"distinct_positions", sProbeDistinct},
+                 {"distinct_ratio", sProbeFrames
+                      ? (float)sProbeDistinct / (float)sProbeFrames : 0.0f},
+                 {"alpha", animationRenderAlpha()},
+                 {"min_step_m", sProbeMinDelta > 1.0e8f ? 0.0f : sProbeMinDelta},
+                 {"max_step_m", sProbeMaxDelta},
+                 {"window_ms", (double)(nowProbeMs - sProbeWindowMs)}});
+            sProbeWindowMs = nowProbeMs;
+            sProbeFrames = 0;
+            sProbeDistinct = 0;
+            sProbeMinDelta = 1.0e9f;
+            sProbeMaxDelta = 0.0f;
+        }
+    }
 
     // Config polling — once per rendered frame, not per simulation tick.
     // These do filesystem stat() calls; running them inside the catch-up loop

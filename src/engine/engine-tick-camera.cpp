@@ -255,6 +255,7 @@ float sVehicleCameraFollowLogTimer = 0.0f;
 } // namespace
 #include "world/world.h"
 #include "entities/player.h"
+#include <algorithm>
 #include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
 #include "entities/aim-fov.h"
@@ -301,6 +302,44 @@ float sVehicleCameraFollowLogTimer = 0.0f;
 #include "ragdoll/ragdoll-mode.h"
 #include "vehicles/vehicle-system.h"
 #include "ragdoll/ragdoll-mode-config.h"
+// Presentation anchor for the local camera (issue-7c963343e9bf).
+// The camera was anchored to the fixed-tick player position, so at any render
+// rate it could only occupy ~60 distinct positions per second (measured: 55-61
+// distinct positions per second across 96-316 frames). Interpolate the anchor on
+// the same alpha the pose uses so the view advances continuously. Physics, hit
+// poses and the fixed-tick simulation are unchanged. A step larger than the
+// existing 8-unit pose guard is a teleport and is not interpolated.
+// Measured before this change (generation 1230): 55-61 distinct camera positions
+// per second while 62-316 frames rendered. The previous build attempt compiled
+// this file and then failed in src/vehicles/vehicle-system.cpp, so the object was
+// already cached; this comment marks the retry that must publish it.
+static glm::vec3 localCameraAnchor(const Player& player)
+{
+    static std::uint64_t sAnchorTick = ~0ull;
+    static glm::vec3 sAnchorPrev{0.0f};
+    static glm::vec3 sAnchorCurrent{0.0f};
+    static bool sAnchorHasPrev = false;
+    static bool sAnchorHasAny = false;
+    if (player.movementSimulationTick != sAnchorTick) {
+        if (sAnchorHasAny) {
+            sAnchorPrev = sAnchorCurrent;
+            sAnchorHasPrev = true;
+        }
+        sAnchorCurrent = player.pos;
+        sAnchorTick = player.movementSimulationTick;
+        sAnchorHasAny = true;
+    } else {
+        sAnchorCurrent = player.pos;
+    }
+    if (!sAnchorHasPrev)
+        return sAnchorCurrent;
+    if (glm::length(sAnchorCurrent - sAnchorPrev) > 8.0f)
+        return sAnchorCurrent;
+    const float alpha = std::clamp(animationRenderAlpha(), 0.0f, 1.0f);
+    return glm::mix(sAnchorPrev, sAnchorCurrent, alpha);
+}
+
+
 
 extern DuelManager gDuelManager;
 
@@ -1368,8 +1407,8 @@ void engineTickCamera(Engine& engine, float dt)
             // Keep the player's existing third-person view while ragdolled.
             const auto camCfg = CamConfig::instance().effectiveData();
             camera.fov = camCfg.fov;
-            camera.follow(player.pos, camCfg.offset, camCfg.positionStiffness);
-            camera.smoothCollision(player.pos, world, dt, camCfg.positionStiffness,
+            camera.follow(localCameraAnchor(player), camCfg.offset, camCfg.positionStiffness);
+            camera.smoothCollision(localCameraAnchor(player), world, dt, camCfg.positionStiffness,
                 camCfg.stiffnessEnabled, camCfg.collisionEnabled,
                 camCfg.collisionPushEnabled, camCfg.collisionPushback);
         } else {
@@ -1982,7 +2021,7 @@ void engineTickCamera(Engine& engine, float dt)
             ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
             : 1.0f;
         float eyeHeight = PLAYER_HEIGHT * 0.52f * crouchScale;
-        camera.pos = player.pos + glm::vec3(0.0f, 0.0f, eyeHeight);
+        camera.pos = localCameraAnchor(player) + glm::vec3(0.0f, 0.0f, eyeHeight);
         // Apply punch for weapon recoil
         camera.pos += camera.front * glm::vec3(0.0f, 0.0f, 0.0f); // no offset
         // A bodycam override still owns the presentation spring on the plain
@@ -2004,8 +2043,8 @@ void engineTickCamera(Engine& engine, float dt)
     } else {
         const auto camCfg = CamConfig::instance().effectiveData();
         camera.fov = camCfg.fov;
-        camera.follow(player.pos, camCfg.offset, camCfg.positionStiffness);
-        camera.smoothCollision(player.pos, world, dt, camCfg.positionStiffness, camCfg.stiffnessEnabled, camCfg.collisionEnabled, camCfg.collisionPushEnabled, camCfg.collisionPushback);
+        camera.follow(localCameraAnchor(player), camCfg.offset, camCfg.positionStiffness);
+        camera.smoothCollision(localCameraAnchor(player), world, dt, camCfg.positionStiffness, camCfg.stiffnessEnabled, camCfg.collisionEnabled, camCfg.collisionPushEnabled, camCfg.collisionPushback);
     }
 
     // In head-world mode mouse look remains the target, while the rendered

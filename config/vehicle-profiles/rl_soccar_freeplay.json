@@ -237,9 +237,48 @@
     // or below 0.1 against car up, instead of scaling it by the 10x fallback.
     "alignSuspensionRelativeVelocityThreshold": false,
     // B: select the friction curve from the wheel-hardpoint velocity.
-    "sampleFrictionCurveAtWheelHardpoint": false,
+    "sampleFrictionCurveAtWheelHardpoint": true,
     // C: bilateral effective mass from the actual contact lever arm.
-    "calculateFrictionEffectiveMassAtContact": false
+    "calculateFrictionEffectiveMassAtContact": true
+  },
+
+  // Creator feel-tuning surface (2026-12-14). Every value here defaults to the
+  // compile-time constant in src/vehicles/rl-constants.h, so deleting a key
+  // restores the reference value and deleting the whole block restores the
+  // baseline. Edit and save; the profile hot reloads within ~0.5 s, no build.
+  "physicsTuning": {
+    // Suspension spring/damper. Higher stiffness or a higher
+    // normalFallbackClipInv makes wall contact harder and more bouncy.
+    "suspensionStiffness": 500.0,
+    "suspensionDampingCompression": 25.0,
+    "suspensionDampingRelaxation": 40.0,
+    "suspensionMaxTravelM": 0.12,
+    "suspensionSubtractionM": 0.05,
+    "suspensionForceScaleFront": 35.75,
+    "suspensionForceScaleBack": 54.265,
+    // Contact normal denominator branch. Walls sit at/below the threshold and
+    // use the fallback reciprocal (stiff); the floor uses 1/denominator.
+    "normalDotThreshold": 0.1,
+    "normalFallbackClipInv": 10.0,
+    // Wall/ceiling ray envelope beyond the suspension reach.
+    "wallExtraReachM": 0.20,
+    // Per-wheel normal impulse ceiling (N per second of tick time).
+    "impulseCapPerSecond": 12000.0,
+    // Friction solve scale and the mass term RocketSim uses (mass / divisor).
+    "bilateralScale": 0.2,
+    "frictionMassDivisor": 3.0,
+    // Side-speed ratio threshold below which the friction curve input is zero.
+    "curveSideThresholdMps": 0.05,
+    // Per-wheel drive acceleration and its scale below three contacts.
+    "wheelDriveAccelMps2": 4.0,
+    "wheelDriveReducedScale": 0.25
+    // Optional curve overrides, (input, output) pairs. Omit to keep the
+    // reference curve from rl-constants.h:
+    //   "lateralFriction": [[0.0, 1.0], [1.0, 0.2]],
+    //   "handbrakeLatFrictionFactor": [[0.0, 0.1]],
+    //   "handbrakeLongFrictionFactor": [[0.0, 0.5], [1.0, 0.9]],
+    //   "steerAngleFromSpeed": [[0.0, 0.53356], [5.0, 0.3193], [30.0, 0.03454]],
+    //   "powerslideSteerAngleFromSpeed": [[0.0, 0.39235], [25.0, 0.1261]]
   },
 
   // Keyboard layout from docs/specs/gamemodes/vehicle-arena.md §11. This

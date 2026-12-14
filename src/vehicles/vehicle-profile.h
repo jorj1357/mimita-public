@@ -215,6 +215,46 @@ struct VehiclePhysicsExperimentProfile {
     bool calculateFrictionEffectiveMassAtContact = false;
 };
 
+// Live-tunable native physics constants (2026-12-14). Every field defaults to
+// the value in vehicles/rl-constants.h, so an absent block or an absent key
+// keeps the compile-time baseline exactly. Optional curve arrays replace the
+// corresponding rl-constants.h curve when present; an empty array keeps the
+// reference curve. This is the creator feel-tuning surface: edit the profile,
+// it hot reloads, no rebuild.
+struct VehiclePhysicsTuningProfile {
+    float suspensionStiffness = 500.0f;
+    float suspensionDampingCompression = 25.0f;
+    float suspensionDampingRelaxation = 40.0f;
+    float suspensionMaxTravelM = 0.12f;
+    float suspensionSubtractionM = 0.05f;
+    float suspensionForceScaleFront = 35.75f;
+    float suspensionForceScaleBack = 54.265f;
+    // Contact-normal denominator: above this the reciprocal is used, at or
+    // below it the fallback reciprocal applies. On walls the denominator is
+    // near zero, so these two numbers set wall suspension stiffness.
+    float normalDotThreshold = 0.1f;
+    float normalFallbackClipInv = 10.0f;
+    // Wall/ceiling ray envelope beyond the suspension reach, evidence-only
+    // unless a fore/aft probe finds a real in-reach hit.
+    float wallExtraReachM = 0.20f;
+    // Per-wheel normal impulse ceiling in newton-seconds per second.
+    float impulseCapPerSecond = 12000.0f;
+    // RocketSim resolveSingleBilateral scale and the mass/divisor term.
+    float bilateralScale = 0.2f;
+    float frictionMassDivisor = 3.0f;
+    // Curve selection threshold for the side-speed ratio.
+    float curveSideThresholdMps = 0.05f;
+    // Per-wheel drive acceleration and the reduced scale below three contacts.
+    float wheelDriveAccelMps2 = 4.0f;
+    float wheelDriveReducedScale = 0.25f;
+    // Optional curve overrides, (input, output). Empty keeps rl-constants.h.
+    std::vector<glm::vec2> lateralFriction;
+    std::vector<glm::vec2> handbrakeLatFrictionFactor;
+    std::vector<glm::vec2> handbrakeLongFrictionFactor;
+    std::vector<glm::vec2> steerAngleFromSpeed;
+    std::vector<glm::vec2> powerslideSteerAngleFromSpeed;
+};
+
 struct VehicleProfile {
     std::string id;
     std::string description;
@@ -253,6 +293,7 @@ struct VehicleProfile {
     VehicleBallHitProfile ballHit;
     VehicleSettleProfile settle;
     VehiclePhysicsExperimentProfile physicsExperiment;
+    VehiclePhysicsTuningProfile physicsTuning;
     // Logical action -> input action name (for example "boost" -> "mouse_left").
     std::unordered_map<std::string, std::string> bindings;
 };

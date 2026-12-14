@@ -126,3 +126,26 @@ Spec review update (2026-12-13): the NPC policy conflict is resolved in the targ
 Packet: docs/handoffs/2026-12-13-melee-npc-luau-plan.md
 Estimate hours: 5.00
 Next check: Trace generic Luau observation/action capabilities to native consumers, define the Mode 2/3 open data, and prove the chosen scenario through a pinned live run.
+
+## User context
+
+### 2026-12-14T00:57:10.765Z — npc-full-luau-audit
+
+<!-- user-context:ctx-5d1e31c0d20c -->
+Context: `ctx-5d1e31c0d20c`
+Source reference: `ses_d8e756d79ffe72Nh10tE2tqu6v:msg_2720a76ea001iaahnz3cykNSuS`
+
+> can u amke it so all the stuff im haing issues with is just json editable so  i can jsut tweak  and go for feel for that like  stick force and stuff 
+> 
+> or like make the game behave thru lua so iacn  iedit lua live and changes code live
+
+## Context
+
+### 2026-12-14T00:57:10.834Z — npc-full-luau-audit
+
+expected_behavior: A creator can define a complete NPC policy in a Luau file (perception and memory, goals/targets, navigation intent and technique selection, combat and weapon choice, objective actions, timing, and recovery), select it for an actor or mode, and edit/save it live so the next safe tick uses the new revision without a C++ behavior edit or full game build. Shared C++ continues to own authoritative observations/capability validation, navigation query primitives, movement/physics, collision, legal weapon execution, damage, and replication. The active script revision/hash and each NPC decision/action are observable; invalid edits preserve last-good behavior.
+acceptance: Inventory every active NPC decision owner and mark each observed/partial/unknown. Migrate behavior in dependency-ordered vertical slices into Luau, eliminating parallel C++ policy branches as each slice is proven. First playable slice: Fun Counter Strike NPC reads world/team/objective state, selects target and goal, chooses move/weapon/action, performs legal movement/combat/plant/defuse, and responds to live script edits. Pinned runtime events prove loaded script hash, selected goal/action and reason, shared C++ legality outcome, save-to-activation latency, and visible result; malformed edit proves last-good behavior and a clear error. Existing NPC/network/mode regressions and server tick/FPS budgets pass. No claim of completion until live gameplay is observed.
+paths: ['src/npc/npc.cpp', 'src/npc/npc-combat.cpp', 'src/npc/npc-state-machine.cpp', 'src/npc/npc-navigator.cpp', 'src/network/server-npcs.cpp', 'src/luau/luau-script-host.cpp', 'config/luau/capabilities.json', 'docs/specs/npc-behavior/npc-behavior.md', 'docs/specs/mods/luau-scripting.md', 'docs/specs/gamemodes/funcounterstrike.md']
+risk: A Lua wrapper that still calls hard-coded C++ choices would not meet the goal. Preserve C++ authoritative physics, collision, weapon legality, damage and networking; bound script work per tick and preserve server tick rate. Migration can expose missing generic capabilities, each of which must be identified as a reusable primitive rather than a C++ NPC policy exception.
+proof_expectation: Pinned live Fun Counter Strike run with generation, run id, script project/hash, server/client journals, sample sizes, decision/action events, save-to-live activation latency, server tick/FPS, invalid-edit rollback, regression results, and human gameplay acceptance. A build or script-loaded event alone is insufficient.
+context_id: ctx-5d1e31c0d20c
