@@ -245,3 +245,15 @@ Files: src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/veh
 Build: build-request-9287f5c67fa3 generation=0
 Run: 
 Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-14T02:30:43.048Z — physics-wall-landing
+
+Source: build (build-request-32d79a95e4e2:requested)
+Hypothesis: Wall hold rule plus ball correction policy
+Result: unknown
+Files: src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp, src/network/multiplayer-physical-entities.cpp, config/vehicle-profiles/rl_soccar_freeplay.json
+Build: build-request-32d79a95e4e2 generation=0
+Run: 
+Next: wait for build approval and publish

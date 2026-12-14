@@ -1265,3 +1265,53 @@ OWNER: unclaimed. This entry adds occurrence evidence only.
 ### 2026-12-13T22:04:45.178Z — build-wait-reviewer
 
 New occurrence for the duplicate-launch path (issue-17bc3c1684ce, wake-2d33bd5da7d8). One wake.queued at 2026-12-13T20:30:26.142Z, but two wake.claimed + two wake.launched: 21:50:16.016/125Z pid 23884 and 21:58:24.444/460Z pid 25344, then one wake.session.opened 21:58:25.428Z. Between them, 49 wake.daemon.error events all on the same request rename: 26x WinError 5 Access is denied, 14x Errno 13 Permission denied, 9x WinError 32 in-use, all for .dev/agent-wake/requests/wake-2d33bd5da7d8.json.tmp -> .json. Deferrals (38) cite cpu_percent 97.44-100.0 and available_ram_mb 601.1-1466.2. Evidence: .dev/agent-wake/events.jsonl. This tests the issue's own proof expectation (one wake.launched, no duplicate launches) and it fails. Suggested smallest next check: identify how many agent-wake daemon processes are alive and make claim/rename single-owner and retry-safe; record the daemon PIDs in the event fields.
+
+## Agent suggestion
+
+### 2026-12-14T02:54:11.036Z — build-wait-reviewer
+
+Occurrence evidence from build-wait-reviewer for issue-06c62019ee00 (read-only review, no edit).
+
+This is the same "late reviewer wake" symptom with a different dominant cause: build-slot deferral, not only adapter failure.
+
+wake-95593d8079c6, reviewer for wait game-dll-build:2026-12-13T22:50:29.326Z (build attempt game-dll-20261213T225029880366Z-009bf6, 315.7 s, gen 1218):
+- queued 22:51:31.215Z; first claim/launch 00:56:29.705Z/00:56:29.778Z (codex pid 28344)
+- codex exited with model-cache/model errors (wake log 2026-12-13T22-51-31.210Z-build-wait-reviewer.log from 00:56:30Z); wake.retry -> opencode at 00:57:18.737Z
+- opencode claim/launch 02:44:01.161Z/02:44:01.179Z; wake.session 02:44:02.067Z
+- total queue->session = 3 h 52 m 31 s
+
+Deferral breakdown (77 wake.deferred, 22:51:33.024Z..02:34:42.321Z): 26 `build_in_progress:game_dll_building`, 51 `build_in_progress:batch_build_pending`. Code cause is explicit: agent-wake.py `max_active_wakes_during_build = 0` and that gate is `overridable=False` (agent-wake.py:192-193), so `max_defer_seconds = 1800` cannot rescue a reviewer while a build train is active. So the fallback that this issue already tracks is necessary but not sufficient: even a healthy adapter would not have started for ~3.5 h.
+
+Separate observation worth one bounded check, labelled inference: 300 `wake.daemon.error` records mention this wake between 22:51:54.979Z and 02:43:26.028Z across 8 daemon PIDs (1916, 5252, 15936, 17536, 23884, 25344, 27256, 31724): 134 WinError 5, 83 Errno 13, 81 WinError 32, 2 WinError 2, all renaming `<wake>.json.tmp` -> `<wake>.json`. Two daemons deferred the same wake 63 ms apart (22:55:49.034 pid 5252, 22:55:49.097 pid 23884). Inference: `build_friction.wake_reviewer()` starts `agent-wake.py run --once` per created issue while a persistent daemon also runs, so the queue is drained by competing processes. Not claimed or fixed by me; the smallest check is whether a daemon single-instance guard exists for the request-file rename path.
+
+Sources: `.dev/agent-wake/events.jsonl`, `.dev/build-timings/game-dll-20261213T225029880366Z-009bf6.jsonl`, `logs/2026-12-13/20261213_221411/dev-loop/events.jsonl` line 180-181.
+
+## Review (evidence)
+
+### 2026-12-14T02:58:51.793Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence: over-budget reviewer wake 4 h 08 m late, launched twice, 1,297 request-file lock errors
+
+Occurrence: `wake-67bdfb3ff7d9` for issue `issue-fc441307eca9`, wait `game-dll-build:2026-12-13T22:34:28.186Z`.
+Reviewer: build-wait-reviewer, 2026-12-14. Read-only: no source edit, no build, no wake/user-configured change, no fix or proof claimed. This entry only appends occurrence evidence; it does not restate the canonical analysis in this thread.
+
+DIRECT FACTS (`.dev/agent-wake/events.jsonl`, `.dev/agent-wake/requests/wake-67bdfb3ff7d9.json`)
+- `wake.queued` 2026-12-13T22:35:30.940Z (pid 27132).
+- 88 `wake.deferred` between 22:35:33.429Z and 2026-12-14T02:34:42.312Z, all reason `build_in_progress:game_dll_building` or `build_in_progress:batch_build_pending`. No `wake.deferred.override` was emitted for this request at any point.
+- First dispatch: `wake.claimed` + `wake.launched` 2026-12-14T00:56:29.5xxZ via adapter **codex**, child pid 17128 (pid 27256). Then `wake.retry` adapter opencode at 00:57:18.734Z and again 00:57:18.739Z (two daemons, pids 5252 and 27256).
+- Effective dispatch: `wake.claimed` + `wake.launched` 2026-12-14T02:44:01.1xxZ via adapter **opencode**, child pid 21884 (pid 15936), session `ses_d8d9078c4ffeUuYtQevyaHu7rw` opened 02:44:02.419Z.
+- Queue-to-launch latency: **14,910 s (4 h 08 m 30 s)**. Two `wake.launched` events exist for one wake request, so a reviewer activation was started twice from one over-budget wait.
+- 1,297 `wake.daemon.error` events reference this wake's request file between 22:35Z and 02:43:54Z, from 8 distinct daemon PIDs (1916, 5252, 15936, 17536, 23884, 25344, 27256, 31724). Two distinct texts only: `[Errno 13] Permission denied: ...wake-67bdfb3ff7d9.json.tmp` (607) and `[WinError 32]/[WinError 5] ... .json.tmp -> .json` (690). 2,813 `wake.daemon.error` events were logged journal-wide since 22:35Z, so this single request produced ~46 % of them.
+
+CONTRIBUTING CAUSE VISIBLE IN SOURCE (read-only)
+`devscripts/agent-wake.py:131-151` treats `batch_pending` as an active build (`return True, "batch_build_pending"`), and `:166-175` states the build rule is never overridable (`:193` `overridable=False`); only CPU/RAM deferral expires at `max_defer_seconds` (`:44`, 1800 s). Under Mode 3 batch — the current default — a pending batch is a steady state, so this wake was structurally unable to run for hours even though the host was not building. That is distinct from the codex-adapter/model-check failure already recorded above and should be scoped with it or split explicitly.
+
+SMALLEST USEFUL NEXT CHECK
+1. Decide whether `batch_pending` alone may gate reviewer wakes, or must expire like resource pressure. Evidence for the decision: 88 defers with only `batch_pending`/`game_dll_building`, zero overrides, 4 h 08 m late, for a read-only review that changes nothing in the tree.
+2. Fix the request-file write path so one wake cannot emit ~1,300 lock errors; a single bounded retry plus one error event is enough evidence of contention.
+3. Confirm no codex child was left running for the 00:56:29 launch: pid 17128 was already gone when checked at 2026-12-14T02:5xZ, and its log path was later reused by the opencode session, so the codex attempt's own output is not separately recoverable.
+
+UNKNOWNS
+Whether the 1,297 errors came from genuinely concurrent daemons or from one daemon retrying; and whether dual launch (codex then opencode) happened for other wake ids — not counted in this entry.

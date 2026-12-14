@@ -780,3 +780,15 @@ NEXT DISCRIMINATING CHECK (one, cheapest; owner arm-jitter-ads-json with animati
 PROCESS REVIEW
 - Build-resource gaps in this sweep's sync were checked against docs/issues before appending anything: 33c9bc and 849dd4 were already appended to issue-97eab3566b98 by build-wait-reviewer today with an owner ask; the 84779f attempt is recorded on issue-136d4553ff92 (provenance). The one not yet recorded as a resource gap_key, 84779f (48.234 s, gen 1166, captured but unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics), is appended once to issue-97eab3566b98 in this sweep. No host-pressure cause is inferred.
 - New process evidence: three runtime_proven proof tasks created Dec-06..09 (52aa65082862, 4cad03f54a98, 1a32fa972b5a) sat unproven across roughly 100 published generations (1067 -> 1166) while Dec-07..10 runs produced zero aim/foot/lead events; successive sweeper reviews (through 945 and this one) re-derive the same absence. One specific proposal with measurable target and smallest experiment is appended to issue-91e3384b219b in this sweep; it extends, and does not duplicate, the Dec-03 NPC-actor/translated-payload proposal and the Dec-04 lead-foot-unproven entry already recorded there.
+
+## Scheduled independent review
+
+### 2026-12-14T02:11:55.090Z — lua-total-mode-issue
+
+A bounded independent review was queued as wake wake-150fcf7e482e after 2057 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-14T02:49:08.915Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-f96392263a2a after 2060 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

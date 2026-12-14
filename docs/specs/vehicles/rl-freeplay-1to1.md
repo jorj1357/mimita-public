@@ -370,6 +370,32 @@ feeling is the opt-in stylish profile: base `1.0` + wall `1.5`. Live tuning:
 `up_z`, `scale`, `accel_mps2`, wheel contacts, throttle, and speed at most
 every 30 ticks.
 
+### R-RL-WALL-HOLD-01 — a wall the car has touched holds like the ground
+
+Creator decision (2026-12-14): being on a wall must feel like being on the
+ground. Once at least one wheel has reported a real contact with a wall-like
+normal (`|normal.z| < 0.7`), the car is held to that surface by a bounded
+normal force so its wheel rays keep finding real contact while it drives,
+slides or settles. It may still slide down the wall when the driver is not
+throttling or boosting, and the wheel contact, friction and drive then behave
+as they do on the floor.
+
+Numbers (profile `physicsTuning`): `wallHoldEnable` (default `false`; the RL
+freeplay profile enables it), `wallHoldAccelMps2` (default `40`), and
+`wallHoldGraceTicks` (default `240`). The hold applies `-normal * accel * mass
+* dt` while the remembered surface is wall-like and the last real wall touch is
+within the grace window. It never grants `grounded` by itself and adds no force
+on the floor.
+
+Good events: `vehicle.wall.hold` with `wheel_contacts >= 1` on most rows,
+`normal` wall-like, and `vehicle.state` `wall_grounded=true` with
+`wheel_mask=15` while boosting straight up a wall.
+
+Bad events: a hold row after a jump release without a new wall touch; a hold on
+a floor-like normal; a `vehicle.stick` or `vehicle.wall.hold` row with
+`wheel_contacts = 0` beyond the grace window; the car leaving the wall without
+a jump, a chassis impact or the surface ceasing to be a wall.
+
 ## 10. Drive, boost, jump, dodge
 
 - Drive force is applied through the friction-limited wheel model, not by

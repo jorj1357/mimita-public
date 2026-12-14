@@ -572,6 +572,13 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         out.wheelDriveReducedScale = readFloat(
             tuning, "wheelDriveReducedScale", out.wheelDriveReducedScale,
             0.0f, 10.0f);
+        out.wallHoldEnable = readBool(tuning, "wallHoldEnable",
+                                      out.wallHoldEnable);
+        out.wallHoldAccelMps2 = readFloat(
+            tuning, "wallHoldAccelMps2", out.wallHoldAccelMps2, 0.0f, 500.0f);
+        out.wallHoldGraceTicks = static_cast<int>(readFloat(
+            tuning, "wallHoldGraceTicks",
+            static_cast<float>(out.wallHoldGraceTicks), 0.0f, 2400.0f));
         out.lateralFriction = readCurve(tuning, "lateralFriction",
                                         out.lateralFriction);
         out.handbrakeLatFrictionFactor = readCurve(

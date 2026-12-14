@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "animation_gold_baseline_v1",
+  "description": "Animation smoothness gold suite. Groups the scenarios that define the accepted local presentation behavior: the camera must advance on rendered frames (not the fixed tick) and the absolute-arm correction must stay inside its per-tick budget. Guards the two measured regressions fixed on 2026-12-14.",
+  "created_utc": "2026-12-14T02:25:00Z",
+  "issue": "issue-7c963343e9bf",
+  "acceptance": "A PASS is objective scenario evidence on a pinned generation, not human feel acceptance. Human acceptance of generation 1233 was given in chat on 2026-12-14 ('its seems good', 'much better') with two known gaps recorded: arms can still point up at random, and NPCs can hold an arm backward.",
+  "scenarios": [
+    {
+      "id": "animation_camera_continuity_v1",
+      "behavior": "camera-presentation",
+      "guards": "the local camera advances every rendered frame; distinct camera positions per second must exceed 90 with a distinct_ratio of at least 0.85 in a moving window (the 60 Hz staircase capped at 55-61)"
+    },
+    {
+      "id": "animation_arm_rate_bound_v1",
+      "behavior": "arm-aim",
+      "guards": "the applied absolute-arm correction stays inside max(5 deg, camera_step+5 deg); anim.arm.snap must stay absent while walking fast armed and unarmed"
+    }
+  ]
+}

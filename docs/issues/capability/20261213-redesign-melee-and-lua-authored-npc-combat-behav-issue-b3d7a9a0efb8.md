@@ -149,3 +149,64 @@ paths: ['src/npc/npc.cpp', 'src/npc/npc-combat.cpp', 'src/npc/npc-state-machine.
 risk: A Lua wrapper that still calls hard-coded C++ choices would not meet the goal. Preserve C++ authoritative physics, collision, weapon legality, damage and networking; bound script work per tick and preserve server tick rate. Migration can expose missing generic capabilities, each of which must be identified as a reusable primitive rather than a C++ NPC policy exception.
 proof_expectation: Pinned live Fun Counter Strike run with generation, run id, script project/hash, server/client journals, sample sizes, decision/action events, save-to-live activation latency, server tick/FPS, invalid-edit rollback, regression results, and human gameplay acceptance. A build or script-loaded event alone is insufficient.
 context_id: ctx-5d1e31c0d20c
+
+## User quote
+
+### 2026-12-14T02:25:25.187Z — npc-luau-gate-workflow
+
+Via npc-luau-gate-workflow; supports Applies the project's two-gate workflow to the Lua-authored NPC/Fun Counter Strike goal, requesting concrete runtime events, assertions, proof of live edit, and human acceptance.:
+
+> can u apply gate 2 workflow to it  like how to gert events and asserts etc tat its working and u can edit npc beahvior thru lua and liek we remake fun counter strike mode thru the lua so we can edit npc behaivor
+
+## Agent suggestion
+
+### 2026-12-14T02:26:41.127Z — npc-luau-gate-workflow
+
+Deep two-gate proof design for the Lua-authored Fun Counter Strike NPC goal (2026-12-14). This is a proof-design hold point, not an implementation or behavior-complete claim. Reuse docs/workflows/issue-intake-and-triage.md, docs/specs/dev-loop/quality-gates.md, and the existing dev-loop scenario evaluator; do not create a second runner. Gate 1 is automated plus pinned live-runtime evidence. Gate 2 is the human observing that exact pinned behavior and accepting/rejecting how it feels.
+
+CAPABILITY INVENTORY — verified source evidence:
+- Live Luau host emits luau.script.loaded and luau.script.reloaded with script_id/hash, from_hash/to_hash, tick and reload_latency_ms in src/luau/luau-script-host.cpp around 4557-4566. It also emits code_editor.live_reload.applied with world_id/tick/reload_latency_ms around 4571-4576. Target for valid edits is <=1000 ms per docs/specs/mods/luau-scripting.md around 1080; report measured save-to-activation and activation-to-first-effect separately.
+- Lua api_npc_set_behavior emits luau.npc.behavior in src/luau/luau-script-host.cpp around 1645, but this only proves changing a named behavior preset. It does not prove Lua made each NPC goal/target/combat/movement decision.
+- Existing C++ telemetry includes npc.goal-changed (src/npc/npc.cpp around 1647; actor, team, profile, goal_kind, target_actor, state), npc.target-changed (src/network/server-npcs.cpp around 3891; actor, previous_target, target_actor, target_reason, generation, target_distance), npc.fire-gate/npc.fire-blocked/npc.shot (src/npc/npc-combat.cpp around 97, 131, 174), and npc.movement-metric (src/npc/npc.cpp around 4819). These prove outcomes/constraints but currently lack a shared policy decision ID and Luau script hash.
+- Therefore current evidence is PARTIAL: the host can live reload Luau; current outcome events can show NPC state changes; source attribution from a particular Lua brain decision to its accepted native action is NOT YET PROVEN. Instrumentation is a Gate 1 prerequisite.
+- The existing scenario evaluator in devscripts/dev-loop.py supports event_sequence, event_fields_equal, event_causal_link, numeric predicates, explicit assertion IDs, and experiment scope. docs/specs/dev-loop/quality-gates.md defines stable assertion records and setup exclusion. Exact scenario predicates must use fields confirmed in current HEAD.
+
+REQUIRED BOUNDED RUNTIME TRACE:
+1. luau.script.loaded/reloaded: world_id, script_id, source_hash/to_hash, tick, reload_latency_ms.
+2. Luau-owned NPC policy decision event (new event; register canonical name first): actor_id, team, mode, script_id, script_hash, decision_id, tick, decision_kind, selected_goal/target/action, concise reason, relevant observation IDs.
+3. Generic native action validation result (new/canonical event or existing owner event extended): actor_id, decision_id, tick, requested_action, accepted, rejection_reason.
+4. Existing outcome record, joined by actor_id and decision_id where applicable: npc.goal-changed / npc.target-changed / npc.shot / objective plant or defuse event / movement metric. No per-tick event spam: edge-trigger decisions plus bounded 1 Hz summaries.
+5. Failure path: luau.script.failed or code_editor.live_reload.rejected; record rejected hash and retain active last-good hash. Script budget/hang events must remain visible and must not stall the server.
+Every added event must identify its producer file/function, source variables and units, consumer, rate, and canonical event name in the issue/spec before implementation. A time-nearby event is not causal evidence; decision_id is the join key.
+
+ASSERTION MATRIX — stable IDs to place in a proof-grade scenario:
+- FCS-LUA-LOAD-01: experiment-scoped load/reload trace identifies the selected FCS NPC script and non-empty active hash; missing/wrong script hash fails.
+- FCS-LUA-EDIT-01: reload latency field is <=1000 ms (host-detected-change-to-activation, clearly labeled); save-to-activation is separately measured from the edit command timestamp. Do not conflate these clocks.
+- FCS-LUA-DECISION-01: after the edit marker and activation tick, a policy decision for the selected NPC has the new script hash and expected changed goal/action. Assert the same actor_id/script_hash and increasing tick in ordered sequence.
+- FCS-LUA-ACTION-01: the decision_id from that policy decision equals the native action validation decision_id; accepted=true for a legal action. Then require the corresponding existing goal/target/combat/objective outcome for that actor. Missing identity, C++ policy fallback, rejected action, or no visible result fails.
+- FCS-LUA-SAFETY-01: illegal weapon/movement request is rejected by the shared native legality owner with a reason; no unauthorized damage/shot/action outcome is produced.
+- FCS-LUA-ROLLBACK-01: malformed edited hash produces a rejection/failure; no decision uses that hash; active last-good hash and behavior continue. Repaired edit then activates and produces a decision under the repaired hash.
+- FCS-LUA-PERF-01: named FCS workload reports server tick p50/p95/max and client frame-time p50/p95/p99 with sample counts and exact run identity. Compare to the existing 60 Hz server / 240 FPS targets; a baseline miss remains visible and blocks a claim that Lua preserved budget.
+All scenario assertions use scope=experiment, stable IDs, expected/actual/unit/tolerance, and exact matched journal refs. Setup includes launch, NPC spawn/role assignment, round countdown, and script baseline; assertions begin only after an explicit experiment edit marker. Pin map, mode, NPC IDs, team, generation, EXE/DLL hashes, script project/hash, run ID/PID, and server/client journal paths. First use one NPC and one deterministic Lua edit that changes one distinguishable goal; expand to combat/objective behavior after that vertical slice proves source attribution.
+
+POSITIVE/NEGATIVE CONTROLS AND MUTATIONS:
+- Positive control: unchanged baseline policy produces its declared goal/action; edited policy selects a distinct declared goal/action and that exact active hash appears in the decision trace.
+- Negative control A: change expected target/script hash in the assertion; it must fail.
+- Negative control B: restore the old policy or remove the changed branch; FCS-LUA-DECISION-01 must fail because the expected distinct goal is absent.
+- Negative control C: submit a malformed Luau revision; reload must reject it and preserve last-good behavior.
+- Safety mutation: make the script request an illegal attack/movement; native validation rejects it and outcome assertions show no bypass.
+Evaluator fixture mutations only prove evaluator sensitivity. At least one behavior mutation must run through the pinned game and fail the runtime assertion; then restore the accepted implementation and pass again. Keep every attempt and first failure in the existing issue attempt ledger with its run/build/journal paths and lesson.
+
+REGRESSION SET:
+Fun Counter Strike roster/team assignment and mode loadout; bomb carrier/drop/plant/defuse/round result; NPC target visibility and LOS/fire legality; navigation/progress/stuck recovery; respawn; script invalid-edit/last-good recovery; Luau tick/memory budget; server tick and client FPS. Reuse existing scenarios/regression commands after inventory; do not write “all regressions pass” until named commands and pinned candidate results are recorded. Any unsupported required predicate is a dependency/blocker, not a passing placeholder.
+
+GATE 1 exit: all required assertion IDs pass on the final pinned candidate; runtime behavior mutation fails the right assertion and restored code passes; negative controls and affected regression suite pass; performance evidence is recorded; proof report references the exact journals. Status remains NOT TESTED until an implementation agent runs this.
+
+GATE 2 human review: open the same pinned run visibly. The human edits/saves the Luau brain during a live FCS round and confirms the selected NPC changes its route/tactic within the measured target, continues valid combat/objective play, and visibly feels responsive, competent, readable, and fun without feeling like it cheats or repeats one tactic. Human marks each feel criterion ACCEPTED or REJECTED and records the observed behavior, run/build/script hashes, and any missed detail. An agent cannot mark this gate passed. Rejection creates a quantified tuning/spec update, then reruns affected Gate 1 assertions and Gate 2 on the final candidate.
+
+NEXT DEPENDENCY-ORDERED WORK:
+1. Finish source/API inventory and resolve missing generic read/action capabilities; register new canonical event names and exact contracts.
+2. Implement the Luau decision event + decision_id through native validation/outcome path, and a proof-grade FCS scenario using current evaluator.
+3. Prove one NPC's goal change after a live Lua edit, including rollback and behavior mutation.
+4. Migrate target selection, movement-technique choice, weapon/combat, plant/defuse and squad policy one slice at a time; delete corresponding C++ policy after each slice is proven.
+5. Complete Gate 1 on the final FCS Lua brain, then request human Gate 2 review.

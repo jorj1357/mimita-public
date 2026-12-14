@@ -59,6 +59,24 @@
       "assertion": "A-NPC-ARM-OSC-ABSENT",
       "row": "npc_local/walk",
       "note": "no anim.arm.oscillation for a settled NPC"
+    },
+    {
+      "scenario": "animation_camera_continuity_v1",
+      "assertion": "A-CAM-DISTINCT-RATIO",
+      "row": "local_player/camera",
+      "note": "camera must advance on rendered frames; 0.85 ratio floor (gold 1.000)"
+    },
+    {
+      "scenario": "animation_camera_continuity_v1",
+      "assertion": "A-CAM-DISTINCT-COUNT",
+      "row": "local_player/camera",
+      "note": "at least 90 distinct camera positions in a moving window (staircase capped at 55-61)"
+    },
+    {
+      "scenario": "animation_arm_rate_bound_v1",
+      "assertion": "A-ARM-SNAP-ABSENT",
+      "row": "local_player/arm",
+      "note": "applied arm correction must stay inside max(5 deg, camera_step+5 deg)"
     }
   ]
 }

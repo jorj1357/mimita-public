@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "id": "animation_camera_continuity_v1",
+  "description": "Gold camera-continuity regression. The local camera must advance on rendered frames, not on the fixed tick. Guarded regression: the camera was anchored to the fixed-tick player position, so it occupied only 55-61 distinct positions per second at any frame rate (measured generation 1230, user described it as '60hz movement ... tick 1 then tick 2'). Generation 1233 measured median 109 and max 403 distinct positions with many windows at ratio 1.000. Thresholds confirmed by the user 2026-12-14: distinct_ratio >= 0.85 and distinct_positions >= 90 in at least one moving window.",
+  "launch": {
+    "profile": "npc-navigation",
+    "launch_mode": "9",
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_player_ready",
+      "wait_for_event": "state.player-core.created",
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "settle",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "steps": [
+    {
+      "id": "walk_forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "1200"
+      ],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "walk_back",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "1000"
+      ],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "strafe_left",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "900"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "strafe_right",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "-1",
+        "900"
+      ],
+      "delay_ms_after": 2000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-CAM-PROBE-PRESENT",
+      "type": "event_present",
+      "event": "camera.render.step_probe"
+    },
+    {
+      "id": "A-CAM-DISTINCT-RATIO",
+      "type": "event_field_any_at_least",
+      "event": "camera.render.step_probe",
+      "field": "distinct_ratio",
+      "value": 0.85
+    },
+    {
+      "id": "A-CAM-DISTINCT-COUNT",
+      "type": "event_field_any_at_least",
+      "event": "camera.render.step_probe",
+      "field": "distinct_positions",
+      "value": 90
+    }
+  ],
+  "timeout_seconds": 180
+}

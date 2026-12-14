@@ -4930,6 +4930,85 @@ void VehicleSystem::updateArcadeControls(VehicleState& state,
         }
     }
 
+    // ── Wall hold (R-RL-WALL-HOLD-01, creator-approved 2026-12-14) ───────
+    // The creator's contract: once a wheel has touched a wall the car does not
+    // come off it unless the driver jumps, the chassis is hit, or the surface
+    // stops being a wall. Being on a wall should feel like being on the ground:
+    // you can slide down it when you stop boosting, but you keep wheel contact.
+    // The hold presses the car into the surface it already touched so the
+    // wheel rays keep finding real contact; it invents no grounded state and
+    // does nothing on the floor.
+    if (profile.physicsTuning.wallHoldEnable)
+    {
+        struct WallHoldState
+        {
+            glm::vec3 normal{0.0f, 0.0f, 1.0f};
+            uint64_t lastTouchTick = 0;
+            uint64_t releaseUntilTick = 0;
+            bool active = false;
+            bool jumpHeldLast = false;
+        };
+        static std::unordered_map<uint32_t, WallHoldState> sWallHold;
+        WallHoldState& hold = sWallHold[state.id];
+        const bool wallTouch =
+            wheelContacts > 0 && glm::length(groundUp) > 1e-5f &&
+            std::fabs(groundUp.z) < 0.7f;
+        if (wallTouch)
+        {
+            hold.normal = groundUp;
+            hold.lastTouchTick = tick;
+            hold.active = true;
+        }
+        // A jump is the creator's exit. A deep chassis contact means the car
+        // was hit or wedged, so the hold releases instead of fighting it.
+        const bool jumpEdge = state.jumpHeld && !hold.jumpHeldLast;
+        hold.jumpHeldLast = state.jumpHeld;
+        if (jumpEdge || entity.lastContactPenetration > 0.05f)
+        {
+            hold.active = false;
+            hold.releaseUntilTick = tick + 30u;
+        }
+        // Reaching a floor-like surface ends the wall state.
+        if (wheelContacts > 0 && glm::length(groundUp) > 1e-5f &&
+            std::fabs(groundUp.z) >= 0.7f)
+            hold.active = false;
+        const uint64_t grace = static_cast<uint64_t>(
+            std::max(0, profile.physicsTuning.wallHoldGraceTicks));
+        if (hold.active && tick >= hold.releaseUntilTick &&
+            tick - hold.lastTouchTick <= grace &&
+            std::fabs(hold.normal.z) < 0.7f &&
+            profile.physicsTuning.wallHoldAccelMps2 > 0.0f)
+        {
+            applyPhysicalEntityImpulse(
+                entity,
+                -hold.normal * (profile.physicsTuning.wallHoldAccelMps2 * mass *
+                               dt),
+                com);
+            static thread_local uint64_t sLastHoldLogTick = 0;
+            if (tick > sLastHoldLogTick + 30u)
+            {
+                sLastHoldLogTick = tick;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.wall.hold", std::to_string(state.id),
+                    "wall hold pressing the car into its wall surface", tick,
+                    {{"vehicle_id", state.id},
+                     {"normal", {hold.normal.x, hold.normal.y, hold.normal.z}},
+                     {"wheel_contacts", wheelContacts},
+                     {"accel_mps2", profile.physicsTuning.wallHoldAccelMps2},
+                     {"ticks_since_touch", tick - hold.lastTouchTick},
+                     {"speed_mps", glm::length(entity.velocity)},
+                     {"throttle", state.throttle},
+                     {"boost", state.boostInput}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
+        else if (hold.active && tick - hold.lastTouchTick > grace)
+        {
+            hold.active = false;
+        }
+    }
+
     // ── RocketSim auto-roll ─────────────────────────────────────────────
     // RocketSim applies this with throttle when 0 < wheels < 4 OR the chassis
     // has world contact (Car.cpp:135, 834-867). The old roof-only trigger left

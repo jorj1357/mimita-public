@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "suite": "animation_gold_baseline_v1",
+  "recorded_utc": "2026-12-14T02:25:00Z",
+  "acceptance": "Gold candidate recorded from the run the user accepted in chat. PASS is objective scenario evidence on generation 1233; it does not cover server-side NPC arm behavior or the two known gaps.",
+  "generations": [
+    1233
+  ],
+  "dll": "build/game/generation-1233/game-g1233.dll",
+  "results": {
+    "animation_camera_continuity_v1": {
+      "result": "PASS",
+      "run_id": "20261214_022046",
+      "game_generation": 1233
+    },
+    "animation_arm_rate_bound_v1": {
+      "result": "PASS",
+      "run_id": "20261214_022447",
+      "game_generation": 1233
+    },
+    "animation_pose_smoothness_walk_v1": {
+      "result": "FAIL (pre-existing assertions)",
+      "note": "camera and arm metrics measured on run 20261214_011122; the scenario's own arm-oscillation assertion is not part of this gold bar",
+      "run_id": "20261214_011122",
+      "game_generation": 1233
+    }
+  },
+  "measured": {
+    "camera_distinct_positions_per_second": {
+      "before_generation_1230": "55-61 (capped)",
+      "after_generation_1233": "median 109, max 403, many windows at ratio 1.000"
+    },
+    "arm_step_deg": {
+      "p50": 6.42,
+      "max": 11.71,
+      "note": "observed up to 32 deg during a fast camera sweep, which the clamp's own camera_step term permits"
+    },
+    "local_player_snaps_walk_run": 3,
+    "local_player_snaps_live_combat_session": 48,
+    "server_side_npc_arm_oscillation": "present (4 events on run 20261214_022123) - tracked open defect"
+  },
+  "known_gaps": [
+    "arms can still point up at random occasionally (target defect, not rate)",
+    "NPCs can hold an arm backward sometimes (server-side aim direction)",
+    "mid and far actor limb cadence is intentionally below 60 Hz per the 2026-12-13 decision",
+    "local-player snaps on a combat workload have not been re-measured since the camera fix"
+  ]
+}

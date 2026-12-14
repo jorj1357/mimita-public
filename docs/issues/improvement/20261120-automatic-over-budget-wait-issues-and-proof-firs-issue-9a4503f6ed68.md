@@ -1633,3 +1633,39 @@ IDENTITY ACCEPTANCE, still unmet (restating review 217 with today data)
 - A machine consumer cannot join the wait to its attempt without parsing that tail.
 
 Not claiming completion; no owner assumed.
+
+## Review (confirmed-with-open-defects)
+
+### 2026-12-14T02:58:51.398Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence + budget measurement for the flat 60 s wait policy (append to issue-9a4503f6ed68)
+
+Reviewer: build-wait-reviewer (wake-67bdfb3ff7d9), 2026-12-14. Read-only: no source/config/doc edit, no build, no run, no close, no fix claimed. Occurrence thread: `issue-fc441307eca9` (wait `game-dll-build:2026-12-13T22:34:28.186Z`).
+
+COUNTS (direct SQL on `.dev/agent-coord/brain.db`, 2026-12-14)
+- Issues titled `Wait over budget: game-dll-build at game_build`: **474**, of which 0 closed (380 in_review, 93 new, 1 assigned).
+- Open build-friction issues: **580**; build-friction issues ever closed: **3**.
+- 470 of the 474 carry a measured `elapsed_seconds`: min 60.003 s, median **60.651 s**, p90 **61.733 s**, max 151.855 s. Only 13 are ≥ 65 s; exactly 1 is ≥ 120 s.
+- Busiest day: 2026-11-22 with 83; 2026-12-13 17; 2026-12-14 (so far) 4.
+- Earlier figure in review 3 of this issue ("465 game-dll, 525 total") is superseded by these numbers; the direction of the finding is unchanged.
+
+WHAT THE DISTRIBUTION SAYS
+The signal is a threshold-crossing artifact, not a latency population: 97.2 % of measured occurrences are under 65 s, i.e. they are the first scan after 60.000 s (`devscripts/dev-loop.py:4104-4165`, 1 s cadence, budget `WAIT_ISSUE_SECONDS` at `:119-120`). The builds behind them are ordinary whole-game DLL builds: the occurrence reviewed today (attempt `game-dll-20261213T223428559184Z-de2f82`) ran 157.016 s wall, 110.4 s compile, slowest TU 52.5 s, max per-TU queue wait 74.9 s, and finished **under its own approved 300 s budget** (postmortem `expected_seconds=300.0`, overrun −142.98 s) with `success=true`, generation 1216 published.
+
+FALSIFIABLE CHECK (arithmetic replay of the 470 recorded values; no build required)
+- 65 s budget → 13 issues instead of 470 (−97.2 %).
+- 90 s budget → 1 issue instead of 470 (−99.8 %).
+If after such a change the journal still shows one new game-dll wait issue per build, the hypothesis is wrong and the cause is elsewhere.
+
+SPEC CONFLICT TO RESOLVE HERE (not resolved by an agent)
+- `docs/specs/dev-loop/change-to-evidence-latency.md:175-177` and `:184-188`: search open issues for the same root cause and append instead of creating duplicates.
+- `docs/specs/dev-loop/change-to-evidence-latency.md:191-196`: one issue per exact wait occurrence, `wait_id` as dedupe key — implemented in `devscripts/build_friction.py:144-201`.
+Both cannot hold at 474 open copies of one root cause with no owner. A decision on the policy (per-occurrence issue vs. per-root-cause rollup, plus budget/aggregation) is human-owned per `:154-155` and `:200-202`.
+
+RELATED DEFECTS FOUND ON THE SAME OCCURRENCE (tracked elsewhere, not duplicated here)
+- Wait record quality: `generation` is `null` during the build because `game_build_generation` is only set on completion (`devscripts/dev-loop.py:3506` read at `:4162`); `reason` is the last 240 chars of stdout (`:3314`, used at `:4157`) and is unreadable (`0016.0,"build_attempt_id":...`).
+- Wake dispatch: 88 defers, first codex launch 00:56:29Z, effective opencode launch 02:44:01Z = 14,910 s late, 1,297 `wake.daemon.error` on the request `.json.tmp` rename from 8 daemon PIDs; appended to `issue-84c584957e65`. The build-first deferral is never overridable (`devscripts/agent-wake.py:131-151`, `:166-175`, `:193`), so Mode 3 `batch_pending` (the steady state) can starve reviewer wakes for hours.
+
+No state change requested from this review beyond human triage of the policy decision.

@@ -475,7 +475,7 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
             Correction correction = Correction::None;
             if (serverResetPose && error > 0.25f)
                 correction = Correction::SnapReset;
-            else if (error > 1.0f)
+            else if (error > 2.0f)
                 correction = sClientStallPending
                                  ? Correction::SnapStallResync
                                  : Correction::SnapDivergence;
@@ -539,11 +539,18 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
                 correction != Correction::SnapStallResync &&
                 correction != Correction::SnapDivergence &&
                 error <= 1.0f &&
-                (velocityDelta > 0.01f || angularDelta > 0.01f);
+                (velocityDelta > 0.35f || angularDelta > 1.0f);
             if (velocityAdopted)
             {
-                e->velocity = serverVelocity;
-                e->angularVelocity = serverAngular;
+                // Blend toward the aged authority instead of hard-setting it.
+                // The old 0.01 m/s threshold replaced the client velocity on
+                // essentially every snapshot, which read as artificial drag on
+                // a rolling or falling ball (run 20261214_011245:
+                // 10,702 velocity corrections in 16 minutes).
+                e->velocity = glm::mix(glm::vec3(e->velocity), serverVelocity,
+                                       0.35f);
+                e->angularVelocity = glm::mix(glm::vec3(e->angularVelocity),
+                                              serverAngular, 0.35f);
                 if (correction == Correction::None)
                     mode = "velocity";
             }

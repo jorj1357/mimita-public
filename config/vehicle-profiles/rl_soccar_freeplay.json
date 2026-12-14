@@ -81,6 +81,7 @@
     // Opposite input at/above this cosine latches a full cancel: dodge torque
     // goes to zero and the flip-axis spin is damped until landing.
     "cancelOppositeThreshold": 0.5,
+    // "cancelOppositeThreshold": 0.99,
 
     // FLIP_INITIAL_VEL_SCALE 500 uu/s and the forward-speed scaling factors.
     "initialDeltaVelMps": 5.0,
@@ -136,11 +137,20 @@
 
     // Powerslide is analog: rise 5/s, fall 2/s. Lateral friction drops to 0.1,
     // longitudinal friction stays between 0.5 and 0.9.
-    "powerslideRisePerSecond": 5.0,
-    "powerslideFallPerSecond": 2.0,
-    "powerslideLatFrictionScale": 0.1,
-    "powerslideLongFrictionMin": 0.5,
-    "powerslideLongFrictionMax": 0.9,
+    // "powerslideRisePerSecond": 5.0,
+    "powerslideRisePerSecond": 10.0,
+    // "powerslideFallPerSecond": 2.0,
+    "powerslideFallPerSecond": 1.0,
+    // "powerslideLatFrictionScale": 0.1,
+    "powerslideLatFrictionScale": 0.01,
+    // "powerslideLatFrictionScale": 0.9,
+    // "powerslideLatFrictionScale": 0.01,
+    // "powerslideLongFrictionMin": 0.1,
+    // "powerslideLongFrictionMin": 0.5,
+    "powerslideLongFrictionMin": 0.01,
+    // "powerslideLongFrictionMax": 0.5,
+    "powerslideLongFrictionMax": 0.01,
+    // "powerslideLongFrictionMax": 0.9,
 
     // Rocket League cars are rigid on the ground: tyre and suspension forces
     // must not pitch or roll the chassis, so accelerating or reversing cannot
@@ -155,7 +165,9 @@
 
   "steering": {
     // STEER_ANGLE_FROM_SPEED_CURVE at 0 m/s is 0.53356 rad = 30.57 degrees.
-    "maxAngleDeg": 30.57,
+    // "maxAngleDeg": 30.57,
+    // "maxAngleDeg": 35.57,
+    "maxAngleDeg": 45.57,
     "speedFalloff": 0.55,
     "returnRate": 6.0
   },
@@ -163,11 +175,16 @@
   "powerslide": {
     // Handbrake lateral grip multiplier while sliding.
     "gripScale": 0.05
+    // "gripScale": 0.01
+    // "gripScale": 0.5
   },
 
   "wall": {
     // Surface adhesion while driving on walls/ceiling (uu/s^2 -> m/s^2).
-    "adhesionForce": 18000.0,
+    // "adhesionForce": 18000.0,
+    // "adhesionForce": 36000.0,
+    // "adhesionForce": 360009.0,
+    "adhesionForce": 360009312.0,
     "adhesionMaxNormalUpDot": 0.35,
     "slideGravityScale": 1.0
   },
@@ -175,9 +192,12 @@
   "wheelContact": {
     // Three rays across the wheel width, plus live-tunable contact envelope.
     // Defaults 1.0 keep the RocketSim radius/rest reference values.
-    "widthScale": 1.0,
-    "radiusScale": 1.0,
+    // "widthScale": 1.0,
+    "widthScale": 0.0,
+    // "radiusScale": 1.0,
+    "radiusScale": 0.0,
     "reachScale": 1.0
+    // "reachScale": 1.5
   },
 
   "ballContact": {
@@ -196,7 +216,9 @@
     "extraImpulseMaxDeltaVelMps": 46.0,
     // A resting roof dribble must not receive the hit intent impulse; real
     // hits are well above 3 m/s relative speed.
-    "extraImpulseMinRelativeSpeedMps": 3.0,
+    // "extraImpulseMinRelativeSpeedMps": 3.0,
+    // "extraImpulseMinRelativeSpeedMps": 0.01,
+    "extraImpulseMinRelativeSpeedMps": 999.01,
     "extraImpulseCurve": [
       [0.0, 0.65],
       [5.0, 0.65],
@@ -263,7 +285,8 @@
     // Wall/ceiling ray envelope beyond the suspension reach.
     "wallExtraReachM": 0.20,
     // Per-wheel normal impulse ceiling (N per second of tick time).
-    "impulseCapPerSecond": 12000.0,
+    // "impulseCapPerSecond": 12000.0,
+    "impulseCapPerSecond": 12000332234.0,
     // Friction solve scale and the mass term RocketSim uses (mass / divisor).
     "bilateralScale": 0.2,
     "frictionMassDivisor": 3.0,
@@ -271,7 +294,14 @@
     "curveSideThresholdMps": 0.05,
     // Per-wheel drive acceleration and its scale below three contacts.
     "wheelDriveAccelMps2": 4.0,
-    "wheelDriveReducedScale": 0.25
+    "wheelDriveReducedScale": 0.25,
+    // R-RL-WALL-HOLD-01: once a wheel touches a wall, press the car into that
+    // surface so contact and drive continue like they do on the ground. You
+    // still slide down when you stop boosting; jump (or a hard chassis hit)
+    // releases it. 0 disables. Tune accel in m/s^2.
+    "wallHoldEnable": true,
+    "wallHoldAccelMps2": 40.0,
+    "wallHoldGraceTicks": 240
     // Optional curve overrides, (input, output) pairs. Omit to keep the
     // reference curve from rl-constants.h:
     //   "lateralFriction": [[0.0, 1.0], [1.0, 0.2]],

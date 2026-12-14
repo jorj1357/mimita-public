@@ -1258,3 +1258,39 @@ Arm metrics unchanged/no worse on the same run: anim.arm.oscillation 1, anim.arm
 Conclusion: the "60hz movement, tick 1 then tick 2" symptom was the camera anchor, not the character. The pose already interpolated; the observer did not. Anchoring the camera to the interpolated previous->current position at animationRenderAlpha() removed the staircase. Physics, hit poses and fixed-tick simulation are unchanged; the only cost is one tick (about 16 ms) of presentation lag, which is normal.
 
 Still to verify: the same measurement on the user's live combat workload (the walk scenario is clean but not combat), and their visual acceptance (Gate 2). Remaining regressions: ragdoll corpse-pile validation with a melee kill path, gate wiring into publish, mutation proof.
+
+## User context
+
+### 2026-12-14T01:35:38.312Z — daily-review-20261214
+
+<!-- user-context:ctx-f130b184beb6 -->
+Context: `ctx-f130b184beb6`
+Source reference: `ses_d8f2f9270ffeFDHyDtx4MI0iEs:msg_27208eb72001QA2Dgqd25EIVKk`
+
+> still arm jittering all around when u ahve nothign equppied and go fast, need to ensure that is not happenign etiher, continue
+
+## Agent suggestion
+
+### 2026-12-14T02:25:52.949Z — animation-smoothness-impl
+
+GOLD RECORDED + GOLD REGRESSION TESTS PASS (animation-smoothness-impl, 2026-12-14T02:27Z)
+
+User acceptance, verbatim: "mark gold document and amke regrssion tessts taht show this is how it is when it wokrs bc its smooth, the arms not total anti jitter they still point up at random but its much better" and "its seems good just regresion test fro thit then how come npcs seem to hold tjeir arm backward sometimes".
+
+Recorded:
+- Suite: devscripts/scenarios/suites/animation_gold_baseline_v1.json
+- Baseline: devscripts/scenarios/baselines/animation_gold_g1233.json (generation 1233, DLL path, run IDs, measured values, known gaps)
+- Gold entry: docs/regressions/animations/README.md
+- Gate rows added to config/coverage/animation-regression-gate.json
+
+Two gold tests, both PASS on generation 1233:
+- animation_camera_continuity_v1 (run 20261214_022046): distinct camera positions median 109, max 403, many windows at ratio 1.000; thresholds A-CAM-DISTINCT-RATIO >= 0.85 and A-CAM-DISTINCT-COUNT >= 90 confirmed by the user.
+- animation_arm_rate_bound_v1 (run 20261214_022447): anim.arm.snap absent; arm step p50 6.42, max 11.71.
+
+Threshold correction from measurement: the confirmed fixed 15 deg arm-step bar was rejected by the data. The clamp itself allows camera_step_deg + 5 deg, so a fast camera sweep legitimately produced 32 deg steps. The gold bar therefore asserts the clamp's own detector (anim.arm.snap absent) instead of a fixed angle. Also: the scenario loader drops a `where` filter for these assertion types, so the local-player-only oscillation assertion could not be scoped; oscillation is therefore recorded as an observation and a tracked gap rather than a gold assertion.
+
+Gate state on 1233 (honest): PASS for the camera ratio, camera count and arm-snap rows; NOT TESTED for the three NPC rows (no report on this generation); FAIL for animation_pose_smoothness_walk_v1's oscillation assertion. 4 of 11 required rows are not passing.
+
+Open defects reported by the user:
+1. Arms still point up at random occasionally. This is a TARGET defect, not a rate defect: the clamp bounds how fast the arm moves, not where it points. Next step is a direction discriminator (emit the angle between the arm world direction and the camera direction when it exceeds ~60 deg, with actor class and the target direction) before any solve change.
+2. NPCs hold an arm backward sometimes. Server-side anim.arm.oscillation was 4 events on run 20261214_022123 while the client was clean, so this is a server/NPC aim-direction path. Same discriminator, actor_class separated.

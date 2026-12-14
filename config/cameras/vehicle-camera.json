@@ -5,6 +5,7 @@
   // (negative looks down), fov is degrees. Presentation only.
   "distanceM": 2.20,
   "heightM": 0.90,
+  // "heightM": 1.30,
   "pitchDeg": -7.0,
   "fovDeg": 110.0,
   // Rocket League stiffness, 0.0-1.0. 1.0 = glued to the car with no
@@ -40,10 +41,14 @@
   "lookBehindYawDeg": 180.0,
 
   // Hard floor so a collision cannot pull the camera inside the chassis.
-  "minCarDistanceM": 1.40,
+  // "minCarDistanceM": 1.40,
+  "minCarDistanceM": 3.40,
   // Live safety/response tuning. Collision wins over the normal movement rate.
-  "collisionPushbackM": 0.30,
-  "collisionMinDistanceM": 0.90,
+  // "collisionPushbackM": 0.30,
+  // "collisionPushbackM": 3.30,
+  "collisionPushbackM": 0.01,
+  // "collisionMinDistanceM": 0.90,
+  "collisionMinDistanceM": 5.90,
   "collisionResponseInPerSec": 12.0,
   "collisionResponseOutPerSec": 7.0,
   "distanceResponsePerSec": 18.0,
@@ -57,7 +62,8 @@
   "airPitchFollow": 0.35,
   "airPitchMaxDeg": 45.0,
   "keepCarInView": true,
-  "minCarScreenMargin": 0.12,
+  // "minCarScreenMargin": 0.12,
+  "minCarScreenMargin": 1.12,
   // Presentation budget: the camera may follow the car, but its own motion
   // around the car and its angular turn are capped so the view feels
   // consistent. Collision/respawn bypass the linear budget.
@@ -83,7 +89,8 @@
     "stiffness": 1.0,
     "minCarDistanceM": 1.40,
     "keepCarInView": true,
-    "minCarScreenMargin": 0.12,
+    // "minCarScreenMargin": 0.12,
+    "minCarScreenMargin": 1.12,
     // Close-ball framing: extra downward pitch ramps from 0 at
     // nearBallDistanceM + nearBallFalloffM to nearBallExtraPitchDeg at
     // nearBallDistanceM. This puts the car in the bottom third and the ball
@@ -91,8 +98,11 @@
     "nearBallDistanceM": 4.0,
     "nearBallFalloffM": 2.0,
     "nearBallExtraPitchDeg": -18.0,
+    // "nearBallExtraPitchDeg": -180.0,
+    // "nearBallExtraPitchDeg": -70.0,
     "nearBallResponsePerSec": 8.0,
-    "carBottomFraction": 0.33,
+    // "carBottomFraction": 0.33,
+    "carBottomFraction": 0.66,
     "ballTopFraction": 0.33
   }
 }

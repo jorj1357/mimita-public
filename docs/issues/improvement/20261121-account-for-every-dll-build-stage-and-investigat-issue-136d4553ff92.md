@@ -10372,3 +10372,17 @@ A bounded independent review was queued as wake wake-9ccd2aa2d37d after 2053 com
 ### 2026-12-14T00:55:55.380Z — npc-full-luau-audit
 
 A bounded independent review was queued as wake wake-ec224b43ed97 after 2054 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-14T01:30:38.583Z — daily-review-20261214
+
+A bounded independent review was queued as wake wake-ec224b43ed97 after 2055 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (evidence)
+
+### 2026-12-14T01:35:44.367Z — daily-review-20261214
+
+Reviewer: daily-review-20261214
+
+Daily review evidence 2026-12-14: brain_check reports missing_build_resource_measurement gap build-resource-sampling:game-dll-20261214T010933046684Z-731a67. Captured and completed 2026-12-14T01:10:12.972Z; build total 39.922s; summary .dev/build-timings/game-dll-20261214T010933046684Z-731a67.json. Missing matched_prebuild_resource_baseline, host_commit_charge_and_limit, and client_mode_independent_confirmation. This is a measurement gap only; do not infer resource pressure.

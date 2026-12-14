@@ -247,6 +247,13 @@ struct VehiclePhysicsTuningProfile {
     // Per-wheel drive acceleration and the reduced scale below three contacts.
     float wheelDriveAccelMps2 = 4.0f;
     float wheelDriveReducedScale = 0.25f;
+    // Creator-approved wall hold (R-RL-WALL-HOLD-01, 2026-12-14): once a wheel
+    // has touched a wall, press the car into that surface so the rays keep
+    // finding real contact. It invents no grounded state and adds no force on
+    // the floor. Default off; the RL freeplay profile enables it.
+    bool wallHoldEnable = false;
+    float wallHoldAccelMps2 = 40.0f;
+    int wallHoldGraceTicks = 240;
     // Optional curve overrides, (input, output). Empty keeps rl-constants.h.
     std::vector<glm::vec2> lateralFriction;
     std::vector<glm::vec2> handbrakeLatFrictionFactor;

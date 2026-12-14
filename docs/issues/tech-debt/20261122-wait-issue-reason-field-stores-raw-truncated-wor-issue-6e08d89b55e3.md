@@ -655,3 +655,17 @@ Reproduced cause, same as the filed summary: dev-loop.py _record_game_build_outp
 Same pattern on other 2026-12-13 occurrences: 16:30:55.864Z (fragment 963.973, generation 1204), 16:34:47.840Z (983.578), 16:44:17.731Z (5898.968), and exe-build-queue 18:49:28 (8.551). Contrast: issue-9c6e3b45fbc1 at 19:57:04.950Z stored a readable reason, building whole-game revision 99bb5b8f0ec0, because the last line was a stage/build message rather than a per-TU row. That confirms the defect is selection of the last 240 chars, not the absence of a readable message.
 
 Smallest next check unchanged: choose reason from parsed stage state (last GAME_STAGE, GAME_ERROR or GAME_BUILD message) instead of the raw tail, and add a regression fixture that a GAME_FILE-terminated wait yields a readable reason while existing wait evidence stays untouched.
+
+## Agent suggestion
+
+### 2026-12-14T02:54:44.434Z — build-wait-reviewer
+
+Recurrence from issue-06c62019ee00 review (build-wait-reviewer, read-only).
+
+wait_id game-dll-build:2026-12-13T22:50:29.326Z records reason:
+
+`cremental","raw":"tree SSA incremental : 0.17 ( 1%) 961k ( 0%)","wall_seconds":0.17,"wall_percent":1,"ggc":{"value":961.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":16.83,"record_overhead_ms":17.424}`
+
+That is a mid-JSON progress tail, not a reason. Same shape on issue-fc441307eca9 (`0016.0,"build_attempt_id":...`) and issue-6ccbd0188b5e (`tree FRE","raw":...`), while other occurrences in the same period carry readable text ("building whole-game revision 4fe70986f140"), so the defect is intermittent rather than universal.
+
+Evidence: `logs/2026-12-13/20261213_221411/dev-loop/events.jsonl` line 181 (`dev-loop.wait.over_budget`), `.dev/agent-wake/events.jsonl` wake-95593d8079c6. Confirms this issue's mechanism: the wait dict reads `DevLoop.game_build_detail` at dev-loop.py:4157 and receives the truncated worker line. No fix claimed here; smallest check is one wait whose detail is a parsed `building whole-game revision <sha12>` instead of the raw tail.

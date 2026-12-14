@@ -45,6 +45,33 @@ for missing event, reordered event, wrong actor identity, setup-only sample, exa
 boundary, and an absent detector that must not be read as a pass). Fixture proof is
 not runtime proof.
 
+## Gold record (2026-12-14, generation 1233)
+
+Accepted by the user in chat on 2026-12-14 ("its seems good", "much better"), with two
+gaps they reported explicitly. Pinned: generation 1233
+(`build/game/generation-1233/game-g1233.dll`), suite
+`devscripts/scenarios/suites/animation_gold_baseline_v1.json`, baseline
+`devscripts/scenarios/baselines/animation_gold_g1233.json`.
+
+| What is accepted | Evidence (generation 1233) |
+|---|---|
+| The local camera advances on rendered frames, not the fixed tick | `animation_camera_continuity_v1` PASS (run `20261214_022046`); distinct camera positions median 109, max 403, many windows at ratio 1.000, versus 55-61 before |
+| The applied absolute-arm correction stays inside its per-tick budget | `animation_arm_rate_bound_v1` PASS (run `20261214_022447`); `anim.arm.snap` absent, arm step p50 6.42, max 11.71 on the walk run |
+
+Known gaps, recorded so the gold bar is not over-read:
+
+- Arms can still point up at random occasionally. That is a **target** defect: the clamp
+  bounds how fast the arm moves, not where it points.
+- NPCs can hold an arm backward sometimes; server-side `anim.arm.oscillation` was still 4
+  events on run `20261214_022123`.
+- Mid and far actor limb cadence is intentionally below 60 Hz (2026-12-13 decision).
+- Local-player snaps on a combat workload (48 events in the live session) have not been
+  re-measured since the camera fix.
+
+The gate is honest about all of this: on generation 1233 it reports PASS for the camera and
+arm-bound rows, NOT TESTED for the NPC rows that have no report, and FAIL for the walk
+scenario's oscillation assertion.
+
 ## Measured baselines (never edit old rows; append)
 
 | Generation | Run | Local player | Locally simulated NPC | Remote/replica | Verdict source |
