@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "id": "ragdoll_corpse_fairness_v1",
+  "description": "Death-corpse regression for the reported freeze: spawn more NPCs than the corpse solver window, kill repeatedly, and require that corpses actually enter simulation and none is starved of solver time. The freeze being guarded is the old newest-N window, which simulated only the newest max_steps_per_tick corpses and left every older corpse frozen until lifetime_expired (observed live 2026-12-14: 26 corpses, 0 settled, 24 expired). ragdoll.corpse.starved is the fail-closed signal; a missing corpse spawn fails the presence assertion rather than passing silently. Requires at least eight corpses so the solver window (max_steps_per_tick 6) is actually exceeded; fewer corpses fails rather than passing vacuously.",
+  "launch": {
+    "profile": "npc-navigation",
+    "launch_mode": "44",
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_player_ready",
+      "wait_for_event": "state.player-core.created",
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "topup_npcs",
+      "command": "npc_spawn",
+      "args": [
+        "6"
+      ],
+      "delay_ms_after": 2500
+    }
+  ],
+  "steps": [
+    {
+      "id": "equip",
+      "command": "equipweapon",
+      "args": [
+        "rocket_launcher"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "shoot_1",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_2",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_3",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_4",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_5",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_6",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_7",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "shoot_8",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "settle_window",
+      "wait_seconds": 10,
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-RAGDOLL-SPAWNED",
+      "type": "event_count_at_least",
+      "event": "ragdoll.corpse.spawned",
+      "minimum": 8
+    },
+    {
+      "id": "A-RAGDOLL-SIMULATED",
+      "type": "event_present",
+      "event": "ragdoll.corpse.first_update"
+    },
+    {
+      "id": "A-RAGDOLL-NOT-STARVED",
+      "type": "event_absent",
+      "event": "ragdoll.corpse.starved"
+    }
+  ],
+  "timeout_seconds": 300
+}

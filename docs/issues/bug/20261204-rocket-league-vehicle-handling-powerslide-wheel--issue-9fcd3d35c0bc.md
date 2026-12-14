@@ -171,3 +171,65 @@ REGRESSION: the three new routes are in rl_gold_baseline_v1.json; the five exper
 ENABLED: rl_soccar.json all false (competitive baseline, creator gate); rl_soccar_freeplay.json has sampleFrictionCurveAtWheelHardpoint=true and calculateFrictionEffectiveMassAtContact=true, A=false. Live session run 20261214_000055 (rl_arena, mode 60, server 14444, client 29636) runs that revision on both roles (server revision 5322050264131799144 at tick 1, client the same at tick 508). Hot reload without restart was observed on the earlier session: server moved from revision 15665455536173390682 to 5322050264131799144 at tick 10,611.
 
 OPEN: creator feel acceptance of B+C (powerslide, wall grip, landing); fixed-tick wall harness for the AB/AC window; full gold-suite baseline (only the five experiment routes are recorded).
+
+## Attempt
+
+### 2026-12-14T00:33:16.342Z — physics-wall-landing
+
+Source: build (build-request-67e0d9d5240c:requested)
+Hypothesis: Chassis support ownership yield plus the inertia length correction already in the tree
+Result: unknown
+Files: src/physics/physical-entity.cpp, config/vehicles/octane_rl.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Build: build-request-67e0d9d5240c generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-14T00:33:19.946Z — physics-wall-landing
+
+Message: `msg-f881b88ab835` (build-approval)
+
+Subject: Build approval requested: build-request-67e0d9d5240c
+
+Build request build-request-67e0d9d5240c from physics-wall-landing is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/vehicles/octane_rl.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Expected seconds: 150
+Why: Chassis support ownership yield plus the inertia length correction already in the tree
+
+Reply with `agent-coord.py build approve build-request-67e0d9d5240c` or `agent-coord.py build reject build-request-67e0d9d5240c --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-14T00:33:26.247Z — physics-wall-landing
+
+Message: `msg-ffe1288d50a0` (build-approval)
+
+Subject: Build approval requested: build-request-67e0d9d5240c
+
+Build request build-request-67e0d9d5240c from physics-wall-landing is waiting for a peer decision.
+
+Paths: src/physics/physical-entity.cpp, config/vehicles/octane_rl.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Expected seconds: 150
+Why: Chassis support ownership yield plus the inertia length correction already in the tree
+
+Reply with `agent-coord.py build approve build-request-67e0d9d5240c` or `agent-coord.py build reject build-request-67e0d9d5240c --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-14T00:39:18.936Z — physics-wall-landing
+
+Inertia root cause found and fixed (data, not tuning). config/vehicles/octane_rl.json had length=2.20507 while collisionLength=1.20507; refreshMassProperties (physical-entity.cpp:170-175) derives inertia from (length,width,height), so the car ran with pitch inertia 75.18 and yaw 84.21 kg m^2 instead of the collision-box values 24.02 and 33.06 (pitch 3.13x, yaw 2.55x too large). The file already carried a commented-out 'length: 1.20507' line, so the wrong value was known but live. Corrected length to 1.20507; inertia is now (13.517, 24.025, 33.058).
+
+Measured effect on generation 1228 tree (selectors baseline), rear-wheel drop (nose 25 deg up, 4 m):
+- before: first contact wheels, wheel_mask 12 (one axle), tilt 18.1 deg, vehicle.rest at +89/+87/+90 ticks = 0.73-0.75 s
+- after: first contact wheels, wheel_mask 15 (all four), tilt 3.7 deg, rest at +60 ticks = 0.50 s
+Front-wheel drop (nose 25 deg down):
+- before: mask 3, tilt 19.1 deg, rest +120 ticks = 1.00 s
+- after: mask 15, tilt 1.4 deg, rest +53 ticks = 0.44 s
+So the car now lands on all four wheels and settles in about half the time. Runs: 20261214_002954 (rear), 20261214_003008 (front), 20261214_003022 (powered 180). Reports: docs/research/physics-parity/results/inertia_baseline_*.json.
+
+Also in flight: build 1228 (sha256 bd9c18bb2dc16a0cb8a16f2152b859ffef34d9ec8623386f0df446cb01f97005) adds a scoped chassis-contact yield (R-RL-WHEEL-SUPPORT-OWNER-01): a chassis-world contact is dropped only when >=2 wheels are loaded, the normals agree at >=0.8 and penetration <=0.02 m; deep, different-face and corner/edge cases keep the full manifold. Regression gate: rocket_landing_roof_v1, rocket_landing_tilted_v1, rocket_landing_side_wheels_v1, rocket_rigidbody_settle_v1, rocket_rigidbody_settle_perturbed_v1, rocket_no_underground_v1.
+
+Note on W1 (flatten the climb face): the wall is assets/maps/rl_arena.glb (16 meshes, one stadium_wall material, produced by devscripts/rl-arena-material.py from assets/maps/rl/arena.glb). A blind vertex edit risks the goal recesses (meshes 8-15) and the top curve, so it needs the mesh owner or a screenshot-verified pass. The measured adhesion budget is the alternative: v_max = sqrt((0.5+stickyWall)*6.5*R); at the measured transition radius R=2.5-7 m, 15 m/s needs stickyWall 5.3-14.9.

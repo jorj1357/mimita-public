@@ -95,15 +95,18 @@ locked presentation clip using the existing one-shot/locked-clip path.
 ## Tick timeline and gizmos
 
 - The panel shows a tick ruler, current tick, keyframe markers, and the selected
-  part.
-- `anim_part <torso|head|leftArm|rightArm|leftLeg|rightLeg>` selects a part.
+  target from the model's arbitrary rig/mesh hierarchy.
+- The creator can select any bone or stable vertex id through the in-game
+  hierarchy/viewport, or use `anim_target <stable-target-id>`. The six semantic
+  avatar parts are convenient named targets, not a limit on what can be keyed.
 - `anim_key add [tick]`, `anim_key delete [tick]`, and `anim_key set` write a
-  keyframe for the selected part at the current tick.
+  keyframe for the selected target at the current tick.
 - `anim_mode move|rotate|scale` selects the gizmo; G/R/S are the hotkeys. Move and
-  rotate are the primary modes. Scale is supported but not required for the first
-  milestone.
+  rotate are the primary modes; scale is also fully available in the target
+  editor.
 - Gizmos use the map-editor handle style and screen-space picking. Dragging edits
-  the selected part at the current tick only.
+  the selected target at the current tick only. Vertex selection and dragging
+  use the model editor's stable topology identities and selection rules.
 - Edits preview immediately. `anim_save` persists an override; `anim_reload`
   discards live edits and reloads the saved set.
 
@@ -239,8 +242,9 @@ the sampled vertex positions and source mesh identity.
 
 The complete animation editor is one mode of the map editor and includes the
 clip list, transport, scrub, keyframe timeline, arbitrary rig selection,
-in-world gizmos, weapon/hand pose editing, and per-tick tracks. This document
-owns clip, transport, scrub, and override-save semantics. The combined
+vertex selection/deformation tracks, in-world gizmos, weapon/hand pose editing,
+and per-tick tracks. This document owns clip, transport, scrub, and
+override-save semantics. The combined
 [`animation-and-weapon-pose-editor.md`](animation-and-weapon-pose-editor.md)
 spec owns the shared editor shell, selection, gizmos, and weapon pose. Both
 specifications describe the full target; implementation order and progress

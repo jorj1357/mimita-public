@@ -2133,6 +2133,70 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         break;
                     }
                 }
+                // R-RL-WHEEL-SUPPORT-OWNER-01: one surface has one owner. The
+                // suspension owns a surface that a loaded wheel is already
+                // carrying. A shallow chassis contact with the same normal is
+                // the body manifold measuring that same plane, and resolving
+                // both pushes the car off its own wheels (wall drive, landing
+                // first contact). Deep contacts, a different face, a surface
+                // with no wheel support, and a corner/edge settle with fewer
+                // than two loaded wheels keep the full manifold. This is the
+                // scoped form of the removed wheel_floor_support_yield: it
+                // cannot hide a real chassis-only settle because that case
+                // fails the wheel-count, normal and penetration conditions.
+                if (e.vehicleChassis && e.vehicleWheelContacts >= 2 &&
+                    !s_objectContacts.empty() &&
+                    glm::dot(e.vehicleWheelContactNormal,
+                             e.vehicleWheelContactNormal) > 0.5f)
+                {
+                    const glm::vec3 wheelNormal =
+                        glm::normalize(e.vehicleWheelContactNormal);
+                    size_t kept = 0;
+                    uint32_t yielded = 0;
+                    float yieldedPenetration = 0.0f;
+                    for (size_t index = 0;
+                         index < s_objectContacts.size(); ++index)
+                    {
+                        const RecoveryContact& contact =
+                            s_objectContacts[index];
+                        const bool sameSurface =
+                            glm::dot(contact.normal, wheelNormal) >= 0.8f;
+                        const bool shallow = contact.penetration <= 0.02f;
+                        if (sameSurface && shallow)
+                        {
+                            ++yielded;
+                            yieldedPenetration = std::max(
+                                yieldedPenetration, contact.penetration);
+                            continue;
+                        }
+                        s_objectContacts[kept++] = contact;
+                    }
+                    s_objectContacts.resize(kept);
+                    if (yielded > 0)
+                    {
+                        static thread_local uint64_t sLastYieldLogTick = 0;
+                        if (mSimulationTick > sLastYieldLogTick + 30u)
+                        {
+                            sLastYieldLogTick = mSimulationTick;
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Physics,
+                                StructuredLevel::Important,
+                                "vehicle.chassis.support_yield",
+                                std::to_string(e.networkId),
+                                "shallow chassis contact yielded to wheel support",
+                                static_cast<uint32_t>(mSimulationTick),
+                                nlohmann::json{
+                                    {"entity_id", e.id},
+                                    {"network_id", e.networkId},
+                                    {"yielded", yielded},
+                                    {"kept", s_objectContacts.size()},
+                                    {"wheel_contacts", e.vehicleWheelContacts},
+                                    {"max_yielded_penetration",
+                                     yieldedPenetration}},
+                                __FILE__, __LINE__, __func__);
+                        }
+                    }
+                }
                 // The old wheel_floor_support_yield erased upward chassis
                 // contacts while a wheel was grounded. Run 20261206_002739
                 // logged it 102 times while the creator still saw corner/edge

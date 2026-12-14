@@ -39,7 +39,7 @@ Bounded events only (edge/1 Hz), common envelope.
 | Event | When | Fields | Proves |
 |---|---|---|---|
 | `material.assigned` | assignment changes | `target_kind`, `target_id`, `material_id`, `previous_id`, `revision` | explicit, revisioned assignment |
-| `material.reloaded` | set reloaded/applied | `material_id`, `revision`, `layer_count`, `surface`, `valid` | the resolved value the game uses |
+| `material.reloaded` | set reloaded/applied | `material_id`, `revision`, `base_rgba`, `layer_count`, `layers_hash`, `surface`, `valid` | the exact base channels and resolved overlay revision used by the game |
 | `material.uv.applied` | UV transform resolved | `material_id`, `scale`, `rotation_deg`, `offset`, `target_kind` | UV is per assignment and rendered |
 | `surface.sound.played` | footstep/impact sound chosen | `actor_id`, `surface`, `event` (`walk`/`land`/`impact`), `asset_id`, `revision` | one surface → one sound set |
 | `surface.set.resolved` | surface set resolved for a surface | `surface`, `set_id`, `event_count`, `revision` | deterministic set identity |
@@ -61,6 +61,9 @@ Bounded events only (edge/1 Hz), common envelope.
 - A block face and a GLB part assigned the same material resolve identical
   `material_id`, layers, UV, and surface in one run.
 - Layer order and values round-trip exactly after save/reload.
+- Base and overlay RGBA channels round-trip as exact integers from 0 through
+  255; the resolved layer hash and base RGBA in `material.reloaded` match the
+  saved revision.
 - Footstep selection latency is within the same tick as the ground contact; no
   duplicate sound per contact edge.
 - Resolve cache hit rate sampled 1 Hz; zero JSON/image reopen per draw or tick.
@@ -75,7 +78,9 @@ material, never from parsing an asset filename at runtime.
 
 A **Material** is a stable id with:
 
-- a base color and opacity;
+- an exact 8-bit sRGB base color `(R, G, B, A)`, where every channel is an
+  integer from 0 through 255; `A=255` is fully opaque and `A=0` is fully
+  transparent;
 - zero or more ordered **layers**, each an image asset with blend mode, tint,
   and alpha;
 - UV **scale** and **rotation**;
@@ -94,6 +99,13 @@ GLB part stores a material id. Solid color is the degenerate material with a bas
 color and no layers. A GLB part and a block face with the same material render
 identically, including UV scale and rotation.
 
+The in-game material controls expose both a color picker and numeric RGBA
+fields. Numeric input such as `(255, 0, 0, 255)` remains that exact authored
+value through save/reload; renderer color management may change its displayed
+appearance but MUST NOT rewrite the stored channels. An overlay has its own
+RGBA tint and alpha, and ordered layers composite over the base color using the
+declared blend mode.
+
 An action phase may reference an optional **phase tint** (for example a red
 right arm during the `active` phase). The tint is authored on the action as a
 material/color reference and resolved by the render owner; it is not a
@@ -108,6 +120,10 @@ for player weapons, NPC claws, and monster attacks.
   one sound set; there MUST NOT be two competing footstep sources.
 - A solid color MUST be expressible as a material with no layers, not as a
   separate color-only field that can drift from the texture path.
+- Base-color and overlay RGBA channels MUST be integers in `[0,255]` in the
+  project document and round-trip exactly. Out-of-range or fractional numeric
+  input MUST be rejected with `material.rejected` and leave the last valid
+  revision active.
 - Layer order MUST be deterministic and persisted; adding a layer MUST preserve
   existing layers and values.
 - UV scale and rotation MUST be stored per material assignment and MUST NOT
@@ -207,6 +223,11 @@ Structured events:
   unmapped surface and observe the default set with one warning.
 - Add a second overlay layer and reorder it; confirm the visible result and the
   persisted order change, and that existing values are preserved.
+- Enter `(255, 0, 0, 255)`, `(123, 123, 123, 255)`, `(10, 10, 10, 255)`, and
+  `(0, 255, 0, 255)` as solid RGBA values on separate primitives; verify exact
+  stored channels after save/reload. Add a translucent image/material overlay
+  and verify its tint, alpha, order, and visible composite without changing the
+  base-color record.
 - Submit an unknown material id and confirm a rejection event with the previous
   assignment still active.
 - Confirm a material edit does not change collision or damage in the same run.
@@ -231,3 +252,7 @@ collision material/physics owner.
   surface those assignments target. Rationale: one owner per concern, no
   duplicate picker. Persistence: layers and UV values are authored per
   assignment and never rewritten into the source asset.
+- 2026-12-14 — base colors and overlay tints use exact 8-bit sRGB RGBA channels
+  with separate persisted alpha. Rationale: creators need predictable pure
+  colors on primitives before layering textures/materials. Evidence/context:
+  `issue-f671d8d149fd`.

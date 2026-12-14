@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "issue": "issue-7c963343e9bf",
+  "spec": "docs/specs/dev-loop/animation-regression-auto-gate.md",
+  "description": "Ragdoll corpse regression gate. A corpse that never runs the solver is the reported freeze; it must fail loudly as ragdoll.corpse.starved instead of expiring silently. Death, damage and hit-pose owners are included because a corpse pose must match the fixed-tick hit pose.",
+  "paths": [
+    "src/ragdoll/ragdoll-mode.cpp",
+    "src/ragdoll/ragdoll-mode-config.cpp",
+    "src/ragdoll/ragdoll-replication.h"
+  ],
+  "required": [
+    {
+      "scenario": "ragdoll_corpse_fairness_v1",
+      "assertion": "A-RAGDOLL-SPAWNED",
+      "row": "death/corpse",
+      "note": "a kill must produce a corpse; no corpse means the row is NOT TESTED"
+    },
+    {
+      "scenario": "ragdoll_corpse_fairness_v1",
+      "assertion": "A-RAGDOLL-SIMULATED",
+      "row": "death/corpse",
+      "note": "the corpse must enter simulation, not be created frozen"
+    },
+    {
+      "scenario": "ragdoll_corpse_fairness_v1",
+      "assertion": "A-RAGDOLL-NOT-STARVED",
+      "row": "death/corpse",
+      "note": "no corpse may go two seconds without solver time"
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 - Hardpoint curve rows: 0 / 0
 - Contact-lever mass rows: 0 / 0 (flat ground: 0)
 - Max errors: `{"clip_inv": 0.0, "rel_vel_mps": 0.0, "curve_velocity_mps": 0.0, "curve_input": 0.0, "impulse_n_s": 0.0, "effective_mass_kg": 0.0}`
-- Landings: 4, edge: 0, bounce: 1, penetration: 0, out_of_world: 0
+- Landings: 4, edge: 0, bounce: 2, penetration: 0, out_of_world: 0
 - Stick rows: 0 (zero contact: 0)
 - Wall samples: 0 (grounded: 0)
 - Powerslide: `{"samples": 0}`

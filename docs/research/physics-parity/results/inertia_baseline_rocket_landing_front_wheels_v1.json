@@ -2,9 +2,9 @@
   "schema_version": 1,
   "config": "inertia_baseline_rocket_landing_front_wheels_v1",
   "journals": [
-    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002749\\client-01\\events.jsonl",
-    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002749\\dev-loop\\events.jsonl",
-    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002749\\server-01\\events.jsonl"
+    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_003008\\client-01\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_003008\\dev-loop\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_003008\\server-01\\events.jsonl"
   ],
   "oracle": {
     "rows_checked": 0,
@@ -65,21 +65,21 @@
   },
   "scenario": {
     "landing_edges": 0,
-    "bounce_detected": 1,
+    "bounce_detected": 2,
     "penetration": 0,
     "out_of_world": 0,
     "stick_rows": 0,
     "stick_zero_contact_rows": 0,
     "wall_state_samples": 0,
     "wall_grounded_samples": 0,
-    "wheel_contact_samples": 28,
+    "wheel_contact_samples": 30,
     "landings": [
       {
-        "tick": 599,
+        "tick": 566,
         "first_contact": "wheels",
         "wheel_mask": 15,
-        "tilt_deg": 3.162050247192383,
-        "up_dot_world_up": 0.9984775185585022,
+        "tilt_deg": 2.4970080852508545,
+        "up_dot_world_up": 0.999050498008728,
         "max_penetration_m": 0.0,
         "rebound_mps": null,
         "time_to_stable_support_s": null
@@ -105,11 +105,11 @@
         "time_to_stable_support_s": null
       },
       {
-        "tick": 978,
+        "tick": 963,
         "first_contact": "wheels",
         "wheel_mask": 15,
-        "tilt_deg": 3.2044854164123535,
-        "up_dot_world_up": 0.9984363913536072,
+        "tilt_deg": 1.4093104600906372,
+        "up_dot_world_up": 0.9996975064277649,
         "max_penetration_m": 0.0,
         "rebound_mps": null,
         "time_to_stable_support_s": null

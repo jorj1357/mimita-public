@@ -137,6 +137,9 @@ migration. It does not own behavior; each feature spec still owns behavior.
 | Concept | Canonical id / event domain | Notes |
 |---|---|---|
 | Integrated creator workspace | `creator` | `creator.workspace.*`, `creator.project.*`, `creator.media.*`, `creator.edit.*`, `creator.automation.*`, `creator.live_change.*`, `creator.export.*`, `creator.performance.*`, `creator.sandwich.loop.*`; exact events and fields are owned by `docs/specs/creator-tools/creator-studio.md` |
+| Model/mesh/rig authoring | `model` | `model.editor.selection.changed`, `model.editor.hierarchy.changed`, `model.mesh.operation.*`, `model.rig.*`, `texture.*`; exact behavior and fields are owned by `docs/specs/creators/model-and-texture-editor.md` |
+| Animation authoring | `anim` | `anim.editor.*`; exact behavior and fields are owned by `docs/specs/animations/animation-editor.md` |
+| Material and surface authoring | `material`, `surface` | `material.*`, `surface.*`; exact behavior and fields are owned by `docs/specs/creators/materials-and-surface-sounds.md` |
 | Video timeline/export | `video_editor` | `video_editor.project.*`, `video_editor.project.job.*`, `video_editor.clip.*`, `video_editor.camera.*`, `video_editor.audio.*`, `video_editor.transition.*`, `video_editor.media.*`, `video_editor.export.*`, `video_editor.performance.*`; see `docs/specs/creator-tools/video-editor.md` |
 | In-game video project command | `video_project` | `video_project create`, `video_project add-replays`, and `video_project open`; operates on non-destructive multi-replay video project revisions |
 | Music editor/DAW | `audio_editor` | `audio_editor.project.*`, `audio_editor.media.*`, `audio_editor.transport.*`, `audio_editor.export.*`, `audio_editor.tempo.*`, `audio_editor.voice.*`; see `docs/specs/creator-tools/mimita-daw.md` |

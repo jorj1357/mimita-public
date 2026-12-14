@@ -2,9 +2,9 @@
   "schema_version": 1,
   "config": "inertia_baseline_rocket_landing_rear_wheels_v1",
   "journals": [
-    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002736\\client-01\\events.jsonl",
-    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002736\\dev-loop\\events.jsonl",
-    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002736\\server-01\\events.jsonl"
+    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002954\\client-01\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002954\\dev-loop\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-14\\20261214_002954\\server-01\\events.jsonl"
   ],
   "oracle": {
     "rows_checked": 0,
@@ -72,14 +72,14 @@
     "stick_zero_contact_rows": 0,
     "wall_state_samples": 0,
     "wall_grounded_samples": 0,
-    "wheel_contact_samples": 33,
+    "wheel_contact_samples": 28,
     "landings": [
       {
-        "tick": 607,
+        "tick": 604,
         "first_contact": "wheels",
         "wheel_mask": 15,
-        "tilt_deg": 1.3392525911331177,
-        "up_dot_world_up": 0.9997268319129944,
+        "tilt_deg": 3.7573912143707275,
+        "up_dot_world_up": 0.9978504776954651,
         "max_penetration_m": 0.0,
         "rebound_mps": null,
         "time_to_stable_support_s": null
@@ -105,11 +105,11 @@
         "time_to_stable_support_s": null
       },
       {
-        "tick": 963,
+        "tick": 1095,
         "first_contact": "wheels",
         "wheel_mask": 15,
-        "tilt_deg": 2.4547133445739746,
-        "up_dot_world_up": 0.9990823864936829,
+        "tilt_deg": 3.6855180263519287,
+        "up_dot_world_up": 0.9979318976402283,
         "max_penetration_m": 0.0,
         "rebound_mps": null,
         "time_to_stable_support_s": null

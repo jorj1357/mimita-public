@@ -39,6 +39,13 @@ Does:
 - edit arbitrary mesh topology in point, edge, and face selection modes,
   including transform, add, duplicate, extrude, inset, bevel, merge, split, and
   delete operations, with undo/redo and stable element identities;
+- use Object, Vertex, Edge, Face, and Bone selection modes in the in-game
+  viewport and hierarchy; pressing A selects all visible/selectable targets in
+  the current mode, and the selection count and mode remain visible;
+- organize objects in an outliner with folders/collections and transform
+  groups; folders organize without changing geometry, while group parenting is
+  explicit and preserves each child's local transform;
+- edit each object's origin/pivot and local/world transform independently;
 - create and parent arbitrary rig bones, bind mesh vertices to bones, and edit
   skin weights so multiple arbitrary parts move together under animation;
 - show the node tree, meshes, part names, transforms, and warnings;
@@ -85,6 +92,8 @@ bounded (edge or sampled), never per frame.
 | Event | When | Fields | Proves |
 |---|---|---|---|
 | `model.editor.opened` | editor document opens | `document_id`, `source_path`, `revision`, `mode` | the editor has one identified document, not ad-hoc state |
+| `model.editor.selection.changed` | selection or selection mode changes | `document_id`, `selection_mode`, `target_kind`, `selected_count`, bounded `target_id_sample`, `revision` | viewport and hierarchy selection refer to stable targets |
+| `model.editor.hierarchy.changed` | folder, collection, or transform-group edit commits | `document_id`, `operation`, `folder_id`, `group_id`, `affected_count`, bounded `target_id_sample`, `revision` | organization and transform parenting are saved distinctly |
 | `model.import.completed` | GLB import validated and staged | `document_id`, `source_path`, `source_hash`, `node_count`, `mesh_count`, `part_count`, `warnings` | the import succeeded and the source was preserved |
 | `model.part.mapped` | node mapped to a semantic role | `document_id`, `node`, `part`, `collision` | part identity is authored, not inferred from filename |
 | `model.mesh.operation` | topology edit commits | `document_id`, `operation`, `element_kind`, `affected_count`, bounded `element_id_sample`, `vertices_before/after`, `edges_before/after`, `faces_before/after`, `revision`, `topology_hash` | point/edge/face edits change the actual saved mesh |
@@ -121,6 +130,12 @@ bounded (edge or sampled), never per frame.
 - Mesh operations preserve valid references: every edge endpoint and face
   index resolves to a live vertex; topology counts and stable IDs round-trip
   through save, reopen, undo/redo, and supported export/import.
+- `A` selects every visible/selectable target of the active mode and no targets
+  from other modes; the reported count matches the selected stable IDs. Folder
+  operations do not change topology or local transforms; group operations
+  preserve the saved parent/child transform result.
+- Object origins and local/world transforms round-trip exactly through save,
+  reopen, undo/redo, and portable export/import.
 - Every skinned vertex has normalized weights within the declared numeric
   tolerance; parent-child transforms produce the same sampled world pose in the
   editor and runtime.
@@ -177,6 +192,16 @@ One editor document per open asset, reachable from the Avatar Editor
 (`Import Model`), the Map Editor GLB inspector, and a monster draft. Modes:
 **Rig**, **Model**, **Texture/UV**, **Material**, **Preview**. The editor is a
 mode inside the existing editor shell (map/avatar), not a new application.
+
+Model mode has Object, Vertex, Edge, and Face selection; Rig mode adds Bone
+selection. The viewport and outliner share selection by stable object, element,
+and bone ids. The outliner can create, rename, nest, and move folders and
+transform groups. A folder changes organization only. A transform group changes
+parentage and exposes each child's local transform. `A` selects every visible
+and selectable item in the active mode; hidden or locked items are excluded and
+the selection count is shown. The creator can set each object's origin/pivot
+and edit its local or world position, rotation, and scale without applying that
+transform to unrelated objects.
 
 ### Import
 
@@ -306,6 +331,12 @@ or load boundary → client resolve. Never apply a half-valid document.
    same visual result.
 7. Human visual acceptance of the model, texture, and UV result is recorded
    separately from the events.
+8. In the live GUI, exercise Object/Vertex/Edge/Face/Bone selection and `A` in
+   each applicable mode; verify visible counts and stable ids. Create a folder
+   and a transform group, move objects between them, edit an origin and local
+   transforms, save/reopen, and verify hierarchy and transforms round-trip.
+   `model.editor.selection.changed` and `model.editor.hierarchy.changed` must
+   identify the observed operations without changing topology for folders.
 
 ## History: attempts and related regressions
 
@@ -375,3 +406,9 @@ target.
   delivery and current gaps belong only in the linked issue. Rationale: the
   target must describe the full creator outcome from the beginning.
   Evidence/context: `issue-f671d8d149fd`.
+- 2026-12-14 — the in-game model editor includes an outliner, folders,
+  transform groups, mode-specific selection and select-all, independent object
+  origins, and local/world transforms. Folders organize assets without changing
+  geometry; transform groups own explicit parent-child transforms. Rationale:
+  the user requested the practical Blender-style selection and hierarchy flow
+  as part of the full editor target. Evidence/context: `issue-f671d8d149fd`.
