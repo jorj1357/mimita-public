@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "config": "C_rocket_landing_rear_wheels_v1_trace",
+  "journals": [
+    "C:\\mimita-v9\\logs\\2026-12-13\\20261213_232312\\client-01\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-13\\20261213_232312\\dev-loop\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-13\\20261213_232312\\server-01\\events.jsonl"
+  ],
+  "oracle": {
+    "rows_checked": 10821,
+    "failure_count": 0,
+    "failures": [],
+    "evidence_gap_count": 0,
+    "evidence_gaps": [],
+    "max_errors": {
+      "clip_inv": 5.9604641222676946e-08,
+      "rel_vel_mps": 3.363606415618392e-07,
+      "curve_velocity_mps": 0.0,
+      "curve_input": 2.491529671466708e-08,
+      "impulse_n_s": 2.1242605825477767e-06,
+      "effective_mass_kg": 3.814414199609928e-06
+    }
+  },
+  "stats": {
+    "suspension_rows": 3607,
+    "low_dot_rows": 0,
+    "low_dot_zero_rel_vel": 0,
+    "curve_rows": 3607,
+    "curve_hardpoint_rows": 0,
+    "mass_rows": 3607,
+    "mass_flat_ground_rows": 266,
+    "mass_level_rows_excluded": 3250,
+    "mass_contact_lever_rows": 3607,
+    "evidence_gaps": 0,
+    "max_clip_error": 5.9604641222676946e-08,
+    "max_rel_vel_error": 3.363606415618392e-07,
+    "max_curve_velocity_error": 0.0,
+    "max_curve_input_error": 2.491529671466708e-08,
+    "max_impulse_error": 2.1242605825477767e-06,
+    "max_effective_mass_error": 3.814414199609928e-06,
+    "selectors": {
+      "align_suspension_relative_velocity_threshold": false,
+      "sample_friction_curve_at_wheel_hardpoint": false,
+      "calculate_friction_effective_mass_at_contact": true
+    },
+    "profile_revisions": [
+      6063152614872011321,
+      13030719073986566953
+    ],
+    "mass_source": "vehicle.profile.resolved"
+  },
+  "counterfactual": {
+    "a_low_dot_rows": 0,
+    "a_max_abs_rel_vel_delta_mps": 0.0,
+    "a_mean_abs_damping_impulse_delta_ns": 0.0,
+    "a_max_abs_damping_impulse_delta_ns": 0.0,
+    "b_comparable_rows": 3607,
+    "b_mean_abs_side_delta_mps": 0.009617665947519633,
+    "b_max_abs_side_delta_mps": 0.5204001082192518,
+    "b_mean_abs_curve_input_delta": 0.0010681023110986406,
+    "b_max_abs_curve_input_delta": 0.05797734917335195,
+    "c_flat_rows": 290,
+    "c_mean_effective_mass_ratio_contact_over_projected": 1.328382224143754,
+    "c_max_effective_mass_ratio": 1.7065366535394537
+  },
+  "scenario": {
+    "landing_edges": 2,
+    "bounce_detected": 0,
+    "penetration": 0,
+    "out_of_world": 0,
+    "stick_rows": 0,
+    "stick_zero_contact_rows": 0,
+    "wall_state_samples": 2,
+    "wall_grounded_samples": 0,
+    "wheel_contact_samples": 61,
+    "landings": [
+      {
+        "tick": 678,
+        "first_contact": "wheels",
+        "wheel_mask": 12,
+        "tilt_deg": 13.42672061920166,
+        "up_dot_world_up": 0.9726676940917969,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 20,
+        "first_contact": "wheels",
+        "wheel_mask": 15,
+        "tilt_deg": 0.11190583556890488,
+        "up_dot_world_up": 0.9999980926513672,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 20,
+        "first_contact": "wheels",
+        "wheel_mask": 15,
+        "tilt_deg": 0.11190583556890488,
+        "up_dot_world_up": 0.9999980926513672,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 1017,
+        "first_contact": "wheels",
+        "wheel_mask": 12,
+        "tilt_deg": 15.142036437988281,
+        "up_dot_world_up": 0.9652812480926514,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      }
+    ],
+    "powerslide": {
+      "samples": 16,
+      "entry_speed_mps": 6.012467861175537,
+      "max_abs_yaw_rate_rad_s": 1.3836278915405273,
+      "mean_yaw_rate_rad_s": -0.9001317201182246,
+      "max_abs_lateral_speed_mps": 0.8730751276016235,
+      "mean_speed_mps": 9.747706264257431,
+      "max_handbrake": 1.0
+    }
+  }
+}

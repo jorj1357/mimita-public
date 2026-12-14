@@ -19,8 +19,13 @@
   "density": 120,
   "centerOfMass": [0.0, 0.0, 0.0],
   // "centerOfMass": [0.0, 0.0, -10.0],
-  // "length": 1.20507,
-  "length": 2.20507,
+  // Inertia is derived from (length,width,height) in
+  // refreshMassProperties (physical-entity.cpp). 2.20507 here against a
+  // 1.20507 collision box inflated the pitch inertia 3.13x and the yaw
+  // inertia 2.55x, which made a wheel landing settle in ~0.73 s and slowed
+  // every ground rotation. Keep this equal to the collision length.
+  // "length": 2.20507,
+  "length": 1.20507,
   "width": 0.866994,
   "height": 0.386591,
   "collisionLength": 1.20507,

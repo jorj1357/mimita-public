@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "id": "animation_pose_smoothness_npc_v1",
+  "description": "Locally simulated NPC pose smoothness in Juggernaut Horde on dust2cyberiav4: nearby NPCs must advance their pose on every fixed tick (no global two-tick stride), so their limb step stays inside the movement budget and their root and pose ticks agree. Covers the locally simulated NPC row only; remote human and replicated NPC rows need a second client and their own pinned runs.",
+  "launch": {
+    "profile": "npc-navigation",
+    "launch_mode": "44",
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_player_ready",
+      "wait_for_event": "state.player-core.created",
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "settle_npcs",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 4000
+    }
+  ],
+  "steps": [
+    {
+      "id": "walk_forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "1200"
+      ],
+      "delay_ms_after": 2600
+    },
+    {
+      "id": "stop",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "walk_back",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "800"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "settle_end",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-NPC-STEP-PRESENT",
+      "type": "event_present",
+      "event": "anim.pose.step.check"
+    },
+    {
+      "id": "A-NPC-TICKPAIR-PRESENT",
+      "type": "event_present",
+      "event": "anim.pose.tick_pair"
+    },
+    {
+      "id": "A-NPC-TICKPAIR-MATCH",
+      "type": "event_absent",
+      "event": "anim.pose.tick_pair_mismatch"
+    },
+    {
+      "id": "A-NPC-ARM-OSC-ABSENT",
+      "type": "event_absent",
+      "event": "anim.arm.oscillation"
+    }
+  ],
+  "timeout_seconds": 180
+}

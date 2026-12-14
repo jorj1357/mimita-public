@@ -1,0 +1,274 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-13T23:12:16.924278+00:00",
+  "generation_identity": {
+    "generation": 1218,
+    "dll_sha256": null,
+    "changed_sources": [
+      "src/entities/player-animation.cpp",
+      "src/network/multiplayer-interpolation.cpp",
+      "src/npc/npc.cpp",
+      "src/vehicles/vehicle-profile.cpp",
+      "src/vehicles/vehicle-system.cpp"
+    ]
+  },
+  "configs": {
+    "baseline": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231218",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_landing_front_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231233",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231249",
+          "exit": 1,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_normal_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231315",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_wall_climb_speed_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231339",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231405",
+          "exit": 1,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231419",
+          "exit": 1,
+          "report_oracle": "FAIL"
+        }
+      ],
+      "trace_runs": [
+        "20261213_231405",
+        "20261213_231419"
+      ]
+    },
+    "A": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": true,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231446",
+          "exit": 1,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_landing_front_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231459",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231512",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_normal_v1",
+          "verdict": "INCONCLUSIVE",
+          "run_id": "20261213_231535",
+          "exit": 1,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_wall_climb_speed_v1",
+          "verdict": "INCONCLUSIVE",
+          "run_id": "20261213_231617",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "INCONCLUSIVE",
+          "run_id": "20261213_231716",
+          "exit": 1,
+          "report_oracle": "FAIL"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231758",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "trace_runs": [
+        "20261213_231716",
+        "20261213_231758"
+      ]
+    },
+    "B": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": true,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231834",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_landing_front_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231902",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "INCONCLUSIVE",
+          "run_id": "20261213_231918",
+          "exit": 1,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_normal_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_231945",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_wall_climb_speed_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232009",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232035",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_232104",
+          "exit": 1,
+          "report_oracle": "FAIL"
+        }
+      ],
+      "trace_runs": [
+        "20261213_232035",
+        "20261213_232104"
+      ]
+    },
+    "C": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": true
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232134",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_landing_front_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232148",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232202",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_normal_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232224",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_wall_climb_speed_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232247",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232312",
+          "exit": 0,
+          "report_oracle": "PASS"
+        },
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "INCONCLUSIVE",
+          "run_id": "20261213_232328",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "trace_runs": [
+        "20261213_232312",
+        "20261213_232328"
+      ]
+    }
+  },
+  "finished_utc": "2026-12-13T23:23:57.257484+00:00"
+}

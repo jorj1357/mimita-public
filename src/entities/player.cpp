@@ -314,6 +314,9 @@ void Player::updateModelWorldTransforms()
             std::uint64_t lastStaleMs = 0;
             std::uint32_t snapCount = 0;
             std::uint32_t staleCount = 0;
+            std::uint32_t lastRootTick = 0;
+            bool hasRootPos = false;
+            glm::vec3 lastRootPos{0.0f};
         };
         static std::unordered_map<const Player*, PoseStepDiagState> sPoseStepStates;
         if (sPoseStepStates.size() > 256)
@@ -328,8 +331,22 @@ void Player::updateModelWorldTransforms()
                 std::chrono::steady_clock::now().time_since_epoch()).count());
         float maxStep = 0.0f;
         const char* maxPart = "none";
+        int maxNodeIndex = -1;
         std::uint32_t partCount = 0;
         std::uint32_t staleParts = 0;
+        // Root displacement: a containment, collision or nav correction moves the
+        // whole body in one tick. Measuring part world displacement then reports
+        // a limb "step" that is really the root moving. Measure the pose-relative
+        // step so a body correction is its own class.
+        const glm::vec3 rootPos = movementCapsule.position;
+        glm::vec3 rootDelta(0.0f);
+        const std::uint32_t rootTick =
+            static_cast<std::uint32_t>(movementSimulationTick);
+        if (diag.hasRootPos && diag.lastRootTick != rootTick)
+            rootDelta = rootPos - diag.lastRootPos;
+        diag.lastRootPos = rootPos;
+        diag.lastRootTick = rootTick;
+        diag.hasRootPos = true;
         auto scanParts = [&](const std::vector<PhysicalBodyPart>& list) {
             for (const PhysicalBodyPart& part : list) {
                 if (part.nodeIndex < 0)
@@ -339,12 +356,14 @@ void Player::updateModelWorldTransforms()
                     ++staleParts;
                     continue;
                 }
-                const float step = glm::length(
+                const glm::vec3 partDelta =
                     glm::vec3(part.worldTransform[3]) -
-                    glm::vec3(part.previousWorldTransform[3]));
+                    glm::vec3(part.previousWorldTransform[3]);
+                const float step = glm::length(partDelta - rootDelta);
                 if (std::isfinite(step) && step > maxStep) {
                     maxStep = step;
                     maxPart = part.name.c_str();
+                    maxNodeIndex = part.nodeIndex;
                 }
             }
         };
@@ -357,9 +376,47 @@ void Player::updateModelWorldTransforms()
         const float maxStepM = maxStep / kWorldUnitsPerMeter;
         const float budgetM = std::max(
             0.05f, planarSpeedMps * tickSeconds * 2.0f);
-        const bool overBudget = partCount > 0 && maxStepM > budgetM;
-        const char* actorClass = isNpcActor ? "npc_local"
-            : (dead ? "local_dead" : "local_player");
+        // A part whose previous transform is unset, or an actor placed after its
+        // first pose was captured, yields a step of the whole world-position
+        // magnitude. That is a stale previous pose, not a visible snap: classify
+        // it so the snap detector stays a real jitter signal.
+        const float plausibleM = std::max(2.0f, planarSpeedMps * tickSeconds * 20.0f);
+        const bool previousSuspect = partCount > 0 && maxStepM > plausibleM;
+        // Lever/implied-rotation discriminator: a long lever amplifies a small
+        // joint rotation, so the same metric means something different for a
+        // shoulder joint and a distal limb node.
+        float leverM = 0.0f;
+        float impliedRotationDeg = 0.0f;
+        const char* parentNodeName = "none";
+        if (maxNodeIndex >= 0 &&
+            maxNodeIndex < static_cast<int>(perfectPoseSkeleton.nodes.size())) {
+            const TransformNode& node = perfectPoseSkeleton.nodes[maxNodeIndex];
+            const int parentIndex = node.parent;
+            if (parentIndex >= 0 &&
+                parentIndex < static_cast<int>(perfectPoseSkeleton.nodes.size())) {
+                parentNodeName =
+                    perfectPoseSkeleton.nodes[parentIndex].name.c_str();
+                const glm::vec3 nodePos(node.worldTransform[3]);
+                const glm::vec3 parentPos(
+                    perfectPoseSkeleton.nodes[parentIndex].worldTransform[3]);
+                leverM = glm::length(nodePos - parentPos) / kWorldUnitsPerMeter;
+                if (leverM > 1e-4f) {
+                    const float half = std::min(
+                        1.0f, maxStepM / (2.0f * leverM));
+                    impliedRotationDeg =
+                        glm::degrees(2.0f * std::asin(half));
+                }
+            }
+        }
+        const bool overBudget = partCount > 0 && !previousSuspect &&
+            maxStepM > budgetM;
+        // Remote replicas never advance movementSimulationTick today, so a zero
+        // tick is the reliable replica marker (see the owner map).
+        const bool replica = movementSimulationTick == 0;
+        const char* actorClass = isNpcActor
+            ? (replica ? "npc_replica" : "npc_local")
+            : (replica ? "remote_human"
+                       : (dead ? "local_dead" : "local_player"));
         if (nowPoseMs - diag.lastCheckMs >= 1000) {
             diag.lastCheckMs = nowPoseMs;
             StructuredLogger::instance().writeEvent(
@@ -371,15 +428,41 @@ void Player::updateModelWorldTransforms()
                  {"actor_class", actorClass},
                  {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
                  {"max_step_m", maxStepM},
+                 {"root_step_m", glm::length(rootDelta) / kWorldUnitsPerMeter},
                  {"budget_m", budgetM},
+                 {"plausible_m", plausibleM},
                  {"frame_ms", tickMs},
                  {"speed_mps", planarSpeedMps},
                  {"units_per_meter", kWorldUnitsPerMeter},
                  {"part", maxPart},
+                 {"node_index", maxNodeIndex},
+                 {"parent_node", parentNodeName},
+                 {"lever_m", leverM},
+                 {"implied_rotation_deg", impliedRotationDeg},
                  {"parts", partCount},
                  {"stale_parts", staleParts},
+                 {"previous_suspect", previousSuspect},
                  {"sample_domain", "fixed_tick"},
                  {"overflow", overBudget}});
+        }
+        if (previousSuspect && nowPoseMs - diag.lastStaleMs >= 1000) {
+            diag.lastStaleMs = nowPoseMs;
+            ++diag.staleCount;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.pose.previous_stale", username,
+                "previous pose does not track the actor; step is whole-world magnitude",
+                static_cast<std::uint32_t>(movementSimulationTick),
+                {{"actor", username},
+                 {"actor_class", actorClass},
+                 {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                 {"part", maxPart},
+                 {"step_m", maxStepM},
+                 {"root_step_m", glm::length(rootDelta) / kWorldUnitsPerMeter},
+                 {"plausible_m", plausibleM},
+                 {"budget_m", budgetM},
+                 {"reason", "previous_pose_unset_or_frozen"},
+                 {"stale_count", diag.staleCount}});
         }
         if (overBudget && nowPoseMs - diag.lastSnapMs >= 1000) {
             diag.lastSnapMs = nowPoseMs;
@@ -393,6 +476,10 @@ void Player::updateModelWorldTransforms()
                  {"actor_class", actorClass},
                  {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
                  {"part", maxPart},
+                 {"node_index", maxNodeIndex},
+                 {"parent_node", parentNodeName},
+                 {"lever_m", leverM},
+                 {"implied_rotation_deg", impliedRotationDeg},
                  {"step_m", maxStepM},
                  {"budget_m", budgetM},
                  {"speed_mps", planarSpeedMps},

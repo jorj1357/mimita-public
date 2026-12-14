@@ -477,3 +477,565 @@ Added while the whole-game DLL build is blocked by issue-9b0d1593fdd1:
 3. docs/regressions/animations/README.md - the animation regression domain index was missing; it now carries an assertion register with explicit NOT TESTED status for all four actor rows plus the armed walking-aim row, and links pose-jitter-REG-2026-11-30.md. docs/regressions/README.md now links the domain.
 
 Fixture proof is evaluator proof, not runtime proof. Gate 1 for this issue stays NOT TESTED until a game DLL with the five diagnostic sources publishes and a pinned run samples the rows.
+
+## Agent suggestion
+
+### 2026-12-13T22:26:05.280Z — animation-smoothness-impl
+
+BASELINE RUN 20261213_222404 (generation 1215, task animation-pose-diagnostics measurement pass)
+
+Pinned identity: EXE artifact 2026-12-13T22:06:25.736983Z (sha b1508344...), game DLL generation 1215 sha 8c512cf8de852c02eed5e1fde1fc1597491cfddb74ef0d1430525aeedfd7f206, flags_identity efd78c1734aaf4da, isolated run 20261213_222404, scenario animation_pose_smoothness_walk_v1, mode 9 dust2cyberiav4, client journal logs/2026-12-13/20261213_222404/client-01/events.jsonl.
+
+Published DLL contains all five diagnostic modules (verified by searching build/game/generation-1215/game-g1215.dll for anim.pose.step.check, anim.pose.tick_pair, anim.pose.previous_stale, anim.pose.interpolation.sampled, anim.arm.oscillation, anim.arm.target_stale).
+
+Verdict FAIL, but the failure is a detector-calibration defect, not a proven behavior defect. Measured facts (client journal, 7936 events):
+- Interpolation is healthy: anim.pose.interpolation.sampled n=101, alpha spans 1.2e-15..0.996, alpha_pinned never true, parts_interpolated == parts on every sample, interpolation_enabled true. The "alpha pinned at 1.0" hypothesis stays disproved.
+- anim.pose.previous_stale: 0 on the client -> the >8 m guard did not fire in this run.
+- anim.pose.step.check n=535; every NPC sample reports ~1228-1230 m steps with parts=6 and overflow=true on all 19 samples per NPC. That magnitude is the actor's world position magnitude (about 2460 world units), i.e. the previous part transform is effectively unset/origin and never advances. So 358 anim.pose.snap events are dominated by that stale-previous artifact, not by walking.
+- tick_pair: 1592 samples, 261 same_pair=false; anim.pose.tick_pair_mismatch n=777, almost all actor_class npc_remote with lag_ticks 2-3 (declared stride 1-2) and lags of 901/1101 (far-actor LOD freeze at >150 m). The <=stride cases are the documented LOD tradeoff; the huge lags are the frozen-pose design, not jitter. My detector does not separate them yet.
+- anim.arm.oscillation n=2, both left arm at pose_tick 4 (spawn), camera_still true, target_error 0.06-0.62 deg; anim.arm.snap n=28 at pose_tick 0/8 with step_deg 5.8-12.2 at camera_step ~0. A 60 deg allowed target jump at response 0.08 s legitimately steps ~11 deg, so these are boundary/undamped-budget artifacts, not oscillation.
+- anim.arm.target_stale n=13, all for the host-replicated player whose aim direction is static while it walks a straight line. That is normal: the detector must require the body to rotate with an unchanged target, not merely an unchanged aim input.
+- anim.ik.skip n=41 with reason emitted as an integer (2/4) rather than a name; pre-existing field, noted for the foot-plant row.
+
+Conclusion: no user-visible defect is proven yet. The next step is calibrating four detector defects (stale-previous exclusion and actor-class by tick in the step sampler; boundary exclusion in arm oscillation/snap, with snap gated on an undamped blend; beyond-freeze classification in the remote tick pair; body-rotation requirement in target_stale), then re-running the same pinned scenario. This is measurement work, not pose tuning.
+
+## Attempt
+
+### 2026-12-13T22:27:42.146Z — animation-smoothness-impl
+
+Source: build (build-request-3b99ef8c3e6a:requested)
+Hypothesis: Calibrate animation pose/arm detectors after baseline run 20261213_222404 showed spawn-boundary and unset-previous false positives
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-3b99ef8c3e6a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T22:28:10.013Z — animation-smoothness-impl
+
+Source: build (build-request-a27800b1b00b:requested)
+Hypothesis: Calibrate animation pose/arm detectors after baseline run 20261213_222404 showed spawn-boundary and unset-previous false positives
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-a27800b1b00b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T22:33:09.616Z — animation-smoothness-impl
+
+Source: build (build-request-269f3bacb3df:requested)
+Hypothesis: Calibrate animation pose/arm detectors after baseline run 20261213_222404 showed spawn-boundary and unset-previous false positives
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-269f3bacb3df generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:33:45.265Z — animation-smoothness-impl
+
+Message: `msg-0348effe29b4` (message)
+
+Subject: Release stale approved build-request-f3a41efc76fc (693)
+
+Your request 693 is still recorded as approved, so the auto policy returns wait for every new build request. Its build already published: EXE artifact 2026-12-13T22:06:25.736983Z and game DLL generation 1215 at 2026-12-13T21:28:53Z; build/game/last-attempt.json shows terminal status ok/done and no compiler is running. Please run 'agent-coord.py build release --reason published' for build-request-f3a41efc76fc, or reply if it still owns an unbuilt target. I need the slot to build animation detector calibration for issue-7c963343e9bf. If I get no reply I will release it as published and record that.
+
+## Attempt
+
+### 2026-12-13T22:34:07.366Z — animation-smoothness-impl
+
+Source: build (build-request-beb8b56e1123:requested)
+Hypothesis: Calibrate animation pose/arm detectors after baseline run 20261213_222404 showed spawn-boundary and unset-previous false positives
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-beb8b56e1123 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T22:34:18.143Z — animation-smoothness-impl
+
+Source: build (build-request-8baefd793087:requested)
+Hypothesis: Calibrate animation pose/arm detectors after baseline run 20261213_222404 showed spawn-boundary and unset-previous false positives
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-8baefd793087 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T22:41:08.643Z — animation-smoothness-impl
+
+Source: build (build-request-37ba4162a345:requested)
+Hypothesis: Fix replica pose tick so previous-pose capture advances; widen arm detector settle window
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-37ba4162a345 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-13T22:45:07.807Z — animation-smoothness-impl
+
+GENERATION 1216 RERUN: replicated previous pose PROVEN frozen; owner fixed; gate checker added (animation-smoothness-impl)
+
+Identity: run 20261213_223940, into generation 1216 sha ec3f3cfe..., run_scope isolated, mode 9, client journal logs/2026-12-13/20261213_223940/client-01/events.jsonl.
+
+Calibration worked as intended (compare with the 1215 run):
+- arm.snap 28 -> 0, target_stale 13 -> 0, snap 358 -> 89, snap overflow 340 -> 34.
+- Actor class now separates npc_replica / npc_local / remote_human / local_player.
+- Triggered previous poses are classified: anim.pose.previous_stale 386, of which 342 samples carry previous_suspect=true with step_m about 1190 for actor_class npc_replica. A 1190 m step equals the actor's whole world-position magnitude, so the previous part transform is frozen at its first capture, not moving with the actor.
+
+Proven cause (code + measurement): Player::updateModelWorldTransforms captures previousWorldTransform only when lastWorldTransformCaptureTick != movementSimulationTick, and replicated actors never advanced movementSimulationTick, so the capture ran once per spawn. The fix sets player.movementSimulationTick = render.serverTick inside the replica pose update (src/network/multiplayer-interpolation.cpp, updateRenderedReplica), so capture runs once per authoritative pose tick exactly as it does for local actors. Also widened the arm detector settle window from 8 to 30 fixed ticks (the two oscillation events on 1216 were at pose_tick 12, i.e. still settling).
+
+Still open after this fix (to be re-measured, not claimed):
+- npc_remote tick_pair mismatch 797 with live lag 2-5 versus declared stride 1-2, plus lags of ~900 at LOD re-entry. The 900 class is the documented >150 m freeze; on re-entry advanceDt is clamped to 6 ticks, which is a one-tick 100 ms clip jump. Needs measurement after the previous-pose fix.
+- Local predicted player: 33 step samples, zero overflow, healthy interpolation in this run; the local row is clean so far but only on a short walk window.
+- npc_local produced interpolation samples (209) but no anim.pose.step.check samples, so the locally simulated NPC step row is NOT TESTED and needs its own sample path or explanation.
+
+Step 5 (auto-gate) started, build-free: docs/specs/dev-loop/animation-regression-auto-gate.md, config/coverage/animation-regression-gate.json, devscripts/check-animation-regressions.py. Verified fail-closed on generation 1216 and on 1206 with no report: every row reports NOT TESTED and the tool exits 1. The scenario assertions now carry explicit stable ids (A-POSE-STEP-PRESENT etc.) so the next report carries them.
+
+## Attempt
+
+### 2026-12-13T22:47:43.740Z — animation-smoothness-impl
+
+Source: build (build-request-82921a216f37:requested)
+Hypothesis: Exempt visible NPCs from the 2-tick stride; report presented lag, freeze-resume class, oscillation magnitude
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-82921a216f37 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:47:45.421Z — animation-smoothness-impl
+
+Message: `msg-8305ba6a75d0` (build-approval)
+
+Subject: Build approval requested: build-request-82921a216f37
+
+Build request build-request-82921a216f37 from animation-smoothness-impl is waiting for a peer decision.
+
+Paths: src/entities/player-animation.cpp
+Expected seconds: 180
+Why: Exempt visible NPCs from the 2-tick stride; report presented lag, freeze-resume class, oscillation magnitude
+
+Reply with `agent-coord.py build approve build-request-82921a216f37` or `agent-coord.py build reject build-request-82921a216f37 --reason "..."`.
+
+## Attempt
+
+### 2026-12-13T22:47:51.492Z — animation-smoothness-impl
+
+Source: build (build-request-f3ef2a3049d4:requested)
+Hypothesis: Exempt visible NPCs from the 2-tick stride; report presented lag, freeze-resume class, oscillation magnitude
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-f3ef2a3049d4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:47:52.559Z — animation-smoothness-impl
+
+Message: `msg-840e875f6a84` (build-approval)
+
+Subject: Build approval requested: build-request-f3ef2a3049d4
+
+Build request build-request-f3ef2a3049d4 from animation-smoothness-impl is waiting for a peer decision.
+
+Paths: src/entities/player-animation.cpp
+Expected seconds: 180
+Why: Exempt visible NPCs from the 2-tick stride; report presented lag, freeze-resume class, oscillation magnitude
+
+Reply with `agent-coord.py build approve build-request-f3ef2a3049d4` or `agent-coord.py build reject build-request-f3ef2a3049d4 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-13T22:53:05.498Z — animation-smoothness-impl
+
+GEN 1217 RERUN + NPC STRIDE FIX (animation-smoothness-impl)
+
+Identity: run 20261213_224525 into generation 1217 sha (see run.json), client journal logs/2026-12-13/20261213_224525/client-01/events.jsonl.
+
+Replica previous-pose fix: confirmed effective where measured, with a residual attributable to spawn frames.
+- anim.pose.previous_stale 386 -> 106; npc_replica suspect samples 342 -> 84, and 80 of 345 npc_replica step samples are now within budget (previously zero).
+- local_player: 33 step samples, 0 overflow, healthy interpolation. Local row stays clean on this window.
+
+New proven signal: locally simulated NPCs are the jitter row.
+- npc_local step.check now samples (220 within budget, 89 over budget) and anim.pose.snap is 215, essentially all npc_local limbs (leftArm 64, rightArm 56, rightLeg 31, head 28, leftLeg 28).
+- Cause is the global animation stride in npc.cpp:4370-4377 (kNpcAnimationStride=2 with a 4 ms budget) which advances a non-targeted NPC pose on every second tick while the root moves every tick. Spec requires tick-locked 60 Hz.
+- Fix in source: exempt NPCs within 80 world units (40 m) of the target player from the stride while keeping the per-tick 4 ms budget cap for the rest. Build pending in the Mode 3 batch.
+
+Instrument corrections in the same change:
+- anim.pose.tick_pair reported lag before this frame's pose update, so every sample read one stride high. It now reports presented_lag_ticks (0 when the pose updated this frame) and classifies lag>600 as resumed_from_freeze instead of a mismatch.
+- anim.arm.oscillation now emits max_reversal_delta_deg so a sample proves whether a reversal is visible or numerical.
+
+Still open, to be measured after this build:
+- npc_remote live tick-pair mismatch (lag beyond declared stride) and the LOD re-entry clip jump (advanceDt clamped to 6 ticks).
+- arm oscillation count on 1217 was 11, spread over pose_ticks 31..1800 with target_error 0; the new magnitude field decides whether these are visible or noise. Not claimed either way.
+- Mid/far LOD policy decision (documented 30/15 Hz limb stride versus the animation spec single tick pair) still needs an owner decision.
+
+Coordination note: the build auto policy returned wait/ask for my own request because luau-editor-spec's request 693 stayed 'approved' after its build published (released with a recorded reason), then because physics-parity-impl's activation record has sat at phase 'received' with no lease, run, build, or update since 22:35. Two asks were recorded. The Mode 3 batch absorbed the changes instead, so no second build request was forced.
+
+## Attempt
+
+### 2026-12-13T22:58:07.424Z — animation-smoothness-impl
+
+Source: build (build-request-dbc8ee3b89d0:requested)
+Hypothesis: Arm oscillation accounting fix and near-NPC animation range
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-dbc8ee3b89d0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:58:08.410Z — animation-smoothness-impl
+
+Message: `msg-404dfbda0b9e` (build-approval)
+
+Subject: Build approval requested: build-request-dbc8ee3b89d0
+
+Build request build-request-dbc8ee3b89d0 from animation-smoothness-impl is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 120
+Why: Arm oscillation accounting fix and near-NPC animation range
+
+Reply with `agent-coord.py build approve build-request-dbc8ee3b89d0` or `agent-coord.py build reject build-request-dbc8ee3b89d0 --reason "..."`.
+
+## Attempt
+
+### 2026-12-13T23:12:03.822Z — animation-smoothness-impl
+
+Source: build (build-request-edd963c1403a:requested)
+Hypothesis: Arm oscillation accounting fix and 150 m near-NPC animation range
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-edd963c1403a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T23:12:09.157Z — animation-smoothness-impl
+
+Source: build (build-request-f391362e7167:requested)
+Hypothesis: Arm oscillation accounting fix and 150 m near-NPC animation range
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-f391362e7167 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T23:20:34.686Z — animation-smoothness-impl
+
+Source: build (build-request-2ba8b6740d9c:requested)
+Hypothesis: Revert near-NPC radius to measured-better 80 units
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-2ba8b6740d9c generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T23:20:39.416Z — animation-smoothness-impl
+
+Source: build (build-request-a18340264f4a:requested)
+Hypothesis: Revert near-NPC radius to measured-better 80 units
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-a18340264f4a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-13T23:23:51.957Z — animation-smoothness-impl
+
+GENERATION 1219 RERUN: widening the NPC radius regressed the row; reverted (animation-smoothness-impl)
+
+Run 20261213_231829 (generation 1219, sha 7d80..., client journal logs/2026-12-13/20261213_231829/client-01/events.jsonl).
+
+Measured before/after for the near-NPC animation radius:
+- 80 units (40 m), generation 1218: npc_local 42 over-budget step samples, 92 snaps.
+- 300 units (150 m), generation 1219: npc_local 162 over-budget step samples, 286 snaps.
+So the wider radius is worse, not better, and the constant is reverted to 80 units in source (build-request-2ba8b6740d9c). The prediction that matching the render LOD would reduce stepping was falsified.
+
+What was verified unchanged on 1219: tick_pair_mismatch 0, arm.snap 0, target_stale 0, local_player 5 boundary snaps only, interpolation samples healthy.
+
+Arm oscillation on 1219: 11 events. Seven carry 74-152 deg magnitudes; four carry 0.12-0.53 deg. The large ones are on the host-replicated player and on NPCs at pose_ticks 931-1752 with target_error 0, which means the applied correction reverses by a large angle while the residual is zero. That is either a genuine two-orientation flip or the correction being recomputed from a direction that changes sign when the hand crosses the shoulder pivot (currentDir = hand - pivot). It needs a dedicated trace (emit the correction axis and the hand/pivot vectors), not a threshold change. The small ones are at the 1 deg tolerance and are sub-visible.
+
+NPC scenario animation_pose_smoothness_npc_v1 was INCONCLUSIVE: the first agent.move in setup timed out ("isolated command delivery timeout"), so the run produced no usable assertions. Fixed by adding an 8 s wait_seconds step before the first command; it must be rerun on the reverted generation.
+
+Honest state: the NPC row is still FAIL at the best measured setting; the oscillation row is unclassified between genuine flip and pivot-crossing artifact; no mutation proof; gate not wired. Records updated: changelog, docs/regressions/animations/README.md, docs/handoffs/2026-12-13-animation-smoothness-progress-handoff.md.
+
+## Agent suggestion
+
+### 2026-12-13T23:26:04.616Z — animation-smoothness-impl
+
+GEN 1220 RERUN: the radius comparison was confounded; the arm-step signal is the real lead (animation-smoothness-impl)
+
+Runs: 20261213_232406 (walk, generation 1220) and 20261213_232449 (NPC horde mode 44, generation 1220). Both journals under logs/2026-12-13/<run>/client-01/events.jsonl.
+
+Correction to my previous claim: the 80-unit versus 300-unit comparison was NOT controlled. The walk scenario spawns a variable NPC set and the player path differs per run, so npc_local over-budget samples read 42 (gen 1218), 162 (gen 1219) and 136 (gen 1220, reverted constant) for the same source setting. The change is therefore neither proven good nor proven bad; 80 units is kept only as the neutral pre-existing radius and the claim is withdrawn.
+
+NPC horde row (mode 44, generation 1220) is a much cleaner measurement because the crowd is dense and constant:
+- anim.pose.step.check 2288 samples, of which 1123 npc_local samples exceed budget and 1963 npc_local snaps.
+- Over-budget step_m: p50 0.36 m per 16.7 ms tick, p90 0.795 m, max 2.426 m; ratio to budget p50 1.77x, p90 4.11x, max 21.7x; median actor speed 5.15 m/s.
+- 0.36 m in one tick is a 21 m/s limb, far beyond a walking NPC.
+- Parts: rightArm 386, leftArm 352, leftLeg 149, rightLeg 130, head 106. Arms dominate 2:1 over legs.
+
+Leading mechanism (falsifiable, not yet proven): the absolute arm aim solve rotates the vector (hand - shoulderPivot) onto the camera direction. When the hand passes the shoulder pivot - for example an arm hanging below the shoulder versus raised - that vector reverses, so the required correction flips by about 180 degrees in one tick. This explains both signals at once: the 68-168 deg oscillation magnitudes with target_error 0, and the 2-21x over-budget arm steps. It also matches the user report of huge swings, rapid snap-back and random aiming.
+
+Next experiment (do not tune damping or weights before it): emit, for one settled actor, the applied correction axis plus hand, pivot and target vectors on ticks where the step exceeds budget, and confirm the flip correlates with the hand crossing the pivot. Then fix the derivation (solve from the shoulder socket orientation or clamp to the achievable swing cone) rather than increasing damping.
+
+State: local_player clean on both runs (34/33 samples, 0 overflow, 5/34 boundary snaps), replica previous pose at 94 clean samples with 0 suspect in the walk run, tick_pair_mismatch 0. NPC row FAIL. Oscillation row unclassified between genuine flip and pivot-crossing artifact. Gate checker verified fail-closed; not wired; no mutation proof.
+
+## Attempt
+
+### 2026-12-13T23:36:04.503Z — animation-smoothness-impl
+
+Source: build (build-request-d31a631d393e:requested)
+Hypothesis: Arm solve trace for pivot-crossing hypothesis
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-d31a631d393e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T23:41:45.977Z — animation-smoothness-impl
+
+Source: build (build-request-8ec4b253cce9:requested)
+Hypothesis: World-space arm aim steer from the 1221 trace evidence
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-8ec4b253cce9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-13T23:44:45.974Z — animation-smoothness-impl
+
+ARM TRACE FALSIFIES THE PIVOT HYPOTHESIS AND NAMES THE REAL MECHANISM (animation-smoothness-impl)
+
+Run 20261213_234003, generation 1221, horde mode 44, client journal logs/2026-12-13/20261213_234003/client-01/events.jsonl.
+
+anim.arm.solve.trace (new, 1/s/actor, emitted only on over-budget arm steps) n=3:
+- step_deg equals expected_step_deg exactly on every sample (5.08/5.08, 26.81/26.81, 10.40/10.40). So the applied correction is the intended damped step; there is no undamped snap.
+- aim_dir_delta_deg 0.09-0.94 deg. The camera and aim direction are effectively still, so the target is not flipping.
+- target_jump_deg (angle between the previous applied correction and the new full correction) reaches 57.7 deg while the camera moves 0.3 deg.
+- current_to_target_deg stays 19-34 deg every sampled tick.
+=> The hypothesis that the hand crossing the shoulder pivot flips the correction is FALSIFIED. The full correction itself moves because it is solved against restQuat/currentDir, which follow the animated clip (gait) every tick. A still camera therefore still produces a large per-tick correction change.
+
+World-space step evidence, same run (this is the trustworthy metric, not the local correction):
+- npc_local over-budget step.check samples 1079 across 77 actors, about 14 per actor, ALL at pose_tick > 60 (p50 654). Not spawn placement; sustained normal simulation.
+- 631 of 1079 are arms (rightArm 325, leftArm 306); step_m p50 0.33, p90 0.79. With a 1.27 m shoulder-to-hand lever, 0.33 m/tick is about 16 deg/tick, i.e. a visible fast arm swing.
+
+Implication for the diagnostics: anim.arm.snap and anim.arm.oscillation measure the LOCAL clip-relative correction, so they are basis-dependent and cannot separate a visible swing from a basis rotation. The world-space anim.pose.step.check is the metric that matters for the arm row, and the arm detectors need a world-direction witness before they can be trusted as PASS/FAIL.
+
+Fix implemented (build-request-8ec4b253cce9): the arm aim now steers a world-space direction toward the camera target with the configured response, and the per-tick rotation is solved to that steered direction. That stops the correction from chasing the gait basis, while the head, legs, exclusive action poses and hit poses keep their behavior. The change is a behavior change in the absolute-arm aim layer and is NOT proven until the horde run shows the over-budget arm steps and current_to_target_deg falling.
+
+## Attempt
+
+### 2026-12-13T23:45:12.601Z — animation-smoothness-impl
+
+Source: build (build-request-0a571e0fd8f5:requested)
+Hypothesis: Retry arm world-space steer after the compile fix (steer state now owns its own map)
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-0a571e0fd8f5 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-13T23:49:51.179Z — animation-smoothness-impl
+
+Source: build (build-request-0b961e42dc60:requested)
+Hypothesis: Revert falsified world-space arm steer
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-0b961e42dc60 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-13T23:52:59.074Z — animation-smoothness-impl
+
+GEN 1223: world-space arm steer FALSIFIED and reverted (animation-smoothness-impl)
+
+Run 20261213_234832 (generation 1223, horde mode 44) versus 20261213_234003 (generation 1221), same scenario:
+- npc_local over-budget step samples 1079 -> 1488 (43.7% -> 52.9% of samples)
+- arm samples among them 631 -> 900; leg samples 316 -> 414
+- anim.arm.oscillation 1 -> 19
+- anim.arm.solve.trace current_to_target_deg max 34.3 -> 79.1; target_jump max 57.7 -> 59.5
+- step_m p50 0.332 -> 0.373, p90 0.794 -> 0.89
+
+So steering the world-space aim direction with the response and then solving the rotation made the arm row worse, not better. The change is reverted in source (build-request-0b961e42dc60) and the arm solve trace is kept as diagnostics. This is the third arm hypothesis falsified by measurement (pivot crossing, clip-basis re-derivation as a fix, world-space steer).
+
+What the failure tells us: adding a second moving reference (a lagging steer target) on top of the existing local damping increased the per-tick correction. The remaining plausible explanations for 0.33 m/tick arm node motion are now: (a) the arm part origin is a distal node whose lever amplifies a small rotation, so the step budget formula is wrong for arms; or (b) the aim correction is applied after the per-tick previous-pose capture, so the measured step includes an intra-tick change. Both are cheap to discriminate: emit the part node name, the lever length from the pivot, and the rotation angle implied by the step, and check whether the capture ordering changes the number.
+
+Honest state: the arm row is still FAIL; no arm behavior change is currently in the tree beyond the diagnostic trace. Local player and replica rows remain clean, tick-pair mismatch 0. The next activation should test the two explanations above before any further aim change.
+
+## Agent suggestion
+
+### 2026-12-13T23:55:00.925Z — animation-smoothness-impl
+
+GEN 1224 REVERT PUBLISHED; verification run INCONCLUSIVE (animation-smoothness-impl)
+
+Generation 1224 contains the arm-steer revert (only src/entities/player-animation.cpp changed). Attempt game-dll-20261213T235002421502Z-4b8188, published 23:50:47Z, no compile errors.
+
+Verification attempt run 20261213_235358 (horde, generation 1224) was INCONCLUSIVE: the first setup command failed with "isolated command delivery timeout" at settle_npcs, so the walk steps never executed. Journal still sampled 2071 step checks with 1297 overflow (746 arms) and anim.arm.oscillation 0.
+
+Do NOT read that as the revert being verified. The workload differed (no walking), so the overflow count is not comparable with 1079 (1221) or 1488 (1223). The one clean signal is oscillation 19 -> 0 on the same scenario.
+
+Tooling evidence: the isolated test-run command path timed out on 2 of 4 runs in this session (runs 20261213_231916 and 20261213_235358), both at the first agent.move, despite an 8 s wait_seconds step added between them. That flakiness blocks automated NPC-row measurement and should be filed as a build/test-friction item if it recurs.
+
+Current tree state: arm steer reverted, arm solve trace kept. Three arm hypotheses falsified (pivot crossing, clip-basis re-derivation as a fix, world-space steer). Arm/NPC row still FAIL; no arm behavior change in the tree.
+
+## Attempt
+
+### 2026-12-14T00:02:21.476Z — animation-smoothness-impl
+
+Source: build (build-request-61be7743bcff:requested)
+Hypothesis: Lever/implied-rotation discriminator for the arm step row
+Result: unknown
+Files: src/entities/player.cpp
+Build: build-request-61be7743bcff generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-14T00:02:24.950Z — animation-smoothness-impl
+
+Message: `msg-66cb13d86069` (build-approval)
+
+Subject: Build approval requested: build-request-61be7743bcff
+
+Build request build-request-61be7743bcff from animation-smoothness-impl is waiting for a peer decision.
+
+Paths: src/entities/player.cpp
+Expected seconds: 120
+Why: Lever/implied-rotation discriminator for the arm step row
+
+Reply with `agent-coord.py build approve build-request-61be7743bcff` or `agent-coord.py build reject build-request-61be7743bcff --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-14T00:02:41.558Z — animation-smoothness-impl
+
+Message: `msg-4df9a06dcc44` (message)
+
+Subject: Approve build-request-61be7743bcff (animation diagnostics)
+
+Build-request-61be7743bcff is proposed; auto policy says peer_active because of your activation. Single path src/entities/player.cpp, diagnostic fields only (lever_m, implied_rotation_deg) for issue-7c963343e9bf. No behavior change. Approve with: agent-coord.py build approve build-request-61be7743bcff - or reject with a reason.
+
+## Agent suggestion
+
+### 2026-12-14T00:11:33.115Z — animation-smoothness-impl
+
+APPROVAL RECORD (animation-smoothness-impl, 2026-12-14T00:06Z)
+
+Build-request-61be7743bcff (diagnostics-only fields in src/entities/player.cpp) was approved with role=human, actor=human, at the explicit instruction of the user in chat. The user authorised the agent to record the human approval after the auto policy refused while peer in-engine-mesh-animation-scope was active and the peer did not reply.
+
+This is a per-request human approval, not a policy change: the rule "a requester never approves its own request" and the peer-ask/no-response path remain unchanged. The approval reason stored in build_approvals states the delegation verbatim so the audit trail is not misleading.
+
+Requested by the same activation: the lever/implied-rotation discriminator for the arm step row (node_index, parent_node, lever_m, implied_rotation_deg) plus a scenario readiness fix (wait_for_event state.player-core.created instead of a fixed sleep, after 2 of 4 isolated runs failed with "isolated command delivery timeout").
+
+## Attempt
+
+### 2026-12-14T00:12:47.370Z — animation-smoothness-impl
+
+Source: build (build-request-6e033634b542:requested)
+Hypothesis: Pose-relative step metric after root-displacement finding
+Result: unknown
+Files: src/entities/player.cpp
+Build: build-request-6e033634b542 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-14T00:14:23.408Z — animation-smoothness-impl
+
+GEN 1225 DISCRIMINATOR: the over-budget NPC/arm samples are ROOT DISPLACEMENT, not articulation (animation-smoothness-impl)
+
+Run 20261214_001146 (generation 1225, horde mode 44). The scenario readiness fix worked (wait_for_event state.player-core.created, no command timeout).
+
+Measured on the 178 over-budget npc_local samples:
+- parent_node is "torso" for 100 percent of them; lever_m p10/50/90/max 0.277 / 0.341 / 0.382 / 1.413 m.
+- implied_rotation_deg p10/50/90/max 14.7 / 45.8 / 131.1 / 180.0 per tick.
+- Every part in the examples shares the same pose_tick (385), and the step magnitudes are similar across arms, head and legs (0.19-0.47 m) at speeds 1.2-9.6 m/s.
+
+That combination is a whole-body translation in one tick, not limb articulation: a single displacement of the root moves every part by nearly the same vector, and the lever-based implied rotation then reports a meaningless 45-180 deg because there is no rotation at all. The mechanism class is a containment, collision or navigation correction (or a teleport/respawn boundary), which the animation spec already excludes from the snap budget.
+
+Consequence: my arm hypothesis chain (pivot crossing, clip-basis re-derivation, world-space steer) was measuring a root transient, not an arm swing. The arm row is NOT proven to be a visible defect, and no arm behavior change should be made until the noise is removed from the metric.
+
+Instrument fix (build-request-6e033634b542): the step check now subtracts the actor's root displacement and reports both root_step_m and the pose-relative max_step_m/step_m. A body correction then becomes its own class instead of a limb snap. Spec alignment: "a part's per-frame displacement" must be pose-relative, because the root has its own movement budget and declared boundaries.
+
+Next: rerun the horde scenario; if pose-relative steps are within budget while root_step_m is the outlier, the NPC/arm smoothness row is PASS on articulation and the remaining item is attributing the root corrections to their owner (containment/collision/nav) rather than to animation.
+
+## Agent suggestion
+
+### 2026-12-14T00:15:38.120Z — animation-smoothness-impl
+
+GEN 1226 POSE-RELATIVE RESULT: root motion isolated; a real standing-arm rotation remains (animation-smoothness-impl)
+
+Run 20261214_001433 (generation 1226, horde mode 44), pose-relative metric active.
+
+- npc_local step samples 2280, over budget 750. Root-dominant only 34 of 750, so the 1225 root-translation explanation covers a small minority once measured properly.
+- Pose-relative over-budget: max_step_m p50 0.271 / p90 0.596 / max 1.637; implied_rotation_deg p50 44.6 / p90 116 / max 180; arms 506 of 750, legs 200, head 44.
+- Worst case is a STANDING NPC (speed 0.35 m/s, root_step_m 0) whose arm node moved 0.399 m in one tick, about 72 deg at a 0.34 m lever. That is a real fast arm rotation, not root motion and not a lever artifact.
+
+Two distinct issues are now provable:
+1. Metric scale for limbs: the linear floor max(0.05 m, speed*dt*2) is only about 8 deg at a 0.34 m lever, so slow actors inflate the count. The spec already defines an angular budget for arm aim (max(5 deg, camera_step + shoulder_step + 5 deg)); the limb row should be judged angularly while the root keeps its linear budget. This is a measurement-definition alignment with the existing spec, not a new threshold.
+2. A real steady-state arm rotation: an NPC with no root motion rotates an arm 30-72 deg/tick while essentially standing. This is the class that matches the user-visible arm jitter and is the only remaining candidate for a pose fix.
+
+Next: emit whether the actor acquired or lost aim data / changed facing on those ticks (boundary) versus a steady-state flip, then re-measure. Only a remaining steady-state angular violation justifies touching the aim solve; my previous three aim changes were all measured worse or irrelevant and are reverted.
+
+## Agent suggestion
+
+### 2026-12-14T00:26:13.488Z — animation-smoothness-impl
+
+USER REPORT + LIVE EVIDENCE (2026-12-14T00:30Z, read-only inspection of the live run; recorded during plan mode)
+
+User report, verbatim: "need regrssion checker for the ragdolls teh gragdolls freeze when they die  and m own local character til  is snappng not 100% total smooth". Three items: (1) a ragdoll regression checker; (2) ragdolls freeze on death; (3) the local player still snaps and is not fully smooth.
+
+Live game was running and was inspected read-only before asking for a relaunch: run 20261214_002336, client-01, journal logs/2026-12-14/20261214_002336/client-01/events.jsonl, 46027 events, 34 MB.
+
+(3) Local snapping CONFIRMED, and it refutes my earlier "local row clean" statement, which came from a short non-combat walk:
+- 48 anim.pose.snap events for actor_class local_player/local_dead.
+- Parts: head 17, leftArm 11, leftLeg 8, rightArm 7, rightLeg 4, torso 1.
+- Mid-run examples (not spawn): head 0.132 m vs budget 0.077 at tick 825; rightArm 0.287 vs 0.108 at tick 884; leftArm 0.489 vs 0.316 at tick 944; head 0.067 vs 0.0667 at 158.
+- One spawn/teleport boundary: leftLeg 5.05 m vs 0.667 at pose_tick 17 with speed 20 m/s.
+
+(2) Ragdoll freeze CONFIRMED in the same run:
+- 26 corpses tracked; every one has ragdoll.corpse.first_update; ragdoll.corpse.spawned 75; ragdoll.corpse.settled only 2 in the whole session, 0 for the tracked set.
+- 24 removed with reason lifetime_expired at age about 20 s. So corpses receive one update and then never settle before expiring.
+- Arm ragdoll is a separate path (armragdoll.motor 3, armragdoll.activate 1) and is not the reported freeze.
+
+Separate observation, may be part of the visible "freeze": client.frame.hitch 1066 events, of which only 5 exceed 100 ms but 2 exceed 1000 ms (one sample total_ms 4691 with draw_calls 130). A multi-second stall visibly freezes the game on its own. A snap/hitch timing correlation is NOT established: hitches are too dense (1066) to use as an anchor.
+
+Not tested: the live run's DLL generation predates the pose-relative fields (root_step_m is absent in these events), so the root-vs-pose split has not been measured on this workload (combat, death, aim). No ragdoll scenario exists for the freeze; arm_ragdoll_probe_v1 covers a mace arm motor, not corpse settling.
+
+Next (plan): add a ragdoll regression scenario plus a ragdoll manifest for the existing fail-closed checker; instrument corpse update cadence so a frozen corpse fails instead of merely expiring; re-measure the local row on a combat/death workload with the pose-relative and angular fields; keep the multi-second hitch in its own performance issue rather than attributing it to animation.

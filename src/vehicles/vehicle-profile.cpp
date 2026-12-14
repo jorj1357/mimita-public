@@ -6,9 +6,11 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
 #include <fstream>
 #include <set>
+#include <sstream>
 
 #include <nlohmann/json.hpp>
 
@@ -28,6 +30,19 @@ int64_t modifiedTime(const std::string& path)
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
                time.time_since_epoch())
         .count();
+}
+
+// Stable, process-independent identity for a profile file. Two processes that
+// load identical bytes agree; a hot reload of any value changes it.
+uint64_t contentRevision(const std::string& bytes)
+{
+    uint64_t hash = 1469598103934665603ull;
+    for (unsigned char byte : bytes)
+    {
+        hash ^= byte;
+        hash *= 1099511628211ull;
+    }
+    return hash;
 }
 
 float readFloat(const json& root, const char* key, float fallback,
@@ -131,14 +146,20 @@ VehicleProfileRegistry& VehicleProfileRegistry::instance()
 bool VehicleProfileRegistry::loadFile(const std::string& path,
                                       VehicleProfile& out) const
 {
-    std::ifstream file(path);
+    std::ifstream file(path, std::ios::binary);
     if (!file.is_open())
         return false;
+
+    // Read once so the content revision and the parsed values come from the
+    // same bytes; re-reading the file could straddle a hot-reload write.
+    const std::string bytes((std::istreambuf_iterator<char>(file)),
+                            std::istreambuf_iterator<char>());
+    std::istringstream stream(bytes);
 
     json root;
     try
     {
-        root = parseJsonConfig(file);
+        root = parseJsonConfig(stream);
     }
     catch (const std::exception&)
     {
@@ -148,6 +169,7 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         return false;
 
     VehicleProfile profile;
+    profile.revision = contentRevision(bytes);
     profile.id = readString(root, "id", "");
     if (profile.id.empty())
         return false;
@@ -483,6 +505,22 @@ bool VehicleProfileRegistry::loadFile(const std::string& path,
         profile.settle.autoRollAngularAccel = readFloat(
             settle, "autoRollAngularAccel", profile.settle.autoRollAngularAccel,
             0.0f, 200.0f);
+    }
+
+    if (root.contains("physicsExperiment") &&
+        root["physicsExperiment"].is_object())
+    {
+        const json& experiment = root["physicsExperiment"];
+        VehiclePhysicsExperimentProfile& selected = profile.physicsExperiment;
+        selected.alignSuspensionRelativeVelocityThreshold = readBool(
+            experiment, "alignSuspensionRelativeVelocityThreshold",
+            selected.alignSuspensionRelativeVelocityThreshold);
+        selected.sampleFrictionCurveAtWheelHardpoint = readBool(
+            experiment, "sampleFrictionCurveAtWheelHardpoint",
+            selected.sampleFrictionCurveAtWheelHardpoint);
+        selected.calculateFrictionEffectiveMassAtContact = readBool(
+            experiment, "calculateFrictionEffectiveMassAtContact",
+            selected.calculateFrictionEffectiveMassAtContact);
     }
 
     if (root.contains("bindings") && root["bindings"].is_object())

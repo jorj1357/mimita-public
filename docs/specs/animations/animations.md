@@ -1349,7 +1349,9 @@ Design rules:
 - A root/teleport/respawn boundary resets the previous pose before the next
   render frame; the >8 m fallback remains only as a last-resort guard.
 - Remote actor root interpolation and limb pose sampling share one tick pair;
-  two independent interpolators are not allowed.
+  two independent interpolators are not allowed. Within the declared
+  presentation stride for distant actors this is satisfied; see the 2026-12-13
+  "Distant actor limb presentation may run below 60 Hz" decision.
 - Tick-locked NPC playback stays 60 Hz; presentation blends it, and a lower
   tick or render rate must not be hidden by interpolation.
 
@@ -2047,4 +2049,30 @@ regression assertion fail as NOT TESTED rather than pass.
 
 Evidence/context: `issue-7c963343e9bf`; owner map in
 `docs/investigations/2026-12-13-animation-pose-event-owner-map.md`.
+
+### 2026-12-13 — Distant actor limb presentation may run below 60 Hz
+
+Decision (user): mid- and far-range replicated actors may present limb poses below
+60 Hz. The performance stride in
+`src/network/multiplayer-interpolation.cpp` (`animationStrideTicks` 1/2/4 by camera
+distance) and the NPC presentation budget are legitimate for those actors, and a
+root/limb tick-pair lag inside the declared stride is not a defect. The 60 Hz
+tick-lock requirement applies to the local predicted player and to actors inside
+the near presentation band.
+
+Consequence for evidence: `anim.pose.tick_pair_mismatch` must stay zero when the
+lag is within `declared_stride_ticks`; a beyond-stride lag, or any lag on a
+near-band actor, remains a defect. A smoke test must not report the documented
+stride as jitter.
+
+Rationale: the user accepted the existing distance-based work-avoidance instead of
+raising the animation budget for distant actors. Near-field smoothness is the
+requirement; distant limb cadence is a presentation cost decision.
+
+Falsifiable check: on a pinned candidate, `anim.pose.tick_pair_mismatch` is zero
+while `anim.pose.tick_pair` still reports `declared_stride_ticks` 2 or 4 for
+distant actors, and the near-band/local rows show no over-budget step.
+
+Evidence/context: user decision in this session; `issue-7c963343e9bf`; culling
+cadence table in `docs/specs/performance/culling-and-work-avoidance.md`.
 

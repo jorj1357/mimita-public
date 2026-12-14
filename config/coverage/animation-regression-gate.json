@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "issue": "issue-7c963343e9bf",
+  "spec": "docs/specs/dev-loop/animation-regression-auto-gate.md",
+  "description": "Animation-owner paths and the scenario assertion IDs that must have passed on the candidate's own game-DLL generation before that candidate may claim PASS. Rows are NOT TESTED until a pinned report exists; absence of a detector is a failure, not a pass.",
+  "paths": [
+    "src/entities/player-animation.cpp",
+    "src/entities/player-render.cpp",
+    "src/network/multiplayer-interpolation.cpp",
+    "src/render/render-player.cpp",
+    "src/physics/physics-mini.cpp",
+    "src/entities/player.cpp"
+  ],
+  "required": [
+    {
+      "scenario": "animation_pose_smoothness_walk_v1",
+      "assertion": "A-POSE-STEP-PRESENT",
+      "row": "local_player/walk-stop-reverse-strafe",
+      "note": "anim.pose.step.check must be sampled; a missing emitter is NOT TESTED"
+    },
+    {
+      "scenario": "animation_pose_smoothness_walk_v1",
+      "assertion": "A-POSE-INTERP-PRESENT",
+      "row": "local_player/walk-stop-reverse-strafe",
+      "note": "anim.pose.interpolation.sampled must be sampled"
+    },
+    {
+      "scenario": "animation_pose_smoothness_walk_v1",
+      "assertion": "A-POSE-TICKPAIR-PRESENT",
+      "row": "local_player/walk-stop-reverse-strafe",
+      "note": "anim.pose.tick_pair must be sampled"
+    },
+    {
+      "scenario": "animation_pose_smoothness_walk_v1",
+      "assertion": "A-ARM-FOLLOW-PRESENT",
+      "row": "local_player/walk-stop-reverse-strafe",
+      "note": "anim.pose.aim must be sampled"
+    },
+    {
+      "scenario": "animation_pose_smoothness_walk_v1",
+      "assertion": "A-ARM-OSC-ABSENT",
+      "row": "local_player/walk-stop-reverse-strafe",
+      "note": "no anim.arm.oscillation on a settled window"
+    },
+    {
+      "scenario": "animation_pose_smoothness_npc_v1",
+      "assertion": "A-NPC-STEP-PRESENT",
+      "row": "npc_local/walk",
+      "note": "anim.pose.step.check must be sampled for a locally simulated NPC"
+    },
+    {
+      "scenario": "animation_pose_smoothness_npc_v1",
+      "assertion": "A-NPC-TICKPAIR-MATCH",
+      "row": "npc_local/walk",
+      "note": "root and pose tick must agree for a near NPC; a stride skip fails"
+    },
+    {
+      "scenario": "animation_pose_smoothness_npc_v1",
+      "assertion": "A-NPC-ARM-OSC-ABSENT",
+      "row": "npc_local/walk",
+      "note": "no anim.arm.oscillation for a settled NPC"
+    }
+  ]
+}

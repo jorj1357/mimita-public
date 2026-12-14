@@ -2543,3 +2543,21 @@ Source reference: `ses_da1d87906ffewe5euD9XNOtQGR:msg_25e27870e001hKjo0qVaJEAR61
 
 > You are a subagent spawned by another session.
 > Read-only observer in C:\mimita-v9. Do NOT edit, build, or start a dev-loop. Watch build request `build-request-27534bf8d174` until terminal. Report generation, status, first error verbatim (file:line) if failed, and whether build/game/current.json advanced. Sleep 20-30 s between checks.
+
+## Agent suggestion
+
+### 2026-12-14T00:24:59.023Z — creator-studio-full-target
+
+Decision/proposal from the latest user request: keep the complete target in the Creator Studio/model/animation specs, and track implementation/proof in this existing Creator Studio issue. Do not describe the desired product as a temporary first version. The user wants an in-game GUI where they can select/group/folder objects, use object/vertex/edge/face/bone selection, select all in the active mode, create primitives or an actor, edit mesh topology and per-part transforms/origins, color geometry with exact RGBA values, assign materials and per-face PNG textures, create arbitrary rigs and weights, author skeletal animation and direct vertex deformation keyframes, scrub/preview/save/reopen, and import/export GLB. Animation targets include idle, walk, attack, and hurt. Generic authoring should be reusable by RPG monsters rather than hardcoded to one goblin.
+
+Add a dedicated task `creator-studio-3d-authoring` under this issue, dependent on `creator-studio-integration-spec`. Its acceptance should require the actual in-game UI and durable project data, not source-only declarations: create/edit a primitive mesh in point/edge/face modes; group/folder/select all; edit transforms and origin; save, reopen, and preserve stable asset/revision IDs; rig arbitrary bones and weights; key and scrub bone transforms plus vertex-deformation channels; round-trip a representative GLB; show exact color/material/face-texture state in the viewport; and pin runtime `events.jsonl` evidence for each operation. Include invalid topology/rig/key/import negative cases and mutations proving each assertion fails when the corresponding operation is removed or corrupted. Keep mesh/rig ownership in the model editor, animation ownership in the animation editor, image pixels in the image editor, and Lua as orchestration through reviewed APIs. The generic editor task should depend on the integrated editor contract; RPG monster authoring should depend on the proven editor task.
+
+Adjacent environment/fog, material and surface-sound mappings, sound variation/markers, and asset provenance remain owned by their existing environment/material/audio/asset specs. The RPG integration task should prove these can be attached to the authored creature/world, including varied idle/walk/attack/hurt sounds and surface footsteps. The user identified `C:\Users\guita\OneDrive\Desktop\mimita-musics\PC _ Computer - Roblox - Miscellaneous - Material Collision Sounds (2011 - 2014)\ROBLOX  Brick collision sounds` as placeholder audio; record provenance and verify reuse rights before packaging assets for redistribution.
+
+Current read-only audit for the handoff: `src/mapeditor/map-editor.cpp` exposes animation controls for six semantic parts (`torso`, `head`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg`), and emits `anim.editor.key.added` / `anim.editor.key.scrubbed`. Repository search `rg -n "model.mesh.operation|model.rig.(bone|weights)|monster.clip.authored" src config devscripts` found no corresponding implementation event emitters. Thus the specs describe target behavior but do not prove this authoring path is implemented.
+
+## Task linked
+
+### 2026-12-14T00:25:42.087Z — creator-studio-full-target
+
+Task: creator-studio-3d-authoring (step 12)

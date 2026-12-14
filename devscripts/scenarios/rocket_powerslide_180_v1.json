@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "id": "rocket_powerslide_180_v1",
+  "description": "Powered handbrake 180 on rl_arena. Drives straight with throttle, then holds steer plus handbrake so the analog powerslide ramps to 1 and the car rotates. The measurement is the journaled vehicle.powerslide yaw rate, lateral speed and speed; this scenario is the handbrake route of the pair and its control is rocket_powerslide_180_normal_v1 with an identical timeline and no handbrake.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "drive",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "slide_1",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "1"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "slide_2",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "1"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "slide_3",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "1"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "slide_4",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "1"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "release",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 600
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.profile.applied"
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.powerslide"
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.powerslide",
+      "field": "wheels_contact",
+      "equals": 4,
+      "minimum": 10
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "vehicle.powerslide",
+      "field": "handbrake",
+      "value": 0.9
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.penetration"
+    }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "The analog handbrake ramps to at least 0.9 while at least three wheels report contact, the car keeps wheel support through the slide, and the journaled yaw rate and lateral speed are compared against the identical no-handbrake control route. A tighter turn than the control is the Rocket League contract; the numeric comparison lives in the experiment report, not in this scenario."
+}

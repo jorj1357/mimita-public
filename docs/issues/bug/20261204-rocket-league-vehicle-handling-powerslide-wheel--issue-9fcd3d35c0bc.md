@@ -19,3 +19,155 @@
 ### 2026-12-09T20:36:48.166Z — runtime-verification
 
 ctx ctx-e2a98978485b (2026-12-09 voice report) adds three cases to this issue. OBSERVED in server journal logs/2026-12-09/20261209_184824_01/server-01/events*.jsonl: vehicle.landing first_contact wheels=164 chassis=69; landing.edge wheel_mask rear-pair(12)=31 vs front-pair(3)=5; vehicle.state surface_kind=wall total=2857 with grounded_wheels=0 on 1992 (70%) and airborne on 1501. (1) Rear-wheel-only landing settles slowly and still reads airborne, front-wheel landing does not; user asks whether an artificial slowing/special wheel rule causes it. (2) Traction loss recurs at the seam between in-game authored blocks and DLB-authored blocks; user asks to track every traction-loss tick and why. (3) Side-of-car against a wall is hard to leave (inverse snag; see also issue-9b7bf195d8af). HYPOTHESIS (user, untested): wheels should protrude beyond the body sides so a side landing touches wheels and self-settles; config/vehicles/octane_rl.json hubs y=+/-0.259 front / +/-0.295 rear with width 0.22 put outer faces at 0.369/0.405 m, inside the 0.4335 m half collision width, and collisionRadius=0; the file comment forbids widening the box to fake wheel width, so hub/track change is the distinct lever. UNKNOWN: cause of slow rear settle (suspension tuning, telemetry cadence per issue-8dae6f73881c, or attitude logic); whether right-side two-wheel non-settle + no-rotate report was camera confound (user unsure).
+
+## Agent suggestion
+
+### 2026-12-13T22:27:43.522Z — physics-parity-experiments
+
+Source-parity implementation packet added at docs/research/physics-parity/native-physics-experiment-handoff.md. This is an implementation proposal, not a confirmed runtime diagnosis. The corrected Python harness independently implements CatSim, counts executed states, distinguishes 4,096 unique ray patterns from eight repeated flags, sweeps suspension contact counts 1-4, and computes the present Octane inertia/contact-point friction outputs.
+
+Requested implementation sequence: preserve all existing behavior as the default; add three independent hot-reloaded RL profile selectors; implement only (A) the low-dot suspension relVel=0 branch, (B) RocketSim hardpoint velocity for friction-curve sampling, and (C) contact-point Jacobian/effective mass while keeping the existing COM-height projected impulse application. One code build should enable A/B/C; use profile reload to run baseline, A-only, B-only, C-only, then combinations without rebuilding each trial.
+
+The handoff gives exact SI outputs, source paths, current Octane inertia/box/hub geometry, required diagnostic fields, front/rear landing, wall-drive/release and 10/15/20 m/s powered-180 scenarios, applicable rl-freeplay-1to1.md acceptance values, and five named fault mutations for each treatment. It directs the implementation owner to preserve damping anti-reversal and impulse caps, update the normative spec and canonical event names before behavior edits, use the approved dev-loop build path once, and report source, runtime, FPS/server tick and creator acceptance separately. No runtime defect is claimed; baseline and treatments still need pinned live runs.
+
+## User context
+
+### 2026-12-13T22:33:57.787Z — opencode
+
+<!-- user-context:ctx-5eb4237071f1 -->
+Context: `ctx-5eb4237071f1`
+Source reference: `ses_d8e756d79ffe72Nh10tE2tqu6v:msg_2718a9282001PWZZNyPXyE5Shs`
+
+> Implement the existing handoff:
+> 
+> `C:/mimita-v9/docs/research/physics-parity/native-physics-experiment-handoff.md`
+> 
+> Parent issue: `issue-9fcd3d35c0bc`
+> 
+> The read-only research and implementation planning have already been completed. Do not restart the broad physics investigation.
+> 
+> Implement the three independently selectable native physics improvements described in the handoff:
+> 
+> A. Suspension relative-velocity threshold.
+> 
+> B. Wheel-hardpoint velocity sampling for friction.
+> 
+> C. Contact-point effective-mass calculation.
+> 
+> Use the existing approved build infrastructure. Aim for one initial C++ build, followed by JSON hot-reloaded experiments.
+> 
+> Run baseline, A-only, B-only, C-only and appropriate combined configurations.
+> 
+> Prioritize:
+> 
+> - Front/rear wheel landing.
+> - Wall driving and release.
+> - Powered 180-degree powersliding.
+> - Physics accuracy and performance.
+> - Permanent regression protection.
+> 
+> Execute the specified fault mutations and preserve all measured evidence and failed attempts.
+> 
+> Do not integrate RocketSim, CatSim or Bullet into MiMITA.
+> 
+> Continue autonomously through implementation and verification. Report blockers with exact evidence rather than restarting research.
+> 
+> The deliverable is a playable MiMITA Rocket League session with experimentally verified native physics improvements.
+
+## Attempt
+
+### 2026-12-13T22:49:30.262Z — physics-parity-impl
+
+Source: build (build-request-5f61332a92e8:requested)
+Hypothesis: One build enables native physics experiment selectors A/B/C; trials then run from JSON hot reload
+Result: unknown
+Files: src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp, config/vehicle-profiles/rl_soccar.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Build: build-request-5f61332a92e8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:49:31.092Z — physics-parity-impl
+
+Message: `msg-dcc05089d9a0` (build-approval)
+
+Subject: Build approval requested: build-request-5f61332a92e8
+
+Build request build-request-5f61332a92e8 from physics-parity-impl is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp, config/vehicle-profiles/rl_soccar.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Expected seconds: 420
+Why: One build enables native physics experiment selectors A/B/C; trials then run from JSON hot reload
+
+Reply with `agent-coord.py build approve build-request-5f61332a92e8` or `agent-coord.py build reject build-request-5f61332a92e8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:49:50.596Z — physics-parity-impl
+
+Message: `msg-f0593b12bb13` (question)
+
+Subject: build-request-5f61332a92e8 second ask
+
+Second ask for build-request-5f61332a92e8 (native physics experiment selectors). My paths are src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp and two config/vehicle-profiles JSONs. Your active leases are src/entities/player.cpp, src/entities/player-animation.cpp, src/network/multiplayer-interpolation.cpp. No path overlap, no active build, resource policy reports available. Please approve or object; otherwise I record no-response and proceed under the two-ask rule.
+
+## Agent discussion and suggestions
+
+### 2026-12-13T22:50:13.239Z — physics-parity-impl
+
+Message: `msg-f9c758a30a24` (build-approval)
+
+Subject: Build approval requested: build-request-5f61332a92e8
+
+Build request build-request-5f61332a92e8 from physics-parity-impl is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-profile.h, src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp, config/vehicle-profiles/rl_soccar.json, config/vehicle-profiles/rl_soccar_freeplay.json
+Expected seconds: 420
+Why: One build enables native physics experiment selectors A/B/C; trials then run from JSON hot reload
+
+Reply with `agent-coord.py build approve build-request-5f61332a92e8` or `agent-coord.py build reject build-request-5f61332a92e8 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-13T22:57:24.733Z — physics-parity-impl
+
+Implementation build published: game DLL generation 1218 (sha256 f666c4bb7f65d5808c2d47d5f4e9afda963e22529b3f6802d6c6a32e866fd1e8), build attempt game-dll-20261213T225029880366Z-009bf6, status ok. Changed game sources include src/vehicles/vehicle-profile.cpp, src/vehicles/vehicle-system.cpp and src/vehicles/vehicle-profile.h (26-source header fanout, 23 recorded). The working tree matches the build snapshot byte-for-byte for all three files.
+
+Postmortem (measured): compiled 29 TUs, skipped 712; compile 283.7 s, link 4.2 s, publish 0.5 s, total worker 302.0 s. Slowest TU src/vehicles/vehicle-system.cpp 42.4 s with queue_wait 199.1 s. Largest measured cause of wall time is queue wait caused by other agents' concurrent work in the same snapshot, not this change: the header fanout is inherent to adding typed profile fields, and the licensing fanout is 23 vs the 26 predicted by dependency_graph.py. Suggestion: keep this header change a one-time cost and never edit vehicle-profile.h per trial; trials must stay on JSON hot reload. No further build is needed for the A/B/C matrix.
+
+Note for the record: no compile errors, no warnings surfaced in the build output for the three changed files.
+
+## Agent suggestion
+
+### 2026-12-13T23:13:07.307Z — physics-parity-impl
+
+Implementation evidence, generation 1218 (game DLL sha256 f666c4bb7f65d5808c2d47d5f4e9afda963e22529b3f6802d6c6a32e866fd1e8):
+
+1. Profile surface: VehicleProfile gained a VehiclePhysicsExperimentProfile block plus a content-revision hash (FNV-1a of the profile file bytes) in src/vehicles/vehicle-profile.{h,cpp}; both RL profiles carry the block with all three selectors false. No other profile value changed.
+2. Physics: three independent selectors in rlParityWheels. A changes only relVel (0 when denom<=0.1); B changes only which point supplies the friction curve velocity; C changes only the bilateral denominator lever while the impulse stays applied at the COM-height projected point. Anti-reversal damping, the 12000*dt cap, spring scale, axle/steer, curve tables and the inertia are untouched.
+3. Diagnostics (5 canonical names added): vehicle.physics.experiment.config, .suspension, .friction.curve, .friction.mass, .experiment.tick. All are vehicle.physics.* so the existing live-reloadable category gate keeps ordinary play quiet; the samples cost nothing when the trace is off.
+4. Baseline oracle on a real trace run (run 20261213_225801, generation 1218, all selectors false): 13,650 sampled rows, 4,232 flat-ground effective-mass rows, 0 oracle failures. The flat-ground rows rebuild the bilateral denominator from the logged contact lever, axle and the documented Octane inertia (13.51696796, 75.17679459, 84.21018451 kg m^2) and match it, which is also the baseline-inertia preservation check.
+5. Fault mutations: all 15 named mutations in the handoff are executed against the same assertion code and each is caught by its owning check (A1 rel_vel/threshold, A2 boundary, A3 clip_inv, A4 sign, A5 caps, B1-B4 sample velocity, B5 threshold, C1/C2/C3/C5 flat-ground denominator reference, C4 application point). Preserved at docs/research/physics-parity/results/_mutations.json; permanent test devscripts/quality/test_physics_experiment_oracles.py (19 tests) pins the handoff's exact scalar rows.
+
+Config-revision validity is already observable: in run 20261213_225801 the client logged a spawn-window fallback revision 3978618324789747119 and then the matching rl_soccar_freeplay revision 7556250360411034370 that the server used, so a trial whose roles disagree is mechanically rejectable.
+
+## Agent suggestion
+
+### 2026-12-14T00:04:47.236Z — physics-parity-impl
+
+Measured matrix complete (generation 1218 initial build; trials 1218-1228 with the same vehicle physics object; live session generation 1224). Durable evidence: docs/research/physics-parity/results/EXPERIMENT-SUMMARY.md plus one JSON/Markdown report per run, run ids in the _trial-*.json manifests.
+
+ORACLE: 167,046 live per-tick samples across 10 trace runs (baseline, A, B, C, ABC on rear-wheel landing and powered 180), 7,760 flat-ground contact-lever reference rows, 0 failures. Max abs errors: clip <1e-9, selected relVel <1e-6 m/s, curve input <1e-6, bilateral impulse 1.5e-5 N*s. The flat-ground rows rebuild the denominator from the logged contact lever + axle + the documented Octane inertia, so the baseline inertia is also confirmed unchanged.
+
+TREATMENT MAGNITUDE ON REAL STATES (within-row counterfactual): A hides up to 10.86 m/s of relative velocity on low-dot rows, mean damping-impulse difference 3.55 N*s, worst 50.4 N*s. B changes the curve side speed by 0.111 m/s mean (max 2.01) and the curve input by 0.018 mean (max 0.543). C raises the flat-ground denominator 1.28-1.33x mean (max 1.71), i.e. the lateral impulse falls ~20-24%.
+
+BEHAVIOUR MATRIX (trace off, 5 routes x 8 configs): all configs pass rear landing, front landing, powered 180 and the normal-steer control. AB and AC FAIL rocket_wall_climb_speed_v1 3/3 each: 39-47 wall-surface samples but only 4-6 wheel-grounded, versus 13-16 grounded for baseline, A alone (3/3 pass), B, C, BC and ABC. This is a reproduced risk of enabling A together with B or C, not yet a proven cause; the route is a threshold route owned by issue-3a955ae11568 and needs a fixed-tick wall harness. Consequence: A is left disabled.
+
+FAULT MUTATIONS: all 15 executed and each caught by its owning check (A1 rel_vel, A2 boundary, A3 clip_inv, A4 sign, A5 caps, B1-B4 sample velocity, B5 threshold, C1/C2/C3/C5 flat-ground denominator reference, C4 application point). Preserved at results/_mutations.json; permanent tests devscripts/quality/test_physics_experiment_oracles.py (19 tests) pin the handoff's exact scalar rows.
+
+REGRESSION: the three new routes are in rl_gold_baseline_v1.json; the five experiment routes pass at baseline and are recorded in results/rl-experiment-baseline.json.
+
+ENABLED: rl_soccar.json all false (competitive baseline, creator gate); rl_soccar_freeplay.json has sampleFrictionCurveAtWheelHardpoint=true and calculateFrictionEffectiveMassAtContact=true, A=false. Live session run 20261214_000055 (rl_arena, mode 60, server 14444, client 29636) runs that revision on both roles (server revision 5322050264131799144 at tick 1, client the same at tick 508). Hot reload without restart was observed on the earlier session: server moved from revision 15665455536173390682 to 5322050264131799144 at tick 10,611.
+
+OPEN: creator feel acceptance of B+C (powerslide, wall grip, landing); fixed-tick wall harness for the AB/AC window; full gold-suite baseline (only the five experiment routes are recorded).

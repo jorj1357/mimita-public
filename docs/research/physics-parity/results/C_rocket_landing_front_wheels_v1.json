@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "config": "C_rocket_landing_front_wheels_v1",
+  "journals": [
+    "C:\\mimita-v9\\logs\\2026-12-13\\20261213_232148\\client-01\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-13\\20261213_232148\\dev-loop\\events.jsonl",
+    "C:\\mimita-v9\\logs\\2026-12-13\\20261213_232148\\server-01\\events.jsonl"
+  ],
+  "oracle": {
+    "rows_checked": 0,
+    "failure_count": 0,
+    "failures": [],
+    "evidence_gap_count": 0,
+    "evidence_gaps": [],
+    "max_errors": {
+      "clip_inv": 0.0,
+      "rel_vel_mps": 0.0,
+      "curve_velocity_mps": 0.0,
+      "curve_input": 0.0,
+      "impulse_n_s": 0.0,
+      "effective_mass_kg": 0.0
+    }
+  },
+  "stats": {
+    "suspension_rows": 0,
+    "low_dot_rows": 0,
+    "low_dot_zero_rel_vel": 0,
+    "curve_rows": 0,
+    "curve_hardpoint_rows": 0,
+    "mass_rows": 0,
+    "mass_flat_ground_rows": 0,
+    "mass_level_rows_excluded": 0,
+    "mass_contact_lever_rows": 0,
+    "evidence_gaps": 0,
+    "max_clip_error": 0.0,
+    "max_rel_vel_error": 0.0,
+    "max_curve_velocity_error": 0.0,
+    "max_curve_input_error": 0.0,
+    "max_impulse_error": 0.0,
+    "max_effective_mass_error": 0.0,
+    "selectors": {
+      "align_suspension_relative_velocity_threshold": false,
+      "sample_friction_curve_at_wheel_hardpoint": false,
+      "calculate_friction_effective_mass_at_contact": true
+    },
+    "profile_revisions": [
+      6063152614872011321,
+      13030719073986566953
+    ],
+    "mass_source": "vehicle.profile.resolved"
+  },
+  "counterfactual": {
+    "a_low_dot_rows": 0,
+    "a_max_abs_rel_vel_delta_mps": 0.0,
+    "a_mean_abs_damping_impulse_delta_ns": 0.0,
+    "a_max_abs_damping_impulse_delta_ns": 0.0,
+    "b_comparable_rows": 0,
+    "b_mean_abs_side_delta_mps": 0.0,
+    "b_max_abs_side_delta_mps": 0.0,
+    "b_mean_abs_curve_input_delta": 0.0,
+    "b_max_abs_curve_input_delta": 0.0,
+    "c_flat_rows": 0,
+    "c_mean_effective_mass_ratio_contact_over_projected": null,
+    "c_max_effective_mass_ratio": null
+  },
+  "scenario": {
+    "landing_edges": 4,
+    "bounce_detected": 2,
+    "penetration": 0,
+    "out_of_world": 0,
+    "stick_rows": 0,
+    "stick_zero_contact_rows": 0,
+    "wall_state_samples": 0,
+    "wall_grounded_samples": 0,
+    "wheel_contact_samples": 55,
+    "landings": [
+      {
+        "tick": 526,
+        "first_contact": "chassis",
+        "wheel_mask": 1,
+        "tilt_deg": 50.745445251464844,
+        "up_dot_world_up": 0.6327669024467468,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 539,
+        "first_contact": "wheels",
+        "wheel_mask": 2,
+        "tilt_deg": 41.0722770690918,
+        "up_dot_world_up": 0.7538813948631287,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 789,
+        "first_contact": "wheels",
+        "wheel_mask": 15,
+        "tilt_deg": 2.344266414642334,
+        "up_dot_world_up": 0.9991630911827087,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 20,
+        "first_contact": "wheels",
+        "wheel_mask": 15,
+        "tilt_deg": 0.11190583556890488,
+        "up_dot_world_up": 0.9999980926513672,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 20,
+        "first_contact": "wheels",
+        "wheel_mask": 15,
+        "tilt_deg": 0.11190583556890488,
+        "up_dot_world_up": 0.9999980926513672,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 901,
+        "first_contact": "chassis",
+        "wheel_mask": 1,
+        "tilt_deg": 50.745445251464844,
+        "up_dot_world_up": 0.6327669024467468,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 915,
+        "first_contact": "wheels",
+        "wheel_mask": 2,
+        "tilt_deg": 41.072261810302734,
+        "up_dot_world_up": 0.753881573677063,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      },
+      {
+        "tick": 1166,
+        "first_contact": "wheels",
+        "wheel_mask": 15,
+        "tilt_deg": 2.1780762672424316,
+        "up_dot_world_up": 0.9992775321006775,
+        "max_penetration_m": 0.0,
+        "rebound_mps": null,
+        "time_to_stable_support_s": null
+      }
+    ],
+    "powerslide": {
+      "samples": 0
+    }
+  }
+}

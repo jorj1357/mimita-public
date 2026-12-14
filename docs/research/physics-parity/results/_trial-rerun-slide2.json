@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-13T23:28:34.943622+00:00",
+  "generation_identity": {
+    "generation": 1220,
+    "dll_sha256": null,
+    "changed_sources": [
+      "src/npc/npc.cpp"
+    ]
+  },
+  "configs": {
+    "baseline": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232836",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    },
+    "A": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": true,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232901",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    },
+    "B": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": true,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232925",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    },
+    "C": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": true
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_232950",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    }
+  },
+  "finished_utc": "2026-12-13T23:30:16.256222+00:00"
+}

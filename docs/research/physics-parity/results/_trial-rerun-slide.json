@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-13T23:27:33.245231+00:00",
+  "generation_identity": {
+    "generation": 1220,
+    "dll_sha256": null,
+    "changed_sources": [
+      "src/npc/npc.cpp"
+    ]
+  },
+  "configs": {
+    "baseline": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_232735",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    },
+    "B": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": true,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_232759",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    }
+  },
+  "finished_utc": "2026-12-13T23:28:21.610148+00:00"
+}

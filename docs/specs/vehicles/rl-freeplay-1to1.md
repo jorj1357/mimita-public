@@ -314,6 +314,41 @@ friction circle: `maxImpulse = wheelLoad * dt * tire.mu`; when exceeded, scale
 both components. `tire.mu` must be wired into this path (today
 `rlParityWheels` never reads it).
 
+### 8a. Native physics experiment selectors (2026-12-13)
+
+Three source-difference treatments are implemented behind one profile block so
+they can be measured without another build. The block is optional; every
+selector defaults to `false`, and with all three `false` the code path must be
+byte-for-byte the baseline operation. The block is experimental until a creator
+feel review accepts it; it is not a tuning surface.
+
+| Selector | Only operation it changes |
+|---|---|
+| `alignSuspensionRelativeVelocityThreshold` | `relVel` in §7 becomes `0` when `denom <= 0.1` instead of `dot(v,n)*10`. `clipInv`, spring, damping rates, the compression no-reversal cap and the `12000*dt` cap are unchanged. |
+| `sampleFrictionCurveAtWheelHardpoint` | The §8 curve input is computed from the wheel-hardpoint point velocity `v_lin + w x (hardpoint - COM)` instead of the contact-point velocity. The solved side speed, `0.2`, `mass/3`, `tire.mu`, and the impulse application point stay on the contact solve. |
+| `calculateFrictionEffectiveMassAtContact` | The bilateral denominator in §8 uses the lever arm to the actual contact point instead of the COM-height projected point. The impulse is still applied at the COM-height projected point. |
+
+Evidence contract (owner diagnostics, one meaning each, all `vehicle.physics.*`
+so `categories.vehicle_physics.level = trace` gates them; ordinary play stays
+bounded):
+
+| Event | Fields (minimum) |
+|---|---|
+| `vehicle.physics.experiment.config` | `profile`, `profile_revision`, `registry_revision`, all three selectors, `role`, `vehicle_id` |
+| `vehicle.physics.suspension` | `denom`, `clip_inv`, `normal_speed_mps`, `rel_vel_mps`, `threshold_applied`, `compression_m`, `damping_branch`, `damping_rate`, `spring_force_n`, `damping_impulse`, `damping_cap`, `total_impulse_cap`, `impulse_n_s`, `load_n` |
+| `vehicle.physics.friction.curve` | `sample_point`, `contact_point`, `hardpoint`, `contact_velocity`, `hardpoint_velocity`, `side_speed_mps`, `along_speed_mps`, `threshold_mps`, `curve_input`, `lateral_factor`, `longitudinal_factor`, `handbrake` |
+| `vehicle.physics.friction.mass` | `contact_lever`, `projected_lever`, `selected_lever`, `axle`, `inverse_mass_term`, `angular_term`, `inverse_effective_mass`, `effective_mass_kg`, `side_speed_mps`, `lateral_factor`, `impulse_n_s`, `application_point`, `delta_v_mps`, `delta_w_rad_s` |
+| `vehicle.physics.experiment.tick` | `wheel_mask`, `pre_velocity`, `post_velocity`, `pre_angular_velocity`, `post_angular_velocity`, all three selectors |
+
+Acceptance: each treatment is accepted only when its own oracle equation holds
+on live rows (`relVel` exactly `0` for `denom <= 0.1`; curve input equal to the
+hardpoint expression within `1e-6`; impulse equal to the contact-denominator
+expression within `1e-6 N*s`), the applicable §14 landing, wall-support and
+powerslide checks still pass, and none of the other selectors' invariants
+changed. A build or a scalar fixture is not runtime proof. Each treatment must
+also survive its five named fault mutations (the mutation fails the owning
+assertion and the restored treatment passes).
+
 ## 9. Sticky force
 
 `Car.cpp:485-495`: with at least one world wheel contact,
@@ -1182,6 +1217,29 @@ effect to fix the pads, an opaque pad after the edit, or a pad alpha outside 0..
 Evidence/context: `ctx-667268510dd9`, `ctx-e2a98978485b`; creator approval 2026-12-09.
 
 ### Decision log
+
+- **2026-12-13 — Three native physics source differences are measured behind
+  one profile block, default off.** Decision: implement (A) the low-dot
+  suspension relative-velocity zero branch, (B) hardpoint-velocity sampling for
+  the friction curve input, and (C) contact-lever bilateral effective mass, each
+  behind an independent `physicsExperiment` selector whose default is `false`;
+  no other constant changes and no engine is imported. Rationale: the pinned
+  source reduction (`docs/research/physics-parity/source-differential-2026-12-13.md`)
+  shows three localised formula differences with exact scalar consequences
+  (A: `relVel -40 -> 0 m/s`, impulse `100 -> 59.5833 N*s` at `denom=.05`;
+  B: curve input `.1111098766 -> .1824285656`; C: front impulse
+  `-18.4446307 -> -14.2772831 N*s`), while the reported gameplay symptoms are
+  still unproven runtime defects. Independent selectors allow baseline,
+  one-factor, pairwise and all-on trials from JSON hot reload after one build.
+  Rejected alternatives: import RocketSim/Bullet (no evidence requires it and
+  the native owner is the subject); change the values directly with no selector
+  (loses the baseline and the creator review gate); remove MiMITA's
+  anti-reversal damping or `12000*dt` caps (deliberate safety operations with no
+  run evidence). Evidence/context: `ctx-5eb4237071f1`,
+  `issue-9fcd3d35c0bc`. Falsifiable check: with all three selectors `false` the
+  live per-tick trace satisfies the baseline equations and the applicable §14
+  scenarios match the recorded baseline; with one selector on, only that
+  treatment's oracle equation changes.
 
 - **2026-12-10 — Use the Skyline as a render shell and expose the authoritative
   collision geometry.** Decision: the Nissan Skyline GLB is presentation only;

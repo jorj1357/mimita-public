@@ -2163,9 +2163,19 @@ void updateRenderedReplica(
             std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count());
         const std::uint32_t lagTicks = animTickForward ? animTickDelta : 0u;
-        const bool withinStride = lagTicks <= animationStrideTicks;
+        const bool frozenByLod = animLodDistanceM > 150.0f;
+        // The lag is measured before this frame's pose update, so an updated
+        // frame presents the new pose and a non-updated frame presents the
+        // previous one. Report the presented lag, and give a freeze resume its
+        // own class instead of calling it a per-frame mismatch.
+        const std::uint32_t presentedLagTicks = animationTickChanged ? 0u : lagTicks;
+        const bool resumedFromFreeze = !frozenByLod && lagTicks > 600u;
+        const bool withinStride = frozenByLod || resumedFromFreeze ||
+            presentedLagTicks <= animationStrideTicks;
         const char* actorClass = player.isNpcActor ? "npc_remote"
                                                    : "remote_human";
+        const char* pairClass = frozenByLod ? "frozen_by_lod"
+            : resumedFromFreeze ? "resumed_from_freeze" : "live";
         if (nowPairMs - pairDiag.lastSampleMs >= 1000) {
             pairDiag.lastSampleMs = nowPairMs;
             StructuredLogger::instance().writeEvent(
@@ -2175,9 +2185,11 @@ void updateRenderedReplica(
                 render.serverTick,
                 {{"actor", player.username},
                  {"actor_class", actorClass},
+                 {"pair_class", pairClass},
                  {"root_tick", render.serverTick},
                  {"pose_tick", interpolation.lastAnimationServerTick},
                  {"lag_ticks", lagTicks},
+                 {"presented_lag_ticks", presentedLagTicks},
                  {"declared_stride_ticks", animationStrideTicks},
                  {"lod_distance_m", animLodDistanceM},
                  {"same_pair", withinStride},
@@ -2196,6 +2208,7 @@ void updateRenderedReplica(
                  {"root_tick", render.serverTick},
                  {"pose_tick", interpolation.lastAnimationServerTick},
                  {"lag_ticks", lagTicks},
+                 {"presented_lag_ticks", presentedLagTicks},
                  {"declared_stride_ticks", animationStrideTicks},
                  {"lod_distance_m", animLodDistanceM},
                  {"mismatch_count", pairDiag.mismatchCount},
@@ -2204,6 +2217,13 @@ void updateRenderedReplica(
     }
     if (remotePresentationAlive && animationTickChanged)
     {
+        // The pose tick IS the authoritative server tick for a replica. Without
+        // this, movementSimulationTick stays 0 forever, so
+        // Player::updateModelWorldTransforms never re-captures
+        // previousWorldTransform and every limb is presented against a frozen
+        // (spawn) pose. Measured on generation 1216: anim.pose.previous_stale
+        // fired ~342 times with ~1190 m steps for replicated NPCs.
+        player.movementSimulationTick = render.serverTick;
         const bool tickLockedNpc = player.isNpcActor && player.animationSet &&
                                    player.animationSet->npcTickLocked;
         const AnimationRuntimeSettings& animSettings = animationRuntimeSettings();

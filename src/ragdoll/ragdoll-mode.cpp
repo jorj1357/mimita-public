@@ -3038,15 +3038,32 @@ void RagdollModeSystem::updateCorpses(float dt, const World& world,
     // fading, and rendering from their last simulated pose.
     const size_t maxCorpseStepsPerTick =
         (size_t)std::max(cfg.corpseMaxStepsPerTick, 1);
-    size_t simulatedCorpseStart = mCorpses.size() > maxCorpseStepsPerTick
-        ? mCorpses.size() - maxCorpseStepsPerTick : 0;
+    // Rotate the simulation window instead of always simulating the newest
+    // corpses. With the old "newest N" window, a corpse older than the window
+    // never ran the solver again and froze in mid-air until its lifetime
+    // expired; measured live on 2026-12-14: 26 corpses, 0 settled, 24 removed by
+    // lifetime_expired. A rotating window keeps the per-tick cost bounded while
+    // giving every corpse solver time in turn.
+    static size_t sCorpseStepCursor = 0;
+    const size_t corpseCount = mCorpses.size();
+    const size_t corpseStepCount =
+        std::min(maxCorpseStepsPerTick, corpseCount);
+    const size_t windowStart = corpseCount > 0
+        ? (sCorpseStepCursor % corpseCount) : 0;
     size_t corpseIndex = 0;
     const bool ragdollTrace = StructuredLogger::instance().shouldLog(
         StructuredCategory::Ragdoll, StructuredLevel::Trace);
 
+    sCorpseStepCursor = corpseCount > 0
+        ? (windowStart + corpseStepCount) % corpseCount : 0;
+    static std::unordered_map<std::string, std::uint64_t> sCorpseLastSimTick;
+    if (sCorpseLastSimTick.size() > 256)
+        sCorpseLastSimTick.clear();
     for (auto it = mCorpses.begin(); it != mCorpses.end();) {
         RagdollCorpse& corpse = *it;
-        const bool simulateThisCorpse = corpseIndex >= simulatedCorpseStart;
+        const bool simulateThisCorpse = corpseStepCount >= corpseCount ||
+            ((corpseIndex + corpseCount - windowStart) % corpseCount) <
+                corpseStepCount;
         corpse.age += dt;
         ++corpse.lifeTicks;
         ++corpse.updateCount;
@@ -3058,8 +3075,7 @@ void RagdollModeSystem::updateCorpses(float dt, const World& world,
                 { {"actor_id", corpse.actorId}, {"reason", "lifetime_expired"},
                   {"age_seconds", corpse.age}, {"active_corpses_before", mCorpses.size()} },
                 __FILE__, __LINE__, __FUNCTION__);
-            if (corpseIndex < simulatedCorpseStart)
-                --simulatedCorpseStart;
+            sCorpseLastSimTick.erase(corpse.actorId);
             it = mCorpses.erase(it);
             continue;
         }
@@ -3114,6 +3130,28 @@ void RagdollModeSystem::updateCorpses(float dt, const World& world,
             continue;
         }
 
+        // A corpse that never runs the solver is the reported "ragdoll freeze".
+        // Report starvation instead of letting it expire silently.
+        {
+            auto& lastSim = sCorpseLastSimTick[corpse.actorId];
+            if (simulateThisCorpse) {
+                lastSim = corpse.lifeTicks;
+            } else if (lastSim != 0 && corpse.lifeTicks > lastSim + 120 &&
+                       corpse.lifeTicks % 60 == 0) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Ragdoll, StructuredLevel::Important,
+                    "ragdoll.corpse.starved", corpse.actorId,
+                    "corpse has not run the solver for two seconds",
+                    static_cast<uint32_t>(corpse.actor.movementSimulationTick),
+                    { {"actor_id", corpse.actorId},
+                      {"ticks_since_sim", corpse.lifeTicks - lastSim},
+                      {"active_corpses", mCorpses.size()},
+                      {"max_steps_per_tick", cfg.corpseMaxStepsPerTick},
+                      {"age_seconds", corpse.age} },
+                    __FILE__, __LINE__, __FUNCTION__);
+                lastSim = corpse.lifeTicks;
+            }
+        }
         if (!simulateThisCorpse) {
             ++corpseIndex;
             ++it;

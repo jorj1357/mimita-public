@@ -16,10 +16,12 @@ surface identity),
 
 ## Purpose
 
-Let a creator import a 3D model, inspect and map its parts, assign textures and
-materials per face or part, edit UV placement, preview it on a real actor, and
-save/export the result — entirely inside MiMITA, without Blender or a
-subscription, and without leaving the game to see the result.
+Let a creator build a 3D model from primitives or a default actor, import a
+model, edit its mesh points/edges/faces and rig, assign textures and materials,
+preview it on a real actor, and save/export the result — entirely inside
+MiMITA, without leaving the game to see the result. Imported Blender/glTF rigs
+and animations use the same editable project and preview path as in-engine
+content.
 
 This spec owns the **model/texture authoring surface and its document model**.
 It does not own material appearance data (materials spec), animation clips
@@ -32,6 +34,13 @@ Does:
 
 - create primitive-based models and import/validate supported model packages
   into an avatar or entity asset folder without destroying the source file;
+- create a starter actor from the default rig, or build a new mesh and rig from
+  primitives;
+- edit arbitrary mesh topology in point, edge, and face selection modes,
+  including transform, add, duplicate, extrude, inset, bevel, merge, split, and
+  delete operations, with undo/redo and stable element identities;
+- create and parent arbitrary rig bones, bind mesh vertices to bones, and edit
+  skin weights so multiple arbitrary parts move together under animation;
 - show the node tree, meshes, part names, transforms, and warnings;
 - edit vertices with snapping and face-constrained dragging; weld parts; group
   selected parts with Ctrl+J; and ungroup them again while preserving stable
@@ -49,7 +58,7 @@ Does:
 
 Does not:
 
-- sculpt or retopologize meshes;
+- replace Blender's entire application or workspace model;
 - own damage, hitbox timing, movement, or collision response;
 - replace the avatar editor's per-part color UI (it calls the same material
   assignment);
@@ -78,6 +87,9 @@ bounded (edge or sampled), never per frame.
 | `model.editor.opened` | editor document opens | `document_id`, `source_path`, `revision`, `mode` | the editor has one identified document, not ad-hoc state |
 | `model.import.completed` | GLB import validated and staged | `document_id`, `source_path`, `source_hash`, `node_count`, `mesh_count`, `part_count`, `warnings` | the import succeeded and the source was preserved |
 | `model.part.mapped` | node mapped to a semantic role | `document_id`, `node`, `part`, `collision` | part identity is authored, not inferred from filename |
+| `model.mesh.operation` | topology edit commits | `document_id`, `operation`, `element_kind`, `affected_count`, bounded `element_id_sample`, `vertices_before/after`, `edges_before/after`, `faces_before/after`, `revision`, `topology_hash` | point/edge/face edits change the actual saved mesh |
+| `model.rig.bone.saved` | bone or parent relationship changes | `document_id`, `rig_id`, `bone_id`, `parent_bone_id`, `revision` | arbitrary hierarchy is authored and stable |
+| `model.rig.weights.saved` | vertex skin weights change | `document_id`, `rig_id`, `bone_id`, `vertex_count`, `unweighted_count`, `invalid_count`, `revision` | mesh deformation is bound to the intended rig |
 | `texture.imported` | image decoded and registered | `document_id`, `texture_id`, `path`, `width`, `height`, `bytes`, `format` | the texture is real and its cost is known |
 | `texture.assigned` | texture/material assignment changes | `document_id`, `target_kind`, `target_id`, `texture_id`/`material_id`, `face`, `uv`, `revision` | per-face/part assignment is explicit and revisioned |
 | `material.uv.changed` | UV transform edits | `document_id`, `target_id`, `scale`, `rotation_deg`, `offset` | UV is stored per assignment, not baked into the asset |
@@ -93,6 +105,8 @@ bounded (edge or sampled), never per frame.
 | `model.import.rejected` | unreadable/unsupported input | `path`, `reason`, `detail` | the import must not half-apply |
 | `model.part.unmapped` | imported node has no role | `document_id`, `node`, `mesh` | the model is not usable as a body until mapped (render-only is allowed) |
 | `model.import.duplicate_node` | duplicate/missing semantic nodes | `document_id`, `nodes` | the loader must not guess |
+| `model.mesh.operation.rejected` | invalid topology operation | `document_id`, `operation`, `element_ids`, `reason`, `revision` | invalid edits leave the last valid mesh intact |
+| `model.rig.invalid` | missing parent, cycle, or invalid weights | `document_id`, `rig_id`, `bone_id`, `reason` | malformed rigs cannot publish |
 | `texture.decode.failed` | image unreadable/unsupported | `texture_id`, `path`, `reason` | no silent fallback that looks authored |
 | `texture.upload.over_budget` | upload exceeds the per-frame slice | `texture_id`, `upload_ms`, `budget_ms` | the editor is stalling the frame |
 | `material.asset.missing` | referenced texture/material absent | `document_id`, `target_id`, `reference`, `fallback` | authored data is incomplete |
@@ -104,6 +118,12 @@ bounded (edge or sampled), never per frame.
 
 - Save → reload → `model.editor.saved.content_hash` is identical and part/node/
   texture counts match exactly.
+- Mesh operations preserve valid references: every edge endpoint and face
+  index resolves to a live vertex; topology counts and stable IDs round-trip
+  through save, reopen, undo/redo, and supported export/import.
+- Every skinned vertex has normalized weights within the declared numeric
+  tolerance; parent-child transforms produce the same sampled world pose in the
+  editor and runtime.
 - `model.part.mapped` covers 100% of nodes declared semantic; unmapped nodes are
   render-only and counted.
 - Assigned UV values round-trip with zero drift (store numbers, not re-derived).
@@ -166,20 +186,24 @@ mode inside the existing editor shell (map/avatar), not a new application.
    record `source_hash`.
 3. Show the node tree, meshes, transforms, duplicate/missing-node warnings, and
    texture slots. Unmapped nodes are render-only by default and counted.
-4. Rig mode maps nodes to the six semantic parts or to
-   `render_only`/`attachment`; each collidable part chooses a collision
-   representation (imported mesh or supported primitive). Save the mapping in
-   `avatar.json`; never infer validity from the filename. Attachment nodes carry
-   stable socket names (`hand_right`, `muzzle`, `attack_origin`, …) so weapon
-   pose, attack attachment, and phase tint target the same node.
-5. Skeletal/skinned input is preserved and reported as unsupported for body
-   mapping in v1; it is not flattened or discarded.
+4. Rig mode preserves the complete imported bone hierarchy and skin weights.
+   Stable bone IDs and parent IDs are editable; the six semantic body roles are
+   convenience mappings, not a limit on animatable bones. Each collidable part
+   chooses a collision representation independently from its render mesh.
+   Attachment nodes carry stable socket names (`hand_right`, `muzzle`,
+   `attack_origin`, …) so weapon pose and attack attachment target the same node.
+5. In-engine rig mode can create, rename, parent, and weight arbitrary bones.
+   Every vertex's normalized weights are saved with the rig; an explicitly
+   unweighted vertex is reported rather than silently assigned to a bone.
 
 ### Model mode
 
 Node position/rotation/scale deltas, visibility, and part role are stored in the
-document as deltas over the imported asset — the source GLB bytes never change.
-This keeps export and re-import deterministic and lets a creator reset a delta.
+document over the imported asset. Mesh topology edits are validated operations
+against stable vertex/edge/face identities and produce a revisioned editable
+mesh; rig and skin-weight edits are revisioned with it. The source GLB bytes
+never change. This keeps export and re-import deterministic and lets a creator
+reset or undo an edit.
 
 ### Texture/UV mode
 
@@ -314,9 +338,11 @@ portable round-trip; implementation choices must preserve those outcomes.
 
 ## Complete authoring flow
 
-The same in-game editor supports primitive construction, import, node and
-vertex editing, grouping/welding, texture painting, material/UV assignment,
-preview, save/reopen, undo/redo, fork, and portable export/import. All edits are
+The same in-game editor supports primitive/default-actor construction, import,
+point/edge/face topology editing, arbitrary rig and skin-weight editing,
+animation-ready node/socket mapping, grouping/welding, texture painting,
+material/UV assignment, preview, save/reopen, undo/redo, fork, and portable
+export/import. All edits are
 non-destructive document revisions over their source assets. A weapon, monster,
 or world model can be created from primitives or imported and revised without
 leaving MiMITA. The RPG implementation order and status live in
@@ -325,10 +351,10 @@ target.
 
 ## Decision log
 
-- 2026-11-29 — v1 scope: import/assign/UV/material layers/per-face assignment;
-  **no freehand painting, no sculpting/sculpting mesh editing** (painting is a
-  later phase). Rationale: deliver a usable model/texture pipeline first without
-  a paint engine. Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
+- 2026-11-29 — Historical limited-scope decision, superseded by the 2026-12-08
+  and 2026-12-13 decisions below: the target then excluded freehand painting
+  and mesh editing. It no longer limits the complete authoring target.
+  Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
 - 2026-11-29 — source assets are never rewritten; edits are document deltas over
   the imported bytes. Rationale: deterministic export, safe undo, no data loss.
 - 2026-12-08 — the in-game authoring target includes vertex editing, snapping,
@@ -337,3 +363,15 @@ target.
   painting. Rationale: creator-built weapons and monsters must be editable and
   forkable in-game; the RPG issue records implementation order.
   Context `ctx-1e88c5f7b76c`, issue `issue-f671d8d149fd`.
+- 2026-12-13 — the in-game model target includes arbitrary point/edge/face
+  topology editing, primitive and default-actor starts, and editable arbitrary
+  bone hierarchies with skin weights. Six semantic body roles remain shortcuts,
+  not a limit on parts or bones. Rationale: creators need to build and animate
+  complete game assets in MiMITA rather than being restricted to imported fixed
+  body parts. Evidence/context: `issue-f671d8d149fd`.
+- 2026-12-14 — this specification describes the complete desired model editor,
+  including topology editing, rigging, animation-ready assets, save/reopen, and
+  portable project export/import. It is not an implementation schedule; ordered
+  delivery and current gaps belong only in the linked issue. Rationale: the
+  target must describe the full creator outcome from the beginning.
+  Evidence/context: `issue-f671d8d149fd`.

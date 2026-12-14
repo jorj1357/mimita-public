@@ -6,24 +6,108 @@
     "profile": "npc-navigation",
     "launch_mode": "9",
     "map": "dust2cyberiav4",
+    "run_scope": "isolated",
     "reuse_matching_run": false
   },
   "setup": [],
   "steps": [
-    {"id": "settle_spawn", "command": "agent.move", "args": ["0", "0", "200"], "delay_ms_after": 2500},
-    {"id": "walk_forward", "command": "agent.move", "args": ["1", "0", "1400"], "delay_ms_after": 2600},
-    {"id": "stop", "command": "agent.move", "args": ["0", "0", "200"], "delay_ms_after": 1500},
-    {"id": "walk_back", "command": "agent.move", "args": ["-1", "0", "900"], "delay_ms_after": 2000},
-    {"id": "strafe_left", "command": "agent.move", "args": ["0", "1", "800"], "delay_ms_after": 1800},
-    {"id": "strafe_right", "command": "agent.move", "args": ["0", "-1", "800"], "delay_ms_after": 1800},
-    {"id": "settle_end", "command": "agent.move", "args": ["0", "0", "200"], "delay_ms_after": 1200}
+    {
+      "id": "settle_spawn",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "walk_forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "1400"
+      ],
+      "delay_ms_after": 2600
+    },
+    {
+      "id": "stop",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "walk_back",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "900"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "strafe_left",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "800"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "strafe_right",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "-1",
+        "800"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "settle_end",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "0",
+        "200"
+      ],
+      "delay_ms_after": 1200
+    }
   ],
   "assertions": [
-    {"type": "event_present", "event": "anim.pose.step.check"},
-    {"type": "event_present", "event": "anim.pose.interpolation.sampled"},
-    {"type": "event_present", "event": "anim.pose.tick_pair"},
-    {"type": "event_present", "event": "anim.pose.aim"},
-    {"type": "event_absent", "event": "anim.arm.oscillation"}
+    {
+      "id": "A-POSE-STEP-PRESENT",
+      "type": "event_present",
+      "event": "anim.pose.step.check"
+    },
+    {
+      "id": "A-POSE-INTERP-PRESENT",
+      "type": "event_present",
+      "event": "anim.pose.interpolation.sampled"
+    },
+    {
+      "id": "A-POSE-TICKPAIR-PRESENT",
+      "type": "event_present",
+      "event": "anim.pose.tick_pair"
+    },
+    {
+      "id": "A-ARM-FOLLOW-PRESENT",
+      "type": "event_present",
+      "event": "anim.pose.aim"
+    },
+    {
+      "id": "A-ARM-OSC-ABSENT",
+      "type": "event_absent",
+      "event": "anim.arm.oscillation"
+    }
   ],
   "timeout_seconds": 180
 }

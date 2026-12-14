@@ -4,11 +4,13 @@
 
 ## Purpose
 
-Let a creator select an actor, play any animation clip in a loop, scrub its tick
-timeline, and edit a limb's socket transform with in-world move/rotate/scale
-gizmos. The same editor owns live weapon pose tuning (offset, rotation, scale,
-and per-tick action poses) so fixing a down-pointing rocket launcher or iron
-sights does not require a Blender round-trip.
+Let a creator select an actor or arbitrary skeletal rig, pose and keyframe any
+bone, supported part, or stable mesh vertex, play any animation clip, scrub its
+fixed-tick timeline, and edit transforms with in-world move/rotate/scale
+gizmos. The same editor
+owns live weapon pose tuning and per-tick action poses. Blender/glTF and the
+in-game editor operate on compatible rig and clip data so a creator can move
+between them without losing the authored motion.
 
 ## Evidence contract
 
@@ -21,7 +23,7 @@ Bounded events (edge/1 Hz), common envelope.
 | `anim.editor.preview.started` | a clip preview begins | `actor`, `avatar`, `clip`, `loop`, `tick`, `move`, `hit_volume_overlay_visible` | preview uses the real pose path and shows the authored attack volume |
 | `anim.editor.preview.stopped` | preview ends/restores | `actor`, `clip`, `reason` | normal animation resumes |
 | `anim.editor.scrubbed` | playhead moves (sampled) | `actor`, `clip`, `tick`, `part`, `move`, `phase`, `hit_volume_transform` | tick-accurate pose and hit-volume sampling |
-| `anim.editor.key.added` / `.deleted` | keyframe edit | `actor`, `clip`, `part`, `tick`, `channel` | keyframes are real authored data |
+| `anim.editor.key.added` / `.deleted` | keyframe edit | `actor`, `clip`, `rig_id`, `mesh_id`, `mesh_revision`, `target_kind`, `target_id`, `tick`, `channel`, `value`, `interpolation`, `revision` | arbitrary bone/part/vertex keyframes reference the intended rig or mesh revision |
 | `anim.editor.override.saved` | save succeeds | `avatar`, `clip`, `path`, `part_count`, `content_hash`, `revision` | durable per-avatar override |
 | `anim.editor.phase.saved` | a phase/pose/attachment/hit-volume edit is saved | `action`, `phase`, `tick`, `part`, `hit_volume_transform`, `content_hash`, `revision` | per-phase pose and hit-volume authoring is durable |
 | `anim.editor.target` | target actor selected | `target` (`local_player`/`avatar_preview`) | the preview actor is explicit |
@@ -38,6 +40,7 @@ Bounded events (edge/1 Hz), common envelope.
 | `anim.editor.gameplay_state_changed` | collision/damage/movement/action delta while previewing | `field`, `before`, `after` | **must never fire** |
 | `anim.editor.clip_missing` | requested clip absent | `avatar`, `clip` | explicit fallback, not a silent hold |
 | `anim.editor.part_missing` | requested part absent | `avatar`, `part` | part mapping is invalid |
+| `anim.editor.vertex_target_missing` | a vertex track references a removed or unknown stable vertex id | `clip`, `mesh_id`, `mesh_revision`, `vertex_id`, `revision` | invalid vertex tracks are rejected, never rebound by array index |
 | `anim.editor.phase.rejected` | empty/overlap/invalid phase or hit-volume edit | `action`, `phase`, `reason` | phase structure and attached volume are valid |
 
 ### Accuracy indicators
@@ -45,6 +48,17 @@ Bounded events (edge/1 Hz), common envelope.
 - Preview tick == authored tick (zero off-by-one) across scrub/step/loop wrap.
 - Save → reload round-trip preserves keyframe count, values, and interpolation;
   `content_hash` identical.
+- Arbitrary rig bone transforms sampled at authored ticks match the preview and
+  runtime after parent transforms are composed; GLB import/export preserves
+  hierarchy, skin weights, clip names, durations, and sampled poses within the
+  declared numeric tolerance.
+- Vertex-deformation tracks resolve stable vertex ids against the clip's exact
+  mesh revision; save/reload and supported import/export preserve the same
+  deformed positions at keyed and interpolated ticks within the declared
+  numeric tolerance.
+- A topology revision that removes or changes a referenced vertex produces an
+  explicit rejection and leaves the last valid clip intact; no index-based
+  fallback silently deforms another vertex.
 - A previewed limb is visibly at the edited value in the same tick (human check).
 - No gameplay authority delta while previewing (zero forbidden events).
 - Save/reload p95 within the editor budget; no fixed-tick stall.
@@ -177,8 +191,9 @@ The same panel provides a weapon layer:
 
 ## Complete editor capabilities
 
-The editor supports two-bone foot/hand IK layered after the clip pose and
-Blender/glTF animation import/export. Per-face texture, UV, and vertex editing
+The editor supports arbitrary skeletal hierarchies and per-bone transform
+channels, two-bone foot/hand IK layered after the clip pose, and Blender/glTF
+animation import/export. Per-face texture, UV, and vertex editing
 are owned by
 [`../creators/model-and-texture-editor.md`](../creators/model-and-texture-editor.md);
 this editor previews their result. Monster/RPG attack authoring uses this same
@@ -186,6 +201,17 @@ animation editor; monster tabs, attachment references, and active hit shapes
 are owned by
 [`../creators/monster-authoring.md`](../creators/monster-authoring.md). The RPG
 tracker owns implementation order and evidence.
+
+In addition to skeletal animation, creators can key direct mesh-vertex
+deformation. Each sparse deformation key identifies the model asset revision,
+stable vertex ids, the clip tick, position-offset channel, values, and
+interpolation. This is distinct from bone skinning: bone tracks move rigged
+vertices through weights, while direct vertex tracks sculpt selected points
+over time. Topology edits never reinterpret a track by vertex array position.
+Import/export preserves direct deformation through interoperable morph-target
+animation where the format can represent it, and through a versioned MiMITA
+extension otherwise; reimport in Blender-compatible workflows must preserve
+the sampled vertex positions and source mesh identity.
 
 ## Diagnostics and acceptance
 
@@ -198,23 +224,48 @@ tracker owns implementation order and evidence.
   pinned run; a moved limb is visible at the edited tick; save/reload survives a
   restart with an identical content hash; no gameplay authority changes while
   previewing.
+- Vertex-animation acceptance: select a stable vertex id, key two deformation
+  values at different ticks, scrub and play the clip, and observe the expected
+  mesh deformation; save/reopen and supported export/import preserve the same
+  samples. Mutating the mesh revision or removing the target vertex must trigger
+  `anim.editor.vertex_target_missing` or a save rejection and preserve the last
+  valid clip.
 - Phase acceptance: edit windup/active/recovery/return markers plus a per-tick
   key and a per-phase attachment, play each phase, and confirm the pose, the
   active window, and the attachment come from the authored phase; return
   settles to idle without a snap.
 
-## Fold-in scope
+## Complete editor ownership
 
-The command backend in this document is the first milestone. The finished
-editor is one mode of the map editor, including the weapon/hand pose editor and
-per-tick tracks. That combined target is
-[`animation-and-weapon-pose-editor.md`](animation-and-weapon-pose-editor.md).
-
-This document remains authoritative for the animation clip list, transport,
-scrub, and override-save semantics. The combined spec adds the editor shell,
-selection, gizmos, timeline, and weapon pose.
+The complete animation editor is one mode of the map editor and includes the
+clip list, transport, scrub, keyframe timeline, arbitrary rig selection,
+in-world gizmos, weapon/hand pose editing, and per-tick tracks. This document
+owns clip, transport, scrub, and override-save semantics. The combined
+[`animation-and-weapon-pose-editor.md`](animation-and-weapon-pose-editor.md)
+spec owns the shared editor shell, selection, gizmos, and weapon pose. Both
+specifications describe the full target; implementation order and progress
+belong in the linked issue.
 
 ## Decision log
+
+- 2026-12-13 — the in-game animation editor targets arbitrary imported or
+  in-engine-created rig bones, not only the six semantic avatar parts. Mesh
+  topology and rig authoring belong to the model editor; this editor keys the
+  rig's bone transforms and evaluates named clips against that same hierarchy.
+  Rationale: creators must be able to model and animate complete characters in
+  MiMITA while retaining Blender/glTF interchange. Evidence/context:
+  `issue-f671d8d149fd`.
+- 2026-12-14 — this specification describes the complete in-game animation
+  editor from the start; implementation milestones must not narrow the target.
+  Rationale: the finished editor must support the creator outcome regardless
+  of which implementation task lands first. Evidence/context:
+  `issue-f671d8d149fd`.
+- 2026-12-14 — the full animation target includes direct per-vertex deformation
+  keyframes in addition to skeletal bone animation. Vertex tracks bind to stable
+  vertex identities and an exact mesh revision; they are never interpreted by
+  array index after topology changes. Rationale: creators requested Blender-like
+  vertex animation inside MiMITA, and skinning alone cannot represent arbitrary
+  point animation. Evidence/context: `issue-f671d8d149fd`.
 
 - 2026-12-13 — The in-game animation editor must author the complete SSBM-style
   sword-move loop, including phase timing, per-tick hit-volume attachment, and

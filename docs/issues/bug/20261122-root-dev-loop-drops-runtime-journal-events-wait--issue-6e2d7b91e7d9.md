@@ -333,3 +333,26 @@ SUGGESTED NEXT CHECK
 - Reproduce with a controlled watcher restart: force `dev-loop.watcher.restarted`, then confirm the replacement daemon creates a new `dev-loop/events.jsonl` (or writes a `dev-loop.watcher.restarted` marker plus a stable journal path) and that a subsequent over-budget wait appears in it. Falsifiable: the replacement daemon's first wait event is findable by path within its run dir.
 
 OWNER: unclaimed. This entry adds occurrence evidence only.
+
+## Review (confirmed)
+
+### 2026-12-13T22:25:00.487Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for the journal-drop defect, observed 2026-12-13 by build-wait-reviewer (wake-75009f7ec3c2). Read-only; no source edit and no fix claimed.
+
+Occurrence: over-budget wait game-dll-build:2026-12-13T20:48:36.254Z, issue-6f71f315facb.
+
+OBSERVED
+- logs/2026-12-13 contains 82 dev-loop run dirs; 69 have a dev-loop journal; 58 started between 18:52 and 22:14; 30 of those journals are shorter than 60 s.
+- The last journal containing any dev-loop.wait.* event is logs/2026-12-13/20261213_171649/dev-loop/events.jsonl: 13 wait events, last at 18:59:32, journal ends 19:49:39.822Z.
+- After that, five over-budget issues were created (19:51:07 exe-build, 19:58:05 game-dll, 20:00:19 exe-build-queue, 20:30:25 game-dll, 20:49:36 game-dll) and no dev-loop.wait.* event appears in any journal.
+- This occurrence has no journal in its window: run 20261213_203625 last event 20:37:48.374Z, next run 20261213_205406 first event 20:54:06.720Z. No journal under logs/2026-12-13 contains wait_id game-dll-build:2026-12-13T20:48:36.254Z.
+- Restart pressure is visible around the same window: .dev/dev-loop-watch.log records DEV-LOOP EXIT and restart lines and VISIBLE ERROR dev-loop daemon health=unresponsive pid=30260 failures=1 reason=authenticated status request failed at 22:17:42.675Z.
+
+INFERENCE, limited
+- Either the writing instance had an events_path whose directory no longer existed (the ENOENT shape described on this issue) or the instance died before the append. Both are consistent with the observed absence; I cannot distinguish them from the available files.
+- The issue record and the wake record are independent of events_path, which is why the issue appeared while the wait event did not.
+
+Not claiming completion. Next check that would settle the mechanism: record the effective events_path and its existence in the wait-decision path (or immediately before the append) so one occurrence shows whether the directory was missing or the process died.

@@ -1,0 +1,229 @@
+{
+  "valid_corpus_clean": true,
+  "valid_corpus_failures": [],
+  "scalar_denominator_reference": true,
+  "scalar_detail": {
+    "front": {
+      "contact": 0.0112066139308,
+      "projected": 0.00867461118423,
+      "relative_difference": 0.2259382505906715,
+      "impulse_contact": -14.2772831283,
+      "impulse_projected": -18.4446307278,
+      "impulse_relative_difference": 0.29188659789477794,
+      "inverse_mass_only_relative_error": 0.50426100248829
+    },
+    "rear": {
+      "contact": 0.00966391932213,
+      "projected": 0.00690819776454,
+      "relative_difference": 0.2851556874320654,
+      "impulse_contact": -16.5564296086,
+      "impulse_projected": -23.1608887663,
+      "impulse_relative_difference": 0.3989060029143851,
+      "inverse_mass_only_relative_error": 0.425123971923736
+    },
+    "swapped_axes_relative_change": 0.5483527377760297
+  },
+  "mutations": [
+    {
+      "mutation": "A1_always_scale_rel_vel",
+      "treatment": "A",
+      "description": "unconditional relVel below the threshold",
+      "owning_checks": [
+        "rel_vel"
+      ],
+      "failing_checks": [
+        "damping_cap",
+        "rel_vel",
+        "threshold_branch"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "A2_greater_equal_boundary",
+      "treatment": "A",
+      "description": "denom >= 0.1 selects the opposite branch",
+      "owning_checks": [
+        "rel_vel",
+        "threshold_branch"
+      ],
+      "failing_checks": [
+        "damping_cap",
+        "rel_vel",
+        "threshold_branch"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "A3_fallback_clip_one",
+      "treatment": "A",
+      "description": "fallback clipInv of 1 instead of 10",
+      "owning_checks": [
+        "clip_inv"
+      ],
+      "failing_checks": [
+        "clip_inv"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "A4_abs_normal_speed",
+      "treatment": "A",
+      "description": "abs(dot) or reversed normal selects the wrong sign",
+      "owning_checks": [
+        "rel_vel"
+      ],
+      "failing_checks": [
+        "rel_vel"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "A5_drop_impulse_caps",
+      "treatment": "A",
+      "description": "compression no-reversal cap and 12000*dt cap removed",
+      "owning_checks": [
+        "damping_cap",
+        "total_cap"
+      ],
+      "failing_checks": [
+        "total_cap"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "B1_contact_point_sample",
+      "treatment": "B",
+      "description": "curve velocity sampled at the contact point",
+      "owning_checks": [
+        "curve_input",
+        "curve_side",
+        "sample_velocity"
+      ],
+      "failing_checks": [
+        "curve_side",
+        "sample_velocity"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "B2_omit_omega_cross",
+      "treatment": "B",
+      "description": "COM linear velocity only, w x r omitted",
+      "owning_checks": [
+        "curve_input",
+        "curve_side",
+        "sample_velocity"
+      ],
+      "failing_checks": [
+        "curve_side",
+        "sample_velocity"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "B3_reversed_cross",
+      "treatment": "B",
+      "description": "reversed w x r sign",
+      "owning_checks": [
+        "curve_input",
+        "curve_side",
+        "sample_velocity"
+      ],
+      "failing_checks": [
+        "curve_side",
+        "sample_velocity"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "B4_centimetre_arm",
+      "treatment": "B",
+      "description": "hardpoint arm converted to centimetres",
+      "owning_checks": [
+        "curve_input",
+        "curve_side",
+        "sample_velocity"
+      ],
+      "failing_checks": [
+        "curve_side",
+        "sample_velocity"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "B5_threshold_scaled",
+      "treatment": "B",
+      "description": "0.05 m/s curve threshold applied as 5 m/s",
+      "owning_checks": [
+        "curve_input"
+      ],
+      "failing_checks": [
+        "curve_input"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "C1_projected_lever",
+      "treatment": "C",
+      "description": "projected lever reused in the denominator, label intact",
+      "owning_checks": [
+        "denominator_reference"
+      ],
+      "failing_checks": [
+        "denominator_reference"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "C2_hardpoint_lever",
+      "treatment": "C",
+      "description": "wheel hardpoint lever instead of the contact point",
+      "owning_checks": [
+        "denominator_reference"
+      ],
+      "failing_checks": [
+        "denominator_reference"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "C3_inverse_mass_only",
+      "treatment": "C",
+      "description": "angular Jacobian term omitted",
+      "owning_checks": [
+        "denominator",
+        "denominator_reference"
+      ],
+      "failing_checks": [
+        "denominator_reference"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "C4_apply_at_contact",
+      "treatment": "C",
+      "description": "friction impulse applied at the contact point",
+      "owning_checks": [
+        "application_point"
+      ],
+      "failing_checks": [
+        "application_point"
+      ],
+      "mutation_detected": true
+    },
+    {
+      "mutation": "C5_swapped_inertia_axes",
+      "treatment": "C",
+      "description": "principal inertia axes swapped",
+      "owning_checks": [
+        "denominator_reference"
+      ],
+      "failing_checks": [
+        "denominator_reference"
+      ],
+      "mutation_detected": true
+    }
+  ],
+  "all_mutations_detected": true,
+  "mutation_count": 15
+}

@@ -10342,3 +10342,27 @@ Gap evidence for two new build-resource-sampling keys (no pressure inferred): bu
 ### 2026-12-13T19:16:47.650Z — mimita-window-close-continuation
 
 Two new build-resource-sampling gap keys surfaced in this activation (mimita-window-close-continuation). Neither key appears in docs/issues yet; a7d865 and 48c4ac are already recorded here. (1) gap_key build-resource-sampling:game-dll-20261213T181532195498Z-ce3c05 - attempt completed 2026-12-13T18:40:46.514Z, total_seconds 1514.318, status captured, unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; summary .dev/build-timings/game-dll-20261213T181532195498Z-ce3c05.json. It failed in the rocketsim_dependency/dependency-include phase before MiMITA TUs compiled (bullet3 version shadowing), so its 25-minute duration is dependency-phase time, not MiMITA compile time. (2) gap_key build-resource-sampling:game-dll-20261213T175030999030Z-13652b - total 1292.686 s, compiled 0, failed at src/Math/Math.cpp:80 M_PI with gnu++20, same three unavailable fields; postmortem .dev/build-timings/game-dll-20261213T175030999030Z-13652b.json. These are unknown, not zero; I make no host-pressure causality claim. Smallest useful next check for this issue: record dependency-phase wall/resource samples separately from the MiMITA compile phase in the same attempt summary, so a 21-25 minute zero-MiMITA-TU attempt is distinguishable from a slow compile. This issue has no owner, so this entry is the durable ask; no source, build, or proof change from me.
+
+## Scheduled independent review
+
+### 2026-12-13T22:45:15.537Z — physics-parity-impl
+
+A bounded independent review was queued as wake wake-ab5979679e80 after 2044 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T23:26:20.374Z — live-content-capability-read
+
+A bounded independent review was queued as wake wake-5c67cfbbd776 after 2045 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-13T23:51:08.720Z — arbitrary-rig-authoring-proof
+
+A bounded independent review was queued as wake wake-44b0e265abbe after 2050 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-14T00:22:45.195Z — creator-studio-full-target
+
+A bounded independent review was queued as wake wake-9ccd2aa2d37d after 2053 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

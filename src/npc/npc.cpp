@@ -4369,10 +4369,23 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         npcSlowMark = std::chrono::steady_clock::now();
         constexpr double kNpcAnimationBudgetMs = 4.0;
         constexpr std::uint32_t kNpcAnimationStride = 2;
+        // Visible NPCs must keep 60 Hz pose playback; the stride exists to cap
+        // distant presentation cost. Measured on generation 1217: the global
+        // stride made near NPC limbs step over the pose budget (89 over-budget
+        // samples, 215 snaps) while animation cost was a fraction of an NPC
+        // millisecond. Keep the per-tick budget cap in both cases.
+        // Measured on generation 1219: widening this to 300 units (150 m) made
+        // the locally simulated NPC row worse (162 over-budget samples and 286
+        // snaps versus 42/92 at 80 units), so the smaller visible radius is the
+        // measured setting. The remaining over-budget steps are under
+        // investigation, not solved by widening the radius.
+        constexpr float kNpcNearAnimationDistanceUnits = 80.0f;
         const bool animationBudgetLeft =
             gNpcAnimationBudgetUsedMs < kNpcAnimationBudgetMs;
+        const bool nearPlayer =
+            glm::length(npc.body.pos - player.pos) < kNpcNearAnimationDistanceUnits;
         const bool animateNpc =
-            npc.sensors.hasTarget || !gNpcPresentationBudgetEnabled ||
+            nearPlayer || npc.sensors.hasTarget || !gNpcPresentationBudgetEnabled ||
             (((gNpcAnimationStridePhase % kNpcAnimationStride) == 0u) &&
              animationBudgetLeft);
         physicsMainUpdate(npc.body, world, input, safeDt, 1, navMovement,

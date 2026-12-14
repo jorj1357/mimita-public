@@ -3010,6 +3010,12 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         glm::normalize(entity->orientation * glm::vec3(0.0f, 1.0f, 0.0f));
     const glm::vec3 com = physicalEntityCenterOfMassWorld(*entity);
     const float mass = std::max(entity->mass, 1.0f);
+    // Per-tick experiment samples are owner diagnostics: they are built only
+    // when the vehicle physics trace category is on, so ordinary play pays
+    // nothing and the journal stays bounded (docs/specs/vehicles/rl-freeplay-1to1.md §8a).
+    const bool samplesEnabled = vehiclePhysicsTraceEnabled();
+    const glm::vec3 preVelocity = entity->velocity;
+    const glm::vec3 preAngularVelocity = entity->angularVelocity;
 
     // RocketSim's two passes. Pass 1 computes every wheel's raycast, suspension
     // force, friction impulse and drive delta from the SAME pre-force chassis
@@ -3544,9 +3550,19 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             ? mimita::rl::kSuspensionForceScaleFront
             : mimita::rl::kSuspensionForceScaleBack;
         const float denom = glm::dot(c.normal, up);
-        const float clipInv = denom > 0.1f ? 1.0f / denom : 10.0f;
+        // 2026-12-13 experiment: the reference zeroes the suspension relative
+        // velocity when the contact normal is at/below 0.1 against car up.
+        // Baseline keeps the unconditional 10x fallback projection. Selector A
+        // changes only this branch; the clip, spring and caps are shared.
+        const bool lowNormalDot = !(denom > 0.1f);
+        const float clipInv = lowNormalDot ? 10.0f : 1.0f / denom;
         const glm::vec3 vAt = physicalEntityPointVelocity(*entity, c.point);
-        const float relVel = glm::dot(vAt, c.normal) * clipInv;
+        const float normalSpeed = glm::dot(vAt, c.normal);
+        const bool relVelThresholdApplied =
+            profile.physicsExperiment.alignSuspensionRelativeVelocityThreshold &&
+            lowNormalDot;
+        const float relVel =
+            relVelThresholdApplied ? 0.0f : normalSpeed * clipInv;
 
         const float rest = std::max(
             ws.restLength - mimita::rl::kSuspensionMaxTravelM, 0.01f);
@@ -3631,13 +3647,31 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         const float side = glm::dot(vContact, axle);
         const float along = glm::dot(vContact, driveDir);
 
+        // 2026-12-13 experiment B: the reference selects the friction curve
+        // from the wheel-hardpoint point velocity, while the bilateral solve
+        // and impulse below stay on the contact point. Only the curve input
+        // changes.
+        const bool sampleAtHardpoint =
+            profile.physicsExperiment.sampleFrictionCurveAtWheelHardpoint;
+        glm::vec3 hardpointWorld(0.0f);
+        glm::vec3 vSample = vContact;
+        if (sampleAtHardpoint || samplesEnabled)
+        {
+            hardpointWorld =
+                glm::vec3(entity->transform * glm::vec4(ws.hub, 1.0f));
+            if (sampleAtHardpoint)
+                vSample = physicalEntityPointVelocity(*entity, hardpointWorld);
+        }
+        const float sideSample = glm::dot(vSample, axle);
+        const float alongSample = glm::dot(vSample, driveDir);
+
         // RocketSim lateral friction: side / (side + forward), then a curve
         // from sticky-forward to slippery-sideways, scaled by the ground
         // normal when not driving.
         float curveInput = 0.0f;
-        if (std::fabs(side) > 0.05f)
-            curveInput = std::fabs(side) /
-                (std::fabs(along) + std::fabs(side) + 1e-4f);
+        if (std::fabs(sideSample) > 0.05f)
+            curveInput = std::fabs(sideSample) /
+                (std::fabs(alongSample) + std::fabs(sideSample) + 1e-4f);
         float lateral = mimita::rl::curve(
             mimita::rl::kLateralFriction, curveInput);
         float longitudinal = 1.0f;
@@ -3669,11 +3703,21 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
         // needed.
         const glm::vec3 pointAtCom =
             c.point - up * glm::dot(c.point - com, up);
-        const glm::vec3 r = pointAtCom - com;
-        const glm::vec3 rn = glm::cross(r, axle);
-        const float invEff =
-            1.0f / mass +
+        const glm::vec3 projectedLever = pointAtCom - com;
+        const glm::vec3 contactLever = c.point - com;
+        // 2026-12-13 experiment C: Bullet/RocketSim build the bilateral
+        // denominator from the actual contact lever arm, then apply the
+        // resulting impulse at the COM-height projected point. Selector C
+        // changes only which lever arm feeds the denominator.
+        const bool useContactLever =
+            profile.physicsExperiment.calculateFrictionEffectiveMassAtContact;
+        const glm::vec3 massLever =
+            useContactLever ? contactLever : projectedLever;
+        const glm::vec3 rn = glm::cross(massLever, axle);
+        const float inverseMassTerm = 1.0f / mass;
+        const float angularMassTerm =
             glm::dot(rn, physicalEntityInverseInertiaWorld(*entity, rn));
+        const float invEff = inverseMassTerm + angularMassTerm;
         const float effectiveMass =
             invEff > 1e-6f ? 1.0f / invEff : mass;
         // RocketSim resolveSingleBilateral applies 0.2 of the bilateral
@@ -3686,6 +3730,107 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             frictionScale * dt;
         frictionImpulses[i] = axle * sideImpulse;
         frictionPoints[i] = pointAtCom;
+
+        if (samplesEnabled)
+        {
+            const glm::vec3 deltaOmega = physicalEntityInverseInertiaWorld(
+                *entity, glm::cross(pointAtCom - com, frictionImpulses[i]));
+            const uint64_t sampleTick =
+                PhysicalEntitySystem::instance().simulationTick();
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Trace,
+                "vehicle.physics.suspension", std::to_string(state.id),
+                "per-wheel suspension solve", static_cast<uint32_t>(sampleTick),
+                {{"vehicle_id", state.id},
+                 {"profile", profile.id},
+                 {"profile_revision", profile.revision},
+                 {"wheel", i},
+                 {"front", front},
+                 {"denom", denom},
+                 {"clip_inv", clipInv},
+                 {"normal_speed_mps", normalSpeed},
+                 {"rel_vel_mps", relVel},
+                 {"threshold_applied", relVelThresholdApplied},
+                 {"compression_m", wheel.compression},
+                 {"suspension_length_m", wheel.suspensionLength},
+                 {"damping_branch", relVel < 0.0f ? "compression"
+                                                   : (relVel > 0.0f
+                                                          ? "relaxation"
+                                                          : "zero")},
+                 {"damping_rate", dampingRate},
+                 {"damping_force_scale", forceScale},
+                 {"wheel_mass_kg", wheelMass},
+                 {"spring_force_n", spring},
+                 {"damping_impulse", dampingImpulse},
+                 {"damping_impulse_cap",
+                  (-relVel) * wheelMass},
+                 {"total_impulse_cap", 12000.0f * dt},
+                 {"impulse_n_s", impulse},
+                 {"load_n", wheel.load},
+                 {"spring_scale", state.springScale},
+                 {"contact_count", contactCount}},
+                __FILE__, __LINE__, __func__);
+
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Trace,
+                "vehicle.physics.friction.curve", std::to_string(state.id),
+                "per-wheel friction curve sample", static_cast<uint32_t>(sampleTick),
+                {{"vehicle_id", state.id},
+                 {"profile", profile.id},
+                 {"profile_revision", profile.revision},
+                 {"wheel", i},
+                 {"sample_point", sampleAtHardpoint ? "wheel_hardpoint"
+                                                     : "contact"},
+                 {"contact_point", {c.point.x, c.point.y, c.point.z}},
+                 {"hardpoint",
+                  {hardpointWorld.x, hardpointWorld.y, hardpointWorld.z}},
+                 {"contact_velocity",
+                  {vContact.x, vContact.y, vContact.z}},
+                 {"sample_velocity", {vSample.x, vSample.y, vSample.z}},
+                 {"side_speed_mps", sideSample},
+                 {"along_speed_mps", alongSample},
+                 {"solve_side_speed_mps", side},
+                 {"threshold_mps", 0.05f},
+                 {"curve_input", curveInput},
+                 {"lateral_factor", lateral},
+                 {"longitudinal_factor", longitudinal},
+                 {"handbrake", state.handbrakeVal},
+                 {"non_sticky_applied",
+                  std::fabs(realThrottle) <= 0.05f}},
+                __FILE__, __LINE__, __func__);
+
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Trace,
+                "vehicle.physics.friction.mass", std::to_string(state.id),
+                "per-wheel bilateral effective mass", static_cast<uint32_t>(sampleTick),
+                {{"vehicle_id", state.id},
+                 {"profile", profile.id},
+                 {"profile_revision", profile.revision},
+                 {"wheel", i},
+                 {"selected_lever", useContactLever ? "contact"
+                                                    : "projected"},
+                 {"contact_lever",
+                  {contactLever.x, contactLever.y, contactLever.z}},
+                 {"projected_lever",
+                  {projectedLever.x, projectedLever.y, projectedLever.z}},
+                 {"axle", {axle.x, axle.y, axle.z}},
+                 {"inverse_mass_term", inverseMassTerm},
+                 {"angular_term", angularMassTerm},
+                 {"inverse_effective_mass", invEff},
+                 {"effective_mass_kg", effectiveMass},
+                 {"side_speed_mps", side},
+                 {"lateral_factor", lateral},
+                 {"tire_mu", spec.tire.mu},
+                 {"impulse_n_s", sideImpulse},
+                 {"application_point",
+                  {pointAtCom.x, pointAtCom.y, pointAtCom.z}},
+                 {"delta_v_mps",
+                  {frictionImpulses[i].x / mass, frictionImpulses[i].y / mass,
+                   frictionImpulses[i].z / mass}},
+                 {"delta_w_rad_s",
+                  {deltaOmega.x, deltaOmega.y, deltaOmega.z}}},
+                __FILE__, __LINE__, __func__);
+        }
 
         // Drive along the surface tangent. RocketSim applies the engine force
         // to every wheel; 400 uu/s^2 per wheel is 4 m/s^2 in SI.
@@ -3767,6 +3912,38 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     // counted as a landing.
     const uint64_t wheelTick =
         PhysicalEntitySystem::instance().simulationTick();
+    if (samplesEnabled)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Trace,
+            "vehicle.physics.experiment.tick", std::to_string(state.id),
+            "pre/post body state guard for a physics experiment trial",
+            static_cast<uint32_t>(wheelTick),
+            {{"vehicle_id", state.id},
+             {"profile", profile.id},
+             {"profile_revision", profile.revision},
+             {"wheel_mask", entity->vehicleWheelContacts},
+             {"contact_count", contactCount},
+             {"pre_velocity", {preVelocity.x, preVelocity.y, preVelocity.z}},
+             {"post_velocity",
+              {entity->velocity.x, entity->velocity.y, entity->velocity.z}},
+             {"pre_angular_velocity",
+              {preAngularVelocity.x, preAngularVelocity.y,
+               preAngularVelocity.z}},
+             {"post_angular_velocity",
+              {entity->angularVelocity.x, entity->angularVelocity.y,
+               entity->angularVelocity.z}},
+             {"align_suspension_relative_velocity_threshold",
+              profile.physicsExperiment
+                  .alignSuspensionRelativeVelocityThreshold},
+             {"sample_friction_curve_at_wheel_hardpoint",
+              profile.physicsExperiment.sampleFrictionCurveAtWheelHardpoint},
+             {"calculate_friction_effective_mass_at_contact",
+              profile.physicsExperiment
+                  .calculateFrictionEffectiveMassAtContact}},
+            __FILE__, __LINE__, __func__);
+    }
+
     if (wheelTick % 30u == 0u)
     {
         StructuredLogger::instance().writeEvent(
@@ -7597,13 +7774,18 @@ void VehicleSystem::update(float dt, const World& world)
         // different profile or chassis shape than the server even though both
         // run the same wheel code; this names the first differing value.
         {
-            static std::unordered_map<uint32_t, std::string>
+            static std::unordered_map<uint32_t,
+                                      std::pair<std::string, uint64_t>>
                 sLastResolvedProfile;
             const std::string resolvedProfile =
                 parityProfile ? parityProfile->id : std::string();
-            if (sLastResolvedProfile[state.id] != resolvedProfile)
+            const uint64_t resolvedRevision =
+                parityProfile ? parityProfile->revision : 0ull;
+            if (sLastResolvedProfile[state.id] !=
+                std::make_pair(resolvedProfile, resolvedRevision))
             {
-                sLastResolvedProfile[state.id] = resolvedProfile;
+                sLastResolvedProfile[state.id] =
+                    std::make_pair(resolvedProfile, resolvedRevision);
                 glm::vec3 boxMinimum(std::numeric_limits<float>::max());
                 glm::vec3 boxMaximum(-std::numeric_limits<float>::max());
                 if (!entity->localTriangles.empty())
@@ -7649,6 +7831,36 @@ void VehicleSystem::update(float dt, const World& world)
                      {"box_half", {boxHalf.x, boxHalf.y, boxHalf.z}},
                      {"local_triangles", entity->localTriangles.size()}},
                     __FILE__, __LINE__, __func__);
+
+                // One config-revision record per vehicle. A physics trial is
+                // invalid when the client and server rows disagree on the
+                // profile revision or on any selector value.
+                if (parityProfile)
+                {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics,
+                        StructuredLevel::Important,
+                        "vehicle.physics.experiment.config",
+                        std::to_string(state.id),
+                        "vehicle profile physics experiment selectors",
+                        simulationTick,
+                        {{"vehicle_id", state.id},
+                         {"profile", parityProfile->id},
+                         {"profile_revision", parityProfile->revision},
+                         {"registry_revision",
+                          VehicleProfileRegistry::instance().revision()},
+                         {"role", simulationRole},
+                         {"align_suspension_relative_velocity_threshold",
+                          parityProfile->physicsExperiment
+                              .alignSuspensionRelativeVelocityThreshold},
+                         {"sample_friction_curve_at_wheel_hardpoint",
+                          parityProfile->physicsExperiment
+                              .sampleFrictionCurveAtWheelHardpoint},
+                         {"calculate_friction_effective_mass_at_contact",
+                          parityProfile->physicsExperiment
+                              .calculateFrictionEffectiveMassAtContact}},
+                        __FILE__, __LINE__, __func__);
+                }
             }
         }
 

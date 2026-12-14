@@ -196,11 +196,34 @@ struct VehicleWheelContactProfile {
     float reachScale = 1.0f;
 };
 
+// Native physics experiment selectors (2026-12-13). Three localised
+// source-difference treatments from the RocketSim/Bullet reference fork. Each
+// one changes exactly one named operation, defaults to false, and keeps the
+// baseline path byte-for-byte when false. This is a measurement surface, not a
+// tuning surface: see docs/specs/vehicles/rl-freeplay-1to1.md §8a.
+struct VehiclePhysicsExperimentProfile {
+    // RocketSim sets the suspension relative velocity to zero when
+    // dot(contactNormal, carUp) <= 0.1 instead of scaling it by the 10x
+    // fallback reciprocal.
+    bool alignSuspensionRelativeVelocityThreshold = false;
+    // Sample the friction-curve input from the wheel-hardpoint velocity
+    // (v + w x (hardpoint - COM)) instead of the contact-point velocity.
+    bool sampleFrictionCurveAtWheelHardpoint = false;
+    // Build the bilateral friction denominator from the actual contact lever
+    // arm instead of the COM-height projected point. The impulse is still
+    // applied at the projected point.
+    bool calculateFrictionEffectiveMassAtContact = false;
+};
+
 struct VehicleProfile {
     std::string id;
     std::string description;
     // Provenance for the whole profile: which reference the numbers came from.
     std::string source = "rocketsim";
+    // FNV-1a of the profile file bytes. A client and a server that load the
+    // same file publish the same value, so a physics trial can reject a run
+    // whose two processes disagree without comparing load order or clocks.
+    uint64_t revision = 0;
     bool automatic = true;
     bool engineAutoStart = true;
     bool arcade = true;
@@ -229,6 +252,7 @@ struct VehicleProfile {
     VehicleWheelContactProfile wheelContact;
     VehicleBallHitProfile ballHit;
     VehicleSettleProfile settle;
+    VehiclePhysicsExperimentProfile physicsExperiment;
     // Logical action -> input action name (for example "boost" -> "mouse_left").
     std::unordered_map<std::string, std::string> bindings;
 };

@@ -227,6 +227,21 @@
     "autoRollAngularAccel": 7.68
   },
 
+  // Native physics experiment selectors (docs/specs/vehicles/rl-freeplay-1to1.md
+  // §8a). Each one changes exactly one named operation; all false is the
+  // baseline and must reproduce the current source behavior. This is a
+  // measurement surface, not a tuning surface. See
+  // docs/research/physics-parity/native-physics-experiment-handoff.md.
+  "physicsExperiment": {
+    // A: zero the suspension relative velocity when the contact normal is at
+    // or below 0.1 against car up, instead of scaling it by the 10x fallback.
+    "alignSuspensionRelativeVelocityThreshold": false,
+    // B: select the friction curve from the wheel-hardpoint velocity.
+    "sampleFrictionCurveAtWheelHardpoint": false,
+    // C: bilateral effective mass from the actual contact lever arm.
+    "calculateFrictionEffectiveMassAtContact": false
+  },
+
   // Keyboard layout from docs/specs/gamemodes/vehicle-arena.md §11. This
   // profile is the single owner of the keyboard→action mapping; the vehicle
   // input path never reads a global key directly, so a rebind here cannot be

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-13T23:52:06.411411+00:00",
+  "generation_identity": {
+    "generation": 1224,
+    "dll_sha256": null,
+    "changed_sources": [
+      "src/entities/player-animation.cpp"
+    ]
+  },
+  "configs": {
+    "A": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": true,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_powerslide_180_normal_v1",
+          "verdict": "PASS",
+          "run_id": "20261213_235208",
+          "exit": 0,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [],
+      "trace_runs": []
+    }
+  },
+  "finished_utc": "2026-12-13T23:52:32.126959+00:00"
+}

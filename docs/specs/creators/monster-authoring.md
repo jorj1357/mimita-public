@@ -142,11 +142,11 @@ The RPG issue `issue-f671d8d149fd` owns implementation order, dependencies, and
 task-level evidence. A smaller implemented subset is progress on that issue,
 not a change to this target or evidence that the complete outcome is done.
 
-## Native project format for the first version
+## Native project format and portable projects
 
 Use the existing native world-project directory and JSON format as the
 editable source of truth. Do not invent a second `.map`, `.mod`, or archive
-format for the first editor slice, and do not put creator projects under the
+format, and do not put creator projects under the
 repository's `config/maps/` directory.
 
 The project store owns `project.json`, `working/map.json`, immutable version
@@ -155,15 +155,11 @@ textures/materials, sounds, animations, and other assets by stable IDs or
 project-relative paths. Project-owned assets are inventoried through the
 project dependency/blob store; built-in assets remain references. The editor
 changes the working revision; explicit save/version actions preserve prior
-versions. Existing project
-export/import is the later sharing path. Automatic download/discovery and a
-polished portable archive wait until the local create-edit-play loop and asset
-dependency inventory are reliable.
-
-This makes sharing easier later without blocking creation now: the editable
-project already has a manifest, version identity, and asset references. Export
-can bundle or reference permitted assets without changing the in-game editing
-format.
+versions. Project export/import preserves the manifest, version identity,
+required dependency inventory, and permitted asset bytes or stable references.
+Import validates every dependency before applying a project. Distribution
+owns discovery and delivery; it does not change the complete local authoring
+and portable-project target.
 
 ## Create action and terminal command
 
@@ -226,8 +222,8 @@ and living movement proxy remain distinct. The editor shows all three layers
 with separate toggles and reports which profile is active for the selected
 role.
 
-The first editor version supports capsule dimensions and offsets for the
-living movement proxy; it does not infer physical limbs from render meshes.
+The editor supports capsule dimensions and offsets for the living movement
+proxy; it does not infer physical limbs from render meshes.
 Damage continues to query the authored body parts. Ragdoll simulation continues
 to use the articulated physical-body definition owned by the ragdoll system.
 Bloodtest owns its role and acceptance behavior in
@@ -237,9 +233,9 @@ Bloodtest owns its role and acceptance behavior in
 and two legs joined to named pivots. Each part can be resized, moved, rotated,
 assigned a material/texture from the installed asset library, or replaced with
 a node from an imported supported model. The blockout must be animatable and
-spawnable before the creator adds custom meshes. Per-part texture selection
-and the model's UVs are supported; texture painting is not required for the
-first editor version.
+spawnable, and the creator can replace or refine it with custom meshes.
+Per-part texture selection, UV editing, and texture painting are part of the
+complete authoring workflow.
 
 - Clips store named-part poses at integer fixed simulation ticks. Locomotion
   such as walk loops; attacks are one-shots with windup, active, recovery, and
@@ -295,12 +291,12 @@ animation clip from the avatar's existing animation registry.
 ```
 
 `space.part` is an optional rig-part ID; absent means actor-root local space.
-Samples are dense across every active tick in the first version. Each attack
-validates finite centers, positive radii, unique IDs, ordered phase bounds,
-and a sample for every active tick. Damage/effect and target eligibility use
-the existing shared combat definition/owner, not a second damage formula in
-the editor. The editor can later offer sparse keys and interpolation, but it
-must bake/preview the same resolved per-tick samples the server consumes.
+Creators can place sparse keys and interpolation on the attack timeline. The
+editor validates finite centers, positive radii, unique IDs, ordered phase
+bounds, and a resolved sample for every active tick. Preview and server consume
+the same deterministic per-tick samples. Damage/effect and target eligibility
+use the existing shared combat definition/owner, not a second damage formula in
+the editor.
 
 ## Runtime event evidence contract
 
@@ -801,6 +797,12 @@ evidence.
 
 ## Decision log
 
+- 2026-12-14 — this specification describes the complete monster-authoring
+  outcome from the start; implementation order must not narrow the desired
+  editor, animation, rigging, or project-portability behavior. Rationale:
+  schedules and delivered slices belong in the linked issue, while this spec
+  remains the full creator target. Evidence/context: `issue-f671d8d149fd`.
+
 - 2026-12-07 — Connect Map Editor, Monster/Avatar Editor, Animation Editor,
   weapon/attack authoring, and Luau through one versioned project dependency
   graph. Editors own distinct views and files, while validation and Play Test
@@ -811,7 +813,8 @@ evidence.
   part/collision mapping (`model-and-texture-editor.md`), clips and transport
   (`animation-editor.md`), shell/IK/pose/hit volumes
   (`animation-and-weapon-pose-editor.md`), and monster tabs/attacks here. A
-  creator never needs an external editor for a first playable monster.
+  creator can make and refine the complete monster in MiMITA; Blender/glTF
+  remains a compatible optional interchange path.
   Context `ctx-ca79fa5a6f79`, issue `issue-f671d8d149fd`.
 - 2026-11-29 — Texture/UV authoring is owned by the model and texture editor;
   this spec consumes its part mapping and previews the result rather than

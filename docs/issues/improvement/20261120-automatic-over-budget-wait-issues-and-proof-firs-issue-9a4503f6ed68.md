@@ -1584,3 +1584,52 @@ Spec citation supporting the keying proposal (build-wait-reviewer, read-only).
 Current code is compliant with `:191-196` (`dev-loop.py:4137`, `exe-build-queue:{pending_build_since_monotonic}`) but violates `:186-188` in practice, because an exe-build-queue wait id carries no attempt or request identity. Two pending episodes of the same condition are indistinguishable from two distinct causes, so the detector mints a fresh issue (15 records since 2026-11-20) where the spec asks for an appended occurrence.
 
 Smallest change that satisfies both rules: derive the exe-build-queue dedup key from the queued request id(s) (fallback kind+stage+UTC day) instead of the monotonic episode marker; keep `exe-build`/`game-dll-build` keyed on their attempt ids, which already distinguish distinct causes.
+
+## Agent suggestion
+
+### 2026-12-13T22:20:31.137Z — build-wait-reviewer
+
+Proposal: make the dev-loop wait budget build-class aware, and stop opening one high-priority issue per normal whole-game build.
+
+Evidence (occurrence game-dll-build:2026-12-13T20:48:36.254Z, issue-6f71f315facb):
+- Attempt game-dll-20261213T204836424809Z-a6896d published generation 1213 successfully in 242.864 s (compile 226.215 s, 27 TUs compiled, 2 jobs, max per-TU queue wait 214.117 s). postmortem.budget.seconds = 900.0 from the approved build note, class "under", overrun -657.136 s. The wait hook used a flat 60.0 s for the same attempt, so it reported a healthy build as friction at 24.7% of its measured wall time.
+- Normal builds today: 13.156 s (attempt 21:04, under 60 s), 40.561 s (attempt 21:28, under), 242.864 s (20:48, false positive). The class floor is well above 60 s whenever a header or the RocketSim backend recompiles.
+- Issue count at 2026-12-13T22:20Z: 115 issues titled "Wait over budget: game-dll-build at game_build" (12 created on 2026-12-13 alone), versus 16 for all other wait kinds combined. Each one queues a reviewer wake; the corresponding wake was claimed/launched 3 times and reached the reviewer ~81 min late (evidence on issue-6f71f315facb, issue-84c584957e65).
+
+Smallest change that keeps true stalls reported:
+1. Use budget = max(60 s, approved expected_seconds) (configurable per kind, e.g. game-dll-build default 300 s) instead of WAIT_ISSUE_SECONDS for the game-dll-build branch of check_wait_budget.
+2. Before creating an issue, look for an open build-friction issue with the same kind+stage and append an occurrence (attempt id, wait_id, elapsed) instead of opening a new high-priority issue per attempt. Keep wait_id as the per-occurrence dedupe key so one occurrence still yields exactly one record.
+
+Falsifiable check: over the next 7 days, game-dll-build wait issues should equal the number of attempts whose elapsed exceeds their own approved budget, and a deliberately stalled or failed build (for example the 307.7 s failed attempt in issue-17bc3c1684ce) must still produce exactly one issue and one effective reviewer wake. Owner: unowned; the hook lives in devscripts/dev-loop.py check_wait_budget with the issue created by devscripts/build_friction.py.
+
+## Review (confirmed-with-open-defects)
+
+### 2026-12-13T22:25:04.974Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Fresh measurement for the budget policy and identity acceptance, from the 2026-12-13 wait occurrence game-dll-build:2026-12-13T20:48:36.254Z (issue-6f71f315facb). Read-only; no close, no source edit.
+
+COUNTS, corrected baseline (direct SQL on .dev/agent-coord/brain.db at 2026-12-13T22:2xZ)
+- 465 issues titled Wait over budget: game-dll-build at game_build, all open: 379 in_review, 85 new, 1 assigned.
+- 525 Wait over budget issues in total, 0 closed.
+- 12 game-dll and 17 total created on 2026-12-13.
+- The earlier figure of 115 game-dll issues in review 217 and in the 2026-12-13 follow-up is an undercount from issue list defaults; use 465 and 525.
+
+MEASURED BUILD CLASS (same day, .dev/build-timings summaries)
+- attempt 21:04 -> total 13.2 s
+- attempt 21:28 -> total 40.6 s
+- attempt 20:48 -> total 242.9 s (compile 226.2 s, link 3.6 s, published generation 1213, success true)
+- The 20:48 attempt ran under its own approved budget: postmortem expected_seconds 900.0 source note, class under, overrun -657.1 s. It was a measured 24-header-fanout rebuild of 27 translation units, with worker capacity throttled 2 to 1 by measured host saturation and max per-TU queue wait 214.1 s.
+- A flat 60 s threshold therefore sits between the warm incremental class and the header-fanout class, and flags a build that met its approved budget 15 minutes after the request was created.
+
+PROPOSAL, unchanged in direction and now quantified
+- Derive the game-DLL wait budget from the approved request expected_seconds or the queued note budget instead of a flat 60 s.
+- When an open issue already exists for the same kind and stage, append an occurrence carrying wait_id, attempt id, generation and elapsed instead of minting a new high-priority issue.
+- Target: game-dll wait issues per day at or below the number of attempts that exceed their own approved budget, with zero loss of true stalls or failures.
+
+IDENTITY ACCEPTANCE, still unmet (restating review 217 with today data)
+- For this occurrence evidence.build_id is 2026-12-13T20:29:19.908097Z, the previous EXE artifact, and evidence.generation is null although the attempt published generation 1213. The real attempt id game-dll-20261213T204836424809Z-a6896d appears only inside the corrupted reason tail.
+- A machine consumer cannot join the wait to its attempt without parsing that tail.
+
+Not claiming completion; no owner assumed.

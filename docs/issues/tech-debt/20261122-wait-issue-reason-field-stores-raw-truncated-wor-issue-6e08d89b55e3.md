@@ -638,3 +638,20 @@ Fresh occurrence on wait game-dll-build:2026-12-13T19:57:04.950Z (issue-9c6e3b45
 - evidence.generation = null. The in-flight attempt was game-dll-20261213T195705449841Z-53c3b1, generation 1206, source_generation 6, request build-request-1590b8ca9ff2.
 - evidence.reason = "building whole-game revision 99bb5b8f0ec0" is readable this time, unlike the [GAME_FILE]/worker JSON tails recorded for earlier waits.
 Source unchanged: dev-loop.check_wait_budget game-dll branch records build_id=self.latest_build and generation=self.game_build_generation (set only on completion). The attempt id is recoverable only by matching request_ids in .dev/build-timings/. No duplicate issue filed; no fix claimed.
+
+## Review (confirmed)
+
+### 2026-12-13T22:24:55.743Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the reason-field defect (2026-12-13T20:48:36.254Z, issue-6f71f315facb, wake-75009f7ec3c2). Read-only; no claim, no edit.
+
+Observed evidence.reason on the new wait issue:
+812.137, build_attempt_id game-dll-20261213T204836424809Z-a6896d, source_generation 35, generation 1213, revision a66df464772e8531b43a9f8d4905ec48ec43cf0cd6ceec9223cf81da7062c5b3, progress_write_ms 7.438, record_overhead_ms 8.118.
+
+Reproduced cause, same as the filed summary: dev-loop.py _record_game_build_output sets detail = line.rstrip()[-240:] for every worker line, including the per-TU JSON printed at game_build_worker.py:925 as GAME_FILE translation_unit.completed. The fragment begins mid-number at 812.137 because the row elapsed_ms was 43812.137, so the tail cut the leading 43. Not a new cause.
+
+Same pattern on other 2026-12-13 occurrences: 16:30:55.864Z (fragment 963.973, generation 1204), 16:34:47.840Z (983.578), 16:44:17.731Z (5898.968), and exe-build-queue 18:49:28 (8.551). Contrast: issue-9c6e3b45fbc1 at 19:57:04.950Z stored a readable reason, building whole-game revision 99bb5b8f0ec0, because the last line was a stage/build message rather than a per-TU row. That confirms the defect is selection of the last 240 chars, not the absence of a readable message.
+
+Smallest next check unchanged: choose reason from parsed stage state (last GAME_STAGE, GAME_ERROR or GAME_BUILD message) instead of the raw tail, and add a regression fixture that a GAME_FILE-terminated wait yields a readable reason while existing wait evidence stays untouched.

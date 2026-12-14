@@ -124,6 +124,16 @@ struct ArmAimFollowState {
     std::uint32_t armSnapCount = 0;
     std::uint32_t targetStaleCount = 0;
     std::uint32_t cameraDiagTick = 0;
+    std::uint32_t validSinceTick = 0;
+    float lastBodyYawDeg = 0.0f;
+    bool hasLastBodyYaw = false;
+    float maxReversalDeltaDeg = 0.0f;
+    float leftMaxDeltaDeg = 0.0f;
+    float rightMaxDeltaDeg = 0.0f;
+    float leftLastLenDeg = 0.0f;
+    float rightLastLenDeg = 0.0f;
+    std::uint64_t lastSolveTraceMs = 0;
+    float aimStepDeg = 0.0f;
 };
 static std::unordered_map<const Player*, ArmAimFollowState> gArmAimFollow;
 
@@ -135,6 +145,10 @@ static constexpr float kArmOscillationToleranceDeg = 1.0f;
 static constexpr float kArmOscillationMinDeltaDeg = 0.05f;
 static constexpr float kCameraStillStepDeg = 0.05f;
 static constexpr float kArmSnapFloorDeg = 5.0f;
+// Detectors need a settled window: spawn, respawn and action boundaries are
+// declared snaps by contract and must not be reported as oscillation or snap.
+static constexpr std::uint32_t kArmDetectorSettleTicks = 30;
+static constexpr float kTargetStaleBodyYawDeg = 0.5f;
 
 // Bounded selector for the arm detectors. The configured diagnostic actor is
 // always selected; up to four other recently active actors are selected too so
@@ -1875,6 +1889,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 const glm::vec3 pivot = glm::vec3(part.worldTransform[3]);
                 glm::vec3 currentDir;
                 glm::vec3 targetDir;
+                glm::vec3 solveHand{0.0f};
                 if (absoluteHead) {
                     // Project character forward is local +X. Head direction is
                     // aimed directly along camera forward from the neck pivot.
@@ -1883,6 +1898,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 } else {
                     const glm::vec3 hand =
                         bodyPartHandWorld(*this, part.name.c_str());
+                    solveHand = hand;
                     currentDir = hand - pivot;
                     targetDir = aimDirection;
                 }
@@ -1949,6 +1965,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             : (isLeft ? follow.leftBlend : follow.rightBlend);
                         glm::quat qApplied = qAim;
                         if (response > 1e-4f) {
+                            const bool wasValid = valid;
                             const bool tickGap =
                                 follow.lastTick != 0 &&
                                 movementSimulationTick > follow.lastTick + 2;
@@ -1981,6 +1998,30 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                             previous = qApplied;
                             valid = true;
                             qAim = qApplied;
+                            if (!wasValid)
+                                follow.validSinceTick = movementSimulationTick;
+                            if (!wasValid && !absoluteHead) {
+                                // A boundary is a declared snap. Reset that arm's
+                                // reversal window so the boundary delta cannot be
+                                // compared with settled ticks.
+                                if (isLeft) {
+                                    follow.leftHasLastDelta = false;
+                                    follow.leftReversals = 0;
+                                    follow.leftWindowTick = 0;
+                                    follow.leftMaxDeltaDeg = 0.0f;
+                                    follow.leftLastLenDeg = 0.0f;
+                                } else {
+                                    follow.rightHasLastDelta = false;
+                                    follow.rightReversals = 0;
+                                    follow.rightWindowTick = 0;
+                                    follow.rightMaxDeltaDeg = 0.0f;
+                                    follow.rightLastLenDeg = 0.0f;
+                                }
+                            }
+                            const bool armDetectorSettled =
+                                follow.validSinceTick != 0 &&
+                                movementSimulationTick - follow.validSinceTick >=
+                                    kArmDetectorSettleTicks;
 
                             // ── Arm smoothness detectors (measurement only) ──
                             // Camera/target stillness is evaluated once per fixed
@@ -2008,11 +2049,28 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                                     0.05f, planarSpeedMps * dt * 2.0f);
                                 const bool aimDirUnchanged = follow.hasLastAimDir &&
                                     glm::length(aimDirection - follow.lastAimDir) < 1e-5f;
+                                if (follow.hasLastAimDir) {
+                                    follow.aimStepDeg = glm::degrees(std::acos(
+                                        glm::clamp(glm::dot(
+                                            glm::normalize(follow.lastAimDir),
+                                            glm::normalize(aimDirection)),
+                                            -1.0f, 1.0f)));
+                                }
+                                float bodyYawStepDeg = 0.0f;
+                                if (follow.hasLastBodyYaw) {
+                                    float delta = std::fmod(
+                                        yaw - follow.lastBodyYawDeg + 540.0f,
+                                        360.0f) - 180.0f;
+                                    bodyYawStepDeg = std::fabs(delta);
+                                }
+                                follow.lastBodyYawDeg = yaw;
+                                follow.hasLastBodyYaw = true;
                                 // "Moved more than the step budget" uses the
                                 // 0.05 m floor: the speed term already scales
                                 // with dt, so a speed-derived comparison would
                                 // never be true at a steady speed.
                                 if (aimDirUnchanged && planarSpeedMps * dt > 0.05f &&
+                                    bodyYawStepDeg > kTargetStaleBodyYawDeg &&
                                     !dead && !ragdollModeActive) {
                                     ++follow.aimDirStaleTicks;
                                 } else {
@@ -2056,23 +2114,39 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                                     : follow.rightWindowTick;
                                 const glm::vec3 deltaDeg = quatRotationVectorDeg(
                                     glm::normalize(qApplied * glm::inverse(appliedPrev)));
+                                const float deltaLen = glm::length(deltaDeg);
+                                float& lastLenDeg = isLeft ? follow.leftLastLenDeg
+                                                           : follow.rightLastLenDeg;
+                                float& maxDeltaDeg = isLeft ? follow.leftMaxDeltaDeg
+                                                            : follow.rightMaxDeltaDeg;
                                 if (windowTick == 0 ||
                                     movementSimulationTick - windowTick >=
                                         kArmOscillationWindowTicks) {
                                     windowTick = movementSimulationTick;
                                     reversals = 0;
+                                    maxDeltaDeg = 0.0f;
                                 }
-                                if (hasLastDelta &&
-                                    glm::length(deltaDeg) > kArmOscillationMinDeltaDeg &&
+                                // Compare consecutive ticks of the same arm, and
+                                // only count a reversal when both steps are above
+                                // the floor. The previous step must also be
+                                // replaced by the current one unconditionally,
+                                // otherwise one large boundary delta is compared
+                                // against every later small step.
+                                if (hasLastDelta && deltaLen > kArmOscillationMinDeltaDeg &&
+                                    lastLenDeg > kArmOscillationMinDeltaDeg &&
                                     glm::dot(lastDelta, deltaDeg) < 0.0f) {
                                     ++reversals;
+                                    maxDeltaDeg = std::max(
+                                        maxDeltaDeg, std::min(lastLenDeg, deltaLen));
                                 }
-                                if (glm::length(deltaDeg) > kArmOscillationMinDeltaDeg) {
+                                lastLenDeg = deltaLen;
+                                if (deltaLen > 0.0f) {
                                     lastDelta = deltaDeg;
                                     hasLastDelta = true;
                                 }
                                 const bool oscGate = armDetectorSelected(
-                                    username, animationTetherDiagnosticActor());
+                                    username, animationTetherDiagnosticActor()) &&
+                                    armDetectorSettled;
                                 if (oscGate && reversals >= kArmOscillationMinReversals &&
                                     follow.cameraStill &&
                                     errorDeg <= kArmOscillationToleranceDeg &&
@@ -2095,11 +2169,50 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                                          {"camera_step_deg", follow.lastCameraStepDeg},
                                          {"target_error_deg", errorDeg},
                                          {"tolerance_deg", kArmOscillationToleranceDeg},
+                                         {"max_reversal_delta_deg", maxDeltaDeg},
                                          {"oscillation_count", follow.oscillationCount}});
                                 }
+                                // A damped follow legitimately steps by roughly
+                                // jumpDeg * appliedBlend. Only a step that
+                                // exceeds that expectation is an undamped snap.
+                                const float expectedStepDeg = jumpDeg * appliedBlend;
                                 const float snapBudgetDeg = std::max(
                                     kArmSnapFloorDeg,
-                                    follow.lastCameraStepDeg + kArmSnapFloorDeg);
+                                    expectedStepDeg + kArmSnapFloorDeg);
+                                // Arm solve trace (diagnostic): distinguishes a target
+                                // that flips between two orientations from an aim solve
+                                // that re-derives a large correction from the clip pose
+                                // every tick. Bounded to one sample per second per actor.
+                                if (oscGate && stepDeg > kArmSnapFloorDeg &&
+                                    nowMs() - follow.lastSolveTraceMs >= 1000) {
+                                    follow.lastSolveTraceMs = nowMs();
+                                    const float curDot = glm::clamp(
+                                        glm::dot(currentDir, targetDir), -1.0f, 1.0f);
+                                    const float curToTargetDeg =
+                                        glm::degrees(std::acos(curDot));
+                                    const float aimDeltaDeg = follow.aimStepDeg;
+                                    StructuredLogger::instance().writeEvent(
+                                        StructuredCategory::Animation,
+                                        StructuredLevel::Important,
+                                        "anim.arm.solve.trace", username,
+                                        "arm aim correction geometry on an over-budget step",
+                                        static_cast<std::uint32_t>(movementSimulationTick),
+                                        {{"actor", username},
+                                         {"avatar", avatarName()},
+                                         {"arm", isLeft ? "left" : "right"},
+                                         {"pose_tick", static_cast<std::uint32_t>(movementSimulationTick)},
+                                         {"step_deg", stepDeg},
+                                         {"expected_step_deg", expectedStepDeg},
+                                         {"applied_blend", appliedBlend},
+                                         {"target_jump_deg", jumpDeg},
+                                         {"current_to_target_deg", curToTargetDeg},
+                                         {"aim_dir_delta_deg", aimDeltaDeg},
+                                         {"hand_pivot_distance_m", glm::length(solveHand - pivot)},
+                                         {"hand_below_pivot", solveHand.z < pivot.z},
+                                         {"hand", {solveHand.x, solveHand.y, solveHand.z}},
+                                         {"pivot", {pivot.x, pivot.y, pivot.z}},
+                                         {"target_dir", {targetDir.x, targetDir.y, targetDir.z}}});
+                                }
                                 if (oscGate && stepDeg > snapBudgetDeg &&
                                     nowMs() - follow.lastArmSnapMs >= 1000) {
                                     follow.lastArmSnapMs = nowMs();

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-13T23:11:15.621941+00:00",
+  "generation_identity": {
+    "generation": 1218,
+    "dll_sha256": null,
+    "changed_sources": [
+      "src/entities/player-animation.cpp",
+      "src/network/multiplayer-interpolation.cpp",
+      "src/npc/npc.cpp",
+      "src/vehicles/vehicle-profile.cpp",
+      "src/vehicles/vehicle-system.cpp"
+    ]
+  },
+  "configs": {
+    "baseline": {
+      "selectors": {
+        "alignSuspensionRelativeVelocityThreshold": false,
+        "sampleFrictionCurveAtWheelHardpoint": false,
+        "calculateFrictionEffectiveMassAtContact": false
+      },
+      "behaviour": [
+        {
+          "scenario": "rocket_landing_rear_wheels_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231117",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "oracle": [
+        {
+          "scenario": "rocket_powerslide_180_v1",
+          "verdict": "FAIL",
+          "run_id": "20261213_231129",
+          "exit": 1,
+          "report_oracle": "PASS"
+        }
+      ],
+      "trace_runs": [
+        "20261213_231129"
+      ]
+    }
+  },
+  "finished_utc": "2026-12-13T23:11:54.926927+00:00"
+}

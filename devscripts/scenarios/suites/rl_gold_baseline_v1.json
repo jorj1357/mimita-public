@@ -123,6 +123,21 @@
       "guards": "a rear-wheel-first drop settles upright onto four wheels with no rear-wheel-only settle delay"
     },
     {
+      "id": "rocket_landing_front_wheels_v1",
+      "behavior": "ground-and-landing",
+      "guards": "a front-wheel-first drop (nose 25 degrees down, matched to the rear-wheel drop) settles upright onto four wheels"
+    },
+    {
+      "id": "rocket_powerslide_180_v1",
+      "behavior": "ground-and-landing",
+      "guards": "the analog handbrake ramps in with at least three wheels in contact and the car keeps wheel support through a powered slide"
+    },
+    {
+      "id": "rocket_powerslide_180_normal_v1",
+      "behavior": "ground-and-landing",
+      "guards": "normal-steering control route for the powered slide; the pair isolates the handbrake channel"
+    },
+    {
       "id": "rocket_landing_roof_v1",
       "behavior": "ground-and-landing",
       "guards": "an upside-down drop rests on the roof with no automatic righting or edge rest"

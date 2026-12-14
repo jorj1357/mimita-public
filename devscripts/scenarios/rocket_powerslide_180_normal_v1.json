@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "id": "rocket_powerslide_180_normal_v1",
+  "description": "Normal-steering control route for rocket_powerslide_180_v1. Identical drive and steer timeline with the handbrake channel left at 0, so the pair isolates the analog powerslide. The contract is that the handbrake route turns tighter than this one; the numeric comparison lives in the physics experiment report.",
+  "launch": {
+    "launch_mode": 60,
+    "map": "rl_arena",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "drive",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "steer_1",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "steer_2",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "steer_3",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "steer_4",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "1", "1", "0"],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "release",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 600
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "vehicle.profile.applied"
+    },
+    {
+      "type": "event_present",
+      "event": "vehicle.state"
+    },
+    {
+      "type": "event_absent",
+      "event": "vehicle.penetration"
+    }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "Same drive and steer timeline as rocket_powerslide_180_v1 with no handbrake. The recorded yaw rate and lateral speed are the normal-steering baseline that the powered handbrake route must beat."
+}

@@ -45,6 +45,22 @@ for missing event, reordered event, wrong actor identity, setup-only sample, exa
 boundary, and an absent detector that must not be read as a pass). Fixture proof is
 not runtime proof.
 
+## Measured baselines (never edit old rows; append)
+
+| Generation | Run | Local player | Locally simulated NPC | Remote/replica | Verdict source |
+|---|---|---|---|---|---|
+| 1215 | `20261213_222404` | clean interpolation, 34 step samples | no step samples (NOT TESTED) | previous pose frozen, 342 suspect samples | `logs/2026-12-13/20261213_222404/` |
+| 1216 | `20261213_223940` | clean, 33 step samples, 0 overflow | no step samples (NOT TESTED) | previous pose frozen, 342 suspect | `logs/2026-12-13/20261213_223940/` |
+| 1217 | `20261213_224525` | clean, 33 step samples | 89 over-budget steps, 215 snaps | 84 suspect (spawn frames) | `logs/2026-12-13/20261213_224525/` |
+| 1218 | `20261213_225628` | 7 boundary snaps, no step overflow | 42 over-budget steps, 92 snaps | tick-pair mismatch 0 | `logs/2026-12-13/20261213_225628/` |
+| 1219 | `20261213_231829` | 5 boundary snaps | **162 over-budget steps, 286 snaps** (regression from widening the near radius to 150 m) | tick-pair mismatch 0 | `logs/2026-12-13/20261213_231829/` |
+
+| 1220 | `20261213_232406` walk / `20261213_232449` NPC horde | 5 / 34 boundary snaps, 0 step overflow | **FAIL**: 136 over-budget steps (walk run, confounded) and 1123 of 2288 in the dense horde run - arms 2:1 over legs, p50 0.36 m/tick | tick-pair mismatch 0 | `logs/2026-12-13/20261213_232406/`, `.../20261213_232449/` |
+
+No row may be marked PASS from these runs: the local row is clean but short, the NPC row
+still shows over-budget limb steps, and the remote/armed rows are not covered by the
+current scenario. The honest state is FAIL or NOT TESTED per row.
+
 ---
 
 ## Entry 1 — Pose jitter between client and server

@@ -1,0 +1,59 @@
+# Native physics experiment matrix
+
+| config | oracle | rows | A zero | B hardpoint | C contact | landings | tilt | first contact | edge | bounce | wall grounded | stick w/o contact | yaw max | lateral max | speed mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 19.11667251586914 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| A_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.259618759155273 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| A_rocket_landing_rear_wheels_v1_trace | PASS | 27553 | 0 | 0 | 0 | 11 | 1.100206732749939 | wheels | 7 | 4 | 11 | 0 | 1.7089277505874634 | 3.235013246536255 | 15.83851945400238 |
+| A_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | None | None | None |
+| A_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 1.926422119140625 | 3.536480188369751 | 5.8706404071163245 |
+| A_rocket_powerslide_180_v1_trace | PASS | 14235 | 2 | 0 | 0 | 29 | 84.15547180175781 | chassis | 19 | 0 | 7 | 0 | 1.6220757961273193 | 6.295799732208252 | 15.92701278414045 |
+| A_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 9 | 0.11190583556890488 | wheels | 2 | 0 | 15 | 0 | None | None | None |
+| AB_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.317289352416992 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| AB_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.62765121459961 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| AB_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | None | None | None |
+| AB_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 1.9268847703933716 | 3.534649133682251 | 5.856732015289477 |
+| AB_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 16 | 0.11190583556890488 | wheels | 8 | 0 | 6 | 0 | None | None | None |
+| ABC_landing_trace | PASS | 4032 | 0 | 1344 | 1344 | 4 | 18.580732345581055 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| ABC_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.44643211364746 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| ABC_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.682804107666016 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| ABC_rocket_landing_rear_wheels_v1_trace | PASS | 4032 | 0 | 1344 | 1344 | 4 | 18.580732345581055 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| ABC_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | None | None | None |
+| ABC_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 2.1245408058166504 | 5.190288543701172 | 6.672154788787548 |
+| ABC_rocket_powerslide_180_v1_trace | PASS | 24108 | 0 | 8036 | 8036 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 1.8395931720733643 | 4.145238399505615 | 5.87430862984375 |
+| ABC_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 10 | 0.11190583556890488 | wheels | 4 | 0 | 16 | 0 | None | None | None |
+| ABC_slide_trace | PASS | 24108 | 0 | 8036 | 8036 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 1.8395931720733643 | 4.145238399505615 | 5.87430862984375 |
+| AC_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.389371871948242 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| AC_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 19.177114486694336 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| AC_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | None | None | None |
+| AC_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 2.13488507270813 | 5.20915412902832 | 6.71568510050161 |
+| AC_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 15 | 0.11190583556890488 | wheels | 3 | 0 | 5 | 0 | None | None | None |
+| B_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 17.7209415435791 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| B_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.49305534362793 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| B_rocket_landing_rear_wheels_v1_trace | PASS | 14895 | 0 | 4965 | 0 | 10 | 19.57073402404785 | wheels | 8 | 0 | 7 | 0 | 1.4028738737106323 | 2.217033863067627 | 4.270558758215471 |
+| B_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 11 | 55.222999572753906 | chassis | 9 | 2 | 14 | 0 | 2.1806461811065674 | 2.006857395172119 | 3.1248879134655 |
+| B_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 1.9262124300003052 | 3.5347671508789062 | 5.871524455375038 |
+| B_rocket_powerslide_180_v1_trace | PASS | 37757 | 0 | 12586 | 0 | 14 | 32.12478256225586 | wheels | 12 | 2 | 13 | 0 | 2.9849348068237305 | 5.01799201965332 | 5.873788919586402 |
+| B_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 28 | 76.9988784790039 | wheels | 20 | 1 | 42 | 0 | 1.923288345336914 | 3.1292166709899902 | 5.971989250412354 |
+| baseline_landing_trace | PASS | 2172 | 0 | 0 | 0 | 18 | 57.134891510009766 | wheels | 14 | 0 | 4 | 0 | None | None | None |
+| baseline_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 17.69348907470703 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| baseline_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 17.928844451904297 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| baseline_rocket_landing_rear_wheels_v1_trace | PASS | 2172 | 0 | 0 | 0 | 18 | 57.134891510009766 | wheels | 14 | 0 | 4 | 0 | None | None | None |
+| baseline_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | None | None | None |
+| baseline_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 2.1896817684173584 | 4.369635581970215 | 6.633934454484419 |
+| baseline_rocket_powerslide_180_v1_trace | PASS | 22521 | 0 | 0 | 0 | 12 | 47.88270568847656 | wheels | 10 | 0 | 24 | 0 | 1.909611463546753 | 4.090163230895996 | 4.830774293602014 |
+| baseline_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 9 | 0.11190583556890488 | wheels | 2 | 0 | 15 | 0 | None | None | None |
+| baseline_slide_trace | PASS | 22521 | 0 | 0 | 0 | 12 | 47.88270568847656 | wheels | 10 | 0 | 24 | 0 | 1.909611463546753 | 4.090163230895996 | 4.830774293602014 |
+| BC_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.024921417236328 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| BC_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 18.172277450561523 | wheels | 2 | 0 | 0 | 0 | None | None | None |
+| BC_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | None | None | None |
+| BC_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 2.1169474124908447 | 5.138874530792236 | 6.679095633488765 |
+| BC_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 11 | 0.11190583556890488 | wheels | 4 | 0 | 15 | 0 | None | None | None |
+| C_rocket_landing_front_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 8 | 2.1780762672424316 | wheels | 4 | 2 | 0 | 0 | None | None | None |
+| C_rocket_landing_rear_wheels_v1 | PASS | 0 | 0 | 0 | 0 | 4 | 32.86552047729492 | chassis | 2 | 0 | 0 | 0 | 1.1298476457595825 | 0.5371707677841187 | 3.1173046429951987 |
+| C_rocket_landing_rear_wheels_v1_trace | PASS | 10821 | 0 | 0 | 3607 | 4 | 15.142036437988281 | wheels | 2 | 0 | 0 | 0 | 1.3836278915405273 | 0.8730751276016235 | 9.747706264257431 |
+| C_rocket_powerslide_180_normal_v1 | PASS | 0 | 0 | 0 | 0 | 10 | 88.19873809814453 | chassis | 8 | 0 | 0 | 0 | 1.8305097818374634 | 4.846060276031494 | 8.815963498751323 |
+| C_rocket_powerslide_180_v1 | PASS | 0 | 0 | 0 | 0 | 2 | 0.11190583556890488 | wheels | 0 | 0 | 0 | 0 | 1.9032999277114868 | 4.506479263305664 | 6.002892237657042 |
+| C_rocket_powerslide_180_v1_trace | PASS | 8952 | 0 | 0 | 2984 | 15 | 0.14265252649784088 | wheels | 8 | 2 | 4 | 0 | None | None | None |
+| C_rocket_wall_climb_speed_v1 | PASS | 0 | 0 | 0 | 0 | 25 | 0.11190583556890488 | wheels | 12 | 0 | 24 | 0 | 4.924540996551514 | 4.556637763977051 | 7.7398241519927975 |
+

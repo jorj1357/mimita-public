@@ -105,13 +105,144 @@ All are hypotheses to measure, not conclusions:
   tuning; they are recorded in the spec and emitted in each bad event so a sample can
   be re-evaluated without a rebuild.
 
+## Baseline run (2026-12-13, generation 1215)
+
+Pinned: EXE artifact `2026-12-13T22:06:25.736983Z`, game DLL generation **1215**
+(`sha256 8c512cf8…`, `flags_identity efd78c1734aaf4da`), isolated run
+`20261213_222404`, scenario `animation_pose_smoothness_walk_v1`.
+
+The published DLL was verified to contain all five diagnostic modules by searching
+`build/game/generation-1215/game-g1215.dll` for each event literal.
+
+Measured, and what it does **not** prove:
+
+- Interpolation is healthy: `anim.pose.interpolation.sampled` n=101, alpha
+  1.2e-15…0.996, `alpha_pinned` never true, every part has a previous pose.
+- `anim.pose.previous_stale` 0 on the client, so the `>8 m` render guard did not fire
+  in this run (module-handled actors bypass that guard).
+- `anim.pose.step.check` reported ~1228-1230 m steps for every NPC sample with
+  `parts=6`. That magnitude equals the actor's world-position magnitude, i.e. the
+  previous part transform was unset/frozen. The 358 `anim.pose.snap` events are
+  dominated by that artifact.
+- `anim.pose.tick_pair_mismatch` n=777, almost all `npc_remote`, split between the
+  documented 2-4 tick LOD stride and lags of 901/1101 that are the far-actor freeze,
+  so the detector conflated a design tradeoff with a defect.
+- `anim.arm.oscillation` n=2 and `anim.arm.snap` n=28 all landed on spawn ticks
+  (`pose_tick` 0/4/8); a 60 deg allowed target jump at a 0.08 s response legitimately
+  steps ~11 deg, so these were boundary false positives.
+- `anim.arm.target_stale` n=13 were static-aim straight-line walks, not stale targets.
+
+Follow-up calibration in the same session (source, unbuilt at the time of writing):
+unset/frozen previous transforms are classified as `previous_stale`
+(`reason: previous_pose_unset_or_frozen`) and removed from the snap detector; actor
+class is derived from the pose tick so replicas stop being labelled local; arm
+detectors require an eight-tick settled window after a boundary; the arm snap budget
+now compares against the expected damped step (`jumpDeg * appliedBlend`); target
+staleness additionally requires the body to rotate while the target does not; and the
+remote tick pair classifies beyond-150 m actors as `frozen_by_lod` instead of a
+mismatch.
+
+## User decisions recorded in this session
+
+- **Distant actor limb cadence (2026-12-13):** the user accepted that mid- and
+  far-range actors may present limb poses below 60 Hz. Recorded in
+  `docs/specs/animations/animations.md` decision log. The 60 Hz tick-lock requirement
+  applies to the local predicted player and the near presentation band; a tick-pair lag
+  within the declared stride is not a defect, and `anim.pose.tick_pair_mismatch` must
+  stay zero.
+- **Gate 2 timing:** the user will perform the visible acceptance after the
+  implementation is complete, on one pinned candidate.
+
+## Arm solve trace (generation 1221, run 20261213_234003, horde mode 44)
+
+`anim.arm.solve.trace` (1/s/actor on over-budget arm ticks) falsified the pivot-crossing
+hypothesis and named the mechanism:
+
+- `step_deg == expected_step_deg` on every sample (5.08/5.08, 26.81/26.81, 10.40/10.40):
+  the applied correction is the intended damped step, not an undamped snap.
+- `aim_dir_delta_deg` 0.09-0.94: the camera/aim direction is still, so the target does not
+  flip.
+- `target_jump_deg` up to 57.7 while the camera moves 0.3: the full correction itself
+  moves, because it is solved against `restQuat`/`currentDir`, which follow the gait clip
+  every tick.
+- `current_to_target_deg` stays 19-34 every sampled tick.
+
+World-space evidence (the trustworthy metric): 1079 over-budget `npc_local` step samples
+across 77 actors, about 14 each, **all at `pose_tick > 60`** (p50 654) — sustained, not
+spawn placement. Arms are 631 of 1079; step p50 0.33 m/tick (~16 deg at a 1.27 m lever).
+
+Consequence for the diagnostics: `anim.arm.snap`/`anim.arm.oscillation` measure the local
+clip-relative correction and are basis-dependent; they cannot separate a visible swing from
+a basis rotation. The world-space `anim.pose.step.check` is the arm-row metric until a
+world-direction witness is added.
+
+Fix under test: steer a world-space arm direction toward the camera target with the
+configured response, then solve the per-tick rotation to that steered direction, so the
+correction stops chasing the gait basis. Head, legs, exclusive action poses and hit poses
+are unchanged. The first build failed on a scope error (`follow` not yet declared) and was
+corrected by giving the steer state its own map; it is not proven until the horde run shows
+the over-budget arm steps and `current_to_target_deg` falling.
+
+## Lever/root discriminator (generation 1225, run 20261214_001146)
+
+The `node_index`/`parent_node`/`lever_m`/`implied_rotation_deg` fields decided it:
+on all 178 over-budget `npc_local` samples `parent_node` is `torso`, the lever is
+0.28-0.38 m, the implied rotation is 46 deg median (max 180), and every part in a
+sample shares the same `pose_tick`. Similar step magnitudes across arms, head and
+legs at speeds 1.2-9.6 m/s mean the **whole body translated in one tick**; the
+lever-based rotation is meaningless for a translation.
+
+So the arm/NPC over-budget row was measuring root displacement (containment,
+collision, navigation correction or a declared boundary), not limb articulation.
+The three falsified arm hypotheses were all chasing that transient. The metric is
+now pose-relative: the actor's root delta is subtracted and reported separately as
+`root_step_m`, so a body correction is its own class. No arm behavior change is in
+the tree.
+
 ## Remaining work
 
-1. Confirm the published DLL generation contains all five edited sources; otherwise let
-   the next batch pick them up.
-2. Add the evaluator fixtures (missing event, reordered event, wrong actor/tick/action
-   id, setup-only sample, boundary value, absent detector) and an
-   `animation_smoothness_v1` scenario suite.
-3. Run a pinned baseline for local predicted player, local NPC, and remote actor; record
-   the first divergent stage per class.
-4. Only then fix the first proven owner, with before/after distributions.
+### Generation 1217 and 1218 pinned runs (same scenario)
+
+| Measure | 1216 | 1217 | 1218 |
+|---|---|---|---|
+| `anim.pose.tick_pair_mismatch` | 797 | 683 | **0** |
+| `anim.pose.previous_stale` | 386 | 106 | 95 (all `npc_replica`, frozen/culled) |
+| `anim.pose.snap` | 89 | 215 | 99 |
+| `anim.arm.snap` | 0 | 0 | 0 |
+| `anim.arm.target_stale` | 0 | 4 | 0 |
+| `anim.arm.oscillation` | 2 | 11 | 8 |
+| `npc_local` step overflow | n/a | 89 | 42 |
+
+- The replica pose-tick fix (1217) and the presented-lag report (1218) reduced tick-pair
+  mismatch to **zero**, so the earlier 683 mismatches were the pre-update measurement
+  point, not a defect. Freeze resume is now its own class.
+- `npc_local` limb steps over budget are the strongest remaining evidence: 89 samples and
+  215 snaps on 1217, still 42/92 on 1218 after exempting NPCs within 40 m. Fix widened to
+  the 150 m presentation range in the next build.
+- `anim.arm.oscillation` magnitudes repeated bit-identically (176.91659545898438 deg),
+  which is one boundary delta being compared against every later small step. The detector
+  now keeps a per-arm previous step, resets the window on a boundary, and requires the
+  previous step to be above the floor. Magnitude is emitted per arm.
+- The 7 local-player snaps on 1218 are ordinary boundary/IK magnitudes (0.05-0.22 m over a
+  0.05 m floor) except one 6.17 m rightLeg step at speed 20 m/s, which is a teleport or
+  containment correction and needs a declared boundary marker rather than a pose fix.
+- **Withdrawn claim:** the 80-unit vs 300-unit near-NPC comparison was not controlled
+  (variable NPC set and player path per run: 42 / 162 / 136 over-budget samples for the
+  same setting on generations 1218 / 1219 / 1220). The constant is kept at the neutral
+  80 units and the before/after claim is not made.
+- **Dense-crowd measurement (generation 1220, mode 44):** `npc_local` 1123 of 2288 step
+  samples over budget, 1963 snaps; over-budget step p50 0.36 m/tick, p90 0.795 m, max
+  2.43 m; arms 738 of 1123 parts. A 0.36 m limb step in 16.7 ms is 21 m/s. The leading
+  mechanism is the arm aim solve rotating `(hand - shoulderPivot)` onto the camera
+  direction, which flips ~180 deg when the hand crosses the pivot; that also explains the
+  68-168 deg oscillation magnitudes at `target_error 0`. It is a hypothesis pending a
+  correction-axis trace, not a proven fix.
+
+1. Build the corrected oscillation accounting and 150 m NPC range, rerun, and record the
+   oscillation magnitude distribution (visible versus numerical).
+2. Attribute the single 6.17 m local-player leg step to a boundary event or fix its owner.
+3. Add the NPC and remote scenario rows and mark the register rows PASS only with pinned
+   evidence.
+4. Mutation proof, wire `check-animation-regressions.py` into the publish step, and human
+   acceptance.
+
