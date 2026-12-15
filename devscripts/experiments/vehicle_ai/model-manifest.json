@@ -1,0 +1,59 @@
+{
+  "id": "whiskers_v5",
+  "display_name": "Whiskers V5",
+  "version": "c301ec471a6b94c0f61d4256e334f5baef6ecd0d",
+  "source_repository": "https://github.com/adventure-gpt/whiskers-v5-bot",
+  "source_commit": "c301ec471a6b94c0f61d4256e334f5baef6ecd0d",
+  "license": {
+    "spdx": "MIT",
+    "license_file": "WHISKERS-LICENSE.txt",
+    "scope": "repository code, reference controller, policy definition and published model.pt",
+    "commercial_use_permitted": true,
+    "redistribution_permitted": true,
+    "obligation": "preserve copyright and permission notice in distributed copies"
+  },
+  "weights": {
+    "file": "src/model.pt",
+    "sha256": "49b757e058f86317d4b37b163e0c36bc2742854a3c80da501c1decc0306f3ef7",
+    "format": "PyTorch checkpoint containing actor weights only"
+  },
+  "inference": {
+    "input_name": "observation",
+    "input_shape": ["batch", 462],
+    "input_dtype": "float32",
+    "output_name": "logits",
+    "output_shape": ["batch", 90],
+    "output_dtype": "float32",
+    "decision_interval_rlbot_ticks": 8,
+    "decision_hz_at_120hz": 15,
+    "operating_system": "CPU",
+    "reference_dependencies": {"torch": "2.5.1+cpu", "numpy": "2.3.5"},
+    "conversion_dependencies": {"onnx": "1.23.2", "onnxruntime": "1.32.0", "opset": 17}
+  },
+  "observation": {
+    "dimension": 462,
+    "global_dimension": 297,
+    "other_car_slots": 5,
+    "car_features_per_slot": 33,
+    "definition": "whiskers/obs.py at the pinned commit; includes ball prediction in the 297 global values",
+    "maximum_team_size_architecturally_representable": 3,
+    "demonstrated_competence": "1v1 only in published comparison; 2v2/3v3 unmeasured"
+  },
+  "action_table": {
+    "file": "action-table.json",
+    "sha256": "ea59c649183cabc00bc9f5db9f75d4f1b32de4b4496c0d4c4684175c10332ca6",
+    "count": 90,
+    "controls": ["throttle", "steer", "pitch", "yaw", "roll", "jump", "boost", "handbrake"],
+    "selection": "argmax of logits; sampling is a separate evaluated option"
+  },
+  "parity": {
+    "fixtures": "parity-fixtures.json",
+    "fixtures_sha256": "849b0fe349f841542b91e3331e9a1c1009cd83a6acb509848bd9aa4d5bcf0ac2",
+    "onnx_candidate_sha256": "02eed719e26a122e4fff6e6149690b350869812ac3eed92d9a8087d9601ddf0d",
+    "top_actions_identical": true,
+    "max_abs_error": 0.0001678466796875,
+    "max_rel_error": 1.044941382133402e-05,
+    "tolerance": {"rtol": 1e-4, "atol": 1e-5},
+    "scope": "conversion parity on deterministic tensors; not encoder parity and not gameplay proof"
+  }
+}
