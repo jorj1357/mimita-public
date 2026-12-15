@@ -378,6 +378,159 @@ json vehicleSpecJson(const VehicleSpec& spec)
     return root;
 }
 
+// Schema v2 separates solver-native geometry, presentation-only visual
+// geometry, and human metadata. It is intentionally strict: unsupported modes
+// and malformed native blocks fail the load and keep the last known-good spec.
+bool parseSchemaV2(const json& root, VehicleSpec& spec)
+{
+    const json& physics = root["physics"];
+    if (!physics.is_object())
+        return false;
+    const std::string mode = readString(physics, "mode", "");
+    if (mode != "native")
+        return false;
+    if (!physics.contains("native") || !physics["native"].is_object())
+        return false;
+    const json& native = physics["native"];
+
+    VehicleNativeGeometrySpec& ng = spec.nativeGeometry;
+    ng.authored = true;
+    ng.hitboxSizeM =
+        readVec3(native, "hitboxSizeM", ng.hitboxSizeM);
+    ng.hitboxOffsetM =
+        readVec3(native, "hitboxOffsetM", ng.hitboxOffsetM);
+    ng.frontAxleOffsetM =
+        readVec3(native, "frontAxleOffsetM", ng.frontAxleOffsetM);
+    ng.rearAxleOffsetM =
+        readVec3(native, "rearAxleOffsetM", ng.rearAxleOffsetM);
+    if (ng.hitboxSizeM.x <= 0.05f || ng.hitboxSizeM.y <= 0.05f ||
+        ng.hitboxSizeM.z <= 0.05f)
+        return false;
+    ng.frontWheelRadiusM =
+        readFloat(native, "frontWheelRadiusM", ng.frontWheelRadiusM, 0.01f, 2.0f);
+    ng.rearWheelRadiusM =
+        readFloat(native, "rearWheelRadiusM", ng.rearWheelRadiusM, 0.01f, 2.0f);
+    ng.frontSuspensionRestM = readFloat(
+        native, "frontSuspensionRestM", ng.frontSuspensionRestM, 0.01f, 3.0f);
+    ng.rearSuspensionRestM = readFloat(
+        native, "rearSuspensionRestM", ng.rearSuspensionRestM, 0.01f, 3.0f);
+    const auto readCurve = [&native](const char* key, float* out,
+                                     size_t count) {
+        if (!native.contains(key) || !native[key].is_array() ||
+            native[key].size() < count)
+            return;
+        for (size_t i = 0; i < count; ++i)
+            out[i] = std::clamp(native[key][i].get<float>(), 0.0f, 90.0f);
+    };
+    readCurve("steerAngleCurveDeg", ng.steerAngleCurveDeg.data(), 6);
+    readCurve("powerslideSteerCurveDeg",
+              ng.powerslideSteerCurveDeg.data(), 2);
+    ng.dodgeDeadzone =
+        readFloat(native, "dodgeDeadzone", ng.dodgeDeadzone, 0.0f, 1.0f);
+    ng.bodyId = static_cast<int>(readFloat(
+        native, "bodyId", static_cast<float>(ng.bodyId), 0.0f, 10000.0f));
+    ng.spawnZM = readFloat(native, "spawnZM", ng.spawnZM, 0.0f, 5.0f);
+    ng.threeWheels = readBool(native, "threeWheels", ng.threeWheels);
+
+    // Compatibility projection for MiMITA systems that still query the
+    // template (render entity, seat/interaction, authoritative spawn). The
+    // RocketGPU adapter reads nativeGeometry directly.
+    spec.nativePhysicsOverride = true;
+    spec.halfExtents = ng.hitboxSizeM * 0.5f;
+    spec.collisionHalfExtents = ng.hitboxSizeM * 0.5f;
+    spec.collisionCenter = ng.hitboxOffsetM;
+    spec.centerOfMass = glm::vec3(0.0f);
+    spec.massKg = 180.0f;
+    spec.steerAngleCurveDeg = ng.steerAngleCurveDeg;
+    spec.powerslideSteerCurveDeg = ng.powerslideSteerCurveDeg;
+    spec.dodgeDeadzone = ng.dodgeDeadzone;
+    spec.nativeBodyId = ng.bodyId;
+    spec.nativeSpawnZM = ng.spawnZM;
+    spec.threeWheels = ng.threeWheels;
+
+    const json visual =
+        root.contains("visual") && root["visual"].is_object()
+            ? root["visual"] : json::object();
+    spec.bodyTexture = readString(
+        visual, "bodyTexture", spec.bodyTexture);
+    spec.renderShell = readString(visual, "renderShell", "");
+    spec.renderOffset = glm::clamp(
+        readVec3(visual, "renderOffsetM", spec.renderOffset),
+        glm::vec3(-10.0f), glm::vec3(10.0f));
+    spec.renderRotationEuler = glm::clamp(
+        readVec3(visual, "renderRotationEulerDeg",
+                 spec.renderRotationEuler),
+        glm::vec3(-3600.0f), glm::vec3(3600.0f));
+    spec.renderScale = glm::clamp(
+        readVec3(visual, "renderScale", spec.renderScale),
+        glm::vec3(0.01f), glm::vec3(100.0f));
+    spec.wheelTexture = readString(visual, "wheelTexture", "");
+    spec.wheelSegments = static_cast<int>(
+        readFloat(visual, "wheelSegments",
+                  static_cast<float>(spec.wheelSegments), 3.0f, 64.0f));
+
+    // Schema v2 currently authors native geometry and visual presentation.
+    // Vehicles still need a valid seat contract for authoritative enter/exit.
+    spec.seats.clear();
+    spec.seats.push_back(
+        VehicleSeatSpec{"driver", glm::vec3(0.0f, 0.0f, 0.10f), "sit",
+                        glm::vec3(0.0f, 0.0f, 0.42f)});
+
+    static const char* kNames[4] = {"FL", "FR", "RL", "RR"};
+    spec.wheels.clear();
+    spec.wheels.reserve(4);
+    for (int i = 0; i < 4; ++i) {
+        VehicleWheelSpec wheel;
+        const bool front = i < 2;
+        const bool left = (i % 2) == 0;
+        const glm::vec3 axle =
+            front ? ng.frontAxleOffsetM : ng.rearAxleOffsetM;
+        wheel.hub = glm::vec3(axle.x, left ? -std::fabs(axle.y)
+                                           : std::fabs(axle.y), axle.z);
+        wheel.radius = front ? ng.frontWheelRadiusM : ng.rearWheelRadiusM;
+        wheel.restLength = front ? ng.frontSuspensionRestM
+                                 : ng.rearSuspensionRestM;
+        wheel.width = 0.22f;
+        wheel.steer = front;
+        wheel.drive = true;
+        wheel.brake = true;
+        if (visual.contains("wheels") && visual["wheels"].is_object()) {
+            const json& vw = visual["wheels"];
+            if (vw.contains(kNames[i]) && vw[kNames[i]].is_object()) {
+                const json& entry = vw[kNames[i]];
+                if (entry.contains("visualHubM")) {
+                    wheel.visualHub = readVec3(
+                        entry, "visualHubM", wheel.hub);
+                    wheel.hasVisualTransform = true;
+                }
+                if (entry.contains("visualRadiusM")) {
+                    wheel.visualRadius = readFloat(
+                        entry, "visualRadiusM", wheel.visualRadius,
+                        0.02f, 2.0f);
+                    wheel.hasVisualTransform = true;
+                }
+                if (entry.contains("visualWidthM")) {
+                    wheel.visualWidth = readFloat(
+                        entry, "visualWidthM", wheel.visualWidth,
+                        0.02f, 1.5f);
+                    wheel.hasVisualTransform = true;
+                }
+                if (entry.contains("texture")) {
+                    wheel.hasTexture = true;
+                    wheel.texture = readString(entry, "texture", "");
+                }
+            }
+        }
+        if (!wheel.hasVisualTransform) {
+            wheel.visualHub = wheel.hub;
+            wheel.visualRadius = wheel.radius;
+            wheel.visualWidth = wheel.width;
+        }
+        spec.wheels.push_back(std::move(wheel));
+    }
+    return true;
+}
+
 } // namespace
 
 VehicleConfigRegistry& VehicleConfigRegistry::instance()
@@ -396,6 +549,23 @@ bool VehicleConfigRegistry::loadFile(const std::string& path,
     const json root = parseJsonConfig(file);
     if (!root.is_object())
         return false;
+
+    if (root.contains("physics") || root.contains("visual")) {
+        VehicleSpec spec;
+        if (!parseSchemaV2(root, spec)) {
+            Debug::warn(Debug::Category::Physics,
+                        "[VEHICLE CONFIG] invalid schema v2 %s; skipped\n",
+                        path.c_str());
+            return false;
+        }
+        spec.id = readString(root, "id", "");
+        if (spec.id.empty()) {
+            const std::filesystem::path filePath(path);
+            spec.id = filePath.stem().string();
+        }
+        out = std::move(spec);
+        return true;
+    }
 
     VehicleSpec spec;
     spec.id = readString(root, "id", "");
@@ -750,9 +920,42 @@ bool VehicleConfigRegistry::saveTemplate(const std::string& id,
         }
     }
 
-    const json serialized = vehicleSpecJson(*spec);
-    for (auto it = serialized.begin(); it != serialized.end(); ++it)
-        root[it.key()] = it.value();
+    if (root.contains("physics") && root["physics"].is_object() &&
+        root["physics"].contains("native") &&
+        root["physics"]["native"].is_object() &&
+        spec->nativeGeometry.authored) {
+        // Preserve schema v2 structure/comments' keys and manual visual
+        // blocks; only update the values the authoring tool changed.
+        const VehicleNativeGeometrySpec& ng = spec->nativeGeometry;
+        json& native = root["physics"]["native"];
+        native["hitboxSizeM"] = vec3Json(ng.hitboxSizeM);
+        native["hitboxOffsetM"] = vec3Json(ng.hitboxOffsetM);
+        native["frontAxleOffsetM"] = vec3Json(ng.frontAxleOffsetM);
+        native["rearAxleOffsetM"] = vec3Json(ng.rearAxleOffsetM);
+        native["frontWheelRadiusM"] = ng.frontWheelRadiusM;
+        native["rearWheelRadiusM"] = ng.rearWheelRadiusM;
+        native["frontSuspensionRestM"] = ng.frontSuspensionRestM;
+        native["rearSuspensionRestM"] = ng.rearSuspensionRestM;
+        native["dodgeDeadzone"] = ng.dodgeDeadzone;
+        native["bodyId"] = ng.bodyId;
+        native["spawnZM"] = ng.spawnZM;
+        native["threeWheels"] = ng.threeWheels;
+        if (root.contains("visual") && root["visual"].is_object()) {
+            json& visual = root["visual"];
+            visual["bodyTexture"] = spec->bodyTexture;
+            visual["renderShell"] = spec->renderShell;
+            visual["renderOffsetM"] = vec3Json(spec->renderOffset);
+            visual["renderRotationEulerDeg"] =
+                vec3Json(spec->renderRotationEuler);
+            visual["renderScale"] = vec3Json(spec->renderScale);
+            visual["wheelTexture"] = spec->wheelTexture;
+            visual["wheelSegments"] = spec->wheelSegments;
+        }
+    } else {
+        const json serialized = vehicleSpecJson(*spec);
+        for (auto it = serialized.begin(); it != serialized.end(); ++it)
+            root[it.key()] = it.value();
+    }
 
     std::ofstream out(pathIt->second, std::ios::trunc);
     if (!out.is_open())

@@ -418,3 +418,212 @@ SCOPE CLARIFICATION: “anything a human does” means NPC policy can request ev
 ### 2026-12-15T03:26:45.128Z — fcs-luau-capability-gap
 
 SEARCH/REFERENCE COVERAGE (2026-12-15 UTC): Using recursive `rg` against `src`, `config/luau/capabilities.json`, and the Luau scripting spec: command `rg -n 'npc\.(request_goal|clear_goal|set_behavior|set_loadout)' src config/luau/capabilities.json docs/specs/mods/luau-scripting.md` returned 20 matching lines. Consumer search `rg -n 'api_npc_(request_goal|clear_goal|set_behavior|set_loadout)' src/luau/luau-script-host.cpp` returned 8 lines. Proof/registry search `rg -n 'luau\.world\.npc_goal|luau\.world\.npc_goal_cleared|luau\.npc\.behavior|luau\.npc\.loadout' src config/luau` returned 8 lines. Positive controls `rg -n 'player\.input|world\.raycast|actor\.throw' src config/luau/capabilities.json` returned 101 lines. Search for missing input/movement/weapon/route/memory endpoints: `rg -n 'npc\.(set_input|request_movement|request_weapon|route_candidates|get_movement_state|blackboard)' src config/luau` returned 0 lines; consumer search `rg -n 'api_npc_(set_input|request_movement|request_weapon|route_candidates|get_movement_state|blackboard)' src` returned 0 lines. Zero means no current key/consumer was found in these exact roots; it is not proof that all possible generic APIs were exhaustively reviewed. The manifest count was 69 entries; NPC-specific registered keys were the four listed above. Existing proof events confirm goal/profile/loadout operations, not full movement policy.
+
+## User quote
+
+### 2026-12-15T15:29:16.429Z — npc-exhaustive-audit-prompt
+
+Via npc-exhaustive-audit-prompt; supports unspecified:
+
+> can u amke a prmopt for a new agent to look thru the entire repo and produce every single place and add it into the isuse where c++ controls npc behavior and where we need to change things so that lua controls npc behvaior
+
+like every single exhaustive place in the entire repo , so that we have a fully capabilitzed mapped out everything of how npcs work and  
+
+the end goal is , the issue is fully present with every single place that npcs are controlled and how it works and how we switch it to being controlled by lua 
+
+so then we know how to maek them controlled by lua then we need dto prove it wich idk how we would but like 
+
+almost need to remake the modes like
+
+and yes i can do a recording we ahve scenario recoring i can do it right now 
+"C:\mimita-v9\devscripts\scenarios\user\scenario-20261215_152103.jsonl"
+
+this is me on dust2cyberiav4 
+i was mainl doing rocket jumping but it was alll combined 
+
+air strafe + rocket jumps + bhop + down dash and dash combo bc tocuh world = reset abilities so dash then down dash to tocuh teh ground again while holding space so u can dash quicker
+air strafe with A/D and W here too
+
+and shooting behidn me with shotgun to get the knockback from shotgun to go faster but onl liek 1 time
+and its just me not other ppl actors fighting just me so idk if that makes it lesshelpful
+
+## Agent suggestion
+
+### 2026-12-15T15:29:17.366Z — npc-exhaustive-audit-prompt
+
+# NPC Luau migration audit prompt
+
+Copy the prompt below into a new agent. The agent should append its findings to issue-b3d7a9a0efb8 and link any inventory files from that issue.
+
+## Prompt
+
+You are auditing C:\mimita-v9. Your deliverable is a complete, evidence-backed inventory of every place that controls NPC behavior and a concrete migration and proof plan for server Luau. Work in the shared checkout and follow AGENTS.md and docs/ROUTER.md. Read the NPC behavior, Luau scripting, replay, runtime scenario validation and coordination specifications. Read the existing issue issue-b3d7a9a0efb8 and the handoff docs/handoffs/2026-12-14-luau-npc-cold-agent-handoff.md. Preserve other agents' changes.
+
+### Goal
+
+Every NPC policy decision is authored in live server Luau. Fun Counter Strike is the first mode to demonstrate this. The same generic capabilities must support other modes and actor archetypes. Luau owns goals, perception policy and memory, target and weapon choices, team coordination, route selection and replanning, movement technique selection and sequencing, action timing, dialogue and recovery. C++ owns actor lifecycle, authoritative world facts, bounded queries and path computation, shared simulation and action execution, legality, collision, networking and presentation. Record any boundary ambiguity explicitly.
+
+### Audit the whole repository
+
+1. Record the checkout revision, dirty paths and audit time. Enumerate tracked and untracked files with git ls-files --cached --others --exclude-standard. Account for submodules, generated registries, ignored runtime inputs and build-selected sources where relevant. Avoid reading secrets. Maintain a coverage ledger showing files inspected, excluded with reason, and still unresolved.
+2. Search across source, headers, scripts, configuration, assets with behavior references, mode definitions, build manifests, tests and documentation. Start from NPC types, actor IDs, update entry points, behavior providers, callbacks, capability registration, movement and navigation inputs, mode state, and event names. Follow calls, dispatch tables, overrides, feature flags, configuration loaders and runtime consumers in both directions. Expand searches when you find new names. Include indirect C++ decisions in server mode code, shared actor code, module fallbacks and Lua bindings. Distinguish active, conditional, legacy, unreachable and unverified paths with evidence.
+3. Inspect each decision branch and state transition. Include spawn and profile selection, sensing and memory, goals and objectives, target selection, team strategy, route scoring and commitment, traversal, movement input, recovery, gameplay action selection, animation and speech intent, tuning values and random choices. Identify the underlying shared engine mechanisms separately. Include mode-specific overrides and any native fallback that can still act after Luau is enabled.
+4. Inspect the Luau host registration and capability manifest together. Follow each API to its native consumer, authorization, return values, error path and proof event. Check whether the operation is genuinely available to NPCs or only to players. Find declared APIs with no implementation and implementations missing from the manifest. Identify live reload, script selection, revision tracking, state preservation and rollback behavior.
+
+### Required inventory
+
+For each distinct decision site, append a row to the issue or to a linked inventory file indexed from the issue. Include a stable row ID, file and line, symbol and relevant branch, caller and reachability, inputs and configuration, decision and outputs, current owner, existing Luau API and native consumer, target Luau module responsibility, missing generic capability, native mechanism to retain, removal or migration action, evidence event and proof status. Split a function into rows when it makes different decisions. Include exact call chains for representative end-to-end flows and all unresolved cases. Group pure mechanics separately with reasons for keeping them native.
+
+For each search record the exact command, roots, hit counts, positive controls and disposition of results. Report totals for files and decision rows by status. Reconcile the discovered sites against the ledger and list any unreviewed files or dynamic dispatch that prevents a completeness claim. Do not stop at keyword hits or treat an empty search as proof of absence. If the issue cannot hold the entire inventory, attach a durable, complete inventory file, link it from the issue and record its row count and location there.
+
+### Migration plan
+
+For each row, specify what to move into Luau, the existing native owner to call, the smallest missing observation or action contract, and how to remove the competing native decision after proof. Describe inputs, outputs, authority, failure handling, tick ordering and revision identity for proposed capabilities. Reuse shared player action and physics paths. Keep physical execution and authoritative validation in C++. Provide dependency ordered slices beginning with one live Fun Counter Strike policy edit, then the full mode and reusable archetypes. Identify changes that need a C++ build once to expose a capability and subsequent edits that should hot reload. Link existing FCS, navigation and payload issues instead of duplicating them.
+
+### Recording evidence
+
+Inspect devscripts/scenarios/user/scenario-20261215_152103.jsonl read only. The source is the user's solo movement recording on dust2cyberiav4. The initial audit found schema 2, 60 Hz, 9,232 client ticks, 9,231 server ticks, a valid footer and only player:1 in the actor tracks. The user describes combined rocket jumps, air strafing with A/D or W, bunny hopping and dash/down-dash actions, plus one shotgun knockback example. Inspect the actual fields and tick alignment before attributing a movement outcome to an action. The header reports client sandbox and server TDM, and has an empty journal path. Actor contact arrays were empty in the initial scan. Check the nested collision fields and any available supporting journal before claiming contact or ability resets. The recording has no opponent or squad examples.
+
+The client tick flags were true on 7,141 ticks for jump, 168 for jump_pressed, 288 for dash_pressed and 122 for down_dash_pressed. These are field counts, not verified maneuver counts. Client collision records contain contact counts and ground flags. Server actor records contain input, position and velocity. Check what is missing, including action outcomes and world identity, before using this trace as a proof oracle.
+
+Produce a short list of useful segments with tick ranges, observed inputs and state, outcome, confidence and missing evidence. Record units and coordinate conventions from the code. Separate the user's description from observations. Explain how to turn a segment into a reusable Luau skill with preconditions, feedback, completion and interruption conditions. Compare the reference trace with varied starts, goals and routes. Exact replay can check fidelity on compatible content. Dynamic policy must respond to current state and find another valid route when conditions change. Do not claim that a recording automatically produces a policy.
+
+### Proof plan
+
+Read the existing Gate 1 and Gate 2 contracts. For each migration slice, specify the real runtime scenario, required and forbidden events, expected fields, assertion IDs, numeric tolerances and their sources. Join script revision and decision ID to requested action, native acceptance or rejection, actual outcome and goal progress. Include a live edit that changes behavior without rebuilding C++ or respawning the NPC, invalid edit rollback, a deliberate wrong-policy mutation, alternate routes, and regressions for shared modes. Include runtime identity, journal paths, server tick and client frame budgets, and criteria for human review of the same visible run. Identify missing instrumentation and scenarios as work to implement. Solo movement data cannot prove opponent or team behavior.
+
+### Deliver
+
+Append the findings, inventory links, coverage totals, unresolved questions and ordered implementation tasks to issue-b3d7a9a0efb8. Update the handoff with the next concrete task and references. Keep the audit focused on source and proof design. Preserve the user's recording and existing unrelated changes. Follow the repository's coordination and build authority rules if later implementation is authorized. Report source inspection, runtime observations and human acceptance separately. Leave the behavior issue open until its proof requirements are met.
+
+## User context
+
+### 2026-12-15T15:37:15.989Z — codex-npc-audit
+
+<!-- user-context:ctx-ef78c6d840d3 -->
+Context: `ctx-ef78c6d840d3`
+Source reference: `codex-npc-audit-20261215-request`
+
+> Read docs/handoffs/2026-12-15-npc-luau-exhaustive-audit-prompt.md and execute its audit instructions. Append the complete findings to issue-b3d7a9a0efb8. Trace every NPC decision branch, map its Lua replacement and required native capabilities, and define runtime proof. Use my recording at devscripts/scenarios/user/scenario-20261215_152103.jsonl as reference evidence.
+
+## Agent suggestion
+
+### 2026-12-15T15:45:25.394Z — codex-npc-audit
+
+# NPC server Luau audit findings
+
+Issue issue-b3d7a9a0efb8. Source snapshot based on 53c5b2fbfb4019b790f942aeec583992dc4e3b4e and the shared working tree on 2026-12-15. Other agents have dirty files. No gameplay code was changed.
+
+## Coverage and limits
+
+The linked branch inventory contains 4,306 lexical control-flow candidates in 29 C++ files. The repository ledger lists 9,433 tracked and untracked nonignored paths, including 9,393 outside the branch scan and 11 missing, unreadable or submodule entries. The search counts in the inventory are file counts. Each candidate carries a source excerpt and a provisional domain mapping. This is a review queue. It does not establish that every candidate is a policy decision or that every decision is covered. Function association is heuristic and can misattribute code after a function ends. In particular, review headers, mode scripts, configuration, generated/build-selected sources, ignored runtime content and native callers outside the scanned files. Resolve submodules without reading secrets. Review every remaining candidate against enclosing code and dispatch before declaring the exhaustive audit complete.
+
+The search commands were rg -l -F PATTERN src config docs for the exact patterns listed in the branch inventory. Positive controls include NpcSystem::updateOneNpc in src/npc/npc.cpp, npc.request_goal in the host and manifest, and npcPolicyAllowsJump in the movement policy. The source search found additional consumers in src/actor/player-ai.cpp, src/game/server-runtime-module.cpp, src/game/server-policy-module.cpp, src/hot-reload/module-host.cpp, src/network/server-gamemode.cpp and shared combat and simulation code. The branch scan includes server-gamemode but does not fully trace every external consumer. Follow the source search before removing any fallback.
+
+## Decision ownership and source traces
+
+The NPC behavior spec assigns policy to server Luau. The replaceable C++ behavior module is still native policy. Its hot reload does not make it Luau. The following traces identify the migration boundaries. All proposed interfaces below need implementation and runtime proof.
+
+| Source and branch | Current choice | Luau replacement and retained native owner |
+|---|---|---|
+| npc-spawn.cpp npcInitLoadout, npcApplyLoadout, npcApplyBehaviorDifficulty; server-gamemode.cpp role and mode profile resolution | Resolve role, defaults, weapons and difficulty at spawn; mode and role can override | Mode/archetype script requests a role and loadout by stable ID. Native creates actor, validates asset IDs and applies health and equipment. Preserve authoritative respawn and team rules. |
+| npc.cpp:450–565, npc-perception.cpp npcPerceptionPerceive and npcPerceptionStep, npc-perception-module.cpp | Radar, perfect radar, no information, normal perception, module failure fallback, symmetric awareness and delayed knowledge | Script chooses sensing cadence, FOV/range gates, memory and prediction. Native returns bounded candidate and ray facts. Keep LOS and legal contact authoritative. Explicitly distinguish known from visible. |
+| npc-targeting.cpp npcTargetingIsHostile and selectNpcTargetId; server-npcs.cpp:3184–3229 | Configured mode, legacy mode, player/NPC inclusion, nearest hostile and player preference | Script scores candidates and stickiness; retain identity/team facts and authoritative friendly-fire checks. Shared client targeting in player-ai.cpp needs a presentation-compatible boundary. |
+| npc-behavior-module.cpp selectTarget, decideTargetingPolicy and npc-utility.cpp scoreUtilityGoal, selectUtilityGoal, actionForGoal | Distance, vulnerability, threat and stickiness; objective, defuse, plant, retake, survival, cover and hunt scoring | Script owns weights, tie breaks, switching margin and goal timers. Expose objective and candidate facts. Keep bomb interaction legality and round results native. |
+| npc-behavior-module.cpp:134–222 | Payload visible or nearby known target overrides utility goal; otherwise cart role overrides goal. Deterministic dash/down-dash rolls | Script owns combat versus cart priority and seeded choices. Keep cart facts and legal movement. Test target beyond cart leash and return to home. |
+| npc-behavior-module.cpp assignPayloadRole; team-brain.cpp updateAssignments, chooseAttackSite, updateSquad, objectiveTargetPosition | Cart slot rings, team assignments, site selection and squad positions | Team script assigns roles and shared goals, then actor script chooses tactics. Retain authoritative roster and bounded position queries. Avoid two owners assigning the same actor. |
+| npc-state-machine.cpp pickNextState and scoreState | Stuck recovery, hit reaction, memory chase/search/patrol, forward-policy retreat, scored combat states and random perturbations | Script owns transition order, timers and random stream. Retain fixed time and state storage. Check all paths even when native actor module is active. |
+| npc-behavior-module.cpp decideActorState | Visible target selects retreat below 0.35 health, chase beyond preferred range threshold, otherwise attack; remembered target chases, else patrol. kActorPolicyLive is true | Script chooses state and intent. npc.cpp calls pickNextState before the module override, so native policy can still run first. Remove that competing call only after the script path is proven. |
+| npc-states.cpp computeStateMovement | Idle, random walk, chase, orbit, strafe, retreat, attack, advance, hold, peek, aim, zigzag and patrol produce movement and attack wishes | Script selects movement style, direction and attack wish. Shared movement kernel executes. npc.cpp:2990 can replace this output with module intent. |
+| npc.cpp:2096–2586; npc-behavior-module.cpp decideWeaponChoice | Elite visit cycle, shot count/jitter, ammo readiness, forced choice, scored choice, legacy distance switch, rotation and cooldown | Script owns visit state and selection. Expose loadout, ammo, reload and accepted-shot counts. Retain npcSwitchWeapon validation and shared weapon runtimes. Test rotation away from shotgun and return after reload. |
+| npc-combat.cpp tryFire, trySelfLaunch; npc-behavior-module.cpp decideFireGate, decideAim, decideAttack, decideGrenade | Fire eligibility, reaction, aim lead/error, grenade opportunity and self-launch | Script requests aim, attack and technique. Keep legal ammo, cooldown, ray/contact, damage and projectile execution in shared weapon owners. Separate policy preference from mandatory legality. |
+| npc.cpp:2781–3310; npc-navigator.cpp update, updateCommitment, chooseBestOpenDirection, updateAreaEscape | Mode goal override precedes script goal, then makeNavGoal. Native picks route, commitment, direction and fallback. Blocked route overrides traversal | Script chooses goal, route candidate and replan timing. Retain bounded path search, geometry and link facts. Record candidate IDs and navigation revision; reject stale paths. |
+| npc-traversal.cpp NpcTraversalExecutor::update; npc.cpp:3251–3389 | Walk/jump/drop/dash/dash-jump/rocket traversal; blocked route suppresses launch. Takeoff and progress timers can fail | Script sequences technique inputs from link facts. Native validates abilities and executes physics. Prove link completion and blocked suppression. |
+| npc.cpp:3389–3876 | Situational dash, objective rush, squad rush, cover seeking, local correction and stuck recovery can replace steering | Script arbitrates objectives, hazard and recovery priorities. Retain world probes, collision and bounded path queries. Log the final winning intent and rejected requests. |
+| npc.cpp:3876–3963 | Jump permission, bhop hold and start, route/no-target/hazard interruption, random chance and cooldown | Script owns hold window and restart policy. Native applies shared jump input and cooldown legality. Measure speed through landing and interrupted holds. |
+| npc.cpp:3963–4080 | Freeze, mirror input, spacing and FCS objective stop/steering | Script owns tactical choice and objective hold. Keep shared input processing and actor collision. Mirror replay is a separate input source requiring arbitration. |
+| npc.cpp:4080–4219 | Ramp normal/speed gate selects slope launch; optional rocket jump checks health, cooldown, hazard and chance, then equips launcher | Script selects launch timing and requested weapon. Native exposes surface and ability facts and validates shared self-launch. Route-required and optional launches need distinct reasons. |
+| npc.cpp:4219–4407 | Air strafe sinusoidal lateral wish; payload home steering can override tactical direction | Script selects air input from velocity, facing and goal; native runs air acceleration and collision. Retain independent cart solidity proof. |
+| npc-brain.cpp NpcBrain::decide | Aim-versus-movement facing timer and target/movement fallback | Script chooses facing intent. Native clamps turn rate and drives shared pose/animation. Review presentation separately from intent. |
+| npc.cpp:4903–5120 | Early grenade switch, reaction delay, same-team gate, attack intent and self-launch priority | Script owns grenade and fire timing. Native enforces team, weapon and damage legality. Note the host can turn attack on after the state decision; audit all final overrides. |
+
+## Representative call chains
+
+Two important arbitration details emerged from the source:
+
+- In server-npcs.cpp:3624 the FCS retaliation path adds 3 × report confidence to the human threat score, starting from 0.5. NPC threat instead uses clamped weapon damage / 50. Candidate gathering excludes dead, downed or stale players and nonhostiles. The bounded array is filled with players before NPCs, so truncation can bias the candidate set. Payload filtering after selection can discard targets outside the cart leash and vertical band. Move policy weighting and filtering into the script contract while keeping native validity checks.
+- In npc.cpp:4047 onward, the assigned defuser gets a travel lock unless a hazard is active. It uses navigation direction when available and stops within 2.5 horizontal units. It clears jump, dash, down-dash and freeze. Planting also clears movement when safe. These later overrides can defeat earlier script goals and must be included in arbitration proof.
+- In npc.cpp:4083 onward, ramp detection uses a surface normal range, horizontal velocity and an uphill dot product. The launch requires climbing and minimum speed; a lip is diagnostic and is not required. Dash additionally requires availability and slope cooldown, while jump requires jump cooldown. Test flat ground, wall, downhill and ramp independently.
+- In npc-navigator.cpp:1196, commitment is disabled by settings or suspended for visible combat and local correction. A committed heading is retained while progress and hold time permit. On expiry or failed progress, chooseBestOpenDirection selects a replacement or reports blocked. Script must own that preference and timing while the native query reports geometry.
+
+- Server runtime calls simulateSharedNpcs in src/game/server-runtime-module.cpp. In server-npcs.cpp, mode profile and targeting policy are resolved before per-NPC processing. NpcSystem::updateOneNpc chooses state, then the module can replace movement/attack, then navigator and situational checks can replace them again, then shared movement and NpcCombat::tryFire execute. A state event alone cannot establish final movement.
+- npc.request_goal -> api_npc_request_goal -> NpcSystem::requestGoal -> scriptGoal/scriptGoalTicks -> updateOneNpc goal selection -> NpcNavigator::update. A mode goal override takes precedence over the script goal. Host emits luau.world.npc_goal and returns applied count; this is not proof the goal won arbitration.
+- npc.set_behavior -> api_npc_set_behavior -> resolveNpcBehavior and npcApplyBehaviorDifficulty. This selects native tuning, not a script decision. npc.set_loadout -> api_npc_set_loadout -> npcApplyLoadout. Both require server context and capability. Their events are luau.npc.behavior and luau.npc.loadout.
+- reloadRuntime compiles changed script documents before swapping. Existing unchanged scripts keep their VM and state. Changed scripts are replaced, with luau.script.reloaded carrying from/to hashes. A compile failure with existing scripts rejects the swap. Do not assume changed script-local state survives. Verify activation, runtime errors and rollback separately.
+
+## Capability contracts to implement
+
+Use proposed names only after registering canonical names and reviewing the manifest. Existing NPC APIs are request_goal, clear_goal, set_behavior and set_loadout. Shared actor observations and raycasts do not expose a complete NPC controller.
+
+1. Observation snapshot with actor ID and spawn generation, server tick, position in meters, velocity in meters per second, facing, grounded and contact normals, ability availability, cooldowns, loadout/ammo, objective and team facts. Bound candidate count and query distance. Return explicit unavailable/stale status. Avoid granting omniscient facts to a policy that requires sensing.
+2. Bounded path query returning route IDs, world revision, waypoint/link types, costs, reachability and failure reason. Script chooses and commits a candidate; native rejects stale or invalid IDs. Expose progress and blocked status on subsequent ticks.
+3. Intent submission with actor generation, script hash, decision ID, tick, desired movement/facing, jump/dash/down-dash, weapon/attack or interaction request and expiry. Validate ownership, tick, finite values, ability and weapon legality. Return accepted/rejected reason and applied tick. Use player-equivalent shared input and weapon paths. Never grant damage or teleport through a policy request.
+4. Per-actor script memory and deterministic random stream with explicit lifetime across respawn and reload. Stage new scripts at a safe tick boundary. Keep last-good revision on compile failure. Define migration or reset of memory on successful replacement and test it.
+5. One arbiter chooses among mode, script, replay and recovery requests. During migration log which native fallback won. Once a slice passes proof, remove its competing policy and retain legality checks. Define budget exhaustion and script failure behavior explicitly.
+
+## Recording evidence
+
+Read-only file devscripts/scenarios/user/scenario-20261215_152103.jsonl has schema 2, 60 Hz, 9,232 client tick records, 9,231 server tick records, valid footer, one player:1 identity. Header client sandbox and server tdm differ; map dust2cyberiav4. Journal path is empty. Match by recorded server_tick, generation and epoch, checking duplicates and missing ticks. Do not assume a constant client/server offset.
+
+Client flags count jump 7,141, jump_pressed 168, dash_pressed 288, down_dash_pressed 122. These are field counts. Client collision has_world_contact is true on 2,446 ticks, on_ground on 569 and stable_on_ground on 1,513. Actor contacts and final_pose_contacts are empty in the inspected sample, while nested collision.contacts contains world contact points and normals. No authoritative causal action ID or ability reset outcome is established. Position uses XY horizontal and Z up. Velocity magnitude is reported below in recorded world units per second, calculated from XY. Look yaw is in degrees and may exceed a full turn.
+
+| Client frames | Client ticks | Observation | Confidence and missing proof |
+|---|---|---|---|
+| 160–205 | 1232–1277 | One jump press, one dash press, 8 world-contact frames; horizontal speed 49.98 to 53.73; Z 2343.12 to 2343.34 | Input and state observed. Need ability acceptance and reset events. |
+| 300–345 | 1372–1417 | One down-dash press, two dash presses, one world-contact frame; speed 75.88 to 71.55; Z 2359.96 to 2355.28 | Combined input observed. Need slope normal and authoritative action result to attribute changes. |
+| 365–415 | 1437–1487 | Four primary-held frames, three dash presses, one world-contact frame; speed 72.05 to 101.38; Z 2356.56 to 2358.80 | Rocket launcher equipped near frame 373. Shot causality is unverified. |
+| 1000–1060 | 2072–2132 | Four dash presses, one down-dash press, one jump press, three primary-held frames; speed 53.20 to 56.36 | Useful combined-input window. No opponent or team outcomes. |
+
+The user describes rocket jumps, air strafing with A/D or W, bunny hopping and dash/down-dash combinations. The trace supports input/state comparison, including view and wish vectors, but does not label maneuvers or prove each claimed cause. Record fire acceptance, projectile/explosion IDs, impulse, ability reset reason, contact surface and weapon/config hashes before claiming a rocket jump or reset. Server tick records provide actor position, velocity and input, with no NPC decisions in this trace.
+
+Turn a labelled segment into a skill with explicit preconditions, feedback and interruption. For example, a proposed slope dash checks current ground normal, approach velocity and dash availability, requests a legal dash toward the route, then observes progress and stops on obstruction, lost contact or invalid ability. Compare compatible replay inputs against recorded state first. Then vary spawn, goal, slope and obstacles and require the script to select a valid alternative route. Exact input replay cannot establish general policy.
+
+## Ordered implementation and proof
+
+All event names and assertion IDs in this section are proposals unless identified as existing. No runtime tests or builds were performed in this audit.
+
+| Slice | Required Gate 1 evidence | Rejection and regression |
+|---|---|---|
+| A. Identity and arbitration | Pin run, executable/DLL hash, map, actor generation and script hash. Proposed decision, validation, applied-action and outcome records share decision ID and tick. Bound emission to changes plus sampled summaries. | Reject unknown actor, stale tick and nonfinite input. Assert no applied action after rejection. Trace native fallback explicitly. |
+| B. First FCS live goal | One NPC, two reachable distinct goals. Save valid script and observe new hash, decision, accepted goal and actual progress to new goal in same life. Record save-to-activation milliseconds. | Malformed edit keeps old hash and goal. Wrong-goal mutation must fail the intended goal assertion. Test mode override precedence. |
+| C. FCS teams and combat | T reaches plant then defends; CT prevents plant or assigns reachable defuser with cover. Measure time to site, first legal shot, objective progress, completion and weapon visit distribution. | Block friendly fire, dead target and unavailable weapon. Test no target, hidden target, lost bomb and reload. Link issue-be1adb51b6ac. |
+| D. Navigation and recovery | Two routes to same goal, blocked first route, alternate route progress, bounded replan and no indefinite stuck episode. | Reject stale route and prevent dash into confirmed obstacle. Link issue-a2f28921218c. |
+| E. Movement skills | Separate bhop, air strafe, slope dash, down-dash and rocket-jump trials followed by combined varied starts. Measure velocity, height, progress and accepted abilities at 60 Hz. | Mutate interruption and action selection. No launch without legal ability, ammo or health. Compare reference only on compatible content. |
+| F. Payload and archetypes | Attackers and defenders reach cart/home across levels; cart collision independently passes. Reuse observation and intent for walking, rolling and flying actors. | Link issue-676d43d88c5a and issue-87d8c9c7ffb1. Check shared modes and authority on each adapter. |
+
+Proposed assertions use exact IDs, hashes and tick ordering, with no tolerance for unauthorized actions or stale revisions. At 60 Hz one tick is 1/60 s. Define positional and velocity tolerances from the active movement and collision configuration and measured baseline before running; no numeric parity tolerance is established here. Record server tick time and client frame time distributions, sample sizes and budget from the performance spec. Require nonzero successful cases and mutation failure. Gate 2 is human review of the same visible pinned run for responsiveness, smoothness, fairness and fun. Build success only establishes compilation.
+
+Next concrete task is to resolve the lexical candidates and external coverage gaps into reviewed decision rows, beginning with the FCS goal path. Then specify and implement the smallest script-to-goal causal proof. Leave the parent open until runtime and human evidence exist.
+
+
+Linked inventory
+- docs/handoffs/2026-12-15-npc-luau-branch-inventory.md
+- docs/handoffs/2026-12-15-npc-luau-coverage.jsonl
+
+The inventory is lexical and unverified. The exhaustive semantic audit remains open.
+
+## User context
+
+### 2026-12-15T17:57:16.614Z — codex-npc-audit-fast
+
+<!-- user-context:ctx-7dce8db0c256 -->
+Context: `ctx-7dce8db0c256`
+Source reference: `codex-npc-audit-fast-20261215`
+
+> hwo to make it so we can do step 1 super quick like with a script or sometihng?
+
+## Agent suggestion
+
+### 2026-12-15T17:58:24.649Z — codex-npc-audit-fast
+
+Added devscripts/npc-audit-queue.py to accelerate the remaining source audit. Run python devscripts/npc-audit-queue.py --summary or --file src/npc/npc.cpp --limit 1 --rows 8. It groups 4306 candidates into 387 heuristic groups with current source context, review hints and pagination. 174 excerpts require source checks. All semantic reviews remain unverified; trace callers and overrides before accepting a row.

@@ -1,0 +1,25 @@
+name: JSON contracts
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  static-changed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check changed JSON/JSONC contracts
+        run: python devscripts/check-json-contracts.py --changed --base origin/${{ github.base_ref || 'main' }}
+      - name: Contract checker self-test
+        run: python devscripts/check-json-contracts.py --self-test
+
+  # Runtime mutation tests (--runtime-run CASE_ID) are intentionally NOT run
+  # here. They launch an isolated game run, modify live JSON, restore it, and
+  # run explicitly through the root dev-loop on a machine with game assets.

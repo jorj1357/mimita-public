@@ -1,0 +1,559 @@
+{
+  "runId": "20261215_175557",
+  "buildIdentity": {
+    "run_id": "20261215_175557",
+    "build_id": "2026-12-15T15:49:16.422206Z:b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+    "artifact_id": "2026-12-15T15:49:16.422206Z",
+    "source_generation": 39,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-15T15-49-16.422206Z\\mimita.exe",
+    "executable_sha256": "b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+    "game_generation": 1299,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1299\\game-g1299.dll",
+    "game_dll_sha256": "86ac10208cc1680e0bb9f8687ab407ee37cd49168b74928c36f899a6250c9ac5",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1299,
+      "pinned_exe": false,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "rl-lab-validation",
+    "launch_mode": "60",
+    "mode": "Vehicle Arena - Rocket League Free Play",
+    "map": "rl_arena"
+  },
+  "journal": "C:\\mimita-v9\\logs\\2026-12-15\\20261215_175557\\client-01\\events.jsonl",
+  "evidence": [
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2164,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1031,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9717012047767639,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.9043152928352356
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1032,
+        "end_seconds": 0.023393364623188972,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9717012047767639,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.023393364623188972,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.023393364623188972,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 15.647294044494629,
+        "speed_normalized": 0.34771764278411865,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 1,
+        "volume": 0.9043152928352356
+      }
+    },
+    {
+      "event": "vehicle.wheel.visual",
+      "tick": 0,
+      "fields": {
+        "chassis_half_extents": [
+          0.6025368571281433,
+          0.43349704146385193,
+          0.19329535961151123
+        ],
+        "collision_radius_m": 0.125,
+        "contact_point": [
+          42.49943923950195,
+          -1.4422606229782104,
+          -9.715557098388672e-06
+        ],
+        "contact_ray_count": 3,
+        "contact_ray_hits": [
+          false,
+          true,
+          false
+        ],
+        "hub": [
+          42.88639831542969,
+          -1.7299401760101318,
+          0.3725877106189728
+        ],
+        "ray_direction": [
+          -0.008648883551359177,
+          0.00419660983607173,
+          -0.9999538064002991
+        ],
+        "ray_hit": true,
+        "ray_origin": [
+          42.88639831542969,
+          -1.7299401760101318,
+          0.3725877106189728
+        ],
+        "rest_length_m": 0.38754987716674805,
+        "suspension_length_m": 0.2476063072681427,
+        "travel_m": 0.20000000298023224,
+        "vehicle_id": 1,
+        "visual_center": [
+          42.88425827026367,
+          -1.7289010286331177,
+          0.12499284744262695
+        ],
+        "visual_center_distance_m": 0.4958568811416626,
+        "visual_clearance_m": 0.004537999629974365,
+        "visual_minus_contact": [
+          0.38481903076171875,
+          -0.2866404056549072,
+          0.12500256299972534
+        ],
+        "visual_radius_m": 0.125,
+        "wheel_index": 0,
+        "wheel_width_m": 0.2199999988079071
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2222,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1176,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9112116098403931,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.8524671196937561
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1176,
+        "end_seconds": 0.02667708322405815,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9112116098403931,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.02667708322405815,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.02667708322405815,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 7.870063781738281,
+        "speed_normalized": 0.17489030957221985,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 2,
+        "volume": 0.8524671196937561
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2224,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 950,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 1.0057060718536377,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.9334623217582703
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 950,
+        "end_seconds": 0.021547388285398483,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 1.0057060718536377,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.021547388285398483,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.021547388285398483,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 20.019346237182617,
+        "speed_normalized": 0.4448743462562561,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 1,
+        "volume": 0.9334623217582703
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2282,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1176,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9112116098403931,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.8524671196937561
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1176,
+        "end_seconds": 0.02667708322405815,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9112116098403931,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.02667708322405815,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.02667708322405815,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 7.870063781738281,
+        "speed_normalized": 0.17489030957221985,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 2,
+        "volume": 0.8524671196937561
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2284,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1000,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9846112132072449,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.9153810143470764
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1001,
+        "end_seconds": 0.02269253507256508,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9846112132072449,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.02269253507256508,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.02269253507256508,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 17.307153701782227,
+        "speed_normalized": 0.3846034109592438,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 1,
+        "volume": 0.9153810143470764
+      }
+    },
+    {
+      "event": "vehicle.wheel.visual",
+      "tick": 0,
+      "fields": {
+        "chassis_half_extents": [
+          0.6025368571281433,
+          0.43349704146385193,
+          0.19329535961151123
+        ],
+        "collision_radius_m": 0.125,
+        "contact_point": [
+          58.9410285949707,
+          -8.727041244506836,
+          1.207205057144165
+        ],
+        "contact_ray_count": 3,
+        "contact_ray_hits": [
+          false,
+          true,
+          false
+        ],
+        "hub": [
+          58.99729537963867,
+          -8.613390922546387,
+          1.6034358739852905
+        ],
+        "ray_direction": [
+          0.503684401512146,
+          -0.6382113099098206,
+          -0.5822271108627319
+        ],
+        "ray_hit": true,
+        "ray_origin": [
+          58.99729537963867,
+          -8.613390922546387,
+          1.6034358739852905
+        ],
+        "rest_length_m": 0.38754987716674805,
+        "suspension_length_m": 0.11103779077529907,
+        "travel_m": 0.20000000298023224,
+        "vehicle_id": 1,
+        "visual_center": [
+          59.05322265625,
+          -8.684256553649902,
+          1.5387866497039795
+        ],
+        "visual_center_distance_m": 0.3526533544063568,
+        "visual_clearance_m": 0.076264888048172,
+        "visual_minus_contact": [
+          0.11219406127929688,
+          0.042784690856933594,
+          0.33158159255981445
+        ],
+        "visual_radius_m": 0.125,
+        "wheel_index": 0,
+        "wheel_width_m": 0.2199999988079071
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2342,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1176,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9112116098403931,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.8524671196937561
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1176,
+        "end_seconds": 0.02667708322405815,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9112116098403931,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.02667708322405815,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.02667708322405815,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 7.870063781738281,
+        "speed_normalized": 0.17489030957221985,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 2,
+        "volume": 0.8524671196937561
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2344,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 847,
+          "end_sample": 1150,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9220514893531799,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.8617584109306335
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1151,
+        "end_seconds": 0.026088634505867958,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9220514893531799,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.026088634505867958,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.026088634505867958,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 9.263757705688477,
+        "speed_normalized": 0.20586128532886505,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 1,
+        "volume": 0.8617584109306335
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2402,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1176,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9112116098403931,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.8524671196937561
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1176,
+        "end_seconds": 0.02667708322405815,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9112116098403931,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.02667708322405815,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.02667708322405815,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 7.870063781738281,
+        "speed_normalized": 0.17489030957221985,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 2,
+        "volume": 0.8524671196937561
+      }
+    },
+    {
+      "event": "vehicle.audio.engine.effective",
+      "tick": 2404,
+      "fields": {
+        "active_voice_count": 1,
+        "actual_voice": {
+          "cursor_sample": 441,
+          "end_sample": 1192,
+          "loop": false,
+          "name": "weapon/chainsaw/chainsawidle.wav",
+          "pitch": 0.9046661853790283,
+          "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+          "sample_rate": 44100,
+          "start_sample": 441,
+          "volume": 0.8468567132949829
+        },
+        "duration_seconds": 0.5913333296775818,
+        "end_sample_48k": 1192,
+        "end_seconds": 0.027032408863306046,
+        "loop_crossfade_seconds": 0.0020000000949949026,
+        "loop_enabled": true,
+        "max_concurrent_voices": 1,
+        "pitch": 0.9046661853790283,
+        "recipe_revision": 1,
+        "requested_end_seconds": 0.027032408863306046,
+        "requested_start_seconds": 0.009999999776482582,
+        "resolved_asset": "weapon/chainsaw/chainsawidle.wav",
+        "resolved_path": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+        "retrigger_enabled": true,
+        "retrigger_interval_seconds": 0.027032408863306046,
+        "rule": "R-RL-AUDIO-ENGINE-RECIPE-01",
+        "speed_mps": 7.028502941131592,
+        "speed_normalized": 0.1561889499425888,
+        "start_sample_48k": 441,
+        "start_seconds": 0.009999999776482582,
+        "vehicleId": 1,
+        "volume": 0.8468567132949829
+      }
+    },
+    {
+      "event": "vehicle.wheel.visual",
+      "tick": 0,
+      "fields": {
+        "chassis_half_extents": [
+          0.6025368571281433,
+          0.43349704146385193,
+          0.19329535961151123
+        ],
+        "collision_radius_m": 0.125,
+        "contact_point": [
+          54.95624542236328,
+          -6.1674933433532715,
+          5.673652648925781
+        ],
+        "contact_ray_count": 3,
+        "contact_ray_hits": [
+          false,
+          false,
+          false
+        ],
+        "hub": [
+          54.70174026489258,
+          -6.204687118530273,
+          5.148219585418701
+        ],
+        "ray_direction": [
+          0.2579367756843567,
+          -0.047511421144008636,
+          0.964992880821228
+        ],
+        "ray_hit": false,
+        "ray_origin": [
+          54.70174026489258,
+          -6.204687118530273,
+          5.148219585418701
+        ],
+        "rest_length_m": 0.38754987716674805,
+        "suspension_length_m": 0.41254985332489014,
+        "travel_m": 0.20000000298023224,
+        "vehicle_id": 1,
+        "visual_center": [
+          54.80815124511719,
+          -6.224287986755371,
+          5.546327114105225
+        ],
+        "visual_center_distance_m": 0.0,
+        "visual_clearance_m": 0.0,
+        "visual_minus_contact": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "visual_radius_m": 0.125,
+        "wheel_index": 0,
+        "wheel_width_m": 0.2199999988079071
+      }
+    }
+  ]
+}

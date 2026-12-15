@@ -8,6 +8,7 @@
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-system.h"
 #include "vehicles/vehicle-types.h"
+#include "debug/structured-log.h"
 #include "gamemode/map-config.h"
 #include "world/world.h"
 
@@ -310,6 +311,8 @@ struct RocketSimBackend::RocketGpuState {
     // Fingerprint of the native CarConfig last applied per vehicle so live
     // template edits trigger a state-preserving simulation recreation.
     std::unordered_map<uint32_t, uint64_t> appliedCarConfig;
+    std::unordered_map<uint32_t, uint64_t> appliedCarConfigRevision;
+    uint64_t nextCarConfigRevision = 0;
     bool hasBall = false;
     bool recreatePending = false;
 };
@@ -391,6 +394,31 @@ rl_physics::BackendIdentity RocketSimBackend::backendIdentity() const {
     identity.geometryHash = mGeometryHash;
     identity.geometryTriangles = mGeometryTriangleCount;
     return identity;
+}
+
+bool RocketSimBackend::appliedNativeCarConfig(
+    uint32_t vehicleId, rl_physics::NativeCarConfig& out,
+    uint64_t& appliedRevision) const {
+    out = rl_physics::NativeCarConfig{};
+    appliedRevision = 0;
+    if (mKind != RLPhysicsBackendKind::RocketGpu || !mRocketGpu ||
+        !mRocketGpu->simulation)
+        return false;
+    rl_physics::SimulationDiagnostics diagnostics;
+    std::string error;
+    if (!mRocketGpu->simulation->getDiagnostics(diagnostics, error))
+        return false;
+    for (const rl_physics::CarDiagnostics& car : diagnostics.cars) {
+        if (car.carId != vehicleId) continue;
+        if (!car.nativeConfigAvailable) return false;
+        out = car.nativeConfig;
+        const auto revision =
+            mRocketGpu->appliedCarConfigRevision.find(vehicleId);
+        if (revision != mRocketGpu->appliedCarConfigRevision.end())
+            appliedRevision = revision->second;
+        return true;
+    }
+    return false;
 }
 
 bool RocketSimBackend::initialize(const World& world, std::string& error) {
@@ -480,6 +508,33 @@ static void buildNativeCarConfig(const VehicleSpec& spec,
     native = rl_physics::NativeCarConfig{};
     if (!spec.nativePhysicsOverride) return;
     native.overrideReference = true;
+    if (spec.nativeGeometry.authored) {
+        const VehicleNativeGeometrySpec& ng = spec.nativeGeometry;
+        native.hitboxSizeM = {ng.hitboxSizeM.x, ng.hitboxSizeM.y,
+                              ng.hitboxSizeM.z};
+        native.hitboxOffsetM = {ng.hitboxOffsetM.x, ng.hitboxOffsetM.y,
+                                ng.hitboxOffsetM.z};
+        native.frontWheelsOffsetM = {
+            ng.frontAxleOffsetM.x, std::fabs(ng.frontAxleOffsetM.y),
+            ng.frontAxleOffsetM.z};
+        native.backWheelsOffsetM = {
+            ng.rearAxleOffsetM.x, std::fabs(ng.rearAxleOffsetM.y),
+            ng.rearAxleOffsetM.z};
+        native.frontWheelRadiusM = ng.frontWheelRadiusM;
+        native.backWheelRadiusM = ng.rearWheelRadiusM;
+        native.frontSuspensionRestM = ng.frontSuspensionRestM;
+        native.backSuspensionRestM = ng.rearSuspensionRestM;
+        for (int i = 0; i < 6; ++i)
+            native.steerAngleCurveDeg[i] = ng.steerAngleCurveDeg[i];
+        for (int i = 0; i < 2; ++i)
+            native.powerslideSteerCurveDeg[i] =
+                ng.powerslideSteerCurveDeg[i];
+        native.dodgeDeadzone = ng.dodgeDeadzone;
+        native.body = ng.bodyId;
+        native.spawnZM = ng.spawnZM;
+        native.threeWheels = ng.threeWheels;
+        return;
+    }
     const glm::vec3 half =
         glm::length(spec.collisionHalfExtents) > 1e-4f
             ? spec.collisionHalfExtents : spec.halfExtents;
@@ -491,8 +546,13 @@ static void buildNativeCarConfig(const VehicleSpec& spec,
     if (spec.wheels.size() >= 4) {
         const VehicleWheelSpec& front = spec.wheels[0];
         const VehicleWheelSpec& rear = spec.wheels[2];
-        native.frontWheelsOffsetM = {front.hub.x, front.hub.y, front.hub.z};
-        native.backWheelsOffsetM = {rear.hub.x, rear.hub.y, rear.hub.z};
+        // RocketGPU's native CarConfig is pair-symmetric: axle y is the
+        // half-track (right-hand magnitude), and the solver mirrors it to the
+        // left side. MiMITA wheels are canonical FL/FR/RL/RR, so use |y|.
+        native.frontWheelsOffsetM = {
+            front.hub.x, std::fabs(front.hub.y), front.hub.z};
+        native.backWheelsOffsetM = {
+            rear.hub.x, std::fabs(rear.hub.y), rear.hub.z};
         native.frontWheelRadiusM = front.radius;
         native.backWheelRadiusM = rear.radius;
         native.frontSuspensionRestM = front.restLength;
@@ -532,7 +592,37 @@ bool RocketSimBackend::ensureRocketGpuCar(const VehicleState& vehicle,
             car.state = latest->second;
         car.nativeConfig = desired;
         mRocketGpu->appliedCarConfig[vehicle.id] = fingerprint;
+        const uint64_t appliedRevision =
+            ++mRocketGpu->nextCarConfigRevision;
+        mRocketGpu->appliedCarConfigRevision[vehicle.id] = appliedRevision;
         if (mRocketGpu->simulation) mRocketGpu->recreatePending = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.native.config.applied", std::to_string(vehicle.id),
+            "effective native CarConfig changed; solver recreation requested",
+            0,
+            {{"vehicle_id", vehicle.id},
+             {"template", spec.id},
+             {"applied_revision", appliedRevision},
+             {"override_reference", desired.overrideReference},
+             {"hitbox_size_m",
+              {desired.hitboxSizeM.x, desired.hitboxSizeM.y,
+               desired.hitboxSizeM.z}},
+             {"hitbox_offset_m",
+              {desired.hitboxOffsetM.x, desired.hitboxOffsetM.y,
+               desired.hitboxOffsetM.z}},
+             {"front_axle_m",
+              {desired.frontWheelsOffsetM.x, desired.frontWheelsOffsetM.y,
+               desired.frontWheelsOffsetM.z}},
+             {"rear_axle_m",
+              {desired.backWheelsOffsetM.x, desired.backWheelsOffsetM.y,
+               desired.backWheelsOffsetM.z}},
+             {"front_wheel_radius_m", desired.frontWheelRadiusM},
+             {"rear_wheel_radius_m", desired.backWheelRadiusM},
+             {"front_suspension_rest_m", desired.frontSuspensionRestM},
+             {"rear_suspension_rest_m", desired.backSuspensionRestM},
+             {"recreate_requested", mRocketGpu->simulation != nullptr}},
+            __FILE__, __LINE__, __func__);
         return true;
     }
     if (mRocketGpu->simulation)
@@ -545,7 +635,36 @@ bool RocketSimBackend::ensureRocketGpuCar(const VehicleState& vehicle,
     init.nativeConfig = desired;
     mRocketGpu->initial.cars.push_back(init);
     mRocketGpu->appliedCarConfig[vehicle.id] = fingerprint;
+    const uint64_t newAppliedRevision =
+        ++mRocketGpu->nextCarConfigRevision;
+    mRocketGpu->appliedCarConfigRevision[vehicle.id] = newAppliedRevision;
     mEntityByVehicle[vehicle.id] = entity.id;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Physics, StructuredLevel::Important,
+        "vehicle.native.config.applied", std::to_string(vehicle.id),
+        "initial effective native CarConfig queued for solver",
+        0,
+        {{"vehicle_id", vehicle.id},
+         {"template", spec.id},
+         {"applied_revision", newAppliedRevision},
+         {"override_reference", desired.overrideReference},
+         {"hitbox_size_m",
+          {desired.hitboxSizeM.x, desired.hitboxSizeM.y,
+           desired.hitboxSizeM.z}},
+         {"hitbox_offset_m",
+          {desired.hitboxOffsetM.x, desired.hitboxOffsetM.y,
+           desired.hitboxOffsetM.z}},
+         {"front_axle_m",
+          {desired.frontWheelsOffsetM.x, desired.frontWheelsOffsetM.y,
+           desired.frontWheelsOffsetM.z}},
+         {"rear_axle_m",
+          {desired.backWheelsOffsetM.x, desired.backWheelsOffsetM.y,
+           desired.backWheelsOffsetM.z}},
+         {"front_wheel_radius_m", desired.frontWheelRadiusM},
+         {"rear_wheel_radius_m", desired.backWheelRadiusM},
+         {"front_suspension_rest_m", desired.frontSuspensionRestM},
+         {"rear_suspension_rest_m", desired.backSuspensionRestM}},
+        __FILE__, __LINE__, __func__);
     return true;
 }
 

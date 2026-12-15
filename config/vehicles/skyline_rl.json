@@ -1,282 +1,109 @@
-// Rocket League Octane-class body for the vehicle arena.
-//
-// Dimensions and mass are RocketSim CarConfig values, not MiMITA guesses:
-//   simulated hitbox 120.507 x 86.6994 x 38.6591 uu
-//     -> 1.20507 x 0.866994 x 0.386591 m
-//   (the public GetLocalCollisionExtent values are slightly larger; RocketSim's
-//    simulated values reproduce the real RL inertia matrix)
-//   Octane front wheel radius 12.5 uu / rest 38.755 uu
-//   Octane rear  wheel radius 15.0 uu / rest 37.055 uu
-//   car mass 180 kg
-//   suspension stiffness 500, compression damping 25, relaxation damping 40,
-//   max suspension travel 12 cm (RocketSim RLConst::BTVehicle)
-//
-// The arcade profile owns acceleration, so the engine/gearbox here only keep
-// the shared drivetrain state machine valid.
 {
+  "schemaVersion": 2,
   "id": "skyline_rl",
-  // Dedicated Nissan Skyline presentation preset. Reference RocketGPU physics
-  // remains Octane until nativePhysicsOverride is set true and the native
-  // geometry below is deliberately tuned. Visual shell tuning is independent.
-  // "nativePhysicsOverride": false,
-  "nativePhysicsOverride": true,
-  "dodgeDeadzone": 0.5,
-  "nativeBodyId": 147,
-  "nativeSpawnZM": 0.3602,
-  "threeWheels": false,
-  "steerAngleCurveDeg": [30.570510864, 18.294261932, 10.429570198, 6.055888176, 4.874049187, 1.979178667],
-  "powerslideSteerCurveDeg": [22.478458405, 7.224311352],
-  "massKg": 180,
-  "density": 120,
-  "centerOfMass": [0.0, 0.0, 0.0],
-  // "centerOfMass": [0.0, 0.0, -10.0],
-  // Inertia is derived from (length,width,height) in
-  // refreshMassProperties (physical-entity.cpp). 2.20507 here against a
-  // 1.20507 collision box inflated the pitch inertia 3.13x and the yaw
-  // inertia 2.55x, which made a wheel landing settle in ~0.73 s and slowed
-  // every ground rotation. Keep this equal to the collision length.
-  // "length": 2.20507,
-  "length": 1.20507,
-  // "length": 3.20507,
-  "width": 0.866994,
-  "height": 0.386591,
-  "collisionLength": 1.20507,
-  // "collisionLength": 2.20507,
-  "collisionWidth": 0.866994,
-  "collisionHeight": 0.386591,
-  // RocketSim CarConfig HITBOX_OFFSETS[OCTANE] = (13.8757, 0, 20.755) uu. The
-  // hitbox is offset from the car origin while the centre of mass stays at
-  // local (0,0,0). The simulated box bottom is z = 0.01425 m; the suspension
-  // rays own ground support, so the box must not be lowered or widened to fake
-  // wheel width.
-  "collisionCenter": [0.138757, 0.0, 0.20755],
-  // "collisionCenter": [0.138757, 0.0, 1.20755],
-  "drag": 0.0,
-  "downforce": 0.0,
-  "bodyFriction": 0.30,
-  "bodyWallFriction": 0.30,
-  // RocketSim CARWORLD_COLLISION_RESTITUTION is 0.3 for a chassis/roof/corner
-  // impact. Wheel-supported chassis contacts use zero restitution in the shared
-  // solver; the suspension ray absorbs the landing.
-  "bodyRestitution": 0.3,
-  "reboundScale": 1.0,
-  "coastDeceleration": 0.0,
-  "coastSpinDamping": 0.0,
+  "metadata": {
+    "description": "Rocket League Skyline presentation preset",
+    "previousConfiguration": "config/vehicles/archive/skyline_rl.v1.json",
+    "nativeReference": "rocketgpu:OctaneConfig"
+  },
+  "physics": {
+    "mode": "native",
+    "native": {
+      // "hitboxSizeM": [1.2050737, 0.86699408, 0.38659072],
+      // "hitboxSizeM": [1.5050737, 0.86699408, 0.38659072],
+      // "hitboxSizeM": [1.5050737, 0.86699408, 0.3],
+      // "hitboxSizeM": [1.5050737, 0.58, 0.38],
+      "hitboxSizeM": [1.5050737, 0.58, 0.3],
+      // "hitboxOffsetM": [0.15, 0.0, 0.23],
+      // "hitboxOffsetM": [0.15, 0.0, 0.05],
+      "hitboxOffsetM": [0.15, 0.0, 0.01],
 
-  "speedTargets": { "zeroTo60KmhSeconds": 0.0, "topSpeedKmh": 82.8 },
-  "linearDamping": 0.0,
-  "angularDamping": 0.0,
-  "maxAngularSpeed": 24.0,
-  "sleepLinearThreshold": 0.50,
-  "sleepAngularThreshold": 0.10,
-  "sleepRequiredTicks": 40,
+      // "frontAxleOffsetM": [0.578, 0.238, 0.14113391],
+      // "frontAxleOffsetM": [0.678, 0.238, 0.14113391],
+      "frontAxleOffsetM": [0.6, 0.238, 0.14113391],
+      // "rearAxleOffsetM": [-0.3672, 0.2584, 0.14113391],
+      "rearAxleOffsetM": [-0.25, 0.2584, 0.14113391],
 
-  "maxSuspensionForce": 6000,
-  "bumpStopStiffness": 60000,
-  "bumpStopDamping": 3000,
-  "antiRollForceScale": 3.0,
-  "stabilityVerticalDamping": 0.0,
-  "stabilityAngularDamping": 0.0,
-  "idleSettleSpeed": 1.0,
-  "idleSettleHorizontal": 0.10,
-  "idleSettleVertical": 0.12,
-  "idleSettleAngular": 0.05,
+      "frontWheelRadiusM": 0.102,
+      "rearWheelRadiusM": 0.1224,
 
-  "interactionRadius": 8.0,
-  "bodyTexture": "assets/textureshq/240sx.png",
-  // Render-only shell (R-RL-COLLISION-VISUAL-01). The GLB never changes the
-  // collision box, wheel hubs/radii, mass, inertia or solver values; the debug
-  // view draws the true collider around it.
-  // "renderShell": "assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/Nissan Skyline GT-R (R34).glb",
-  "renderShell": "assets/objects/things/gamemode-objects/vehicles/skylinev2/mimita skylinev2.glb",
-  // "C:\mimita-v9\assets\objects\things\gamemode-objects\vehicles\skylinev2\mimita skylinev2.glb"
-  // "renderShell": "",
-  // Render-only tuning layered over the automatic collision-box fit.
-  // Offset is metres in chassis-local X-forward/Y-right/Z-up axes.
-  // Rotation is degrees applied X then Y then Z after the GLB axis remap.
-  // Scale is a per-axis multiplier; [1,1,1] keeps the automatic fit unchanged.
-  // "renderOffset": [0.0, 0.0, -0.15],
-  "renderOffset": [0.6, 0.0, -2.55],
-  // "renderRotationEuler": [0.0, -90.0, -90.0],
-  // "renderRotationEuler": [0.0, 0.0, 0.0],
-  // "renderRotationEuler": [0.0, 0.0, 90.0],
-  "renderRotationEuler": [90.0, 0.0, 180.0],
-  // "renderScale": [2.0, 2.0, 2.0],
-  // "renderScale": [1.0, 1.0, 1.0],
-  // "renderScale": [1.5, 1.5, 1.5],
-  "renderScale": [0.5, 0.5, 0.5],
-  // "renderScale": [1.8, 1.8, 1.8],
-  // "wheelTexture": "assets/textureshq/dark1.png",
-  // "wheelTexture": "assets/textureshq/bluebrick1.png",
-  "wheelTexture": "assets/textureshq/chainchain.png",
-  // "wheelTexture": "",
-  "engineSound": "assets/sound/weapon/chainsaw/chainsawidle.wav",
-  // "wheelSegments": 20,
-  "wheelSegments": 1,
+      "frontSuspensionRestM": 0.26353392,
+      "rearSuspensionRestM": 0.25197393,
 
-  // Wheel hubs in metres. X forward, Y right, Z up. RocketSim Octane:
-  // front radius 0.125 / rest 0.38755, rear radius 0.15 / rest 0.37055.
-  // Front and rear reach is 0.51255 m, so the contact plane is unchanged.
-  // Creator-approved 2026-12-09: front hub Y +/-0.360 and rear +/-0.380 push
-  // the wheels outside the 0.4335 m chassis half-width. Edit these Y values to
-  // tune the track width live; no rebuild is needed.
-  "wheels": [
-    {
-      "hub": [0.5125, 0.360, 0.20755],
-      // "hub": [0.5125, 0.360, 122.20755],
-      // "hub": [1.5125, 0.360, 0.20755],
-      // Visual-only wheel override; edit independently from physics hub/size.
-      "visualHub": [0.5125, 0.360, 0.20755],
-      "visualRadius": 0.125,
-      "visualWidth": 0.22,
-      // "visualModel": "path/to/wheel.glb",
-      "radius": 0.125,
-      // "radius": 1.125,
-      "collisionRadius": 0.0,
-      "width": 0.22,
-      "suspensionAxis": [0, 0, -1],
-      "spinAxis": [0, 1, 0],
-      "steerAxis": [0, 0, 1],
-      "restLength": 0.38755,
-      "travel": 0.12,
-      "springRate": 18000,
-      "damperRate": 5000,
-      "antiRoll": 0,
-      "antiRollDamping": 0,
-      "unsprungMass": 8,
-      "spinInertia": 0.9,
-      "maxSpinVelocity": 200,
-      "steer": true,
-      "drive": true,
-      "brake": true
-    },
-    {
-      "hub": [0.5125, -0.360, 0.20755],
-      "visualHub": [0.5125, -0.360, 0.20755],
-      "visualRadius": 0.125,
-      "visualWidth": 0.22,
-      "radius": 0.125,
-      "collisionRadius": 0.0,
-      "width": 0.22,
-      "suspensionAxis": [0, 0, -1],
-      "spinAxis": [0, 1, 0],
-      "steerAxis": [0, 0, 1],
-      "restLength": 0.38755,
-      "travel": 0.12,
-      "springRate": 18000,
-      "damperRate": 5000,
-      "antiRoll": 0,
-      "antiRollDamping": 0,
-      "unsprungMass": 8,
-      "spinInertia": 0.9,
-      "maxSpinVelocity": 200,
-      "steer": true,
-      "drive": true,
-      "brake": true
-    },
-    {
-      "hub": [-0.3375, 0.380, 0.20755],
-      // "hub": [-0.3375, 0.380, 1.20755],
-      "visualHub": [-0.3375, 0.380, 0.20755],
-      // "visualHub": [-0.3375, 0.380, 1.20755],
-      "visualRadius": 0.15,
-      "visualWidth": 0.22,
-      // "hub": [-0.3375, 0.480, 0.20755],
-      "radius": 0.15,
-      "collisionRadius": 0.0,
-      "width": 0.22,
-      "suspensionAxis": [0, 0, -1],
-      "spinAxis": [0, 1, 0],
-      "steerAxis": [0, 0, 1],
-      "restLength": 0.37055,
-      "travel": 0.12,
-      "springRate": 18000,
-      "damperRate": 5000,
-      "antiRoll": 0,
-      "antiRollDamping": 0,
-      "unsprungMass": 8,
-      "spinInertia": 0.9,
-      "maxSpinVelocity": 200,
-      "steer": false,
-      "drive": true,
-      "brake": true
-    },
-    {
-      // 2026 12 09 2240 jorj this is the beck right wheel
-      // BACK RIGHT WHEEL 2026 12 15 1011 jorj 
-      // need names for this for huamn editing, but i think ai shoudl edit this stuff too 
-      // but i can do it quicker bc its tuning things 
-      "hub": [-0.3375, -0.380, 0.20755],
-      // "visualHub": [-0.3375, -0.380, 0.20755],
-      "visualHub": [-0.3375, -0.380, 0.20755],
-      "visualRadius": 0.15,
-      "visualWidth": 0.22,
-      // "hub": [-0.3375, -0.480, 0.20755],
-      "radius": 0.15,
-      // "collisionRadius": 0.0,
-      "collisionRadius": 1.0,
-      "width": 0.22,
-      "suspensionAxis": [0, 0, -1],
-      "spinAxis": [0, 1, 0],
-      "steerAxis": [0, 0, 1],
-      "restLength": 0.37055,
-      "travel": 0.12,
-      "springRate": 18000,
-      "damperRate": 5000,
-      "antiRoll": 0,
-      "antiRollDamping": 0,
-      "unsprungMass": 8,
-      "spinInertia": 0.9,
-      "maxSpinVelocity": 200,
-      "steer": false,
-      "drive": true,
-      "brake": true
+      // "steerAngleCurveDeg": [30.570510864, 18.294261932, 10.429570198, 6.055888176, 4.874049187, 1.979178667],
+      "steerAngleCurveDeg": [
+        35.570510864, 
+        23.294261932, 
+        15.429570198,
+        11.055888176, 
+        7.874049187, 
+        1.979178667],
+      // "powerslideSteerCurveDeg": [22.478458405, 7.224311352],
+      "powerslideSteerCurveDeg": [
+        27.478458405, 
+        12.224311352],
+
+      "dodgeDeadzone": 0.5,
+      "bodyId": 147,
+      "spawnZM": 0.3602,
+      "threeWheels": false
     }
-  ],
+  },
+  "visual": {
+    "bodyTexture": "assets/textureshq/240sx.png",
+    "renderShell": "assets/objects/things/gamemode-objects/vehicles/skylinev2/mimita skylinev2.glb",
+    // "renderOffsetM": [1.13, 0.0, -4.65],
+    // "renderOffsetM": [1.13, 0.0, -2.65],
+    // "renderOffsetM": [0.75, 0.0, -2.65],
+    // "renderOffsetM": [0.75, 0.0, -2.9],
+    "renderOffsetM": [0.75, 0.0, -3.05],
+    "renderRotationEulerDeg": [90.0, 0.0, 180.0],
+    // "renderScale": [0.17, 0.17, 0.17],
+        "renderScale": [
+      // 0.5,
+      0.25,
+      // 0.26,
+      // 0.15,
+      // 0.2,
+      // 0.17,
+      // 0.5,
+      0.25,
+      // 0.15,
+      // 0.2,
+      // 0.17,
+      // 0.5,
+      0.25
+      // 0.2
+      // 0.17
+      // 0.15
+    ],
 
-  "tire": {
-    "mu": 1.0,
-    "loadSensitivity": 0.0002,
-    "nominalLoad": 292.5,
-    "peakSlipRatio": 0.12,
-    "peakSlipAngle": 0.12,
-    "frictionCircle": true,
-    "lowSpeed": 0.6,
-    "lowSpeedGrip": 1.0,
-    "rollingResistance": 0.0,
-    "maxLoadScale": 3.0,
-    "slipStiffness": 1.0,
-    "camberGain": 0.0
-  },
 
-  "engine": {
-    "inertia": 0.12,
-    "idleRpm": 900,
-    "redlineRpm": 6800,
-    "frictionTorque": 8,
-    "torqueCurve": [[900, 120], [3000, 180], [6800, 90]],
-    "clutchKickBoost": 0.0
-  },
-  "gearbox": {
-    "ratios": [-3.0, 0.0, 3.0, 2.0, 1.4, 1.0],
-    "finalDrive": 3.0,
-    "shiftTime": 0.05,
-    "clutchCapacity": 400
-  },
-  "differential": {
-    "type": "welded",
-    "frontRearSplit": 0.0,
-    "preloadTorque": 20.0,
-    "powerLock": 0.65,
-    "coastLock": 0.30,
-    "lockStrength": 0.85,
-    "biasRatio": 2.0
-  },
-  "steering": { "maxAngleDeg": 30.57, "speedFalloff": 0.55, "returnRate": 6.0,
-    "directionSign": -1.0, "ackermann": 0.0 },
-  "brakes": { "maxTorque": 0, "handbrakeTorque": 0, "handbrakeGripScale": 0.1 },
+    // "wheelTexture": "assets/textureshq/message1.png",
+    "wheelTexture": "assets/textureshq/worldcrack1.png",
+    "wheelSegments": 32,
 
-  "seats": [
-    { "name": "driver", "anchor": [0.0, 0.0, 0.10], "riderOffset": [0.0, 0.0, 0.42], "pose": "sit" }
-  ]
+    "wheels": {
+      "FL": {
+        "visualHubM": [0.578, -0.238, 0.14113391],
+        "visualRadiusM": 0.0,
+        "visualWidthM": 0.0
+      },
+      "FR": {
+        "visualHubM": [0.578, 0.238, 0.14113391],
+        "visualRadiusM": 0.0,
+        "visualWidthM": 0.0
+      },
+      "RL": {
+        "visualHubM": [-0.3672, -0.2584, 0.14113391],
+        "visualRadiusM": 0.0,
+        "visualWidthM": 0.0
+      },
+      "RR": {
+        "visualHubM": [-0.3672, 0.2584, 0.14113391],
+        "visualRadiusM": 0.0,
+        "visualWidthM": 0.0
+      }
+    }
+  }
 }

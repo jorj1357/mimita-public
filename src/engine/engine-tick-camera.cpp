@@ -17,6 +17,9 @@
 #include <GLFW/glfw3.h>
 #include "camera.h"
 #include "camera-collision-probe.h"
+#include "render/camera-world-occlusion.h"
+#include "gamemode/arena-ball.h"
+#include "physics/physical-entity.h"
 #include "input/scenario-input.h"
 #include "input/input-poll.h"
 #include "input/gamepad-input.h"
@@ -1486,6 +1489,7 @@ void engineTickCamera(Engine& engine, float dt)
             float ballDistanceM = 0.0f;
             float carScreenMargin = 0.0f;
             glm::vec3 carForwardAxis(1.0f, 0.0f, 0.0f);
+            CameraWorldOcclusion::clearTargets();
             if (localVehicle)
             {
                 const PhysicalEntity* cameraChassis =
@@ -1940,6 +1944,21 @@ void engineTickCamera(Engine& engine, float dt)
                     sCameraBudgetBypassed = true;
                     sPrevCameraBudgetPos = camera.pos;
                     sPrevCameraBudgetTarget = sVehicleCameraFollowTarget;
+                }
+
+                // Occlusion only consumes the final pose. It never moves the
+                // camera, changes collision, or feeds back into the simulation.
+                if (glm::length(camera.pos - target) > 1e-4f)
+                {
+                    glm::vec3 ballTarget(0.0f);
+                    bool hasBall = false;
+                    if (const PhysicalEntity* ball = ArenaBall::find())
+                    {
+                        ballTarget = glm::vec3(ball->transform[3]);
+                        hasBall = glm::length(ballTarget - camera.pos) > 1e-4f;
+                    }
+                    CameraWorldOcclusion::setTargets(
+                        camera.pos, target, ballTarget, hasBall, true);
                 }
 
                 // Bounded presentation sample: 10 Hz is enough to see a whip

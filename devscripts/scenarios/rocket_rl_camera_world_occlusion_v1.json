@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "rocket_rl_camera_world_occlusion_v1",
+  "description": "Runtime camera world occlusion proof: preserve chase framing while obstructing arena geometry becomes locally transparent for floor, wall, ball-above, ball-near-wall, and camera-behind-wall cases.",
+  "launch": {
+    "launch_mode": 60,
+    "reuse_matching_run": true,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay",
+    "visibility": "visible",
+    "visible_reason": "screenshots must show actual rendered world occlusion"
+  },
+  "setup": [
+    { "id": "profile", "wait_for_event": "vehicle.profile.applied", "timeout_seconds": 60 },
+    { "id": "seated", "wait_for_event": "vehicle.entered", "timeout_seconds": 60 },
+    { "id": "client_ready", "wait_seconds": 12 }
+  ],
+  "steps": [
+    { "id": "floor_pose", "command": "va_pose", "args": ["0", "0", "0.6", "0", "0", "0"], "delay_ms_after": 700 },
+    { "id": "floor_ball", "command": "ball_set", "args": ["0", "0", "4.0", "0", "0", "0", "0", "0", "0"], "delay_ms_after": 500 },
+    { "id": "shot_floor", "command": "screenshot_at_tick", "args": ["now", "camera_occlusion_1_floor"], "delay_ms_after": 600 },
+
+    { "id": "wall_dribble_press", "command": "gamepad_virtual_action", "args": ["airDribble", "1"], "delay_ms_after": 150 },
+    { "id": "wall_dribble_release", "command": "gamepad_virtual_action", "args": ["airDribble", "0"], "delay_ms_after": 1200 },
+    { "id": "shot_wall", "command": "screenshot_at_tick", "args": ["now", "camera_occlusion_2_wall"], "delay_ms_after": 600 },
+
+    { "id": "above_pose", "command": "va_pose", "args": ["0", "0", "0.6", "0", "0", "0"], "delay_ms_after": 600 },
+    { "id": "above_ball", "command": "ball_set", "args": ["0", "0", "8.0", "0", "0", "0", "0", "0", "0"], "delay_ms_after": 700 },
+    { "id": "shot_above", "command": "screenshot_at_tick", "args": ["now", "camera_occlusion_3_ball_above"], "delay_ms_after": 600 },
+
+    { "id": "near_wall_pose", "command": "va_pose", "args": ["0", "35", "0.6", "0", "0", "0"], "delay_ms_after": 700 },
+    { "id": "near_wall_ball", "command": "ball_set", "args": ["0", "38", "9.0", "0", "0", "0", "0", "0", "0"], "delay_ms_after": 700 },
+    { "id": "shot_near_wall", "command": "screenshot_at_tick", "args": ["now", "camera_occlusion_4_ball_near_wall"], "delay_ms_after": 600 },
+
+    { "id": "behind_pose", "command": "va_pose", "args": ["0", "-39.2", "1.2", "90", "0", "0"], "delay_ms_after": 1000 },
+    { "id": "behind_ball", "command": "ball_set", "args": ["0", "-36", "2.0", "0", "0", "0", "0", "0", "0"], "delay_ms_after": 500 },
+    { "id": "shot_behind", "command": "screenshot_at_tick", "args": ["now", "camera_occlusion_5_behind_wall"], "delay_ms_after": 500 }
+  ],
+  "assertions": [
+    { "type": "event_count_at_least", "event": "camera.world_occlusion.applied", "minimum": 5 },
+    { "type": "event_count_at_least", "event": "arena.air_dribble.setup", "minimum": 1 }
+  ],
+  "timeout_seconds": 120,
+  "expected_behavior": "Car and ball stay visible and camera framing is unchanged while wall/floor fragments along the sightlines are removed by the world shader."
+}

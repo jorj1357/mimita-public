@@ -12,6 +12,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <unordered_map>
 
 #include <nlohmann/json.hpp>
 
@@ -28,6 +29,7 @@
 #include "physics/physical-entity.h"
 #include "render/procedural-cylinder.h"
 #include "rl_physics/rl_simulation.h"
+#include "vehicles/rocketsim-backend.h"
 #include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-system.h"
@@ -138,6 +140,86 @@ void persistVehicleDebugEnabled(bool enabled)
     if (out.is_open()) out << root.dump(2) << '\n';
 }
 
+struct WheelTextureResolution {
+    std::string requested;
+    std::string resolved;
+    unsigned int handle = 0;
+    std::string status = "untextured";
+};
+
+// Per-wheel live texture resolution. Empty is an explicit untextured wheel;
+// an invalid replacement keeps the last valid image for that wheel and logs
+// the failure rather than silently selecting another asset.
+WheelTextureResolution resolveWheelTexture(uint32_t vehicleId, int wheelIndex,
+                                           const std::string& requested)
+{
+    struct Cached {
+        std::string requested;
+        std::string resolved;
+        unsigned int handle = 0;
+        std::string status;
+    };
+    static std::unordered_map<uint64_t, Cached> cache;
+    static const char* kNames[4] = {"FL", "FR", "RL", "RR"};
+    const uint64_t key =
+        (static_cast<uint64_t>(vehicleId) << 8) |
+        static_cast<uint64_t>(wheelIndex & 0xff);
+    Cached& entry = cache[key];
+    const auto log = [&](const std::string& status,
+                         const std::string& resolved,
+                         unsigned int handle) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Rendering, StructuredLevel::Important,
+            "vehicle.wheel.texture", std::to_string(vehicleId),
+            "wheel texture resolution changed", 0,
+            {{"vehicle_id", vehicleId},
+             {"wheel", wheelIndex >= 0 && wheelIndex < 4
+                           ? kNames[wheelIndex] : "?"},
+             {"requested_path", requested},
+             {"resolved_path", resolved},
+             {"texture_handle", handle},
+             {"status", status}},
+            __FILE__, __LINE__, __func__);
+    };
+
+    if (requested.empty()) {
+        if (entry.requested != requested || entry.status != "untextured") {
+            entry = Cached{requested, "", 0, "untextured"};
+            log(entry.status, entry.resolved, entry.handle);
+        }
+        return {requested, entry.resolved, entry.handle, entry.status};
+    }
+
+    std::error_code ec;
+    const bool exists = std::filesystem::is_regular_file(requested, ec);
+    if (exists) {
+        if (entry.requested != requested || entry.status != "valid") {
+            const unsigned int texture = gTextures.getPath(requested);
+            if (texture != 0) {
+                entry = Cached{requested, requested, texture, "valid"};
+            } else {
+                entry.requested = requested;
+                entry.status = "load_failed";
+            }
+            log(entry.status, entry.resolved, entry.handle);
+        }
+        return {requested, entry.resolved, entry.handle, entry.status};
+    }
+
+    const bool hadValid = !entry.resolved.empty() && entry.handle != 0;
+    const std::string status =
+        hadValid ? "invalid_kept_last_valid" : "invalid_untextured";
+    if (entry.requested != requested || entry.status != status) {
+        entry.requested = requested;
+        entry.status = status;
+        log(status, entry.resolved, entry.handle);
+    }
+    return {requested,
+            hadValid ? entry.resolved : std::string{},
+            hadValid ? entry.handle : 0u,
+            status};
+}
+
 void drawDebugCircle(const Camera& camera, const glm::vec3& center,
                      const glm::vec3& axisA, const glm::vec3& axisB,
                      float radius, const glm::vec4& color, int segments = 16)
@@ -155,32 +237,16 @@ void drawDebugCircle(const Camera& camera, const glm::vec3& center,
     }
 }
 
-void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity,
+void drawDebugChassisBox(const Camera& camera,
+                         const glm::vec3& localCenter,
+                         const glm::vec3& localSize,
                          const glm::mat4& renderTransform)
 {
     const glm::quat rotation =
         glm::normalize(glm::quat_cast(glm::mat3(renderTransform)));
-    // Draw the actual collision triangles' local AABB. The old box used
-    // centerOfMass + halfExtents, which is not the authored collision box
-    // (collisionCenter + collisionHalfExtents), so the overlay lied.
-    glm::vec3 lo(std::numeric_limits<float>::max());
-    glm::vec3 hi(-std::numeric_limits<float>::max());
-    for (const CollisionTriangle& triangle : entity.localTriangles)
-    {
-        for (const glm::vec3& vertex :
-             {triangle.a, triangle.b, triangle.c})
-        {
-            lo = glm::min(lo, vertex);
-            hi = glm::max(hi, vertex);
-        }
-    }
-    if (lo.x > hi.x)
-    {
-        lo = -entity.halfExtents;
-        hi = entity.halfExtents;
-    }
-    const glm::vec3 localCenter = 0.5f * (lo + hi);
-    const glm::vec3 h = 0.5f * (hi - lo);
+    // Explicit effective native geometry. Never derive the gold hitbox from
+    // MiMITA template triangles or wheel collision spheres.
+    const glm::vec3 h = 0.5f * localSize;
     // Same interpolated pose as the wheel overlay: a raw 120 Hz box next to
     // interpolated rays disagreed by one tick.
     const glm::vec3 center =
@@ -304,8 +370,56 @@ void drawVehicleWheels(const Camera& camera)
         if (!spec || !entity)
             continue;
 
+        // Effective native geometry comes from the CarConfig actually applied
+        // to the solver. Only when the native solver has not created the car
+        // yet do we fall back to the configured template, and the label below
+        // says so explicitly.
+        rl_physics::NativeCarConfig appliedNative;
+        uint64_t appliedNativeRevision = 0;
+        const bool hasAppliedNative =
+            RocketSimBackend::instance().appliedNativeCarConfig(
+                state.id, appliedNative, appliedNativeRevision);
+        glm::vec3 newSize = hasAppliedNative
+            ? glm::vec3(appliedNative.hitboxSizeM.x,
+                        appliedNative.hitboxSizeM.y,
+                        appliedNative.hitboxSizeM.z)
+            : glm::vec3(
+                  spec->collisionHalfExtents.x > 0.0f
+                      ? spec->collisionHalfExtents.x * 2.0f
+                      : spec->halfExtents.x * 2.0f,
+                  spec->collisionHalfExtents.y > 0.0f
+                      ? spec->collisionHalfExtents.y * 2.0f
+                      : spec->halfExtents.y * 2.0f,
+                  spec->collisionHalfExtents.z > 0.0f
+                      ? spec->collisionHalfExtents.z * 2.0f
+                      : spec->halfExtents.z * 2.0f);
+        glm::vec3 newCenter = hasAppliedNative
+            ? glm::vec3(appliedNative.hitboxOffsetM.x,
+                        appliedNative.hitboxOffsetM.y,
+                        appliedNative.hitboxOffsetM.z)
+            : spec->collisionCenter;
+        glm::vec3 newHubs[4]{};
+        float newRadii[4]{};
+        for (int w = 0; w < 4; ++w) {
+            if (hasAppliedNative) {
+                const bool front = w < 2;
+                const bool left = (w % 2) == 0;
+                const rl_physics::Vec3& axle = front
+                    ? appliedNative.frontWheelsOffsetM
+                    : appliedNative.backWheelsOffsetM;
+                newHubs[w] = glm::vec3(
+                    axle.x, left ? -std::fabs(axle.y) : std::fabs(axle.y),
+                    appliedNative.hitboxOffsetM.z);
+                newRadii[w] = front ? appliedNative.frontWheelRadiusM
+                                    : appliedNative.backWheelRadiusM;
+            } else if (w < static_cast<int>(spec->wheels.size())) {
+                newHubs[w] = spec->wheels[w].hub;
+                newRadii[w] = spec->wheels[w].radius;
+            }
+        }
+
         struct InspectorCache {
-            uint32_t id = 0;
+            bool initialized = false;
             glm::vec3 size{0.0f};
             glm::vec3 center{0.0f};
             glm::vec3 hub[4]{};
@@ -313,70 +427,51 @@ void drawVehicleWheels(const Camera& camera)
             double flashUntil = 0.0;
             std::string change;
         };
-        static InspectorCache sInspector;
+        static std::unordered_map<uint32_t, InspectorCache> sInspectors;
+        InspectorCache& sInspector = sInspectors[state.id];
         const auto nowSec = std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (state.id == vehicles.localVehicleId() &&
-            sInspector.id != state.id) {
+        if (!sInspector.initialized) {
             sInspector = InspectorCache{};
-            sInspector.id = state.id;
-            sInspector.size = glm::vec3(
-                spec->collisionHalfExtents.x > 0.0f
-                    ? spec->collisionHalfExtents.x * 2.0f
-                    : spec->halfExtents.x * 2.0f,
-                spec->collisionHalfExtents.y > 0.0f
-                    ? spec->collisionHalfExtents.y * 2.0f
-                    : spec->halfExtents.y * 2.0f,
-                spec->collisionHalfExtents.z > 0.0f
-                    ? spec->collisionHalfExtents.z * 2.0f
-                    : spec->halfExtents.z * 2.0f);
-            sInspector.center = spec->collisionCenter;
-            for (int w = 0; w < 4 && w < (int)spec->wheels.size(); ++w) {
-                sInspector.hub[w] = spec->wheels[w].hub;
-                sInspector.radius[w] = spec->wheels[w].radius;
+            sInspector.initialized = true;
+            sInspector.size = newSize;
+            sInspector.center = newCenter;
+            for (int w = 0; w < 4; ++w) {
+                sInspector.hub[w] = newHubs[w];
+                sInspector.radius[w] = newRadii[w];
             }
         }
-        if (state.id == vehicles.localVehicleId()) {
-            const glm::vec3 newSize(
-                spec->collisionHalfExtents.x > 0.0f
-                    ? spec->collisionHalfExtents.x * 2.0f
-                    : spec->halfExtents.x * 2.0f,
-                spec->collisionHalfExtents.y > 0.0f
-                    ? spec->collisionHalfExtents.y * 2.0f
-                    : spec->halfExtents.y * 2.0f,
-                spec->collisionHalfExtents.z > 0.0f
-                    ? spec->collisionHalfExtents.z * 2.0f
-                    : spec->halfExtents.z * 2.0f);
+        {
             char diff[256] = {};
             if (glm::distance(newSize, sInspector.size) > 1e-4f) {
                 std::snprintf(diff, sizeof(diff),
-                    "hitbox %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
+                    "native hitbox %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
                     sInspector.size.x, sInspector.size.y, sInspector.size.z,
                     newSize.x, newSize.y, newSize.z);
                 sInspector.size = newSize;
-            } else if (glm::distance(spec->collisionCenter, sInspector.center) > 1e-4f) {
+            } else if (glm::distance(newCenter, sInspector.center) > 1e-4f) {
                 const glm::vec3 old = sInspector.center;
-                sInspector.center = spec->collisionCenter;
+                sInspector.center = newCenter;
                 std::snprintf(diff, sizeof(diff),
-                    "hitbox offset %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
+                    "native hitbox offset %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
                     old.x, old.y, old.z, sInspector.center.x,
                     sInspector.center.y, sInspector.center.z);
             } else {
-                for (int w = 0; w < 4 && w < (int)spec->wheels.size(); ++w) {
-                    if (glm::distance(spec->wheels[w].hub, sInspector.hub[w]) > 1e-4f) {
+                for (int w = 0; w < 4; ++w) {
+                    if (glm::distance(newHubs[w], sInspector.hub[w]) > 1e-4f) {
                         const glm::vec3 old = sInspector.hub[w];
-                        sInspector.hub[w] = spec->wheels[w].hub;
+                        sInspector.hub[w] = newHubs[w];
                         std::snprintf(diff, sizeof(diff),
-                            "wheel %d hub %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
+                            "native wheel %d axle %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
                             w, old.x, old.y, old.z, sInspector.hub[w].x,
                             sInspector.hub[w].y, sInspector.hub[w].z);
                         break;
                     }
-                    if (std::fabs(spec->wheels[w].radius - sInspector.radius[w]) > 1e-4f) {
+                    if (std::fabs(newRadii[w] - sInspector.radius[w]) > 1e-4f) {
                         const float old = sInspector.radius[w];
-                        sInspector.radius[w] = spec->wheels[w].radius;
+                        sInspector.radius[w] = newRadii[w];
                         std::snprintf(diff, sizeof(diff),
-                            "wheel %d radius %.3f -> %.3f", w, old,
+                            "native wheel %d radius %.3f -> %.3f", w, old,
                             sInspector.radius[w]);
                         break;
                     }
@@ -385,6 +480,19 @@ void drawVehicleWheels(const Camera& camera)
             if (diff[0] != '\0') {
                 sInspector.change = diff;
                 sInspector.flashUntil = nowSec + 2.5;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Rendering, StructuredLevel::Important,
+                    "vehicle.native_geometry.changed", std::to_string(state.id),
+                    "effective native geometry changed; overlay updated", 0,
+                    {{"vehicle_id", state.id},
+                     {"effective_source",
+                      hasAppliedNative ? "native_applied" : "template_unapplied"},
+                     {"applied_revision", appliedNativeRevision},
+                     {"change", sInspector.change},
+                     {"hitbox_size", {newSize.x, newSize.y, newSize.z}},
+                     {"hitbox_offset",
+                      {newCenter.x, newCenter.y, newCenter.z}}},
+                    __FILE__, __LINE__, __func__);
             }
         }
 
@@ -399,9 +507,6 @@ void drawVehicleWheels(const Camera& camera)
                 glm::vec3(entity->transform[3]));
         const glm::quat chassisRotation =
             glm::normalize(glm::quat_cast(glm::mat3(renderTransform)));
-        const unsigned int texture = gTextures.getPath(
-            spec->wheelTexture.empty() ? "assets/textureshq/dark1.png"
-                                       : spec->wheelTexture);
 
         // Bounded layer trace for jitter diagnosis: records the authoritative
         // physics tick and render frame independently across solver, entity,
@@ -435,6 +540,12 @@ void drawVehicleWheels(const Camera& camera)
             const TexturedCylinderMesh& mesh = getTexturedCylinderMesh(
                 visualRadius, visualWidth,
                 std::max(spec->wheelSegments, 8));
+            const std::string requestedTexture = wheelSpec.hasTexture
+                ? wheelSpec.texture : spec->wheelTexture;
+            const WheelTextureResolution textureResolution =
+                resolveWheelTexture(state.id, static_cast<int>(i),
+                                    requestedTexture);
+            const unsigned int texture = textureResolution.handle;
 
             const glm::vec3 localHub = wheelSpec.hasVisualTransform
                 ? wheelSpec.visualHub : wheelSpec.hub;
@@ -444,13 +555,14 @@ void drawVehicleWheels(const Camera& camera)
                 chassisRotation * wheelSpec.suspensionAxis,
                 glm::vec3(0.0f, 0.0f, -1.0f));
             float suspensionLength = wheelSpec.restLength;
-            if (wheel.rayHit)
-            {
-                // The wheel sits on the surface: its centre moves up relative
-                // to the hub as the suspension compresses, so the wheel can
-                // never be drawn inside the ground. Clamping at zero (the old
-                // behaviour) pushed the wheel through the floor whenever the
-                // suspension compressed past the wheel radius.
+            if (wheel.nativeGeometryResolved) {
+                // Vehicle-system resolved this from the effective native
+                // CarConfig (published rest - 12 uu, 14.5 uu travel) plus a
+                // world ray query. It is already the dropped distance along
+                // the native wheel ray; never re-interpret it as the published
+                // rest value here.
+                suspensionLength = wheel.suspensionLength;
+            } else if (wheel.rayHit) {
                 suspensionLength = std::clamp(wheel.suspensionLength,
                                               -wheelSpec.travel,
                                               wheelSpec.restLength);
@@ -632,21 +744,30 @@ void drawVehicleWheels(const Camera& camera)
                         tip + glm::vec3(0, 0, marker), color);
                 }
                 DebugVis::drawDiagnosticLine(camera, hub, center, rayColor);
-                if (state.id == vehicles.localVehicleId() &&
-                    sVehiclePhysicsDebug) {
+                if (sVehiclePhysicsDebug) {
                     static const char* kNames[4] = {"FL", "FR", "RL", "RR"};
                     const char* name = i < 4 ? kNames[i] : "W";
-                    char wheelText[160];
+                    char wheelText[320];
                     const VehicleWheelSpec& wsp = spec->wheels[i];
                     const glm::vec3 vh = wsp.hasVisualTransform
                         ? wsp.visualHub : wsp.hub;
                     std::snprintf(wheelText, sizeof(wheelText),
-                        "%s P(%.2f,%.2f,%.2f) r%.3f V(%.2f,%.2f,%.2f) r%.3f %s",
-                        name, wsp.hub.x, wsp.hub.y, wsp.hub.z, wsp.radius,
-                        vh.x, vh.y, vh.z,
+                        "%s axle(%.3f,%.3f,%.3f) r%.3f | visual(%.3f,%.3f,%.3f) r%.3f | drop %.3f | %s | texture %s (%s) | %s%s",
+                        name, newHubs[i].x, newHubs[i].y, newHubs[i].z,
+                        newRadii[i], vh.x, vh.y, vh.z,
                         wsp.hasVisualTransform && wsp.visualRadius > 0.0f
-                            ? wsp.visualRadius : wsp.radius,
-                        wheel.grounded ? "contact" : "air");
+                            ? wsp.visualRadius : newRadii[i],
+                        suspensionLength,
+                        wheel.nativeGeometryResolved
+                            ? "presentation-derived" : "native-query-unavailable",
+                        textureResolution.resolved.empty()
+                            ? "<untextured>"
+                            : textureResolution.resolved.c_str(),
+                        textureResolution.status.c_str(),
+                        wheel.grounded ? "contact" : "air",
+                        hasAppliedNative
+                            ? ""
+                            : " [configured geometry; solver readback unavailable]");
                     const bool highlight = nowSec < sInspector.flashUntil;
                     DebugVis::drawDiagnosticWorldLabel(
                         hub + glm::vec3(0.0f, 0.0f, 0.12f), wheelText,
@@ -752,34 +873,33 @@ void drawVehicleWheels(const Camera& camera)
         }
 
         if (sVehiclePhysicsDebug) {
-            drawDebugChassisBox(camera, *entity, renderTransform);
-            if (state.id == vehicles.localVehicleId()) {
-                char info[320];
-                const float hx = spec->collisionHalfExtents.x > 0.0f
-                    ? spec->collisionHalfExtents.x * 2.0f
-                    : spec->halfExtents.x * 2.0f;
-                const float hy = spec->collisionHalfExtents.y > 0.0f
-                    ? spec->collisionHalfExtents.y * 2.0f
-                    : spec->halfExtents.y * 2.0f;
-                const float hz = spec->collisionHalfExtents.z > 0.0f
-                    ? spec->collisionHalfExtents.z * 2.0f
-                    : spec->halfExtents.z * 2.0f;
+            drawDebugChassisBox(camera, newCenter, newSize, renderTransform);
+            {
+                char info[384];
                 std::snprintf(info, sizeof(info),
-                    "%s | profile %s | nativeOverride=%s | cfgRev=%llu | "
-                    "hitbox %.3f x %.3f x %.3f @ %.3f,%.3f,%.3f",
+                    "%s | profile %s | nativeOverride=%s | source=%s | cfgRev=%llu | nativeAppliedRev=%llu | "
+                    "hitbox %.3f x %.3f x %.3f @ %.3f,%.3f,%.3f | suspension=%s",
                     state.templateId.c_str(), state.profileId.c_str(),
                     spec->nativePhysicsOverride ? "true" : "false",
+                    hasAppliedNative
+                        ? "native-solver-applied"
+                        : (spec->nativePhysicsOverride
+                               ? "configured-native (solver readback unavailable)"
+                               : "configured-template"),
                     (unsigned long long)
                         VehicleConfigRegistry::instance().revision(),
-                    hx, hy, hz, spec->collisionCenter.x,
-                    spec->collisionCenter.y, spec->collisionCenter.z);
+                    (unsigned long long)appliedNativeRevision,
+                    newSize.x, newSize.y, newSize.z,
+                    newCenter.x, newCenter.y, newCenter.z,
+                    hasAppliedNative ? "presentation-derived/unavailable-native-compression"
+                                     : "unavailable");
                 const bool highlight = nowSec < sInspector.flashUntil;
                 DebugVis::drawDiagnosticWorldLabel(
                     glm::vec3(renderTransform[3]) + glm::vec3(0.0f, 0.0f, 1.0f),
                     info, highlight
                         ? glm::vec4(1.0f, 0.95f, 0.2f, 1.0f)
                         : glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
-                if (!sInspector.change.empty()) {
+                if (highlight && !sInspector.change.empty()) {
                     DebugVis::drawDiagnosticWorldLabel(
                         glm::vec3(renderTransform[3]) + glm::vec3(0.0f, 0.0f, 1.22f),
                         sInspector.change.c_str(),

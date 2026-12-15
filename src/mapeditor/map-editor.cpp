@@ -8697,9 +8697,28 @@ void MapEditor::renderWorld(Camera& camera)
             else if (hovered) color = glm::vec4(0.4f, 1.0f, 1.0f, 1.0f);
             const glm::vec3 half = glm::max(glm::vec3(0.05f),
                                             goal.halfExtents);
-            DebugVis::drawWireBox(camera, goal.center, half, color);
             const glm::vec3 facing = glm::length(goal.facing) > 1e-4f
                 ? glm::normalize(goal.facing) : glm::vec3(1.0f, 0.0f, 0.0f);
+            // The scorer uses facing/lateral/up, so draw the same oriented
+            // volume instead of an axis-aligned box that misleads rotated goals.
+            const glm::vec3 lateral = glm::normalize(glm::vec3(
+                -facing.y, facing.x, 0.0f));
+            const glm::vec3 up(0.0f, 0.0f, 1.0f);
+            glm::vec3 corners[8];
+            for (int i = 0; i < 8; ++i)
+            {
+                const float sx = (i & 1) ? 1.0f : -1.0f;
+                const float sy = (i & 2) ? 1.0f : -1.0f;
+                const float sz = (i & 4) ? 1.0f : -1.0f;
+                corners[i] = goal.center + facing * (sx * half.x) +
+                    lateral * (sy * half.y) + up * (sz * half.z);
+            }
+            static const int kEdges[12][2] = {
+                {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},
+                {4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
+            for (const auto& edge : kEdges)
+                DebugVis::drawLine(camera, corners[edge[0]],
+                                   corners[edge[1]], color);
             DebugVis::drawLine(camera, goal.center,
                                goal.center + facing * half.x, color);
             DebugVis::drawPointCross(camera, goal.center, 0.35f, color);

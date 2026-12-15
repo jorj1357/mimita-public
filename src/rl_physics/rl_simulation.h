@@ -196,6 +196,12 @@ struct WheelDiagnostics {
 struct CarDiagnostics {
     uint32_t carId = 0;
     uint32_t entityId = 0;
+    // Native geometry actually passed to the solver for this car. This is
+    // captured from the applied solver configuration, not re-read from a
+    // template, so presentation/debug overlays can distinguish template data
+    // from effective native truth. Unsupported fields remain unavailable.
+    bool nativeConfigAvailable = false;
+    NativeCarConfig nativeConfig;
     bool onGround = false;
     bool worldContact = false;
     Vec3 worldContactNormal;

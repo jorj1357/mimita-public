@@ -95,6 +95,12 @@ public:
     const char* backendName() const;
     const char* stepOperation() const;
     rl_physics::BackendIdentity backendIdentity() const;
+    // Reads the native CarConfig actually applied to the live RocketGPU solver
+    // for this vehicle. Returns false until the solver has created the car or
+    // when the active backend is not RocketGPU.
+    bool appliedNativeCarConfig(uint32_t vehicleId,
+                                rl_physics::NativeCarConfig& out,
+                                uint64_t& appliedRevision) const;
 
     bool initialize(const World& world, std::string& error);
     bool ensureCar(const VehicleState& vehicle, const VehicleSpec& spec,

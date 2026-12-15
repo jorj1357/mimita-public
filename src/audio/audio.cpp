@@ -91,7 +91,15 @@ struct ActiveSound {
     float maxDistance = 0.0f;
     float createdTime = 0.0f;
     unsigned int ownerId = 0;
+    float startSeconds = 0.0f;
     float endSeconds = 0.0f;
+    uint32_t sampleRate = 0;
+    uint64_t startFrame = 0;
+    uint64_t endFrame = 0;
+    bool loop = false;
+    float loopCrossfadeSeconds = 0.0f;
+    bool loopSeekInProgress = false;
+    std::string resolvedPath;
     AudioCategory category = AudioCategory::Impacts;
     SpatialAudioMode mode = SpatialAudioMode::Legacy;
     SpatialProfile profile;
@@ -454,7 +462,8 @@ static void logSpatialConfig(const char* eventName, bool ok)
 static void startSound(const std::string& name, float volume, float pitch,
                        const glm::vec3* position, float maxDistance,
                        float startSeconds, float endSeconds, unsigned int ownerId,
-                       AudioCategory category)
+                       AudioCategory category, bool loop = false,
+                       float loopCrossfadeSeconds = 0.0f)
 {
     MIMITA_PERF_SCOPE("Audio::StartSound");
     { MIMITA_PERF_SCOPE("Audio::StartSound::InitAudio"); initAudioOnce(); }
@@ -498,7 +507,19 @@ static void startSound(const std::string& name, float volume, float pitch,
     active->maxDistance = maxDistance;
     active->createdTime = gAudioTime;
     active->ownerId = ownerId;
+    active->startSeconds = std::max(0.0f, startSeconds);
     active->endSeconds = std::max(0.0f, endSeconds);
+    active->sampleRate = active->decoder.outputSampleRate;
+    active->startFrame = static_cast<uint64_t>(
+        active->startSeconds * active->sampleRate);
+    active->endFrame = active->endSeconds > 0.0f
+        ? static_cast<uint64_t>(active->endSeconds * active->sampleRate)
+        : 0;
+    if (active->endFrame > 0 && active->endFrame <= active->startFrame)
+        active->endFrame = active->startFrame + 1;
+    active->loop = loop && active->endFrame > active->startFrame;
+    active->loopCrossfadeSeconds = std::max(0.0f, loopCrossfadeSeconds);
+    active->resolvedPath = ::soundPath(name);
     active->category = category;
 
     const SpatialAudioData& spatialData = SpatialAudioConfig::instance().data();
@@ -519,6 +540,12 @@ static void startSound(const std::string& name, float volume, float pitch,
       if (startSeconds > 0.0f) {
           const ma_uint64 frame = static_cast<ma_uint64>(startSeconds * active->decoder.outputSampleRate);
           ma_sound_seek_to_pcm_frame(&active->sound, frame);
+      }
+      if (active->loopCrossfadeSeconds > 0.0f) {
+          ma_sound_set_fade_in_milliseconds(
+              &active->sound, 0.0f, 1.0f,
+              static_cast<ma_uint64>(std::max(
+                  1.0f, active->loopCrossfadeSeconds * 1000.0f)));
       }
       if (position) {
           ma_sound_set_position(&active->sound, position->x, position->y, position->z);
@@ -669,6 +696,20 @@ void audioUpdate(float dt)
                 active->endSeconds > 0.0f &&
                 ma_sound_get_cursor_in_seconds(&active->sound, &cursorSeconds) == MA_SUCCESS &&
                 cursorSeconds >= active->endSeconds;
+            if (active && active->initialized && active->loop &&
+                reachedConfiguredEnd && !ma_sound_at_end(&active->sound)) {
+                // Repeat only the configured [start,end] segment. A short
+                // fade-in is the loop boundary smoothing requested by the
+                // recipe (0 disables it).
+                ma_sound_seek_to_pcm_frame(&active->sound, active->startFrame);
+                if (active->loopCrossfadeSeconds > 0.0f) {
+                    ma_sound_set_fade_in_milliseconds(
+                        &active->sound, 0.0f, 1.0f,
+                        static_cast<ma_uint64>(std::max(
+                            1.0f, active->loopCrossfadeSeconds * 1000.0f)));
+                }
+                return false;
+            }
             if (!active || !active->initialized || ma_sound_at_end(&active->sound) || reachedConfiguredEnd) {
                 if (active) {
                     if (gSoundDebug)
@@ -731,14 +772,37 @@ void AudioManager::play(const AudioEvent& event)
 
     if (event.retrigger && event.ownerId != 0)
         stopOwner(event.ownerId);
+    if (event.maxVoices > 0 && event.ownerId != 0) {
+        size_t ownerVoices = 0;
+        for (const auto& active : gActiveSounds)
+            if (active && active->initialized &&
+                active->ownerId == event.ownerId)
+                ++ownerVoices;
+        while (ownerVoices >= static_cast<size_t>(event.maxVoices)) {
+            auto oldest = gActiveSounds.end();
+            for (auto it = gActiveSounds.begin();
+                 it != gActiveSounds.end(); ++it) {
+                if (*it && (*it)->initialized &&
+                    (*it)->ownerId == event.ownerId) {
+                    oldest = it;
+                    break;
+                }
+            }
+            if (oldest == gActiveSounds.end())
+                break;
+            uninitVoice(**oldest);
+            gActiveSounds.erase(oldest);
+            --ownerVoices;
+        }
+    }
     if (event.world) {
         startSound(event.name, event.volume, event.pitch, &event.position, event.maxDistance,
                    event.startSeconds, event.endSeconds, event.ownerId,
-                   event.category);
+                   event.category, event.loop, event.loopCrossfadeSeconds);
     } else {
         startSound(event.name, event.volume, event.pitch, nullptr, 0.0f,
                    event.startSeconds, event.endSeconds, event.ownerId,
-                   event.category);
+                   event.category, event.loop, event.loopCrossfadeSeconds);
     }
 }
 
@@ -753,6 +817,36 @@ void AudioManager::stopOwner(unsigned int ownerId)
             return true;
         }),
         gActiveSounds.end());
+}
+
+std::vector<ActiveAudioVoiceInfo> queryActiveAudioVoices(
+    unsigned int ownerFilter)
+{
+    std::vector<ActiveAudioVoiceInfo> out;
+    for (const auto& active : gActiveSounds) {
+        if (!active || !active->initialized)
+            continue;
+        if (ownerFilter != 0 && active->ownerId != ownerFilter)
+            continue;
+        ActiveAudioVoiceInfo info;
+        info.ownerId = active->ownerId;
+        info.name = active->name;
+        info.resolvedPath = active->resolvedPath;
+        float cursor = 0.0f;
+        if (ma_sound_get_cursor_in_seconds(&active->sound, &cursor) ==
+            MA_SUCCESS)
+            info.cursorSeconds = cursor;
+        info.pitch = active->pitch;
+        info.volume = active->baseVolume;
+        info.sampleRate = active->sampleRate;
+        info.startSample = active->startFrame;
+        info.endSample = active->endFrame;
+        info.cursorSample = static_cast<uint64_t>(
+            std::max(0.0f, info.cursorSeconds) * active->sampleRate);
+        info.loop = active->loop;
+        out.push_back(std::move(info));
+    }
+    return out;
 }
 
 void AudioManager::stopAll()

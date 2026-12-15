@@ -9,6 +9,116 @@ interaction acceptance are pending.
 **Does not:** promise parity with every professional editor, publish content
 automatically, or require users to sign in or upload.
 
+## First playable slice — replay to a music edit
+
+The first usable path through Creator Studio lets a player turn a recent
+gameplay replay into a short, locally playable music edit without leaving
+MiMITA. This slice establishes the editing flow and shared project handoff.
+The complete editor goals below remain the target.
+
+### In-game flow
+
+1. Open **Create**, choose **Video**, then **New project**. The name field
+   starts with the UTC ISO 8601 time of the click and an editable video label.
+   Use the existing text field shortcuts, including select all and cut.
+   **Create** accepts defaults in one action. Start with 1080p at 60 fps,
+   and expose resolution and frame rate without requiring a settings wizard.
+2. In **Media**, choose a recent replay and a local music file. Show the
+   replay duration and the song duration. Offer recording start/stop and the
+   configured recent-clip action as ways to obtain replay material. With no
+   replay available, show how to record and return to the project.
+3. In **Compose**, show a preview, a playhead, and video, music, and text
+   tracks. Scrub the replay, mark in and out, and place the range on the
+   timeline. Trim or split it, move the pieces, and add a title. Play/pause
+   and undo/redo work with the current selection. Keep the source replay
+   unchanged.
+4. In **Music sync**, audition the song, tap tempo or enter BPM, and place
+   or adjust beat markers. Snap a cut to a marker. Apply a simple FOV or
+   speed change with keyframes on the selected clip. The preview follows the
+   same project clock as the music. Automatic beat detection can propose
+   markers when available, and the player can correct them.
+5. Save, close, and reopen the project. The same ranges, title, markers,
+   keyframes, and track positions appear. A missing source is identified and
+   can be relinked without losing the edit.
+6. Open **Export**. **Quick export** uses the in/out range when set, or the
+   active timeline when no range is set. Show path, resolution, frame rate,
+   and quality settings with usable defaults. Export in the background while
+   the player returns to the game. A progress notification ends with a
+   success or actionable failure. Clicking success opens the output folder
+   with the file selected.
+
+The tab names describe the proposed flow. The existing GUI v2 and command
+owners should supply the controls. Music sync can be a panel within Compose
+if it keeps the same actions accessible. The console remains available using
+the configured binding.
+
+### Example acceptance session
+
+Make a 10-second edit from one replay and one song. Select two replay ranges,
+place them in sequence, snap one cut to a manually marked beat, animate FOV
+between two values, and show a title over the second range. Save and reopen,
+then export a local MP4 at 1080p/60 fps. Decode and play the result. The two
+cuts, title, FOV change, and music must match the preview. At exactly 10 seconds
+and 60 fps, expect 600 output frames. Report the actual audio duration and
+alignment. Record the user's assessment of scrubbing, selection, and playback
+separately from machine evidence.
+
+### Scope of this milestone
+
+This slice includes the dashboard entry, replay and music import, basic
+timeline editing, a title, beat markers, one animated property, persistence,
+and local export. The larger target includes imported video and images, layered
+effects, arbitrary keyframes and curves, 3D text, automatic lyrics and silence
+removal, reusable templates, AI editing, and live collaboration. Keep those
+requirements in the full editor contract. The first slice does not require
+building the complete 2D, 3D, audio, or code editors to produce a video.
+
+### Existing owners / reuse map
+
+| Owner | Source evidence | Slice work |
+|---|---|---|
+| Replay capture and playback | `src/replay/replay-recorder*`, `replay-player*` | Reuse recording and playback. Verify the active capture settings and bindings. |
+| Replay editing and camera | `src/replay/replay-editor*`, `replay-camera*` | Reuse range and camera behavior where compatible. Connect clip-local keyframes to project time. |
+| Video project storage | `src/replay/video-project-store.*`, `replay-editor-commands.cpp` | `video_project` exposes create, add-replays, and open operations. Extend the validated model for music, titles, and edits as needed. |
+| Export | `src/replay/replay-export*` | Reuse the existing replay rendering and encoder path where applicable. Verify composition and background lifetime before claiming project export. |
+| Studio and UI | [Creator Studio](creator-studio.md), [GUI v2](../gui/guiv2.md) | Connect the Create entry and editing panels to the same validated project operations. |
+| Audio | [MiMITA DAW](mimita-daw.md) | Reuse audio playback and sample timing where available. A full DAW is outside the first slice. |
+
+Source inspection on 2026-12-15 confirms the project command and queued store
+operations exist. The complete dashboard-to-export interaction, music sync,
+and composed export have no runtime proof in this review. A replay export
+backend alone does not establish composition export.
+
+### R-VIDEO-SLICE-01 — Playable replay edit
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | First video editing slice | Video editor, project store, replay and export owners above | - | 2026-12-15 |
+
+| Numbers | Good events | Bad events | Falsifier |
+|---|---|---|---|
+| Example duration 10 s, output 60 fps, 600 frames. Beat and edit share one project timestamp. | Existing `video_editor.project.saved`, `.opened`, `video_editor.clip.added`, `video_editor.camera.keyframed`, `video_editor.export.validated` | Existing `video_editor.edit.rejected`, `video_editor.media.missing`, `video_editor.export.failed` and `.invalid` | Reopened edits differ, the cut misses its marker, preview and output disagree, or export is reported valid before full decode. |
+
+Record project ID and revision with the source hashes, selected ranges, marker
+and cut timestamps, camera values, output frame count, audio alignment and
+export job ID. Use the existing event envelope and add bounded diagnostics
+for missing evidence. Exercise missing media and export failure as well as
+the happy path. The example dimensions and duration are acceptance fixtures;
+the project settings own user-selectable values.
+
+### Decision log — 2026-12-15
+
+Decision: start with a replay-to-music edit accessible from the shared Create
+dashboard. Keep the complete editor goals below.
+
+Rationale: a finished local clip lets the creator evaluate the editing flow
+while exercising reusable project navigation, timing and persistence.
+
+Evidence/context: user context `ctx-fa261d0ec43f`. The proposed 1080p/60 fps
+defaults and panel arrangement are open to interaction review.
+
+Agreed by: user for video-first direction. Slice details are proposed for review.
+
 ## Product goal
 
 MiMITA has one creator application inside the game. The video editor, replay

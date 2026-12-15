@@ -1,0 +1,688 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit contract for config/presentation/rocket-league-presentation.json. Dynamic effects and cues maps use conservative single-key-segment * wildcards; keys containing dots (for example boost.loop) match one key segment. Runtime mutation cases are separate and currently zero.",
+  "contracts": [
+    {
+      "id": "rocket-league-presentation",
+      "description": "Shared live-editable Rocket League presentation recipes: engine audio, flip indicator, dynamic effect recipes, and dynamic audio cue recipes. Classification is based on inspection of src/vehicles/vehicle-audio.cpp, src/vehicles/vehicle-system.cpp, and src/audio/audio-map.cpp; runtime mutation proof is not claimed.",
+      "files": [
+        "config/presentation/rocket-league-presentation.json"
+      ],
+      "fields": {
+        "cues.*.asset": {
+          "type": "string",
+          "units": "sound code / asset reference",
+          "range": {
+            "minLength": 1
+          },
+          "validation": "Asset string; empty skips the cue recipe during cue-map reload.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.asset)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes audio asset played for a named cue.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE"
+        },
+        "cues.*.cooldownSeconds": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0
+          },
+          "validation": "Numeric cooldown; loader clamps negative values to 0; play() suppresses retrigger within cooldown.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.cooldownSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes minimum replay interval for the cue.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE"
+        },
+        "cues.*.input": {
+          "type": "array",
+          "units": "metric units (impulse or m/s)",
+          "range": {
+            "length": 2,
+            "itemType": "number"
+          },
+          "validation": "Two-element numeric [min,max] input range; loader forces max=min+1 when max<=min.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.inputMin/inputMax)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes normalization of cue metric for volume/pitch curves.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE"
+        },
+        "cues.*.loopSeconds": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0
+          },
+          "validation": "Optional numeric loop duration; loader stores recipe.loopSeconds but no runtime consumer was found in src/audio.",
+          "runtimeConsumer": null,
+          "consumerStatus": "none",
+          "observableEffect": "None observed: parsed into AudioCueRecipe.loopSeconds but never applied by playback code.",
+          "reloadMechanism": "AudioCueMap::pollReload replaces the recipe, but no runtime playback consumer uses loopSeconds.",
+          "classification": "UNSUPPORTED",
+          "required": false
+        },
+        "cues.*.maxDistance": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 1
+          },
+          "validation": "Numeric max distance; loader clamps to at least 1.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.maxDistance)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes spatial attenuation distance for the cue.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE"
+        },
+        "cues.*.pitch.curve": {
+          "type": "array",
+          "units": "[[normalized_input, multiplier], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, empty/object-missing keeps fallback.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.pitch)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes cue pitch curve response.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE"
+        },
+        "cues.*.pitchScale": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0.05,
+            "max": 4
+          },
+          "validation": "Optional numeric pitch scale; loader clamps to [0.05,4].",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.pitchScale)",
+          "consumerStatus": "verified",
+          "observableEffect": "Scales cue pitch output.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "cues.*.spatial": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Optional boolean; loader default true selects world-positioned playback versus non-spatial playback.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.spatial)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes whether cue plays as world spatial sound.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "cues.*.volume.curve": {
+          "type": "array",
+          "units": "[[normalized_input, multiplier], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, empty/object-missing keeps fallback.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.volume)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes cue volume curve response.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE"
+        },
+        "cues.*.volumeScale": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0
+          },
+          "validation": "Optional numeric volume scale; loader clamps below zero to 0.",
+          "runtimeConsumer": "src/audio/audio-map.cpp:AudioCueMap::pollReload/play (recipe.volumeScale)",
+          "consumerStatus": "verified",
+          "observableEffect": "Scales cue volume output.",
+          "reloadMechanism": "AudioCueMap::pollReload (src/audio/audio-map.cpp) polls file mtime on cue play, swaps the complete cues map, and keeps the previous map on parse failure.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "effects.*.color": {
+          "type": "array",
+          "units": "rgb",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "validation": "Optional three-component color; loader clamps each component to [0,1] and falls back if malformed.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.color)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes spawned presentation effect color.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "effects.*.enabled": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean recipe flag; false suppresses the cue before audio/effect emission.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.enabled)",
+          "consumerStatus": "verified",
+          "observableEffect": "Disables/enables a presentation effect recipe by event name.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "effects.*.gameplaySupport": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "values": [
+              "implemented",
+              "implemented_source_pending_wiring",
+              "unsupported_mechanic"
+            ]
+          },
+          "validation": "String status; 'unsupported_mechanic' suppresses the cue, other values are logged in vehicle.presentation.cue.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.gameplaySupport)",
+          "consumerStatus": "verified",
+          "observableEffect": "Marks a recipe supported/unsupported and suppresses unsupported mechanics; values are logged.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "effects.*.kind": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "values": [
+              "continuous",
+              "one_shot",
+              "indicator",
+              "indicator_curve",
+              "unsupported"
+            ]
+          },
+          "validation": "String recipe kind; runtime uses 'continuous' for a shorter replacement cadence, other kinds are logged/validated.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.kind)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes effect recipe kind and continuous-cue refresh cadence.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "effects.*.lifetime": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0.02,
+            "max": 10
+          },
+          "validation": "Optional numeric value; loader clamps to declared range and falls back when absent.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.lifetime)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes spawned effect lifetime.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "effects.*.opacity": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Optional numeric value; loader clamps to declared range and falls back when absent.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.opacity)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes spawned effect opacity.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "effects.*.scale": {
+          "type": "number",
+          "units": "scale multiplier",
+          "range": {
+            "min": 0.01,
+            "max": 5
+          },
+          "validation": "Optional numeric value; loader clamps to declared range and falls back when absent.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (recipe.scale)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes spawned effect size.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "engine.asset": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": {
+            "minLength": 1
+          },
+          "validation": "Asset path string; empty falls back to spec.engineSound/default, and resolved asset duration is validated on change.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.asset)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine audio source asset and audible engine loop/pulse.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.endSeconds.curve": {
+          "type": "array",
+          "units": "[[normalized_input, value], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, points sorted by x, empty/object-missing keeps fallback curve.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.endSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes requested crop end time curve. Clamped/evaluated in gameplay audio update.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.loopCrossfadeSeconds": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0,
+            "max": 0.25
+          },
+          "validation": "Loader clamps to [0,0.25].",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.loopCrossfadeSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine loop crossfade duration.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.loopEnabled": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean flag; loop is enabled only when retriggerEnabled is false.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.loopEnabled)",
+          "consumerStatus": "verified",
+          "observableEffect": "Toggles engine audio looping when retrigger is disabled.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.maxConcurrentVoices": {
+          "type": "integer",
+          "units": "voices",
+          "range": {
+            "min": 1,
+            "max": 16
+          },
+          "validation": "Integer; loader clamps to [1,16].",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.maxConcurrentVoices)",
+          "consumerStatus": "verified",
+          "observableEffect": "Caps simultaneous engine audio voices.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.pitch.curve": {
+          "type": "array",
+          "units": "[[normalized_input, value], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, points sorted by x, empty/object-missing keeps fallback curve.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.pitch)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine audio pitch curve. Clamped/evaluated in gameplay audio update.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.retriggerEnabled": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean flag; true schedules cropped pulses at retriggerIntervalSeconds, false allows loop behavior.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.retriggerEnabled)",
+          "consumerStatus": "verified",
+          "observableEffect": "Toggles engine audio retrigger pulsing versus looping.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.retriggerIntervalSeconds.curve": {
+          "type": "array",
+          "units": "[[normalized_input, value], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, points sorted by x, empty/object-missing keeps fallback curve.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.retriggerIntervalSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes pulse retrigger interval curve. Clamped/evaluated in gameplay audio update.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.speedInput": {
+          "type": "array",
+          "units": "m/s",
+          "range": {
+            "length": 2,
+            "itemType": "number"
+          },
+          "validation": "Two-element numeric [min,max] speed range; loader forces max=min+1 when max<=min.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.speedMin/speedMax)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes speed normalization for engine start/end, pitch, volume, and retrigger curves.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.startSeconds.curve": {
+          "type": "array",
+          "units": "[[normalized_input, value], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, points sorted by x, empty/object-missing keeps fallback curve.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.startSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes requested crop start time curve. Clamped/evaluated in gameplay audio update.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "engine.volume.curve": {
+          "type": "array",
+          "units": "[[normalized_input, value], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, points sorted by x, empty/object-missing keeps fallback curve.",
+          "runtimeConsumer": "src/vehicles/vehicle-audio.cpp:engineAudioRecipe -> updateVehicleEngineAudio (recipe.volume)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine audio volume curve. Clamped/evaluated in gameplay audio update.",
+          "reloadMechanism": "engineAudioRecipe (src/vehicles/vehicle-audio.cpp) polls file mtime on vehicle audio updates, parses engine, replaces the recipe, and logs vehicle.audio.engine.recipe; invalid edits keep the last known-good recipe.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.ballColor": {
+          "type": "array",
+          "units": "rgb",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "validation": "Three-component color; loader clamps each component to [0,1].",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipBallColor)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes ball-restored flip indicator color.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.ballRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.01,
+            "max": 2
+          },
+          "validation": "Numeric value; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipBallRadius)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes ball-restored flip indicator radius.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.ballResetEffect": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:reduceRocketLeaguePresentationEvents/flip config loader -> emitRocketLeaguePresentationCue",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects the effect cue name emitted on authoritative flip expiry/consumption/ball restoration.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.consumptionEffect": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:reduceRocketLeaguePresentationEvents/flip config loader -> emitRocketLeaguePresentationCue",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects the effect cue name emitted on authoritative flip expiry/consumption/ball restoration.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.decayCurve.curve": {
+          "type": "array",
+          "units": "[[normalized_remaining, scale], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number"
+            }
+          },
+          "validation": "Array of [x,y] numeric pairs; malformed rows ignored, points sorted by x, empty keeps fallback.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipDecay)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes flip indicator visual decay curve.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.expirationEffect": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:reduceRocketLeaguePresentationEvents/flip config loader -> emitRocketLeaguePresentationCue",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects the effect cue name emitted on authoritative flip expiry/consumption/ball restoration.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.fadeDurationSeconds": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0.01,
+            "max": 5
+          },
+          "validation": "Numeric value; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipFadeDurationSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes flip indicator fade duration.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.normalColor": {
+          "type": "array",
+          "units": "rgb",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "validation": "Three-component color; loader clamps each component to [0,1].",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipNormalColor)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes normal flip indicator color.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.opacity": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Numeric value; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipOpacity)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes flip indicator opacity.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.positionOffsetM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "Three-component numeric vector; non-vec3 falls back to default.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipPositionOffset)",
+          "consumerStatus": "verified",
+          "observableEffect": "Offsets flip indicator render position.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.radiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.01,
+            "max": 2
+          },
+          "validation": "Numeric value; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipRadius)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes normal flip indicator radius.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.refreshIntervalTicks": {
+          "type": "integer",
+          "units": "ticks",
+          "range": {
+            "min": 1,
+            "max": 120
+          },
+          "validation": "Integer tick count; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipRefreshIntervalTicks)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes flip indicator spawn refresh cadence.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.shape": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "values": [
+              "sphere"
+            ]
+          },
+          "validation": "String shape; runtime spawns only when shape == 'sphere'.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipShape)",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects flip indicator visual shape; non-sphere suppresses indicator spawn.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.sounds.available": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:flip config loader -> emitRocketLeaguePresentationCue audio cue override",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects authoritative audio cue played for that flip transition.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.sounds.ballReset": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:flip config loader -> emitRocketLeaguePresentationCue audio cue override",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects authoritative audio cue played for that flip transition.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.sounds.consumed": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:flip config loader -> emitRocketLeaguePresentationCue audio cue override",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects authoritative audio cue played for that flip transition.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.sounds.expired": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String effect/sound name present in the configuration; no runtime reader was found in src/vehicles or src/audio.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:flip config loader -> emitRocketLeaguePresentationCue audio cue override",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects authoritative audio cue played for that flip transition.",
+          "reloadMechanism": "Presentation config reload runs, but this field has no runtime consumer.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.visualAnimationDurationTicks": {
+          "type": "integer",
+          "units": "ticks",
+          "range": {
+            "min": 1,
+            "max": 1200
+          },
+          "validation": "Integer tick count; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipAnimationDurationTicks)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes flip indicator pulse animation period in ticks.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        },
+        "flipIndicator.visualDecayReferenceSeconds": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0.01,
+            "max": 60
+          },
+          "validation": "Numeric value; loader clamps to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-system.cpp:vehiclePresentationFxConfig -> emitRocketLeaguePresentationCue/spawnRocketLeagueFlipIndicator (flipDecayReferenceSeconds)",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes remaining-time normalization for visual decay.",
+          "reloadMechanism": "vehiclePresentationFxConfig (src/vehicles/vehicle-system.cpp) polls file mtime when presentation cues/indicator are evaluated, replaces effects/flipIndicator config, and logs vehicle.presentation.fx_config; invalid edits keep last known-good recipes.",
+          "classification": "LIVE"
+        }
+      },
+      "runtimeTests": []
+    }
+  ]
+}

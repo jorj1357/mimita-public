@@ -1,0 +1,35 @@
+// Explicit schema-v2 custom native configuration numerically equivalent to
+// RocketGPU OctaneConfig(). Compare against octane_rl.json with native
+// override disabled. This file is the parity reference for live native edits.
+{
+  "schemaVersion": 2,
+  "id": "octane_native_equivalent",
+  "metadata": {
+    "description": "Explicit native override parity preset for RocketGPU OctaneConfig"
+  },
+  "physics": {
+    "mode": "native",
+    "native": {
+      "hitboxSizeM": [1.2050737, 0.86699408, 0.38659072],
+      "hitboxOffsetM": [0.1387566, 0.0, 0.20754987],
+      "frontAxleOffsetM": [0.5125, 0.259, 0.20754987],
+      "rearAxleOffsetM": [-0.3375, 0.295, 0.20754987],
+      "frontWheelRadiusM": 0.125,
+      "rearWheelRadiusM": 0.15,
+      "frontSuspensionRestM": 0.38754988,
+      "rearSuspensionRestM": 0.37054989,
+      "steerAngleCurveDeg": [30.570510864, 18.294261932, 10.429570198, 6.055888176, 4.874049187, 1.979178667],
+      "powerslideSteerCurveDeg": [22.478458405, 7.224311352],
+      "dodgeDeadzone": 0.5,
+      "bodyId": 147,
+      "spawnZM": 0.3602,
+      "threeWheels": false
+    }
+  },
+  "visual": {
+    "renderShell": "",
+    "renderOffsetM": [0.0, 0.0, 0.0],
+    "renderRotationEulerDeg": [0.0, 0.0, 0.0],
+    "renderScale": [1.0, 1.0, 1.0]
+  }
+}

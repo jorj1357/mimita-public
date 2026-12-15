@@ -1,0 +1,423 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit discovery pruning and file-level exclusion policy for the repository JSON contract checker. Contract globs take precedence over these exclusions; everything not contracted and not matched here is an unclassified-file error.",
+  "discovery": {
+    "extensions": [
+      ".json",
+      ".jsonc"
+    ],
+    "ignoreDirectories": [
+      {
+        "name": ".git",
+        "reason": "Git metadata, not repository source files"
+      },
+      {
+        "name": ".dev",
+        "reason": "Local dev-loop runtime state"
+      },
+      {
+        "name": ".opencode",
+        "reason": "Local tool state"
+      },
+      {
+        "name": ".codex",
+        "reason": "Local tool state"
+      },
+      {
+        "name": ".vscode",
+        "reason": "Local editor state"
+      },
+      {
+        "name": ".tmp.drivedownload",
+        "reason": "Transient download staging"
+      },
+      {
+        "name": ".tmp.driveupload",
+        "reason": "Transient upload staging"
+      },
+      {
+        "name": "build",
+        "reason": "Generated build outputs and caches"
+      },
+      {
+        "name": "dist",
+        "reason": "Generated distribution artifacts"
+      },
+      {
+        "name": "node_modules",
+        "reason": "Third-party package installation directory"
+      },
+      {
+        "name": "__pycache__",
+        "reason": "Generated Python bytecode"
+      }
+    ]
+  },
+  "exclusions": [
+    {
+      "pattern": "config/contracts/*.json",
+      "category": "contract-registry-metadata",
+      "reason": "Contract registry and classification policy files are tooling inputs checked by the registry validator, not runtime configuration targets."
+    },
+    {
+      "pattern": "config/accounts/**/*.json",
+      "category": "save-data",
+      "reason": "Per-account profile/save state, not authored configuration; runtime mutations are not repository config contracts."
+    },
+    {
+      "pattern": "config/animations/**/*.json",
+      "category": "asset-metadata",
+      "reason": "Animation clip, library, set, and import metadata owned by animation asset tooling; contract backlog outside this initial registry."
+    },
+    {
+      "pattern": "config/reference/**/*.json",
+      "category": "reference-fixture",
+      "reason": "Recorded reference baselines and forensic fixtures, not live game configuration."
+    },
+    {
+      "pattern": "config/probe/**/*.json",
+      "category": "reference-fixture",
+      "reason": "Diagnostic probe fixtures, not live game configuration."
+    },
+    {
+      "pattern": "config/coverage/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Repository coverage manifests consumed by devscripts tooling, not runtime game configuration."
+    },
+    {
+      "pattern": "config/invariants/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Invariant/check metadata consumed by devscripts and tests, not runtime game configuration."
+    },
+    {
+      "pattern": "config/hot-reload/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Hot-reload packet/state ledger metadata consumed by tooling, not runtime game configuration."
+    },
+    {
+      "pattern": "config/dev-loop/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Dev-loop policy metadata consumed by repository tooling, not runtime game configuration."
+    },
+    {
+      "pattern": "config/source-owners.json",
+      "category": "tooling-metadata",
+      "reason": "Source ownership metadata for tooling, not runtime game configuration."
+    },
+    {
+      "pattern": "config/header-fanout-allowlist.json",
+      "category": "tooling-metadata",
+      "reason": "Header fan-out allowlist for build tooling, not runtime game configuration."
+    },
+    {
+      "pattern": "config/game-static-gate.json",
+      "category": "tooling-metadata",
+      "reason": "Static quality-gate configuration for tooling, not runtime game configuration."
+    },
+    {
+      "pattern": "config/version.json",
+      "category": "tooling-metadata",
+      "reason": "Version metadata, not gameplay configuration."
+    },
+    {
+      "pattern": "config/dev-superadmin.example.json",
+      "category": "config-example",
+      "reason": "Checked-in example credentials/config template, not an active runtime configuration file."
+    },
+    {
+      "pattern": "config/gamemodes/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Gamemode configuration (including masterlist) not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/weapons/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Weapon definitions and masterlists not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/gui/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "GUI layout/state configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/maps/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Map configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/worldgen/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Worldgen chunk/profile configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/vehicles/car_sedan.json",
+      "category": "active-config-uncontracted",
+      "reason": "Legacy car_sedan vehicle template not yet covered by an explicit field contract; tracked as contract backlog. Contracted vehicle templates are matched by contracts before exclusions."
+    },
+    {
+      "pattern": "config/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Top-level active authored/runtime configuration not yet covered by an explicit field contract; excluded from current contract coverage by policy so the backlog stays visible."
+    },
+    {
+      "pattern": "config/actor-presets/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active actor-presets configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/audio/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active audio configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/cameras/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active cameras configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/debug/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active debug configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/disasters/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active disasters configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/effects/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active effects configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/gameplay/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active gameplay configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/input/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active input configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/luau/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active luau configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/mode-packs/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active mode-packs configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/movement/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active movement configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/netcode/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active netcode configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/network/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active network configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/networking/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active networking configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/npcpresets/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active npcpresets configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/procedural-world/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active procedural-world configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/replay/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active replay configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/rl/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active rl configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/rpg/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active rpg configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/vehicle-profiles/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active vehicle-profiles configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/video/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active video configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "config/world-projects/**/*.json",
+      "category": "active-config-uncontracted",
+      "reason": "Active world-projects configuration not yet covered by an explicit field contract; tracked as contract backlog."
+    },
+    {
+      "pattern": "external/**/*.json",
+      "category": "third-party",
+      "reason": "Vendored third-party source/dependency data; not MiMITA-authored configuration."
+    },
+    {
+      "pattern": "replays/**/*.json",
+      "category": "replay-data",
+      "reason": "Recorded game replay/session artifacts generated by runtime runs."
+    },
+    {
+      "pattern": "logs/**/*.json",
+      "category": "journal",
+      "reason": "Runtime logs, journals, and diagnostic snapshots generated by runs."
+    },
+    {
+      "pattern": "docs/**/*.json",
+      "category": "documentation-metadata",
+      "reason": "Documentation research/measurement/issue payloads, not runtime configuration."
+    },
+    {
+      "pattern": "assets/**/*.json",
+      "category": "asset-metadata",
+      "reason": "Asset metadata and manifests owned by asset pipelines, not runtime configuration."
+    },
+    {
+      "pattern": "devscripts/scenarios/**/*.json",
+      "category": "test-fixture",
+      "reason": "Scenario input fixtures for runtime tests, not runtime configuration."
+    },
+    {
+      "pattern": "devscripts/dev-profiles/**/*.json",
+      "category": "test-fixture",
+      "reason": "Developer scenario-runner profiles, not runtime configuration."
+    },
+    {
+      "pattern": "devscripts/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Developer tool configuration/metadata, not runtime game configuration."
+    },
+    {
+      "pattern": "package.json",
+      "category": "package-manifest",
+      "reason": "Node package manifest."
+    },
+    {
+      "pattern": "package-lock.json",
+      "category": "package-manifest",
+      "reason": "Generated Node package lockfile."
+    },
+    {
+      "pattern": "website/package.json",
+      "category": "package-manifest",
+      "reason": "Website Node package manifest."
+    },
+    {
+      "pattern": "website/package-lock.json",
+      "category": "package-manifest",
+      "reason": "Generated website Node package lockfile."
+    },
+    {
+      "pattern": "website/public/*.generated.json",
+      "category": "generated",
+      "reason": "Generated public website content (articles/news)."
+    },
+    {
+      "pattern": "website/public/*.json",
+      "category": "documentation-metadata",
+      "reason": "Website public content metadata, not runtime game configuration."
+    },
+    {
+      "pattern": "website/server/**/*.json",
+      "category": "generated",
+      "reason": "Website server manifests/version metadata, not runtime game configuration."
+    },
+    {
+      "pattern": "website/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Website tooling/config metadata, not runtime game configuration."
+    },
+    {
+      "pattern": "work/**/*.json",
+      "category": "generated",
+      "reason": "Measurement/experiment work artifacts, not runtime configuration."
+    },
+    {
+      "pattern": "userdata/**/*.json",
+      "category": "save-data",
+      "reason": "Player/world save data, not authored configuration."
+    },
+    {
+      "pattern": "Characters/**/*.json",
+      "category": "asset-metadata",
+      "reason": "Character asset metadata, not runtime configuration."
+    },
+    {
+      "pattern": "manifests/**/*.json",
+      "category": "generated",
+      "reason": "Release/build manifest generated for packaging."
+    },
+    {
+      "pattern": "tools/**/*.json",
+      "category": "config-example",
+      "reason": "Example or tool-side config fixture, not runtime game configuration."
+    },
+    {
+      "pattern": "launcher/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Launcher tool configuration not yet covered by an explicit field contract."
+    },
+    {
+      "pattern": "coordinator-server/**/*.json",
+      "category": "tooling-metadata",
+      "reason": "Coordination server policy metadata, not runtime game configuration."
+    },
+    {
+      "pattern": "build-identity.json",
+      "category": "generated",
+      "reason": "Generated build identity metadata."
+    },
+    {
+      "pattern": ".tmp.*.json",
+      "category": "generated",
+      "reason": "Temporary local status/build scratch files."
+    },
+    {
+      "pattern": "rl-diagnostics.json",
+      "category": "generated",
+      "reason": "Generated diagnostic/measurement output."
+    },
+    {
+      "pattern": "rl-reference-comparison.json",
+      "category": "generated",
+      "reason": "Generated reference comparison output."
+    },
+    {
+      "pattern": "rl-tests.json",
+      "category": "generated",
+      "reason": "Generated test/measurement output."
+    },
+    {
+      "pattern": "temp_sync.json",
+      "category": "test-fixture",
+      "reason": "Scratch sync fixture, not runtime configuration."
+    },
+    {
+      "pattern": "tt.json",
+      "category": "test-fixture",
+      "reason": "Scratch manual test fixture, not runtime configuration."
+    }
+  ]
+}

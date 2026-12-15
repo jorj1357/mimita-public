@@ -1,0 +1,20 @@
+// Live presentation-only camera occlusion controls.
+// This never changes camera positioning, collision, or simulation state.
+{
+  "enabled": true,
+  "proximityFadeDistanceMeters": 0.75,
+  "obstructionFadeDistanceMeters": 0.45,
+  "minimumOpacity": 0.0,
+  "maximumOpacity": 1.0,
+  "fadeInSeconds": 0.08,
+  "fadeOutSeconds": 0.20,
+  "affectedGeometryCategories": {
+    "floor": true,
+    "walls": true,
+    "ceiling": true,
+    "other": true
+  },
+  "cameraDistanceReductionFallback": {
+    "enabled": false
+  }
+}

@@ -1,0 +1,3109 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit vehicle template field contracts. The legacy contract covers octane_rl.json and the preserved v1 archive; the schema-v2 contract covers the active skyline_rl.json. Fields are normalized nested paths; wheels[] and seats[] describe array-of-object items. Runtime mutation cases are declared separately and are never executed by static/build checks.",
+  "contracts": [
+    {
+      "id": "vehicle-rl-legacy-template",
+      "description": "Legacy Rocket League class vehicle template schema (flat chassis/tire/engine/wheels/seats). Covers octane_rl.json and the preserved v1 archive of skyline_rl.json. Classification is based on inspection of config/vehicles/*.json and src/vehicles/; runtime mutation proof is not claimed.",
+      "files": [
+        "config/vehicles/archive/skyline_rl.v1.json",
+        "config/vehicles/octane_rl.json"
+      ],
+      "fields": {
+        "angularDamping": {
+          "type": "number",
+          "units": "1/s",
+          "range": {
+            "min": 0,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0,50]; copied into PhysicalEntity angularDamping at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.angularDamping; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis angular damping after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "antiRollForceScale": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0.1,
+            "max": 100
+          },
+          "validation": "Loader clamps numeric value to [0.1,100]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.antiRollForceScale; src/vehicles/vehicle-system.cpp vehicle-system.cpp anti-roll solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes anti-roll force scale.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "bodyFriction": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Loader clamps to [0,2]; copied into PhysicalEntity friction at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.bodyFriction; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis contact friction after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "bodyRestitution": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Loader clamps to [0,2]; copied into PhysicalEntity restitution at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.bodyRestitution; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis world-contact restitution after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "bodyTexture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String texture path; empty triggers default texture path on spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.bodyTexture; src/vehicles/vehicle-system.cpp spawn entity.texturePath",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis body texture after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "bodyWallFriction": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Loader clamps to [0,2]; copied into PhysicalEntity wallFriction at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.bodyWallFriction; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis wall friction after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "brakes.handbrakeGripScale": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps brake field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.brakes.handbrakeGripScale; src/vehicles/vehicle-system.cpp brake solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes handbrake rear grip scale.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "brakes.handbrakeTorque": {
+          "type": "number",
+          "units": "N*m",
+          "range": {
+            "min": 0,
+            "max": 100000
+          },
+          "validation": "Loader clamps brake field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.brakes.handbrakeTorque; src/vehicles/vehicle-system.cpp brake solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes handbrake torque.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "brakes.maxTorque": {
+          "type": "number",
+          "units": "N*m",
+          "range": {
+            "min": 0,
+            "max": 100000
+          },
+          "validation": "Loader clamps brake field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.brakes.maxTorque; src/vehicles/vehicle-system.cpp brake solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes service brake torque.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "bumpStopDamping": {
+          "type": "number",
+          "units": "N/(m/s)",
+          "range": {
+            "min": 0,
+            "max": 1000000
+          },
+          "validation": "Loader clamps numeric value to [0,1000000]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.bumpStopDamping; src/vehicles/vehicle-system.cpp vehicle-system.cpp suspension solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes bump-stop damping (0 derives from damperRate).",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "bumpStopStiffness": {
+          "type": "number",
+          "units": "N/m",
+          "range": {
+            "min": 0,
+            "max": 10000000
+          },
+          "validation": "Loader clamps numeric value to [0,10000000]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.bumpStopStiffness; src/vehicles/vehicle-system.cpp vehicle-system.cpp suspension solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes bump-stop stiffness (0 derives from springRate).",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "centerOfMass": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric vector in metres; non-vec3 falls back to default.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.centerOfMass; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis centre of mass after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "coastDeceleration": {
+          "type": "number",
+          "units": "m/s^2",
+          "range": {
+            "min": 0,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0,50]; applied when no throttle/brake/steer input.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.coastDeceleration; src/vehicles/vehicle-system.cpp fixed-tick physics",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes no-input coast-down deceleration.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "coastSpinDamping": {
+          "type": "number",
+          "units": "1/s",
+          "range": {
+            "min": 0,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0,50]; applied as yaw/spin damping while coasting.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.coastSpinDamping; src/vehicles/vehicle-system.cpp fixed-tick physics",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes no-input spin damping.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "collisionCenter": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric vector in metres; collision box offset from chassis origin.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.collisionCenter; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes collision box placement after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "collisionHeight": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.05,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0.05,50]; collision box height may differ from render height.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.collisionHeight; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis collision box height after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "collisionLength": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.05,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0.05,50]; collision box length may differ from render length.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.collisionLength; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis collision box length after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "collisionWidth": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.05,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0.05,50]; collision box width may differ from render width.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.collisionWidth; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis collision box width after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "density": {
+          "type": "number",
+          "units": "kg/m^3",
+          "range": {
+            "min": 0.001,
+            "max": 1000000
+          },
+          "validation": "Loader clamps to [0.001,1e6]; copied into PhysicalEntity density.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.density; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis density after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "differential.biasRatio": {
+          "type": "number",
+          "units": "ratio",
+          "range": {
+            "min": 1,
+            "max": 10
+          },
+          "validation": "Loader clamps differential field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.biasRatio; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes differential bias ratio.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "differential.coastLock": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps differential field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.coastLock; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes coast lock fraction.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "differential.frontRearSplit": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps differential field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.frontRearSplit; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes front/rear torque split.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "differential.lockStrength": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps differential field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.lockStrength; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes differential locking strength.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "differential.powerLock": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps differential field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.powerLock; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes power-on lock fraction.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "differential.preloadTorque": {
+          "type": "number",
+          "units": "N*m",
+          "range": {
+            "min": 0,
+            "max": 100000
+          },
+          "validation": "Loader clamps differential field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.preloadTorque; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes differential preload torque.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "differential.type": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "values": [
+              "welded",
+              "race_lsd",
+              "open"
+            ]
+          },
+          "validation": "String differential type; runtime treats 'open' as no coupling and other types as limited-slip/welded modes.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.differential.type; src/vehicles/vehicle-system.cpp differential coupling",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes driven-wheel coupling behavior.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "dodgeDeadzone": {
+          "type": "number",
+          "units": "normalized stick magnitude",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps to [0,1]; supplied to native RocketGPU config.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.dodgeDeadzone; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU dodge deadzone and recreates the simulation car when changed.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "downforce": {
+          "type": "number",
+          "units": "game coefficient",
+          "range": {
+            "min": 0,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0,10]; applied in fixed-tick downforce calculation.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.downforce; src/vehicles/vehicle-system.cpp fixed-tick physics",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes downforce with speed.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "drag": {
+          "type": "number",
+          "units": "game coefficient (1/s)",
+          "range": {
+            "min": 0,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0,10]; applied in fixed-tick drag calculation.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.drag; src/vehicles/vehicle-system.cpp fixed-tick physics",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes velocity drag force.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engine.clutchKickBoost": {
+          "type": "number",
+          "units": "multiplier addition",
+          "range": {
+            "min": 0,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0,10].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseEngine -> VehicleSpec.engine.clutchKickBoost; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes clutch-kick boost torque.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engine.frictionTorque": {
+          "type": "number",
+          "units": "N*m",
+          "range": {
+            "min": 0,
+            "max": 5000
+          },
+          "validation": "Loader clamps to [0,5000].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseEngine -> VehicleSpec.engine.frictionTorque; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine friction torque.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engine.idleRpm": {
+          "type": "number",
+          "units": "rpm",
+          "range": {
+            "min": 1,
+            "max": 5000
+          },
+          "validation": "Loader clamps to [1,5000].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseEngine -> VehicleSpec.engine.idleRpm; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine idle speed.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engine.inertia": {
+          "type": "number",
+          "units": "kg*m^2",
+          "range": {
+            "min": 0.01,
+            "max": 50
+          },
+          "validation": "Loader clamps to [0.01,50].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseEngine -> VehicleSpec.engine.inertia; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine rotational inertia.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engine.redlineRpm": {
+          "type": "number",
+          "units": "rpm",
+          "range": {
+            "min": 1,
+            "max": 20000
+          },
+          "validation": "Loader clamps to [idleRpm+100,20000].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseEngine -> VehicleSpec.engine.redlineRpm; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine redline/shift points.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engine.torqueCurve": {
+          "type": "array",
+          "units": "[[rpm, N*m], ...]",
+          "range": {
+            "minItems": 1,
+            "itemRange": {
+              "length": 2,
+              "itemType": "number",
+              "itemRange": {
+                "min": 0
+              }
+            }
+          },
+          "validation": "Array of [rpm, torque] numeric pairs; loader ignores malformed rows, clamps torque >=0, and sorts by rpm.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseEngine -> VehicleSpec.engine.torqueCurve; src/vehicles/vehicle-system.cpp torque curve evaluation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine torque curve output.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "engineSound": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String sound path; consumed by vehicle engine audio events.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.engineSound; src/vehicles/vehicle-audio.cpp engine audio update",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes engine sound asset used by audio update.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer/audio reads the new spec pointer on its next update.",
+          "classification": "LIVE"
+        },
+        "gearbox.clutchCapacity": {
+          "type": "number",
+          "units": "N*m",
+          "range": {
+            "min": 1,
+            "max": 20000
+          },
+          "validation": "Loader clamps to [1,20000].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseGearbox -> VehicleSpec.gearbox.clutchCapacity; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes clutch torque capacity.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "gearbox.finalDrive": {
+          "type": "number",
+          "units": "ratio",
+          "range": {
+            "min": 0.1,
+            "max": 20
+          },
+          "validation": "Loader clamps to [0.1,20].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseGearbox -> VehicleSpec.gearbox.finalDrive; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes final drive ratio.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "gearbox.ratios": {
+          "type": "array",
+          "units": "gear ratio",
+          "range": {
+            "minItems": 3,
+            "itemType": "number"
+          },
+          "validation": "Numeric gear ratio list; loader falls back to defaults when fewer than 3 valid entries.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseGearbox -> VehicleSpec.gearbox.ratios; src/vehicles/vehicle-system.cpp gear selection",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes gear ratios/drivetrain speed-torque multiplication.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "gearbox.shiftTime": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Loader clamps to [0,2].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseGearbox -> VehicleSpec.gearbox.shiftTime; src/vehicles/vehicle-system.cpp drivetrain solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes gear shift lock duration.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "height": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.2,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0.2,10]; becomes half-extent z*2 on spawned entity.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.height; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis box height/collision extent after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "id": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "minLength": 1
+          },
+          "validation": "Non-empty template identifier; loader falls back to file stem when absent/empty.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.id; loadDirectory indexes specs by id",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects a vehicle template by id when spawning; reload rekeys the registry.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "idleSettleAngular": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps numeric value to [0,1]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.idleSettleAngular; src/vehicles/vehicle-system.cpp vehicle-system.cpp vehicle settle logic",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes angular idle settle gate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "idleSettleHorizontal": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps numeric value to [0,1]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.idleSettleHorizontal; src/vehicles/vehicle-system.cpp vehicle-system.cpp vehicle settle logic",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes horizontal idle settle gate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "idleSettleSpeed": {
+          "type": "number",
+          "units": "m/s",
+          "range": {
+            "min": 0,
+            "max": 50
+          },
+          "validation": "Loader clamps numeric value to [0,50]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.idleSettleSpeed; src/vehicles/vehicle-system.cpp vehicle-system.cpp vehicle settle logic",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes idle settle speed gate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "idleSettleVertical": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps numeric value to [0,1]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.idleSettleVertical; src/vehicles/vehicle-system.cpp vehicle-system.cpp vehicle settle logic",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes vertical idle settle gate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "interactionRadius": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 1,
+            "max": 50
+          },
+          "validation": "Loader clamps numeric value to [1,50]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.interactionRadius; src/vehicles/vehicle-system.cpp vehicle-system.cpp interaction prompt/seat request",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes F-interaction range for entering/exiting a vehicle.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "length": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.2,
+            "max": 30
+          },
+          "validation": "Loader clamps to [0.2,30]; becomes half-extent x*2 on spawned entity.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.length; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis box length/collision extent after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "linearDamping": {
+          "type": "number",
+          "units": "1/s",
+          "range": {
+            "min": 0,
+            "max": 20
+          },
+          "validation": "Loader clamps to [0,20]; copied into PhysicalEntity linearDamping at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.linearDamping; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis linear damping after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "massKg": {
+          "type": "number",
+          "units": "kg",
+          "range": {
+            "min": 1,
+            "max": 1000000
+          },
+          "validation": "Loader clamps to [1,1e6]; copied into PhysicalEntity mass and used in inertia refresh.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.massKg; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis mass/inertia after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "maxAngularSpeed": {
+          "type": "number",
+          "units": "rad/s",
+          "range": {
+            "min": 0,
+            "max": 100
+          },
+          "validation": "Loader clamps to [0,100]; copied into PhysicalEntity at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.maxAngularSpeed; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis angular speed cap after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "maxSuspensionForce": {
+          "type": "number",
+          "units": "N",
+          "range": {
+            "min": 1,
+            "max": 10000000
+          },
+          "validation": "Loader clamps numeric value to [1,10000000]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.maxSuspensionForce; src/vehicles/vehicle-system.cpp vehicle-system.cpp suspension solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes per-wheel suspension force clamp.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "nativeBodyId": {
+          "type": "integer",
+          "units": null,
+          "range": {
+            "min": 0,
+            "max": 10000
+          },
+          "validation": "Integer body id; loader reads as finite number in [0,10000] and casts to int.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.nativeBodyId; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects the native RocketGPU body preset.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "nativePhysicsOverride": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean opt-in; absent defaults false and leaves accepted native Octane config untouched.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.nativePhysicsOverride; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Enables authored native RocketGPU geometry/steering overrides and triggers solver recreation when changed.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "nativeSpawnZM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0,
+            "max": 5
+          },
+          "validation": "Loader clamps to [0,5]; supplied to native RocketGPU config.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.nativeSpawnZM; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU spawn height.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "powerslideSteerCurveDeg": {
+          "type": "array",
+          "units": "deg",
+          "range": {
+            "length": 2,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 90
+            }
+          },
+          "validation": "Two-element numeric powerslide steering curve; loader clamps each element to [0,90].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.powerslideSteerCurveDeg; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU powerslide steering curve.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "reboundScale": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0,
+            "max": 5
+          },
+          "validation": "Loader clamps to [0,5]; scales suspension rebound damping in fixed-tick solver.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.reboundScale; src/vehicles/vehicle-system.cpp suspension solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes suspension rebound rate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "renderOffset": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": -10,
+              "max": 10
+            }
+          },
+          "validation": "3-component numeric metres; loader clamps each component to [-10,10].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.renderOffset; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Moves the render-only shell offset; collision unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE"
+        },
+        "renderRotationEuler": {
+          "type": "array",
+          "units": "deg",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": -3600,
+              "max": 3600
+            }
+          },
+          "validation": "3-component Euler degrees; loader clamps each component to [-3600,3600].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.renderRotationEuler; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Rotates the render-only shell; collision unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE"
+        },
+        "renderScale": {
+          "type": "array",
+          "units": "scale multiplier",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0.01,
+              "max": 100
+            }
+          },
+          "validation": "3-component scale; loader clamps each component to [0.01,100].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.renderScale; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Scales the render-only shell; collision unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE"
+        },
+        "renderShell": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String GLB path; empty selects the generated vehicle box shell. Presentation-only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.renderShell; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes the visual GLB shell without changing collision/physics geometry.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE"
+        },
+        "seats": {
+          "type": "array",
+          "units": null,
+          "range": {
+            "minItems": 1
+          },
+          "validation": "Array of seat objects; empty/missing array causes loader to synthesize default driver/passenger seats.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.seats; src/vehicles/vehicle-system.cpp seat prompt/interaction",
+          "consumerStatus": "verified",
+          "observableEffect": "Defines available vehicle seats and seat ordering.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "seats[].anchor": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric seat anchor in metres.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.seats[].anchor; src/vehicles/vehicle-system.cpp seat interaction",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes seat stand/sit anchor position.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "seats[].name": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String seat label; empty defaults to 'seat'/'driver' prompt behavior.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.seats[].name; src/vehicles/vehicle-system.cpp seat interaction",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes seat prompt label.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "seats[].pose": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "String pose name parsed and re-serialized; no runtime consumer was found in src/vehicles.",
+          "runtimeConsumer": null,
+          "consumerStatus": "none",
+          "observableEffect": "None observed: parsed/stored only; no runtime system applies the seat pose string.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads and re-serializes the value, but no runtime consumer applies it.",
+          "classification": "UNSUPPORTED"
+        },
+        "seats[].riderOffset": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric rider offset in metres.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.seats[].riderOffset; src/vehicles/vehicle-system.cpp seat interaction",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes seated actor origin offset.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "sleepAngularThreshold": {
+          "type": "number",
+          "units": "rad/s",
+          "range": {
+            "min": 0,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0,10]; copied into PhysicalEntity sleep threshold at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.sleepAngularThreshold; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes body sleep angular threshold after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "sleepLinearThreshold": {
+          "type": "number",
+          "units": "m/s",
+          "range": {
+            "min": 0,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0,10]; copied into PhysicalEntity sleep threshold at spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.sleepLinearThreshold; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes body sleep velocity threshold after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "sleepRequiredTicks": {
+          "type": "integer",
+          "units": "ticks (60 Hz fixed tick)",
+          "range": {
+            "min": 0,
+            "max": 1000
+          },
+          "validation": "Integer tick count; loader reads finite number in [0,1000] and casts to int.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.sleepRequiredTicks; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes ticks below sleep thresholds before sleeping after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "speedTargets.topSpeedKmh": {
+          "type": "number",
+          "units": "km/h",
+          "range": {
+            "min": 0,
+            "max": 5000
+          },
+          "validation": "Optional validation target; loader clamps to [0,5000].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.targetTopSpeedKmh; src/vehicles/vehicle-system.cpp validation/telemetry only",
+          "consumerStatus": "verified",
+          "observableEffect": "Validation warnings and telemetry target only; does not override physics.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; validation/telemetry reads the value, but it does not override physics.",
+          "classification": "METADATA"
+        },
+        "speedTargets.zeroTo60KmhSeconds": {
+          "type": "number",
+          "units": "s",
+          "range": {
+            "min": 0,
+            "max": 60
+          },
+          "validation": "Optional validation target; since loader clamps to [0,60].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.targetZeroTo60Seconds; src/vehicles/vehicle-system.cpp validation/telemetry only",
+          "consumerStatus": "verified",
+          "observableEffect": "Validation warnings and telemetry target only; does not override physics.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; validation/telemetry reads the value, but it does not override physics.",
+          "classification": "METADATA"
+        },
+        "stabilityAngularDamping": {
+          "type": "number",
+          "units": "1/s",
+          "range": {
+            "min": 0,
+            "max": 100
+          },
+          "validation": "Loader clamps numeric value to [0,100]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.stabilityAngularDamping; src/vehicles/vehicle-system.cpp vehicle-system.cpp fixed-tick physics",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes angular stability damping.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "stabilityVerticalDamping": {
+          "type": "number",
+          "units": "1/s",
+          "range": {
+            "min": 0,
+            "max": 100
+          },
+          "validation": "Loader clamps numeric value to [0,100]; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.stabilityVerticalDamping; src/vehicles/vehicle-system.cpp vehicle-system.cpp fixed-tick physics",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes vertical stability damping.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "steerAngleCurveDeg": {
+          "type": "array",
+          "units": "deg",
+          "range": {
+            "length": 6,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 90
+            }
+          },
+          "validation": "Six-element numeric steering curve; loader clamps each element to [0,90].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.steerAngleCurveDeg; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU steering curve.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "steering.ackermann": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps steering field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.steering.ackermann; src/vehicles/vehicle-system.cpp steering solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes Ackermann steering blend.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "steering.directionSign": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": -1,
+            "max": 1
+          },
+          "validation": "Loader clamps steering field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.steering.directionSign; src/vehicles/vehicle-system.cpp steering solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes steering direction sign.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "steering.maxAngleDeg": {
+          "type": "number",
+          "units": "deg",
+          "range": {
+            "min": 1,
+            "max": 80
+          },
+          "validation": "Loader clamps steering field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.steering.maxAngleDeg; src/vehicles/vehicle-system.cpp steering solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes maximum steering angle.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "steering.returnRate": {
+          "type": "number",
+          "units": "1/s",
+          "range": {
+            "min": 0,
+            "max": 20
+          },
+          "validation": "Loader clamps steering field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.steering.returnRate; src/vehicles/vehicle-system.cpp steering solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes steering return rate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "steering.speedFalloff": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Loader clamps steering field to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.steering.speedFalloff; src/vehicles/vehicle-system.cpp steering solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes steering falloff with speed.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "threeWheels": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean native-RocketGPU option; absent defaults false.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.threeWheels; src/vehicles/rocketsim-backend.cpp:buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU three-wheel mode.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; RocketSimBackend::ensureRocketGpuCar fingerprints the native config and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "tire.camberGain": {
+          "type": "number",
+          "units": "1/deg",
+          "range": {
+            "min": -5,
+            "max": 5
+          },
+          "validation": "Loader clamps parseTire(camberGain) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.camberGain; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes lateral force camber gain.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.frictionCircle": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean flag selecting combined slip friction-circle behavior.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.frictionCircle; src/vehicles/vehicle-system.cpp tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes combined slip friction behavior.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.loadSensitivity": {
+          "type": "number",
+          "units": "1/N",
+          "range": {
+            "min": 0,
+            "max": 0.01
+          },
+          "validation": "Loader clamps parseTire(loadSensitivity) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.loadSensitivity; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes tire friction sensitivity to normal load.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.lowSpeed": {
+          "type": "number",
+          "units": "m/s",
+          "range": {
+            "min": 0.01,
+            "max": 10
+          },
+          "validation": "Loader clamps parseTire(lowSpeed) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.lowSpeed; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes low-speed tire blend threshold.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.lowSpeedGrip": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0.1,
+            "max": 5
+          },
+          "validation": "Loader clamps parseTire(lowSpeedGrip) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.lowSpeedGrip; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes grip multiplier below lowSpeed.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.maxLoadScale": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0.1,
+            "max": 20
+          },
+          "validation": "Loader clamps parseTire(maxLoadScale) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.maxLoadScale; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes normal-load cap relative to nominalLoad.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.mu": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0.05,
+            "max": 4
+          },
+          "validation": "Loader clamps parseTire(mu) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.mu; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes peak tire friction coefficient.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.nominalLoad": {
+          "type": "number",
+          "units": "N",
+          "range": {
+            "min": 1,
+            "max": 1000000
+          },
+          "validation": "Loader clamps parseTire(nominalLoad) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.nominalLoad; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes nominal tire load reference.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.peakSlipAngle": {
+          "type": "number",
+          "units": "rad",
+          "range": {
+            "min": 0.01,
+            "max": 1.5
+          },
+          "validation": "Loader clamps parseTire(peakSlipAngle) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.peakSlipAngle; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes peak lateral slip reference.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.peakSlipRatio": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0.01,
+            "max": 2
+          },
+          "validation": "Loader clamps parseTire(peakSlipRatio) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.peakSlipRatio; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes peak longitudinal slip reference.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.rollingResistance": {
+          "type": "number",
+          "units": "dimensionless",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "Loader clamps parseTire(rollingResistance) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.rollingResistance; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes tire rolling resistance.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "tire.slipStiffness": {
+          "type": "number",
+          "units": "multiplier",
+          "range": {
+            "min": 0.05,
+            "max": 5
+          },
+          "validation": "Loader clamps parseTire(slipStiffness) to declared range; read live from VehicleSpec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseTire -> VehicleSpec.tire.slipStiffness; src/vehicles/vehicle-system.cpp fixed-tick tire solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes tire force scaling.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheelSegments": {
+          "type": "integer",
+          "units": "segments",
+          "range": {
+            "min": 1,
+            "max": 64
+          },
+          "validation": "Integer segment count; loader clamps to [8,64] (authored 1 is currently clamped to 8).",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.wheelSegments; src/vehicles/vehicle-render.cpp wheel geometry",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes procedural wheel tessellation (effective minimum 8).",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer/audio reads the new spec pointer on its next update.",
+          "classification": "LIVE"
+        },
+        "wheelTexture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String texture path; empty uses default wheel texture in renderer.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.wheelTexture; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel texture on renderer update.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer/audio reads the new spec pointer on its next update.",
+          "classification": "LIVE"
+        },
+        "wheels": {
+          "type": "array",
+          "units": null,
+          "range": {
+            "minItems": 2
+          },
+          "validation": "Array of wheel objects; loader rejects templates with fewer than 2 parsed wheels.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile/parseWheel -> VehicleSpec.wheels",
+          "consumerStatus": "verified",
+          "observableEffect": "Wheel count/geometry allocation; respawn/recreate after changing wheel structure.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "wheels[].antiRoll": {
+          "type": "number",
+          "units": "N/m",
+          "range": {
+            "min": 0,
+            "max": 2000000
+          },
+          "validation": "Wheel field read by parseWheel(antiRoll); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].antiRoll; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel anti-roll rate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].antiRollDamping": {
+          "type": "number",
+          "units": "N/(m/s)",
+          "range": {
+            "min": 0,
+            "max": 2000000
+          },
+          "validation": "Wheel field read by parseWheel(antiRollDamping); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].antiRollDamping; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel anti-roll damping.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].brake": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean wheel flag; default true.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].brake; src/vehicles/vehicle-system.cpp drivetrain/brake solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Enables/disables brake torque for the wheel.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].collisionRadius": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Loader clamps to [0,2]; 0 disables the wheel collision sphere.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].collisionRadius; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec collision triangles",
+          "consumerStatus": "verified",
+          "observableEffect": "Enables/resizes wheel collision spheres; collision geometry is rebuilt at spawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "wheels[].damperRate": {
+          "type": "number",
+          "units": "N/(m/s)",
+          "range": {
+            "min": 0,
+            "max": 200000
+          },
+          "validation": "Wheel field read by parseWheel(damperRate); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].damperRate; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes suspension damper rate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].drive": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean wheel flag; default false.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].drive; src/vehicles/vehicle-system.cpp drivetrain/brake solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Enables/disables drive torque for the wheel.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].hub": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric wheel hub position in metres; non-vec3 falls back to default.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].hub; src/vehicles/vehicle-system.cpp suspension/collision and vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel hub placement; collision sphere geometry is rebuilt at spawn, so respawn for full effect.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "wheels[].maxSpinVelocity": {
+          "type": "number",
+          "units": "rad/s",
+          "range": {
+            "min": 1,
+            "max": 5000
+          },
+          "validation": "Wheel field read by parseWheel(maxSpinVelocity); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].maxSpinVelocity; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel spin speed clamp.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].radius": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.05,
+            "max": 2
+          },
+          "validation": "Wheel field read by parseWheel(radius); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].radius; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel radius/rolling geometry.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].restLength": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0,
+            "max": 3
+          },
+          "validation": "Wheel field read by parseWheel(restLength); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].restLength; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes suspension rest length.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].spinAxis": {
+          "type": "array",
+          "units": "unit axis",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric vector; loader normalizes or falls back to default when near zero.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].spinAxis; src/vehicles/vehicle-system.cpp and vehicle-render.cpp wheel axes",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel spin axis; loader normalizes or falls back.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].spinInertia": {
+          "type": "number",
+          "units": "kg*m^2",
+          "range": {
+            "min": 0,
+            "max": 100000
+          },
+          "validation": "Wheel field read by parseWheel(spinInertia); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].spinInertia; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel spin inertia (0 derives from mass/radius).",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].springRate": {
+          "type": "number",
+          "units": "N/m",
+          "range": {
+            "min": 0,
+            "max": 2000000
+          },
+          "validation": "Wheel field read by parseWheel(springRate); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].springRate; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes suspension spring rate.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].steer": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean wheel flag; default false.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].steer; src/vehicles/vehicle-system.cpp drivetrain/brake solver",
+          "consumerStatus": "verified",
+          "observableEffect": "Enables/disables steering for the wheel.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].steerAxis": {
+          "type": "array",
+          "units": "unit axis",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric vector; loader normalizes or falls back to default when near zero.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].steerAxis; src/vehicles/vehicle-system.cpp and vehicle-render.cpp wheel axes",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel steer axis; loader normalizes or falls back.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].suspensionAxis": {
+          "type": "array",
+          "units": "unit vector",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "3-component numeric vector; loader normalizes or falls back to default when near zero.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].suspensionAxis; src/vehicles/vehicle-system.cpp and vehicle-render.cpp wheel axes",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes suspension ray axis; loader normalizes or falls back.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].travel": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0,
+            "max": 2
+          },
+          "validation": "Wheel field read by parseWheel(travel); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].travel; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes suspension travel range.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].unsprungMass": {
+          "type": "number",
+          "units": "kg",
+          "range": {
+            "min": 0.1,
+            "max": 2000
+          },
+          "validation": "Wheel field read by parseWheel(unsprungMass); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].unsprungMass; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes unsprung mass and derived spin inertia.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "wheels[].visualHub": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "Optional visual wheel override; marks hasVisualTransform true; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].visualHub; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only wheel hub position. Collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "wheels[].visualRadius": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 2
+          },
+          "validation": "Optional visual wheel override; marks hasVisualTransform true; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].visualRadius; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only wheel radius. Collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "wheels[].visualWidth": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 1.5
+          },
+          "validation": "Optional visual wheel override; marks hasVisualTransform true; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].visualWidth; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only wheel width. Collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles and logs vehicle.render_config.applied.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "wheels[].width": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 1.5
+          },
+          "validation": "Wheel field read by parseWheel(width); loader clamps numeric values to declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseWheel -> VehicleSpec.wheels[].width; src/vehicles/vehicle-system.cpp fixed-tick wheel simulation",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel width for ray spread and rendering.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads config/vehicles/*.json; fixed-tick vehicle simulation reads VehicleSpec through templateId.",
+          "classification": "LIVE"
+        },
+        "width": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.2,
+            "max": 10
+          },
+          "validation": "Loader clamps to [0.2,10]; becomes half-extent y*2 on spawned entity.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:VehicleConfigRegistry::loadFile -> VehicleSpec.width; src/vehicles/vehicle-system.cpp:applyVehicleEntitySpec",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis box width/collision extent after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        }
+      },
+      "runtimeTests": []
+    },
+    {
+      "id": "vehicle-rl-schema-v2",
+      "description": "Schema v2 vehicle template (physics.native + visual). Covers active config/vehicles/skyline_rl.json and the explicit Octane parity preset config/vehicles/octane_native_equivalent.json. Fields present only in skyline_rl.json are explicitly optional. Classification is based on inspection of parseSchemaV2 and rocket/vehicle consumers; runtime mutation proof is not claimed.",
+      "files": [
+        "config/vehicles/octane_native_equivalent.json",
+        "config/vehicles/skyline_rl.json"
+      ],
+      "fields": {
+        "id": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "minLength": 1
+          },
+          "validation": "Non-empty template identifier; loader falls back to file stem when absent/empty.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:loadFile -> VehicleSpec.id; loadDirectory indexes specs by id",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects a vehicle template by id when spawning; reload rekeys the registry.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec, but this value is copied into spawned entity/solver state; respawn or recreate the vehicle to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE"
+        },
+        "metadata.description": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "Free-form string metadata.",
+          "runtimeConsumer": null,
+          "consumerStatus": "none",
+          "observableEffect": "None observed: documentation metadata only.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; this value is metadata only and no runtime consumer was found.",
+          "classification": "METADATA"
+        },
+        "metadata.nativeReference": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "Reference label string (for example rocketgpu:OctaneConfig).",
+          "runtimeConsumer": null,
+          "consumerStatus": "none",
+          "observableEffect": "None observed: provenance metadata only.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; this value is metadata only and no runtime consumer was found.",
+          "classification": "METADATA",
+          "required": false
+        },
+        "metadata.previousConfiguration": {
+          "type": "string",
+          "units": null,
+          "range": null,
+          "validation": "Repository-relative path string to the preserved v1 file.",
+          "runtimeConsumer": null,
+          "consumerStatus": "none",
+          "observableEffect": "None observed: provenance metadata only.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; this value is metadata only and no runtime consumer was found.",
+          "classification": "METADATA",
+          "required": false
+        },
+        "physics.mode": {
+          "type": "string",
+          "units": null,
+          "range": {
+            "values": [
+              "native"
+            ]
+          },
+          "validation": "Schema v2 parser requires exactly 'native'; any other mode rejects the file and keeps last known-good spec.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 readString(physics,'mode') schema gate",
+          "consumerStatus": "verified",
+          "observableEffect": "Controls whether the schema v2 file is accepted by the vehicle config registry.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the file; parseSchemaV2 validates mode and rejects invalid files, retaining the previous spec.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.bodyId": {
+          "type": "integer",
+          "units": "integer",
+          "range": {
+            "min": 0,
+            "max": 10000
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.bodyId; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Selects native RocketGPU body preset id. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.dodgeDeadzone": {
+          "type": "number",
+          "units": "normalized stick magnitude",
+          "range": {
+            "min": 0,
+            "max": 1
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.dodgeDeadzone; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native dodge deadzone. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.frontAxleOffsetM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "Vec3 metres; RocketGPU uses pair-symmetric axle geometry (X forward, |Y| half-track, Z up).",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.frontAxleOffsetM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes front axle hub offset. Reload requests native simulation recreation and spawn copies geometry to the entity.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.frontSuspensionRestM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.01,
+            "max": 3
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.frontSuspensionRestM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native front suspension rest length. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.frontWheelRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.01,
+            "max": 2
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.frontWheelRadiusM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native front wheel radius. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.hitboxOffsetM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "Vec3 metres; non-vec3 falls back to default.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.hitboxOffsetM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native hitbox offset. Reload requests native simulation recreation and spawn copies geometry to the entity.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.hitboxSizeM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "exclusiveMin": 0.05
+            }
+          },
+          "validation": "Vec3 metres; parser rejects the file when any component <= 0.05.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.hitboxSizeM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native hitbox/collision box size. Reload requests native simulation recreation and spawn copies geometry to the entity.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.powerslideSteerCurveDeg": {
+          "type": "array",
+          "units": "deg",
+          "range": {
+            "length": 2,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 90
+            }
+          },
+          "validation": "Two-element numeric curve; parseSchemaV2 clamps each element to [0,90].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.powerslideSteerCurveDeg; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU powerslide steering curve; reload requests simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.rearAxleOffsetM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "Vec3 metres; RocketGPU uses pair-symmetric axle geometry (X forward, |Y| half-track, Z up).",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.rearAxleOffsetM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes rear axle hub offset. Reload requests native simulation recreation and spawn copies geometry to the entity.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.rearSuspensionRestM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.01,
+            "max": 3
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.rearSuspensionRestM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native rear suspension rest length. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.rearWheelRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.01,
+            "max": 2
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.rearWheelRadiusM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native rear wheel radius. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.spawnZM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0,
+            "max": 5
+          },
+          "validation": "parseSchemaV2 reads and clamps this numeric value to the declared range.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.spawnZM; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native spawn height. Reload requests native simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.steerAngleCurveDeg": {
+          "type": "array",
+          "units": "deg",
+          "range": {
+            "length": 6,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0,
+              "max": 90
+            }
+          },
+          "validation": "Six-element numeric curve; parseSchemaV2 clamps each element to [0,90].",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.steerAngleCurveDeg; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native RocketGPU steering curve; reload requests simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "physics.native.threeWheels": {
+          "type": "boolean",
+          "units": null,
+          "range": null,
+          "validation": "Boolean native three-wheel option; absent defaults false.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleNativeGeometrySpec.threeWheels; src/vehicles/rocketsim-backend.cpp buildNativeCarConfig",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes native three-wheel mode; reload requests simulation recreation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; parseSchemaV2 maps this into VehicleNativeGeometrySpec; RocketSimBackend::ensureRocketGpuCar fingerprints nativeGeometry and requests simulation recreation when it changes.",
+          "classification": "RECONFIGURE"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "units": null,
+          "range": {
+            "values": [
+              2
+            ]
+          },
+          "validation": "Schema version marker; current loader dispatches on the presence of physics/visual blocks and does not read schemaVersion.",
+          "runtimeConsumer": null,
+          "consumerStatus": "none",
+          "observableEffect": "None observed: metadata/documentation marker; loader dispatches on physics/visual blocks.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; this value is metadata only and no runtime consumer was found.",
+          "classification": "METADATA"
+        },
+        "visual.bodyTexture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String texture path; empty triggers default texture path on spawn.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.bodyTexture; src/vehicles/vehicle-system.cpp spawn entity.texturePath",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes chassis body texture after respawn.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec; this value is copied into the spawned entity, so respawn to apply it to an existing vehicle.",
+          "classification": "RECONFIGURE",
+          "required": false
+        },
+        "visual.renderOffsetM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": -10,
+              "max": 10
+            }
+          },
+          "validation": "Vec3; parseSchemaV2 clamps each component to declared range and maps it to VehicleSpec.renderOffsetM.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.renderOffsetM; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only renderOffsetM; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles.",
+          "classification": "LIVE"
+        },
+        "visual.renderRotationEulerDeg": {
+          "type": "array",
+          "units": "deg",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": -3600,
+              "max": 3600
+            }
+          },
+          "validation": "Vec3; parseSchemaV2 clamps each component to declared range and maps it to VehicleSpec.renderRotationEulerDeg.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.renderRotationEulerDeg; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only renderRotationEulerDeg; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles.",
+          "classification": "LIVE"
+        },
+        "visual.renderScale": {
+          "type": "array",
+          "units": "scale multiplier",
+          "range": {
+            "length": 3,
+            "itemType": "number",
+            "itemRange": {
+              "min": 0.01,
+              "max": 100
+            }
+          },
+          "validation": "Vec3; parseSchemaV2 clamps each component to declared range and maps it to VehicleSpec.renderScale.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.renderScale; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only renderScale; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles.",
+          "classification": "LIVE"
+        },
+        "visual.renderShell": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String GLB path; empty selects generated vehicle box shell.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.renderShell; src/vehicles/vehicle-system.cpp:applyVehicleRenderShell",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes render-only vehicle shell; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload reloads the spec and VehicleSystem::pollReload calls reapplyVehicleRenderShells, which applies this presentation-only value to existing vehicles.",
+          "classification": "LIVE"
+        },
+        "visual.wheelSegments": {
+          "type": "integer",
+          "units": "segments",
+          "range": {
+            "min": 3,
+            "max": 64
+          },
+          "validation": "Integer segment count; loader clamps [3,64], renderer uses max(value,8).",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheelSegments; src/vehicles/vehicle-render.cpp wheel geometry",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes procedural wheel tessellation (effective renderer floor 8).",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheelTexture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "String wheel texture path. Empty selects an explicit untextured flat wheel; invalid path keeps last valid per-wheel image and logs failure.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheelTexture; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes wheel appearance live; empty renders flat tinted wheel; invalid retains last valid image with diagnostic log.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FL.visualHubM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "parseSchemaV2 visual.wheels.FL entry marks hasVisualTransform and maps this to the FL wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[FL].visualHubM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes FL wheel render-only wheel hub position; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FL.visualRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 2
+          },
+          "validation": "parseSchemaV2 visual.wheels.FL entry marks hasVisualTransform and maps this to the FL wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[FL].visualRadiusM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes FL wheel render-only wheel radius; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FL.visualWidthM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 1.5
+          },
+          "validation": "parseSchemaV2 visual.wheels.FL entry marks hasVisualTransform and maps this to the FL wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[FL].visualWidthM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes FL wheel render-only wheel width; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FR.visualHubM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "parseSchemaV2 visual.wheels.FR entry marks hasVisualTransform and maps this to the FR wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[FR].visualHubM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes FR wheel render-only wheel hub position; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FR.visualRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 2
+          },
+          "validation": "parseSchemaV2 visual.wheels.FR entry marks hasVisualTransform and maps this to the FR wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[FR].visualRadiusM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes FR wheel render-only wheel radius; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FR.visualWidthM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 1.5
+          },
+          "validation": "parseSchemaV2 visual.wheels.FR entry marks hasVisualTransform and maps this to the FR wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[FR].visualWidthM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes FR wheel render-only wheel width; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RL.visualHubM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "parseSchemaV2 visual.wheels.RL entry marks hasVisualTransform and maps this to the RL wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[RL].visualHubM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes RL wheel render-only wheel hub position; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RL.visualRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 2
+          },
+          "validation": "parseSchemaV2 visual.wheels.RL entry marks hasVisualTransform and maps this to the RL wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[RL].visualRadiusM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes RL wheel render-only wheel radius; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RL.visualWidthM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 1.5
+          },
+          "validation": "parseSchemaV2 visual.wheels.RL entry marks hasVisualTransform and maps this to the RL wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[RL].visualWidthM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes RL wheel render-only wheel width; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RR.visualHubM": {
+          "type": "array",
+          "units": "m",
+          "range": {
+            "length": 3,
+            "itemType": "number"
+          },
+          "validation": "parseSchemaV2 visual.wheels.RR entry marks hasVisualTransform and maps this to the RR wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[RR].visualHubM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes RR wheel render-only wheel hub position; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RR.visualRadiusM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 2
+          },
+          "validation": "parseSchemaV2 visual.wheels.RR entry marks hasVisualTransform and maps this to the RR wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[RR].visualRadiusM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes RR wheel render-only wheel radius; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RR.visualWidthM": {
+          "type": "number",
+          "units": "m",
+          "range": {
+            "min": 0.02,
+            "max": 1.5
+          },
+          "validation": "parseSchemaV2 visual.wheels.RR entry marks hasVisualTransform and maps this to the RR wheel; renderer only.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[RR].visualWidthM; src/vehicles/vehicle-render.cpp wheel render",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes RR wheel render-only wheel width; collision/physics unchanged.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer reads the new spec pointer on its next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FL.texture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "Optional per-wheel texture override; absent inherits visual.wheelTexture, empty means explicit untextured wheel, invalid keeps that wheel last valid image and logs failure.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[].texture; src/vehicles/vehicle-render.cpp resolveWheelTexture",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes only FL wheel texture live without compilation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer resolves the new per-wheel texture on next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.FR.texture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "Optional per-wheel texture override; absent inherits visual.wheelTexture, empty means explicit untextured wheel, invalid keeps that wheel last valid image and logs failure.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[].texture; src/vehicles/vehicle-render.cpp resolveWheelTexture",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes only FR wheel texture live without compilation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer resolves the new per-wheel texture on next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RL.texture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "Optional per-wheel texture override; absent inherits visual.wheelTexture, empty means explicit untextured wheel, invalid keeps that wheel last valid image and logs failure.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[].texture; src/vehicles/vehicle-render.cpp resolveWheelTexture",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes only RL wheel texture live without compilation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer resolves the new per-wheel texture on next frame.",
+          "classification": "LIVE",
+          "required": false
+        },
+        "visual.wheels.RR.texture": {
+          "type": "string",
+          "units": "repo-relative asset path",
+          "range": null,
+          "validation": "Optional per-wheel texture override; absent inherits visual.wheelTexture, empty means explicit untextured wheel, invalid keeps that wheel last valid image and logs failure.",
+          "runtimeConsumer": "src/vehicles/vehicle-config.cpp:parseSchemaV2 -> VehicleSpec.wheels[].texture; src/vehicles/vehicle-render.cpp resolveWheelTexture",
+          "consumerStatus": "verified",
+          "observableEffect": "Changes only RR wheel texture live without compilation.",
+          "reloadMechanism": "VehicleConfigRegistry::pollReload replaces the spec; renderer resolves the new per-wheel texture on next frame.",
+          "classification": "LIVE",
+          "required": false
+        }
+      },
+      "runtimeTests": [
+        {
+          "id": "skyline-native-hitbox-size",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.hitboxSizeM",
+          "description": "Live JSON mutation of physics.native.hitboxSizeM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-hitbox-size"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-hitbox-size"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-hitbox-offset",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.hitboxOffsetM",
+          "description": "Live JSON mutation of physics.native.hitboxOffsetM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-hitbox-offset"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-hitbox-offset"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-front-axle",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.frontAxleOffsetM",
+          "description": "Live JSON mutation of physics.native.frontAxleOffsetM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-front-axle"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-front-axle"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-rear-axle",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.rearAxleOffsetM",
+          "description": "Live JSON mutation of physics.native.rearAxleOffsetM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-rear-axle"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-rear-axle"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-front-radius",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.frontWheelRadiusM",
+          "description": "Live JSON mutation of physics.native.frontWheelRadiusM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-front-radius"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-front-radius"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-rear-radius",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.rearWheelRadiusM",
+          "description": "Live JSON mutation of physics.native.rearWheelRadiusM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-rear-radius"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-rear-radius"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-front-rest",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.frontSuspensionRestM",
+          "description": "Live JSON mutation of physics.native.frontSuspensionRestM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-front-rest"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-front-rest"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-rear-rest",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.rearSuspensionRestM",
+          "description": "Live JSON mutation of physics.native.rearSuspensionRestM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-rear-rest"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-rear-rest"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-steer-curve",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.steerAngleCurveDeg",
+          "description": "Live JSON mutation of physics.native.steerAngleCurveDeg through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-steer-curve"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-steer-curve"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-powerslide-curve",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.powerslideSteerCurveDeg",
+          "description": "Live JSON mutation of physics.native.powerslideSteerCurveDeg through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-powerslide-curve"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-powerslide-curve"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-dodge-deadzone",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.dodgeDeadzone",
+          "description": "Live JSON mutation of physics.native.dodgeDeadzone through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-dodge-deadzone"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-dodge-deadzone"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-body-id",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.bodyId",
+          "description": "Live JSON mutation of physics.native.bodyId through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-body-id"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-body-id"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-spawn-z",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.spawnZM",
+          "description": "Live JSON mutation of physics.native.spawnZM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-spawn-z"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-spawn-z"
+            ]
+          }
+        },
+        {
+          "id": "skyline-native-three-wheels",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "physics.native.threeWheels",
+          "description": "Live JSON mutation of physics.native.threeWheels through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "native-three-wheels"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "native-three-wheels"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-render-offset",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.renderOffsetM",
+          "description": "Live JSON mutation of visual.renderOffsetM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-render-offset"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-render-offset"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-render-rotation",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.renderRotationEulerDeg",
+          "description": "Live JSON mutation of visual.renderRotationEulerDeg through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-render-rotation"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-render-rotation"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-render-scale",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.renderScale",
+          "description": "Live JSON mutation of visual.renderScale through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-render-scale"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-render-scale"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-render-shell",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.renderShell",
+          "description": "Live JSON mutation of visual.renderShell through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-render-shell"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-render-shell"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-body-texture",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.bodyTexture",
+          "description": "Live JSON mutation of visual.bodyTexture through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-body-texture"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-body-texture"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-wheel-texture",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheelTexture",
+          "description": "Live JSON mutation of visual.wheelTexture through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-wheel-texture"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-wheel-texture"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-wheel-segments",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheelSegments",
+          "description": "Live JSON mutation of visual.wheelSegments through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-wheel-segments"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-wheel-segments"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fl-hub",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FL.visualHubM",
+          "description": "Live JSON mutation of visual.wheels.FL.visualHubM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fl-hub"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fl-hub"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fl-radius",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FL.visualRadiusM",
+          "description": "Live JSON mutation of visual.wheels.FL.visualRadiusM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fl-radius"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fl-radius"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fl-width",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FL.visualWidthM",
+          "description": "Live JSON mutation of visual.wheels.FL.visualWidthM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fl-width"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fl-width"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fl-texture",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FL.texture",
+          "description": "Live JSON mutation of visual.wheels.FL.texture through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fl-texture"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fl-texture"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fr-hub",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FR.visualHubM",
+          "description": "Live JSON mutation of visual.wheels.FR.visualHubM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fr-hub"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fr-hub"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fr-radius",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FR.visualRadiusM",
+          "description": "Live JSON mutation of visual.wheels.FR.visualRadiusM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fr-radius"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fr-radius"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fr-width",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FR.visualWidthM",
+          "description": "Live JSON mutation of visual.wheels.FR.visualWidthM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fr-width"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fr-width"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-fr-texture",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.FR.texture",
+          "description": "Live JSON mutation of visual.wheels.FR.texture through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-fr-texture"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-fr-texture"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rl-hub",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RL.visualHubM",
+          "description": "Live JSON mutation of visual.wheels.RL.visualHubM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rl-hub"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rl-hub"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rl-radius",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RL.visualRadiusM",
+          "description": "Live JSON mutation of visual.wheels.RL.visualRadiusM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rl-radius"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rl-radius"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rl-width",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RL.visualWidthM",
+          "description": "Live JSON mutation of visual.wheels.RL.visualWidthM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rl-width"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rl-width"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rl-texture",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RL.texture",
+          "description": "Live JSON mutation of visual.wheels.RL.texture through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rl-texture"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rl-texture"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rr-hub",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RR.visualHubM",
+          "description": "Live JSON mutation of visual.wheels.RR.visualHubM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rr-hub"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rr-hub"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rr-radius",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RR.visualRadiusM",
+          "description": "Live JSON mutation of visual.wheels.RR.visualRadiusM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rr-radius"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rr-radius"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rr-width",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RR.visualWidthM",
+          "description": "Live JSON mutation of visual.wheels.RR.visualWidthM through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rr-width"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rr-width"
+            ]
+          }
+        },
+        {
+          "id": "skyline-visual-rr-texture",
+          "file": "config/vehicles/skyline_rl.json",
+          "field": "visual.wheels.RR.texture",
+          "description": "Live JSON mutation of visual.wheels.RR.texture through isolated root dev-loop run; restore original bytes.",
+          "mutation": {
+            "case": "visual-rr-texture"
+          },
+          "expect": {
+            "serverApplied": true,
+            "restored": true
+          },
+          "runner": {
+            "path": "devscripts/rl-json-runtime-proof.py",
+            "command": [
+              "python",
+              "devscripts/rl-json-runtime-proof.py",
+              "--case",
+              "visual-rr-texture"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

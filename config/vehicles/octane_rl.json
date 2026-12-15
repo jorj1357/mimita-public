@@ -28,6 +28,7 @@
   "length": 1.20507,
   "width": 0.866994,
   "height": 0.386591,
+  // "height": 1.386591,
   "collisionLength": 1.20507,
   "collisionWidth": 0.866994,
   "collisionHeight": 0.386591,
@@ -74,21 +75,56 @@
   // Render-only shell (R-RL-COLLISION-VISUAL-01). The GLB never changes the
   // collision box, wheel hubs/radii, mass, inertia or solver values; the debug
   // view draws the true collider around it.
-  "renderShell": "assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/Nissan Skyline GT-R (R34).glb",
+  // "renderShell": "assets/objects/things/gamemode-objects/vehicles/nissan-skyline-gt-r-r34/source/Nissan Skyline GT-R (R34).glb",
+  "renderShell": "assets/objects/things/gamemode-objects/vehicles/worthless/mimita worthless.glb",
   // "renderShell": "",
   // Render-only tuning layered over the automatic collision-box fit.
   // Offset is metres in chassis-local X-forward/Y-right/Z-up axes.
   // Rotation is degrees applied X then Y then Z after the GLB axis remap.
   // Scale is a per-axis multiplier; [1,1,1] keeps the automatic fit unchanged.
-  "renderOffset": [0.0, 0.0, -0.15],
-  "renderRotationEuler": [0.0, -90.0, -90.0],
+  // "renderOffset": [0.0, 0.0, -0.15],
+  "renderOffset": [
+    // 0.8, 
+    0.85, 
+    // 0.9, 
+    0.15, 
+    // 0.18, 
+    // -1.0
+    // -1.15
+    -1.25
+  ],
+  // "renderRotationEuler": [0.0, -90.0, -90.0],
+  "renderRotationEuler": [90.0, 0.0, 90.0],
   // "renderScale": [2.0, 2.0, 2.0],
   // "renderScale": [1.0, 1.0, 1.0],
+  // "renderScale": [0.25, 0.25, 0.25],
+  "renderScale": [
+    // 0.3, 
+    0.42, 
+    // 0.45, 
+  // 0.3,
+  // 0.35,
+  // 0.34,
+  0.4,
+  //  0.3
+  //  0.31
+   0.35
+  //  0.45
+  //  0.34
+  //  0.28
+  ],
   // "renderScale": [1.5, 1.5, 1.5],
-  "renderScale": [1.8, 1.8, 1.8],
-  "wheelTexture": "assets/textureshq/dark1.png",
+  // "renderScale": [1.8, 1.8, 1.8],
+  // "wheelTexture": "assets/textureshq/dark1.png",
+  // "wheelTexture": "assets/textureshq/dark1.png",
+  // "wheelTexture": "assets/textureshq/giygas2.png",
+  // "wheelTexture": "assets/textureshq/god1.png",
+  // "wheelTexture": "assets/textureshq/ps2.png",
+  "wheelTexture": "assets/textureshq/red666.png",
   // "wheelTexture": "",
   "engineSound": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+  // "engineSound": "assets/sound/ui/chat/chat1.wav",
+  // "engineSound": "",
   // "wheelSegments": 20,
   "wheelSegments": 1,
 

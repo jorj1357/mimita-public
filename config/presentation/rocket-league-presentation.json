@@ -2,6 +2,88 @@
   // Shared live-editable Rocket League presentation recipes. Input is a
   // collision impulse when available, otherwise relative normal impact speed
   // in m/s. Curve x is normalized input 0..1; values are multipliers.
+  //
+  // Engine audio: curve x is normalized vehicle speed over speedInput (m/s).
+  // startSeconds/endSeconds are source-asset seconds; pitch/volume are final
+  // multipliers; retriggerIntervalSeconds is seconds between cropped pulses.
+  // Example low speed 0.01..0.03 volume 0.8; high speed 0.01..0.011 volume 1.1.
+  "engine": {
+    "asset": "assets/sound/weapon/chainsaw/chainsawidle.wav",
+    "speedInput": [0.0, 45.0],
+    "startSeconds": {"curve": [[0.0, 0.01], [1.0, 0.01]]},
+    "endSeconds": {"curve": [[0.0, 0.03], [1.0, 0.011]]},
+    "pitch": {"curve": [[0.0, 0.85], [1.0, 1.2]]},
+    "volume": {"curve": [[0.0, 0.8], [1.0, 1.1]]},
+    "retriggerEnabled": true,
+    "retriggerIntervalSeconds": {"curve": [[0.0, 0.03], [1.0, 0.011]]},
+    "loopEnabled": true,
+    "loopCrossfadeSeconds": 0.002,
+    "maxConcurrentVoices": 1
+  },
+  // Flip indicator presentation. Colors/radius/shape/position/opacity and the
+  // visual pulse cycle are presentation-only. Eligibility and remaining time
+  // always come from RocketGPU dodgeAvailable/airTimeSinceJump; a timed visual
+  // never expires gameplay eligibility, and untimed ground availability does
+  // not show a false countdown.
+  "flipIndicator": {
+    "shape": "sphere",
+    "normalColor": [0.05, 0.45, 0.08],
+    "ballColor": [0.0, 1.0, 0.0],
+    // "radiusM": 0.22,
+    "radiusM": 0.0,
+    "ballRadiusM": 0.30,
+    "opacity": 0.90,
+    "positionOffsetM": [0.0, 0.0, 0.18],
+    "decayCurve": {"curve": [[0.0, 0.35], [1.0, 1.0]]},
+    "visualDecayReferenceSeconds": 1.25,
+    "visualAnimationDurationTicks": 90,
+    "fadeDurationSeconds": 0.10,
+    "refreshIntervalTicks": 4,
+    "expirationEffect": "flip.expired",
+    "consumptionEffect": "flip.consumed",
+    "ballResetEffect": "flip.restored.ball",
+    "sounds": {
+      "available": "flip.available",
+      "expired": "flip.expired",
+      "consumed": "dodge",
+      "ballReset": "flip.restored.ball"
+    }
+  },
+  // Complete requested vehicle presentation family inventory. Every entry has
+  // an explicit gameplay status and an editable recipe. Unsupported mechanics
+  // never emit a gameplay event or fake effect. Entries marked
+  // "implemented_source_pending_wiring" are configured but not yet driven by
+  // an authoritative transition; they are not claimed as visible proof.
+  "effects": {
+    "engine.movement": {"enabled": true, "gameplaySupport": "implemented", "kind": "continuous", "color": [0.35, 0.85, 1.0], "scale": 0.16, "lifetime": 0.10, "opacity": 0.35},
+    "acceleration": {"enabled": true, "gameplaySupport": "implemented_source_pending_wiring", "kind": "one_shot", "color": [1.0, 0.75, 0.25], "scale": 0.20, "lifetime": 0.14, "opacity": 0.55},
+    "boost.start": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [1.0, 0.65, 0.1], "scale": 0.42, "lifetime": 0.24, "opacity": 0.95},
+    "boost.loop": {"enabled": true, "gameplaySupport": "implemented", "kind": "continuous", "color": [1.0, 0.55, 0.08], "scale": 0.23, "lifetime": 0.16, "opacity": 0.85},
+    "boost.stop": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.55, 0.42, 0.20], "scale": 0.18, "lifetime": 0.12, "opacity": 0.55},
+    "boost.empty": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.45, 0.30, 0.15], "scale": 0.20, "lifetime": 0.16, "opacity": 0.60},
+    "jump": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.35, 0.85, 1.0], "scale": 0.34, "lifetime": 0.24, "opacity": 0.95},
+    "double_jump": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [1.0, 0.55, 0.12], "scale": 0.34, "lifetime": 0.24, "opacity": 0.95},
+    "dodge": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [1.0, 0.12, 0.08], "scale": 0.44, "lifetime": 0.24, "opacity": 0.95},
+    "flip.available": {"enabled": true, "gameplaySupport": "implemented", "kind": "indicator", "color": [0.05, 0.45, 0.08], "scale": 0.22, "lifetime": 0.10, "opacity": 0.90},
+    "flip.decay": {"enabled": true, "gameplaySupport": "implemented", "kind": "indicator_curve", "color": [0.05, 0.45, 0.08], "scale": 0.22, "lifetime": 0.10, "opacity": 0.90},
+    "flip.expired": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.25, 0.12, 0.05], "scale": 0.34, "lifetime": 0.24, "opacity": 0.95},
+    "flip.consumed": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.75, 0.85, 0.75], "scale": 0.26, "lifetime": 0.14, "opacity": 0.75},
+    "flip.restored.ball": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.0, 1.0, 0.0], "scale": 0.45, "lifetime": 0.30, "opacity": 0.95},
+    "flip.restored.ground": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.05, 0.45, 0.08], "scale": 0.34, "lifetime": 0.24, "opacity": 0.95},
+    "landing": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.9, 0.8, 0.55], "scale": 0.34, "lifetime": 0.24, "opacity": 0.95},
+    "wheel.world.contact": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.85, 0.9, 0.95], "scale": 0.18, "lifetime": 0.12, "opacity": 0.65},
+    "chassis.world.contact": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.9, 0.8, 0.55], "scale": 0.36, "lifetime": 0.22, "opacity": 0.90},
+    "ball.contact": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [1.0, 0.65, 0.2], "scale": 0.48, "lifetime": 0.24, "opacity": 0.95},
+    "car.contact": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.9, 0.8, 0.55], "scale": 0.42, "lifetime": 0.24, "opacity": 0.95},
+    "powerslide.loop": {"enabled": true, "gameplaySupport": "implemented", "kind": "continuous", "color": [0.55, 0.25, 0.85], "scale": 0.24, "lifetime": 0.18, "opacity": 0.85},
+    "tire.skid": {"enabled": true, "gameplaySupport": "implemented", "kind": "continuous", "color": [0.65, 0.65, 0.70], "scale": 0.16, "lifetime": 0.12, "opacity": 0.50},
+    "supersonic.start": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [0.4, 0.9, 1.0], "scale": 0.50, "lifetime": 0.24, "opacity": 0.95},
+    "demolition.dealt": {"enabled": false, "gameplaySupport": "unsupported_mechanic", "kind": "unsupported"},
+    "demolition.received": {"enabled": false, "gameplaySupport": "unsupported_mechanic", "kind": "unsupported"},
+    "respawn": {"enabled": true, "gameplaySupport": "implemented_source_pending_wiring", "kind": "one_shot", "color": [0.7, 0.85, 1.0], "scale": 0.42, "lifetime": 0.30, "opacity": 0.85},
+    "boost_pickup": {"enabled": true, "gameplaySupport": "implemented_source_pending_wiring", "kind": "one_shot", "color": [1.0, 0.82, 0.12], "scale": 0.34, "lifetime": 0.22, "opacity": 0.90},
+    "goal": {"enabled": true, "gameplaySupport": "implemented", "kind": "one_shot", "color": [1.0, 0.82, 0.12], "scale": 0.80, "lifetime": 0.60, "opacity": 0.95}
+  },
   "cues": {
     "jump": {
       "asset": "vehicle/jump", "input": [0.0, 1.0],
@@ -55,7 +137,7 @@
       "asset": "vehicle/boost", "input": [0.0, 100.0],
       "volume": {"curve": [[0.0, 0.55], [1.0, 0.8]]},
       "pitch": {"curve": [[0.0, 0.95], [1.0, 1.1]]},
-      "cooldownSeconds": 0.25, "loopSeconds": 0.25, "maxDistance": 45.0
+      "cooldownSeconds": 0.25, "maxDistance": 45.0
     },
     "boost.stop": {
       "asset": "vehicle/boost", "input": [0.0, 1.0],
@@ -109,7 +191,7 @@
       "asset": "vehicle/land", "input": [0.0, 1.0],
       "volume": {"curve": [[0.0, 0.12], [1.0, 0.2]]},
       "pitch": {"curve": [[0.0, 1.25], [1.0, 1.25]]},
-      "cooldownSeconds": 0.18, "loopSeconds": 0.18, "maxDistance": 30.0
+      "cooldownSeconds": 0.18, "maxDistance": 30.0
     },
     "boost_pickup": {
       "asset": "vehicle/boost", "input": [0.0, 1.0],

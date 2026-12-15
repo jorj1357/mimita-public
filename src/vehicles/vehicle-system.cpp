@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <random>
 #include <unordered_map>
 #include <chrono>
@@ -52,6 +53,7 @@
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
 #include "terminal/terminal-state.h"
+#include "utils/json-comments.h"
 #include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-profile.h"
@@ -106,12 +108,220 @@ VehicleNativeControlSnapshot traceNativeControls(
 }
 } // namespace
 
+namespace {
+
+struct PresentationEffectRecipe {
+    bool enabled = false;
+    std::string gameplaySupport = "unconfigured";
+    std::string kind = "one_shot";
+    glm::vec3 color{1.0f, 1.0f, 1.0f};
+    float scale = 0.34f;
+    float lifetime = 0.24f;
+    float opacity = 0.95f;
+};
+
+struct VehiclePresentationFxConfig {
+    uint64_t revision = 0;
+    std::unordered_map<std::string, PresentationEffectRecipe> effects;
+    std::string flipShape = "sphere";
+    glm::vec3 flipNormalColor{0.05f, 0.45f, 0.08f};
+    glm::vec3 flipBallColor{0.0f, 1.0f, 0.0f};
+    float flipRadius = 0.22f;
+    float flipBallRadius = 0.30f;
+    float flipOpacity = 0.90f;
+    glm::vec3 flipPositionOffset{0.0f, 0.0f, 0.18f};
+    PresentationCurve flipDecay{
+        std::vector<std::pair<float, float>>{{0.0f, 0.35f}, {1.0f, 1.0f}}};
+    float flipDecayReferenceSeconds = 1.25f;
+    int flipAnimationDurationTicks = 90;
+    float flipFadeDurationSeconds = 0.10f;
+    int flipRefreshIntervalTicks = 4;
+    std::string flipExpirationEffect = "flip.expired";
+    std::string flipConsumptionEffect = "flip.consumed";
+    std::string flipBallResetEffect = "flip.restored.ball";
+    std::string flipAvailableSound = "flip.available";
+    std::string flipExpiredSound = "flip.expired";
+    std::string flipConsumedSound = "dodge";
+    std::string flipBallResetSound = "flip.restored.ball";
+};
+
+glm::vec3 parsePresentationVec3(const nlohmann::json& node,
+                               const glm::vec3& fallback)
+{
+    if (!node.is_array() || node.size() < 3)
+        return fallback;
+    return glm::vec3(node[0].get<float>(), node[1].get<float>(),
+                     node[2].get<float>());
+}
+
+glm::vec3 parsePresentationColor(const nlohmann::json& node,
+                                 const glm::vec3& fallback)
+{
+    if (!node.is_array() || node.size() < 3)
+        return fallback;
+    return glm::vec3(
+        std::clamp(node[0].get<float>(), 0.0f, 1.0f),
+        std::clamp(node[1].get<float>(), 0.0f, 1.0f),
+        std::clamp(node[2].get<float>(), 0.0f, 1.0f));
+}
+
+PresentationCurve parsePresentationCurveNode(
+    const nlohmann::json& node, const PresentationCurve& fallback)
+{
+    if (!node.is_object() || !node.contains("curve") ||
+        !node["curve"].is_array())
+        return fallback;
+    std::vector<std::pair<float, float>> points;
+    for (const auto& item : node["curve"]) {
+        if (!item.is_array() || item.size() < 2)
+            continue;
+        points.emplace_back(item[0].get<float>(), item[1].get<float>());
+    }
+    if (points.empty())
+        return fallback;
+    std::sort(points.begin(), points.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    PresentationCurve curve;
+    curve.points = std::move(points);
+    return curve;
+}
+
+const VehiclePresentationFxConfig& vehiclePresentationFxConfig()
+{
+    static VehiclePresentationFxConfig config;
+    static std::filesystem::file_time_type lastWrite{};
+    static bool loaded = false;
+    constexpr const char* kPath =
+        "config/presentation/rocket-league-presentation.json";
+    std::error_code ec;
+    const auto writeTime = std::filesystem::last_write_time(kPath, ec);
+    if (loaded && (ec || writeTime == lastWrite))
+        return config;
+    loaded = true;
+    lastWrite = writeTime;
+    std::ifstream file(kPath);
+    if (!file.is_open())
+        return config;
+    try {
+        const nlohmann::json root = parseJsonConfig(file);
+        if (!root.is_object())
+            return config;
+        VehiclePresentationFxConfig next = config;
+        if (root.contains("effects") && root["effects"].is_object()) {
+            next.effects.clear();
+            for (auto it = root["effects"].begin();
+                 it != root["effects"].end(); ++it) {
+                if (!it.value().is_object())
+                    continue;
+                const auto& node = it.value();
+                PresentationEffectRecipe recipe;
+                recipe.enabled = node.value("enabled", false);
+                recipe.gameplaySupport =
+                    node.value("gameplaySupport", std::string("unconfigured"));
+                recipe.kind = node.value("kind", std::string("one_shot"));
+                recipe.color = parsePresentationColor(
+                    node.value("color", nlohmann::json::array()),
+                    recipe.color);
+                recipe.scale = std::clamp(
+                    node.value("scale", recipe.scale), 0.01f, 5.0f);
+                recipe.lifetime = std::clamp(
+                    node.value("lifetime", recipe.lifetime), 0.02f, 10.0f);
+                recipe.opacity = std::clamp(
+                    node.value("opacity", recipe.opacity), 0.0f, 1.0f);
+                next.effects[it.key()] = std::move(recipe);
+            }
+        }
+        if (root.contains("flipIndicator") &&
+            root["flipIndicator"].is_object()) {
+            const auto& node = root["flipIndicator"];
+            next.flipShape = node.value("shape", next.flipShape);
+            next.flipNormalColor = parsePresentationColor(
+                node.value("normalColor", nlohmann::json::array()),
+                next.flipNormalColor);
+            next.flipBallColor = parsePresentationColor(
+                node.value("ballColor", nlohmann::json::array()),
+                next.flipBallColor);
+            next.flipRadius = std::clamp(
+                node.value("radiusM", next.flipRadius), 0.01f, 2.0f);
+            next.flipBallRadius = std::clamp(
+                node.value("ballRadiusM", next.flipBallRadius), 0.01f, 2.0f);
+            next.flipOpacity = std::clamp(
+                node.value("opacity", next.flipOpacity), 0.0f, 1.0f);
+            next.flipPositionOffset = parsePresentationVec3(
+                node.value("positionOffsetM", nlohmann::json::array()),
+                next.flipPositionOffset);
+            if (node.contains("decayCurve"))
+                next.flipDecay = parsePresentationCurveNode(
+                    node["decayCurve"], next.flipDecay);
+            next.flipDecayReferenceSeconds = std::clamp(
+                node.value("visualDecayReferenceSeconds",
+                           next.flipDecayReferenceSeconds),
+                0.01f, 60.0f);
+            next.flipAnimationDurationTicks = std::clamp(
+                node.value("visualAnimationDurationTicks",
+                           next.flipAnimationDurationTicks),
+                1, 1200);
+            next.flipFadeDurationSeconds = std::clamp(
+                node.value("fadeDurationSeconds",
+                           next.flipFadeDurationSeconds),
+                0.01f, 5.0f);
+            next.flipRefreshIntervalTicks = std::clamp(
+                node.value("refreshIntervalTicks",
+                           next.flipRefreshIntervalTicks),
+                1, 120);
+            next.flipExpirationEffect = node.value(
+                "expirationEffect", next.flipExpirationEffect);
+            next.flipConsumptionEffect = node.value(
+                "consumptionEffect", next.flipConsumptionEffect);
+            next.flipBallResetEffect = node.value(
+                "ballResetEffect", next.flipBallResetEffect);
+            if (node.contains("sounds") && node["sounds"].is_object()) {
+                const auto& sounds = node["sounds"];
+                next.flipAvailableSound = sounds.value(
+                    "available", next.flipAvailableSound);
+                next.flipExpiredSound = sounds.value(
+                    "expired", next.flipExpiredSound);
+                next.flipConsumedSound = sounds.value(
+                    "consumed", next.flipConsumedSound);
+                next.flipBallResetSound = sounds.value(
+                    "ballReset", next.flipBallResetSound);
+            }
+        }
+        ++next.revision;
+        config = std::move(next);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "vehicle.presentation.fx_config", "rocket-league",
+            "presentation effect and flip indicator recipe reloaded", 0,
+            {{"revision", config.revision},
+             {"effect_count", config.effects.size()},
+             {"flip_shape", config.flipShape},
+             {"flip_normal_color",
+              {config.flipNormalColor.x, config.flipNormalColor.y,
+               config.flipNormalColor.z}},
+             {"flip_ball_color",
+              {config.flipBallColor.x, config.flipBallColor.y,
+               config.flipBallColor.z}},
+             {"flip_radius_m", config.flipRadius},
+             {"flip_ball_radius_m", config.flipBallRadius},
+             {"flip_opacity", config.flipOpacity},
+             {"flip_animation_duration_ticks",
+              config.flipAnimationDurationTicks}},
+            __FILE__, __LINE__, __func__);
+    } catch (...) {
+        // Preserve last known-good recipes.
+    }
+    return config;
+}
+
+} // namespace
+
 // Presentation-only reducer over authoritative RocketGPU state. It never
 // writes solver fields; it emits typed cues from state transitions so flip
 // availability/restoration and boost edges are not reconstructed from timers.
 static void spawnPresentationBurst(
     const glm::vec3& position, const glm::vec3& color, float scale,
-    float lifetime, const char* label)
+    float lifetime, const char* label, float opacity = 0.95f)
 {
     EffectPart* fx = EffectPartSystem::instance().spawnCustom(
         position, color, lifetime, label);
@@ -120,7 +330,7 @@ static void spawnPresentationBurst(
     fx->scale = scale;
     fx->endScale = scale * 1.5f;
     fx->halfSize = glm::vec3(std::max(scale * 0.5f, 0.05f));
-    fx->alpha = 0.95f;
+    fx->alpha = opacity;
     fx->endAlpha = 0.0f;
     fx->useEndAlpha = true;
     fx->affectedByGravity = false;
@@ -128,47 +338,51 @@ static void spawnPresentationBurst(
 
 static void emitRocketLeaguePresentationCue(
     VehicleState& state, const glm::vec3& position, const char* cue,
-    float metric, uint64_t tick)
+    float metric, uint64_t tick, const std::string* audioCue = nullptr)
 {
     const std::string cueName(cue ? cue : "");
-    glm::vec3 fxColor(1.0f, 1.0f, 1.0f);
-    float fxScale = 0.34f;
-    float fxLife = 0.24f;
-    bool spawnFx = true;
-    if (cueName == "flip.available" || cueName == "flip.restored.ground")
-        fxColor = glm::vec3(0.05f, 0.45f, 0.08f);
-    else if (cueName == "flip.restored.ball") {
-        fxColor = glm::vec3(0.15f, 1.0f, 0.25f);
-        fxScale = 0.55f; fxLife = 0.45f;
-    } else if (cueName == "flip.expired")
-        fxColor = glm::vec3(0.25f, 0.12f, 0.05f);
-    else if (cueName == "dodge")
-        fxColor = glm::vec3(1.0f, 0.12f, 0.08f);
-    else if (cueName == "double_jump")
-        fxColor = glm::vec3(1.0f, 0.55f, 0.12f);
-    else if (cueName == "boost.start") {
-        fxColor = glm::vec3(1.0f, 0.65f, 0.1f); fxScale = 0.42f;
-    } else if (cueName == "boost.loop") {
-        fxColor = glm::vec3(1.0f, 0.55f, 0.08f); fxScale = 0.23f;
-        fxLife = 0.16f;
-    } else if (cueName == "powerslide.loop") {
-        fxColor = glm::vec3(0.55f, 0.25f, 0.85f); fxScale = 0.24f;
-        fxLife = 0.18f;
-    } else if (cueName == "ball.contact") {
-        fxColor = glm::vec3(1.0f, 0.65f, 0.2f); fxScale = 0.48f;
-    } else if (cueName == "car.contact" || cueName == "landing" ||
-               cueName == "wall.contact")
-        fxColor = glm::vec3(0.9f, 0.8f, 0.55f);
-    else if (cueName == "supersonic.start") {
-        fxColor = glm::vec3(0.4f, 0.9f, 1.0f); fxScale = 0.5f;
-    } else if (cueName == "jump")
-        fxColor = glm::vec3(0.35f, 0.85f, 1.0f);
-    const bool acoustic = AudioCueMap::instance().play(cue, position, metric);
-    if (!acoustic)
+    const VehiclePresentationFxConfig& fxConfig =
+        vehiclePresentationFxConfig();
+    const auto found = fxConfig.effects.find(cueName);
+    const bool configured = found != fxConfig.effects.end();
+    const PresentationEffectRecipe* recipe =
+        configured ? &found->second : nullptr;
+    const bool enabled = !configured || recipe->enabled;
+    if (!enabled ||
+        (recipe && recipe->gameplaySupport == "unsupported_mechanic")) {
         return;
-    if (spawnFx)
-        spawnPresentationBurst(position, fxColor, fxScale, fxLife,
-                               ("presentation_" + cueName).c_str());
+    }
+    bool spawnFx = recipe != nullptr;
+    glm::vec3 fxColor = recipe ? recipe->color : glm::vec3(1.0f);
+    float fxScale = recipe ? recipe->scale : 0.34f;
+    float fxLife = recipe ? recipe->lifetime : 0.24f;
+    float fxOpacity = recipe ? recipe->opacity : 0.95f;
+    if (!recipe && (cueName == "ball.contact"))
+        fxColor = glm::vec3(1.0f, 0.65f, 0.2f);
+    // Audio cooldown must not suppress visuals. Each recipe owns its cadence;
+    // continuous cues refresh at a bounded rate and one-shots cannot spawn
+    // twice in the same 10-tick window.
+    const std::string soundCue =
+        audioCue && !audioCue->empty() ? *audioCue : cueName;
+    const bool acoustic =
+        AudioCueMap::instance().play(soundCue.c_str(), position, metric);
+    bool spawned = false;
+    if (spawnFx) {
+        static std::unordered_map<uint64_t, uint64_t> sLastEffectTick;
+        const uint64_t key =
+            (static_cast<uint64_t>(state.id) << 32) ^
+            static_cast<uint64_t>(std::hash<std::string>{}(cueName));
+        uint64_t& last = sLastEffectTick[key];
+        const uint64_t replaceTicks =
+            recipe->kind == "continuous" ? 15u : 10u;
+        if (tick < last || tick - last >= replaceTicks) {
+            last = tick;
+            spawnPresentationBurst(position, fxColor, fxScale, fxLife,
+                                   ("presentation_" + cueName).c_str(),
+                                   fxOpacity);
+            spawned = true;
+        }
+    }
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Gui, StructuredLevel::Verbose,
         "vehicle.presentation.cue", std::to_string(state.id),
@@ -177,8 +391,130 @@ static void emitRocketLeaguePresentationCue(
           {position.x, position.y, position.z}},
          {"dodge_available", state.dodgeAvailable},
          {"supersonic", state.isSupersonic},
-         {"grounded", state.wheelMask != 0}},
+         {"grounded", state.wheelMask != 0},
+         {"audio_played", acoustic},
+         {"effect_spawned", spawned},
+         {"recipe_configured", configured},
+         {"recipe_revision", fxConfig.revision},
+         {"gameplay_support", recipe ? recipe->gameplaySupport : "unconfigured"}},
         __FILE__, __LINE__, __func__);
+}
+
+static void spawnRocketLeagueFlipIndicator(
+    VehicleState& state, const glm::vec3& position, uint64_t tick,
+    bool grounded, bool available)
+{
+    const VehiclePresentationFxConfig& cfg = vehiclePresentationFxConfig();
+    if (cfg.flipShape != "sphere")
+        return;
+    if (!available) return;
+    const int refresh = std::max(1, cfg.flipRefreshIntervalTicks);
+    if (static_cast<int>(tick % static_cast<uint64_t>(refresh)) != 0)
+        return;
+    const bool ballRestored = state.ballFlipRestored;
+    const glm::vec3 color =
+        ballRestored ? cfg.flipBallColor : cfg.flipNormalColor;
+    const float baseRadius =
+        ballRestored ? cfg.flipBallRadius : cfg.flipRadius;
+    // Only an airborne authoritative remaining time drives decay. Grounded
+    // availability is untimed and permanently full-strength; no visual timer
+    // changes eligibility.
+    const bool timed = !grounded && state.flipAvailableSeconds >= 0.0f;
+    const float remaining = timed ? state.flipAvailableSeconds : 1.0f;
+    const float decayT = timed
+        ? std::clamp(remaining /
+                         std::max(0.01f, cfg.flipDecayReferenceSeconds),
+                     0.0f, 1.0f)
+        : 1.0f;
+    const float decay = timed
+        ? evaluatePresentationCurve(cfg.flipDecay.points, decayT) : 1.0f;
+    const float cycleTicks = static_cast<float>(
+        std::max(1, cfg.flipAnimationDurationTicks));
+    const float phase = 6.2831853f *
+        std::fmod(static_cast<float>(tick), cycleTicks) / cycleTicks;
+    const float pulse = 0.88f + 0.12f * std::sin(phase);
+    const float radius = std::max(0.01f, baseRadius * decay * pulse);
+    const float opacity = std::clamp(
+        cfg.flipOpacity * (0.82f + 0.18f * pulse) *
+            (timed ? std::max(0.25f, decay) : 1.0f),
+        0.0f, 1.0f);
+    spawnPresentationBurst(position + cfg.flipPositionOffset, color, radius,
+                           cfg.flipFadeDurationSeconds,
+                           ballRestored ? "presentation_flip_indicator_ball"
+                                        : "presentation_flip_indicator",
+                           opacity);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Gui, StructuredLevel::Verbose,
+        "vehicle.flip.indicator.presentation", std::to_string(state.id),
+        "flip indicator visual state from authoritative availability", tick,
+        {{"vehicle_id", state.id},
+         {"source", state.flipAvailabilitySource},
+         {"ball_restored", ballRestored},
+         {"timed", timed},
+         {"remaining_seconds", timed
+              ? nlohmann::json(state.flipAvailableSeconds)
+              : nlohmann::json(nullptr)},
+         {"decay", decay},
+         {"radius_m", radius},
+         {"opacity", opacity},
+         {"color", {color.x, color.y, color.z}},
+         {"animation_duration_ticks", cfg.flipAnimationDurationTicks},
+         {"fade_duration_seconds", cfg.flipFadeDurationSeconds},
+         {"recipe_revision", cfg.revision},
+         {"authoritative_eligibility_changed", false}},
+        __FILE__, __LINE__, __func__);
+}
+
+// Expose the authoritative flip window to presentation. The 1.25 s ceiling is
+// the same solver condition that computes dodgeAvailable; no presentation
+// timer can extend or shorten eligibility. Grounded availability is untimed
+// (-1 seconds). Leaving a surface without jumping is distinct from jump-derived
+// availability, and a rising airborne availability is ball restoration.
+static void publishRocketLeagueFlipAvailability(
+    VehicleState& state, uint64_t tick, bool grounded, bool available,
+    bool hasJumped, float airTimeSinceJump)
+{
+    int source = 0;
+    float remaining = -1.0f;
+    if (available)
+    {
+        if (grounded)
+        {
+            source = 1; // ground
+        }
+        else
+        {
+            source = state.ballFlipRestored ? 4
+                : (hasJumped ? 3 : 2); // ball / jump / leaving_surface
+            remaining = std::max(0.0f, 1.25f - airTimeSinceJump);
+        }
+    }
+    const int previousSource = state.flipAvailabilitySource;
+    const float previousRemaining = state.flipAvailableSeconds;
+    const bool changed = source != previousSource ||
+        (source != 0 && source != 1 &&
+         std::fabs(remaining - previousRemaining) >= 0.10f);
+    state.flipAvailabilitySource = source;
+    state.flipAvailableSeconds = remaining;
+    if (!changed && state.flipAvailabilityEventTick != 0)
+        return;
+    state.flipAvailabilityEventTick = 1;
+    static const char* kSources[] = {
+        "none", "ground", "leaving_surface", "jump", "ball"};
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Physics, StructuredLevel::Important,
+        "vehicle.flip.availability", std::to_string(state.id),
+        "solver-owned flip availability exposed to presentation",
+        static_cast<uint32_t>(tick),
+        {{"vehicle_id", state.id},
+         {"available", available},
+         {"source", kSources[std::clamp(source, 0, 4)]},
+         {"remaining_seconds", remaining >= 0.0f
+              ? nlohmann::json(remaining) : nlohmann::json(nullptr)},
+         {"air_time_since_jump", airTimeSinceJump},
+         {"grounded", grounded},
+         {"authoritative", true}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 // Authoritative server-mirror clients receive replicated VehicleState fields
@@ -213,18 +549,26 @@ static void reduceRocketLeaguePresentationEventsMirror(
     const bool dodgeAvailable = grounded ||
         (!state.hasFlipped && state.jumpCount < 2 &&
          state.airTimeSinceJump < 1.25f);
+    publishRocketLeagueFlipAvailability(
+        state, tick, grounded, dodgeAvailable, state.hasJumped,
+        state.airTimeSinceJump);
+    const VehiclePresentationFxConfig& flipCfg =
+        vehiclePresentationFxConfig();
     if (dodgeAvailable && !state.prevDodgeAvailable) {
         if (!grounded) state.ballFlipRestored = true;
         emitRocketLeaguePresentationCue(
             state, position, grounded ? "flip.restored.ground"
-                                      : "flip.restored.ball", speed, tick);
+                                      : "flip.restored.ball", speed, tick,
+            grounded ? nullptr : &flipCfg.flipBallResetSound);
         emitRocketLeaguePresentationCue(
-            state, position, "flip.available", speed, tick);
+            state, position, "flip.available", speed, tick,
+            &flipCfg.flipAvailableSound);
     } else if (state.prevDodgeAvailable && !dodgeAvailable &&
                !grounded && !state.isFlipping && !state.hasFlipped &&
                state.jumpCount < 2) {
         emitRocketLeaguePresentationCue(
-            state, position, "flip.expired", speed, tick);
+            state, position, flipCfg.flipExpirationEffect.c_str(), speed,
+            tick, &flipCfg.flipExpiredSound);
     }
     if (state.boostActive && !state.prevBoosting)
         emitRocketLeaguePresentationCue(
@@ -251,13 +595,8 @@ static void reduceRocketLeaguePresentationEventsMirror(
             state, position, "supersonic.start", speed, tick);
     state.isSupersonic = supersonic;
     if (!dodgeAvailable) state.ballFlipRestored = false;
-    if (dodgeAvailable && (tick % 4u) == 0u)
-        spawnPresentationBurst(
-            position + glm::vec3(0.0f, 0.0f, 0.18f),
-            state.ballFlipRestored ? glm::vec3(0.15f, 1.0f, 0.25f)
-                                   : glm::vec3(0.05f, 0.45f, 0.08f),
-            state.ballFlipRestored ? 0.30f : 0.22f, 0.10f,
-            "presentation_flip_indicator");
+    spawnRocketLeagueFlipIndicator(state, position, tick, grounded,
+                                   dodgeAvailable);
     state.prevJumped = state.hasJumped;
     state.prevDoubleJumped = state.jumpCount >= 2;
     state.prevIsFlipping = state.isFlipping;
@@ -281,10 +620,22 @@ static void reduceRocketLeaguePresentationEvents(
         state.prevJumped = rs.hasJumped;
         state.prevDoubleJumped = rs.hasDoubleJumped;
         state.prevVelocityZ = rs.body.velocity.z;
+        state.prevChassisWorldContact = rs.worldContact;
+        state.prevWheelContactMask = 0;
+        for (int w = 0; w < 4; ++w)
+            if (rs.wheelsWithContact[w])
+                state.prevWheelContactMask |= static_cast<uint8_t>(1u << w);
         return;
     }
     const float speed = glm::length(state.originVelocity);
     const bool grounded = rs.isOnGround || state.wheelMask != 0;
+    uint8_t wheelContactMask = 0;
+    for (int w = 0; w < 4; ++w)
+        if (rs.wheelsWithContact[w])
+            wheelContactMask |= static_cast<uint8_t>(1u << w);
+    publishRocketLeagueFlipAvailability(
+        state, tick, grounded, rs.dodgeAvailable, rs.hasJumped,
+        rs.airTimeSinceJump);
     if (rs.hasJumped && !state.prevJumped)
         emitRocketLeaguePresentationCue(state, position, "jump", speed, tick);
     if (rs.hasDoubleJumped && !state.prevDoubleJumped)
@@ -293,6 +644,8 @@ static void reduceRocketLeaguePresentationEvents(
     if (rs.isFlipping && !state.prevIsFlipping)
         emitRocketLeaguePresentationCue(state, position, "dodge", speed, tick);
 
+    const VehiclePresentationFxConfig& flipCfg =
+        vehiclePresentationFxConfig();
     if (rs.dodgeAvailable && !state.prevDodgeAvailable) {
         if (!rs.isOnGround) {
             // Rising availability while airborne is the authoritative
@@ -300,19 +653,34 @@ static void reduceRocketLeaguePresentationEvents(
             // availability true and is not a refresh).
             state.ballFlipRestored = true;
             emitRocketLeaguePresentationCue(
-                state, position, "flip.restored.ball", speed, tick);
+                state, position, flipCfg.flipBallResetEffect.c_str(), speed,
+                tick, &flipCfg.flipBallResetSound);
         } else {
             emitRocketLeaguePresentationCue(
                 state, position, "flip.restored.ground", speed, tick);
         }
         emitRocketLeaguePresentationCue(
-            state, position, "flip.available", speed, tick);
-    } else if (state.prevDodgeAvailable && !rs.dodgeAvailable &&
-               !rs.isOnGround && !rs.isFlipping && !rs.hasFlipped &&
-               !rs.hasDoubleJumped) {
-        emitRocketLeaguePresentationCue(
-            state, position, "flip.expired", speed, tick);
+            state, position, "flip.available", speed, tick,
+            &flipCfg.flipAvailableSound);
+    } else if (state.prevDodgeAvailable && !rs.dodgeAvailable) {
+        const bool consumedByFlip = rs.isFlipping || rs.hasFlipped ||
+            rs.hasDoubleJumped || rs.isJumping;
+        if (consumedByFlip) {
+            emitRocketLeaguePresentationCue(
+                state, position, flipCfg.flipConsumptionEffect.c_str(),
+                speed, tick, &flipCfg.flipConsumedSound);
+        } else if (!rs.isOnGround) {
+            emitRocketLeaguePresentationCue(
+                state, position, flipCfg.flipExpirationEffect.c_str(), speed,
+                tick, &flipCfg.flipExpiredSound);
+        }
     }
+    if ((wheelContactMask & ~state.prevWheelContactMask) != 0)
+        emitRocketLeaguePresentationCue(
+            state, position, "wheel.world.contact", speed, tick);
+    if (rs.worldContact && !state.prevChassisWorldContact)
+        emitRocketLeaguePresentationCue(
+            state, position, "chassis.world.contact", speed, tick);
 
     if (rs.isBoosting && !state.prevBoosting)
         emitRocketLeaguePresentationCue(
@@ -334,9 +702,12 @@ static void reduceRocketLeaguePresentationEvents(
         emitRocketLeaguePresentationCue(
             state, position, "landing", impact, tick);
     }
-    if (rs.handbrakeVal > 0.5f && grounded)
+    if (rs.handbrakeVal > 0.5f && grounded) {
         emitRocketLeaguePresentationCue(
             state, position, "powerslide.loop", rs.handbrakeVal, tick);
+        emitRocketLeaguePresentationCue(
+            state, position, "tire.skid", speed, tick);
+    }
     if (rs.ballContact)
         emitRocketLeaguePresentationCue(
             state, position, "ball.contact", std::max(4.0f, speed), tick);
@@ -345,13 +716,8 @@ static void reduceRocketLeaguePresentationEvents(
             state, position, "car.contact", speed, tick);
 
     if (!rs.dodgeAvailable) state.ballFlipRestored = false;
-    if (rs.dodgeAvailable && (tick % 4u) == 0u)
-        spawnPresentationBurst(
-            position + glm::vec3(0.0f, 0.0f, 0.18f),
-            state.ballFlipRestored ? glm::vec3(0.15f, 1.0f, 0.25f)
-                                   : glm::vec3(0.05f, 0.45f, 0.08f),
-            state.ballFlipRestored ? 0.30f : 0.22f, 0.10f,
-            "presentation_flip_indicator");
+    spawnRocketLeagueFlipIndicator(state, position, tick, grounded,
+                                   rs.dodgeAvailable);
     state.prevDodgeAvailable = rs.dodgeAvailable;
     state.prevIsFlipping = rs.isFlipping;
     state.prevBoosting = rs.isBoosting;
@@ -359,6 +725,8 @@ static void reduceRocketLeaguePresentationEvents(
     state.prevJumped = rs.hasJumped;
     state.prevDoubleJumped = rs.hasDoubleJumped;
     state.prevVelocityZ = rs.body.velocity.z;
+    state.prevWheelContactMask = wheelContactMask;
+    state.prevChassisWorldContact = rs.worldContact;
 }
 
 // Client-only: send one bounded car-ball contact request so the server applies
@@ -7579,6 +7947,24 @@ void VehicleSystem::update(float dt, const World& world)
             if (state.inputOverride && state.inputOverrideTicks > 0 &&
                 --state.inputOverrideTicks == 0)
                 state.inputOverride = false;
+            if (!state.localDriver && !state.inputOverride &&
+                state.lastInputReceivedTick > 0 && !state.inputTimedOut &&
+                static_cast<uint64_t>(tick) - state.lastInputReceivedTick > 6u)
+            {
+                // Input packets are unreliable per frame and releases are sent
+                // explicitly. If that release is lost, neutral input after
+                // 100 ms prevents a brief press from becoming a permanent hold.
+                state.pendingInput = VehicleInput{};
+                state.inputTimedOut = true;
+                structuredLogger.writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "vehicle.input.timeout", std::to_string(state.id),
+                    "no driver input packet for 6 ticks; released to neutral",
+                    static_cast<uint32_t>(tick),
+                    {{"vehicle_id", state.id},
+                     {"last_input_tick", state.lastInputReceivedTick}},
+                    __FILE__, __LINE__, __func__);
+            }
             VehicleInput input = (state.localDriver && !state.inputOverride)
                 ? readLocalInput(state) : state.pendingInput;
             state.throttle = input.throttle;
@@ -7626,6 +8012,10 @@ void VehicleSystem::update(float dt, const World& world)
             state->originVelocity = entry.second->velocity;
             state->originAngularVelocity = entry.second->angularVelocity;
             state->wheelMask = 0;
+            rl_physics::NativeCarConfig effectiveNative;
+            uint64_t effectiveNativeRevision = 0;
+            const bool hasEffectiveNative = rocketsim.appliedNativeCarConfig(
+                entry.first, effectiveNative, effectiveNativeRevision);
             for (int wheel = 0; wheel < 4; ++wheel)
             {
                 if (rsState.wheelsWithContact[wheel])
@@ -7636,31 +8026,66 @@ void VehicleSystem::update(float dt, const World& world)
                     VehicleConfigRegistry::instance().find(state->templateId);
                 if (spec && wheel < static_cast<int>(spec->wheels.size()))
                 {
-                    const float radius =
-                        std::max(spec->wheels[wheel].radius, 0.01f);
-                    const glm::vec3 forward = state->orientation *
-                        glm::vec3(0.0f, 1.0f, 0.0f);
-                    state->wheels[wheel].spinVelocity =
-                        glm::dot(state->originVelocity, forward) / radius;
-                    state->wheels[wheel].spinAngle +=
-                        state->wheels[wheel].spinVelocity * dt;
-                    if (wheel < 2)
-                        state->wheels[wheel].steerAngle = state->steer *
-                            glm::radians(spec->steering.maxAngleDeg);
-                    // Effective query geometry for debug packets: the ray is
-                    // built from the active template/native car config and the
-                    // solver's contact boolean. Native RocketGPU does not
-                    // expose per-wheel hit distance/suspension compression yet;
-                    // these fields are the effective origin/direction/reach.
                     VehicleWheelState& ws = state->wheels[wheel];
                     const VehicleWheelSpec& wheelSpec = spec->wheels[wheel];
-                    const glm::vec3 axis = glm::normalize(
-                        state->orientation * wheelSpec.suspensionAxis);
-                    const glm::vec3 origin = glm::vec3(
-                        entry.second->transform *
-                        glm::vec4(wheelSpec.hub, 1.0f));
-                    const float reach = std::max(
-                        0.05f, wheelSpec.restLength);
+                    const bool front = wheel < 2;
+                    const bool left = (wheel % 2) == 0;
+                    const float nativeRadius = front
+                        ? effectiveNative.frontWheelRadiusM
+                        : effectiveNative.backWheelRadiusM;
+                    const float radius = hasEffectiveNative
+                        ? std::max(nativeRadius, 0.01f)
+                        : std::max(wheelSpec.radius, 0.01f);
+                    const glm::vec3 forward = state->orientation *
+                        glm::vec3(0.0f, 1.0f, 0.0f);
+                    ws.spinVelocity =
+                        glm::dot(state->originVelocity, forward) / radius;
+                    ws.spinAngle += ws.spinVelocity * dt;
+                    if (wheel < 2)
+                        ws.steerAngle = state->steer *
+                            glm::radians(spec->steering.maxAngleDeg);
+
+                    glm::vec3 axis;
+                    glm::vec3 origin;
+                    float rest = 0.0f;
+                    float travel = 0.0f;
+                    float reach = 0.0f;
+                    if (hasEffectiveNative) {
+                        // Effective native CarConfig geometry. RocketGPU uses
+                        // the hitbox-offset Z as the ray origin Z, mirrors the
+                        // axle Y to the left side, and treats the published
+                        // suspension value as including 12 uu (0.12 m) of
+                        // travel with 14.5 uu (0.145 m) available extension.
+                        const rl_physics::Vec3& axle = front
+                            ? effectiveNative.frontWheelsOffsetM
+                            : effectiveNative.backWheelsOffsetM;
+                        const glm::vec3 localOrigin(
+                            axle.x, left ? -std::fabs(axle.y)
+                                         : std::fabs(axle.y),
+                            effectiveNative.hitboxOffsetM.z);
+                        origin = state->origin +
+                            state->orientation * localOrigin;
+                        axis = glm::normalize(state->orientation *
+                            glm::vec3(0.0f, 0.0f, -1.0f));
+                        const float publishedRest = front
+                            ? effectiveNative.frontSuspensionRestM
+                            : effectiveNative.backSuspensionRestM;
+                        rest = std::max(0.01f, publishedRest - 0.12f);
+                        travel = 0.145f;
+                        reach = rest + travel + radius;
+                    } else {
+                        axis = glm::normalize(
+                            state->orientation * wheelSpec.suspensionAxis);
+                        origin = glm::vec3(entry.second->transform *
+                            glm::vec4(wheelSpec.hub, 1.0f));
+                        rest = std::max(0.05f, wheelSpec.restLength);
+                        reach = rest;
+                    }
+                    float geomHitDistance = reach;
+                    glm::vec3 geomHitNormal(0.0f, 0.0f, 1.0f);
+                    const bool geomHit = raycastWorldCached(
+                        world, origin, axis, reach, geomHitDistance,
+                        geomHitNormal);
                     const glm::vec3 limit = origin + axis * reach;
                     ws.rayOrigin = origin;
                     ws.rayDirection = axis;
@@ -7671,27 +8096,50 @@ void VehicleSystem::update(float dt, const World& world)
                         ws.raySampleOrigin[r] = origin;
                         ws.raySampleMaxDistance[r] =
                             centreRay ? reach : 0.01f;
-                        ws.raySampleKind[r] = (centreRay && ws.grounded)
+                        ws.raySampleKind[r] = (centreRay && geomHit)
                             ? VehicleWheelState::ContactKind::PrimaryInReach
                             : VehicleWheelState::ContactKind::Miss;
-                        ws.raySampleHit[r] = centreRay && ws.grounded;
+                        ws.raySampleHit[r] = centreRay && geomHit;
                         ws.raySampleHitPoint[r] =
-                            (centreRay && ws.grounded) ? limit : origin;
-                        ws.raySampleNormal[r] =
-                            glm::vec3(0.0f, 0.0f, 1.0f);
+                            (centreRay && geomHit)
+                                ? origin + axis * geomHitDistance : limit;
+                        ws.raySampleNormal[r] = geomHitNormal;
                     }
                     ws.contactRadius = radius;
                     ws.contactWidth = wheelSpec.width;
-                    // Native rest length includes the wheel radius. The
-                    // renderer's suspensionLength is hub-to-wheel-centre, so
-                    // subtract the radius (rear larger radius must not sink).
-                    const float centreOffset =
-                        std::max(0.0f, wheelSpec.restLength - radius);
-                    ws.suspensionLength = centreOffset;
-                    ws.contactPoint = ws.grounded
-                        ? origin + axis * std::max(0.0f, wheelSpec.restLength)
-                        : origin;
-                    ws.contactNormal = axis * -1.0f;
+                    if (hasEffectiveNative) {
+                        // Derived presentation placement from effective native
+                        // geometry + the same arena triangle mesh. Native
+                        // per-wheel compression is not exposed by RocketGPU;
+                        // this is labelled derived, not solver-queried.
+                        const float maxCentreDrop = rest + travel;
+                        const float centreDrop = geomHit
+                            ? std::clamp(geomHitDistance - radius, 0.0f,
+                                         maxCentreDrop)
+                            : maxCentreDrop;
+                        ws.suspensionLength = centreDrop;
+                        // Packet compression is measured from full extension
+                        // for native geometry, so remote/mirror clients can
+                        // reconstruct the same drop without treating the
+                        // published rest value as a hub-to-centre length.
+                        ws.compression = std::max(0.0f,
+                            maxCentreDrop - centreDrop);
+                        ws.worldCenter = origin + axis * centreDrop;
+                        ws.nativeGeometryResolved = true;
+                        ws.contactPoint = geomHit
+                            ? origin + axis * geomHitDistance : limit;
+                        ws.contactNormal = geomHit ? geomHitNormal : -axis;
+                    } else {
+                        const float centreOffset =
+                            std::max(0.0f, wheelSpec.restLength - radius);
+                        ws.suspensionLength = centreOffset;
+                        ws.worldCenter = origin + axis * centreOffset;
+                        ws.nativeGeometryResolved = false;
+                        ws.contactPoint = ws.grounded
+                            ? origin + axis * std::max(0.0f, wheelSpec.restLength)
+                            : origin;
+                        ws.contactNormal = axis * -1.0f;
+                    }
                 }
             }
             state->upDotWorldUp = glm::dot(

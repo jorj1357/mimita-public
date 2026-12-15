@@ -32,10 +32,11 @@
     "airRollRight": { "button": 1 },
     "lookBehind": { "button": 10 },
     "passBall": { "button": 14 },
+    // GLFW standard gamepad: UP=11, RIGHT=12, DOWN=13, LEFT=14.
     // D-pad: left pass, right wall air-dribble setup, down possession, up defend shot.
-    "airDribble": { "button": 15 },
+    "airDribble": { "button": 12 },
     "takePossession": { "button": 13 },
-    "defendShot": { "button": 12 },
+    "defendShot": { "button": 11 },
     "swivelX": { "axis": 2, "invert": true, "deadzone": 0.12 },
     "swivelY": { "axis": 3, "invert": true, "deadzone": 0.12 }
   }

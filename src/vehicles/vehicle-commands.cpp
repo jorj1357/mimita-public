@@ -123,6 +123,101 @@ void logVehicleState(const VehicleState& state)
     nlohmann::json fields;
     fields["vehicleId"] = state.id;
     fields["template"] = state.templateId;
+    const VehicleSpec* configSpec =
+        VehicleConfigRegistry::instance().find(state.templateId);
+    fields["templateRevision"] =
+        static_cast<uint64_t>(VehicleConfigRegistry::instance().revision());
+    fields["nativeOverride"] =
+        configSpec ? configSpec->nativePhysicsOverride : false;
+    rl_physics::NativeCarConfig appliedNative;
+    uint64_t appliedNativeRevision = 0;
+    const bool hasAppliedNative =
+        RocketSimBackend::instance().appliedNativeCarConfig(
+            state.id, appliedNative, appliedNativeRevision);
+    fields["nativeConfigAvailable"] = hasAppliedNative;
+    fields["nativeAppliedRevision"] = appliedNativeRevision;
+    if (hasAppliedNative) {
+        const auto vec = [](const rl_physics::Vec3& v) {
+            return nlohmann::json::array({v.x, v.y, v.z});
+        };
+        fields["nativeEffective"] = {
+            {"overrideReference", appliedNative.overrideReference},
+            {"hitboxSizeM", vec(appliedNative.hitboxSizeM)},
+            {"hitboxOffsetM", vec(appliedNative.hitboxOffsetM)},
+            {"frontAxleOffsetM", vec(appliedNative.frontWheelsOffsetM)},
+            {"rearAxleOffsetM", vec(appliedNative.backWheelsOffsetM)},
+            {"frontWheelRadiusM", appliedNative.frontWheelRadiusM},
+            {"rearWheelRadiusM", appliedNative.backWheelRadiusM},
+            {"frontSuspensionRestM",
+             appliedNative.frontSuspensionRestM},
+            {"rearSuspensionRestM",
+             appliedNative.backSuspensionRestM},
+            {"steerAngleCurveDeg",
+             nlohmann::json::array(
+                 {appliedNative.steerAngleCurveDeg[0],
+                  appliedNative.steerAngleCurveDeg[1],
+                  appliedNative.steerAngleCurveDeg[2],
+                  appliedNative.steerAngleCurveDeg[3],
+                  appliedNative.steerAngleCurveDeg[4],
+                  appliedNative.steerAngleCurveDeg[5]})},
+            {"powerslideSteerCurveDeg",
+             nlohmann::json::array(
+                 {appliedNative.powerslideSteerCurveDeg[0],
+                  appliedNative.powerslideSteerCurveDeg[1]})},
+            {"dodgeDeadzone", appliedNative.dodgeDeadzone},
+            {"bodyId", appliedNative.body},
+            {"spawnZM", appliedNative.spawnZM},
+            {"threeWheels", appliedNative.threeWheels}};
+    }
+    if (configSpec && configSpec->nativeGeometry.authored) {
+        const VehicleNativeGeometrySpec& ng = configSpec->nativeGeometry;
+        fields["configuredNative"] = {
+            {"overrideReference", configSpec->nativePhysicsOverride},
+            {"hitboxSizeM",
+             {ng.hitboxSizeM.x, ng.hitboxSizeM.y, ng.hitboxSizeM.z}},
+            {"hitboxOffsetM",
+             {ng.hitboxOffsetM.x, ng.hitboxOffsetM.y, ng.hitboxOffsetM.z}},
+            {"frontAxleOffsetM",
+             {ng.frontAxleOffsetM.x, ng.frontAxleOffsetM.y,
+              ng.frontAxleOffsetM.z}},
+            {"rearAxleOffsetM",
+             {ng.rearAxleOffsetM.x, ng.rearAxleOffsetM.y,
+              ng.rearAxleOffsetM.z}},
+            {"frontWheelRadiusM", ng.frontWheelRadiusM},
+            {"rearWheelRadiusM", ng.rearWheelRadiusM},
+            {"frontSuspensionRestM", ng.frontSuspensionRestM},
+            {"rearSuspensionRestM", ng.rearSuspensionRestM},
+            {"steerAngleCurveDeg",
+             nlohmann::json::array(
+                 {ng.steerAngleCurveDeg[0], ng.steerAngleCurveDeg[1],
+                  ng.steerAngleCurveDeg[2], ng.steerAngleCurveDeg[3],
+                  ng.steerAngleCurveDeg[4], ng.steerAngleCurveDeg[5]})},
+            {"powerslideSteerCurveDeg",
+             nlohmann::json::array(
+                 {ng.powerslideSteerCurveDeg[0],
+                  ng.powerslideSteerCurveDeg[1]})},
+            {"dodgeDeadzone", ng.dodgeDeadzone},
+            {"bodyId", ng.bodyId},
+            {"spawnZM", ng.spawnZM},
+            {"threeWheels", ng.threeWheels}};
+    }
+    if (configSpec) {
+        fields["visualEffective"] = {
+            {"bodyTexture", configSpec->bodyTexture},
+            {"renderShell", configSpec->renderShell},
+            {"renderOffsetM",
+             {configSpec->renderOffset.x, configSpec->renderOffset.y,
+              configSpec->renderOffset.z}},
+            {"renderRotationEulerDeg",
+             {configSpec->renderRotationEuler.x,
+              configSpec->renderRotationEuler.y,
+              configSpec->renderRotationEuler.z}},
+            {"renderScale",
+             {configSpec->renderScale.x, configSpec->renderScale.y,
+              configSpec->renderScale.z}},
+            {"wheelTexture", configSpec->wheelTexture},
+            {"wheelSegments", configSpec->wheelSegments}};
+    }
     fields["entityId"] = state.entityId;
     fields["x"] = position.x;
     fields["y"] = position.y;
@@ -146,8 +241,61 @@ void logVehicleState(const VehicleState& state)
     for (size_t i = 0; i < state.wheels.size(); ++i)
     {
         const VehicleWheelState& wheel = state.wheels[i];
+        const VehicleWheelSpec* wheelSpec =
+            configSpec && i < configSpec->wheels.size()
+                ? &configSpec->wheels[i] : nullptr;
+        static const char* kWheelNames[4] = {"FL", "FR", "RL", "RR"};
         wheelArray.push_back({
             {"index", i},
+            {"name", i < 4 ? kWheelNames[i] : "?"},
+            {"physicalHub",
+             wheelSpec ? nlohmann::json::array(
+                             {wheelSpec->hub.x, wheelSpec->hub.y,
+                              wheelSpec->hub.z})
+                        : nlohmann::json(nullptr)},
+            {"visualHub",
+             wheelSpec
+                 ? nlohmann::json::array(
+                       {wheelSpec->hasVisualTransform
+                            ? wheelSpec->visualHub.x : wheelSpec->hub.x,
+                        wheelSpec->hasVisualTransform
+                            ? wheelSpec->visualHub.y : wheelSpec->hub.y,
+                        wheelSpec->hasVisualTransform
+                            ? wheelSpec->visualHub.z : wheelSpec->hub.z})
+                 : nlohmann::json(nullptr)},
+            {"radius", wheelSpec ? wheelSpec->radius : 0.0f},
+            {"visualRadius",
+             wheelSpec && wheelSpec->hasVisualTransform &&
+                     wheelSpec->visualRadius > 0.0f
+                 ? wheelSpec->visualRadius
+                 : (wheelSpec ? wheelSpec->radius : 0.0f)},
+            {"visualWidth",
+             wheelSpec && wheelSpec->hasVisualTransform &&
+                     wheelSpec->visualWidth > 0.0f
+                 ? wheelSpec->visualWidth
+                 : (wheelSpec ? wheelSpec->width : 0.0f)},
+            {"textureRequested",
+             wheelSpec
+                 ? (wheelSpec->hasTexture
+                        ? wheelSpec->texture
+                        : (configSpec ? configSpec->wheelTexture
+                                      : std::string{}))
+                 : std::string{}},
+            {"nativeGeometryResolved", wheel.nativeGeometryResolved},
+            {"rayOrigin",
+             {wheel.rayOrigin.x, wheel.rayOrigin.y, wheel.rayOrigin.z}},
+            {"rayDirection",
+             {wheel.rayDirection.x, wheel.rayDirection.y,
+              wheel.rayDirection.z}},
+            {"worldCenter",
+             {wheel.worldCenter.x, wheel.worldCenter.y,
+              wheel.worldCenter.z}},
+            {"contactPoint",
+             {wheel.contactPoint.x, wheel.contactPoint.y,
+              wheel.contactPoint.z}},
+            {"contactNormal",
+             {wheel.contactNormal.x, wheel.contactNormal.y,
+              wheel.contactNormal.z}},
             {"grounded", wheel.grounded},
             {"rayHit", wheel.rayHit},
             {"rayDistance", wheel.rayDistance},

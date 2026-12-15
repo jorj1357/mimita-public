@@ -220,6 +220,11 @@ Controls fromCarControls(const CarControls& controls) {
     return out;
 }
 
+// RocketGPU's CarStateCompat wheel order is internal (0/2 right, 1/3 left:
+// [FR, FL, RR, RL]). MiMITA canonical order is [FL, FR, RL, RR]. This mapping
+// is an involution, so it converts both directions.
+constexpr int kCoreToCanonicalWheel[4] = {1, 0, 3, 2};
+
 CarStateCompat toCoreCarState(const CarSnapshot& snapshot) {
     CarStateCompat out;
     out.pos = mimitaVectorToCore(snapshot.position);
@@ -228,7 +233,8 @@ CarStateCompat toCoreCarState(const CarSnapshot& snapshot) {
     out.angVel = mimitaAngularToCore(snapshot.angularVelocity);
     out.isOnGround = snapshot.onGround;
     for (int i = 0; i < 4; ++i)
-        out.wheelsWithContact[i] = snapshot.wheelContact[i];
+        out.wheelsWithContact[i] =
+            snapshot.wheelContact[kCoreToCanonicalWheel[i]];
     out.hasJumped = snapshot.hasJumped;
     out.hasDoubleJumped = snapshot.hasDoubleJumped;
     out.hasFlipped = snapshot.hasFlipped;
@@ -265,7 +271,8 @@ CarSnapshot fromCoreCarState(const CarStateCompat& state,
     out.nativeVelocity = Vec3{state.vel.x, state.vel.y, state.vel.z};
     out.onGround = state.isOnGround;
     for (int i = 0; i < 4; ++i)
-        out.wheelContact[i] = state.wheelsWithContact[i];
+        out.wheelContact[i] =
+            state.wheelsWithContact[kCoreToCanonicalWheel[i]];
     out.dodgeAvailable = state.isOnGround ||
         (!state.hasFlipped && !state.hasDoubleJumped &&
          state.airTimeSinceJump < 1.25f);
@@ -730,6 +737,40 @@ bool restoreNativeState(const std::vector<uint8_t>& bytes,
     }
 }
 
+NativeCarConfig effectiveNativeConfigFromCore(const CarConfig& cfg,
+                                                bool overrideReference) {
+    constexpr float kMetersPerUU = 0.01f;
+    NativeCarConfig out{};
+    out.overrideReference = overrideReference;
+    out.hitboxSizeM = {cfg.hitbox_size.x * kMetersPerUU,
+                       cfg.hitbox_size.y * kMetersPerUU,
+                       cfg.hitbox_size.z * kMetersPerUU};
+    out.hitboxOffsetM = {cfg.hitbox_offset.x * kMetersPerUU,
+                         cfg.hitbox_offset.y * kMetersPerUU,
+                         cfg.hitbox_offset.z * kMetersPerUU};
+    out.frontWheelsOffsetM = {cfg.front_wheels_offset.x * kMetersPerUU,
+                              cfg.front_wheels_offset.y * kMetersPerUU,
+                              cfg.front_wheels_offset.z * kMetersPerUU};
+    out.backWheelsOffsetM = {cfg.back_wheels_offset.x * kMetersPerUU,
+                             cfg.back_wheels_offset.y * kMetersPerUU,
+                             cfg.back_wheels_offset.z * kMetersPerUU};
+    out.frontWheelRadiusM = cfg.front_wheel_radius * kMetersPerUU;
+    out.backWheelRadiusM = cfg.back_wheel_radius * kMetersPerUU;
+    out.frontSuspensionRestM =
+        cfg.front_suspension_rest * kMetersPerUU;
+    out.backSuspensionRestM = cfg.back_suspension_rest * kMetersPerUU;
+    for (int i = 0; i < 6; ++i)
+        out.steerAngleCurveDeg[i] = cfg.steer_angle_curve_deg[i];
+    for (int i = 0; i < 2; ++i)
+        out.powerslideSteerCurveDeg[i] =
+            cfg.powerslide_steer_angle_curve_deg[i];
+    out.dodgeDeadzone = cfg.dodge_deadzone;
+    out.body = static_cast<int>(cfg.body);
+    out.spawnZM = cfg.spawn_z * kMetersPerUU;
+    out.threeWheels = cfg.three_wheels != 0;
+    return out;
+}
+
 class RocketGpuSimulation final : public Simulation {
 public:
     RocketGpuSimulation(ArenaManifest manifest, BackendIdentity identity,
@@ -752,6 +793,8 @@ public:
         std::unique_ptr<Arena> arena;
         if (!createArena(arena, error))
             return false;
+        mCars.clear();
+        mAppliedNativeConfigs.clear();
         for (const SimulationCarInit& carInit : initial.cars) {
             if (carInit.carId == 0) {
                 error = "RocketGPU simulation car id must be nonzero";
@@ -766,22 +809,23 @@ public:
             CarConfig carConfig = OctaneConfig();
             const NativeCarConfig& native = carInit.nativeConfig;
             if (native.overrideReference) {
+                // CarConfig is already in car-local forward/right/up axes.
+                // Do not swap x/y here: hitbox size, hitbox offset, and wheel
+                // offsets use the same frame as the solver's car basis.
                 constexpr float kUU = 100.0f;
-                carConfig.hitbox_size = {
-                    native.hitboxSizeM.y * kUU,
-                    native.hitboxSizeM.x * kUU,
-                    native.hitboxSizeM.z * kUU};
-                carConfig.hitbox_offset = {
-                    native.hitboxOffsetM.y * kUU,
-                    native.hitboxOffsetM.x * kUU,
-                    native.hitboxOffsetM.z * kUU};
+                carConfig.hitbox_size = {native.hitboxSizeM.x * kUU,
+                                         native.hitboxSizeM.y * kUU,
+                                         native.hitboxSizeM.z * kUU};
+                carConfig.hitbox_offset = {native.hitboxOffsetM.x * kUU,
+                                           native.hitboxOffsetM.y * kUU,
+                                           native.hitboxOffsetM.z * kUU};
                 carConfig.front_wheels_offset = {
-                    native.frontWheelsOffsetM.y * kUU,
                     native.frontWheelsOffsetM.x * kUU,
+                    native.frontWheelsOffsetM.y * kUU,
                     native.frontWheelsOffsetM.z * kUU};
                 carConfig.back_wheels_offset = {
-                    native.backWheelsOffsetM.y * kUU,
                     native.backWheelsOffsetM.x * kUU,
+                    native.backWheelsOffsetM.y * kUU,
                     native.backWheelsOffsetM.z * kUU};
                 carConfig.front_wheel_radius = native.frontWheelRadiusM * kUU;
                 carConfig.back_wheel_radius = native.backWheelRadiusM * kUU;
@@ -807,6 +851,8 @@ public:
                 error = "RocketGPU AddCar returned null";
                 return false;
             }
+            mAppliedNativeConfigs.push_back(effectiveNativeConfigFromCore(
+                carConfig, native.overrideReference));
             car->SetState(toCoreCarState(carInit.state));
             CarBinding binding;
             binding.requestedId = carInit.carId;
@@ -1137,13 +1183,18 @@ public:
         out.capabilities.suspension = false;
         out.capabilities.collisionShapes = false;
         out.cars.reserve(mCars.size());
-        for (const CarBinding& binding : mCars) {
+        for (size_t carIndex = 0; carIndex < mCars.size(); ++carIndex) {
+            const CarBinding& binding = mCars[carIndex];
             Car* car = findCar(binding);
             if (!car) continue;
             const CarStateCompat state = car->GetState();
             CarDiagnostics diag;
             diag.carId = binding.requestedId;
             diag.entityId = binding.entityId;
+            if (carIndex < mAppliedNativeConfigs.size()) {
+                diag.nativeConfigAvailable = true;
+                diag.nativeConfig = mAppliedNativeConfigs[carIndex];
+            }
             diag.onGround = state.isOnGround;
             diag.worldContact = state.worldContact.hasContact;
             if (diag.worldContact)
@@ -1151,7 +1202,8 @@ public:
                     coreDirectionToMimita(state.worldContact.contactNormal);
             diag.suspensionAvailable = false;
             for (int wheel = 0; wheel < 4; ++wheel) {
-                diag.wheels[wheel].contact = state.wheelsWithContact[wheel];
+                diag.wheels[wheel].contact =
+                    state.wheelsWithContact[kCoreToCanonicalWheel[wheel]];
                 diag.wheels[wheel].contactNormalValid =
                     diag.wheels[wheel].contact && diag.worldContact;
                 if (diag.wheels[wheel].contactNormalValid)
@@ -1278,6 +1330,7 @@ private:
     BackendIdentity mIdentity;
     std::unique_ptr<Arena> mArena;
     std::vector<CarBinding> mCars;
+    std::vector<NativeCarConfig> mAppliedNativeConfigs;
     std::vector<uint8_t> mInitialState;
     std::set<uint32_t> mInfiniteBoostCars;
     uint32_t mBallEntityId = 0;

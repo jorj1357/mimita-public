@@ -3093,3 +3093,351 @@ Sender: scientific-dev-audit
 Paths: src/vehicles/vehicle-system.cpp
 
 This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Attempt
+
+### 2026-12-15T15:39:26.955Z — RL-CAMERA-GAMEPLAY
+
+Source: build (build-request-d9feb1eb7a16:requested)
+Hypothesis: RL camera world occlusion + authoritative flip availability exposure
+Result: unknown
+Files: src/render/camera-world-occlusion.cpp, src/render/camera-world-occlusion.h, shaders/basic.frag, src/render/render-world-mesh.cpp, src/engine/engine-tick-camera.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Build: build-request-d9feb1eb7a16 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-15T15:39:28.381Z — RL-CAMERA-GAMEPLAY
+
+Message: `msg-223e78d21564` (build-approval)
+
+Subject: Build approval requested: build-request-d9feb1eb7a16
+
+Build request build-request-d9feb1eb7a16 from RL-CAMERA-GAMEPLAY is waiting for a peer decision.
+
+Paths: src/render/camera-world-occlusion.cpp, src/render/camera-world-occlusion.h, shaders/basic.frag, src/render/render-world-mesh.cpp, src/engine/engine-tick-camera.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 240
+Why: RL camera world occlusion + authoritative flip availability exposure
+
+Reply with `agent-coord.py build approve build-request-d9feb1eb7a16` or `agent-coord.py build reject build-request-d9feb1eb7a16 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-15T15:42:28.776Z — RL-CAMERA-GAMEPLAY
+
+Message: `msg-c62546478e36` (build-approval)
+
+Subject: Build approval requested: build-request-d9feb1eb7a16
+
+Build request build-request-d9feb1eb7a16 from RL-CAMERA-GAMEPLAY is waiting for a peer decision.
+
+Paths: src/render/camera-world-occlusion.cpp, src/render/camera-world-occlusion.h, shaders/basic.frag, src/render/render-world-mesh.cpp, src/engine/engine-tick-camera.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-system.cpp
+Expected seconds: 240
+Why: RL camera world occlusion + authoritative flip availability exposure
+
+Reply with `agent-coord.py build approve build-request-d9feb1eb7a16` or `agent-coord.py build reject build-request-d9feb1eb7a16 --reason "..."`.
+
+## Attempt
+
+### 2026-12-15T15:57:12.406Z — rl-presentation-config
+
+Source: build (build-request-dc0fdc0d2fa7:requested)
+Hypothesis: Batch 1 RL presentation: native geometry parity/conversion, schema v2, wheel placement/textures, effective debug, engine audio recipe
+Result: unknown
+Files: src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-audio.cpp, src/audio/audio.h, src/audio/audio.cpp, src/render/procedural-cylinder.cpp, config/vehicles/skyline_rl.json, config/vehicles/octane_native_equivalent.json, config/presentation/rocket-league-presentation.json
+Build: build-request-dc0fdc0d2fa7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-15T16:00:57.581Z — rl-presentation-config
+
+Build attempt game-dll-20261215T155719604849Z-ac9188 failed compile in 67.4s (1 file): src/vehicles/vehicle-system.cpp:7750 converted rl_physics::Vec3 directly to glm::vec3; fixed to bind rl_physics::Vec3 and construct glm::vec3 component-wise. Postmortem .dev/build-timings/game-dll-20261215T155719604849Z-ac9188.json: total 106.6s, compile 67.4s, compile phase dominates and max queue wait 52.9s under host CPU 88.9% mean/100% peak. Suggestion: after this fix request one retry only after compile-diagnostic cleanup, and keep header fanout 31 noted; no solver constants changed.
+
+## Attempt
+
+### 2026-12-15T16:01:04.991Z — rl-presentation-config
+
+Source: build (build-request-b7685c529cd4:requested)
+Hypothesis: Retry RL presentation batch after Vec3 compile fix
+Result: unknown
+Files: src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-audio.cpp, src/audio/audio.h, src/audio/audio.cpp, src/render/procedural-cylinder.cpp, config/vehicles/skyline_rl.json, config/vehicles/octane_native_equivalent.json, config/presentation/rocket-league-presentation.json
+Build: build-request-b7685c529cd4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-15T16:01:08.641Z — rl-presentation-config
+
+Message: `msg-669471e6d678` (build-approval)
+
+Subject: Build approval requested: build-request-b7685c529cd4
+
+Build request build-request-b7685c529cd4 from rl-presentation-config is waiting for a peer decision.
+
+Paths: src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 180
+Why: Retry RL presentation batch after Vec3 compile fix
+
+Reply with `agent-coord.py build approve build-request-b7685c529cd4` or `agent-coord.py build reject build-request-b7685c529cd4 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-15T16:01:31.992Z — rl-presentation-config
+
+Message: `msg-47ff5da95a87` (build-approval)
+
+Subject: Build approval requested: build-request-b7685c529cd4
+
+Build request build-request-b7685c529cd4 from rl-presentation-config is waiting for a peer decision.
+
+Paths: src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp
+Expected seconds: 180
+Why: Retry RL presentation batch after Vec3 compile fix
+
+Reply with `agent-coord.py build approve build-request-b7685c529cd4` or `agent-coord.py build reject build-request-b7685c529cd4 --reason "..."`.
+
+## Agent suggestion
+
+### 2026-12-15T16:12:53.295Z — rl-presentation-config
+
+Build retry game-dll-20261215T160144808698Z-3c4fa7 failed compile at src/vehicles/vehicle-render.cpp:408 (same rl_physics::Vec3 to glm::vec3 direct conversion missed in second file). Fixed to const rl_physics::Vec3&. Postmortem .dev/build-timings/game-dll-20261215T160144808698Z-3c4fa7.json: total 477.2s, compile 456.7s, slowest vehicle-system.cpp 54.4s, max per-TU queue wait 398.5s, host CPU mean 84.2%/peak 100%. Largest actionable cause: repeated compile failures plus queue starvation; before next retry scan all NativeCarConfig field uses for type mismatches and request exactly one incremental build including the pending presentation recipe edits.
+
+## Attempt
+
+### 2026-12-15T16:13:08.301Z — rl-presentation-config
+
+Source: build (build-request-9ecbd9531ca1:requested)
+Hypothesis: RL presentation integration build after Vec3 fix and fx/flip/engine-audio recipe wiring
+Result: unknown
+Files: src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp, src/vehicles/vehicle-audio.cpp, src/audio/audio.h, src/audio/audio.cpp, src/render/procedural-cylinder.cpp, config/vehicles/skyline_rl.json, config/vehicles/octane_native_equivalent.json, config/presentation/rocket-league-presentation.json
+Build: build-request-9ecbd9531ca1 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-15T16:16:44.824Z — rl-presentation-config
+
+Build game-dll-20261215T161314556440Z-9e3c90 failed at vehicle-system.cpp:198 missing parseJsonConfig declaration; include utils/json-comments.h added after snapshot. Postmortem .dev/build-timings/game-dll-20261215T161314556440Z-9e3c90.json: total 43.6s, compile 25.8s, compiled 1/skipped 737, host CPU mean 90.9%/peak 100%, min RAM 2233 MB, queue wait 0.001s. Action: retry incremental build after header include fix with exact dependency_graph fanout.
+
+## Attempt
+
+### 2026-12-15T16:16:45.461Z — rl-presentation-config
+
+Source: build (build-request-680ae28ebb69:requested)
+Hypothesis: Retry RL presentation batch after missing json-comments include fix
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-commands.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-audio.cpp, src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/vehicles/rocketsim-backend.cpp, src/audio/audio.h, src/audio/audio.cpp, src/render/procedural-cylinder.cpp, config/vehicles/skyline_rl.json, config/vehicles/octane_native_equivalent.json, config/presentation/rocket-league-presentation.json
+Build: build-request-680ae28ebb69 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-15T16:19:51.079Z — rl-presentation-config
+
+Build game-dll-20261215T161646876289Z-d19c1f failed at rocketsim-backend.cpp:512-513 assigning glm::vec3 to rl_physics::Vec3; converted component-wise. Postmortem .dev/build-timings/game-dll-20261215T161646876289Z-d19c1f.json: total 71.1s, compile 60.7s, compiled 9/skipped 737, vehicle-system/render/commands compiled this time, host CPU peak 91%, min RAM 2473MB. Action: one incremental retry for rocketsim-backend plus final effective diagnostics.
+
+## Attempt
+
+### 2026-12-15T16:19:52.043Z — rl-presentation-config
+
+Source: build (build-request-ee559356b1e8:requested)
+Hypothesis: Retry RL presentation batch after rocketsim-backend Vec3 conversion fix
+Result: unknown
+Files: src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-commands.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-types.h, src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-audio.cpp, src/rl_physics/rl_simulation.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.h, src/audio/audio.h, src/audio/audio.cpp, src/render/procedural-cylinder.cpp, config/vehicles/skyline_rl.json, config/vehicles/octane_native_equivalent.json, config/presentation/rocket-league-presentation.json
+Build: build-request-ee559356b1e8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-15T16:23:01.546Z — rl-presentation-config
+
+Build game-dll-20261215T161954155392Z-7d7c32 published generation 1290 (DLL build/game/generation-1290/game-g1290.dll) in 68.0s compile+link; postmortem .dev/build-timings/game-dll-20261215T161954155392Z-7d7c32.json. Compiled 10 TUs; slowest engine-tick-net 14.9s, vehicle-commands 14.0s; CPU peak 97.4%, min RAM 2788 MB. Next: runtime proof on exact generation 1290, not completion claim.
+
+## Agent suggestion
+
+### 2026-12-15T16:51:09.979Z — rl-presentation-config
+
+Runtime run 20261215_164910 on gen1290 exposed real schema-v2 defect: client mirror vehicle 1 seat request rejected by server ('seat index invalid') because parseSchemaV2 left seats empty. Added default driver seat plus full visualWidth/native curve diagnostics. Not completion.
+
+## Attempt
+
+### 2026-12-15T16:51:11.158Z — rl-presentation-config
+
+Source: build (build-request-1ff79821bff0:requested)
+Hypothesis: Fix schema-v2 seat omission and complete runtime diagnostics for Skyline live edit proof
+Result: unknown
+Files: src/vehicles/vehicle-config.cpp, src/vehicles/vehicle-commands.cpp
+Build: build-request-1ff79821bff0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T16:55:30.995Z — rl-presentation-config
+
+Source: build (build-request-2dd6e9636936:requested)
+Hypothesis: Server-applied native config logging and presentation recipe consumption for runtime proof
+Result: unknown
+Files: src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-commands.cpp, config/presentation/rocket-league-presentation.json
+Build: build-request-2dd6e9636936 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:05:22.339Z — rl-presentation-config
+
+Source: build (build-request-89f42dae8857:requested)
+Hypothesis: Fix native mirror wheel placement from server compression and live schema
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp
+Build: build-request-89f42dae8857 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-15T17:05:26.517Z — rl-presentation-config
+
+Message: `msg-d8125b1d4d9a` (build-approval)
+
+Subject: Build approval requested: build-request-89f42dae8857
+
+Build request build-request-89f42dae8857 from rl-presentation-config is waiting for a peer decision.
+
+Paths: src/vehicles/vehicle-system.cpp, src/network/vehicle-networking.cpp
+Expected seconds: 90
+Why: Fix native mirror wheel placement from server compression and live schema
+
+Reply with `agent-coord.py build approve build-request-89f42dae8857` or `agent-coord.py build reject build-request-89f42dae8857 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-15T17:18:21.955Z — rl-presentation-config
+
+Message: `msg-47065680a484` (message)
+
+Subject: RL presentation integration status
+
+Integrated builds gen1290-1293 published without touching camera files. Runtime proof on gen1293 in progress: server authoritative native CarConfig apply event confirmed for live hitbox mutation; schema v2 Skyline + preserved v1 archive; flip availability/effect config consumed; engine speed-curve audio recipe live; contract checker static PASS + 37 declared runtime cases. I will report final evidence and gaps. No build request open.
+
+## Attempt
+
+### 2026-12-15T17:30:55.340Z — rl-presentation-config
+
+Source: build (build-request-87af13363446:requested)
+Hypothesis: Fix invisible wheel geometry caused by stale camera occlusion shader state
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-87af13363446 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:33:32.888Z — rl-presentation-config
+
+Source: build (build-request-e7a7cc8be3ae:requested)
+Hypothesis: Retry wheel shader occlusion-state reset after clean reference check
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-e7a7cc8be3ae generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:36:57.512Z — rl-presentation-config
+
+Source: build (build-request-09cb989b3174:requested)
+Hypothesis: Make Skyline wheel presentation visible over solid render shell
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-09cb989b3174 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:40:01.766Z — rl-presentation-config
+
+Source: build (build-request-7ecb8e67b07b:requested)
+Hypothesis: Diagnose textured wheel draw preconditions and expose engine audio effective telemetry
+Result: unknown
+Files: src/render/procedural-cylinder.cpp, src/vehicles/vehicle-audio.cpp
+Build: build-request-7ecb8e67b07b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:41:50.095Z — rl-presentation-config
+
+Source: build (build-request-17019eb40195:requested)
+Hypothesis: Retry wheel draw probe build after clean reference verification
+Result: unknown
+Files: src/render/procedural-cylinder.cpp, src/vehicles/vehicle-audio.cpp
+Build: build-request-17019eb40195 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:44:33.618Z — rl-presentation-config
+
+Source: build (build-request-8bc1b287f4a7:requested)
+Hypothesis: Reset residual hole clipping before wheel draw
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-8bc1b287f4a7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:47:22.311Z — rl-presentation-config
+
+Source: build (build-request-1f99fed83d88:requested)
+Hypothesis: Fix wheel VAO attribute order so textured cylinder renders
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-1f99fed83d88 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:50:13.362Z — rl-presentation-config
+
+Source: build (build-request-cb4d69fa1291:requested)
+Hypothesis: Reset vertex-stage part/instance model overrides for wheel draw
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-cb4d69fa1291 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T17:52:23.815Z — rl-presentation-config
+
+Source: build (build-request-9567b7dace55:requested)
+Hypothesis: Retry wheel model-uniform reset after reference lock contention
+Result: unknown
+Files: src/render/procedural-cylinder.cpp
+Build: build-request-9567b7dace55 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-15T17:57:54.418Z — rl-presentation-config
+
+RL-PRESENTATION-CONFIG batch evidence (not full completion): published gen1299 game-dll-20261215T175226832269Z-4d0f94. Schema v2 active skyline_rl + octane_native_equivalent; legacy backed up archive/skyline_rl.v1.json; visual shell/offset/rotation/scale/hubs preserved. Runtime gen1293 matrix 37 declared Skyline fields: 36/37 pass in one isolated run (flaky RL reload), visual-rl-hub passed isolated rerun run 20261215_172638, final state restored; native server applied events verified for hitbox size/offset, front/rear axles, radii, rest. Gen1299 texture run 20261215_175429 shows wheel cylinders with bright magenta/green checker and per-wheel red-cyan vs green-magenta run 20261215_175635; reports in docs/evidence/2026-12-15. Engine audio run 20261215_175557 shows live speed-curved samples: 15.65 m/s -> end 0.02339s samples 441-1032, pitch 0.9717 vol 0.9043; 7.87 m/s -> end 0.02668s samples 441-1176 pitch 0.9112 vol 0.8525, active voice 1. Checker static PASS (1705 discovered, 5 contracted, 0 unclassified, 0 errors, 4 warnings) + 57 self-tests + 37 runtime plan cases. Limits: effects only subset wired/proven; boost pickup/respawn/goal/acceleration visual/network proof missing; demolition unsupported; native independent L/R physical geometry unsupported; wheels on wall/human visual acceptance not proven; 344 active config files classified backlog.

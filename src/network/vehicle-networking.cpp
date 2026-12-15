@@ -2411,6 +2411,8 @@ void handleVehicleInputPacket(SOCKET sock, const char* buffer, int bytes,
     input.shiftUp = (pkt->flags & VEHICLE_INPUT_SHIFT_UP) != 0;
     input.shiftDown = (pkt->flags & VEHICLE_INPUT_SHIFT_DOWN) != 0;
     VehicleSystem::instance().setInput(pkt->vehicleId, input);
+    vehicle->lastInputReceivedTick = serverTick;
+    vehicle->inputTimedOut = false;
 
     // R-RL-INPUT-DELIVERY-01: tick-indexed server receipt trace on transitions.
     logVehicleInputServerReceive(gServerReceiveTrace[pkt->vehicleId],
@@ -2810,14 +2812,71 @@ void mpProcessVehicleStatePacket(MultiplayerContext&,
             wheel.compression = entry.wheels[w].compression;
             wheel.grounded = entry.wheels[w].grounded != 0;
             wheel.rayHit = wheel.grounded;
-            // The packet carries compression (rest - suspension), not the
-            // hub-to-wheel-centre distance. Reconstruct the distance so a
-            // remote car's visual wheel sits on the same contact plane.
-            wheel.suspensionLength =
-                wheelSpec && w < static_cast<int>(wheelSpec->wheels.size())
-                    ? std::max(0.0f, wheelSpec->wheels[w].restLength -
-                                         wheel.compression)
-                    : std::max(0.0f, wheel.compression);
+            const bool nativeSchema =
+                wheelSpec && wheelSpec->nativeGeometry.authored &&
+                wheelSpec->nativePhysicsOverride;
+            if (nativeSchema && w < 4) {
+                // Native CarConfig uses its own ray length: published rest
+                // minus 12 uu travel, plus 14.5 uu max extension. Server
+                // compression is measured from full extension in this mode.
+                const VehicleNativeGeometrySpec& ng =
+                    wheelSpec->nativeGeometry;
+                const bool front = w < 2;
+                const bool left = (w % 2) == 0;
+                const float published = front
+                    ? ng.frontSuspensionRestM : ng.rearSuspensionRestM;
+                const float radius = front ? ng.frontWheelRadiusM
+                                           : ng.rearWheelRadiusM;
+                const float rayRest = std::max(0.01f, published - 0.12f);
+                const float travel = 0.145f;
+                const float maxDrop = rayRest + travel;
+                const float drop = std::clamp(
+                    maxDrop - wheel.compression, 0.0f, maxDrop);
+                wheel.suspensionLength = drop;
+                wheel.nativeGeometryResolved = true;
+                wheel.contactRadius = radius;
+                const glm::vec3& axle = front
+                    ? ng.frontAxleOffsetM : ng.rearAxleOffsetM;
+                const glm::vec3 localOrigin(
+                    axle.x, left ? -std::fabs(axle.y) : std::fabs(axle.y),
+                    ng.hitboxOffsetM.z);
+                const glm::vec3 axis = glm::normalize(
+                    vehicle->orientation * glm::vec3(0.0f, 0.0f, -1.0f));
+                const glm::vec3 origin =
+                    vehicle->origin + vehicle->orientation * localOrigin;
+                wheel.rayOrigin = origin;
+                wheel.rayDirection = axis;
+                wheel.rayMaxDistance = rayRest + travel + radius;
+                wheel.worldCenter = origin + axis * drop;
+                const float rayReach = rayRest + travel + radius;
+                wheel.contactPoint =
+                    origin + axis * std::clamp(drop + radius, 0.0f,
+                                               rayReach);
+                wheel.contactNormal = -axis;
+                for (int r = 0; r < VehicleWheelState::kContactRayCount; ++r) {
+                    const bool centre = r == 1;
+                    wheel.raySampleOrigin[r] = origin;
+                    wheel.raySampleMaxDistance[r] = centre ? rayReach : 0.01f;
+                    wheel.raySampleKind[r] =
+                        centre && wheel.grounded
+                            ? VehicleWheelState::ContactKind::PrimaryInReach
+                            : VehicleWheelState::ContactKind::Miss;
+                    wheel.raySampleHit[r] = centre && wheel.grounded;
+                    wheel.raySampleHitPoint[r] =
+                        centre && wheel.grounded
+                            ? wheel.contactPoint
+                            : origin + axis * rayReach;
+                    wheel.raySampleNormal[r] = -axis;
+                }
+            } else {
+                // Legacy packet compression is published rest minus
+                // suspension (hub-to-centre) for MiMITA wheels.
+                wheel.suspensionLength =
+                    wheelSpec && w < static_cast<int>(wheelSpec->wheels.size())
+                        ? std::max(0.0f, wheelSpec->wheels[w].restLength -
+                                             wheel.compression)
+                        : std::max(0.0f, wheel.compression);
+            }
         }
     }
 }

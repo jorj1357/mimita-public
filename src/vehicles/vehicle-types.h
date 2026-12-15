@@ -51,6 +51,10 @@ struct VehicleWheelSpec {
     float visualRadius = -1.0f;
     float visualWidth = -1.0f;
     std::string visualModel;
+    // Optional per-wheel texture override. hasTexture distinguishes "inherit
+    // the vehicle wheelTexture" from an explicit empty untextured wheel.
+    std::string texture;
+    bool hasTexture = false;
     bool steer = false;
     bool drive = false;
     bool brake = true;
@@ -130,7 +134,35 @@ struct VehicleSeatSpec {
     glm::vec3 riderOffset{0.0f, 0.0f, 0.35f};
 };
 
+// Explicit native RocketGPU geometry authored by schema v2. Values are SI
+// metres in car-local forward/right/up axes and map 1:1 to RocketGPU
+// CarConfig. Axles are pair-symmetric by solver design; independent left/right
+// physical geometry is not supported. Defaults are exact OctaneConfig() values.
+struct VehicleNativeGeometrySpec {
+    bool authored = false;
+    glm::vec3 hitboxSizeM{1.2050738f, 0.8669941f, 0.38659073f};
+    glm::vec3 hitboxOffsetM{0.1387566f, 0.0f, 0.20754988f};
+    glm::vec3 frontAxleOffsetM{0.5125f, 0.2590f, 0.20754988f};
+    glm::vec3 rearAxleOffsetM{-0.3375f, 0.2950f, 0.20754988f};
+    float frontWheelRadiusM = 0.125f;
+    float rearWheelRadiusM = 0.150f;
+    float frontSuspensionRestM = 0.3875499f;
+    float rearSuspensionRestM = 0.37054989f;
+    std::array<float, 6> steerAngleCurveDeg{
+        30.570510864257812f, 18.294261932373047f, 10.429570198059082f,
+        6.0558881759643555f, 4.874049186706543f, 1.9791786670684814f};
+    std::array<float, 2> powerslideSteerCurveDeg{
+        22.478458404541016f, 7.224311351776123f};
+    float dodgeDeadzone = 0.5f;
+    int bodyId = 147;
+    float spawnZM = 0.3602f;
+    bool threeWheels = false;
+};
+
 struct VehicleSpec {
+    // True for schemaVersion 2 files with an explicit physics.native block.
+    // Legacy templates keep using their existing native override adaptation.
+    VehicleNativeGeometrySpec nativeGeometry;
     std::string id;
     float massKg = 1400.0f;
     float density = 120.0f;
@@ -290,6 +322,9 @@ struct VehicleWheelState {
     glm::vec3 contactNormal{0.0f, 0.0f, 1.0f};
     int contactTriangleId = -1;
     glm::vec3 worldCenter{0.0f};
+    // True when worldCenter/rayOrigin/suspensionLength were resolved from the
+    // effective native CarConfig plus a world ray query for this tick.
+    bool nativeGeometryResolved = false;
     glm::vec3 spinAxisWorld{0.0f, 1.0f, 0.0f};
     glm::vec3 steerAxisWorld{0.0f, 0.0f, 1.0f};
     glm::vec3 worldVelocity{0.0f};
@@ -380,6 +415,11 @@ struct VehicleState {
     bool isJumping = false;
     // Authoritative presentation inputs mirrored from the active backend.
     bool dodgeAvailable = false;
+    // Presentation cache of the solver-derived flip window. These never feed
+    // back into eligibility or simulation; the solver owns that decision.
+    int flipAvailabilitySource = 0;
+    float flipAvailableSeconds = -1.0f;
+    uint64_t flipAvailabilityEventTick = 0;
     bool isSupersonic = false;
     bool ballContact = false;
     bool carContact = false;
@@ -395,6 +435,8 @@ struct VehicleState {
     bool prevDoubleJumped = false;
     bool ballFlipRestored = false;
     float prevVelocityZ = 0.0f;
+    uint8_t prevWheelContactMask = 0;
+    bool prevChassisWorldContact = false;
     bool hasJumped = false;
     float flipTimer = 0.0f;
     float jumpTimer = 0.0f;
@@ -506,6 +548,10 @@ struct VehicleState {
     int driverActorId = 0;
     int driverSeat = -1;
     bool localDriver = false;
+    // Server-side input packet freshness. A lost release packet must not leave
+    // the old held control latched forever.
+    uint64_t lastInputReceivedTick = 0;
+    bool inputTimedOut = false;
     bool inputOverride = false;
     // Ticks left on an injected (console/scenario) input. Injected input is a
     // short command, not a mode: it used to latch forever, so real keyboard and

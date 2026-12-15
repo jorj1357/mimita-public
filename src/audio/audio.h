@@ -27,7 +27,32 @@ struct AudioEvent {
     float startSeconds = 0.0f;
     float endSeconds = 0.0f;
     bool retrigger = false;
+    // Optional recipe controls. A loop repeats [startSeconds,endSeconds]
+    // instead of playing the rest of the source asset. maxVoices caps voices
+    // sharing ownerId (0 = uncapped).
+    bool loop = false;
+    float loopCrossfadeSeconds = 0.0f;
+    int maxVoices = 0;
 };
+
+// Read-only snapshot of an actually active miniaudio voice, for runtime
+// verification that a recipe started with the expected asset/segment/rate.
+struct ActiveAudioVoiceInfo {
+    unsigned int ownerId = 0;
+    std::string name;
+    std::string resolvedPath;
+    float cursorSeconds = 0.0f;
+    float pitch = 1.0f;
+    float volume = 1.0f;
+    uint32_t sampleRate = 0;
+    uint64_t startSample = 0;
+    uint64_t endSample = 0;
+    uint64_t cursorSample = 0;
+    bool loop = false;
+};
+
+std::vector<ActiveAudioVoiceInfo> queryActiveAudioVoices(
+    unsigned int ownerFilter = 0);
 
 class AudioManager {
 public:

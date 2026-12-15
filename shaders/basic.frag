@@ -124,7 +124,31 @@ uniform int uCameraProximityFadeEnabled;
 uniform float uCameraProximityFadeStart;
 uniform float uCameraProximityFadeEnd;
 
+// Presentation-only sightline occlusion for world geometry. It creates local
+// holes/screen-door transparency around the camera-to-car/ball sightlines and
+// never changes the camera pose or any simulation state.
+uniform int uCameraOcclusionEnabled;
+uniform int uCameraOcclusionCategoryMask;
+uniform float uCameraOcclusionStrength;
+uniform float uCameraOcclusionMinOpacity;
+uniform float uCameraOcclusionMaxOpacity;
+uniform float uCameraOcclusionRadius;
+uniform float uCameraOcclusionProximity;
+uniform int uCameraOcclusionTargetCount;
+uniform vec3 uCameraOcclusionTarget0;
+uniform vec3 uCameraOcclusionTarget1;
+
 in vec4 vShadowCoord;
+
+float cameraSegmentDistance(vec3 point, vec3 start, vec3 end)
+{
+    vec3 delta = end - start;
+    float lengthSquared = dot(delta, delta);
+    if (lengthSquared <= 1e-8)
+        return distance(point, start);
+    float t = clamp(dot(point - start, delta) / lengthSquared, 0.0, 1.0);
+    return distance(point, start + delta * t);
+}
 
 float breatheHash(vec2 p)
 {
@@ -344,6 +368,44 @@ void main()
                 (cameraDistance - uCameraProximityFadeStart) /
                     (uCameraProximityFadeEnd - uCameraProximityFadeStart),
                 0.0, 1.0);
+        }
+        if (uCameraOcclusionEnabled != 0) {
+            vec3 occlusionNormal = normalize(vNormal);
+            int categoryBit = occlusionNormal.z > 0.65 ? 1
+                : (occlusionNormal.z < -0.65 ? 4 : 2);
+            if ((uCameraOcclusionCategoryMask & categoryBit) != 0) {
+                float sightDistance = 1.0e9;
+                if (uCameraOcclusionTargetCount > 0)
+                    sightDistance = min(sightDistance, cameraSegmentDistance(
+                        vWorldPos, uCameraPos, uCameraOcclusionTarget0));
+                if (uCameraOcclusionTargetCount > 1)
+                    sightDistance = min(sightDistance, cameraSegmentDistance(
+                        vWorldPos, uCameraPos, uCameraOcclusionTarget1));
+                float obstruction = 0.0;
+                if (uCameraOcclusionRadius > 0.001) {
+                    obstruction = 1.0 - smoothstep(
+                        uCameraOcclusionRadius * 0.30,
+                        uCameraOcclusionRadius, sightDistance);
+                }
+                float proximity = 0.0;
+                if (uCameraOcclusionProximity > 0.001) {
+                    proximity = 1.0 - smoothstep(
+                        uCameraOcclusionProximity * 0.35,
+                        uCameraOcclusionProximity,
+                        distance(vWorldPos, uCameraPos));
+                }
+                float amount = max(obstruction, proximity) *
+                               uCameraOcclusionStrength;
+                float occlusionAlpha = mix(uCameraOcclusionMaxOpacity,
+                                           uCameraOcclusionMinOpacity, amount);
+                // Screen-door transparency keeps the world depth-write path
+                // intact except at discarded samples, so the car and ball
+                // (drawn after the world) remain visible through the opening.
+                float noise = fract(52.9829189 * fract(dot(
+                    gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                if (occlusionAlpha <= 0.002 || noise > occlusionAlpha)
+                    discard;
+            }
         }
         float finalAlpha = texel.a * proximityAlpha;
         if (uOpacityEnabled != 0)

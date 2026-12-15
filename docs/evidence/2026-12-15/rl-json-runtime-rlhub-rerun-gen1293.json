@@ -1,0 +1,380 @@
+{
+  "schemaVersion": 1,
+  "runId": "20261215_172638",
+  "buildIdentity": {
+    "run_id": "20261215_172638",
+    "build_id": "2026-12-15T15:49:16.422206Z:b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+    "artifact_id": "2026-12-15T15:49:16.422206Z",
+    "source_generation": 39,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-15T15-49-16.422206Z\\mimita.exe",
+    "executable_sha256": "b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+    "game_generation": 1293,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1293\\game-g1293.dll",
+    "game_dll_sha256": "8cf4eec066c05933b4e8b9845e81ce81a51a2cd98bf248e7ecb922842e294213",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1293,
+      "pinned_exe": false,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "rl-lab-validation",
+    "launch_mode": "60",
+    "mode": "Vehicle Arena - Rocket League Free Play",
+    "map": "rl_arena"
+  },
+  "journal": "C:\\mimita-v9\\logs\\2026-12-15\\20261215_172638\\client-01\\events.jsonl",
+  "serverJournal": "C:\\mimita-v9\\logs\\2026-12-15\\20261215_172638\\server-01\\events.jsonl",
+  "startedUtc": "2026-12-15T17:26:43Z",
+  "cases": [
+    {
+      "id": "visual-rl-hub",
+      "path": "visual.wheels.RL.visualHubM",
+      "expected": [
+        -0.3375,
+        -0.395,
+        0.22755
+      ],
+      "runtime": "wheels.2.visualHub",
+      "ok": true,
+      "before": [
+        -0.3375000059604645,
+        -0.3799999952316284,
+        0.20755000412464142
+      ],
+      "actual": [
+        -0.3375000059604645,
+        -0.39500001072883606,
+        0.22754999995231628
+      ],
+      "nativeAppliedRevision": 0,
+      "templateRevision": 2,
+      "restored": true
+    }
+  ],
+  "screenshots": [],
+  "restored": true,
+  "baseline": {
+    "boost": 0.0,
+    "brake": 0.0,
+    "clutch": 0.0,
+    "configuredNative": {
+      "bodyId": 147,
+      "dodgeDeadzone": 0.5,
+      "frontAxleOffsetM": [
+        0.512499988079071,
+        0.2590000033378601,
+        0.20754987001419067
+      ],
+      "frontSuspensionRestM": 0.38754987716674805,
+      "frontWheelRadiusM": 0.125,
+      "hitboxOffsetM": [
+        0.13875660300254822,
+        0.0,
+        0.20754987001419067
+      ],
+      "hitboxSizeM": [
+        1.2050737142562866,
+        0.8669940829277039,
+        0.38659071922302246
+      ],
+      "overrideReference": true,
+      "powerslideSteerCurveDeg": [
+        22.478458404541016,
+        7.224311351776123
+      ],
+      "rearAxleOffsetM": [
+        -0.3375000059604645,
+        0.29499998688697815,
+        0.20754987001419067
+      ],
+      "rearSuspensionRestM": 0.37054988741874695,
+      "rearWheelRadiusM": 0.15000000596046448,
+      "spawnZM": 0.3601999878883362,
+      "steerAngleCurveDeg": [
+        30.570510864257812,
+        18.294261932373047,
+        10.429570198059082,
+        6.0558881759643555,
+        4.874049186706543,
+        1.9791786670684814
+      ],
+      "threeWheels": false
+    },
+    "driverActorId": 1,
+    "driverSeat": 0,
+    "engineOn": true,
+    "entityId": 2,
+    "gear": 1,
+    "handbrake": 0.0,
+    "localDriver": true,
+    "mode": "AUTO",
+    "nativeAppliedRevision": 0,
+    "nativeConfigAvailable": false,
+    "nativeOverride": true,
+    "rpm": 850.0,
+    "speed": 0.0,
+    "steer": 0.0,
+    "template": "skyline_rl",
+    "templateRevision": 1,
+    "throttle": 0.0,
+    "torque": 0.0,
+    "vehicleId": 1,
+    "visualEffective": {
+      "bodyTexture": "assets/textureshq/240sx.png",
+      "renderOffsetM": [
+        0.6000000238418579,
+        0.0,
+        -2.549999952316284
+      ],
+      "renderRotationEulerDeg": [
+        90.0,
+        0.0,
+        180.0
+      ],
+      "renderScale": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "renderShell": "assets/objects/things/gamemode-objects/vehicles/skylinev2/mimita skylinev2.glb",
+      "wheelSegments": 8,
+      "wheelTexture": "assets/textureshq/dark1.png"
+    },
+    "wheels": [
+      {
+        "compression": 0.16476398706436157,
+        "contactNormal": [
+          0.009549399837851524,
+          3.746376364688331e-08,
+          0.9999544024467468
+        ],
+        "contactPoint": [
+          -39.4872932434082,
+          -0.25899600982666016,
+          2.9802322387695312e-08
+        ],
+        "grounded": true,
+        "index": 0,
+        "load": 0.0,
+        "name": "FL",
+        "nativeGeometryResolved": true,
+        "physicalHub": [
+          0.512499988079071,
+          -0.2590000033378601,
+          0.20754987001419067
+        ],
+        "radius": 0.125,
+        "rayDirection": [
+          -0.009549399837851524,
+          -3.746376364688331e-08,
+          -0.9999544024467468
+        ],
+        "rayDistance": 0.0,
+        "rayHit": true,
+        "rayMaxDistance": 0.5375498533248901,
+        "rayOrigin": [
+          -39.483734130859375,
+          -0.25899600982666016,
+          0.37276890873908997
+        ],
+        "slipAngle": 0.0,
+        "slipRatio": 0.0,
+        "spinVelocity": 1.5690167387560905e-08,
+        "steerAngle": 0.0,
+        "suspensionLength": 0.24778586626052856,
+        "textureRequested": "assets/textureshq/dark1.png",
+        "visualHub": [
+          0.512499988079071,
+          -0.36000001430511475,
+          0.20755000412464142
+        ],
+        "visualRadius": 0.125,
+        "visualWidth": 0.2199999988079071,
+        "worldCenter": [
+          -39.48609924316406,
+          -0.25899600982666016,
+          0.12499433755874634
+        ]
+      },
+      {
+        "compression": 0.1647639274597168,
+        "contactNormal": [
+          0.009549399837851524,
+          3.746376364688331e-08,
+          0.9999544024467468
+        ],
+        "contactPoint": [
+          -39.48729705810547,
+          0.25900399684906006,
+          0.0
+        ],
+        "grounded": true,
+        "index": 1,
+        "load": 0.0,
+        "name": "FR",
+        "nativeGeometryResolved": true,
+        "physicalHub": [
+          0.512499988079071,
+          0.2590000033378601,
+          0.20754987001419067
+        ],
+        "radius": 0.125,
+        "rayDirection": [
+          -0.009549399837851524,
+          -3.746376364688331e-08,
+          -0.9999544024467468
+        ],
+        "rayDistance": 0.0,
+        "rayHit": true,
+        "rayMaxDistance": 0.5375498533248901,
+        "rayOrigin": [
+          -39.48373794555664,
+          0.25900399684906006,
+          0.37276893854141235
+        ],
+        "slipAngle": 0.0,
+        "slipRatio": 0.0,
+        "spinVelocity": 1.5690167387560905e-08,
+        "steerAngle": 0.0,
+        "suspensionLength": 0.24778592586517334,
+        "textureRequested": "assets/textureshq/dark1.png",
+        "visualHub": [
+          0.512499988079071,
+          0.36000001430511475,
+          0.20755000412464142
+        ],
+        "visualRadius": 0.125,
+        "visualWidth": 0.2199999988079071,
+        "worldCenter": [
+          -39.48610305786133,
+          0.25900399684906006,
+          0.12499430775642395
+        ]
+      },
+      {
+        "compression": 0.16464665532112122,
+        "contactNormal": [
+          0.009549399837851524,
+          3.746376364688331e-08,
+          0.9999544024467468
+        ],
+        "contactPoint": [
+          -40.33733367919922,
+          -0.2950025796890259,
+          2.9802322387695312e-08
+        ],
+        "grounded": true,
+        "index": 2,
+        "load": 0.0,
+        "name": "RL",
+        "nativeGeometryResolved": true,
+        "physicalHub": [
+          -0.3375000059604645,
+          -0.29499998688697815,
+          0.20754987001419067
+        ],
+        "radius": 0.15000000596046448,
+        "rayDirection": [
+          -0.009549399837851524,
+          -3.746376364688331e-08,
+          -0.9999544024467468
+        ],
+        "rayDistance": 0.0,
+        "rayHit": true,
+        "rayMaxDistance": 0.5455498695373535,
+        "rayOrigin": [
+          -40.33369445800781,
+          -0.2950025796890259,
+          0.38088589906692505
+        ],
+        "slipAngle": 0.0,
+        "slipRatio": 0.0,
+        "spinVelocity": 1.3075139193574614e-08,
+        "steerAngle": 0.0,
+        "suspensionLength": 0.2309032380580902,
+        "textureRequested": "assets/textureshq/dark1.png",
+        "visualHub": [
+          -0.3375000059604645,
+          -0.3799999952316284,
+          0.20755000412464142
+        ],
+        "visualRadius": 0.15000000596046448,
+        "visualWidth": 0.2199999988079071,
+        "worldCenter": [
+          -40.335899353027344,
+          -0.2950025796890259,
+          0.1499931961297989
+        ]
+      },
+      {
+        "compression": 0.16464665532112122,
+        "contactNormal": [
+          0.009549399837851524,
+          3.746376364688331e-08,
+          0.9999544024467468
+        ],
+        "contactPoint": [
+          -40.33734130859375,
+          0.2949973940849304,
+          2.9802322387695312e-08
+        ],
+        "grounded": true,
+        "index": 3,
+        "load": 0.0,
+        "name": "RR",
+        "nativeGeometryResolved": true,
+        "physicalHub": [
+          -0.3375000059604645,
+          0.29499998688697815,
+          0.20754987001419067
+        ],
+        "radius": 0.15000000596046448,
+        "rayDirection": [
+          -0.009549399837851524,
+          -3.746376364688331e-08,
+          -0.9999544024467468
+        ],
+        "rayDistance": 0.0,
+        "rayHit": true,
+        "rayMaxDistance": 0.5455498695373535,
+        "rayOrigin": [
+          -40.333702087402344,
+          0.2949973940849304,
+          0.38088589906692505
+        ],
+        "slipAngle": 0.0,
+        "slipRatio": 0.0,
+        "spinVelocity": 1.3075139193574614e-08,
+        "steerAngle": 0.0,
+        "suspensionLength": 0.2309032380580902,
+        "textureRequested": "assets/textureshq/dark1.png",
+        "visualHub": [
+          -0.3375000059604645,
+          0.3799999952316284,
+          0.20755000412464142
+        ],
+        "visualRadius": 0.15000000596046448,
+        "visualWidth": 0.2199999988079071,
+        "worldCenter": [
+          -40.335906982421875,
+          0.2949973940849304,
+          0.1499931961297989
+        ]
+      }
+    ],
+    "x": -39.99819564819336,
+    "y": 2.2112905256888027e-11,
+    "z": 0.17012257874011993
+  },
+  "finalStateVerified": true,
+  "finalStateMismatches": [],
+  "finishedUtc": "2026-12-15T17:27:00Z",
+  "passed": true
+}

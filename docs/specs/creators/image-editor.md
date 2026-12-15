@@ -1,3 +1,16 @@
+2026 12 15 1205 jorj
+
+this mkae it liek krita
+and blender
+how u can do animations
+but
+pla testing is neededdddd ehre
+sothat we can get super duper good flow of it 
+so that u can maek cool aniamtions 
+and its like
+intuitive 
+
+
 # Image editor and shared painting surface
 
 Status: **DRAFT — for review. No implementation is authorized until this spec is agreed.**

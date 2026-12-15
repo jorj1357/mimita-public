@@ -43,6 +43,24 @@ The Studio includes:
 - in-app browsing, creation, reopening, versioning, and forking through the
   existing project owners.
 
+## First playable workspace
+
+The Create dashboard is the shared entry point for 2D, 3D, audio, video, and
+code work. Each workspace opens its own validated project through the existing
+project owners. The first playable milestone is **Create → Video → New project**
+through replay selection, music sync, timeline editing, save/reopen, and local
+export. See the [video editor slice](video-editor.md#first-playable-slice--replay-to-a-music-edit).
+
+The dashboard shows the available workspaces and clearly identifies those that
+are not yet usable. Moving between workspaces preserves the current project
+and provides an explicit way back. The video milestone can use imported music
+without requiring a complete DAW. Later workspace handoffs should reuse saved
+assets and project identities through the owners described in their specs.
+
+The milestone is accepted when a player can create, edit, reopen, and watch
+the exported video from inside this flow. Verify the actual export and review
+the interaction separately from source or build evidence.
+
 This spec does not promise that every professional-editor feature is already
 available, allow scripts to access the operating system or arbitrary files,
 make remote sharing mandatory, or change the fixed 60 Hz gameplay clock.
@@ -410,6 +428,19 @@ automation, and background export as separate named scopes and together.
    budgets in the named workload.
 
 ## Decision log
+
+### 2026-12-15 — Start Creator Studio with the video workflow
+
+Decision: make the dashboard-to-video workflow the first playable creator
+milestone. Preserve the complete 2D, 3D, audio, video, and code workspace goals.
+
+Rationale: a replay-to-music edit gives the creator a useful result and a way
+to evaluate the flow while exercising shared project navigation and persistence.
+
+Evidence/context: user context `ctx-fa261d0ec43f`.
+
+Agreed by: user for video-first direction. Detailed interaction defaults are
+proposed in the video editor contract for review.
 
 ### 2026-12-04 — One in-app creator suite with concrete media and world proof
 

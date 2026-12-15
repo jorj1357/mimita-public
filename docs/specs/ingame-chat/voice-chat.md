@@ -1,3 +1,10 @@
+2026 12 15 1200 jorj
+
+need cmds for muting all muting specific  unmutiing all unmuting specific
+
+volume of all
+volume of one speicifc perrson/client/sound 
+
 // 2026-11-28
 /* purpose
 * specify player-to-player real-time voice chat, its controls, routing, safety, and proof

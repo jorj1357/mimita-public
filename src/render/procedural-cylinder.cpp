@@ -18,6 +18,7 @@
 #include "world/texture-store.h"
 #include "render/render-command.h"
 #include "render/world-shader.h"
+#include "debug/structured-log.h"
 
 namespace r = mimita::game::render;
 
@@ -157,12 +158,15 @@ const TexturedCylinderMesh& getTexturedCylinderMesh(float radius,
     r::enableVertexAttribArray(0);
     r::vertexAttribPointer(0, 3, r::VertexType::Float, false, sizeof(Vertex),
                            static_cast<std::uint32_t>(offsetof(Vertex, pos)));
+    // basic.vert layout: location 1 = UV (vec2), location 2 = normal (vec3).
+    // This VAO previously bound normal to 1 and UV to 2, so vNormal read a
+    // vec2 with zero Z and normalize() produced undefined lighting/alpha.
     r::enableVertexAttribArray(1);
-    r::vertexAttribPointer(1, 3, r::VertexType::Float, false, sizeof(Vertex),
-                           static_cast<std::uint32_t>(offsetof(Vertex, normal)));
-    r::enableVertexAttribArray(2);
-    r::vertexAttribPointer(2, 2, r::VertexType::Float, false, sizeof(Vertex),
+    r::vertexAttribPointer(1, 2, r::VertexType::Float, false, sizeof(Vertex),
                            static_cast<std::uint32_t>(offsetof(Vertex, uv)));
+    r::enableVertexAttribArray(2);
+    r::vertexAttribPointer(2, 3, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, normal)));
     r::bindVertexArray(0);
 
     auto result = gCylinderCache.emplace(key, mesh);
@@ -174,7 +178,23 @@ void drawTexturedCylinder(const Camera& camera, const glm::mat4& model,
                           unsigned int texture, const glm::vec3& tint,
                           float alpha)
 {
-    if (!gRenderer || !r::worldShader().ensureLoaded() || mesh.vertexCount <= 0)
+    static bool sDrawTraceLogged = false;
+    const bool shaderReady = r::worldShader().ensureLoaded();
+    if (!sDrawTraceLogged) {
+        sDrawTraceLogged = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Rendering, StructuredLevel::Important,
+            "vehicle.wheel.draw.probe", "wheel",
+            "first textured wheel draw precondition sample", 0,
+            {{"renderer_available", gRenderer != nullptr},
+             {"shader_ready", shaderReady},
+             {"texture_handle", static_cast<unsigned int>(texture)},
+             {"vertex_count", mesh.vertexCount},
+             {"tint", {tint.x, tint.y, tint.z}},
+             {"alpha", alpha}},
+            __FILE__, __LINE__, __func__);
+    }
+    if (!gRenderer || !shaderReady || mesh.vertexCount <= 0)
         return;
 
     auto& shader = r::worldShader();
@@ -187,14 +207,46 @@ void drawTexturedCylinder(const Camera& camera, const glm::mat4& model,
     r::uniformMatrix4fv(shader.uniform("view"), 1, &view[0][0]);
     r::uniformMatrix4fv(shader.uniform("projection"), 1, &projection[0][0]);
     r::uniformMatrix4fv(shader.uniform("model"), 1, &model[0][0]);
-    r::uniform1i(shader.uniform("uUseColor"), 0);
+    // texture == 0 is the explicit untextured wheel contract: draw the wheel
+    // with its flat tint instead of silently substituting another image.
+    r::uniform1i(shader.uniform("uUseColor"), texture == 0 ? 1 : 0);
+    if (texture == 0)
+        r::uniform4f(shader.uniform("uColor"), tint.x, tint.y, tint.z, 1.0f);
     r::uniform1i(shader.uniform("uTex"), 0);
     r::uniform3f(shader.uniform("uTint"), tint.x, tint.y, tint.z);
     // Wheels are opaque; the texture has no intended cutout.
     r::uniform1f(shader.uniform("uAlphaCutoff"), 0.0f);
+    // The shared world shader retains camera-occlusion sightline state from
+    // the opaque arena pass. Wheels sit inside the camera-to-car tube, so
+    // leaving occlusion enabled discards every wheel fragment (texture edits
+    // then appear completely ineffective). Reset the presentation-only
+    // world-pass state for this separate geometry submission.
+    r::uniform1i(shader.uniform("uCameraOcclusionEnabled"), 0);
+    r::uniform1i(shader.uniform("uCameraProximityFadeEnabled"), 0);
+    r::uniform1i(shader.uniform("uDebugView"), 0);
+    r::uniform1i(shader.uniform("uOpacityEnabled"), 0);
+    // Character-body local hole clipping is unrelated to wheel meshes; a
+    // leftover accepted hit hole from the player pass can discard all wheel
+    // fragments at hub-local coordinates.
+    r::uniform1i(shader.uniform("uHoleCount"), 0);
+    r::uniform1i(shader.uniform("uCosmeticTextureEnabled"), 0);
+    r::uniform1i(shader.uniform("uTexBreatheEnabled"), 0);
+    // Shared vertex-stage model overrides from character/instanced passes.
+    // Leaving uUsePartModels or uUseInstanceModel set replaces the wheel
+    // model matrix with a stale player/instance transform.
+    r::uniform1i(shader.uniform("uUsePartModels"), 0);
+    r::uniform1i(shader.uniform("uUseInstanceModel"), 0);
+    r::uniform1i(shader.uniform("uOutlinePass"), 0);
 
     r::pushState();
     r::disable(r::Capability::CullFace);
+    // The Skyline shell mesh is a solid body without cut wheel wells; at the
+    // authoritative axle positions the shell can cover the procedural wheels
+    // from the chase camera. Wheels are presentation geometry and must stay
+    // visible while grounded, airborne and on walls, so submit them without
+    // depth rejection against the decorative shell. The gold collider/ray
+    // overlay remains the physics truth.
+    r::disable(r::Capability::DepthTest);
 
     r::activeTexture(0);
     r::bindTexture(r::TextureTarget::Texture2D, texture);

@@ -55,6 +55,26 @@
         ],
         "id": "orange_goal",
         "team": "orange"
+      },
+      {
+        "center": [
+          0.0,
+          0.0,
+          1.5
+        ],
+        "enabled": true,
+        "facing": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "halfExtents": [
+          1.5,
+          4.0,
+          2.0
+        ],
+        "id": "test_goal",
+        "team": "orange"
       }
     ],
     "kickoffs": [
@@ -94,6 +114,20 @@
         1.0
       ],
       "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "faces": [
         "",
         "",
@@ -125,6 +159,10 @@
       ],
       "tags": [
         "arena"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
       ]
     },
     {
@@ -137,6 +175,20 @@
         1.0
       ],
       "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "faces": [
         "",
         "",
@@ -168,6 +220,10 @@
       ],
       "tags": [
         "arena"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
       ]
     },
     {
@@ -180,6 +236,20 @@
         1.0
       ],
       "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "faces": [
         "",
         "",
@@ -209,7 +279,11 @@
         2.0,
         18.479049682617188
       ],
-      "tags": []
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ]
     },
     {
       "anchored": true,
@@ -221,6 +295,20 @@
         1.0
       ],
       "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "faces": [
         "",
         "",
@@ -250,7 +338,11 @@
         2.0,
         18.479049682617188
       ],
-      "tags": []
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ]
     }
   ],
   "bomb": {
@@ -259,11 +351,9 @@
     "plant_seconds": 3.0
   },
   "bomb_sites": [],
-  // Arena boost pad presentation (R-RL-ARENA-BOOSTPAD-ALPHA-01). Each pad may
-  // set "alpha" 0..1; omitted defaults to 0.3 (creator-selected 2026-12-09).
-  // Edit any pad live; the renderer reads it without a rebuild.
   "boost_pads": [
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_big_0",
       "kind": "big",
@@ -276,6 +366,7 @@
       "rechargeTicks": 600
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_big_1",
       "kind": "big",
@@ -288,6 +379,7 @@
       "rechargeTicks": 600
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_big_2",
       "kind": "big",
@@ -300,6 +392,7 @@
       "rechargeTicks": 600
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_big_3",
       "kind": "big",
@@ -312,6 +405,7 @@
       "rechargeTicks": 600
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_big_4",
       "kind": "big",
@@ -324,6 +418,7 @@
       "rechargeTicks": 600
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_big_5",
       "kind": "big",
@@ -336,6 +431,7 @@
       "rechargeTicks": 600
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_0",
       "kind": "small",
@@ -348,6 +444,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_1",
       "kind": "small",
@@ -360,6 +457,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_2",
       "kind": "small",
@@ -372,6 +470,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_3",
       "kind": "small",
@@ -384,6 +483,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_4",
       "kind": "small",
@@ -396,6 +496,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_5",
       "kind": "small",
@@ -408,6 +509,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_6",
       "kind": "small",
@@ -420,6 +522,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_7",
       "kind": "small",
@@ -432,6 +535,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_8",
       "kind": "small",
@@ -444,6 +548,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_9",
       "kind": "small",
@@ -456,6 +561,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_10",
       "kind": "small",
@@ -468,6 +574,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_11",
       "kind": "small",
@@ -480,6 +587,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_12",
       "kind": "small",
@@ -492,6 +600,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_13",
       "kind": "small",
@@ -504,6 +613,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_14",
       "kind": "small",
@@ -516,6 +626,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_15",
       "kind": "small",
@@ -528,6 +639,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_16",
       "kind": "small",
@@ -540,6 +652,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_17",
       "kind": "small",
@@ -552,6 +665,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_18",
       "kind": "small",
@@ -564,6 +678,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_19",
       "kind": "small",
@@ -576,6 +691,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_20",
       "kind": "small",
@@ -588,6 +704,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_21",
       "kind": "small",
@@ -600,6 +717,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_22",
       "kind": "small",
@@ -612,6 +730,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_23",
       "kind": "small",
@@ -624,6 +743,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_24",
       "kind": "small",
@@ -636,6 +756,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_25",
       "kind": "small",
@@ -648,6 +769,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_26",
       "kind": "small",
@@ -660,6 +782,7 @@
       "rechargeTicks": 240
     },
     {
+      "alpha": 0.30000001192092896,
       "enabled": true,
       "id": "pad_small_27",
       "kind": "small",
@@ -773,7 +896,8 @@
         0.20000000298023224
       ],
       "roll": 0.0,
-      "template": "skyline_rl",
+      // "template": "skyline_rl",
+      "template": "octane_rl",
       "yaw": 0.0
     },
     {
@@ -787,7 +911,8 @@
         0.20000000298023224
       ],
       "roll": 0.0,
-      "template": "skyline_rl",
+      // "template": "skyline_rl",
+      "template": "octane_rl",
       "yaw": 180.0
     }
   ],

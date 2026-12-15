@@ -23,6 +23,7 @@
 #include "render/lighting-config.h"
 #include "render/environment-runtime.h"
 #include "config/camera-config.h"
+#include "render/camera-world-occlusion.h"
 #include "render/dynamic-light.h"
 #include "effects/zombie-tower-effects.h"
 #include "gamemode/disaster-environment.h"
@@ -183,6 +184,11 @@ void setUniforms(r::WorldShader& shader, const glm::vec3& cameraPos)
              cameraConfig.proximityFadeStartDistanceMeters);
     setFloat(shader, "uCameraProximityFadeEnd",
              cameraConfig.proximityFadeEndDistanceMeters);
+    // Default off for every non-world draw. renderWorldMeshBatches enables it
+    // only for the opaque world pass, so cars, balls, players, and effects can
+    // never be faded by camera occlusion.
+    setInt(shader, "uCameraOcclusionEnabled", 0);
+    setInt(shader, "uCameraOcclusionTargetCount", 0);
     setVec3(shader, "uCameraPos", cameraPos);
     setVec3(shader, "uLightDir", cfg.lightDir());
     setFloat(shader, "uAmbientStrength", cfg.ambientStrength());
@@ -354,6 +360,61 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
 
     setUniforms(shader, cam.pos);
 
+    // Camera world occlusion is presentation-only. Targets were captured from
+    // the final vehicle-camera pose; easing runs on render time, not sim ticks.
+    {
+        static double lastOcclusionTime = -1.0;
+        const double now = glfwGetTime();
+        const float dt = lastOcclusionTime < 0.0
+            ? 1.0f / 60.0f
+            : static_cast<float>(std::clamp(now - lastOcclusionTime, 0.0, 0.1));
+        lastOcclusionTime = now;
+        CameraWorldOcclusion::update(dt);
+        const auto& occ = CameraWorldOcclusion::frame();
+        setInt(shader, "uCameraOcclusionEnabled", occ.enabled ? 1 : 0);
+        setInt(shader, "uCameraOcclusionCategoryMask", occ.categoryMask);
+        setFloat(shader, "uCameraOcclusionStrength", occ.strength);
+        setFloat(shader, "uCameraOcclusionMinOpacity", occ.minimumOpacity);
+        setFloat(shader, "uCameraOcclusionMaxOpacity", occ.maximumOpacity);
+        setFloat(shader, "uCameraOcclusionRadius",
+                 occ.obstructionDistanceMeters);
+        setFloat(shader, "uCameraOcclusionProximity",
+                 occ.proximityDistanceMeters);
+        setVec3(shader, "uCameraPos", occ.camera);
+        setInt(shader, "uCameraOcclusionTargetCount", occ.targetCount);
+        setVec3(shader, "uCameraOcclusionTarget0", occ.targets[0]);
+        setVec3(shader, "uCameraOcclusionTarget1", occ.targets[1]);
+        if (occ.enabled)
+        {
+            static double lastOcclusionLog = -1.0;
+            if (lastOcclusionLog < 0.0 || now - lastOcclusionLog >= 1.0)
+            {
+                lastOcclusionLog = now;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Rendering, StructuredLevel::Important,
+                    "camera.world_occlusion.applied", "vehicle-camera",
+                    "local world occlusion shader inputs applied from live JSON",
+                    static_cast<uint32_t>(now * 60.0),
+                    {{"enabled", true},
+                     {"strength", occ.strength},
+                     {"proximity_distance_m", occ.proximityDistanceMeters},
+                     {"obstruction_distance_m",
+                      occ.obstructionDistanceMeters},
+                     {"minimum_opacity", occ.minimumOpacity},
+                     {"maximum_opacity", occ.maximumOpacity},
+                     {"category_mask", occ.categoryMask},
+                     {"target_count", occ.targetCount},
+                     {"camera_position", {occ.camera.x, occ.camera.y,
+                                          occ.camera.z}},
+                     {"target0", {occ.targets[0].x, occ.targets[0].y,
+                                  occ.targets[0].z}},
+                     {"target1", {occ.targets[1].x, occ.targets[1].y,
+                                  occ.targets[1].z}}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+    }
+
     r::bindVertexArray(gVao);
 
     const Mesh& mesh = world.mesh;
@@ -504,6 +565,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
         }
     }
     }
+    setInt(shader, "uCameraOcclusionEnabled", 0);
     diagRenderWorldCounts(mesh.batches.size(), mesh.verts.size(), drawCalls);
 
     static uint64_t lastDrawSummaryRevision = (uint64_t)-1;

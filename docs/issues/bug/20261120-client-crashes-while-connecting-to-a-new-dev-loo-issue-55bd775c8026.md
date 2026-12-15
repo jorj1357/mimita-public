@@ -1075,3 +1075,27 @@ Cold handoff
 - Proof: `agent-coord proof list --issue issue-55bd775c8026` returns []; no verified proof record was added or changed by this reviewer.
 
 Process review: the Dec-08 AV is the third journal-less client-AV recurrence since 2026-12-03 (detection asymmetry 2026-12-04, durability proposal 2026-12-06, both on issue-91e3384b219b). I appended a recurrence update there with a measurable target (0 of next 10 client AVs journal-less) and smallest experiment (freeze-copy client-01+dev-loop on AV detection, assert run.json lists crashed client). Separately, the 3 build_resource_gaps in this sync (d31548 gen1169, 3ccbee, 9122a9) were checked against issue-b9edd402e658, absent as full gap_keys, and appended there once; missing samples are unknown, never zero, and no build cause is inferred. No source, build, runtime, or proof record was changed by this reviewer.
+
+## Scheduled independent review
+
+### 2026-12-15T15:26:25.604Z — npc-exhaustive-audit-prompt
+
+A bounded independent review was queued as wake wake-a19da59f03b8 after 2114 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T16:24:00.079Z — json-contract-checker
+
+A bounded independent review was queued as wake wake-5a3d977699ff after 2119 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T17:58:09.702Z — rl-presentation-config
+
+A bounded independent review was queued as wake wake-3768a6c8dd46 after 2120 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T19:00:41.559Z — opencode-creative-platform-audit
+
+A bounded independent review was queued as wake wake-87e021eda338 after 2122 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
