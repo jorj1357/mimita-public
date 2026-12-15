@@ -8,8 +8,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <string>
+
+#include <nlohmann/json.hpp>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -28,6 +32,7 @@
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-system.h"
 #include "world/texture-store.h"
+#include "utils/json-comments.h"
 
 namespace {
 
@@ -38,6 +43,100 @@ glm::vec3 safeNormalize(const glm::vec3& value, const glm::vec3& fallback)
 }
 
 bool sVehiclePhysicsDebug = false;
+
+// One canonical persisted owner for the Rocket League vehicle/ball debug
+// overlay. Presentation-only; edits reload live and invalid edits keep the
+// last known-good style.
+struct VehicleDebugStyle {
+    bool enabled = false;
+    glm::vec4 hitboxColor{1.0f, 0.82f, 0.05f, 0.98f};
+    glm::vec4 rayColor{0.0f, 1.0f, 1.0f, 1.0f};
+    float rayThicknessM = 0.025f;
+    float originSphereM = 0.035f;
+    float arrowSizeM = 0.065f;
+    uint64_t revision = 0;
+};
+
+VehicleDebugStyle& vehicleDebugStyleState()
+{
+    static VehicleDebugStyle style;
+    static std::filesystem::file_time_type lastWrite{};
+    static bool loaded = false;
+    static uint64_t revision = 0;
+    constexpr const char* kPath =
+        "config/debug/rocket-league-debug.json";
+    std::error_code ec;
+    const auto writeTime = std::filesystem::last_write_time(kPath, ec);
+    if (loaded && (ec || writeTime == lastWrite))
+        return style;
+    loaded = true;
+    lastWrite = writeTime;
+    const VehicleDebugStyle previous = style;
+    const bool hadValid = style.revision != 0;
+    VehicleDebugStyle next{};
+    bool valid = false;
+    std::ifstream file(kPath);
+    if (file.is_open()) {
+        try {
+            const nlohmann::json root = parseJsonConfig(file);
+            if (root.is_object()) {
+                next.enabled = root.value("enabled", next.enabled);
+                const auto color = [&root](const char* key,
+                                           const glm::vec4& fallback) {
+                    if (!root.contains(key) || !root[key].is_array() ||
+                        root[key].size() < 3)
+                        return fallback;
+                    const auto& a = root[key];
+                    return glm::vec4(
+                        std::clamp(a[0].get<float>(), 0.0f, 1.0f),
+                        std::clamp(a[1].get<float>(), 0.0f, 1.0f),
+                        std::clamp(a[2].get<float>(), 0.0f, 1.0f),
+                        a.size() > 3
+                            ? std::clamp(a[3].get<float>(), 0.0f, 1.0f)
+                            : fallback.a);
+                };
+                next.hitboxColor = color("hitboxColor", next.hitboxColor);
+                next.rayColor = color("rayColor", next.rayColor);
+                const auto bounded = [&root](const char* key, float fallback,
+                                             float lo, float hi) {
+                    const float value = root.value(key, fallback);
+                    return std::isfinite(value)
+                        ? std::clamp(value, lo, hi) : fallback;
+                };
+                next.rayThicknessM = bounded(
+                    "rayThicknessM", next.rayThicknessM, 0.002f, 0.25f);
+                next.originSphereM = bounded(
+                    "originSphereM", next.originSphereM, 0.0f, 0.25f);
+                next.arrowSizeM = bounded(
+                    "arrowSizeM", next.arrowSizeM, 0.01f, 0.5f);
+                next.revision = ++revision;
+                valid = true;
+            }
+        } catch (...) {
+        }
+    }
+    if (valid) style = next;
+    else if (hadValid) style = previous;
+    return style;
+}
+
+void persistVehicleDebugEnabled(bool enabled)
+{
+    const VehicleDebugStyle& style = vehicleDebugStyleState();
+    nlohmann::json root;
+    root["enabled"] = enabled;
+    root["hitboxColor"] = {style.hitboxColor.r, style.hitboxColor.g,
+                           style.hitboxColor.b, style.hitboxColor.a};
+    root["rayColor"] = {style.rayColor.r, style.rayColor.g,
+                        style.rayColor.b, style.rayColor.a};
+    root["rayThicknessM"] = style.rayThicknessM;
+    root["originSphereM"] = style.originSphereM;
+    root["arrowSizeM"] = style.arrowSizeM;
+    std::error_code ec;
+    std::filesystem::create_directories("config/debug", ec);
+    std::ofstream out("config/debug/rocket-league-debug.json");
+    if (out.is_open()) out << root.dump(2) << '\n';
+}
 
 void drawDebugCircle(const Camera& camera, const glm::vec3& center,
                      const glm::vec3& axisA, const glm::vec3& axisB,
@@ -51,7 +150,7 @@ void drawDebugCircle(const Camera& camera, const glm::vec3& center,
             6.2831853f * static_cast<float>(i) / static_cast<float>(segments);
         const glm::vec3 point =
             center + (axisA * std::cos(angle) + axisB * std::sin(angle)) * radius;
-        DebugVis::drawLine(camera, previous, point, color);
+        DebugVis::drawDiagnosticLine(camera, previous, point, color);
         previous = point;
     }
 }
@@ -96,9 +195,10 @@ void drawDebugChassisBox(const Camera& camera, const PhysicalEntity& entity,
     static const int edges[12][2] = {
         {0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3},
         {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}};
-    const glm::vec4 color(1.0f, 0.55f, 0.1f, 0.95f);
+    const glm::vec4 color = vehicleDebugStyleState().hitboxColor;
     for (const auto& edge : edges)
-        DebugVis::drawLine(camera, corners[edge[0]], corners[edge[1]], color);
+        DebugVis::drawDiagnosticLine(
+            camera, corners[edge[0]], corners[edge[1]], color);
 }
 
 void drawArrowHead(const Camera& camera, const glm::vec3& tip,
@@ -115,10 +215,10 @@ void drawArrowHead(const Camera& camera, const glm::vec3& tip,
                                           glm::vec3(0.0f, 1.0f, 0.0f));
     const glm::vec3 base = tip - d * size;
     const float spread = size * 0.5f;
-    DebugVis::drawLine(camera, tip, base + side * spread, color);
-    DebugVis::drawLine(camera, tip, base - side * spread, color);
-    DebugVis::drawLine(camera, tip, base + other * spread, color);
-    DebugVis::drawLine(camera, tip, base - other * spread, color);
+    DebugVis::drawDiagnosticLine(camera, tip, base + side * spread, color);
+    DebugVis::drawDiagnosticLine(camera, tip, base - side * spread, color);
+    DebugVis::drawDiagnosticLine(camera, tip, base + other * spread, color);
+    DebugVis::drawDiagnosticLine(camera, tip, base - other * spread, color);
 }
 
 // Misses use a dashed shaft so a query limit can never read as a contact.
@@ -129,8 +229,8 @@ void drawDashedLine(const Camera& camera, const glm::vec3& a,
     {
         const float t0 = static_cast<float>(i) / static_cast<float>(dashes);
         const float t1 = t0 + 0.55f / static_cast<float>(dashes);
-        DebugVis::drawLine(camera, glm::mix(a, b, t0),
-                           glm::mix(a, b, t1), color);
+        DebugVis::drawDiagnosticLine(camera, glm::mix(a, b, t0),
+                                     glm::mix(a, b, t1), color);
     }
 }
 
@@ -189,6 +289,7 @@ void logLocalVehicleRender(const Camera& camera, const VehicleState& state,
 
 void drawVehicleWheels(const Camera& camera)
 {
+    sVehiclePhysicsDebug = vehicleDebugStyleState().enabled;
     VehicleSystem& vehicles = VehicleSystem::instance();
     for (const VehicleState& state : vehicles.vehicles())
     {
@@ -202,6 +303,90 @@ void drawVehicleWheels(const Camera& camera)
 
         if (!spec || !entity)
             continue;
+
+        struct InspectorCache {
+            uint32_t id = 0;
+            glm::vec3 size{0.0f};
+            glm::vec3 center{0.0f};
+            glm::vec3 hub[4]{};
+            float radius[4]{};
+            double flashUntil = 0.0;
+            std::string change;
+        };
+        static InspectorCache sInspector;
+        const auto nowSec = std::chrono::duration<double>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (state.id == vehicles.localVehicleId() &&
+            sInspector.id != state.id) {
+            sInspector = InspectorCache{};
+            sInspector.id = state.id;
+            sInspector.size = glm::vec3(
+                spec->collisionHalfExtents.x > 0.0f
+                    ? spec->collisionHalfExtents.x * 2.0f
+                    : spec->halfExtents.x * 2.0f,
+                spec->collisionHalfExtents.y > 0.0f
+                    ? spec->collisionHalfExtents.y * 2.0f
+                    : spec->halfExtents.y * 2.0f,
+                spec->collisionHalfExtents.z > 0.0f
+                    ? spec->collisionHalfExtents.z * 2.0f
+                    : spec->halfExtents.z * 2.0f);
+            sInspector.center = spec->collisionCenter;
+            for (int w = 0; w < 4 && w < (int)spec->wheels.size(); ++w) {
+                sInspector.hub[w] = spec->wheels[w].hub;
+                sInspector.radius[w] = spec->wheels[w].radius;
+            }
+        }
+        if (state.id == vehicles.localVehicleId()) {
+            const glm::vec3 newSize(
+                spec->collisionHalfExtents.x > 0.0f
+                    ? spec->collisionHalfExtents.x * 2.0f
+                    : spec->halfExtents.x * 2.0f,
+                spec->collisionHalfExtents.y > 0.0f
+                    ? spec->collisionHalfExtents.y * 2.0f
+                    : spec->halfExtents.y * 2.0f,
+                spec->collisionHalfExtents.z > 0.0f
+                    ? spec->collisionHalfExtents.z * 2.0f
+                    : spec->halfExtents.z * 2.0f);
+            char diff[256] = {};
+            if (glm::distance(newSize, sInspector.size) > 1e-4f) {
+                std::snprintf(diff, sizeof(diff),
+                    "hitbox %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
+                    sInspector.size.x, sInspector.size.y, sInspector.size.z,
+                    newSize.x, newSize.y, newSize.z);
+                sInspector.size = newSize;
+            } else if (glm::distance(spec->collisionCenter, sInspector.center) > 1e-4f) {
+                const glm::vec3 old = sInspector.center;
+                sInspector.center = spec->collisionCenter;
+                std::snprintf(diff, sizeof(diff),
+                    "hitbox offset %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
+                    old.x, old.y, old.z, sInspector.center.x,
+                    sInspector.center.y, sInspector.center.z);
+            } else {
+                for (int w = 0; w < 4 && w < (int)spec->wheels.size(); ++w) {
+                    if (glm::distance(spec->wheels[w].hub, sInspector.hub[w]) > 1e-4f) {
+                        const glm::vec3 old = sInspector.hub[w];
+                        sInspector.hub[w] = spec->wheels[w].hub;
+                        std::snprintf(diff, sizeof(diff),
+                            "wheel %d hub %.3f,%.3f,%.3f -> %.3f,%.3f,%.3f",
+                            w, old.x, old.y, old.z, sInspector.hub[w].x,
+                            sInspector.hub[w].y, sInspector.hub[w].z);
+                        break;
+                    }
+                    if (std::fabs(spec->wheels[w].radius - sInspector.radius[w]) > 1e-4f) {
+                        const float old = sInspector.radius[w];
+                        sInspector.radius[w] = spec->wheels[w].radius;
+                        std::snprintf(diff, sizeof(diff),
+                            "wheel %d radius %.3f -> %.3f", w, old,
+                            sInspector.radius[w]);
+                        break;
+                    }
+                }
+            }
+            if (diff[0] != '\0') {
+                sInspector.change = diff;
+                sInspector.flashUntil = nowSec + 2.5;
+            }
+        }
 
         // Same presentation pose as the car body: the wheels were drawn from the
         // raw 120 Hz transform while the body interpolated, so they visibly
@@ -238,17 +423,23 @@ void drawVehicleWheels(const Camera& camera)
             const VehicleWheelSpec& wheelSpec = spec->wheels[i];
             const VehicleWheelState& wheel = state.wheels[i];
             const float visualRadius =
-                wheel.contactRadius > 0.001f ? wheel.contactRadius
-                                             : wheelSpec.radius;
+                (wheelSpec.hasVisualTransform && wheelSpec.visualRadius > 0.0f)
+                    ? wheelSpec.visualRadius
+                    : (wheel.contactRadius > 0.001f ? wheel.contactRadius
+                                                    : wheelSpec.radius);
             const float visualWidth =
-                wheel.contactWidth > 0.001f ? wheel.contactWidth
-                                            : wheelSpec.width;
+                (wheelSpec.hasVisualTransform && wheelSpec.visualWidth > 0.0f)
+                    ? wheelSpec.visualWidth
+                    : (wheel.contactWidth > 0.001f ? wheel.contactWidth
+                                                   : wheelSpec.width);
             const TexturedCylinderMesh& mesh = getTexturedCylinderMesh(
                 visualRadius, visualWidth,
                 std::max(spec->wheelSegments, 8));
 
+            const glm::vec3 localHub = wheelSpec.hasVisualTransform
+                ? wheelSpec.visualHub : wheelSpec.hub;
             const glm::vec3 hub = glm::vec3(
-                renderTransform * glm::vec4(wheelSpec.hub, 1.0f));
+                renderTransform * glm::vec4(localHub, 1.0f));
             const glm::vec3 suspensionAxis = safeNormalize(
                 chassisRotation * wheelSpec.suspensionAxis,
                 glm::vec3(0.0f, 0.0f, -1.0f));
@@ -367,9 +558,14 @@ void drawVehicleWheels(const Camera& camera)
                 // query limit, and never draws a contact marker. Colors:
                 // centre in-reach = bright cyan, lateral in-reach = blue,
                 // extended reach = orange, swept = magenta, miss = grey.
-                const glm::vec4 rayColor(0.2f, 0.8f, 1.0f, 1.0f);
-                const glm::vec4 contactColor(1.0f, 0.3f, 0.1f, 1.0f);
-                const glm::vec4 radiusColor(0.9f, 0.95f, 0.2f, 0.9f);
+                const VehicleDebugStyle& dbg = vehicleDebugStyleState();
+                const glm::vec4 rayColor = dbg.rayColor;
+                const glm::vec4 contactColor =
+                    glm::vec4(dbg.hitboxColor.r, dbg.hitboxColor.g,
+                              dbg.hitboxColor.b, 0.95f);
+                const glm::vec4 radiusColor =
+                    glm::vec4(dbg.rayColor.r, dbg.rayColor.g,
+                              dbg.rayColor.b, 0.85f);
                 const glm::vec3 rayDir =
                     safeNormalize(wheel.rayDirection, suspensionAxis);
                 for (int ray = 0;
@@ -383,28 +579,37 @@ void drawVehicleWheels(const Camera& camera)
                             : wheel.rayMaxDistance;
                     const glm::vec3 limit = origin + rayDir * maxDistance;
                     const auto kind = wheel.raySampleKind[ray];
-                    glm::vec4 color(0.55f, 0.6f, 0.65f, 0.55f);
-                    if (kind == VehicleWheelState::ContactKind::PrimaryInReach)
-                        color = centreRay
-                                    ? glm::vec4(0.1f, 0.9f, 1.0f, 1.0f)
-                                    : glm::vec4(0.25f, 0.6f, 0.9f, 0.85f);
-                    else if (kind ==
-                             VehicleWheelState::ContactKind::PrimaryExtended)
-                        color = glm::vec4(1.0f, 0.65f, 0.1f, 0.95f);
-                    else if (kind == VehicleWheelState::ContactKind::Swept)
-                        color = glm::vec4(1.0f, 0.2f, 0.85f, 0.95f);
-
+                    glm::vec4 color = rayColor;
+                    if (kind == VehicleWheelState::ContactKind::Miss)
+                        color.a *= 0.55f;
+                    else if (kind !=
+                             VehicleWheelState::ContactKind::PrimaryInReach)
+                        color.a *= 0.75f;
+                    if (centreRay && dbg.originSphereM > 0.001f)
+                        DebugVis::drawFilledSphere(
+                            camera, origin, dbg.originSphereM, rayColor);
                     if (kind == VehicleWheelState::ContactKind::Miss)
                     {
-                        drawDashedLine(camera, origin, limit, color);
-                        drawArrowHead(camera, limit, rayDir, 0.045f, color);
+                        const int dashes = 7;
+                        for (int d = 0; d < dashes; ++d) {
+                            const float t0 = static_cast<float>(d) / dashes;
+                            const float t1 = t0 + 0.55f / dashes;
+                            DebugVis::drawFilledBeam(
+                                camera, glm::mix(origin, limit, t0),
+                                glm::mix(origin, limit, t1),
+                                dbg.rayThicknessM, color);
+                        }
+                        drawArrowHead(camera, limit, rayDir,
+                                      dbg.arrowSizeM, color);
                         if (state.id == vehicles.localVehicleId())
-                            DebugVis::drawWorldLabel(limit, "miss", color);
+                            DebugVis::drawDiagnosticWorldLabel(
+                                limit, "miss", color);
                         continue;
                     }
                     const glm::vec3 tip = wheel.raySampleHitPoint[ray];
-                    DebugVis::drawLine(camera, origin, tip, color);
-                    drawArrowHead(camera, tip, rayDir, 0.06f, color);
+                    DebugVis::drawFilledBeam(
+                        camera, origin, tip, dbg.rayThicknessM, color);
+                    drawArrowHead(camera, tip, rayDir, dbg.arrowSizeM, color);
                     if (state.id == vehicles.localVehicleId())
                     {
                         const char* label =
@@ -413,20 +618,45 @@ void drawVehicleWheels(const Camera& camera)
                                 : (kind == VehicleWheelState::ContactKind::PrimaryExtended
                                        ? "extended"
                                        : "swept");
-                        DebugVis::drawWorldLabel(tip, label, color);
+                        DebugVis::drawDiagnosticWorldLabel(tip, label, color);
                     }
                     const float marker = 0.05f;
-                    DebugVis::drawLine(camera, tip - glm::vec3(marker, 0, 0),
-                                       tip + glm::vec3(marker, 0, 0), color);
-                    DebugVis::drawLine(camera, tip - glm::vec3(0, marker, 0),
-                                       tip + glm::vec3(0, marker, 0), color);
-                    DebugVis::drawLine(camera, tip - glm::vec3(0, 0, marker),
-                                       tip + glm::vec3(0, 0, marker), color);
+                    DebugVis::drawDiagnosticLine(
+                        camera, tip - glm::vec3(marker, 0, 0),
+                        tip + glm::vec3(marker, 0, 0), color);
+                    DebugVis::drawDiagnosticLine(
+                        camera, tip - glm::vec3(0, marker, 0),
+                        tip + glm::vec3(0, marker, 0), color);
+                    DebugVis::drawDiagnosticLine(
+                        camera, tip - glm::vec3(0, 0, marker),
+                        tip + glm::vec3(0, 0, marker), color);
                 }
-                DebugVis::drawLine(camera, hub, center, rayColor);
+                DebugVis::drawDiagnosticLine(camera, hub, center, rayColor);
+                if (state.id == vehicles.localVehicleId() &&
+                    sVehiclePhysicsDebug) {
+                    static const char* kNames[4] = {"FL", "FR", "RL", "RR"};
+                    const char* name = i < 4 ? kNames[i] : "W";
+                    char wheelText[160];
+                    const VehicleWheelSpec& wsp = spec->wheels[i];
+                    const glm::vec3 vh = wsp.hasVisualTransform
+                        ? wsp.visualHub : wsp.hub;
+                    std::snprintf(wheelText, sizeof(wheelText),
+                        "%s P(%.2f,%.2f,%.2f) r%.3f V(%.2f,%.2f,%.2f) r%.3f %s",
+                        name, wsp.hub.x, wsp.hub.y, wsp.hub.z, wsp.radius,
+                        vh.x, vh.y, vh.z,
+                        wsp.hasVisualTransform && wsp.visualRadius > 0.0f
+                            ? wsp.visualRadius : wsp.radius,
+                        wheel.grounded ? "contact" : "air");
+                    const bool highlight = nowSec < sInspector.flashUntil;
+                    DebugVis::drawDiagnosticWorldLabel(
+                        hub + glm::vec3(0.0f, 0.0f, 0.12f), wheelText,
+                        highlight
+                            ? glm::vec4(1.0f, 0.95f, 0.2f, 1.0f)
+                            : rayColor);
+                }
                 if (wheel.grounded)
-                    DebugVis::drawLine(camera, wheel.contactPoint, center,
-                                       contactColor);
+                    DebugVis::drawDiagnosticLine(
+                        camera, wheel.contactPoint, center, contactColor);
                 const glm::vec3 axisX =
                     safeNormalize(chassisRotation * glm::vec3(1, 0, 0),
                                   glm::vec3(1, 0, 0));
@@ -521,8 +751,42 @@ void drawVehicleWheels(const Camera& camera)
             }
         }
 
-        if (sVehiclePhysicsDebug)
+        if (sVehiclePhysicsDebug) {
             drawDebugChassisBox(camera, *entity, renderTransform);
+            if (state.id == vehicles.localVehicleId()) {
+                char info[320];
+                const float hx = spec->collisionHalfExtents.x > 0.0f
+                    ? spec->collisionHalfExtents.x * 2.0f
+                    : spec->halfExtents.x * 2.0f;
+                const float hy = spec->collisionHalfExtents.y > 0.0f
+                    ? spec->collisionHalfExtents.y * 2.0f
+                    : spec->halfExtents.y * 2.0f;
+                const float hz = spec->collisionHalfExtents.z > 0.0f
+                    ? spec->collisionHalfExtents.z * 2.0f
+                    : spec->halfExtents.z * 2.0f;
+                std::snprintf(info, sizeof(info),
+                    "%s | profile %s | nativeOverride=%s | cfgRev=%llu | "
+                    "hitbox %.3f x %.3f x %.3f @ %.3f,%.3f,%.3f",
+                    state.templateId.c_str(), state.profileId.c_str(),
+                    spec->nativePhysicsOverride ? "true" : "false",
+                    (unsigned long long)
+                        VehicleConfigRegistry::instance().revision(),
+                    hx, hy, hz, spec->collisionCenter.x,
+                    spec->collisionCenter.y, spec->collisionCenter.z);
+                const bool highlight = nowSec < sInspector.flashUntil;
+                DebugVis::drawDiagnosticWorldLabel(
+                    glm::vec3(renderTransform[3]) + glm::vec3(0.0f, 0.0f, 1.0f),
+                    info, highlight
+                        ? glm::vec4(1.0f, 0.95f, 0.2f, 1.0f)
+                        : glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                if (!sInspector.change.empty()) {
+                    DebugVis::drawDiagnosticWorldLabel(
+                        glm::vec3(renderTransform[3]) + glm::vec3(0.0f, 0.0f, 1.22f),
+                        sInspector.change.c_str(),
+                        glm::vec4(1.0f, 0.75f, 0.1f, 1.0f));
+                }
+            }
+        }
     }
 }
 
@@ -533,8 +797,13 @@ bool sVehicleAxesEnabled = true;
 void setVehicleAxesEnabled(bool enabled) { sVehicleAxesEnabled = enabled; }
 bool vehicleAxesEnabled() { return sVehicleAxesEnabled; }
 
-void setVehiclePhysicsDebugEnabled(bool enabled) { sVehiclePhysicsDebug = enabled; }
-bool vehiclePhysicsDebugEnabled() { return sVehiclePhysicsDebug; }
+void setVehiclePhysicsDebugEnabled(bool enabled) {
+    sVehiclePhysicsDebug = enabled;
+    persistVehicleDebugEnabled(enabled);
+}
+bool vehiclePhysicsDebugEnabled() {
+    return vehicleDebugStyleState().enabled;
+}
 
 void drawArenaBoostPads(const Camera& camera)
 {

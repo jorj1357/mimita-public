@@ -1,15 +1,24 @@
 {
-  // R-RL-BALL-TRAIL-01: always-on arena-ball trail. Creator-approved
-  // 2026-12-09: 10 physics ticks at 120 Hz, alpha 0.5 at the newest sample
-  // fading to 0.0 at the oldest. Edit and reload live; no rebuild.
+  // Live-editable arena ball presentation. Physical radius stays in the map's
+  // arena.ball.radius; visualRadiusM/model/texture/material are render-only.
   "enabled": true,
-  // "ticks": 10,
-  // "ticks": 99,
   "ticks": 5,
-  // "alphaStart": 0.1,
   "alphaStart": 0.5,
   "alphaEnd": 0.0,
-  "radiusM": 0.7
-  // "radiusM": 1.0
-  // "radiusM": 0.25
+  "radiusM": 0.7,
+  "color": [1.0, 1.0, 1.0],
+  "opacity": 1.0,
+  "visualRadiusM": 0.95,
+  "model": "",
+  "texture": "",
+  "material": "",
+  "groundIndicator": {
+    "enabled": true,
+    "color": [1.0, 1.0, 1.0],
+    "opacity": 0.55,
+    "maxRadiusM": 0.9,
+    "minRadiusM": 0.18,
+    "heightFalloffM": 6.0,
+    "thicknessM": 0.025
+  }
 }

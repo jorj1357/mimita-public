@@ -38,7 +38,8 @@ enum class EditorObjectKind {
     ChunkConnector,
     ChunkSpawn,
     Chunk,
-    GenerationZone
+    GenerationZone,
+    GoalVolume
 };
 
 struct EditorObjectRef {
@@ -229,6 +230,12 @@ public:
                                   float value);
     std::string addBombSite(const std::string& id = {}, float radius = 4.0f);
     void setSelectedBombSiteRadius(float radius);
+    // Vehicle Arena goal volume authoring (team/center/halfExtents/facing/enabled).
+    std::string addGoalVolume(const std::string& team = "blue",
+                              const std::string& id = {});
+    bool setGoalField(const std::string& id, const std::string& field,
+                      const std::vector<std::string>& values,
+                      std::string& error);
     std::string addRoutePoint(const std::string& id = {});
     void addCartOrigin();
     bool previewChunk(const std::string& chunkId);
@@ -283,10 +290,12 @@ private:
         AuthoredBlock block;
         MapVehicleSpawn vehicle;
         PayloadRoutePoint route;
+        ArenaGoalConfig goal;
         bool hasEntity = false;
         bool hasBlock = false;
         bool hasVehicle = false;
         bool hasRoute = false;
+        bool hasGoal = false;
         glm::vec3 cartOrigin{0.0f};
         float cartYaw = 0.0f;
     };
@@ -505,6 +514,7 @@ private:
     const MapEntity* entityFor(const EditorObjectRef& ref) const;
     const AuthoredBlock* blockFor(const EditorObjectRef& ref) const;
     const MapVehicleSpawn* vehicleFor(const EditorObjectRef& ref) const;
+    const ArenaGoalConfig* goalFor(const EditorObjectRef& ref) const;
     const PayloadRoutePoint* routeFor(const EditorObjectRef& ref) const;
     MapGLBObject* mapObjectFor(const EditorObjectRef& ref) const;
     AuthoredChunk* chunkFor(const EditorObjectRef& ref) const;

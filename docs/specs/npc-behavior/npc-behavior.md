@@ -120,15 +120,35 @@ remain native actor-definition data. This makes presets portable across project
 layout changes and allows giant, fast shooter, duel, flying, rolling and swarm
 behaviors to share modules without C++ archetype branches.
 
-The current exposed Luau NPC API is not yet sufficient for this target: source
-currently registers `set_behavior`, `set_loadout`, `request_goal`, and
-`clear_goal` in `src/luau/luau-script-host.cpp`; it does not expose a complete
-per-tick NPC policy/action surface. This inventory is based on source search on
-2026-12-14 (roots: `src/npc`, `src/network/server-npcs.cpp`,
-`src/luau/luau-script-host.cpp`). The next implementation task must refresh the
-search and map every policy branch to a Luau decision function and a generic
-host fact/action API before moving that branch. Do not describe the NPC as
-Lua-controlled merely because a script can assign a preset or request a goal.
+The current registered capability inventory is
+`config/luau/capabilities.json` (69 entries at the 2026-12-15 source audit).
+Its NPC-specific operations are `npc.request_goal`, `npc.clear_goal`,
+`npc.set_behavior`, and `npc.set_loadout`. Relevant shared observations include
+`world.get_time`, `world.find_actors`, `world.get_aim_point`, `world.raycast`,
+`actor.get_state`, `player.input` (human input only), `game.round`,
+`game.on_round_phase`, `on_tick`, and `combat.on_hit`. Generic actor actions
+include `actor.spawn`, `actor.remove`, `actor.heal`, `actor.apply_damage`,
+`actor.grab`, `actor.release`, and `actor.throw`; these are not a general
+player-equivalent NPC movement/weapon controller. `player.equip_weapon` and
+related player weapon APIs apply to players, not arbitrary NPCs. The scripting
+spec also names APIs such as `world.get_actor`, `actor.set_speed_multiplier`,
+`actor.play_action`, and `actor.say`; source search found no matching registered
+capability in the manifest/host, so those declarations must not be counted as
+available until implemented and verified.
+
+Missing for the target are a generic per-tick NPC input/action request; explicit
+movement/ability requests (walk, jump, dash, down-dash, air-control, attack
+recoil or other allowed impulse technique); NPC weapon equip/attack/reload/aim
+requests; bounded route/transition candidate queries with Luau-controlled
+selection/replan timing; policy memory and deterministic per-actor random
+state; and bounded team/squad messages/state. Physics, collision, navmesh search
+mechanics, weapon legality, damage and networking remain native owners. This
+inventory is based on source search on 2026-12-15 (roots: `src/npc`,
+`src/network/server-npcs.cpp`, `src/luau/luau-script-host.cpp`, and
+`config/luau/capabilities.json`). The issue tracks moving each mapped policy
+branch to a Luau decision function and the smallest generic host fact/action
+surface needed to execute it. Do not describe an NPC as Lua-controlled merely
+because a script can assign a preset or request a goal.
 
 Native must not retain fallback policy that silently acts when Luau is absent,
 except a clearly reported fail-closed lifecycle/safety path. A script reload
@@ -151,11 +171,12 @@ decision branch is added to C++ during migration.
 > supplies validated capabilities and executes the selected action.**
 
 This is the target for all NPC behavior in all modes, not only newly authored
-modes. JSON continues to own profile numbers and physical configuration; Luau
-consumes those values and owns eligibility, ordering, arbitration, sequencing,
-conditions, state transitions, and action selection. Changes to those
-decisions belong in the script/project, not C++ NPC code. Chat and transient
-tuning are not sources of truth; the active script and profile revisions are.
+modes. Luau modules own NPC behavior code and behavior-specific values.
+`config/movement/*.json` owns shared physical movement mechanics only. Legacy
+NPC profile/difficulty JSON is a migration source, not the final policy owner.
+Luau owns eligibility, ordering, arbitration, sequencing, conditions, state
+transitions, tuning and action selection. Chat and transient tuning are not
+sources of truth; the active script revision and authored Luau data are.
 The preceding 2026-12-03 C++ decision-logic rule and the limited migration
 scope introduced by the 2026-12-13 Random Weapon TDM work are superseded by this
 user decision. Existing C++ policies are migration gaps, not the desired
@@ -251,6 +272,87 @@ the existing bounded decision/action evidence, not add another host branch.
 gameplay numeric literals. New literals fail the check unless the file records a
 structural/math exemption. The failure names the config field that should own
 the value. This gate is what keeps the rule true over time.
+
+## Demonstration-driven movement skills (2026-12-15)
+
+### R-NPC-DEMO-01 — Demonstrations teach reusable dynamic skills
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | NPC movement in every mode | npc-behavior; replay recording; server Luau policy | - | 2026-12-15 |
+
+A human movement recording is a versioned, fixed-tick demonstration of inputs,
+state and outcomes. It supplies evidence for authoring and validating reusable
+skills; it is not by itself an automatic learning result or a list of absolute
+positions that an NPC blindly replays. Any action available to a human through
+the shared movement/combat system is available to Luau NPC policy through
+generic validated requests, subject to the same physics and gameplay legality.
+NPCs MUST use the current
+world, current goal, route candidates, actor capabilities and movement state to
+choose an action. They MUST adapt when the start pose, target, geometry, contact,
+velocity, cooldown, or other actor differs from the demonstration.
+
+A movement demonstration preserves, on the same simulation tick timeline:
+the actor's input (forward/back/left/right/jump/dash/down-dash/attack and view
+orientation), position/orientation/linear and angular velocity, grounded or
+airborne state, contact surface/normal, ability and weapon state, nearby actor
+and target context, current objective, and resulting movement/combat/world
+events. It identifies the game/content/config revision and random seed. A
+creator may mark maneuver boundaries and intent (for example “gain height to
+reach upper ledge” or “preserve speed through the turn”); unlabeled segments
+remain usable for replay and measurement, not silently treated as a semantic
+skill.
+
+The authored behavior composes a demonstrated skill from its context and
+outcome, then conditions it at runtime:
+
+1. Luau selects an objective and destination, then requests bounded reachable
+   route/transition candidates from the native navigation mechanism.
+2. Luau compares current movement state and the skill's preconditions with
+   those candidates, then chooses a skill sequence and produces player-equivalent
+   per-tick inputs/actions.
+3. Native shared physics, collision, weapons and contact execute those inputs
+   and return actual observations. They do not choose the NPC's next skill.
+4. Luau checks progress against the live goal and continues, interrupts,
+   recovers or selects a different route/skill. The policy does not force a
+   demonstrated action when current geometry or state makes it invalid.
+
+Record representative maneuvers such as rocket jump, bunny hop, air-strafe
+(including forward input with view rotation), slope dash/down-dash, momentum
+capture from actor contact, and weapon recoil used to change trajectory. Include
+different approach directions, initial velocities, floor heights, target
+locations and interruption conditions so skill conditions can be separated
+from memorized coordinates. Exact replay remains the regression/reference trace;
+dynamic navigation and feedback control are evaluated against the same intent
+from changed starts/goals and available alternate routes.
+
+The authoring flow turns a recording into a candidate Luau policy: segment the
+trace, label intent and preconditions, identify state variables and reusable
+input/action sequences, author a parameterized skill, then run it against the
+recorded trace and altered starts/goals. A recording alone never writes or
+activates executable behavior. Generation/assistance may propose Luau code, but
+the candidate must pass the script validation and runtime proof contract before
+it becomes the active policy.
+
+Numbers: capture and align inputs/state at the authoritative 60 Hz simulation
+tick. Each reusable maneuver has at least 3 demonstrations with different
+initial movement states and at least 2 start/goal contexts; where the map has
+alternatives, the dynamic policy is observed on at least 2 reachable routes.
+Each run's movement target (speed, arrival tolerance, or time budget) is
+authored by its Luau archetype/mode profile, and every request/result is
+associated with the exact script revision and tick.
+
+Good evidence reuses the existing `luau.script.reloaded`,
+`npc.movement-decision`, `npc.goal-changed`, `npc.nav.result`, and
+`npc.movement-metric` streams, joined by actor/tick and a stable decision ID:
+the active Luau revision chooses a skill and route; the native movement owner
+accepts or rejects the requested input/action with a reason; observed movement
+produces progress toward the live goal. Bad evidence includes a skill request
+whose preconditions are false, native-policy fallback after script reload,
+repeating a recorded input/position sequence despite a changed world/goal,
+unreported rejected actions, route oscillation, or no-progress recovery loops.
+The numeric target comes from the selected Luau archetype/mode policy and the
+shared physical movement config, not hidden NPC C++ thresholds.
 
 ## Objective behavior: movement objective vs combat target (2026-12-06)
 
@@ -662,21 +764,13 @@ it must not store map-specific world coordinates.
 
 ## 4. Authoring and selection boundary
 
-The data split is:
-
-- role or game-mode selection chooses an NPC behavior profile;
-- the behavior profile chooses combat-cycle settings and the numeric
-  eligibility, weight, chance, cooldown, and hold values for movement
-  techniques;
-- C++ owns technique selection, sequencing, interruption, and execution,
-  through the hot `npc-behavior` module and the shared movement executor;
-- the existing weapon and movement configurations continue to own weapon
-  statistics, movement presets, and physics values.
-
-JSON is not an executable move-script language. A technique sequence is a C++
-procedure over shared actor inputs; JSON supplies the numbers and enable flags
-that procedure reads. This prevents a second, data-authored behavior engine and
-keeps the decision path reviewable, deterministic, and profile-gated.
+The active server Luau module selects the behavior profile/archetype and owns
+combat-cycle settings, technique eligibility/weight/chance/cooldown/sequence,
+and interruption. Shared native owners execute legal actions, weapon statistics,
+movement presets/physics, contact, and collision. Behavior-specific values and
+sequences are authored in Luau modules/data; legacy JSON values are imported
+only while their policy slice is being migrated. The technique repertoire is
+composable script code, not a collection of C++ NPC procedures.
 
 High-level profile names should hide confusing low-level combinations. A
 designer should be able to select an elite, standard, or beginner behavior and
@@ -1310,6 +1404,10 @@ policy. Change behavior decisions in the Luau script; add a generic C++
 capability only when the native base lacks a required observation or legal
 action. A C++ NPC-policy branch is not an extension surface, and a parallel
 tuning file is forbidden. The owners are:
+
+The file/field entries below identify the current legacy source during
+migration. Their destination is the corresponding Luau archetype, mode or
+shared policy module/data; only physical-mechanics entries remain native.
 
 | What to tune | File | Field |
 |---|---|---|
@@ -2360,6 +2458,14 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
 
 ## Decision log
 
+- 2026-12-15 — Human movement recordings are fixed-tick demonstrations and
+  regression references, not absolute input/position scripts for live NPCs.
+  Luau uses annotated intent and varied demonstration contexts to author
+  reusable, state-conditioned skills; runtime policies select and adapt them to
+  current goals, route facts, motion state, contact and ability availability.
+  Physical execution remains on shared native systems. Falsifier: with a
+  changed start/goal/world, an NPC blindly follows the recorded coordinates or
+  cannot choose another reachable route. Context: `issue-b3d7a9a0efb8`.
 - 2026-12-14 — Every NPC policy decision across every mode belongs to server
   Luau, including goals, navigation choices, perception policy, target and
   weapon selection, combat intent, movement techniques, recovery, team behavior,

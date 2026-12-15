@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "id": "rocket_rl_input_trace_training_goal_v1",
+  "description": "R-RL-INPUT-DELIVERY-01, R-RL-TRAINING-PERMISSIONS-01, and goal-editor runtime proof: tick-indexed send/receive/solver trace on press/release, stationary jump, binary air roll, D-pad training actions, and editable goal volume overlay.",
+  "launch": {
+    "launch_mode": 60,
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay",
+    "visibility": "visible",
+    "visible_reason": "goal volume overlay render and interactive controller path proof"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    },
+    {
+      "id": "client_ready",
+      "wait_seconds": 15
+    }
+  ],
+  "steps": [
+    {
+      "id": "throttle_press",
+      "command": "gamepad_virtual",
+      "args": ["0.5", "0", "0", "0", "0", "0", "0"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "throttle_release",
+      "command": "gamepad_virtual",
+      "args": ["off"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "jump_press",
+      "command": "gamepad_virtual",
+      "args": ["0", "0", "0", "1", "0", "0", "0"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "jump_release",
+      "command": "gamepad_virtual",
+      "args": ["0", "0", "0", "0", "0", "0", "0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "air_roll_left_press",
+      "command": "gamepad_virtual_action",
+      "args": ["airRollLeft", "1"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "air_roll_left_release",
+      "command": "gamepad_virtual_action",
+      "args": ["airRollLeft", "0"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "analog_air_roll_press",
+      "command": "gamepad_virtual",
+      "args": ["0", "0", "0.8", "0", "0", "1", "0"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "analog_air_roll_release",
+      "command": "gamepad_virtual",
+      "args": ["off"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "dpad_pass",
+      "command": "gamepad_virtual_action",
+      "args": ["passBall", "1"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "dpad_pass_release",
+      "command": "gamepad_virtual_action",
+      "args": ["passBall", "0"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "dpad_wall_dribble",
+      "command": "gamepad_virtual_action",
+      "args": ["airDribble", "1"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "dpad_wall_dribble_release",
+      "command": "gamepad_virtual_action",
+      "args": ["airDribble", "0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "dpad_possession",
+      "command": "gamepad_virtual_action",
+      "args": ["takePossession", "1"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "dpad_possession_release",
+      "command": "gamepad_virtual_action",
+      "args": ["takePossession", "0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "dpad_defend",
+      "command": "gamepad_virtual_action",
+      "args": ["defendShot", "1"],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "dpad_defend_release",
+      "command": "gamepad_virtual_action",
+      "args": ["defendShot", "0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "goal_editor_open",
+      "command": "mapeditor",
+      "args": ["1"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "goal_add",
+      "command": "mapeditor",
+      "args": ["add", "goal", "blue", "test_goal"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "goal_team",
+      "command": "mapeditor",
+      "args": ["goal_field", "test_goal", "team", "orange"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "goal_center",
+      "command": "mapeditor",
+      "args": ["goal_field", "test_goal", "center", "0", "0", "1.5"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "goal_extents",
+      "command": "mapeditor",
+      "args": ["goal_field", "test_goal", "halfExtents", "1.5", "4", "2"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "goal_facing",
+      "command": "mapeditor",
+      "args": ["goal_field", "test_goal", "facing", "1", "0", "0"],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_count_at_least",
+      "event": "vehicle.input.send",
+      "minimum": 4
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "vehicle.input.receive",
+      "minimum": 4
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "vehicle.input.solver",
+      "minimum": 4
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "input.gamepad.virtual_action",
+      "minimum": 6
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "arena.training.request",
+      "minimum": 2
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "vehicle.ballpass.request",
+      "minimum": 1
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "arena.air_dribble.request",
+      "minimum": 1
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "input.controller_curve.loaded",
+      "minimum": 1
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "arena.training.possession",
+      "minimum": 1
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "arena.training.defend_shot",
+      "minimum": 1
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "arena.air_dribble.setup",
+      "minimum": 1
+    }
+  ],
+  "timeout_seconds": 240,
+  "expected_behavior": "Input transitions reach the native solver with release-to-zero, stationary jump/air roll/D-pad actions execute, and goal volume edits emit matching editor overlay and transform events."
+}

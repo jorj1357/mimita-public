@@ -3,6 +3,8 @@
 #include "rl_physics/rl_physics_core.h"
 #include "rl_physics/rl_simulation.h"
 
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -103,6 +105,20 @@ public:
     void setInfiniteBoost(uint32_t vehicleId, bool enabled);
     void ensureBall(const PhysicalEntity& entity);
     void resetBallState(const PhysicalEntity& entity);
+    // Targeted authoritative mutations used by host-approved training actions.
+    // They never rebuild the arena or disturb any other body.
+    bool setBallTrainingState(PhysicalEntity& ball,
+                              const glm::vec3& position,
+                              const glm::quat& orientation,
+                              const glm::vec3& velocity,
+                              const glm::vec3& angularVelocity,
+                              std::string& error);
+    bool setCarTrainingState(VehicleState& vehicle, PhysicalEntity& entity,
+                             const glm::vec3& position,
+                             const glm::quat& orientation,
+                             const glm::vec3& velocity,
+                             const glm::vec3& angularVelocity,
+                             bool resetState, std::string& error);
     bool stepAndSync(const std::vector<std::pair<uint32_t, PhysicalEntity*>>& cars,
                      PhysicalEntity* ball,
                      std::string& error);
@@ -122,6 +138,7 @@ private:
 
     bool initializeRocketGpu(std::string& error);
     bool ensureRocketGpuCar(const VehicleState& vehicle,
+                            const VehicleSpec& spec,
                             const PhysicalEntity& entity,
                             std::string& error);
     bool stepAndSyncRocketGpu(

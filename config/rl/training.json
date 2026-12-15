@@ -1,0 +1,28 @@
+{
+  "comment": "Server-owned Rocket League training parameters. Permissions are authoritative on the hosting server process; player overrides cannot change them.",
+  "permissions": {
+    "enabled": true
+  },
+  "possession": {
+    "forwardOffset": 1.0,
+    "lateralOffset": 0.0,
+    "verticalOffset": 0.0,
+    "coordinateFrame": "car",
+    "angularVelocity": [0.0, 0.0, 0.0]
+  },
+  "wallSetup": {
+    "wallMode": 3,
+    "comment": "wallMode 1=fixed +Y wall, 2=nearest wall to the ball, 3=seeded random wall.",
+    "ballX": 0.0,
+    "ballHeight": 3.0,
+    "ballClimbSpeed": 5.5,
+    "carX": 0.0,
+    "carHeight": 1.2,
+    "carClimbSpeed": 5.0
+  },
+  "defendShot": {
+    "shotSpeed": 24.0,
+    "targetHeight": 1.5,
+    "spin": [0.0, 0.0, 0.0]
+  }
+}

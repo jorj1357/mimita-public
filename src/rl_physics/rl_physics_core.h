@@ -49,6 +49,13 @@ struct CarState {
     bool hasJumped = false;
     bool hasDoubleJumped = false;
     bool hasFlipped = false;
+    // Authoritative availability as exposed by the selected backend snapshot.
+    bool dodgeAvailable = false;
+    bool ballContact = false;
+    bool carContact = false;
+    uint32_t otherCarId = 0;
+    Vec3 contactPosition;
+    Vec3 contactNormal;
     Vec3 flipRelTorque;
     float jumpTime = 0.0f;
     float flipTime = 0.0f;

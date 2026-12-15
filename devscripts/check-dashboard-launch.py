@@ -25,6 +25,8 @@ Usage:
 
 Contract: docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md
 Spec: docs/specs/dev-loop/launch-feedback.md#gui-launch-regression-check
+
+Rules: R-DEVLOOP-BUILD-VERIFY-01.
 """
 
 from __future__ import annotations

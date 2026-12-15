@@ -33,6 +33,7 @@
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "audio/audio.h"
+#include "audio/audio-map.h"
 #include "effects/effect-part.h"
 #include "entities/player.h"
 #include "game/resident-state-module.h"
@@ -55,6 +56,7 @@
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-audio.h"
+#include "vehicles/vehicle-input-trace.h"
 #include "vehicles/vehicle-test-driver.h"
 #include "void-death/void-death.h"
 #include "world/world.h"
@@ -66,6 +68,297 @@ static bool vehiclePhysicsTraceEnabled() {
 
 static bool isRocketLeaguePhysicsProfileId(const std::string& profileId) {
     return profileId == "rl_soccar_freeplay" || profileId == "rl_soccar";
+}
+
+namespace {
+std::unordered_map<uint32_t, VehicleInputTraceTracker> gSolverInputTrace;
+
+VehicleInput traceInputFromState(const VehicleState& state)
+{
+    VehicleInput input;
+    input.throttle = state.throttle;
+    input.brake = state.brake;
+    input.steer = state.steer;
+    input.clutch = state.clutch;
+    input.handbrake = state.handbrake;
+    input.boost = state.boostInput;
+    input.jumpHeld = state.jumpHeld;
+    input.powerslide = state.powerslide;
+    input.pitch = state.pitchInput;
+    input.yaw = state.yawInput;
+    input.roll = state.rollInput;
+    return input;
+}
+
+VehicleNativeControlSnapshot traceNativeControls(
+    const rl_physics::CarState& state)
+{
+    VehicleNativeControlSnapshot out;
+    out.throttle = state.lastControls.throttle;
+    out.steer = state.lastControls.steer;
+    out.pitch = state.lastControls.pitch;
+    out.yaw = state.lastControls.yaw;
+    out.roll = state.lastControls.roll;
+    out.jump = state.lastControls.jump;
+    out.boost = state.lastControls.boost;
+    out.handbrake = state.lastControls.handbrake;
+    return out;
+}
+} // namespace
+
+// Presentation-only reducer over authoritative RocketGPU state. It never
+// writes solver fields; it emits typed cues from state transitions so flip
+// availability/restoration and boost edges are not reconstructed from timers.
+static void spawnPresentationBurst(
+    const glm::vec3& position, const glm::vec3& color, float scale,
+    float lifetime, const char* label)
+{
+    EffectPart* fx = EffectPartSystem::instance().spawnCustom(
+        position, color, lifetime, label);
+    if (!fx) return;
+    fx->billboardText = false;
+    fx->scale = scale;
+    fx->endScale = scale * 1.5f;
+    fx->halfSize = glm::vec3(std::max(scale * 0.5f, 0.05f));
+    fx->alpha = 0.95f;
+    fx->endAlpha = 0.0f;
+    fx->useEndAlpha = true;
+    fx->affectedByGravity = false;
+}
+
+static void emitRocketLeaguePresentationCue(
+    VehicleState& state, const glm::vec3& position, const char* cue,
+    float metric, uint64_t tick)
+{
+    const std::string cueName(cue ? cue : "");
+    glm::vec3 fxColor(1.0f, 1.0f, 1.0f);
+    float fxScale = 0.34f;
+    float fxLife = 0.24f;
+    bool spawnFx = true;
+    if (cueName == "flip.available" || cueName == "flip.restored.ground")
+        fxColor = glm::vec3(0.05f, 0.45f, 0.08f);
+    else if (cueName == "flip.restored.ball") {
+        fxColor = glm::vec3(0.15f, 1.0f, 0.25f);
+        fxScale = 0.55f; fxLife = 0.45f;
+    } else if (cueName == "flip.expired")
+        fxColor = glm::vec3(0.25f, 0.12f, 0.05f);
+    else if (cueName == "dodge")
+        fxColor = glm::vec3(1.0f, 0.12f, 0.08f);
+    else if (cueName == "double_jump")
+        fxColor = glm::vec3(1.0f, 0.55f, 0.12f);
+    else if (cueName == "boost.start") {
+        fxColor = glm::vec3(1.0f, 0.65f, 0.1f); fxScale = 0.42f;
+    } else if (cueName == "boost.loop") {
+        fxColor = glm::vec3(1.0f, 0.55f, 0.08f); fxScale = 0.23f;
+        fxLife = 0.16f;
+    } else if (cueName == "powerslide.loop") {
+        fxColor = glm::vec3(0.55f, 0.25f, 0.85f); fxScale = 0.24f;
+        fxLife = 0.18f;
+    } else if (cueName == "ball.contact") {
+        fxColor = glm::vec3(1.0f, 0.65f, 0.2f); fxScale = 0.48f;
+    } else if (cueName == "car.contact" || cueName == "landing" ||
+               cueName == "wall.contact")
+        fxColor = glm::vec3(0.9f, 0.8f, 0.55f);
+    else if (cueName == "supersonic.start") {
+        fxColor = glm::vec3(0.4f, 0.9f, 1.0f); fxScale = 0.5f;
+    } else if (cueName == "jump")
+        fxColor = glm::vec3(0.35f, 0.85f, 1.0f);
+    const bool acoustic = AudioCueMap::instance().play(cue, position, metric);
+    if (!acoustic)
+        return;
+    if (spawnFx)
+        spawnPresentationBurst(position, fxColor, fxScale, fxLife,
+                               ("presentation_" + cueName).c_str());
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Gui, StructuredLevel::Verbose,
+        "vehicle.presentation.cue", std::to_string(state.id),
+        std::string("authoritative presentation cue ") + cue, tick,
+        {{"cue", cue}, {"metric", metric}, {"position",
+          {position.x, position.y, position.z}},
+         {"dodge_available", state.dodgeAvailable},
+         {"supersonic", state.isSupersonic},
+         {"grounded", state.wheelMask != 0}},
+        __FILE__, __LINE__, __func__);
+}
+
+// Authoritative server-mirror clients receive replicated VehicleState fields
+// instead of a local CarState. This reducer consumes those replicated booleans
+// so connected clients still get jump/dodge/flip/boost/land cues.
+static void reduceRocketLeaguePresentationEventsMirror(
+    VehicleState& state, const glm::vec3& position, uint64_t tick)
+{
+    if (!state.presentationEnabled || !state.localDriver) return;
+    const bool grounded = state.wheelMask != 0;
+    const float speed = glm::length(state.originVelocity);
+    if (!state.presentationInitialised) {
+        state.presentationInitialised = true;
+        state.prevJumped = state.hasJumped;
+        state.prevDoubleJumped = state.jumpCount >= 2;
+        state.prevIsFlipping = state.isFlipping;
+        state.prevDodgeAvailable = grounded ||
+            (!state.hasFlipped && state.jumpCount < 2 &&
+             state.airTimeSinceJump < 1.25f);
+        state.prevBoosting = state.boostActive;
+        state.prevGrounded = grounded;
+        state.prevVelocityZ = state.originVelocity.z;
+        return;
+    }
+    if (state.hasJumped && !state.prevJumped)
+        emitRocketLeaguePresentationCue(state, position, "jump", speed, tick);
+    if (state.jumpCount >= 2 && !state.prevDoubleJumped)
+        emitRocketLeaguePresentationCue(
+            state, position, "double_jump", speed, tick);
+    if (state.isFlipping && !state.prevIsFlipping)
+        emitRocketLeaguePresentationCue(state, position, "dodge", speed, tick);
+    const bool dodgeAvailable = grounded ||
+        (!state.hasFlipped && state.jumpCount < 2 &&
+         state.airTimeSinceJump < 1.25f);
+    if (dodgeAvailable && !state.prevDodgeAvailable) {
+        if (!grounded) state.ballFlipRestored = true;
+        emitRocketLeaguePresentationCue(
+            state, position, grounded ? "flip.restored.ground"
+                                      : "flip.restored.ball", speed, tick);
+        emitRocketLeaguePresentationCue(
+            state, position, "flip.available", speed, tick);
+    } else if (state.prevDodgeAvailable && !dodgeAvailable &&
+               !grounded && !state.isFlipping && !state.hasFlipped &&
+               state.jumpCount < 2) {
+        emitRocketLeaguePresentationCue(
+            state, position, "flip.expired", speed, tick);
+    }
+    if (state.boostActive && !state.prevBoosting)
+        emitRocketLeaguePresentationCue(
+            state, position, "boost.start", state.boostCharge, tick);
+    if (!state.boostActive && state.prevBoosting) {
+        emitRocketLeaguePresentationCue(
+            state, position,
+            state.boostCharge <= 0.001f ? "boost.empty" : "boost.stop",
+            state.boostCharge, tick);
+    }
+    if (state.boostActive)
+        emitRocketLeaguePresentationCue(
+            state, position, "boost.loop", state.boostCharge, tick);
+    if (grounded && !state.prevGrounded)
+        emitRocketLeaguePresentationCue(
+            state, position, "landing",
+            std::max(0.0f, -state.prevVelocityZ), tick);
+    if (state.powerslide && grounded)
+        emitRocketLeaguePresentationCue(
+            state, position, "powerslide.loop", 1.0f, tick);
+    const bool supersonic = speed >= 22.0f;
+    if (supersonic && !state.isSupersonic)
+        emitRocketLeaguePresentationCue(
+            state, position, "supersonic.start", speed, tick);
+    state.isSupersonic = supersonic;
+    if (!dodgeAvailable) state.ballFlipRestored = false;
+    if (dodgeAvailable && (tick % 4u) == 0u)
+        spawnPresentationBurst(
+            position + glm::vec3(0.0f, 0.0f, 0.18f),
+            state.ballFlipRestored ? glm::vec3(0.15f, 1.0f, 0.25f)
+                                   : glm::vec3(0.05f, 0.45f, 0.08f),
+            state.ballFlipRestored ? 0.30f : 0.22f, 0.10f,
+            "presentation_flip_indicator");
+    state.prevJumped = state.hasJumped;
+    state.prevDoubleJumped = state.jumpCount >= 2;
+    state.prevIsFlipping = state.isFlipping;
+    state.prevDodgeAvailable = dodgeAvailable;
+    state.prevBoosting = state.boostActive;
+    state.prevGrounded = grounded;
+    state.prevVelocityZ = state.originVelocity.z;
+}
+
+static void reduceRocketLeaguePresentationEvents(
+    VehicleState& state, const rl_physics::CarState& rs,
+    const glm::vec3& position, uint64_t tick)
+{
+    if (!state.presentationEnabled || !state.localDriver) return;
+    if (!state.presentationInitialised) {
+        state.presentationInitialised = true;
+        state.prevDodgeAvailable = rs.dodgeAvailable;
+        state.prevIsFlipping = rs.isFlipping;
+        state.prevBoosting = rs.isBoosting;
+        state.prevGrounded = rs.isOnGround;
+        state.prevJumped = rs.hasJumped;
+        state.prevDoubleJumped = rs.hasDoubleJumped;
+        state.prevVelocityZ = rs.body.velocity.z;
+        return;
+    }
+    const float speed = glm::length(state.originVelocity);
+    const bool grounded = rs.isOnGround || state.wheelMask != 0;
+    if (rs.hasJumped && !state.prevJumped)
+        emitRocketLeaguePresentationCue(state, position, "jump", speed, tick);
+    if (rs.hasDoubleJumped && !state.prevDoubleJumped)
+        emitRocketLeaguePresentationCue(
+            state, position, "double_jump", speed, tick);
+    if (rs.isFlipping && !state.prevIsFlipping)
+        emitRocketLeaguePresentationCue(state, position, "dodge", speed, tick);
+
+    if (rs.dodgeAvailable && !state.prevDodgeAvailable) {
+        if (!rs.isOnGround) {
+            // Rising availability while airborne is the authoritative
+            // ball-derived flip restoration (ordinary leaving ground keeps
+            // availability true and is not a refresh).
+            state.ballFlipRestored = true;
+            emitRocketLeaguePresentationCue(
+                state, position, "flip.restored.ball", speed, tick);
+        } else {
+            emitRocketLeaguePresentationCue(
+                state, position, "flip.restored.ground", speed, tick);
+        }
+        emitRocketLeaguePresentationCue(
+            state, position, "flip.available", speed, tick);
+    } else if (state.prevDodgeAvailable && !rs.dodgeAvailable &&
+               !rs.isOnGround && !rs.isFlipping && !rs.hasFlipped &&
+               !rs.hasDoubleJumped) {
+        emitRocketLeaguePresentationCue(
+            state, position, "flip.expired", speed, tick);
+    }
+
+    if (rs.isBoosting && !state.prevBoosting)
+        emitRocketLeaguePresentationCue(
+            state, position, "boost.start", rs.boost, tick);
+    if (!rs.isBoosting && state.prevBoosting) {
+        emitRocketLeaguePresentationCue(
+            state, position,
+            rs.boost <= 0.001f ? "boost.empty" : "boost.stop",
+            rs.boost, tick);
+    }
+    if (rs.isBoosting)
+        emitRocketLeaguePresentationCue(
+            state, position, "boost.loop", rs.boost, tick);
+    if (rs.isSupersonic && !state.isSupersonic)
+        emitRocketLeaguePresentationCue(
+            state, position, "supersonic.start", speed, tick);
+    if (rs.isOnGround && !state.prevGrounded) {
+        const float impact = std::max(0.0f, -state.prevVelocityZ);
+        emitRocketLeaguePresentationCue(
+            state, position, "landing", impact, tick);
+    }
+    if (rs.handbrakeVal > 0.5f && grounded)
+        emitRocketLeaguePresentationCue(
+            state, position, "powerslide.loop", rs.handbrakeVal, tick);
+    if (rs.ballContact)
+        emitRocketLeaguePresentationCue(
+            state, position, "ball.contact", std::max(4.0f, speed), tick);
+    if (rs.carContact)
+        emitRocketLeaguePresentationCue(
+            state, position, "car.contact", speed, tick);
+
+    if (!rs.dodgeAvailable) state.ballFlipRestored = false;
+    if (rs.dodgeAvailable && (tick % 4u) == 0u)
+        spawnPresentationBurst(
+            position + glm::vec3(0.0f, 0.0f, 0.18f),
+            state.ballFlipRestored ? glm::vec3(0.15f, 1.0f, 0.25f)
+                                   : glm::vec3(0.05f, 0.45f, 0.08f),
+            state.ballFlipRestored ? 0.30f : 0.22f, 0.10f,
+            "presentation_flip_indicator");
+    state.prevDodgeAvailable = rs.dodgeAvailable;
+    state.prevIsFlipping = rs.isFlipping;
+    state.prevBoosting = rs.isBoosting;
+    state.prevGrounded = rs.isOnGround;
+    state.prevJumped = rs.hasJumped;
+    state.prevDoubleJumped = rs.hasDoubleJumped;
+    state.prevVelocityZ = rs.body.velocity.z;
 }
 
 // Client-only: send one bounded car-ball contact request so the server applies
@@ -2085,19 +2378,25 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
     // uninitialized pad must not contribute a stale value that fights the
     // keyboard. Keep one value per positive channel; the physics step still
     // owns the signed drive (throttle - brake).
-    const bool padValid = pad.connected() && !pad.muted();
+    const bool padValid =
+        pad.virtualActive() || (pad.connected() && !pad.muted());
     const auto padAxis = [&](float value) { return padValid ? value : 0.0f; };
     const auto padButton = [&](bool heldValue) {
         return padValid && heldValue;
     };
+    // R-RL-INPUT-CURVE-01: per-player curve profile keyed by local player id.
+    uint32_t localPlayerId = 0;
+    if (const auto* mp = ::mimita::game::mpContextPtr(); mp && mp->active)
+        localPlayerId = mp->localPlayerId;
 
     const float keyThrottle = boundHeld("throttle") ? 1.0f : 0.0f;
     const float keyBrake = boundHeld("brake") ? 1.0f : 0.0f;
-    input.throttle = std::max(keyThrottle, padAxis(pad.throttle()));
-    input.brake = std::max(keyBrake, padAxis(pad.brake()));
+    input.throttle =
+        std::max(keyThrottle, padAxis(pad.throttle(localPlayerId)));
+    input.brake = std::max(keyBrake, padAxis(pad.brake(localPlayerId)));
 
-    float padSteer = padAxis(pad.steer());
-    float padPitch = padAxis(pad.pitch());
+    float padSteer = padAxis(pad.steer(localPlayerId));
+    float padPitch = padAxis(pad.pitch(localPlayerId));
     // Cardinal stick gate: a mostly-left/right hold must not leak into
     // pitch, and a mostly-up/down hold must not leak into steer. Radial
     // deadzone prevents the same leak at rest.
@@ -2151,7 +2450,26 @@ VehicleInput VehicleSystem::readLocalInput(const VehicleState& state)
     input.airRollModifier = input.powerslide;
     if (input.airRollModifier)
     {
-        input.roll = std::clamp(stickX + directionalRoll, -1.0f, 1.0f);
+        // R-RL-INPUT-CURVE-01: analog air roll uses its own configured curve
+        // and source axis; Square/Circle directional roll stays binary +-1.
+        float analogRoll = 0.0f;
+        if (boundHeld("steerLeft"))
+            analogRoll = -1.0f;
+        else if (boundHeld("steerRight"))
+            analogRoll = 1.0f;
+        else if (pad.analogAirRollEnabled(localPlayerId))
+        {
+            const bool sourcePitch =
+                std::string(pad.analogAirRollSourceAxis(localPlayerId)) ==
+                "pitch";
+            const bool gateOpen = sourcePitch
+                ? std::fabs(padPitch) > 1e-5f
+                : std::fabs(padSteer) > 1e-5f;
+            if (gateOpen)
+                analogRoll = pad.analogAirRoll(localPlayerId);
+        }
+        input.roll =
+            std::clamp(analogRoll + directionalRoll, -1.0f, 1.0f);
         input.yaw = 0.0f;
     }
     else
@@ -2485,6 +2803,28 @@ void VehicleSystem::pollLocalAirDribble(const VehicleState& state, uint32_t tick
         "D-pad down requested the deterministic wall air-dribble setup", tick,
         {{"vehicle_id", state.id}, {"request_tick", tick},
          {"server_sent", sent}});
+}
+
+void VehicleSystem::pollLocalTrainingAction(const VehicleState& state,
+                                            uint32_t tick, bool held,
+                                            bool& previous,
+                                            const char* command)
+{
+    if (!state.localDriver || state.inputOverride) return;
+    const bool pressed = held && !previous;
+    previous = held;
+    if (!pressed) return;
+    if (::mimita::game::mpContextPtr() &&
+        ::mimita::game::mpContextPtr()->active) {
+        MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                       command);
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Physics, StructuredLevel::Important,
+        "arena.training.request", std::to_string(state.id),
+        "D-pad requested a host-approved authoritative training action", tick,
+        {{"vehicle_id", state.id}, {"request_tick", tick},
+         {"command", command}});
 }
 
 bool VehicleSystem::requestArenaAirDribble(uint32_t tick)
@@ -7221,6 +7561,14 @@ void VehicleSystem::update(float dt, const World& world)
             pollLocalBallCam(state, static_cast<uint32_t>(tick));
             pollLocalPass(state, static_cast<uint32_t>(tick));
             pollLocalAirDribble(state, static_cast<uint32_t>(tick));
+            pollLocalTrainingAction(
+                state, static_cast<uint32_t>(tick),
+                GamepadInput::instance().takePossession(),
+                mPrevTakePossessionHeld, "va_take_possession");
+            pollLocalTrainingAction(
+                state, static_cast<uint32_t>(tick),
+                GamepadInput::instance().defendShot(),
+                mPrevDefendShotHeld, "va_defend_shot");
             if (!rocketsim.ensureCar(state, *spec, *entity, backendError))
             {
                 ownershipFailure(backendError);
@@ -7299,6 +7647,51 @@ void VehicleSystem::update(float dt, const World& world)
                     if (wheel < 2)
                         state->wheels[wheel].steerAngle = state->steer *
                             glm::radians(spec->steering.maxAngleDeg);
+                    // Effective query geometry for debug packets: the ray is
+                    // built from the active template/native car config and the
+                    // solver's contact boolean. Native RocketGPU does not
+                    // expose per-wheel hit distance/suspension compression yet;
+                    // these fields are the effective origin/direction/reach.
+                    VehicleWheelState& ws = state->wheels[wheel];
+                    const VehicleWheelSpec& wheelSpec = spec->wheels[wheel];
+                    const glm::vec3 axis = glm::normalize(
+                        state->orientation * wheelSpec.suspensionAxis);
+                    const glm::vec3 origin = glm::vec3(
+                        entry.second->transform *
+                        glm::vec4(wheelSpec.hub, 1.0f));
+                    const float reach = std::max(
+                        0.05f, wheelSpec.restLength);
+                    const glm::vec3 limit = origin + axis * reach;
+                    ws.rayOrigin = origin;
+                    ws.rayDirection = axis;
+                    ws.rayMaxDistance = reach;
+                    for (int r = 0;
+                         r < VehicleWheelState::kContactRayCount; ++r) {
+                        const bool centreRay = (r == 1);
+                        ws.raySampleOrigin[r] = origin;
+                        ws.raySampleMaxDistance[r] =
+                            centreRay ? reach : 0.01f;
+                        ws.raySampleKind[r] = (centreRay && ws.grounded)
+                            ? VehicleWheelState::ContactKind::PrimaryInReach
+                            : VehicleWheelState::ContactKind::Miss;
+                        ws.raySampleHit[r] = centreRay && ws.grounded;
+                        ws.raySampleHitPoint[r] =
+                            (centreRay && ws.grounded) ? limit : origin;
+                        ws.raySampleNormal[r] =
+                            glm::vec3(0.0f, 0.0f, 1.0f);
+                    }
+                    ws.contactRadius = radius;
+                    ws.contactWidth = wheelSpec.width;
+                    // Native rest length includes the wheel radius. The
+                    // renderer's suspensionLength is hub-to-wheel-centre, so
+                    // subtract the radius (rear larger radius must not sink).
+                    const float centreOffset =
+                        std::max(0.0f, wheelSpec.restLength - radius);
+                    ws.suspensionLength = centreOffset;
+                    ws.contactPoint = ws.grounded
+                        ? origin + axis * std::max(0.0f, wheelSpec.restLength)
+                        : origin;
+                    ws.contactNormal = axis * -1.0f;
                 }
             }
             state->upDotWorldUp = glm::dot(
@@ -7324,6 +7717,28 @@ void VehicleSystem::update(float dt, const World& world)
                 state->lastGroundedTick = tick;
             state->boostCharge = rsState.boost;
             state->boostActive = rsState.isBoosting;
+            state->dodgeAvailable = rsState.dodgeAvailable;
+            state->isSupersonic = rsState.isSupersonic;
+            state->ballContact = rsState.ballContact;
+            state->carContact = rsState.carContact;
+            state->otherCarId = rsState.otherCarId;
+            state->contactPosition = glm::vec3(
+                rsState.contactPosition.x, rsState.contactPosition.y,
+                rsState.contactPosition.z);
+            state->contactNormal = glm::vec3(
+                rsState.contactNormal.x, rsState.contactNormal.y,
+                rsState.contactNormal.z);
+            if (glm::length(state->contactNormal) > 1e-4f)
+                state->lastWheelContactNormal =
+                    glm::normalize(state->contactNormal);
+            logVehicleInputSolverApply(
+                gSolverInputTrace[state->id], state->id,
+                static_cast<uint32_t>(tick), static_cast<uint32_t>(tick),
+                traceInputFromState(*state), entry.second->velocity,
+                entry.second->angularVelocity,
+                traceNativeControls(rsState));
+            reduceRocketLeaguePresentationEvents(
+                *state, rsState, glm::vec3(entry.second->transform[3]), tick);
             state->engineRpm = state->engineOn
                 ? std::max(850.0f, std::min(6800.0f,
                     glm::length(state->originVelocity) * 180.0f)) : 0.0f;
@@ -7908,6 +8323,14 @@ void VehicleSystem::update(float dt, const World& world)
         pollLocalBallCam(state, static_cast<uint32_t>(simulationTick));
         pollLocalPass(state, static_cast<uint32_t>(simulationTick));
         pollLocalAirDribble(state, static_cast<uint32_t>(simulationTick));
+        pollLocalTrainingAction(
+            state, static_cast<uint32_t>(simulationTick),
+            GamepadInput::instance().takePossession(),
+            mPrevTakePossessionHeld, "va_take_possession");
+        pollLocalTrainingAction(
+            state, static_cast<uint32_t>(simulationTick),
+            GamepadInput::instance().defendShot(),
+            mPrevDefendShotHeld, "va_defend_shot");
 
         if (state.serverMirror && !state.clientPredicted)
         {
@@ -7936,6 +8359,8 @@ void VehicleSystem::update(float dt, const World& world)
             }
             if (state.presentationEnabled)
             {
+                reduceRocketLeaguePresentationEventsMirror(
+                    state, state.origin, simulationTick);
                 updateVehicleEngineAudio(state, *spec, state.origin,
                                          simulationTick);
             }

@@ -733,3 +733,247 @@ Observed `evidence.reason` on the issue:
 `tree FRE","raw":"tree FRE                           :   0.09 (  0%)  1079k (  0%)","wall_seconds":0.09,"wall_percent":0,"ggc":{"value":1079.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":10.63,"record_overhead_ms":11.434}`
 
 Same dev-loop.py `_record_game_build_output` detail=line.rstrip()[-240:] path as prior occurrences. Waited-on attempt: game-dll-20261214T023049515463Z-4fa6de (success, 231.75 s, generation 1234, request build-request-32d79a95e4e2).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T04:08:10.683Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-1767801be637, wait game-dll-build:2026-12-14T21:16:38.584Z, wake-f7afd112911c). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue:
+`94.523,"build_attempt_id":"game-dll-20261214T211639167626Z-5433b7","source_generation":36,"generation":1245,"revision":"3b6a41a969b20aa340a17c00ea1079de4349828b66c37e30217e265187ea7528","progress_write_ms":20.204,"record_overhead_ms":24.05}`
+Same dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] path as prior occurrences; .dev/dev-loop-console.log around 2026-12-14T21:16-21:17Z shows the same [GAME_STAGE] fragment in [DEV STATUS] GAME BUILD detail= lines (e.g. build attempt game-dll-20261214T211639167626Z-5433b7). Waited-on attempt game-dll-20261214T211639167626Z-5433b7 succeeded at 68.54 s, generation 1245, request build-request-65188dee75df. Also note evidence.build_id remained the stale 2026-12-14T02:38:11.339880Z and evidence.generation 1244 while the attempt published 1245.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T04:11:43.559Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-cce2ca3a6055, wait game-dll-build:2026-12-14T21:33:30.206Z, wake-1ed4fa5c6da0). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue:
+`8436.294,"build_attempt_id":"game-dll-20261214T213330528622Z-8bd8e7","source_generation":0,"generation":1246,"revision":"120214b2f3eb0f83fd1306b53bab56c76c571a9b842d4d452ebcbf9a0b10808a","progress_write_ms":9.582,"record_overhead_ms":11.25}`
+Same dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] path as prior occurrences; check_wait_budget stores self.game_build_detail as reason (dev-loop.py:4157). Also note evidence.build_id remained the stale EXE artifact id 2026-12-14T02:38:11.339880Z and evidence.generation null while the waited-on attempt game-dll-20261214T213330528622Z-8bd8e7 succeeded at 77.002 s and published generation 1246 (request build-request-a703ffb85cf1).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T05:38:52.850Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-bdaf4fd7f73b, wait game-dll-build:2026-12-14T21:43:27.246Z, wake-4465a50beae1). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue:
+`661.808,"build_attempt_id":"game-dll-20261214T214327447634Z-a7ae80","source_generation":13,"generation":1247,"revision":"a2170851132b18d7a3cf9bd92bf0ce70c5b3f3008f9aca9bf33d7b1e9aacc98f","progress_write_ms":4.608,"record_overhead_ms":5.251}`
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T214327447634Z-a7ae80.jsonl line 887 (translation_unit.completed for build/game/generation-1247/module-identity-provider.cpp, wall_time 2026-12-14T21:43:43.117Z, elapsed_ms 15661.808), set by dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] and read at check_wait_budget line 4157. Also note evidence.build_id remained the stale EXE artifact id 2026-12-14T02:38:11.339880Z and evidence.generation 1246 was the previous published generation while the waited-on attempt game-dll-20261214T214327447634Z-a7ae80 succeeded at 367.351 s and published generation 1247 (request build-request-db236ae7ec8b).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T06:29:19.559Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated reason defect (issue-1702590c9b92, wait game-dll-build:2026-12-14T22:37:41.083Z, wake-cd209ecaa2c9). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue:
+`tree CCP","raw":"tree CCP                           :   0.10 (  0%)  1328k (  0%)","wall_seconds":0.1,"wall_percent":0,"ggc":{"value":1328.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":13.518,"record_overhead_ms":14.459}`
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T223741360449Z-daa9f9.jsonl line 895 (translation_unit.completed, wall_time 2026-12-14T22:38:20.499Z, elapsed_ms 39131.843, path src/network/vehicle-networking.cpp), set by dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] and read at check_wait_budget line 4157. Also note evidence.build_id remained the runtime EXE artifact id 2026-12-14T02:38:11.339880Z and evidence.generation 1251 (previous published generation) while the waited-on attempt game-dll-20261214T223741360449Z-daa9f9 succeeded at 174.134 s and published generation 1252 (request build-request-aa1554d7bac5).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:02:03.242Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-3015611ee20d, wait game-dll-build:2026-12-14T22:51:07.287Z, wake-68fd43619553). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue (length 240):
+`grated RA","raw":"integrated RA                      :   0.04 (  0%)  2524k (  1%)","wall_seconds":0.04,"wall_percent":0,"ggc":{"value":2524.0,"unit":"k","percent":1}}],"truncated":true},"progress_write_ms":6.536,"record_overhead_ms":8.604}`
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T225107583240Z-f9dcca.jsonl line 907 (event translation_unit.completed, path src/terminal/rl-lab-commands.cpp, wall_time 2026-12-14T22:52:01.516Z, elapsed_ms 53925.041, queue_wait_ms 16419.5, sequence 743, status compiled), set by dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] (line 3532/3572) and read at check_wait_budget line 4595. The in-flight attempt id game-dll-20261214T225107583240Z-f9dcca does not appear in evidence; the issue record is otherwise complete and the single wake queued.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:02:53.982Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-a40d10ce2d06, wait game-dll-build:2026-12-14T22:47:57.026Z, wake-eab6d5662a4c). Read-only; no fix claimed.
+
+- evidence.reason is 240 characters of unreadable mid-JSON compiler output beginning 'hase":"CSE","raw":"CSE ...' and ending '..."progress_write_ms":9.073,"record_overhead_ms":14.708}'.
+- It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T224757326619Z-a58d12.jsonl line 897 (event translation_unit.completed, path src/vehicles/rocketsim-backend.cpp; progress tail).
+- So the wait issue carries null useful human-readable reason; the build itself was in compile phase and later failed at src/vehicles/vehicle-render.cpp:498.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:15:15.125Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-a7721ca1a394, wait game-dll-build:2026-12-14T23:01:33.940Z, wake-d867c59e164a). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue (length 240):
+`1.843,"build_attempt_id":"game-dll-20261214T230134499881Z-0221e2","source_generation":99,"generation":1256,"revision":"783431506ddc3a21b77c4327d5cc437468863b78457a153c63972f7bbd874d97","progress_write_ms":13.997,"record_overhead_ms":15.095}`
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T230134499881Z-0221e2.jsonl line 905 (event translation_unit.completed, wall_time 2026-12-14T23:02:28.613Z, path src/terminal/rl-lab-commands.cpp, elapsed_ms 54101.843, duration_ms 13481.763, queue_wait_ms 16992.235, sequence 746, status compiled), set by dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] (lines 3542/3572) and read at check_wait_budget line 4605. The in-flight attempt id game-dll-20261214T230134499881Z-0221e2 appears only inside this truncated JSON tail; the issue record is otherwise complete and the single wake queued. Waited-on build succeeded at 71.928 s and published generation 1256.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:16:07.101Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-7a7a03997f2d, wake-2e682ac89b9b, wait game-dll-build:2026-12-14T23:05:14.129Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- evidence.reason on issue-7a7a03997f2d is 240 chars of unreadable mid-JSON compiler output: `.782,"build_attempt_id":"game-dll-20261214T230514486315Z-426067","source_generation":102,"generation":1257,"revision":"609170d55517d9e312d7afb6a8e075ad910902567b09136f408fb78069002917","progress_write_ms":15.399,"record_overhead_ms":18.321}`.
+- Byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T230514486315Z-426067.jsonl line 901 (event translation_unit.completed, path build/game/generation-1257/module-identity-provider.cpp, sequence 746, ended 2026-12-14T23:06:09.774Z, elapsed_ms 55277.782, queue_wait_ms 0.423).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:28:14.051Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason field (issue-45f5bf93a98b, wait game-dll-build:2026-12-14T23:07:37.135Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Issue evidence.reason is a 240-character mid-JSON tail of translation_unit.completed for src/engine/engine-tick-ui-hud.cpp (seconds 32.67, queue_wait_ms 0.489, completed 2026-12-14T23:08:34.130Z). It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T230737536682Z-8e263d.jsonl line 897 (event translation_unit.completed, sequence 745, status compiled).
+- The reason begins mid-key at `ase":"TOTAL"` and ends `...progress_write_ms":7.03,"record_overhead_ms":8.905}`; it does not contain the active build_attempt_id game-dll-20261214T230737536682Z-8e263d (that id was before the last 240 bytes).
+- Same defect as issue-6e08d89b55e3; no duplicate issue created.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:30:01.098Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for the raw-truncated reason defect (issue-a0d6e25437c1, wait game-dll-build:2026-12-14T23:15:14.898Z, wake-7ded73aaaecc). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed evidence.reason on the issue (length 240):
+`9.91,"build_attempt_id":"game-dll-20261214T231515287385Z-7bb2bd","source_generation":114,"generation":1259,"revision":"66c8e309f0b02c1a86e5c1a9b5b412851a2f10cf5f792b84878b7b3f86c20526","progress_write_ms":14.765,"record_overhead_ms":15.715}`
+
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T231515287385Z-7bb2bd.jsonl line 903 (event translation_unit.completed, wall_time 2026-12-14T23:16:02.697Z, path src/engine/engine-tick-ui-hud.cpp, elapsed_ms 47399.91, duration_ms 14889.907, queue_wait_ms 13668.784, sequence 744, status compiled). The reason starts mid-number and is captured ~13 s before the 60.658 s wait trigger; it is not a readable build reason. Same dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] path as tracked here.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:41:18.244Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-44844d71bd9a, wait game-dll-build:2026-12-14T23:51:05.951Z, wake-a3015f3336e7). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars):
+`"tree CCP","raw":"tree CCP                           :   0.09 (  0%)   425k (  0%)","wall_seconds":0.09,"wall_percent":0,"ggc":{"value":425.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":9.966,"record_overhead_ms":10.652}`
+
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T235106232529Z-058a78.jsonl line 900 (event translation_unit.completed, sequence 739, path src/network/multiplayer-physical-entities.cpp, ended 2026-12-14T23:51:59.509Z, elapsed_ms 53270.319, status compiled). The reason starts mid-key, contains no build_attempt_id or path, and was captured ~6.8 s before the 60.329 s trigger at 2026-12-14T23:52:06.280Z. Same dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] path as tracked here.
+
+## Agent suggestion
+
+### 2026-12-15T08:51:50.256Z — build-wait-reviewer
+
+Occurrence 2026-12-14T23:58:32.600Z for issue-066cfe750bc5: evidence.reason is a 240-char mid-JSON tail starting 'e\":\"tree eh\"' and ending 'record_overhead_ms\":4.187}', byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261214T235832834316Z-9cfbd3.jsonl line 900 (event translation_unit.completed, sequence 746, path src/vehicles/vehicle-system.cpp, wall_time 2026-12-14T23:59:28.948Z, elapsed_ms 56106.627, queue_wait_ms 8577.899, status compiled). It contains neither build_attempt_id nor path and was captured about 3.6s before the 60s trigger. Read-only; existing record not edited.
+
+## Agent suggestion
+
+### 2026-12-15T08:56:22.858Z — build-wait-reviewer
+
+Occurrence 2026-12-15T01:08:17.537Z for issue-5b200722f326: evidence.reason is a 240-char mid-JSON tail starting 'ptimization","raw":"tree strlen optimization' and ending 'record_overhead_ms":3.764}', byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T010817726364Z-06d877.jsonl line 131 (event translation_unit.completed, path src/vehicles/rocketsim-backend.cpp, wall_time 2026-12-15T01:08:38.016Z, status compiled, seconds 9.272). Contains neither build_attempt_id nor path and was captured ~39.8 s before the 60.313 s trigger. Read-only; existing record not edited.
+
+## Agent suggestion
+
+### 2026-12-15T09:03:26.481Z — build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-a62a7ec8e306, wait game-dll-build:2026-12-15T03:11:11.580Z, wake-ec1f08d7a4c1). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars):
+`8.239,"build_attempt_id":"game-dll-20261215T031111916764Z-c22993","source_generation":11,"generation":1271,"revision":"8f78335fefee128d73a1b05afab35b1f1c435c2c1a987dc6c07372188ef9d746","progress_write_ms":41.053,"record_overhead_ms":43.051}`
+
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T031111916764Z-c22993.jsonl line 908 (event translation_unit.completed, sequence 659, path src/engine/engine-tick-ui-overlays.cpp, ended 2026-12-15T03:12:03.305Z, duration 22.826 s, status compiled). The reason starts mid-number, omits leading event context, and was captured ~9.15 s before the 60.879 s trigger estimated at 2026-12-15T03:12:12.459Z. Same dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] path as tracked here.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:06:52.433Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-72182eab47b2, wait game-dll-build:2026-12-15T03:24:06.028Z, wake-01bc96b3e74d). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars):
+`:"tree eh","raw":"tree eh                            :   0.08 (  0%)  5323k (  1%)","wall_seconds":0.08,"wall_percent":0,"ggc":{"value":5323.0,"unit":"k","percent":1}}],"truncated":true},"progress_write_ms":2.448,"record_overhead_ms":3.441}`
+
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T032406367221Z-471ebb.jsonl line 129 (event translation_unit.completed, wall_time 2026-12-15T03:24:54.320Z, path src/network/server-packet-chat.cpp, status compiled, seconds 30.677, elapsed_ms 47874.162). The reason starts mid-key, contains no build_attempt_id or path, and was the last [GAME_FILE] output line captured 12.264 s before the 60.556 s wait trigger at 2026-12-15T03:25:06.584Z. Same devscripts/dev-loop.py _record_game_build_output line 3542 detail = line.rstrip()[-240:] and check_wait_budget line 4605 reading self.game_build_detail as reason.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:15:36.282Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-1efc3d386678, wait game-dll-build:2026-12-15T03:32:01.155Z, wake-3f42070ebe4a). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars):
+`480.733,"build_attempt_id":"game-dll-20261215T033201497754Z-13d233","source_generation":17,"generation":1273,"revision":"d134c714954b3b87bd46178f96ab110421adf14522d4e571932ec27806dce839","progress_write_ms":4.375,"record_overhead_ms":5.118}`
+
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T033201497754Z-13d233.jsonl line 905 (event translation_unit.completed, sequence 728, path src/engine/engine-tick-replay.cpp, wall_time 2026-12-15T03:32:43.990Z, status compiled, seconds 13.39, elapsed_ms 42480.733, queue_wait_ms 11477.902). The reason starts mid-number, contains no build_attempt_id or path, and was captured 18.214 s before the 60 s wait trigger at 2026-12-15T03:33:02.204Z. Same devscripts/dev-loop.py _record_game_build_output line 3542 detail = line.rstrip()[-240:] and check_wait_budget line 4605 reading self.game_build_detail as reason.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:39:02.780Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-9fece2eed103, wait game-dll-build:2026-12-15T05:39:45.326Z, wake-1009e3cf5851). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars):
+`FG cleanup","raw":"tree CFG cleanup                   :   0.23 (  1%)    85k (  0%)","wall_seconds":0.23,"wall_percent":1,"ggc":{"value":85.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":14.43,"record_overhead_ms":15.994}`
+
+Verified byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T053945793933Z-ba1269.jsonl line 905 (event translation_unit.completed, sequence 724, path src/engine/engine-tick-camera.cpp, wall_time 2026-12-15T05:40:33.805Z, status compiled, seconds 27.136, elapsed_ms 48001.957, queue_wait_ms 5.481, compiler_timing truncated after phase tree CFG cleanup). The reason starts mid-key, contains no build_attempt_id or path, and was captured 12.627 s before the 61.106 s wait trigger at 2026-12-15T05:40:46.432Z. Same devscripts/dev-loop.py _record_game_build_output detail = line.rstrip()[-240:] and check_wait_budget reading self.game_build_detail path; the same tail is also stored in dev-loop.wait.over_budget fields.wait.reason at logs/2026-12-15/20261215_044935/dev-loop/events.jsonl:101.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:46:51.941Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-7652aeb2f475, wait game-dll-build:2026-12-15T06:26:09.849Z, wake-eedfd565d265). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars):
+`0161.263,"build_attempt_id":"game-dll-20261215T062610203422Z-603b6b","source_generation":7,"generation":1279,"revision":"c839dc676b472760f5398044cb477aced9cf9166cce12bb0b7cc26e102557945","progress_write_ms":5.187,"record_overhead_ms":6.053}`
+- Byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T062610203422Z-603b6b.jsonl line 900 (translation_unit.completed, path C:\mimita-v9\build\game\generation-1279\module-identity-provider.cpp, status compiled, seconds 1.687, ended 2026-12-15T06:26:30.373Z); starts mid-number and was captured 39.707 s before the 06:27:10.080Z wait trigger.
+- Cause per current devscripts/dev-loop.py: _record_game_build_output sets detail = line.rstrip()[-240:]; check_wait_budget reads self.game_build_detail as reason. Issue created 06:27:10.260Z with this tail as evidence.reason.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:50:04.516Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for exe-build wait reason 0/0 counter variant (issue-207ff3ffbf83, wait exe-build:74:2026-12-15T06:19:37.865Z, wake-f0d5243378eb). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason: "compiling 0/0 [CXX] src\network\server.cpp" (captured in dev-loop.wait.over_budget at logs/2026-12-15/20261215_044935/dev-loop/events.jsonl line 302, 06:20:43.640Z; wait trigger 06:20:38.079Z).
+
+- This is not the raw 240-char game-build tail; it is the structured progress detail built by devscripts/dev-loop.py _record_build_progress from phase/compiled/total/current. The raw-truncation producer described in the main issue did not recur here.
+- However the related exe-build 0/0 variant already noted above recurred: build.py progress_current and _record_worker_sample call write_progress("compiling", ...) without compiled/total, overwriting build/progress.json; dev-loop _record_build_progress defaults missing compiled/total to 0 and formats "compiling 0/0 [CXX] <current>". The requested check (next exe-build over-budget reason shows either nonzero counts or no counter) still fails for this occurrence.
+- Waited-on attempt exe-build-20261215T011937-fb9a4616 was healthy, published artifact 2026-12-15T06:21:01.501011Z in 83.8798 s; reason remained readable as to the current source path.
+
+## Agent suggestion
+
+### 2026-12-15T09:57:10.584Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer wake-4387cc2ca064, issue-6477930842b8, wait game-dll-build:2026-12-15T07:39:21.059Z): wait issue evidence.reason is the raw 240-char mid-JSON tail 3750.0,"build_attempt_id":"game-dll-20261215T073921341220Z-a5333d","source_generation":1,"generation":1284,"revision":"5c8f61489926d5e749e527b74ab87ace370a707b3b0e1d3d833a5e21a8d305ac","progress_write_ms":13.683,"record_overhead_ms":14.571}, captured at 07:40:21.059Z during attempt game-dll-20261215T073921341220Z-a5333d. Same raw-tail producer as prior reports; reason is not a readable stage summary. Dev-loop journal wait event logs/2026-12-15/20261215_073410/dev-loop/events.jsonl line 132 carries the same value.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:59:43.617Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-10d99cd131f0, wait game-dll-build:2026-12-15T06:34:20.048Z, wake-9465d2bc82a5). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed issue evidence.reason (240 chars): `se":"TOTAL","raw":"TOTAL                              :   5.12          262M","wall_seconds":5.12,"wall_percent":null,"ggc":{"value":262.0,"unit":"M","percent":null}}],"truncated":false},"progress_write_ms":5.209,"record_overhead_ms":6.145}`
+
+It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T063420319743Z-801fa5.jsonl line 132 (event translation_unit.completed, path src/vehicles/rl-input-probe.cpp, status compiled, seconds 5.485, generation 1280, wall_time 2026-12-15T06:34:48.002Z) and starts mid-key. Captured 32.367 s before the trigger 06:35:20.369Z, so it is neither current progress nor readable detail. Cause: devscripts/dev-loop.py _record_game_build_output sets detail = line.rstrip()[-240:], and check_wait_budget reads self.game_build_detail as reason. Same defect as issue-6e08d89b55e3; request_ids [build-request-efe9e02ba1f5] and wait_id fields are otherwise valid.

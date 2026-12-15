@@ -5,6 +5,7 @@
 
 The brain owns tasks, user directives, append-only notes, decisions, messages,
 short edit leases, shared-file regions, freezes, and the global agent halt.
+Rules: R-DEVLOOP-BUILD-DEDUPE-01.
 It is deliberately independent of builds, gameplay, and the dev-loop daemon.
 
 Agents are named workers. The brain is the shared source of truth.
@@ -225,10 +226,12 @@ def clean_control_chars(value: object) -> str:
 class CoordStore:
     def __init__(self, root: Path | None = None, *, publish_docs: bool = True,
                  docs_root: Path | None = None,
-                 issue_docs_root: Path | None = None):
+                 issue_docs_root: Path | None = None,
+                 repo_root: Path | None = None):
         configured = os.environ.get("MIMITA_COORD_ROOT", "").strip()
         candidate = Path(configured) if configured else (root or ROOT / ".dev" / "agent-coord")
         self.root = resolve_within(ROOT, candidate, label="coordination root")
+        self.repo_root = Path(repo_root).resolve() if repo_root else None
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "proposals").mkdir(parents=True, exist_ok=True)
         (self.root / "reviews").mkdir(parents=True, exist_ok=True)
@@ -614,6 +617,8 @@ class CoordStore:
                 priority TEXT NOT NULL DEFAULT 'normal',
                 why TEXT NOT NULL DEFAULT '',
                 expected_seconds INTEGER NOT NULL DEFAULT 0,
+                snapshot_fingerprint TEXT NOT NULL DEFAULT '',
+                snapshot_source TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'proposed',
                 wait_reason TEXT NOT NULL DEFAULT '',
                 generation INTEGER NOT NULL DEFAULT 0,
@@ -960,6 +965,8 @@ class CoordStore:
         additions = {
             "why": "TEXT NOT NULL DEFAULT ''",
             "expected_seconds": "INTEGER NOT NULL DEFAULT 0",
+            "snapshot_fingerprint": "TEXT NOT NULL DEFAULT ''",
+            "snapshot_source": "TEXT NOT NULL DEFAULT ''",
         }
         with self.conn:
             for name, definition in additions.items():
@@ -5052,26 +5059,120 @@ class CoordStore:
                       issue_id: str = "", base_generation: int = 0,
                       paths=None, overlay_paths=None,
                       priority: str = "normal", cohort: str = "",
-                      why: str = "", expected_seconds: int = 0) -> dict:
+                      why: str = "", expected_seconds: int = 0,
+                      snapshot_fingerprint: str = "",
+                      snapshot_source: str = "",
+                      allow_redundant: bool = False) -> dict:
         self.require_agent(agent)
         if kind not in ("integration", "preview"):
             raise CoordError("build kind must be integration or preview", 2)
-        request_id = new_id("build-request")
+        fingerprint = str(snapshot_fingerprint or "").strip()
+        source = str(snapshot_source or "").strip()
+        if not fingerprint and self.repo_root is not None:
+            try:
+                from devscripts.dev_loop.source_snapshot import (
+                    source_snapshot_fingerprint,
+                )
+                info = source_snapshot_fingerprint(self.repo_root)
+                fingerprint = str(info.get("fingerprint") or "").strip()
+                source = str(info.get("source") or "")
+            except Exception as error:  # noqa: BLE001 - snapshot telemetry only
+                source = f"error:{type(error).__name__}"
+        elif fingerprint and not source:
+            source = "caller"
+        requested_id = new_id("build-request")
         now = utc_now()
-        with self.conn:
+        # R-DEVLOOP-BUILD-DEDUPE-01: serialize duplicate lookup + insert so two
+        # concurrent requesters cannot create two in-flight builds for one tree.
+        self.conn.commit()
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            if fingerprint:
+                existing = self.conn.execute(
+                    "SELECT request_id,agent,kind,status,generation "
+                    "FROM build_requests WHERE snapshot_fingerprint=? "
+                    "AND status IN ('proposed','approved','queued','building') "
+                    "ORDER BY id LIMIT 1", (fingerprint,)).fetchone()
+                if existing is not None:
+                    self.conn.commit()
+                    self.event(
+                        "coord.build.duplicate", agent,
+                        request=requested_id,
+                        existing_request_id=str(existing["request_id"]),
+                        snapshot_fingerprint=fingerprint,
+                        reason="same_snapshot_in_flight", session=agent)
+                    return {
+                        "request": str(existing["request_id"]),
+                        "agent": str(existing["agent"]),
+                        "kind": str(existing["kind"]),
+                        "status": str(existing["status"]),
+                        "duplicate": True,
+                        "coalesced": True,
+                        "reason": "same_snapshot_in_flight",
+                        "existing_request_id": str(existing["request_id"]),
+                        "snapshot_fingerprint": fingerprint,
+                    }
+                published_generation = 0
+                published_row = self.conn.execute(
+                    "SELECT generation FROM build_requests "
+                    "WHERE snapshot_fingerprint=? AND status='published' "
+                    "AND generation>0 ORDER BY id DESC LIMIT 1",
+                    (fingerprint,)).fetchone()
+                if published_row is not None:
+                    published_generation = int(published_row["generation"] or 0)
+                if self.repo_root is not None and not published_generation:
+                    try:
+                        current = json.loads(
+                            (self.repo_root / "build" / "game" /
+                             "current.json").read_text(encoding="utf-8"))
+                        if (isinstance(current, dict)
+                                and str(current.get("revision") or "") == fingerprint
+                                and int(current.get("generation") or 0) > 0):
+                            published_generation = int(current.get("generation") or 0)
+                    except (OSError, ValueError, json.JSONDecodeError, TypeError):
+                        pass
+                if published_generation and not allow_redundant:
+                    self.conn.commit()
+                    self.event(
+                        "coord.build.duplicate", agent,
+                        request=requested_id,
+                        existing_generation=published_generation,
+                        snapshot_fingerprint=fingerprint,
+                        reason="snapshot_already_published", session=agent)
+                    return {
+                        "request": "",
+                        "agent": agent,
+                        "kind": kind,
+                        "status": "rejected",
+                        "duplicate": True,
+                        "rejected": True,
+                        "reason": "snapshot_already_published",
+                        "existing_generation": published_generation,
+                        "snapshot_fingerprint": fingerprint,
+                    }
             self.conn.execute(
                 "INSERT INTO build_requests(request_id,agent,cohort,issue_id,kind,"
                 "base_generation,paths,overlay_paths,priority,why,expected_seconds,"
-                "created_utc,updated_utc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (request_id, agent, cohort, issue_id, kind, int(base_generation),
+                "snapshot_fingerprint,snapshot_source,created_utc,updated_utc) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (requested_id, agent, cohort, issue_id, kind, int(base_generation),
                  json.dumps([str(item) for item in (paths or [])]),
                  json.dumps([str(item) for item in (overlay_paths or [])]),
                  priority, " ".join(str(why or "").split())[:240],
-                 max(0, int(expected_seconds or 0)), now, now))
+                 max(0, int(expected_seconds or 0)), fingerprint, source, now, now))
+            self.conn.commit()
+        except Exception:
+            try:
+                self.conn.rollback()
+            except sqlite3.Error:
+                pass
+            raise
+        request_id = requested_id
         self.event("coord.build.requested", agent, request=request_id,
                    kind=kind, issue=issue_id, base_generation=base_generation,
                    priority=priority, why=why, expected_seconds=expected_seconds,
-                   session=agent)
+                   snapshot_fingerprint=fingerprint,
+                   allow_redundant=bool(allow_redundant), session=agent)
         self.issue_attempt_hook(
             agent, issue_id, source="build", ref=f"{request_id}:requested",
             hypothesis=why or f"{kind} build requested",
@@ -5079,7 +5180,8 @@ class CoordStore:
             result="unknown", files=[str(item) for item in (paths or [])],
             next_step="wait for build approval and publish")
         return {"request": request_id, "agent": agent, "kind": kind,
-                "status": "proposed"}
+                "status": "proposed",
+                "snapshot_fingerprint": fingerprint}
 
     def build_owner(self, agent: str = "") -> dict:
         if agent:
@@ -5247,7 +5349,8 @@ class CoordStore:
 
     def _build_active_request(self, request_id: str) -> dict | None:
         row = self.conn.execute(
-            "SELECT request_id,agent,status,priority,created_utc,updated_utc "
+            "SELECT request_id,agent,status,priority,created_utc,updated_utc,"
+            "snapshot_fingerprint "
             "FROM build_requests "
             "WHERE status IN ('approved','queued','building') AND request_id<>? "
             "ORDER BY id DESC LIMIT 1", (request_id,)).fetchone()
@@ -5483,6 +5586,25 @@ class CoordStore:
         if str(row["status"]) not in ("proposed", "approved"):
             raise CoordError(
                 f"build request status is {row['status']}", 2)
+        active = self._build_active_request(request_id)
+        if active is not None:
+            duplicate = (
+                str(row["snapshot_fingerprint"] or "") != ""
+                and str(row["snapshot_fingerprint"] or "")
+                == str(active.get("snapshot_fingerprint") or ""))
+            reason_text = ("same_snapshot_in_flight" if duplicate
+                           else "build_in_progress")
+            self.event("coord.build.duplicate" if duplicate
+                       else "coord.build.wait", agent,
+                       request=request_id,
+                       existing_request_id=str(active["request_id"]),
+                       snapshot_fingerprint=str(
+                           row["snapshot_fingerprint"] or ""),
+                       reason=reason_text, session=agent)
+            return {"request": request_id,
+                    "status": str(row["status"]),
+                    "wait": True, "reason": reason_text,
+                    "existing_request_id": str(active["request_id"])}
         self._record_build_approval(request_id, agent, role, reason, {})
         self.build_update(agent, request_id, "approved", wait_reason="")
         self.event("coord.build.approved", agent, request=request_id,
@@ -7038,6 +7160,8 @@ def create_parser() -> argparse.ArgumentParser:
     b.add_argument("--cohort", default="")
     b.add_argument("--why", default="")
     b.add_argument("--expected-seconds", type=int, default=0)
+    b.add_argument("--snapshot-fingerprint", default="")
+    b.add_argument("--allow-redundant", action="store_true")
     b.add_argument("--auto", action="store_true",
                    help="create and evaluate auto-approval immediately")
     b.add_argument("--dry-run", action="store_true")
@@ -7252,7 +7376,8 @@ def run(args: argparse.Namespace) -> object:
     if args.command == "runtime" and args.runtime_command == "list":
         needs_agent = False
     agent = _agent_arg(args, required=needs_agent)
-    store = CoordStore(Path(args.root) if args.root else None)
+    store = CoordStore(Path(args.root) if args.root else None,
+                       repo_root=ROOT)
     try:
         store._sweep_owner_claims(agent or "system")
         command = args.command
@@ -7545,14 +7670,39 @@ def run(args: argparse.Namespace) -> object:
             return store.wake_check(agent)
         if command == "build":
             if args.build_command == "request":
+                snapshot_fingerprint = str(
+                    getattr(args, "snapshot_fingerprint", "") or "")
+                snapshot_source = ""
+                if not snapshot_fingerprint:
+                    try:
+                        from devscripts.dev_loop.source_snapshot import (
+                            source_snapshot_fingerprint,
+                        )
+                        info = source_snapshot_fingerprint(ROOT)
+                        snapshot_fingerprint = str(
+                            info.get("fingerprint") or "")
+                        snapshot_source = str(info.get("source") or "")
+                    except Exception as error:  # noqa: BLE001
+                        snapshot_source = f"error:{type(error).__name__}"
                 created = store.build_request(
                     agent, kind=args.kind, issue_id=args.issue,
                     base_generation=args.base_generation, paths=args.paths,
                     overlay_paths=args.overlay, priority=args.priority,
                     cohort=args.cohort, why=args.why,
-                    expected_seconds=args.expected_seconds)
+                    expected_seconds=args.expected_seconds,
+                    snapshot_fingerprint=snapshot_fingerprint,
+                    snapshot_source=snapshot_source,
+                    allow_redundant=bool(
+                        getattr(args, "allow_redundant", False)))
                 if not args.auto:
                     return created
+                if created.get("duplicate") or created.get("rejected"):
+                    return {"request": created.get("request", ""),
+                            "existing_request_id": created.get(
+                                "existing_request_id", ""),
+                            "created": created, "auto": None,
+                            "approved": False,
+                            "reason": created.get("reason", "")}
                 decision = store.build_auto_approve(
                     agent, created["request"], ttl_minutes=args.ttl_minutes,
                     dry_run=args.dry_run, simulate=args.simulate,

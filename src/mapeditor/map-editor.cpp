@@ -23,6 +23,7 @@
 #include <process.h>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -516,6 +517,29 @@ const MapVehicleSpawn* MapEditor::vehicleFor(const EditorObjectRef& ref) const
         ? MapConfigRegistry::instance().findVehicle(ref.id) : nullptr;
 }
 
+static const ArenaGoalConfig* findArenaGoal(const MapObjectiveConfig& config,
+                                            const std::string& id)
+{
+    for (const ArenaGoalConfig& goal : config.arena.goals)
+        if (goal.id == id) return &goal;
+    return nullptr;
+}
+
+static ArenaGoalConfig* findArenaGoalMutable(MapObjectiveConfig& config,
+                                             const std::string& id)
+{
+    for (ArenaGoalConfig& goal : config.arena.goals)
+        if (goal.id == id) return &goal;
+    return nullptr;
+}
+
+const ArenaGoalConfig* MapEditor::goalFor(const EditorObjectRef& ref) const
+{
+    return ref.kind == EditorObjectKind::GoalVolume
+        ? findArenaGoal(MapConfigRegistry::instance().current(), ref.id)
+        : nullptr;
+}
+
 const PayloadRoutePoint* MapEditor::routeFor(const EditorObjectRef& ref) const
 {
     return ref.kind == EditorObjectKind::PayloadRoutePoint
@@ -778,6 +802,7 @@ glm::vec3 MapEditor::objectPosition(const EditorObjectRef& ref) const
     }
     if (ref.kind == EditorObjectKind::PayloadCartOrigin)
         return MapConfigRegistry::instance().payload().cartOrigin;
+    if (const auto* goal = goalFor(ref)) return goal->center;
     if (ref.kind == EditorObjectKind::BombSite) {
         if (const BombSite* site = MapConfigRegistry::instance().findSite(ref.id))
             return site->position;
@@ -884,6 +909,15 @@ void MapEditor::setObjectPosition(const EditorObjectRef& ref, const glm::vec3& p
     }
     if (ref.kind == EditorObjectKind::BombSite) {
         reg.setSitePosition(ref.id, position);
+        return;
+    }
+    if (ref.kind == EditorObjectKind::GoalVolume) {
+        if (ArenaGoalConfig* goal =
+                findArenaGoalMutable(reg.currentMutable(), ref.id)) {
+            goal->center = position;
+            reg.currentMutable().arena.present = true;
+            reg.markChanged();
+        }
         return;
     }
     if (ref.kind == EditorObjectKind::MapGLBObject) {
@@ -1165,6 +1199,16 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
             found = true;
         }
     }
+    for (const auto& goal : config.arena.goals) {
+        float distance = 0.0f;
+        if (rayAABB(origin, direction, goal.center - goal.halfExtents,
+                    goal.center + goal.halfExtents, distance) &&
+            distance < best) {
+            best = distance;
+            bestRef = {EditorObjectKind::GoalVolume, goal.id};
+            found = true;
+        }
+    }
     for (const auto& vehicle : config.vehicles) {
         if (!vehicle.enabled) continue;
         const VehicleSpec* spec =
@@ -1408,6 +1452,7 @@ void MapEditor::beginDrag(const EditorObjectRef& primary, DragMode mode,
         mDrag.originalPositions.push_back(objectPosition(ref));
         if (const auto* block = blockFor(ref)) mDrag.originalSizes.push_back(block->size);
         else if (const auto* part = chunkPartFor(ref)) mDrag.originalSizes.push_back(part->size);
+        else if (const auto* goal = goalFor(ref)) mDrag.originalSizes.push_back(goal->halfExtents);
         else mDrag.originalSizes.push_back(glm::vec3(0.0f));
         if (const auto* block = blockFor(ref))
             mDrag.originalRotations.push_back(block->rotationEuler);
@@ -1521,6 +1566,11 @@ void MapEditor::updateDrag()
             } else if (ChunkPart* part = chunkPartFor(ref)) {
                 part->size = size;
                 refreshPreviewChunk();
+            } else if (ref.kind == EditorObjectKind::GoalVolume) {
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                if (ArenaGoalConfig* goal =
+                        findArenaGoalMutable(registry.currentMutable(), ref.id))
+                    goal->halfExtents = glm::max(glm::vec3(0.05f), size);
             }
         }
         MapConfigRegistry::instance().markChanged();
@@ -1556,6 +1606,35 @@ void MapEditor::endDrag(bool commit)
                          mDrag.originalPositions.front().y,
                          mDrag.originalPositions.front().z}},
              {"to", {finalPosition.x, finalPosition.y, finalPosition.z}}},
+            __FILE__, __LINE__, __func__);
+    }
+    if (commit && moved && mDrag.primary.kind == EditorObjectKind::GoalVolume &&
+        !mDrag.originalPositions.empty()) {
+        const glm::vec3 finalPosition = objectPosition(mDrag.primary);
+        const ArenaGoalConfig* goal = goalFor(mDrag.primary);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.transform.committed", mDrag.primary.id,
+            "goal volume moved through viewport transform", 0,
+            {{"map_id", mapId()}, {"kind", "goal_volume"},
+             {"goal_id", mDrag.primary.id},
+             {"field", "center"},
+             {"before", {mDrag.originalPositions.front().x,
+                         mDrag.originalPositions.front().y,
+                         mDrag.originalPositions.front().z}},
+             {"after", {finalPosition.x, finalPosition.y, finalPosition.z}},
+             {"team", goal ? goal->team : std::string{}},
+             {"half_extents", goal ? std::vector<float>{goal->halfExtents.x,
+                                                       goal->halfExtents.y,
+                                                       goal->halfExtents.z}
+                                   : std::vector<float>{}},
+             {"facing", goal ? std::vector<float>{goal->facing.x,
+                                                   goal->facing.y,
+                                                   goal->facing.z}
+                              : std::vector<float>{}},
+             {"enabled", goal ? goal->enabled : false},
+             {"revision", MapConfigRegistry::instance().revision()},
+             {"result", "applied"}},
             __FILE__, __LINE__, __func__);
     }
     if (commit && moved && mDrag.hasPendingUndo) {
@@ -1646,6 +1725,9 @@ void MapEditor::undo()
                 return MapConfigRegistry::instance().findBlock(ref.id) == nullptr;
             if (ref.kind == EditorObjectKind::PayloadRoutePoint)
                 return MapConfigRegistry::instance().findPayloadRoutePoint(ref.id) == nullptr;
+            if (ref.kind == EditorObjectKind::GoalVolume)
+                return findArenaGoal(MapConfigRegistry::instance().current(),
+                                     ref.id) == nullptr;
             return false;
         }), mSelection.end());
     applyGLBOverridesToWorld();
@@ -1695,6 +1777,7 @@ std::string MapEditor::kindName(EditorObjectKind kind)
         case EditorObjectKind::ChunkSpawn: return "chunk_spawn";
         case EditorObjectKind::Chunk: return "chunk";
         case EditorObjectKind::GenerationZone: return "zone";
+        case EditorObjectKind::GoalVolume: return "goal";
     }
     return "object";
 }
@@ -1721,6 +1804,8 @@ std::string MapEditor::objectName(const EditorObjectRef& ref) const
     if (const auto* entity = entityFor(ref)) return entity->name;
     if (const auto* block = blockFor(ref)) return block->name;
     if (const auto* vehicle = vehicleFor(ref)) return vehicle->name;
+    if (const auto* goal = goalFor(ref))
+        return "goal " + goal->team + " " + goal->id;
     if (const auto* route = routeFor(ref)) return route->name;
     if (ref.kind == EditorObjectKind::BombSite) {
         if (const BombSite* site = MapConfigRegistry::instance().findSite(ref.id))
@@ -1861,6 +1946,9 @@ void MapEditor::copySelection()
         } else if (const auto* route = routeFor(ref)) {
             item.route = *route;
             item.hasRoute = true;
+        } else if (const auto* goal = goalFor(ref)) {
+            item.goal = *goal;
+            item.hasGoal = true;
         } else if (ref.kind == EditorObjectKind::PayloadCartOrigin) {
             item.cartOrigin = MapConfigRegistry::instance().payload().cartOrigin;
             item.cartYaw = MapConfigRegistry::instance().payload().cartYaw;
@@ -1907,6 +1995,17 @@ void MapEditor::deleteSelection()
         } else if (ref.kind == EditorObjectKind::BombSite) {
             MapConfigRegistry::instance().deleteBombSite(ref.id);
             deleted.push_back({"bombsite", ref.id, "", 0, 0, 0});
+        } else if (ref.kind == EditorObjectKind::GoalVolume) {
+            auto& registry = MapConfigRegistry::instance();
+            auto& goals = registry.currentMutable().arena.goals;
+            const auto it = std::remove_if(
+                goals.begin(), goals.end(),
+                [&](const ArenaGoalConfig& goal) { return goal.id == ref.id; });
+            if (it != goals.end()) {
+                goals.erase(it, goals.end());
+                registry.markChanged();
+                deleted.push_back({"goal_volume", ref.id, "", 0, 0, 0});
+            }
         } else if (ref.kind == EditorObjectKind::PayloadCartOrigin) {
             auto& payload = MapConfigRegistry::instance().payloadMutable();
             payload.hasCartOrigin = false;
@@ -2061,6 +2160,21 @@ void MapEditor::pasteClipboard()
                 created->id = keptId;
             }
             pasted.push_back({EditorObjectKind::Vehicle, id});
+        } else if (item.hasGoal) {
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            ArenaGoalConfig goal = item.goal;
+            goal.center += offset;
+            std::string baseId = goal.id.empty() ? std::string("goal")
+                                                 : goal.id;
+            std::string id = baseId;
+            int suffix = 2;
+            while (findArenaGoal(registry.current(), id))
+                id = baseId + "_" + std::to_string(suffix++);
+            goal.id = id;
+            registry.currentMutable().arena.present = true;
+            registry.currentMutable().arena.goals.push_back(goal);
+            registry.markChanged();
+            pasted.push_back({EditorObjectKind::GoalVolume, id});
         } else if (item.hasRoute) {
             PayloadRoutePoint route = item.route;
             route.position += offset;
@@ -2137,6 +2251,11 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
     for (const auto& site : config.bombSites) {
         if (matches(site.id + " " + site.name + " bombsite site"))
             out.push_back({EditorObjectKind::BombSite, site.id});
+    }
+    for (const auto& goal : config.arena.goals) {
+        if (matches(goal.id + " " + goal.team +
+                    " goal goal_volume goalvolume"))
+            out.push_back({EditorObjectKind::GoalVolume, goal.id});
     }
     for (const auto& route : config.payload.route) {
         if (matches(route.id + " " + route.name + " route"))
@@ -2820,6 +2939,14 @@ bool MapEditor::setObjectRotation(const EditorObjectRef& ref,
     } else if (MapVehicleSpawn* vehicle = reg.findVehicleMutable(ref.id);
                vehicle && ref.kind == EditorObjectKind::Vehicle) {
         vehicle->yaw = rotation.z;
+    } else if (ArenaGoalConfig* goal =
+                   findArenaGoalMutable(reg.currentMutable(), ref.id);
+               goal && ref.kind == EditorObjectKind::GoalVolume) {
+        const float yaw = glm::radians(rotation.z);
+        goal->facing = glm::vec3(std::cos(yaw), std::sin(yaw), 0.0f);
+        reg.currentMutable().arena.present = true;
+        reg.markChanged();
+        return true;
     } else if (ref.kind == EditorObjectKind::PayloadCartOrigin) {
         reg.payloadMutable().cartYaw = rotation.z;
     } else {
@@ -2852,6 +2979,13 @@ bool MapEditor::setObjectScale(const EditorObjectRef& ref,
         spawn->radius = std::max(0.01f, scale.x);
     } else if (ref.kind == EditorObjectKind::BombSite) {
         reg.setSiteRadius(ref.id, std::max(0.01f, scale.x));
+        return true;
+    } else if (ArenaGoalConfig* goal =
+                   findArenaGoalMutable(reg.currentMutable(), ref.id);
+               goal && ref.kind == EditorObjectKind::GoalVolume) {
+        goal->halfExtents = glm::max(glm::vec3(0.05f), scale);
+        reg.currentMutable().arena.present = true;
+        reg.markChanged();
         return true;
     } else {
         return false;
@@ -3397,6 +3531,11 @@ void MapEditor::syncPropertyTransformFields()
             scale = glm::vec3(std::max(0.01f, site->radius));
             haveScale = true;
         }
+    } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+        scale = glm::max(glm::vec3(0.05f), goal->halfExtents);
+        rotation.z = glm::degrees(std::atan2(goal->facing.y, goal->facing.x));
+        haveScale = true;
+        haveRotation = true;
     } else if (const AuthoredChunkConnector* connector = chunkConnectorFor(ref)) {
         scale = glm::vec3(std::max(0.01f, connector->radius));
         haveScale = true;
@@ -6467,6 +6606,8 @@ void MapEditor::selectAllEdit()
         if (block.enabled) mSelection.push_back({EditorObjectKind::Block, block.id});
     for (const auto& site : MapConfigRegistry::instance().current().bombSites)
         mSelection.push_back({EditorObjectKind::BombSite, site.id});
+    for (const auto& goal : MapConfigRegistry::instance().current().arena.goals)
+        if (goal.enabled) mSelection.push_back({EditorObjectKind::GoalVolume, goal.id});
     for (const auto& route : MapConfigRegistry::instance().current().payload.route)
         mSelection.push_back({EditorObjectKind::PayloadRoutePoint, route.id});
     if (mimita::game::worldPtr())
@@ -6597,6 +6738,9 @@ void MapEditor::focusSelection()
     } else if (ref.kind == EditorObjectKind::BombSite) {
         if (const BombSite* site = MapConfigRegistry::instance().findSite(ref.id))
             radius = std::max(site->radius, 0.5f);
+    } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+        radius = std::max({goal->halfExtents.x, goal->halfExtents.y,
+                           goal->halfExtents.z, 0.5f});
     } else if (const PayloadRoutePoint* route = routeFor(ref)) {
         radius = std::max(route->radius, 0.5f);
     }
@@ -7601,6 +7745,171 @@ void MapEditor::setSelectedBombSiteRadius(float radius)
     notify("bombsite radius=" + std::to_string(std::max(0.1f, radius)));
 }
 
+std::string MapEditor::addGoalVolume(const std::string& team,
+                                     const std::string& id)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    pushUndo("add goal volume");
+    ArenaGoalConfig goal;
+    const std::string requested = id.empty()
+        ? std::string("goal_") +
+              std::to_string(registry.current().arena.goals.size() + 1)
+        : id;
+    std::string unique = requested;
+    int suffix = 2;
+    while (findArenaGoal(registry.current(), unique))
+        unique = requested + "_" + std::to_string(suffix++);
+    goal.id = unique;
+    goal.team = team.empty() ? "blue" : team;
+    goal.center = THE_CAMERA.pos + THE_CAMERA.front * 10.0f;
+    goal.halfExtents = glm::vec3(1.5f, 4.0f, 2.0f);
+    goal.facing = glm::normalize(glm::vec3(
+        THE_CAMERA.front.x, THE_CAMERA.front.y, 0.0f));
+    if (!std::isfinite(goal.facing.x) ||
+        glm::length(goal.facing) < 0.01f)
+        goal.facing = glm::vec3(1.0f, 0.0f, 0.0f);
+    goal.enabled = true;
+    registry.currentMutable().arena.present = true;
+    registry.currentMutable().arena.goals.push_back(goal);
+    registry.markChanged();
+    selectOnly({EditorObjectKind::GoalVolume, unique});
+    notify("added goal_volume " + unique);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.goal_volume.created", unique,
+        "Vehicle Arena goal volume added through the map editor", 0,
+        {{"map_id", mapId()}, {"goal_id", unique}, {"team", goal.team},
+         {"center", {goal.center.x, goal.center.y, goal.center.z}},
+         {"half_extents", {goal.halfExtents.x, goal.halfExtents.y,
+                           goal.halfExtents.z}},
+         {"facing", {goal.facing.x, goal.facing.y, goal.facing.z}},
+         {"enabled", goal.enabled},
+         {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return unique;
+}
+
+bool MapEditor::setGoalField(const std::string& id, const std::string& field,
+                             const std::vector<std::string>& values,
+                             std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    ArenaGoalConfig* goal =
+        findArenaGoalMutable(registry.currentMutable(), id);
+    if (!goal) {
+        error = "goal not found: " + id;
+        return false;
+    }
+    const ArenaGoalConfig before = *goal;
+    pushUndo("edit goal " + id);
+    auto parseFloats = [&](int count, float* out) {
+        if (static_cast<int>(values.size()) < count)
+            return false;
+        for (int i = 0; i < count; ++i) {
+            try {
+                out[i] = std::stof(values[i]);
+            } catch (...) {
+                return false;
+            }
+            if (!std::isfinite(out[i]))
+                return false;
+        }
+        return true;
+    };
+    if (field == "team") {
+        if (values.empty() || values[0].empty()) {
+            error = "team expects blue or orange";
+            return false;
+        }
+        goal->team = values[0];
+    } else if (field == "enabled") {
+        if (values.empty()) {
+            error = "enabled expects 0 or 1";
+            return false;
+        }
+        goal->enabled = values[0] != "0" && values[0] != "false" &&
+                        values[0] != "off";
+    } else if (field == "center" || field == "position") {
+        float v[3] = {};
+        if (!parseFloats(3, v)) {
+            error = "center expects 3 finite numbers";
+            return false;
+        }
+        goal->center = glm::vec3(v[0], v[1], v[2]);
+    } else if (field == "halfExtents" || field == "half_extents" ||
+               field == "size" || field == "dimensions") {
+        float v[3] = {};
+        if (!parseFloats(3, v) || v[0] <= 0.0f || v[1] <= 0.0f ||
+            v[2] <= 0.0f) {
+            error = "halfExtents expects 3 positive finite numbers";
+            return false;
+        }
+        goal->halfExtents = glm::vec3(v[0], v[1], v[2]);
+    } else if (field == "facing") {
+        float v[3] = {};
+        if (!parseFloats(3, v) ||
+            glm::length(glm::vec3(v[0], v[1], v[2])) < 1e-4f) {
+            error = "facing expects 3 finite numbers with non-zero length";
+            return false;
+        }
+        goal->facing = glm::normalize(glm::vec3(v[0], v[1], v[2]));
+    } else if (field == "yaw") {
+        float v = 0.0f;
+        if (!parseFloats(1, &v)) {
+            error = "yaw expects one finite number";
+            return false;
+        }
+        const float rad = glm::radians(v);
+        goal->facing = glm::vec3(std::cos(rad), std::sin(rad), 0.0f);
+    } else if (field == "id") {
+        if (values.empty() || values[0].empty() ||
+            findArenaGoal(registry.current(), values[0])) {
+            error = "id expects a unique non-empty goal id";
+            return false;
+        }
+        const std::string nextId = values[0];
+        goal->id = nextId;
+        for (EditorObjectRef& ref : mSelection)
+            if (ref.kind == EditorObjectKind::GoalVolume && ref.id == id)
+                ref.id = nextId;
+    } else {
+        error = "goal_field expects team, enabled, center, halfExtents, facing, yaw, or id";
+        return false;
+    }
+    registry.currentMutable().arena.present = true;
+    registry.markChanged();
+    const ArenaGoalConfig after = *goal;
+    const std::string effectiveId = after.id;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.transform.committed", effectiveId,
+        "goal volume field edited through the map editor", 0,
+        {{"map_id", mapId()}, {"kind", "goal_volume"}, {"goal_id", effectiveId},
+         {"id", effectiveId}, {"field", field}, {"source", "goal_field"},
+         {"before", {{"team", before.team},
+                     {"center", {before.center.x, before.center.y,
+                                 before.center.z}},
+                     {"half_extents", {before.halfExtents.x,
+                                       before.halfExtents.y,
+                                       before.halfExtents.z}},
+                     {"facing", {before.facing.x, before.facing.y,
+                                 before.facing.z}},
+                     {"enabled", before.enabled}}},
+         {"after", {{"team", after.team},
+                    {"center", {after.center.x, after.center.y,
+                                after.center.z}},
+                    {"half_extents", {after.halfExtents.x,
+                                      after.halfExtents.y,
+                                      after.halfExtents.z}},
+                    {"facing", {after.facing.x, after.facing.y,
+                                after.facing.z}},
+                    {"enabled", after.enabled}}},
+         {"revision", registry.revision()}, {"result", "applied"}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("goal " + effectiveId + " " + field + " updated");
+    return true;
+}
+
 std::string MapEditor::addRoutePoint(const std::string& id)
 {
     pushUndo("add route point");
@@ -7878,8 +8187,11 @@ bool MapEditor::selectKind(const std::string& kind)
         want = EditorObjectKind::ChunkSpawn;
     else if (normalized == "chunk") want = EditorObjectKind::Chunk;
     else if (normalized == "zone") want = EditorObjectKind::GenerationZone;
+    else if (normalized == "goal" || normalized == "goal_volume" ||
+             normalized == "goalvolume")
+        want = EditorObjectKind::GoalVolume;
     else {
-        notify("select_kind expects entity, block, vehicle, bombsite, route, cart, glb, part, connector, or all");
+        notify("select_kind expects entity, block, vehicle, bombsite, goal, route, cart, glb, part, connector, zone, or all");
         return false;
     }
     std::vector<EditorObjectRef> objects;
@@ -8025,6 +8337,23 @@ bool MapEditor::setSelectedPosition(const glm::vec3& position)
                            ? mimita::game::worldPtr()->collisionMesh.triangles.size() : 0},
                        {"revision", MapConfigRegistry::instance().revision()}},
         __FILE__, __LINE__, __FUNCTION__);
+    if (primary.kind == EditorObjectKind::GoalVolume) {
+        const ArenaGoalConfig* goal = goalFor(primary);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.transform.committed", primary.id,
+            "goal volume moved through property panel", 0,
+            {{"map_id", mapId()}, {"kind", "goal_volume"},
+             {"goal_id", primary.id}, {"field", "center"},
+             {"before", {before.x, before.y, before.z}},
+             {"after", {position.x, position.y, position.z}},
+             {"team", goal ? goal->team : std::string{}},
+             {"enabled", goal ? goal->enabled : false},
+             {"source", "property_panel"},
+             {"revision", MapConfigRegistry::instance().revision()},
+             {"result", "applied"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     notify("position set to " + std::to_string(position.x) + " " +
         std::to_string(position.y) + " " + std::to_string(position.z));
     return true;
@@ -8350,6 +8679,70 @@ void MapEditor::renderWorld(Camera& camera)
         if (showLabel({EditorObjectKind::BombSite, site.id}, false))
             DebugVis::drawWorldLabel(site.position + glm::vec3(0, 0, 0.8f),
                 label, color);
+    }
+
+    {
+        static std::unordered_map<std::string, std::string> sLastGoalOverlay;
+        for (const ArenaGoalConfig& goal : config.arena.goals) {
+            const EditorObjectRef ref{EditorObjectKind::GoalVolume, goal.id};
+            const bool selected = isSelected(ref);
+            const bool hovered = mHoverValid &&
+                mHover.kind == EditorObjectKind::GoalVolume &&
+                mHover.id == goal.id;
+            const bool blue = goal.team == "blue";
+            glm::vec4 color = blue ? glm::vec4(0.25f, 0.55f, 1.0f, 1.0f)
+                                   : glm::vec4(1.0f, 0.5f, 0.15f, 1.0f);
+            if (!goal.enabled) color = glm::vec4(0.5f, 0.5f, 0.5f, 0.8f);
+            if (selected) color = glm::vec4(1.0f, 0.9f, 0.2f, 1.0f);
+            else if (hovered) color = glm::vec4(0.4f, 1.0f, 1.0f, 1.0f);
+            const glm::vec3 half = glm::max(glm::vec3(0.05f),
+                                            goal.halfExtents);
+            DebugVis::drawWireBox(camera, goal.center, half, color);
+            const glm::vec3 facing = glm::length(goal.facing) > 1e-4f
+                ? glm::normalize(goal.facing) : glm::vec3(1.0f, 0.0f, 0.0f);
+            DebugVis::drawLine(camera, goal.center,
+                               goal.center + facing * half.x, color);
+            DebugVis::drawPointCross(camera, goal.center, 0.35f, color);
+            char label[192];
+            std::snprintf(label, sizeof(label),
+                          "GOAL %s team=%s ext=(%.2f %.2f %.2f) %s",
+                          goal.id.c_str(), goal.team.c_str(),
+                          goal.halfExtents.x, goal.halfExtents.y,
+                          goal.halfExtents.z,
+                          goal.enabled ? "ON" : "OFF");
+            if (showLabel(ref, hovered))
+                DebugVis::drawWorldLabel(
+                    goal.center + glm::vec3(0, 0, half.z + 0.5f), label,
+                    color);
+            const std::string key = mapId() + ":" + goal.id;
+            const std::string fingerprint = nlohmann::json{
+                {"team", goal.team},
+                {"center", {goal.center.x, goal.center.y, goal.center.z}},
+                {"half_extents", {goal.halfExtents.x, goal.halfExtents.y,
+                                  goal.halfExtents.z}},
+                {"facing", {goal.facing.x, goal.facing.y, goal.facing.z}},
+                {"enabled", goal.enabled}}.dump();
+            if (sLastGoalOverlay[key] != fingerprint) {
+                sLastGoalOverlay[key] = fingerprint;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.goal_volume.applied", goal.id,
+                    "authored Vehicle Arena goal overlay matches the goal record",
+                    0,
+                    {{"map_id", mapId()}, {"goal_id", goal.id},
+                     {"team", goal.team},
+                     {"center", {goal.center.x, goal.center.y, goal.center.z}},
+                     {"half_extents", {goal.halfExtents.x, goal.halfExtents.y,
+                                       goal.halfExtents.z}},
+                     {"facing", {goal.facing.x, goal.facing.y, goal.facing.z}},
+                     {"enabled", goal.enabled},
+                     {"revision", MapConfigRegistry::instance().revision()},
+                     {"render_revision", mimita::game::worldPtr()
+                         ? mimita::game::worldPtr()->renderRevision : 0},
+                     {"result", "applied"}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
     }
 
     if (config.payload.hasCartOrigin) {
@@ -8801,6 +9194,8 @@ void MapEditor::renderUI(GLFWwindow* window)
                     color = textOf("map-editor.row-glb", {0.55f, 0.9f, 0.6f, 1}); break;
                 case EditorObjectKind::BombSite:
                     color = textOf("map-editor.row-bombsite", {1, 0.35f, 0.35f, 1}); break;
+                case EditorObjectKind::GoalVolume:
+                    color = textOf("map-editor.row-goal", {0.45f, 0.75f, 1.0f, 1}); break;
                 case EditorObjectKind::PayloadRoutePoint:
                     color = textOf("map-editor.row-route", {1, 0.55f, 0.2f, 1}); break;
                 case EditorObjectKind::PayloadCartOrigin:
@@ -8934,6 +9329,15 @@ void MapEditor::renderUI(GLFWwindow* window)
                 details = "bombsite radius=" + std::to_string(site->radius) +
                     (site->visibleDebug ? " visible" : " hidden");
             }
+        } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+            rotation.z = glm::degrees(std::atan2(goal->facing.y,
+                                                 goal->facing.x));
+            scale = glm::max(glm::vec3(0.05f), goal->halfExtents);
+            details = "goal_volume team=" + goal->team +
+                " enabled=" + (goal->enabled ? "1" : "0") +
+                " facing=" + std::to_string(goal->facing.x) + "," +
+                std::to_string(goal->facing.y) + "," +
+                std::to_string(goal->facing.z);
         } else if (const PayloadRoutePoint* route = routeFor(ref)) {
             scale = glm::vec3(route->radius);
             details = "order=" + std::to_string(route->order) +
@@ -9085,6 +9489,33 @@ void MapEditor::renderUI(GLFWwindow* window)
                          {0.16f, 0.24f, 0.3f, 0.95f}, "mapeditor_visible_toggle",
                          nullptr, nullptr, nullptr, nullptr, 0.22f).clicked)
                 setSelectedVisible(!visible);
+        } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+            const float buttonY = propY + 166.0f;
+            const float buttonW = (pw - 28.0f) * 0.5f;
+            if (uiButton(window,
+                         goal->team == "blue" ? "Team: BLUE" : "Team: ORANGE",
+                         {px + 10.0f, buttonY, buttonW, 24.0f},
+                         {0.18f, 0.32f, 0.5f, 1.0f}, "mapeditor_goal_team",
+                         nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                std::string error;
+                const std::string nextTeam =
+                    goal->team == "blue" ? "orange" : "blue";
+                setGoalField(ref.id, "team", {nextTeam}, error);
+            }
+            if (uiButton(window,
+                         goal->enabled ? "Enabled: ON" : "Enabled: OFF",
+                         {px + 18.0f + buttonW, buttonY, buttonW, 24.0f},
+                         {0.18f, 0.32f, 0.5f, 1.0f}, "mapeditor_goal_enabled",
+                         nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                std::string error;
+                setGoalField(ref.id, "enabled",
+                             {goal->enabled ? "0" : "1"}, error);
+            }
+            if (uiButton(window, "Team", {px + 10.0f, propY + 194.0f,
+                                          (pw - 28.0f) * 0.5f, 22.0f},
+                         {0.14f, 0.22f, 0.3f, 1.0f}, "mapeditor_goal_team_hint",
+                         nullptr, nullptr, nullptr, nullptr, 0.20f).clicked)
+                notify("mapeditor goal_field " + ref.id + " team <blue|orange>");
         } else {
             uiDrawText("F2 rename | Enter applies | Ctrl+Z undo", px + 10.0f,
                 propY + 172.0f, cfg.rowScale, dim);

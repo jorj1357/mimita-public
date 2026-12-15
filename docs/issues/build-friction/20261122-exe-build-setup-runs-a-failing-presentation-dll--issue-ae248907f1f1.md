@@ -36,3 +36,14 @@ Correction to my prior generic candidate-DLL note on issue-136d4553ff92: user me
 Recurrence during the EXE attempt behind exe-build:4:2026-11-22T17:23:49.758Z (issue-6990b0ff69ec): .dev/presentation-dll-attempt.json records outcome failed, elapsed_s 92.516, exit_code 1, error 'build_game_dll.py exited with code 1', failed_at_epoch ~17:25:38Z. The 61.454s over-budget wait sampled while this optional child was running. build.py:652-812 makes the child fail-open, so it did not fail the EXE; the EXE attempt still failed at 17:32:12.249Z after 494.796s for a reason not retained (build-output.log was overwritten by the 17:38:44 successful build). The child added ~92.5s of avoidable EXE-build time.
 
 Evidence: {"exe_attempt_duration_seconds": 494.796, "exe_attempt_failed_utc": "2026-11-22T17:32:12.249Z", "exe_attempt_started_utc": "2026-11-22T17:23:49.758Z", "issue": "issue-6990b0ff69ec", "journal": "logs/2026-11-22/20261122_144609_01/dev-loop/events.jsonl", "presentation_dll_elapsed_s": 92.516, "presentation_dll_error": "build_game_dll.py exited with code 1", "presentation_dll_exit_code": 1, "presentation_dll_failed_at_epoch": 1795368338.42, "presentation_dll_outcome": "failed", "wait_id": "exe-build:4:2026-11-22T17:23:49.758Z"}
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:19:25.763Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence: failing optional presentation-DLL phase inside the EXE build behind wait exe-build:17:2026-12-15T03:39:40.070Z (issue-4611062ade7b). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Attempt exe-build-20261214T223940-1863d6a7: .dev/dev-loop-console.log line 771719 shows "[HOT RELOAD] optional presentation DLL failed (build_game_dll.py exited with code 1, 12.049s); continuing with the EXE build". Resource sidecar .dev/build-timings/exe-build-20261214T223940-1863d6a7.resource.json: captured, 75 samples @1 s over 75.151 s (03:39:40.113Z-03:40:55.264Z), errors=[]; worker phase samples: setup 03:39:42.143Z, presentation_dll 03:39:43.148Z, compiling 03:39:55.340Z, linking 03:40:49.128Z, build_complete 03:40:52.199Z elapsed 69.078; compiled 4, skipped 83; BUILD SUCCESS Time 69.08 sec; artifact published 2026-12-15T03:40:54.990869Z (source_generation 17, revision e208ac17758529ac471c8e1fa29256206b90975d dirty, request_ids []).
+- The fail-open helper added 12.049 s (~16% of the 75.151 s attempt) before the 45-TU compile/link; the flat 60 s wait budget fired at 60.581 s (03:40:40.651Z) while compiling and 14.34 s before publish. Direct observations only; the helper's exact contribution to crossing the budget relative to compile/host pressure is not isolated (no matched prebuild baseline), and no fix is claimed here.

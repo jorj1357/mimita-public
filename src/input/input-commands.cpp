@@ -1,4 +1,5 @@
 #include "input-commands.h"
+#include "input/controller-curve.h"
 #include "input/gamepad-input.h"
 #include "input/input-router.h"
 #include "gui/ui-system.h"
@@ -204,9 +205,11 @@ void InputCommandSystem::update(float dt) {
     static bool gamepadConfigLoaded = false;
     if (!gamepadConfigLoaded)
     {
+        ControllerCurveSystem::instance().reload();
         GamepadInput::instance().reloadConfig();
         gamepadConfigLoaded = true;
     }
+    ControllerCurveSystem::instance().pollReload();
     GamepadInput::instance().setWindowFocused(
         InputRouter::gameWindowFocused());
     GamepadInput::instance().poll();

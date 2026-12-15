@@ -13,21 +13,17 @@
   // the first MiMITA process that opens the pad reads it even in the background.
   "capture_mode": "focused",
   "mappings_file": "config/input/gamecontrollerdb.txt",
-  "deadzone": 0.12,
-  // Trigger travel: R2/L2 reach 100% at 85% physical travel so a squeeze is
-  // full throttle, and remain linear from the lower deadzone up to that point.
-  "upperDeadzone": 0.85,
-  // Normalized travel at or below this is a released trigger. Keeps a noisy
-  // wireless trigger from holding a small throttle.
-  "triggerReleaseSnap": 0.03,
+  // Vehicle throttle/brake/steer/pitch/analog-air-roll shaping is owned by
+  // config/input/controller-curves.json (R-RL-INPUT-CURVE-01). Bindings here
+  // own only physical button/axis mapping; swivel keeps its camera deadzone.
   // Measured rest/travel window used only for an unknown raw GLFW joystick;
   // the raw DS4 HID and GLFW standard backends have an explicit convention.
   "triggerCalibrationFrames": 30,
   "bindings": {
-    "steer": { "axis": 0, "invert": false, "deadzone": 0.10 },
-    "pitch": { "axis": 1, "invert": true, "deadzone": 0.10 },
-    "throttle": { "axis": 5, "trigger": true, "deadzone": 0.02, "upperDeadzone": 0.85 },
-    "brake": { "axis": 4, "trigger": true, "deadzone": 0.02, "upperDeadzone": 0.85 },
+    "steer": { "axis": 0, "invert": false },
+    "pitch": { "axis": 1, "invert": true },
+    "throttle": { "axis": 5, "trigger": true },
+    "brake": { "axis": 4, "trigger": true },
     "jump": { "button": 0 },
     "boost": { "button": 4 },
     "powerslide": { "button": 5 },
@@ -36,8 +32,10 @@
     "airRollRight": { "button": 1 },
     "lookBehind": { "button": 10 },
     "passBall": { "button": 14 },
-    // D-pad down: deterministic wall air-dribble reset (repeatable).
-    "airDribble": { "button": 13 },
+    // D-pad: left pass, right wall air-dribble setup, down possession, up defend shot.
+    "airDribble": { "button": 15 },
+    "takePossession": { "button": 13 },
+    "defendShot": { "button": 12 },
     "swivelX": { "axis": 2, "invert": true, "deadzone": 0.12 },
     "swivelY": { "axis": 3, "invert": true, "deadzone": 0.12 }
   }

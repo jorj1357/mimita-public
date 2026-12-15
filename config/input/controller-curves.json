@@ -1,0 +1,43 @@
+{
+  "comment": "R-RL-INPUT-CURVE-01: single live owner for controller input shaping. lowerDeadzone/upperSaturation/releaseSnap operate on normalized physical travel 0..1 (triggers) or |axis| 0..1 (sticks); responseCurve is piecewise-linear [input,output]; sensitivity multiplies the curve output. Defaults reproduce the accepted linear throttle/brake response (deadzone 0.02, saturation 0.85, release snap 0.03). players.<playerId> overrides any subset of channels for that local player id. Binary Square/Circle directional air roll is never shaped here.",
+  "default": {
+    "throttle": {
+      "lowerDeadzone": 0.02,
+      "upperSaturation": 0.85,
+      "responseCurve": [[0.0, 0.0], [1.0, 1.0]],
+      "sensitivity": 1.0,
+      "releaseSnap": 0.03
+    },
+    "brake": {
+      "lowerDeadzone": 0.02,
+      "upperSaturation": 0.85,
+      "responseCurve": [[0.0, 0.0], [1.0, 1.0]],
+      "sensitivity": 1.0,
+      "releaseSnap": 0.03
+    },
+    "steer": {
+      "lowerDeadzone": 0.10,
+      "upperSaturation": 1.0,
+      "responseCurve": [[0.0, 0.0], [1.0, 1.0]],
+      "sensitivity": 1.0,
+      "releaseSnap": 0.0
+    },
+    "pitch": {
+      "lowerDeadzone": 0.10,
+      "upperSaturation": 1.0,
+      "responseCurve": [[0.0, 0.0], [1.0, 1.0]],
+      "sensitivity": 1.0,
+      "releaseSnap": 0.0
+    },
+    "analogAirRoll": {
+      "enabled": true,
+      "sourceAxis": "steer",
+      "lowerDeadzone": 0.10,
+      "upperSaturation": 1.0,
+      "responseCurve": [[0.0, 0.0], [1.0, 1.0]],
+      "sensitivity": 1.0,
+      "releaseSnap": 0.0
+    }
+  },
+  "players": {}
+}

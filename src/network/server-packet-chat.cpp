@@ -22,6 +22,8 @@
 #include "network/multiplayer-context.h"
 #include "network/network-events.h"
 #include "network/chat-rate-limiter.h"
+#include "vehicles/rocketsim-backend.h"
+#include "vehicles/vehicle-system.h"
 #include "void-death/void-death.h"
 #include "config/networking-config.h"
 #include "debug/debug-log.h"
@@ -548,6 +550,282 @@ static bool parseAdminPlayerNumber(const std::string& text, std::size_t& outInde
     }
 }
 
+namespace {
+
+struct TrainingRequest
+{
+    uint64_t id = 0;
+    uint32_t playerId = 0;
+    std::string command;
+    uint32_t tick = 0;
+};
+
+struct TrainingPermissionState
+{
+    bool initialized = false;
+    bool enabled = true;
+    uint64_t nextRequestId = 1;
+    std::unordered_map<uint32_t, bool> sessionAllowed;
+    std::unordered_set<uint32_t> sessionDenied;
+    std::unordered_map<uint32_t, TrainingRequest> pendingByPlayer;
+    std::unordered_map<uint64_t, TrainingRequest> pendingById;
+};
+
+TrainingPermissionState& trainingPermissions()
+{
+    static TrainingPermissionState state;
+    if (!state.initialized) {
+        state.initialized = true;
+        std::ifstream input("config/rl/training.json");
+        if (input) {
+            try {
+                const auto json = nlohmann::json::parse(input);
+                if (json.contains("permissions") &&
+                    json["permissions"].contains("enabled"))
+                    state.enabled =
+                        json["permissions"]["enabled"].get<bool>();
+            } catch (...) {
+            }
+        }
+        state.enabled =
+            std::getenv("MIMITA_TRAINING_DISABLED") == nullptr &&
+            state.enabled;
+    }
+    return state;
+}
+
+nlohmann::json loadTrainingParameters()
+{
+    std::ifstream input("config/rl/training.json");
+    if (input) {
+        try {
+            return nlohmann::json::parse(input);
+        } catch (...) {
+        }
+    }
+    return nlohmann::json::object();
+}
+
+bool hasTrainingPrefix(const std::string& command, const char* prefix)
+{
+    const std::size_t length = std::strlen(prefix);
+    return command.size() >= length &&
+           command.compare(0, length, prefix) == 0 &&
+           (command.size() == length || command[length] == ' ');
+}
+
+bool isTrainingAction(const std::string& command)
+{
+    static const char* kPrefixes[] = {
+        "va_ball_pass", "va_ball_reset", "va_ball_set", "va_air_dribble",
+        "va_take_possession", "va_defend_shot"};
+    for (const char* prefix : kPrefixes) {
+        const std::size_t length = std::strlen(prefix);
+        if (command.compare(0, length, prefix) == 0 &&
+            (command.size() == length || command[length] == ' '))
+            return true;
+    }
+    return false;
+}
+
+std::string applyTrainingAction(ServerPlayer& player,
+                                const std::string& command, uint32_t tick)
+{
+    PhysicalEntity* ball = ArenaBall::find();
+    VehicleState* vehicle =
+        VehicleSystem::instance().find(player.seatedVehicleId);
+    PhysicalEntity* car = vehicle
+        ? PhysicalEntitySystem::instance().find(vehicle->entityId) : nullptr;
+    if (!ball || !vehicle || !car)
+        return "rejected: no seated car or arena ball";
+
+    const auto params = loadTrainingParameters();
+    RocketSimBackend& backend = RocketSimBackend::instance();
+    std::string error;
+
+    if (hasTrainingPrefix(command, "va_ball_reset")) {
+        const auto& map = MapConfigRegistry::instance().current();
+        if (!backend.setBallTrainingState(
+                *ball, map.arena.ball.spawn, glm::quat(1, 0, 0, 0),
+                glm::vec3(0.0f), glm::vec3(0.0f), error))
+            return "rejected: " + error;
+        return "applied: va_ball_reset";
+    }
+
+    if (hasTrainingPrefix(command, "va_ball_set")) {
+        float values[9] = {};
+        if (std::sscanf(command.c_str(),
+                        "va_ball_set %f %f %f %f %f %f %f %f %f",
+                        &values[0], &values[1], &values[2], &values[3],
+                        &values[4], &values[5], &values[6], &values[7],
+                        &values[8]) != 9)
+            return "rejected: malformed va_ball_set";
+        if (!backend.setBallTrainingState(
+                *ball, {values[0], values[1], values[2]},
+                ball->orientation, {values[3], values[4], values[5]},
+                {values[6], values[7], values[8]}, error))
+            return "rejected: " + error;
+        return "applied: va_ball_set";
+    }
+
+    if (hasTrainingPrefix(command, "va_ball_pass")) {
+        uint32_t requestTick = 0;
+        float px = 0, py = 0, pz = 0, vx = 0, vy = 0, vz = 0;
+        const int parsed = std::sscanf(
+            command.c_str(), "va_ball_pass %u %f %f %f %f %f %f",
+            &requestTick, &px, &py, &pz, &vx, &vy, &vz);
+        const glm::vec3 carPosition = parsed == 7
+            ? glm::vec3(px, py, pz) : glm::vec3(car->transform[3]);
+        const glm::vec3 carVelocity = parsed == 7
+            ? glm::vec3(vx, vy, vz) : glm::vec3(car->velocity);
+        const ArenaBall::BallPassPlan plan = ArenaBall::planPass(
+            glm::vec3(ball->transform[3]), carPosition, carVelocity);
+        if (!backend.setBallTrainingState(*ball, glm::vec3(ball->transform[3]),
+                                          ball->orientation, plan.velocity,
+                                          plan.spin, error))
+            return "rejected: " + error;
+        return "applied: va_ball_pass";
+    }
+
+    if (hasTrainingPrefix(command, "va_air_dribble")) {
+        const auto& wall = params.contains("wallSetup")
+            ? params["wallSetup"] : nlohmann::json::object();
+        const int mode = wall.value("wallMode", 3);
+        const float wallY = 40.54f;
+        bool positiveWall = true;
+        if (mode == 2)
+            positiveWall = ball->transform[3].y >= 0.0f;
+        else if (mode == 3) {
+            const uint32_t seed = wall.value(
+                "seed", static_cast<uint32_t>(tick));
+            positiveWall = (seed & 1u) == 0;
+        }
+        const float y = positiveWall ? wallY : -wallY;
+        const float sign = positiveWall ? 1.0f : -1.0f;
+        const float ballRadius = std::max(ball->halfExtents.x, 0.01f);
+        const float ballZ = wall.value("ballHeight", 3.0f);
+        const float ballClimb = wall.value("ballClimbSpeed", 5.5f);
+        const float carZ = wall.value("carHeight", 1.2f);
+        const float carClimb = wall.value("carClimbSpeed", 5.0f);
+        const float carDepth = std::max(car->halfExtents.z, 0.02f);
+        const glm::vec3 ballPosition(
+            wall.value("ballX", 0.0f), y - sign * ballRadius, ballZ);
+        const glm::vec3 ballVelocity(0.0f, 0.0f, ballClimb);
+        const glm::vec3 ballSpin(-6.0f, 0.0f, 0.0f);
+        // +X forward is world +Z, local up is toward the field from the wall.
+        const glm::quat wallRotation = glm::normalize(glm::quat_cast(
+            glm::mat3(glm::vec3(0, 0, 1),
+                      glm::vec3(-sign, 0, 0),
+                      glm::vec3(0, -sign, 0))));
+        const glm::vec3 carPosition(
+            wall.value("carX", 0.0f), y - sign * (carDepth + 0.02f), carZ);
+        if (!backend.setBallTrainingState(*ball, ballPosition,
+                                          ball->orientation, ballVelocity,
+                                          ballSpin, error))
+            return "rejected: " + error;
+        if (!backend.setCarTrainingState(*vehicle, *car, carPosition,
+                                         wallRotation,
+                                         glm::vec3(0.0f, 0.0f, carClimb),
+                                         glm::vec3(0.0f), true, error))
+            return "rejected: " + error;
+        if (auto profile = VehicleSystem::instance().profileFor(*vehicle))
+            vehicle->boostCharge = profile->boost.max;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.air_dribble.setup", std::to_string(vehicle->id),
+            "host-approved authoritative wall air-dribble setup applied",
+            tick,
+            {{"vehicle_id", vehicle->id}, {"wall_y", y},
+             {"wall_mode", mode}, {"positive_wall", positiveWall},
+             {"seed", wall.value("seed", static_cast<uint32_t>(tick))},
+             {"ball_position", {ballPosition.x, ballPosition.y, ballPosition.z}},
+             {"car_position", {carPosition.x, carPosition.y, carPosition.z}}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return "applied: va_air_dribble";
+    }
+
+    if (hasTrainingPrefix(command, "va_take_possession")) {
+        const auto& p = params.contains("possession")
+            ? params["possession"] : nlohmann::json::object();
+        const float forward = p.value("forwardOffset", 1.0f);
+        const float lateral = p.value("lateralOffset", 0.0f);
+        const float vertical = p.value("verticalOffset", 0.0f);
+        const glm::vec3 carPosition(car->transform[3]);
+        const glm::vec3 forwardDir = glm::normalize(
+            glm::vec3(car->orientation * glm::vec3(0.0f, 1.0f, 0.0f)));
+        const glm::vec3 rightDir = glm::normalize(
+            glm::vec3(car->orientation * glm::vec3(1.0f, 0.0f, 0.0f)));
+        const glm::vec3 position = carPosition + forwardDir * forward +
+                                   rightDir * lateral +
+                                   glm::vec3(0.0f, 0.0f, vertical);
+        glm::vec3 angVel(0.0f);
+        if (p.contains("angularVelocity") && p["angularVelocity"].is_array() &&
+            p["angularVelocity"].size() >= 3)
+            angVel = glm::vec3(p["angularVelocity"][0].get<float>(),
+                               p["angularVelocity"][1].get<float>(),
+                               p["angularVelocity"][2].get<float>());
+        const float clearance = glm::length(position - carPosition) -
+                                (std::max(ball->halfExtents.x, 0.01f) + 0.8f);
+        if (!backend.setBallTrainingState(*ball, position, ball->orientation,
+                                          glm::vec3(car->velocity), angVel,
+                                          error))
+            return "rejected: " + error;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.training.possession", std::to_string(vehicle->id),
+            "authoritative possession placement applied", tick,
+            {{"vehicle_id", vehicle->id},
+             {"ball_position", {position.x, position.y, position.z}},
+             {"clearance_estimate_m", clearance}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return "applied: va_take_possession";
+    }
+
+    if (hasTrainingPrefix(command, "va_defend_shot")) {
+        const auto& p = params.contains("defendShot")
+            ? params["defendShot"] : nlohmann::json::object();
+        const float speed = p.value("shotSpeed", 24.0f);
+        const float height = p.value("targetHeight", 1.5f);
+        const auto& map = MapConfigRegistry::instance().current();
+        const glm::vec3 playerPos = glm::vec3(car->transform[3]);
+        const ArenaGoalConfig* nearest = nullptr;
+        float best = std::numeric_limits<float>::max();
+        for (const ArenaGoalConfig& goal : map.arena.goals) {
+            if (!goal.enabled) continue;
+            const float d = glm::length(goal.center - playerPos);
+            if (d < best) { best = d; nearest = &goal; }
+        }
+        if (!nearest) return "rejected: no enabled goal region";
+        glm::vec3 target = nearest->center;
+        target.z = height;
+        const glm::vec3 ballPos(ball->transform[3]);
+        glm::vec3 dir = target - ballPos;
+        const float distance = std::max(glm::length(dir), 0.01f);
+        const glm::vec3 velocity = dir / distance * speed;
+        glm::vec3 spin(0.0f);
+        if (p.contains("spin") && p["spin"].is_array() &&
+            p["spin"].size() >= 3)
+            spin = glm::vec3(p["spin"][0].get<float>(),
+                             p["spin"][1].get<float>(),
+                             p["spin"][2].get<float>());
+        if (!backend.setBallTrainingState(*ball, ballPos, ball->orientation,
+                                          velocity, spin, error))
+            return "rejected: " + error;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "arena.training.defend_shot", nearest->id,
+            "authoritative defend shot applied toward nearest goal",
+            tick, {{"goal_id", nearest->id},
+                   {"velocity", {velocity.x, velocity.y, velocity.z}},
+                   {"speed_mps", speed}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return "applied: va_defend_shot";
+    }
+    return "rejected: unknown training action";
+}
+
+} // namespace
+
 void handleServerCommand(SOCKET sock, const sockaddr_in& from,
                          const char* buffer, int bytes,
                          std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -915,6 +1193,143 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
                 __FILE__, __LINE__, __FUNCTION__);
             ack(true, ("applied: admincmds_revoke " + std::to_string(index + 1)).c_str());
         }
+        return;
+    }
+
+    // Host-owned training permissions. These are deliberately separate from
+    // admin commands: a player granted training access receives no admin
+    // command authority. Session grants live only in this process.
+    if (commandStr == "training" || commandStr.rfind("training ", 0) == 0) {
+        if (!it->second.isHost) {
+            ack(false, "rejected: host only");
+            return;
+        }
+        TrainingPermissionState& training = trainingPermissions();
+        std::istringstream input(commandStr);
+        std::string head, action, targetArg, extent;
+        input >> head >> action;
+        if (action.empty() || action == "status") {
+            const std::string status = std::string("training=") +
+                (training.enabled ? "enabled" : "disabled") +
+                " pending=" + std::to_string(training.pendingById.size());
+            ack(true, status.c_str());
+            return;
+        }
+        if (action == "on" || action == "off") {
+            training.enabled = action == "on";
+            ack(true, training.enabled ? "applied: training on"
+                                       : "applied: training off");
+            return;
+        }
+        input >> targetArg >> extent;
+        uint32_t targetId = 0;
+        try {
+            targetId = static_cast<uint32_t>(std::stoul(targetArg));
+        } catch (...) {
+            ack(false, "rejected: usage training allow|deny|revoke <playerId> [once|session]");
+            return;
+        }
+        auto targetIt = players.find(targetId);
+        if (targetIt == players.end()) {
+            ack(false, "rejected: player is not connected");
+            return;
+        }
+        ServerPlayer& target = targetIt->second;
+        if (action == "revoke") {
+            training.sessionAllowed.erase(targetId);
+            training.sessionDenied.erase(targetId);
+            ack(true, "applied: training revoke");
+            return;
+        }
+        if (action != "allow" && action != "deny") {
+            ack(false, "rejected: unknown training action");
+            return;
+        }
+        if (extent.empty()) extent = "once";
+        if (extent != "once" && extent != "session") {
+            ack(false, "rejected: extent must be once or session");
+            return;
+        }
+        const bool allow = action == "allow";
+        if (extent == "session") {
+            if (allow) {
+                training.sessionAllowed[targetId] = true;
+                training.sessionDenied.erase(targetId);
+            } else {
+                training.sessionDenied.insert(targetId);
+                training.sessionAllowed.erase(targetId);
+            }
+        }
+        auto pendingIt = training.pendingByPlayer.find(targetId);
+        if (pendingIt != training.pendingByPlayer.end()) {
+            const TrainingRequest request = pendingIt->second;
+            training.pendingByPlayer.erase(pendingIt);
+            training.pendingById.erase(request.id);
+            const std::string status = allow
+                ? applyTrainingAction(target, request.command, tick)
+                : std::string("denied: training request ") +
+                      std::to_string(request.id);
+            ack(allow && status.rfind("applied:", 0) == 0, status.c_str());
+        } else if (allow && extent == "once") {
+            ack(true, "note: no pending request; grant session or wait for a request");
+        } else {
+            ack(true, allow ? "applied: training allow"
+                            : "applied: training deny");
+        }
+        return;
+    }
+
+    // Every authoritative training mutation passes through this gate. Hosts
+    // execute immediately; other players need a live session grant or a
+    // specific queued approval. No training player receives admin authority.
+    if (isTrainingAction(commandStr)) {
+        TrainingPermissionState& training = trainingPermissions();
+        if (!training.enabled && !it->second.isHost) {
+            ack(false, "rejected: training commands are disabled by the host");
+            return;
+        }
+        const bool host = it->second.isHost;
+        const bool allowed = host ||
+            training.sessionAllowed.find(it->second.id) !=
+                training.sessionAllowed.end();
+        if (!allowed && training.sessionDenied.count(it->second.id)) {
+            ack(false, "rejected: training denied for this session");
+            return;
+        }
+        if (!allowed) {
+            TrainingRequest request;
+            request.id = training.nextRequestId++;
+            request.playerId = it->second.id;
+            request.command = commandStr;
+            request.tick = tick;
+            auto existing = training.pendingByPlayer.find(it->second.id);
+            if (existing != training.pendingByPlayer.end())
+                training.pendingById.erase(existing->second.id);
+            training.pendingByPlayer[it->second.id] = request;
+            training.pendingById[request.id] = request;
+            const std::string notice = "[training] request " +
+                std::to_string(request.id) + " from " + it->second.name +
+                " (id " + std::to_string(it->second.id) + "): " + commandStr +
+                " — host: training allow|deny " +
+                std::to_string(it->second.id) + " once|session";
+            broadcastServerChatMessage(sock, players, tick, totalPacketsOut,
+                                       notice.c_str());
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "training.request.queued", "player:" +
+                    std::to_string(it->second.id),
+                "non-host training action queued for host approval", tick,
+                {{"request_id", request.id}, {"player_id", it->second.id},
+                 {"command", commandStr}},
+                __FILE__, __LINE__, __FUNCTION__);
+            const std::string status = "queued: training request " +
+                std::to_string(request.id);
+            ack(true, status.c_str());
+            return;
+        }
+        const std::string status = applyTrainingAction(it->second, commandStr,
+                                                        tick);
+        ack(status.rfind("applied:", 0) == 0, status.c_str());
         return;
     }
 

@@ -205,6 +205,7 @@ private:
 
     void startReadyWatcher();
     void stopReadyWatcher();
+    void rollbackPendingGeneration(const std::string& reason);
 
     HostRuntime(const HostRuntime&) = delete;
     HostRuntime& operator=(const HostRuntime&) = delete;
@@ -406,6 +407,16 @@ private:
     std::uint64_t lastFailedGeneration_ = 0;
     std::string lastFailedDll_;
     std::chrono::steady_clock::time_point lastFailedAt_{};
+    // R-DEVLOOP-HOTSWAP-ROLLBACK-01: a committed candidate stays pending until
+    // its first successful gameplay tick; the previous DLL copy is retained so
+    // a first-tick/initialization failure can be replaced with known-good code.
+    std::uint64_t pendingValidationGeneration_ = 0;
+    std::uint64_t pendingValidationPreviousGeneration_ = 0;
+    std::string pendingValidationPreviousDll_;
+    std::string pendingValidationPreviousCopy_;
+    std::string pendingValidationCandidateDll_;
+    int pendingValidationTicks_ = 0;
+    std::chrono::steady_clock::time_point pendingValidationStarted_{};
     std::mutex swapMutex_;
     std::thread readyWatchThread_;
     std::atomic<bool> readyWatchStop_{false};

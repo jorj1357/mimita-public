@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Rules: R-DEVLOOP-STATUS-01, R-DEVLOOP-BUILD-VERIFY-01, R-DEVLOOP-HOTSWAP-ROLLBACK-01, R-DEVLOOP-EXIT-REPORT-01, R-DEVLOOP-BUILD-DEDUPE-01.
 """MiMITA's small external development loop.
 
 This tool deliberately owns development orchestration only. The existing
@@ -154,7 +155,14 @@ from dev_loop.runtime import (
 )
 from dev_loop.status import duration_text as format_duration
 from dev_loop import launch_report
-from dev_loop.state import read_json, write_json
+from dev_loop import hotswap, post_build_verify
+from dev_loop.state import (
+    read_json,
+    read_json_safe,
+    read_termination_intent,
+    write_json,
+    write_termination_intent,
+)
 
 
 def script_sha256(path: Path) -> str:
@@ -1588,11 +1596,16 @@ class DevLoop:
         self.game_build_requests: dict[str, str] = {}
         self.game_build_request_meta: dict[str, dict] = {}
         self.game_build_request_revisions: dict[str, str] = {}
+        self.game_build_request_snapshots: dict[str, str] = {}
         self.game_build_desired_revision = ""
         self.game_build_pending_revision = ""
         self.game_build_active_revision = ""
+        self.game_build_pending_snapshot = ""
+        self.game_build_active_snapshot = ""
         self.game_build_last_success_revision = ""
+        self.game_build_last_success_snapshot = ""
         self.game_build_failed_revision = ""
+        self.game_build_failed_snapshot = ""
         self.game_build_failed_signature = ""
         self.game_build_retry_counts: dict[str, int] = {}
         self.game_build_superseded = 0
@@ -1638,6 +1651,23 @@ class DevLoop:
         self.control_requests: Queue[dict] = Queue()
         self.control_event_lock = threading.Lock()
         self.control_port: int | None = None
+        self.loop_heartbeat_monotonic = time.monotonic()
+        self.loop_heartbeat_utc = utc_now()
+        self.last_status_read_error = ""
+        self._status_progress_error = ""
+        self._status_progress_error_logged_monotonic = 0.0
+        self._status_progress_cache: dict = {}
+        self.termination_reason = ""
+        self._current_control_requested_by = ""
+        self.post_build_verification_status = "idle"
+        self.post_build_verification_generation: int | None = None
+        self.post_build_verification_attempt_id = ""
+        self.post_build_verification_report = ""
+        self.post_build_verification_failures: list[str] = []
+        self.post_build_verification_thread: threading.Thread | None = None
+        self.post_build_verification_result: dict = {}
+        self.post_build_verification_completions: Queue[dict] = Queue()
+        self.pending_post_build_verifications: list[dict] = []
         self.current_map = ""
         self.client_args: list[str] = []
         self.command_queue_path: str | None = None
@@ -1815,6 +1845,101 @@ class DevLoop:
             return []
         return sorted(artifacts)
 
+    def _active_generation_identity(self) -> tuple[int, str]:
+        current, _ = read_json_safe(ROOT / "build" / "game" / "current.json", {})
+        if not isinstance(current, dict):
+            current = {}
+        try:
+            resolved = hotswap.resolve_launch_generation(ROOT, current)
+        except Exception:
+            resolved = dict(current)
+        try:
+            generation = int(resolved.get("generation") or current.get("generation") or 0)
+        except (TypeError, ValueError):
+            generation = 0
+        dll = str(resolved.get("dll") or current.get("dll") or "")
+        return generation, dll
+
+    def record_termination_intent(self, pid: int, role: str, instance_id: str,
+                                  reason: str, executable: str = "") -> dict:
+        generation, dll = self._active_generation_identity()
+        return write_termination_intent(
+            DEV_ROOT / "termination-intents",
+            pid=pid, role=role, instance_id=instance_id,
+            reason=reason, requested_by="dev-loop-daemon",
+            daemon_pid=os.getpid(), generation=generation, dll=dll,
+            run_id=str(self.run_id or ""), executable=executable)
+
+    def publish_daemon_exit_report(self, error: BaseException,
+                                   traceback_text: str) -> dict:
+        """Write a self-describing daemon crash report before finally cleanup."""
+        generation, dll = self._active_generation_identity()
+        recent = self._tail_records(self.events_path, max_bytes=256 * 1024)
+        recent_events = []
+        for row in recent[-12:]:
+            fields = row.get("fields") if isinstance(row.get("fields"), dict) else {}
+            recent_events.append({
+                "event": str(row.get("event") or "")[:160],
+                "wall_time": str(row.get("wall_time") or "")[:40],
+                "reason": str(row.get("reason") or "")[:240],
+                "generation": fields.get("generation"),
+            })
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        report_path = DEV_ROOT / "exit-reports" / f"daemon-crash-{os.getpid()}-{stamp}.json"
+        last_path = DEV_ROOT / "last-dev-loop-exit.json"
+        reason = f"unhandled_exception:{type(error).__name__}: {error}"
+        report = {
+            "schema_version": 1,
+            "role": "dev-loop-daemon",
+            "pid": os.getpid(),
+            "daemon_pid": os.getpid(),
+            "executable": sys.executable,
+            "command_line": " ".join(str(item) for item in sys.argv),
+            "script_path": str(DEV_LOOP_SCRIPT),
+            "script_hash": self.daemon_script_hash,
+            "profile": self.profile.get("name", "unnamed"),
+            "launch_mode": str(self.launch_mode_id),
+            "run_id": str(self.run_id or ""),
+            "active_generation": generation,
+            "active_dll": dll,
+            "exit_code": 1,
+            "exit_code_hex": "0x00000001",
+            "classification": f"daemon unhandled exception: {type(error).__name__}",
+            "exit_kind": "daemon_exception",
+            "cause_status": "observed",
+            "exit_reason": reason,
+            "exception_type": type(error).__name__,
+            "exception_message": str(error),
+            "traceback": traceback_text,
+            "last_control": dict(getattr(self, "last_control", {})),
+            "last_lifecycle_event": recent_events[-1] if recent_events else {},
+            "recent_events": recent_events,
+            "log_paths": {
+                "events": str(self.events_path or ""),
+                "server_journal": str(self.server_journal_path or ""),
+                "client_journals": [
+                    str(item.get("journal_path") or "")
+                    for item in self.client_instances.values()
+                ] + ([str(self.client_journal_path)]
+                     if self.client_journal_path else []),
+                "daemon_console": str(DAEMON_LOG_PATH),
+                "watch_log": str(WATCH_LOG_PATH),
+            },
+            "crash_artifacts": [],
+            "observed_utc": utc_now(),
+            "observed_by": "dev-loop-daemon",
+            "report_path": str(report_path),
+        }
+        try:
+            write_json(report_path, report)
+        except OSError:
+            pass
+        try:
+            write_json(last_path, report)
+        except OSError:
+            pass
+        return report
+
     def _record_child_exit(self, pid: int, role: str, exit_code: int | None,
                            reason: str) -> list[str]:
         artifacts = self._crash_artifacts(pid)
@@ -1825,10 +1950,17 @@ class DevLoop:
                             for item in self.client_instances.values()
                             if int(item.get("pid", 0) or 0) == pid),
                            "server-01" if role == "server" else "")
+        generation, dll = self._active_generation_identity()
+        intent = read_termination_intent(DEV_ROOT / "termination-intents", pid)
         self.record_runtime_event(
             "dev-loop.instance.exited",
             {"role": role, "instance_id": instance_id, "pid": pid,
-             "exit_code": exit_code, "crash_artifacts": artifacts},
+             "exit_code": exit_code, "crash_artifacts": artifacts,
+             "active_generation": generation, "active_dll": dll,
+             "exit_reason": (f"terminated_by_daemon:{intent.get('reason')}"
+                             if intent else str(reason)),
+             "termination_intent": intent or {},
+             "observed_utc": utc_now(), "observed_by": "dev-loop-daemon"},
             reason)
         if artifacts:
             self.last_message = (
@@ -2016,6 +2148,9 @@ class DevLoop:
             return False
         process = record.get("process")
         if process is not None and process.poll() is None:
+            self.record_termination_intent(
+                process.pid, "client", instance_id, "stop_client_instance",
+                str(record.get("executable") or ""))
             try:
                 process.terminate()
                 process.wait(timeout=5)
@@ -2225,7 +2360,9 @@ class DevLoop:
         if artifact.is_file():
             exe = artifact
         dll: Path | None = None
-        ready = read_json(ROOT / "build" / "game" / "ready.json")
+        ready, _ = read_json_safe(ROOT / "build" / "game" / "ready.json", {})
+        if not isinstance(ready, dict):
+            ready = {}
         dll_value = str(ready.get("dll") or "")
         if dll_value:
             candidate = Path(dll_value)
@@ -2386,6 +2523,15 @@ class DevLoop:
                 "last_result": build_snapshot["last_game_build_result"],
                 "last_duration_seconds": build_snapshot["last_game_build_duration_seconds"],
             },
+            "post_build_verification": {
+                "status": self.post_build_verification_status,
+                "generation": self.post_build_verification_generation,
+                "attempt_id": self.post_build_verification_attempt_id,
+                "report_path": self.post_build_verification_report,
+                "failures": list(self.post_build_verification_failures),
+            },
+            "loop_heartbeat_utc": self.loop_heartbeat_utc,
+            "last_status_read_error": self.last_status_read_error,
             "message": self.last_message,
             "last_control": dict(getattr(self, "last_control", {})),
             "updated_at": utc_now(),
@@ -2428,6 +2574,53 @@ class DevLoop:
             "daemon_pid": os.getpid(),
             "daemon_script_hash": self.daemon_script_hash,
             "daemon_started_utc": self.daemon_started_utc,
+        }
+
+    def health_state(self) -> dict:
+        """Constant-time authenticated liveness data for watcher probes."""
+        try:
+            pending_control = int(self.control_requests.qsize())
+        except Exception:
+            pending_control = 0
+        try:
+            client_pids = [int(p.pid) for p in list(self.processes)
+                           if p.poll() is None]
+        except Exception:
+            client_pids = []
+        with self.lock:
+            build_status = self.build_status
+            game_build_status = self.game_build_status
+            active_build_generation = self.active_build_generation
+            active_build_phase = self.active_build_phase
+            game_build_generation = self.game_build_generation
+            post_verify = self.post_build_verification_status
+        heartbeat_monotonic = float(self.loop_heartbeat_monotonic or 0.0)
+        heartbeat_age_ms = (round(max(0.0, time.monotonic() - heartbeat_monotonic)
+                                  * 1000.0, 1)
+                            if heartbeat_monotonic else None)
+        try:
+            server_pid_alive = bool(
+                self.server_process.poll() is None
+                if self.server_process is not None else self.server_pid)
+        except Exception:
+            server_pid_alive = bool(self.server_pid)
+        return {
+            "ok": True,
+            "daemon_pid": os.getpid(),
+            "loop_heartbeat_utc": self.loop_heartbeat_utc,
+            "heartbeat_age_ms": heartbeat_age_ms,
+            "pending_control_count": pending_control,
+            "build_status": build_status,
+            "active_build_generation": active_build_generation,
+            "active_build_phase": active_build_phase,
+            "game_build_status": game_build_status,
+            "game_build_generation": game_build_generation,
+            "post_build_verification": post_verify,
+            "active_run": bool(server_pid_alive or client_pids),
+            "server_pid": self.server_pid,
+            "client_pids": client_pids,
+            "last_status_read_error": self.last_status_read_error,
+            "daemon_script_hash": self.daemon_script_hash,
         }
 
     def save_state(self, status: str = "idle", *, snapshot: dict | None = None) -> None:
@@ -2899,6 +3092,8 @@ class DevLoop:
                 pass
 
     def control_loop(self) -> None:
+        # Each connection is served independently so a slow full-status RPC
+        # cannot block the constant-time health action (R-DEVLOOP-STATUS-01).
         while not self.stop_event.is_set():
             server = self.control_socket
             if server is None:
@@ -2909,37 +3104,52 @@ class DevLoop:
                 continue
             except OSError:
                 return
+            threading.Thread(
+                target=self._serve_control_connection,
+                args=(connection,),
+                name="mimita-dev-control-client",
+                daemon=True,
+            ).start()
+
+    def _serve_control_connection(self, connection: socket.socket) -> None:
+        try:
+            connection.settimeout(3.0)
+            raw = connection.recv(65536)
+            request = json.loads(raw.decode("utf-8"))
+            if request.get("token") != self.control_token:
+                response = {"accepted": False, "error": "invalid control token"}
+            elif request.get("action") == "health":
+                health = self.health_state()
+                self.record_control_event(
+                    request, "accepted",
+                    f"health probe accepted heartbeat_age_ms={health.get('heartbeat_age_ms')}")
+                response = {"accepted": True, "health": health}
+            elif request.get("action") == "status":
+                response = {"accepted": True,
+                            "state": self.state(self.last_status_value)}
+            else:
+                request.setdefault("requested_by", "ai")
+                request.setdefault("received_utc", utc_now())
+                request.setdefault("received_epoch", time.time())
+                request.setdefault("received_perf", time.perf_counter())
+                self.control_requests.put(request)
+                response = {
+                    "accepted": True,
+                    "queued": True,
+                    "request_id": request.get("request_id", ""),
+                    "state": self.state("request_queued"),
+                }
+            connection.sendall((json.dumps(response) + "\n").encode("utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError) as error:
             try:
-                connection.settimeout(3.0)
-                raw = connection.recv(65536)
-                request = json.loads(raw.decode("utf-8"))
-                if request.get("token") != self.control_token:
-                    response = {"accepted": False, "error": "invalid control token"}
-                elif request.get("action") == "status":
-                    response = {"accepted": True, "state": self.state(self.last_status_value)}
-                else:
-                    request.setdefault("requested_by", "ai")
-                    request.setdefault("received_utc", utc_now())
-                    request.setdefault("received_epoch", time.time())
-                    request.setdefault("received_perf", time.perf_counter())
-                    self.control_requests.put(request)
-                    response = {
-                        "accepted": True,
-                        "queued": True,
-                        "request_id": request.get("request_id", ""),
-                        "state": self.state("request_queued"),
-                    }
-                connection.sendall((json.dumps(response) + "\n").encode("utf-8"))
-            except (OSError, ValueError, json.JSONDecodeError) as error:
-                try:
-                    connection.sendall((json.dumps({"accepted": False, "error": str(error)}) + "\n").encode("utf-8"))
-                except OSError:
-                    pass
-            finally:
-                try:
-                    connection.close()
-                except OSError:
-                    pass
+                connection.sendall((json.dumps({"accepted": False, "error": str(error)}) + "\n").encode("utf-8"))
+            except OSError:
+                pass
+        finally:
+            try:
+                connection.close()
+            except OSError:
+                pass
 
     def queue_build_request(self, request_id: str, mode: str = "debug") -> bool:
         request_id = request_id or f"build-{uuid.uuid4().hex[:12]}"
@@ -3275,7 +3485,19 @@ class DevLoop:
             (metadata or {}).get("revision") or self.generation)
         metadata = dict(metadata or {})
         metadata.setdefault("revision", revision_text)
+        snapshot_text = str(
+            metadata.get("snapshot_fingerprint")
+            or metadata.get("snapshot_revision")
+            or "").strip()
+        if snapshot_text:
+            metadata["snapshot_fingerprint"] = snapshot_text
         with self.lock:
+            if not hasattr(self, "game_build_request_snapshots"):
+                self.game_build_request_snapshots = {}
+            if not hasattr(self, "game_build_pending_snapshot"):
+                self.game_build_pending_snapshot = ""
+            if not hasattr(self, "game_build_active_snapshot"):
+                self.game_build_active_snapshot = ""
             if (not force and
                     self.game_build_failed_revision == revision_text):
                 self.game_build_requests[request_id] = "blocked"
@@ -3299,7 +3521,11 @@ class DevLoop:
                 if request_id not in self.pending_game_build_request_ids:
                     self.pending_game_build_request_ids.append(request_id)
                 self.game_build_pending_revision = revision_text
+                if snapshot_text:
+                    self.game_build_pending_snapshot = snapshot_text
                 self.game_build_requests[request_id] = "queued"
+            if snapshot_text:
+                self.game_build_request_snapshots[request_id] = snapshot_text
             self.game_build_desired_revision = revision_text
             self.game_build_request_revisions[request_id] = revision_text
             self.game_build_requests = dict(list(self.game_build_requests.items())[-32:])
@@ -3308,6 +3534,8 @@ class DevLoop:
                 list(self.game_build_request_meta.items())[-32:])
             self.game_build_request_revisions = dict(
                 list(self.game_build_request_revisions.items())[-32:])
+            self.game_build_request_snapshots = dict(
+                list(self.game_build_request_snapshots.items())[-32:])
         return True
 
     def _record_game_build_output(self, line: str) -> None:
@@ -3389,6 +3617,9 @@ class DevLoop:
                 self.game_build_pending_revision = ""
                 self.active_game_build_request_ids = request_ids
                 self.game_build_active_revision = active_revision
+                self.game_build_active_snapshot = getattr(
+                    self, "game_build_pending_snapshot", "")
+                self.game_build_pending_snapshot = ""
                 self.game_build_status = "building"
                 self.game_build_started_utc = utc_now()
                 self.game_build_source_generation = (
@@ -3453,6 +3684,9 @@ class DevLoop:
         except Exception as error:  # noqa: BLE001 - report through dev-loop state
             result = {"success": False, "error": str(error), "request_ids": request_ids}
         result["duration_seconds"] = time.monotonic() - started
+        if not result.get("snapshot_fingerprint"):
+            result["snapshot_fingerprint"] = str(
+                result.get("revision") or result.get("source_revision") or "")
         for request_id, meta in metadata.items():
             if not meta.get("request_id"):
                 continue
@@ -3484,17 +3718,27 @@ class DevLoop:
                 completed_revision = self.game_build_active_revision or str(
                     result.get("source_generation") or "")
                 self.active_game_build_request_ids = []
+                active_snapshot = self.game_build_active_snapshot
                 self.game_build_active_revision = ""
+                self.game_build_active_snapshot = ""
                 self.game_build_worker = None
                 self.last_game_build_result = "success" if success else "failed"
                 self.last_game_build_duration_seconds = float(result.get("duration_seconds", 0))
+                result_snapshot = str(
+                    result.get("snapshot_fingerprint")
+                    or result.get("revision") or active_snapshot or "")
                 if success:
                     self.game_build_last_success_revision = completed_revision
+                    if result_snapshot:
+                        self.game_build_last_success_snapshot = result_snapshot
                     self.game_build_failed_revision = ""
+                    self.game_build_failed_snapshot = ""
                     self.game_build_failed_signature = ""
                     self.game_build_retry_counts.pop(completed_revision, None)
                 else:
                     self.game_build_failed_revision = completed_revision
+                    if result_snapshot:
+                        self.game_build_failed_snapshot = result_snapshot
                     self.game_build_failed_signature = str(
                         result.get("error") or result.get("failed_phase") or
                         "build failed")
@@ -3517,6 +3761,28 @@ class DevLoop:
                     self.game_build_status = "failed"
                     self.game_build_detail = str(result.get("error") or "game build failed")
                     self.last_message = self.game_build_detail
+            # Late-attached request IDs may not have been in the worker's
+            # startup metadata snapshot; close their coordination rows now.
+            if success and not self.shutting_down:
+                for request_id in request_ids:
+                    brain = _coord_build_request(request_id)
+                    if not brain:
+                        continue
+                    if str(brain.get("status")) in (
+                            "approved", "queued", "building"):
+                        meta = {"request_id": request_id,
+                                "agent": str(brain.get("agent") or ""),
+                                "cohort": str(brain.get("cohort") or ""),
+                                "issue_id": str(brain.get("issue_id") or ""),
+                                "kind": str(brain.get("kind") or "integration"),
+                                "base_generation": int(
+                                    brain.get("base_generation") or 0)}
+                        _publish_agent_pointers(result, meta)
+                        _coord_build_update(
+                            meta, "published",
+                            generation=int(result.get("generation") or 0),
+                            dll_path=str(result.get("dll") or ""),
+                            dll_sha256=str(result.get("code_hash") or ""))
             self.finish_batch_target(
                 request_ids, "game", success,
                 int(completed_revision) if str(completed_revision).isdigit()
@@ -3556,6 +3822,125 @@ class DevLoop:
                 else "whole-game generation build failed",
             )
             print(f"[DEV GAME] {'published' if success else 'failed'}: {self.game_build_detail}")
+            if (success and not result.get("no_op") and not self.shutting_down
+                    and int(result.get("generation") or 0) > 0):
+                is_preview = False
+                with self.lock:
+                    for request_id in request_ids:
+                        meta = self.game_build_request_meta.get(request_id) or {}
+                        if str(meta.get("kind") or "") == "preview":
+                            is_preview = True
+                            break
+                if not is_preview:
+                    self.start_post_build_verification(
+                        int(result.get("generation") or 0),
+                        str(result.get("build_attempt_id") or ""))
+
+    def _emit_post_build_event(self, event: str, fields: dict, reason: str) -> None:
+        self.record_runtime_event(event, fields, reason)
+
+    def start_post_build_verification(self, generation: int, attempt_id: str) -> None:
+        if int(generation or 0) <= 0:
+            return
+        with self.lock:
+            if self.shutting_down:
+                return
+            thread = self.post_build_verification_thread
+            if thread is not None and thread.is_alive():
+                item = {"generation": int(generation), "attempt_id": str(attempt_id)}
+                if item not in self.pending_post_build_verifications:
+                    self.pending_post_build_verifications.append(item)
+                return
+            self.post_build_verification_status = "running"
+            self.post_build_verification_generation = int(generation)
+            self.post_build_verification_attempt_id = str(attempt_id)
+            self.post_build_verification_report = ""
+            self.post_build_verification_failures = []
+            self.post_build_verification_result = {}
+            thread = threading.Thread(
+                target=self._run_post_build_verification,
+                args=(int(generation), str(attempt_id)),
+                name=f"dev-loop-post-build-verify-{generation}",
+                daemon=True)
+            self.post_build_verification_thread = thread
+        thread.start()
+
+    def _run_post_build_verification(self, generation: int, attempt_id: str) -> None:
+        result: dict
+        try:
+            state, _ = read_json_safe(STATE_PATH, {})
+            if not isinstance(state, dict):
+                state = {}
+            result = post_build_verify.verify_build_delivery(
+                ROOT, generation=int(generation), attempt_id=str(attempt_id),
+                state=state, emit=self._emit_post_build_event)
+            result.setdefault("generation", int(generation))
+            result.setdefault("attempt_id", str(attempt_id))
+        except Exception as error:  # noqa: BLE001 - report, never kill daemon
+            message = f"{type(error).__name__}: {error}"
+            result = {
+                "generation": int(generation),
+                "attempt_id": str(attempt_id),
+                "passed": False,
+                "failures": [message],
+                "report_path": "",
+                "delivery_mode": "unknown",
+            }
+            self._emit_post_build_event(
+                "dev-loop.post-build-verification.failed",
+                {"generation": int(generation), "attempt_id": str(attempt_id),
+                 "failures": [message], "report_path": ""},
+                f"post-build verification raised {message}")
+        try:
+            self.post_build_verification_completions.put(result)
+        except Exception:
+            pass
+
+    def drain_post_build_verification(self) -> None:
+        while True:
+            try:
+                result = self.post_build_verification_completions.get_nowait()
+            except Empty:
+                return
+            passed = bool(result.get("passed"))
+            with self.lock:
+                self.post_build_verification_status = "passed" if passed else "failed"
+                self.post_build_verification_generation = result.get("generation")
+                self.post_build_verification_attempt_id = str(
+                    result.get("attempt_id") or "")
+                self.post_build_verification_report = str(
+                    result.get("report_path") or "")
+                self.post_build_verification_failures = list(
+                    result.get("failures") or [])
+                self.post_build_verification_result = dict(result)
+                self.post_build_verification_thread = None
+                pending = (self.pending_post_build_verifications.pop(0)
+                           if self.pending_post_build_verifications else None)
+            self.last_message = (
+                f"post-build delivery verification {'passed' if passed else 'failed'} "
+                f"for generation {result.get('generation')}"
+                + (f": {', '.join(result.get('failures') or [])[:240]}"
+                   if not passed else ""))
+            self.save_state("post_build_verification_passed" if passed
+                            else "post_build_verification_failed")
+            if (not passed and result.get("restore_requested")
+                    and not self.shutting_down):
+                live = [process for process in self.processes
+                        if process.poll() is None]
+                if not live:
+                    self.control_requests.put({
+                        "action": "build-or-launch",
+                        "request_id": (f"post-build-restore-"
+                                       f"{result.get('attempt_id') or uuid.uuid4().hex[:8]}"),
+                        "requested_by": "post-build-verifier",
+                        "received_utc": utc_now(),
+                        "received_epoch": time.time(),
+                        "received_perf": time.perf_counter(),
+                    })
+            if pending and not self.shutting_down:
+                self.start_post_build_verification(
+                    int(pending.get("generation") or 0),
+                    str(pending.get("attempt_id") or ""))
 
     def process_control_requests(self) -> None:
         while True:
@@ -3565,6 +3950,8 @@ class DevLoop:
                 return
             action = str(request.get("action", "")).strip().lower()
             request_id = str(request.get("request_id", ""))
+            self._current_control_requested_by = str(
+                request.get("requested_by") or "")
             print(f"[DEV CONTROL] request={request_id or '(none)'} action={action}")
             if action in _MANUAL_BUILD_ACTIONS:
                 requested_by = str(request.get("requested_by", "ai")).strip().lower()
@@ -3682,6 +4069,65 @@ class DevLoop:
                     self.record_control_event(request, "rejected", self.last_message)
                     self.save_state("request_rejected")
                     continue
+                snapshot_fingerprint = str(
+                    brain.get("snapshot_fingerprint") or "").strip()
+                if snapshot_fingerprint and kind != "preview":
+                    published_current, _ = read_json_safe(
+                        ROOT / "build" / "game" / "current.json", {})
+                    if not isinstance(published_current, dict):
+                        published_current = {}
+                    published_generation = int(
+                        published_current.get("generation") or 0)
+                    if (str(published_current.get("revision") or "")
+                            == snapshot_fingerprint and published_generation > 0):
+                        self.last_message = (
+                            f"agent-build rejected: snapshot already published as "
+                            f"generation {published_generation}")
+                        _coord_build_update(
+                            brain, "rejected",
+                            wait_reason="snapshot_already_published")
+                        self.record_runtime_event(
+                            "dev-loop.build.duplicate-rejected",
+                            {"request_id": build_request_id,
+                             "existing_generation": published_generation,
+                             "snapshot_fingerprint": snapshot_fingerprint,
+                             "reason": "snapshot_already_published"},
+                            self.last_message)
+                        self.record_control_event(
+                            request, "rejected", self.last_message)
+                        self.save_state("request_rejected")
+                        continue
+                    with self.lock:
+                        existing_request_id = ""
+                        if (self.game_build_active_snapshot == snapshot_fingerprint
+                                and build_request_id not in self.active_game_build_request_ids):
+                            existing_request_id = next(
+                                (item for item in self.active_game_build_request_ids
+                                 if item != build_request_id), "")
+                        elif (self.game_build_pending_snapshot == snapshot_fingerprint
+                              and build_request_id not in self.pending_game_build_request_ids):
+                            existing_request_id = next(
+                                (item for item in self.pending_game_build_request_ids
+                                 if item != build_request_id), "")
+                    if existing_request_id:
+                        self.last_message = (
+                            f"agent-build rejected: same snapshot already queued/building "
+                            f"as {existing_request_id}")
+                        _coord_build_update(
+                            brain, "rejected",
+                            wait_reason=(f"same_snapshot_in_flight:"
+                                         f"{existing_request_id}"))
+                        self.record_runtime_event(
+                            "dev-loop.build.duplicate-rejected",
+                            {"request_id": build_request_id,
+                             "existing_request_id": existing_request_id,
+                             "snapshot_fingerprint": snapshot_fingerprint,
+                             "reason": "same_snapshot_in_flight"},
+                            self.last_message)
+                        self.record_control_event(
+                            request, "rejected", self.last_message)
+                        self.save_state("request_rejected")
+                        continue
                 metadata = {
                     "request_id": build_request_id,
                     "agent": str(brain.get("agent") or ""),
@@ -3690,11 +4136,13 @@ class DevLoop:
                     "kind": kind,
                     "base_generation": int(brain.get("base_generation") or 0),
                     "overlay_paths": overlay_paths,
+                    "snapshot_fingerprint": snapshot_fingerprint,
                 }
                 # An approved agent-build is the explicit retry signal for a
                 # failed source revision; approval remains the retry gate.
                 self.queue_game_dll_request(
-                    build_request_id, metadata, force=True)
+                    build_request_id, metadata, force=True,
+                    revision=snapshot_fingerprint or None)
                 _coord_build_update(brain, "queued",
                                     wait_reason="dev_loop_queue")
                 self.start_game_build_worker()
@@ -3974,7 +4422,7 @@ class DevLoop:
                     request, "completed" if restarted else "rejected", self.last_message)
                 self.save_state("instance_restarted" if restarted else "request_rejected")
             elif action == "stop-client":
-                self.stop_processes()
+                self.stop_processes(reason="control_stop_client")
                 self.client_instances.clear()
                 self.record_control_event(request, "completed", "client stopped")
                 self.save_state("client_stopped")
@@ -4715,6 +5163,10 @@ class DevLoop:
         """
         process = self.server_process
         stopped = True
+        if self.server_pid and self.server_health():
+            self.record_termination_intent(
+                self.server_pid, "server", "server-01", "stop_server",
+                str(self.server_exe or ""))
         if process is not None and process.poll() is None:
             process.terminate()
             try:
@@ -5155,7 +5607,7 @@ class DevLoop:
         # shutdown with no replacement.
         # Capture one immutable published artifact. A worker may publish a newer
         # build concurrently, but this launch keeps one server/client identity.
-        self.stop_processes()
+        self.stop_processes(reason="launch_replace")
         self.client_instances = {}
         cleanup_ok, stopped_pids = self.reap_stray_mimita_processes()
         if not cleanup_ok:
@@ -5332,8 +5784,13 @@ class DevLoop:
             }
             self.run_metadata = metadata
             self.server_run_metadata = dict(metadata)
+            launch_base_env = dict(os.environ)
+            if self._current_control_requested_by in (
+                    "dashboard-launch-check", "post-build-verifier",
+                    "dev-loop-post-build-verification"):
+                launch_base_env.pop("MIMITA_RL_PHYSICS_BACKEND", None)
             common_env = {
-                **os.environ,
+                **launch_base_env,
                 "MIMITA_EVENTS_FILE": self.server_journal_path or self.events_path,
                 "MIMITA_INSTANCE_ID": "server-01",
                 "MIMITA_LAUNCH_ID": self.launch_id or "",
@@ -5581,8 +6038,13 @@ class DevLoop:
         # The client may run generic leave/queue cleanup that is allowed to
         # stop a server it launched through the GUI. This server belongs to
         # the dev-loop instead, so the client must never claim ownership of it.
+        client_base_env = dict(os.environ)
+        if self._current_control_requested_by in (
+                "dashboard-launch-check", "post-build-verifier",
+                "dev-loop-post-build-verification"):
+            client_base_env.pop("MIMITA_RL_PHYSICS_BACKEND", None)
         client_env = {
-            **os.environ,
+            **client_base_env,
             "MIMITA_EVENTS_FILE": self.client_journal_path or self.events_path,
             "MIMITA_INSTANCE_ID": "client-01",
             "MIMITA_LAUNCH_ID": self.launch_id or "",
@@ -6144,6 +6606,10 @@ class DevLoop:
                     f"MiMITA pid={pid} changed identity during launch; retry required",
                     {"observed": observed, "current": current})
             crash_artifacts = self._crash_artifacts(pid)
+            self.record_termination_intent(
+                pid, "client",
+                str(observed.get("instance_id") or ""),
+                "launch_reap_stray_client", expected_executable)
             try:
                 result = run_hidden(
                     ["taskkill", "/PID", str(pid), "/F"],
@@ -6196,10 +6662,23 @@ class DevLoop:
         )
         return True, stopped_pids
 
-    def stop_processes(self) -> None:
+    def stop_processes(self, reason: str | None = None) -> None:
+        reason_text = str(reason or self.termination_reason or "daemon_shutdown")
         for process in self.processes:
-            if process.poll() is None:
-                process.terminate()
+            if process.poll() is not None:
+                continue
+            instance_id = next((
+                str(item.get("instance_id") or "")
+                for item in self.client_instances.values()
+                if int(item.get("pid") or 0) == int(process.pid)), "client")
+            executable = next((
+                str(item.get("executable") or "")
+                for item in self.client_instances.values()
+                if int(item.get("pid") or 0) == int(process.pid)),
+                str(self.launch_executable or ""))
+            self.record_termination_intent(
+                process.pid, "client", instance_id, reason_text, executable)
+            process.terminate()
         deadline = time.time() + 3.0
         for process in self.processes:
             remaining = max(0.0, deadline - time.time())
@@ -6308,7 +6787,39 @@ class DevLoop:
     def _status_lines(self, snapshot: dict) -> list[str]:
         running = bool(snapshot.get("run_alive"))
         client_pids = snapshot.get("client_pids", [])
-        game_progress = read_json(ROOT / "build" / "game" / "progress.json")
+        progress_path = ROOT / "build" / "game" / "progress.json"
+        game_progress, read_error = read_json_safe(progress_path, {}, retries=4)
+        if read_error is not None:
+            if self._status_progress_error != str(read_error.get("error") or ""):
+                self._status_progress_error = str(read_error.get("error") or "")
+                self._status_progress_error_logged_monotonic = 0.0
+            self.last_status_read_error = (
+                f"{read_error.get('path')}: {read_error.get('error_type')}: "
+                f"{read_error.get('error')}")
+            now = time.monotonic()
+            if now - self._status_progress_error_logged_monotonic >= 5.0:
+                self._status_progress_error_logged_monotonic = now
+                self.record_runtime_event(
+                    "dev-loop.status.progress-read-failed",
+                    {"path": str(progress_path),
+                     "error": str(read_error.get("error") or ""),
+                     "error_type": str(read_error.get("error_type") or ""),
+                     "attempts": read_error.get("attempts"),
+                     "action": "defaulted",
+                     "using_cached": bool(self._status_progress_cache)},
+                    "status-only build progress JSON unreadable; using last known/default telemetry")
+            game_progress = dict(self._status_progress_cache) if self._status_progress_cache else {}
+        else:
+            if isinstance(game_progress, dict):
+                self._status_progress_cache = dict(game_progress)
+            else:
+                game_progress = {}
+            if self.last_status_read_error:
+                self.last_status_read_error = ""
+            if self._status_progress_error:
+                self._status_progress_error = ""
+        if not isinstance(game_progress, dict):
+            game_progress = {}
         game_jobs = game_progress.get("jobs")
         game_resource = (game_progress.get("resource")
                         if isinstance(game_progress.get("resource"), dict) else {})
@@ -6317,9 +6828,13 @@ class DevLoop:
         game_policy = game_resource.get("mode") or "unknown"
         game_pressure = ("  host-saturated-aggressive-jobs"
                          if game_resource.get("over_limit") else "")
+        try:
+            game_cpu_text = f"{float(game_cpu):.0f}%" if game_cpu is not None else "-"
+        except (TypeError, ValueError):
+            game_cpu_text = "-"
         game_jobs_line = (
             f"[DEV STATUS] BUILD JOBS: {game_jobs or '-'} jobs  "
-            f"cpu={f'{float(game_cpu):.0f}%' if game_cpu is not None else '-'}  "
+            f"cpu={game_cpu_text}  "
             f"ram_mb={game_ram if game_ram is not None else '-'}  "
             f"policy={game_policy}{game_pressure}")
         lines = [
@@ -6385,6 +6900,13 @@ class DevLoop:
         watcher.start()
         self.start_control_server()
         # The coordination brain is the durable queue if the daemon restarts.
+        published_current, _ = read_json_safe(
+            ROOT / "build" / "game" / "current.json", {})
+        if not isinstance(published_current, dict):
+            published_current = {}
+        published_revision = str(published_current.get("revision") or "")
+        published_generation = int(published_current.get("generation") or 0)
+        seen_snapshots: set[str] = set()
         for brain in _coord_build_requests_by_status("queued"):
             request_id = str(brain.get("request_id") or "")
             if not request_id:
@@ -6397,15 +6919,51 @@ class DevLoop:
                 overlay_paths = json.loads(brain.get("overlay_paths") or "[]")
             except (TypeError, json.JSONDecodeError):
                 overlay_paths = []
+            kind = str(brain.get("kind") or "integration")
+            snapshot_fingerprint = str(
+                brain.get("snapshot_fingerprint") or "").strip()
             metadata = {"request_id": request_id,
                         "agent": str(brain.get("agent") or ""),
                         "cohort": str(brain.get("cohort") or ""),
                         "issue_id": str(brain.get("issue_id") or ""),
-                        "kind": str(brain.get("kind") or "integration"),
+                        "kind": kind,
                         "base_generation": int(brain.get("base_generation") or 0),
                         "overlay_paths": overlay_paths,
-                        "paths": paths}
-            self.queue_game_dll_request(request_id, metadata, force=True)
+                        "paths": paths,
+                        "snapshot_fingerprint": snapshot_fingerprint}
+            if (snapshot_fingerprint and kind != "preview"
+                    and snapshot_fingerprint == published_revision
+                    and published_generation > 0):
+                _coord_build_update(
+                    metadata, "published", generation=published_generation,
+                    dll_path=str(published_current.get("dll") or ""),
+                    dll_sha256=str(published_current.get("code_hash") or ""))
+                self.record_runtime_event(
+                    "dev-loop.build.duplicate-rejected",
+                    {"request_id": request_id,
+                     "existing_generation": published_generation,
+                     "snapshot_fingerprint": snapshot_fingerprint,
+                     "reason": "snapshot_already_published",
+                     "rehydration": True},
+                    "startup skipped already-published queued snapshot")
+                continue
+            if snapshot_fingerprint and snapshot_fingerprint in seen_snapshots:
+                _coord_build_update(
+                    metadata, "rejected",
+                    wait_reason="same_snapshot_in_flight:rehydration")
+                self.record_runtime_event(
+                    "dev-loop.build.duplicate-rejected",
+                    {"request_id": request_id,
+                     "snapshot_fingerprint": snapshot_fingerprint,
+                     "reason": "same_snapshot_in_flight",
+                     "rehydration": True},
+                    "startup coalesced duplicate queued snapshot")
+                continue
+            if snapshot_fingerprint:
+                seen_snapshots.add(snapshot_fingerprint)
+            self.queue_game_dll_request(
+                request_id, metadata, force=True,
+                revision=snapshot_fingerprint or None)
         self.save_state("starting")
         print(f"[DEV] profile={self.profile.get('name', 'unnamed')}")
         print(f"[DEV] launch mode={self.launch_mode_id} ({self.launch_mode.get('name', 'unnamed')})")
@@ -6421,9 +6979,12 @@ class DevLoop:
 
         try:
             while not self.stop_event.is_set():
+                self.loop_heartbeat_monotonic = time.monotonic()
+                self.loop_heartbeat_utc = utc_now()
                 self.process_control_requests()
                 self.drain_build_completions()
                 self.drain_game_build_completions()
+                self.drain_post_build_verification()
                 self.maintain_process()
                 self.start_game_build_worker()
                 self.check_wait_budget()
@@ -6439,7 +7000,18 @@ class DevLoop:
                     self.save_state(self.last_status_value)
                 self.print_status(snapshot=self.last_state_snapshot)
                 self.refresh_status_animation()
+        except BaseException as error:
+            self.termination_reason = f"unhandled_exception:{type(error).__name__}"
+            try:
+                report = self.publish_daemon_exit_report(error, traceback.format_exc())
+                print(f"[DEV] unhandled daemon exception; exit report={report.get('report_path')}",
+                      file=sys.stderr)
+            except Exception:
+                traceback.print_exc()
+            raise
         finally:
+            if not self.termination_reason:
+                self.termination_reason = "daemon_shutdown"
             self.stop_event.set()
             self.shutting_down = True
             if self.build_worker is not None and self.build_worker.is_alive():
@@ -6454,7 +7026,7 @@ class DevLoop:
             self.drain_game_build_completions()
             # Only daemon-owned clients are terminated. The external server is
             # never killed here; it keeps its own console/lifetime.
-            self.stop_processes()
+            self.stop_processes(reason=self.termination_reason)
             _status_clear_hook = None
             self.cleanup_room_file(clear_code=False)
             self.stop_control_server()
@@ -9651,7 +10223,10 @@ def _print_read_only_status(current: dict, as_json: bool,
         f"superseded={game_build.get('superseded', 0)} "
         f"detail={game_build.get('detail') or '-'}"
     )
-    game_progress = read_json(ROOT / "build" / "game" / "progress.json")
+    game_progress, _progress_error = read_json_safe(
+        ROOT / "build" / "game" / "progress.json", {}, retries=4)
+    if not isinstance(game_progress, dict):
+        game_progress = {}
     game_jobs = game_progress.get("jobs")
     game_resource = (game_progress.get("resource")
                      if isinstance(game_progress.get("resource"), dict) else {})

@@ -186,12 +186,44 @@ trajectory, not proof that the NPC learned a general policy. The NPC must use
 observations and choose its own valid path; compare speed/progress and outcome
 against the demonstration while allowing alternate routes.
 
-## Gate status and cold-agent first deliverable
+## Updated capability audit — 2026-12-15
 
-- **Before implementation:** produce the read-only owner/capability/event map,
-  verify replay field availability on a short capture, reconcile the stale
-  NPC-spec sections, and list exact missing capabilities/events. Attach each
-  finding to its existing owner issue.
+The source/spec capability map is now recorded in
+`docs/specs/npc-behavior/npc-behavior.md` and in the discussion of
+`issue-b3d7a9a0efb8`. The canonical capability manifest has 69 entries. Four
+registered APIs are NPC-specific: `npc.request_goal`, `npc.clear_goal`,
+`npc.set_behavior`, and `npc.set_loadout`. Shared read APIs can find actors,
+read actor state, and raycast. General actor actions can spawn/remove/heal/damage
+or grab/release/throw actors. None provides a full NPC movement/weapon policy
+controller. In particular, Luau cannot currently give an NPC player-equivalent
+per-tick movement inputs or explicitly choose its weapon attack/technique.
+
+The full manifest, host-consumer and proof-event search commands and hit counts
+are appended to the issue. The source audit found no registered endpoint for
+NPC movement input, weapon action, route candidates, movement state, or policy
+blackboard. The scripting spec now gives Luau ownership of route and replan
+choices; native navigation supplies bounded path facts and executes the chosen
+movement.
+
+The NPC and replay specs now distinguish exact replay from dynamic NPC policy.
+Capture fixed-tick player inputs, state, contacts, target/goal context and
+outcomes; label maneuver intent and conditions; author a reusable parameterized
+Luau skill; then test it against altered start/goal/route contexts. A replay is
+the reference trace and regression case, not the live decision algorithm.
+Automatic replay-to-policy conversion is not currently present.
+
+## Gate status and cold-agent next deliverable
+
+- **Completed in the source/spec audit:** map the major C++ policy owners,
+  enumerate the current NPC-facing Luau APIs and missing generic actions,
+  reconcile stale Luau/C++ ownership language, and define how a motion demo
+  becomes a dynamic Luau skill. All details and search evidence are appended to
+  the parent issue and linked specs.
+- **Next before implementation:** inspect the current capability manifest and
+  host registration alongside each mapped call chain; produce the implementation
+  packet that groups native decision functions into migration slices, assigns
+  each slice a generic observation/action API, and lists the owning C++ mechanism
+  to retain. Verify the replay recorder's actual fields in a short capture.
 - **Gate 1:** follow the event/assertion/mutation/regression/performance matrix
   already appended to `issue-b3d7a9a0efb8`. The first runtime proof is one NPC's
   live Luau goal edit; expansion and mode acceptance follow in slices. Keep

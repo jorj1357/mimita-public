@@ -773,7 +773,7 @@
         0.20000000298023224
       ],
       "roll": 0.0,
-      "template": "octane_rl",
+      "template": "skyline_rl",
       "yaw": 0.0
     },
     {
@@ -787,7 +787,7 @@
         0.20000000298023224
       ],
       "roll": 0.0,
-      "template": "octane_rl",
+      "template": "skyline_rl",
       "yaw": 180.0
     }
   ],

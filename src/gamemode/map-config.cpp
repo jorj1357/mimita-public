@@ -1196,6 +1196,11 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                     out.spawn = readArenaVec(ball["spawn"], out.spawn);
                 out.radius = std::max(0.01f, ball.value("radius", out.radius));
                 out.visualRadius = std::max(out.radius, ball.value("visualRadius", out.visualRadius));
+                out.visualTexture = ball.value("visualTexture", out.visualTexture);
+                out.visualMaterial = ball.value("visualMaterial", out.visualMaterial);
+                out.visualOpacity = std::clamp(
+                    ball.value("visualOpacity", out.visualOpacity), 0.0f, 1.0f);
+                out.groundIndicator = ball.value("groundIndicator", out.groundIndicator);
                 out.massKg = std::max(0.01f, ball.value("massKg", out.massKg));
                 out.restitution = std::clamp(ball.value("restitution", out.restitution), 0.0f, 1.5f);
                 out.friction = std::max(0.0f, ball.value("friction", out.friction));

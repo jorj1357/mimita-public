@@ -1085,9 +1085,20 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
         if _wait_event(journal, "network.connection-state.changed",
                        client.pid, 45.0, field="to", value="Connected") is None:
             raise RuntimeError(f"second test client {client.pid} did not connect to {port}")
-        active = _wait_mode_active(
-            journal, layout.server_journal, client.pid,
-            int(server.get("pid") or 0), client)
+        profile_cfg = _profile(str(manifest.get("profile") or ""))
+        if bool(profile_cfg.get("require_mode_start", True)):
+            active = _wait_mode_active(
+                journal, layout.server_journal, client.pid,
+                int(server.get("pid") or 0), client)
+        else:
+            # Freeplay/arena profiles do not broadcast network.mode.active.
+            # Treat the connected, locally seated driver as the ready state.
+            active = _wait_event(
+                journal, "vehicle.entered", client.pid, 45.0,
+                process=client) or {}
+            if not active:
+                raise RuntimeError(
+                    f"second test client {client.pid} did not enter a local vehicle")
         info.update({"state": "online", "active_mode_tick": active.get("tick")})
         _write_instance_record(layout, manifest, "client-02", info)
         _append_event(layout, "dev-loop.parallel-run.client02-ready",

@@ -24,6 +24,7 @@
 #include "physics/physical-entity.h"
 #include "terminal/terminal-state.h"
 #include "vehicles/rocketsim-backend.h"
+#include "vehicles/rl-input-probe.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-render.h"
 #include "vehicles/vehicle-system.h"
@@ -1316,12 +1317,10 @@ void registerVehicleCommands()
             const bool on = args.empty() ? !vehiclePhysicsDebugEnabled()
                                          : (args[0] == "on" || args[0] == "1");
             setVehiclePhysicsDebugEnabled(on);
-            Terminal::instance().addLog(std::string("[VEHICLE] wheel physics overlay ") +
-                                        (on ? "on" : "off"));
-            if (on && !DebugConfig::DEBUG_VISUALS_MASTER)
-                Terminal::instance().addLog(
-                    "[VEHICLE] overlay requested but debug master is off; "
-                    "run 'dbgvis 1' to make the wheel/hitbox lines visible");
+            Terminal::instance().addLog(
+                std::string("[VEHICLE] debug overlay ") +
+                (on ? "on (saved to config/debug/rocket-league-debug.json)"
+                    : "off (saved to config/debug/rocket-league-debug.json)"));
         }
     });
 
@@ -1503,13 +1502,13 @@ void registerVehicleCommands()
         "Toggle the vehicle debug overlay flag",
         "vehicle_debug [on|off]",
         [](const std::vector<std::string>& args) {
-            static bool enabled = false;
-            if (!args.empty())
-                enabled = args[0] == "on" || args[0] == "1";
-            else
-                enabled = !enabled;
+            const bool enabled = args.empty()
+                ? !vehiclePhysicsDebugEnabled()
+                : (args[0] == "on" || args[0] == "1");
+            setVehiclePhysicsDebugEnabled(enabled);
             Terminal::instance().addLog(
-                enabled ? "[VEHICLE] debug on" : "[VEHICLE] debug off");
+                enabled ? "[VEHICLE] debug on (persisted)"
+                        : "[VEHICLE] debug off (persisted)");
         }
     });
 
@@ -1661,6 +1660,24 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "gamepad_virtual_action",
+        "Inject one bounded synthetic gamepad action (D-pad, jump, air roll)",
+        "gamepad_virtual_action <jump|airRollLeft|airRollRight|passBall|airDribble|takePossession|defendShot> <0|1>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() != 2) {
+                Terminal::instance().addLog(
+                    "[GAMEPAD] usage: gamepad_virtual_action <action> <0|1>");
+                return;
+            }
+            const bool pressed = args[1] != "0" && args[1] != "false";
+            GamepadInput::instance().setVirtualAction(args[0], pressed);
+            Terminal::instance().addLog(
+                "[GAMEPAD] virtual action " + args[0] + "=" +
+                (pressed ? "1" : "0"));
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "rl_regression_probe",
         "Run RocketGPU input-direction and infinite-boost regression probes",
         "rl_regression_probe",
@@ -1712,6 +1729,67 @@ void registerVehicleCommands()
                  {"boost_after_disable_hold", result.boostAfterDisableHold},
                  {"boost_consumed_after_disable",
                   result.boostConsumedAfterDisable},
+                 {"error", result.error}},
+                __FILE__, __LINE__, __func__);
+        }
+    });
+
+    Terminal::instance().registerCommand({
+        "rl_input_timing_probe",
+        "Run tick-duration input matrices against an independent RocketGPU reference",
+        "rl_input_timing_probe",
+        [](const std::vector<std::string>&) {
+            const RlInputTimingProbeResult result = runRlInputTimingProbe();
+            int loggedFailedCases = 0;
+            for (const RlInputTimingCaseResult& entry : result.cases) {
+                if (entry.pass || loggedFailedCases >= 12)
+                    continue;
+                ++loggedFailedCases;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.physics.backend.input_timing_probe.failed_case",
+                    "rocketgpu",
+                    "one tick-duration input reference matrix case failed",
+                    0,
+                    {{"kind", entry.kind},
+                     {"magnitude", entry.magnitude},
+                     {"duration_ticks", entry.durationTicks},
+                     {"pass", entry.pass},
+                     {"release_zero_ok", entry.releaseZeroOk},
+                     {"trajectory_match_ok", entry.trajectoryMatchOk},
+                     {"max_position_delta_m", entry.maxPositionDeltaM},
+                     {"max_velocity_delta_mps", entry.maxVelocityDeltaMps},
+                     {"max_angular_delta_radps", entry.maxAngularDeltaRadps},
+                     {"final_position_x", entry.finalPositionX},
+                     {"final_velocity_x", entry.finalVelocityX},
+                     {"final_angular_x", entry.finalAngularX},
+                     {"detail", entry.detail}},
+                    __FILE__, __LINE__, __func__);
+            }
+            Terminal::instance().addLog(
+                result.ok
+                    ? "[RL] input timing probe PASS"
+                    : "[RL] input timing probe FAIL: " + result.error);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.input_timing_probe", "rocketgpu",
+                result.ok
+                    ? "tick-duration input matrices matched an independent RocketGPU reference"
+                    : "tick-duration input reference probe failed",
+                0,
+                {{"backend", "rocketgpu"},
+                 {"ok", result.ok},
+                 {"mapping_ok", result.mappingOk},
+                 {"release_zero_ok", result.releaseZeroOk},
+                 {"trajectory_match_ok", result.trajectoryMatchOk},
+                 {"case_count", result.caseCount},
+                 {"passed_cases", result.passedCases},
+                 {"failed_cases", result.failedCases},
+                 {"failed_cases_logged", loggedFailedCases},
+                 {"max_position_delta_m", result.maxPositionDeltaM},
+                 {"max_velocity_delta_mps", result.maxVelocityDeltaMps},
+                 {"max_angular_delta_radps", result.maxAngularDeltaRadps},
+                 {"tolerance", 1e-4f},
                  {"error", result.error}},
                 __FILE__, __LINE__, __func__);
         }

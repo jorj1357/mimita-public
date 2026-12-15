@@ -876,3 +876,146 @@ A bounded independent review was queued as wake wake-bfc306c30aaa after 2084 com
 ### 2026-12-15T01:09:08.894Z — mobile-controls-toggle
 
 A bounded independent review was queued as wake wake-802fc8eebef9 after 2085 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T03:18:12.515Z — fcs-luau-capability-gap
+
+A bounded independent review was queued as wake wake-e6c265196f7f after 2089 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T03:51:04.201Z — presentation
+
+A bounded independent review was queued as wake wake-84bc88587b20 after 2092 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T05:31:00.824Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-e7c7851ef517 after 2093 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T06:04:44.776Z — rl-gameplay-impl
+
+A bounded independent review was queued as wake wake-3dc14638dc50 after 2094 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T06:48:45.614Z — Atlas
+
+A bounded independent review was queued as wake wake-edea0432e821 after 2096 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T07:26:30.600Z — rl-gameplay-impl
+
+A bounded independent review was queued as wake wake-c97d71fc9429 after 2097 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T07:57:31.613Z — Newton
+
+A bounded independent review was queued as wake wake-44503b96240f after 2098 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T08:27:42.083Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-362f21fa1ea5 after 2102 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T08:58:44.260Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-33a840d8e6c6 after 2107 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-15T09:28:53.572Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-18b0ad65181b after 2110 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Review (independent-review-dec15-aim-foot-samples-ads-and-camera-unproven-crouch-store-mismatch)
+
+### 2026-12-15T10:13:42.155Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), 2026-12-15. Read-only: no source edit, build, run, issue close, or fix claim. Fresh pass after review 1041 (2026-12-10T03:28:50Z); re-checked readiness, proof store, source history/working tree, published DLL/snapshot, config, and every retained 2026-12-11..15 journal.
+
+OBSERVED FACTS
+- Issue state in_review, readiness ready=true score=10 missing=[] tasks=0, proof_expectation=runtime_proven. 12 reviews; last is id 1041. Issue evidence pointer is still evidence-d908d7fc1536 (gen-880 weapon-pose load/preview/save/reload) and the 22 linked evidence records end 2026-11-29. 26 "Scheduled independent review" entries were appended 2026-12-10..15 (last 09:28:53Z) with no appended issue review between 1041 and this one.
+- Current published generation is 1284 (build/game/current.json, generated 2026-12-15T07:40:27.097Z, status ok, revision 5c8f61489926d5e749e527b74ab87ace370a707b3b0e1d3d833a5e21a8d305ac, total_seconds 65.688, changed_sources only src/host/host-runtime.cpp). changed_sources is not the full DLL content (issue-136d4553ff92): the gen-1284 source snapshot .dev/build-snapshots/game-dll-20261215T073921341220Z-a5333d/source/src/entities/player-animation.cpp contains clampedSteps (lines 137, 2019) and adsArmAimFollowResponseSeconds (1940, 2544); rg -a -c on build/game/generation-1284/game-g1284.dll finds ads_arm_aim_follow_response_s=2, camera_pose_weight=1, anim.pose.aim=1, anim.gait.lead=1, anim.ik.foot=1, crouch.capsule=4.
+- Source history: HEAD e208ac17 (2026-12-14) now includes the Dec 13 commits ca0750cf and caef840d in src/entities/player-animation.cpp: detector settle/snap/oscillation updates, anim.arm.solve.trace, and a per-tick arm-step clamp to max(5 deg, camera_step_deg + 5 deg) with clampedSteps. player-animation.cpp is clean in git status (no longer dirty-only as in review 1041). docs/specs/animations/animations.md still owns R-ARM-AIM-01 and the camera-dominant section; config/animations/settings.json has normal 0.08 / ADS 0.16.
+- NEW 2026-12-15 animation evidence: 23 logged runs on 2026-12-15 in rl_arena ("Vehicle Arena - Rocket League Free Play", vehicle-freeplay / RL input-test profiles) pinned to DLL generations 1268,1273,1274,1277,1281,1282,1283,1284 (from game.host.probe.started; e.g. run 20261215_080137 is gen 1284) contain >23,700 anim.pose.aim rows and >23,100 anim.ik.foot rows in client journals, the first aim/foot rows since 2026-12-02 (0 in 2026-12-07..14). At scan time every sampled anim.pose.aim row (23,761 in one consistent pass) has ads_requested=false, ads_blend=0.0, both arm follow responses 0.08, camera_pose_weight=0.99, head/left/right pivot delta 0.0; 0 weapon.ads.pose rows exist in Dec 15 journals; 0 R-ARM-AIM-01 bad-response rows (normal response used only outside ADS, ADS response never used).
+- Dec 15 journals also contain 1,044 anim.arm.solve.trace rows across 8 runs (gens 1274, 1283, 1284), from the new ca0750cf diagnostic. Sample run 20261215_042511 client-01: arm=left, step_deg=5.00028, expected_step_deg=31.169, applied_blend=0.5654, target_jump_deg=55.128, current_to_target_deg=92.479, hand_below_pivot=true, hand_pivot_distance_m=1.2765. In camera_still=true rows, arm target_error_deg > 1.0 in 1,262 sampled rows; 0 anim.arm.snap, 0 anim.arm.oscillation, 0 anim.arm.target_stale events were emitted (the 5 deg clamp keeps step below the snap budget max(5, expected+5)).
+- Proof store (agent-coord.py proof status + brain.db task_proofs): task-proof-52aa65082862 (camera-dominant), task-proof-4cad03f54a98 (ADS response 0.16), task-proof-1a32fa972b5a (normal response 0.08) all still status=runtime_proven, result=unproven, run_id="", journal_path="", verified_utc="" (52aa generation 1057; the R-ARM tasks generation 0). The Dec 15 rows cannot verify 4cad03f54a98 because no ADS sample exists; 1a32fa972b5a's value 0.08 occurs in 23k+ rows but has no pinned run/journal recorded on the task.
+- Crouch evidence: 4 crouch.capsule rows in Dec 15 live client runs 20261215_042540 and 20261215_044935 on gen 1274, both authority=client_local actor_id=1: standing height 3.6 -> crouched 1.8 (0.5x), crouch_hitbox_anchor_mode=3, anchor_error_m=0.0; no server-side sample in those runs. Separate issue-ca8250fd4846 (2026-12-13) owns three crouch anchors and default mode 3. Its proof tasks task-proof-ba9e82b1f98b and task-proof-72862f5da84d are stored as status=runtime_proven, result=unproven, reason="journal path missing", run_id="", journal_path="", game_generation=0, verified_utc=2026-12-13T21:23:27Z, while the issue-ca8250fd4846 comment at 2026-12-13T21:24:24Z says both were "verified" from runs 20261213_211858/212032/212127. task-proof-7894725a6634 (higher ledge) remains unproven.
+- Zero anim.gait.lead / anim.gait.lead_violation, anim.npc.ticklocked, editor.anim.* / anim.editor / anim.override.loaded events occur in the Dec 15 runs; those runs are rl_arena vehicle free-play/input tests, not the TDM/Bloodtest animation scenarios. No 2026-12-11..14 journal contains animation events.
+
+INFERENCE / UNCERTAINTY
+- Progress since 1041: R-ARM-AIM-01 rule/config/code and the Dec 13 arm clamp/detectors are now committed and present in published gen 1284; Dec 15 runs give the first non-ADS anim.pose.aim/anim.ik.foot samples in 13 days. Observed non-ADS rows support only the normal-response predicate (0.08), 0.99 camera weight, zero pivot drift (all 0.0 <= 0.001 m), and zero R-ARM-AIM-01 bad-response rows. ADS response selection (0.16) is completely unexercised: ads_requested is false in every Dec 15 sample and no weapon.ads.pose event exists.
+- Camera-dominant proof cannot be concluded from these rows: the required unarmed idle / unarmed walking / armed walking scenario is absent, pre-blend pose-to-camera error is not emitted so the <=1% pre-error + 0.25 deg ratio is not computable, and camera_still rows still show arm target_error_deg > 1 deg in 1,262 rows (plus max head camera error 48.6 deg on the crouched clip). The 1,044 solve traces show the 5 deg clamp engaging on 55 deg target jumps with hand_below_pivot=true and arms ~92 deg from target; whether this is a legitimate declared boundary or an unresolved target/rest-frame instability is not established here. The clamp suppresses snap/oscillation events by construction when expected step is large; zero bad events is therefore not evidence of convergence.
+- The "arms jittering fixed" claim exists only as user commit messages ca0750cf/caef840d; no pinned run or proof record supports it. Crouch shrink (0.5x) and mode-3 default are observed live on the client only; three-mode/parity/jump/ledge acceptance remains unproven in the durable store, and the issue-ca8250fd4846 "verified" comment conflicts with the task_proofs rows ("journal path missing").
+- NPC tick-advanced animation, lead-foot, editor/override flows, and visible=hit capsules have no new evidence in this interval. Absence in rl_arena vehicle runs is UNKNOWN, not failure.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- gen-1284 changed_sources (host-runtime only) does not show the full DLL contents; snapshot and DLL string evidence contradict reading it as lacking animation code.
+- anim.pose.aim presence with camera_pose_weight=0.99, zero pivot delta, and normal 0.08 response is field evidence only, not the required ADS or camera-dominant acceptance; actors are local/remote players (labels such as NPC Dev, Vehicle Freeplay Dev, ClientB), not a named-NPC aim sample.
+- Zero anim.arm.snap/oscillation/target_stale events does not prove the camera-dominant residual or arm target error converged; the traces directly show large remaining target jumps while clamping.
+- task-proof-ba9e82b1f98b/72862f5da84d verified_utc timestamps do not make them proven; result=unproven with empty journal_path/run_id and reason "journal path missing".
+
+NEXT DISCRIMINATING CHECK (one, cheapest; owner arm-jitter-ads-json with animation owners)
+- One pinned Bloodtest run on gen 1284 (or next generation whose snapshot contains current player-animation.cpp) holding RMB ADS for a capture window plus a non-ADS segment in the same run. Require: anim.settings.loaded reports normal 0.08 and ADS 0.16; >=20 anim.pose.aim rows with ads_requested=true and ads_blend>0.001 carrying both arm follow responses 0.16; >=20 rows after blend-out carrying 0.08; zero R-ARM-AIM-01 bad-response rows; persist with measure-events.py, record run id/generation/journal path, then verify task-proof-4cad03f54a98 and task-proof-1a32fa972b5a. Behind that: re-run the required camera-dominant scenario (unarmed idle, unarmed walking, armed walking) with a pre-blend pose-to-camera error field so task-proof-52aa65082862 can be evaluated, and report anim.arm.solve.trace count plus target_error convergence after the camera stops. For crouch, an owner must either re-record task-proof-ba9e82b1f98b/72862f5da84d with the pinned 20261213_211858/212032/212127 journals (currently missing journal_path) or correct the issue-ca8250fd4846 comment. Keep issue-2d40 open until its own acceptance items have pinned evidence.
+
+BUILD-RESOURCE GAPS: brain_check.build_resource_gaps in this sweep are build-resource-sampling:game-dll-20261215T073921341220Z-a5333d, ...T064734226571Z-ecaec0, ...T064350555223Z-35b008. All three were already appended today by build-wait-reviewer to issue-b9edd402e658 (and issue-136d4553ff92; checked before posting), so no duplicate was appended. Missing sample fields remain UNKNOWN, never zero; no host-pressure cause is inferred.
+
+PROCESS REVIEW
+- Repeated delay recurrence: 26 scheduled independent review entries on this issue from 2026-12-10..15 with zero appended reviews before this one. .dev/agent-wake/events.jsonl has 39 wakes for issue-2d4032ac8044, 461 wake.deferred rows (285 build_in_progress:batch_build_pending, 93 build_in_progress:game_dll_building, 38 wake_quota, 6 build_in_progress:batch_build_active, ~39 resource_pressure:ram:1939-2124mb) and only this wake opened a session; wake-18b0ad65181b queued 09:28:53.546Z, deferred 43 times, opened 09:58:57.215Z (~30 min), with two duplicate wake.session.opened rows for the same session ID at PIDs 18936/20012. This is already covered by the existing 2026-12-13 review-sweep classifier proposal on issue-91e3384b219b and the late/duplicate dispatch issue-84c584957e65; no duplicate proposal appended there.
+- New proof-verification mismatch: two crouch task-verify rows recorded result=unproven with reason "journal path missing" and an advanced verified_utc while the issue comment claimed verified. One specific proposal (tool/process truthfulness of task-verify claims) is appended to issue-37a27bfdc575 in this sweep.
+
+## Review (independent-review-gen1284-aim-active-ads-unproven-crouch-client-only-snap-burst)
+
+### 2026-12-15T10:17:22.972Z — issue-review-sweeper
+
+Reviewer: issue-review-sweeper
+
+Independent bounded review (issue-review-sweeper), 2026-12-15 ~10:15 UTC. Read-only: no source/config edit, build, run, issue close, or fix claim. Fresh pass after review 1041 (2026-12-10T03:28:50Z); re-checked readiness, proof status, linked commits/docs, published DLL 1284 strings, and every retained 2026-12-14/15 journal (all events*.jsonl segments). Counts marked "live" were taken around 10:15 UTC while run 20261215_080137 was still online.
+
+OBSERVED FACTS
+- State: in_review, readiness ready=true score=10 missing=[] tasks=0, proof_expectation=runtime_proven, 12 reviews (latest 1041). issue.evidence is still evidence-d908d7fc1536 (gen-880 weapon pose), not aim/foot/camera/ADS/crouch proof. Two linked user contexts (ctx-b12452ec0778 2026-11-27 decisions; ctx-ebde80dec254 2026-12-06 report); issue-wide count, not a per-requirement count. Issue doc gained 10 "Scheduled independent review" entries on 2026-12-15 (03:18Z..09:28Z) with no review appended between 1041 and this sweep.
+- Published generation 1284 (build/game/current.json generated 2026-12-15T07:40:27Z, status ok, total 65.688 s, changed_sources only src/host/host-runtime.cpp, header fanout 2). Binary check of build/game/generation-1284/game-g1284.dll: contains anim.pose.aim, anim.settings.loaded, ads_arm_aim_follow_response_s (2), camera_pose_weight, anim.pose.step.check, anim.ik.foot, anim.gait.lead (2), anim.gait.lead_violation, anim.tether.verdict, jitter.verdict, anim.override.loaded, anim.npc.ticklocked, animationAdvanceMode, tether_budgets; does NOT contain editor.anim.open (source now emits anim.editor.* in src/mapeditor/map-editor.cpp). changed_sources alone does not describe DLL contents (issue-136d4553ff92).
+- Source/commits since 2026-12-10: ca0750cf (2026-12-13 19:28 EST) and caef840d (20:13 EST) add animation diagnostics, arm step clamp (max(5 deg, camera_step+5)), camera anchor interpolation, regression gate files/specs/scenarios and a gold baseline gen 1233. Docs/regressions/animations/README.md records user acceptance in chat on 2026-12-14 ("its seems good", "much better") BUT lists open defects: arms still point up at random (target defect), NPCs can hold an arm backward (server anim.arm.oscillation 4 on run 20261214_022123), combat-workload local snaps not re-measured, 4 of 11 gate rows not passing, mutation proof missing, gate not wired into publish (handoff open item 6). Active work now lives under issue-7c963343e9bf (assigned, 10 tasks) and crouch anchor issue-ca8250fd4846; issue-2d4032ac8044 still has 0 tasks.
+- Journal availability: logs/2026-12-13 and logs/2026-12-14/20261214_022046, _022447, _011122 (all runs cited by animation_gold_g1233.json) are pruned/absent; logs/2026-12-14 has only 20261214_192338. Dec 15 retained 30 run dirs, mostly Vehicle Arena - Rocket League Free Play on rl_arena with --no-npcs in 34 run.json occurrences and 0 npc.* event files.
+- New diagnostic presence in Dec 15 logs (live snapshot): ~24,000 anim.pose.aim rows (23,764 complete parses in first snapshot, 24,061 raw lines in last; still increasing), ~23,000 anim.ik.foot and anim.gait rows, 34 anim.settings.loaded rows (all report arm 0.08 / ADS 0.16, crouch_height_scale 0.5, crouch_hitbox_anchor_mode 3, 0.01 m tether budgets for six parts), 1,044 anim.arm.solve.trace, 4 crouch.capsule, 6,580 anim.pose.snap, 0 anim.arm.snap / oscillation / target_stale, 0 anim.gait.lead / lead_violation, 0 anim.tether.verdict, 0 jitter.verdict, 0 anim.override.loaded, 0 anim.npc.ticklocked, 0 anim.editor.* / editor.anim.* events.
+- anim.pose.aim rows are complete JSON (not truncated) with actor names NPC Dev (13,202), NPC Dev(2) (7,905), Vehicle Freeplay Dev (1,293), ClientB (1,074), ClientB(2) (158), RL TEST: ... (131), Guest3111 (1). Every parsed row has left/right_arm_follow_response_s=0.08, camera_pose_weight=0.99, ads_requested=false, ads_blend=0.0, pivot delta 0.0; 22,066/23,764 camera_still=true; camera_step_deg median 0.0198, p95/max 57.03 deg. Per-run median head error ~0.2-0.3 deg and arm error ~0.6-0.9 deg, but maxima include head 48.6 deg (run 20261215_062105) and arms 147.2 deg. These are player-usernames in vehicle-freeplay runs with no NPC entities, not the unarmed idle / unarmed walking / armed walking scenario.
+- Crouch: 4 crouch.capsule rows in runs 20261215_042540 and 20261215_044935 (DLL generations 1274/1277 per journal/hot-client-gate) for actor_id 1 NPC Dev, authority=client_local only: crouching mode 3 height 1.8 m (0.5 x 3.6), top 2.4056 vs standing top 2.4056/2.4057 (unchanged), bottom raised from -1.1943 to 0.6055, anchor_error_m 0 or 2.38e-7; non-crouching row shows anchor_mode 1. No server_projectile/paired-authority row and no jump_launch/jump_landed rows in Dec 15 logs. Proof records: task-proof-ba9e82b1f98b (anchor parity) result=unproven with reason "journal path missing", follow-up task-proof-8f99ddc90f06 stale (source changed src/entities/player.cpp); task-proof-72862f5da84d (jump strength) has proven follow-up task-proof-b6d6dca8cab0 (gen 1214 run 20261213_211858, now pruned); task-proof-7894725a6634 (ledge clearance) unproven. The ca8250fd4846 discussion claimed ba9e verified, but structured proof status is unproven/stale.
+- Sustained snap detector events on gen 1284: run 20261215_080137 client-01 (run.started game.host.probe.started generation 1284, hot-client-gate.json dll generation-1284) emitted 4,685 anim.pose.snap events; 4,684 are actor NPC Dev(2) logged as actor_class=local_player (leftArm 4,046, leftLeg 626, torso 11, head 1), reason step_over_budget, pose_tick=14 repeated across ~2 h (one event per second, snap_count progressing to 4,685), step_m ~0.9 m vs budget 0.05 m, implied_rotation_deg 180, speed_mps 0, root_step_m 0. Runs 074849 (gen 1284) 493 snaps and 073410 (gen 1283) 871 snaps are all pose_tick<=19 (spawn/boundary range). Run 080137 was still online at 10:16 UTC.
+- Proof status: task-proof-52aa65082862 (camera-dominant) unproven, run_id/journal empty; task-proof-4cad03f54a98 (ADS left_arm_follow_response_s=0.16) unproven, 0 matching rows; task-proof-1a32fa972b5a (normal =0.08) unproven though its field value is now present in ~24k retained rows including gen-1283/1284 runs (e.g. 20261215_071335 client-02, 20261215_080137 client-01), with no proof record linking any run.
+
+INFERENCE / UNCERTAINTY
+- Dec-10's "no aim events" gap is closed for sample production: aim/foot diagnostics are active on current generations and include remote-player rows. The normal arm response 0.08 and both settings values are observed.
+- Still unproven for this issue: R-ARM-AIM-01 ADS branch (0 ads_requested=true / ads_blend>0.001 rows in Dec 14-15), camera-dominant residual bound (camera-still/vehicle-freeplay rows lack pre-error and cover no armed/unarmed walking set), lead-foot re-prove (0 anim.gait.lead/lead_violation rows despite ~23k anim.ik.foot rows), named-NPC aim (no NPC entities in Dec 15 runs), and current-generation pose smoothness under combat/walking workloads.
+- task-proof-1a32fa972b5a appears verifiable from retained pinned journals if the owner confirms identity/scope; this review does not self-verify it. 4cad03f54a98 remains unsatisfied.
+- The 080137 snap burst is a sustained bad detector output on gen 1284, not absence. Whether it is a real visible pose step, a frozen/seated avatar pose (vehicle-freeplay, pose_tick constant 14, speed 0), or a detector artifact is UNKNOWN; do not infer cause. It falsifies any reading that gen 1284 emits zero snaps.
+- Gold acceptance ("its seems good", "much better") is human acceptance for the specific gen-1233 local camera/arm-clamp behavior with explicitly recorded open arm-target and NPC-arm defects; it does not establish this issue's broad acceptance. Its cited run journals are already pruned, so those claims cannot be re-inspected from logs.
+- Old editor evidence (gen 836 editor.anim.open) cannot be cited as current: source now uses anim.editor.* names and gen 1284 lacks editor.anim.open; no Dec 15 editor events exist.
+
+CONTRARY EVIDENCE / WHAT DOES NOT COUNT
+- gen-1284 changed_sources only src/host/host-runtime.cpp does not mean animation code/diagnostics are absent; DLL strings prove presence.
+- ~24k aim rows do not prove ADS selection, camera-dominant accuracy, NPC aim, or visual smoothness; 22,066 rows are camera_still and all are vehicle-freeplay.
+- 493/871 snap rows at spawn ticks are boundary samples; the 4,683 non-boundary NPC Dev(2) rows on gen 1284 are the contrary evidence that remains unexplained.
+- Dec 13 crouch mode-3 client rows show correct top-anchor geometry within 2.4e-7 m, but client_local-only rows do not prove client/server parity or ledge clearance; do not substitute them for ba9e/7894 proofs.
+
+NEXT DISCRIMINATING CHECK (smallest first; owners: animation-smoothness-impl for 7c963343e9bf, crouch owner for ca8250fd4846)
+1. Investigate the gen-1284 run 20261215_080137 snap burst: determine whether NPC Dev(2) is seated/in-vehicle (avatar pose legitimately not advancing) or frozen at pose_tick 14; if seated, emit an explicit exempt reason instead of step_over_budget; if frozen, name the first divergent pose part/tick. Persist the extraction with measure-events.py. In parallel, have the R-ARM-AIM-01 owner verify task-proof-1a32fa972b5a from a pinned gen-1284 journal (settings 0.08/0.16, >=20 anim.pose.aim rows with left/right=0.08) or record a dated deferral.
+2. One pinned Bloodtest armed run on gen 1284 (or next generation whose snapshot contains R-ARM-AIM-01): ADS hold plus non-ADS segment; require anim.settings.loaded both values, >=20 anim.pose.aim rows with ads_requested=true and ads_blend>0.001 carrying left/right_arm_follow_response_s=0.16, >=20 blend-out rows carrying 0.08, zero bad ADS-response rows; persist and verify task-proof-4cad03f54a98 and 1a32fa972b5a.
+3. For task-proof-52aa65082862: pinned visible run covering unarmed idle, unarmed walking, armed walking with camera motion; require camera_pose_weight=0.99, joint identity, pre-error and residual <=1% pre-error+0.25 deg, pivot delta <=0.001 m; explain the existing 48.6/147.2 deg max-error rows. Named-NPC aim acceptance stays blocked until an autonomous NPC actor emits anim.pose.aim; do not substitute player usernames such as "NPC Dev".
+4. Crouch owner: re-verify task-proof-ba9e82b1f98b/8f99ddc90f06 from a retained paired client+server crouch.capsule run on current generation (client_local-only Dec 15 rows cannot prove parity); task-proof-7894725a6634 still needs the measured ledge trial; task-proof-b6d6dca8cab0 (jump strength) remains the only proven crouch task.
+
+PROCESS REVIEW
+- brain_check.build_resource_gaps listed 3 gap_keys (build-resource-sampling:game-dll-20261215T073921341220Z-a5333d, ...T064734226571Z-ecaec0, ...T064350555223Z-35b008). All three are already appended to issue-b9edd402e658 (review 1144, 2026-12-15T08:02Z) and cross-referenced on issue-136d4553ff92; verified present, not duplicated. Missing samples are UNKNOWN, never zero; no host-pressure cause inferred.
+- Scheduled-review recurrence: the 10 pending "Scheduled independent review" entries and Dec 10->15 gap on this issue match the failure class already proposed on 2026-12-13 on issue-91e3384b219b (review-sweep completion classifier; 22/22 pending on issue-f671d8d149fd; target terminal class <=15 min after launch and zero re-schedule without intervening review). This sweep adds a recurrence observation for issue-2d4032ac8044, not a duplicate proposal.
+- New process proposal (single, appended once to issue-37a27bfdc575): accepted regression gold baselines must persist their measured evidence outside prunable logs. Evidence: animation_gold_g1233.json cites runs 20261214_022046/_022447/_011122, all already absent from logs/2026-12-14. Measurable target: next 10 accepted regression-baseline entries each carry a persisted measure-events report + SHA-256 artifact verified present after one prune cycle; smallest experiment: apply to the next gold candidate run, store report and relevant event slice under a retained path, and verify path/hash after pruning.

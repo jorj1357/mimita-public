@@ -200,7 +200,7 @@ void registerMapEditorCommands()
     auto& terminal = Terminal::instance();
     terminal.registerCommand({
         "mapeditor", "Enter/leave the freecam map editor or run an editor action",
-        "mapeditor [0|1|status|save|reload|freeze <0|1>|rebuild_collision|autosave|focus|add <entity <type>|block|vehicle [template]|bombsite|route|cart|chunk <geometry>|zone <seed>> [id]|chunk_connector <chunkId> <connectorId> <side> <orientation> [tags...]|spawn_vehicle [id]|vehicle_wheel <index> <hub x y z|radius|width> [values]|route_checkpoint <0|1>|route_final <0|1>|route_enabled <0|1>|route_radius <m>|route_bonus <sec>|route_wait <ticks>|route_move <up|down>|route_validate|cart_origin_to_route_start|route_start_to_cart_origin|nudge <dx> <dy> <dz>|set_position <x> <y> <z>|set_radius <m>|select <id>|select_kind <entity|block|vehicle|bombsite|route|cart|glb|all>|select_route|selectall|copy|paste|cut|duplicate|delete|undo|redo|glbdump|chunk_field <id> <field> <value>|zone_field <id> <field> <value>|env|env_set <field> <value...>|env_panel <0|1>|help]",
+        "mapeditor [0|1|status|save|reload|freeze <0|1>|rebuild_collision|autosave|focus|add <entity <type>|block|vehicle [template]|bombsite|goal [team] [id]|route|cart|chunk <geometry>|zone <seed>> [id]|chunk_connector <chunkId> <connectorId> <side> <orientation> [tags...]|spawn_vehicle [id]|vehicle_wheel <index> <hub x y z|radius|width> [values]|goal_field <id> <team|enabled|center|halfExtents|facing|yaw|id> <value...>|route_checkpoint <0|1>|route_final <0|1>|route_enabled <0|1>|route_radius <m>|route_bonus <sec>|route_wait <ticks>|route_move <up|down>|route_validate|cart_origin_to_route_start|route_start_to_cart_origin|nudge <dx> <dy> <dz>|set_position <x> <y> <z>|set_radius <m>|select <id>|select_kind <entity|block|vehicle|bombsite|goal|route|cart|glb|all>|select_route|selectall|copy|paste|cut|duplicate|delete|undo|redo|glbdump|chunk_field <id> <field> <value>|zone_field <id> <field> <value>|env|env_set <field> <value...>|env_panel <0|1>|help]",
         [](const std::vector<std::string>& args) {
             MapEditor& editor = MapEditor::instance();
             if (args.empty()) {
@@ -552,7 +552,7 @@ void registerMapEditorCommands()
                 if (!editor.active() && !editor.setActive(true)) return;
                 if (args.size() < 2) {
                     Terminal::instance().addLog(
-                        "[MAPEDIT] select_kind <entity|block|vehicle|bombsite|route|cart|glb|all>");
+                        "[MAPEDIT] select_kind <entity|block|vehicle|bombsite|goal|route|cart|glb|all>");
                     return;
                 }
                 editor.selectKind(args[1]);
@@ -790,6 +790,10 @@ void registerMapEditorCommands()
                         catch (...) { radius = 4.0f; }
                     }
                     editor.addBombSite(args.size() > 2 ? args[2] : "", radius);
+                } else if (kind == "goal" || kind == "goal_volume" ||
+                           kind == "goalvolume") {
+                    editor.addGoalVolume(args.size() > 2 ? args[2] : "blue",
+                                         args.size() > 3 ? args[3] : "");
                 } else if (kind == "route") {
                     editor.addRoutePoint(args.size() > 2 ? args[2] : "");
                 } else if (kind == "cart") {
@@ -951,6 +955,23 @@ void registerMapEditorCommands()
                 } catch (const std::exception&) {
                     Terminal::instance().addLog("[MAPEDIT] invalid wheel value");
                 }
+                return;
+            }
+            if (command == "goal_field") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (args.size() < 3) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] goal_field <id> <team|enabled|center|halfExtents|facing|yaw|id> <value...>");
+                    return;
+                }
+                const std::string goalId = args[1];
+                const std::string field = args[2];
+                std::vector<std::string> values;
+                for (size_t i = 3; i < args.size(); ++i)
+                    values.push_back(args[i]);
+                std::string error;
+                if (!editor.setGoalField(goalId, field, values, error))
+                    Terminal::instance().addLog("[MAPEDIT] " + error);
                 return;
             }
             if (command == "route_checkpoint" || command == "route_final" ||

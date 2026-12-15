@@ -1308,9 +1308,10 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     // the general debug-visual master toggle.
     rl_lab::drawProductionLabWorld(camera);
 
-    if (gDebugVisEnabled) {
+    if (gDebugVisEnabled || vehiclePhysicsDebugEnabled()) {
         MIMITA_PERF_SCOPE("Rendering::Debug::NpcSceneOverlay");
-        npcSystem.drawDebug(camera);
+        if (gDebugVisEnabled)
+            npcSystem.drawDebug(camera);
         drawDebugStuff(player, camera, world);
     }
 

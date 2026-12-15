@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -189,6 +190,38 @@ std::wstring widenUtf8(const char* text) {
         ::MultiByteToWideChar(CP_UTF8, 0, text, -1, result.data(), length);
     }
     return result;
+}
+
+std::string narrowUtf8(const std::wstring& text) {
+    if (text.empty()) {
+        return std::string();
+    }
+    const int length = ::WideCharToMultiByte(
+        CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (length <= 0) {
+        return std::string();
+    }
+    std::string result(static_cast<std::size_t>(length - 1), '\0');
+    if (length > 1) {
+        ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1,
+                              result.data(), length, nullptr, nullptr);
+    }
+    return result;
+}
+
+std::uint64_t hostGenerationFromPath(const std::string& path) {
+    const std::string marker = "generation-";
+    const std::size_t at = path.find(marker);
+    if (at == std::string::npos) return 0;
+    std::size_t cursor = at + marker.size();
+    std::uint64_t value = 0;
+    bool digits = false;
+    while (cursor < path.size() && path[cursor] >= '0' && path[cursor] <= '9') {
+        digits = true;
+        value = value * 10 + static_cast<std::uint64_t>(path[cursor] - '0');
+        ++cursor;
+    }
+    return digits ? value : 0;
 }
 
 void hostLogText(void*, std::int32_t category, std::int32_t level, const char* message) {
@@ -1604,6 +1637,62 @@ void emitProbeEvent(const char* eventName, const char* reason, std::uint32_t tic
         tick, fields, __FILE__, __LINE__, __FUNCTION__);
 }
 
+// Rule R-DEVLOOP-HOTSWAP-ROLLBACK-01 helpers. The host writes the failed
+// candidate and preserved last-known-good identity where the dev-loop
+// verification and the next normal launch can read them.
+std::string hostNormalizeDllPath(std::string value) {
+    std::replace(value.begin(), value.end(), '\\', '/');
+#ifdef _WIN32
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+#endif
+    return value;
+}
+
+nlohmann::json hostReadJsonFile(const std::string& path) {
+    std::ifstream input(path);
+    if (!input.is_open()) return nlohmann::json();
+    try {
+        nlohmann::json value;
+        input >> value;
+        return value;
+    } catch (const std::exception&) {
+        return nlohmann::json();
+    }
+}
+
+void hostWriteJsonFile(const std::string& path, const nlohmann::json& value) {
+    std::error_code error;
+    const auto parent = std::filesystem::path(path).parent_path();
+    if (!parent.empty()) std::filesystem::create_directories(parent, error);
+    std::ofstream output(path, std::ios::trunc);
+    if (!output.is_open()) return;
+    output << value.dump(2) << "\n";
+}
+
+void hostWriteHotswapFailed(std::uint64_t failedGeneration,
+                            const std::string& failedDll,
+                            std::uint64_t lastGoodGeneration,
+                            const std::string& lastGoodDll,
+                            const std::string& reason,
+                            const nlohmann::json& extra = nlohmann::json::object()) {
+    nlohmann::json failed = {
+        {"schema_version", 1},
+        {"failed_generation", failedGeneration},
+        {"failed_dll", failedDll},
+        {"last_known_good_generation", lastGoodGeneration},
+        {"last_known_good_dll", lastGoodDll},
+        {"reason", reason},
+        {"source", "host-runtime"},
+    };
+    if (extra.is_object()) {
+        for (auto it = extra.begin(); it != extra.end(); ++it) {
+            failed[it.key()] = it.value();
+        }
+    }
+    hostWriteJsonFile(".dev/hotswap-failed.json", failed);
+}
+
 // ── Hot journal rotation policy cache ───────────────────────────────────
 // The game generation registers a LogRotationPolicyV1 once during initialize.
 // Only the sampled value and revision are kept; the resident write path reads
@@ -1930,20 +2019,87 @@ bool HostRuntime::startFromEnvironment() {
 
     std::string dllPath;
     std::uint64_t dllGeneration = 0;
-    if (const char* configured = std::getenv("MIMITA_GAME_DLL")) {
-        dllPath = configured;
-    } else {
+    bool restoredFromFailedSwap = false;
+    std::uint64_t restoredFailedGeneration = 0;
+    std::string restoredFailedDll;
+    // main.cpp exports MIMITA_GAME_DLL from current.json for normal launches.
+    // Always resolve the manifest generation too instead of relying on the
+    // module-local version field (which is hardcoded to 1).
+    std::string manifestDll;
+    std::uint64_t manifestGeneration = 0;
+    {
         std::ifstream current("build/game/current.json");
         if (current.is_open()) {
             try {
                 nlohmann::json metadata;
                 current >> metadata;
-                dllPath = metadata.value("dll", std::string());
-                dllGeneration = metadata.value("generation", std::uint64_t{0});
+                manifestDll = metadata.value("dll", std::string());
+                manifestGeneration = metadata.value(
+                    "generation", std::uint64_t{0});
             } catch (const std::exception&) {
-                dllPath.clear();
+                manifestDll.clear();
+                manifestGeneration = 0;
             }
         }
+    }
+    if (const char* configured = std::getenv("MIMITA_GAME_DLL")) {
+        dllPath = configured;
+    } else {
+        dllPath = manifestDll;
+        dllGeneration = manifestGeneration;
+    }
+    if (dllGeneration == 0 && !dllPath.empty() && !manifestDll.empty() &&
+        hostNormalizeDllPath(dllPath) == hostNormalizeDllPath(manifestDll)) {
+        dllGeneration = manifestGeneration;
+    }
+    if (dllGeneration == 0) {
+        dllGeneration = hostGenerationFromPath(dllPath);
+    }
+    // R-DEVLOOP-HOTSWAP-ROLLBACK-01: a candidate marked failed by a prior swap
+    // must not be launched; resolve the preserved last-known-good DLL.
+    const nlohmann::json failed = hostReadJsonFile(".dev/hotswap-failed.json");
+    if (failed.is_object() && !failed.empty()) {
+        const std::uint64_t failedGeneration =
+            failed.value("failed_generation", std::uint64_t{0});
+        const std::string failedDll = failed.value("failed_dll", std::string());
+        const bool matchesFailed = failedGeneration != 0 &&
+            (failedGeneration == dllGeneration ||
+             (!failedDll.empty() && !dllPath.empty() &&
+              hostNormalizeDllPath(failedDll) == hostNormalizeDllPath(dllPath)));
+        if (matchesFailed) {
+            std::uint64_t goodGeneration = 0;
+            std::string goodDll;
+            const nlohmann::json good =
+                hostReadJsonFile("build/game/last-known-good.json");
+            if (good.is_object() && !good.empty()) {
+                goodGeneration = good.value("generation", std::uint64_t{0});
+                goodDll = good.value("dll", std::string());
+            }
+            if (goodGeneration == 0 || goodDll.empty() ||
+                !std::filesystem::exists(goodDll)) {
+                goodGeneration = failed.value(
+                    "last_known_good_generation", std::uint64_t{0});
+                goodDll = failed.value("last_known_good_dll", std::string());
+            }
+            if (goodGeneration != 0 && !goodDll.empty() &&
+                goodGeneration != failedGeneration &&
+                std::filesystem::exists(goodDll)) {
+                restoredFromFailedSwap = true;
+                restoredFailedGeneration = failedGeneration;
+                restoredFailedDll = failedDll;
+                dllPath = goodDll;
+                dllGeneration = goodGeneration;
+            }
+        }
+    }
+    if (restoredFromFailedSwap) {
+        emitProbeEvent("game.generation.restored",
+                       "normal launch restored last-known-good after failed swap", 0,
+                       nlohmann::json{{"failed_generation", restoredFailedGeneration},
+                                      {"failed_dll", restoredFailedDll},
+                                      {"last_known_good_generation", dllGeneration},
+                                      {"dll", dllPath},
+                                      {"reason", "previous_failed_swap"}});
     }
     if (dllPath.empty() || !std::filesystem::exists(dllPath)) {
         emitProbeEvent("game.host.inactive", "no built generation", 0,
@@ -1986,12 +2142,17 @@ bool HostRuntime::startFromEnvironment() {
         return false;
     }
 
-    const std::uint64_t generation = candidate.generation != 0 ? candidate.generation : 1;
+    // The ready/current manifest generation is the identity of the loaded DLL;
+    // the module-local version field is not the build generation.
+    const std::uint64_t generation = dllGeneration != 0
+        ? dllGeneration
+        : (candidate.generation != 0 ? candidate.generation : 1);
+    candidate.generation = generation;
     barrier_.beginGeneration(generation);
     loader_.commit(std::move(candidate));
     applyPendingLogRotationPolicy(generation);
     setGenerationAttached(true);
-    activePublishedGeneration_ = dllGeneration != 0 ? dllGeneration : generation;
+    activePublishedGeneration_ = generation;
     probeEnabled_.store(true, std::memory_order_release);
     started_ = true;
 
@@ -2132,10 +2293,100 @@ HostResult HostRuntime::driveTick(double deltaSeconds) {
         emitProbeEvent("game.frame.tick-failed", "game tick returned failure", 0,
                        nlohmann::json{{"generation", generation},
                                       {"result", static_cast<int>(result)}});
+        if (pendingValidationGeneration_ == generation) {
+            rollbackPendingGeneration("candidate_first_tick_failed");
+            return HostResult::Ok;
+        }
         return result;
     }
     ++tick_;
+    if (pendingValidationGeneration_ == generation) {
+        ++pendingValidationTicks_;
+        if (pendingValidationTicks_ >= 1) {
+            pendingValidationGeneration_ = 0;
+            pendingValidationTicks_ = 0;
+            emitProbeEvent("game.generation.validation_passed",
+                           "candidate generation completed its first successful tick", 0,
+                           nlohmann::json{{"generation", generation}});
+        }
+    }
     return HostResult::Ok;
+}
+
+void HostRuntime::rollbackPendingGeneration(const std::string& reason) {
+    std::lock_guard<std::mutex> swapLock(swapMutex_);
+    const std::uint64_t failedGeneration = pendingValidationGeneration_;
+    if (failedGeneration == 0) return;
+    const std::uint64_t goodGeneration = pendingValidationPreviousGeneration_;
+    const std::string goodOriginal = pendingValidationPreviousDll_;
+    const std::string goodCopy = pendingValidationPreviousCopy_;
+    const std::string candidateDll = pendingValidationCandidateDll_;
+    pendingValidationGeneration_ = 0;
+    pendingValidationTicks_ = 0;
+    lastFailedGeneration_ = failedGeneration;
+    lastFailedDll_ = candidateDll;
+    lastFailedAt_ = std::chrono::steady_clock::now();
+    emitProbeEvent("game.generation.rollback",
+                   "candidate failed first tick; rolling back to last-known-good", 0,
+                   nlohmann::json{{"failed_generation", failedGeneration},
+                                  {"failed_dll", candidateDll},
+                                  {"last_known_good_generation", goodGeneration},
+                                  {"last_known_good_dll", goodOriginal},
+                                  {"reason", reason},
+                                  {"path", ".dev/hotswap-failed.json"}});
+    hostWriteHotswapFailed(failedGeneration, candidateDll, goodGeneration,
+                           goodOriginal, reason,
+                           nlohmann::json{{"restored_in_process", true}});
+    noteSwapSuspend();
+    barrier_.beginQuiesce(QuiesceMode::Swap);
+    barrier_.finishQuiesce(2000);
+    const GameModuleV1* badApi = loader_.active();
+    if (badApi && badApi->shutdown) {
+        try { badApi->shutdown(); } catch (...) {}
+    }
+    discardPendingLogRotationPolicy();
+    LoadedGeneration candidate;
+    HostResult loaded = HostResult::NotFound;
+    if (!goodCopy.empty() && std::filesystem::exists(goodCopy)) {
+        loaded = loader_.loadCandidate(widenUtf8(goodCopy.c_str()), &services_,
+                                       &candidate);
+    }
+    if (loaded == HostResult::Ok) {
+        candidate.generation = goodGeneration;
+        loader_.commit(std::move(candidate));
+        applyPendingLogRotationPolicy(goodGeneration);
+        setGenerationAttached(true);
+        noteSwapResume();
+        activePublishedGeneration_ = goodGeneration;
+        lastReadyGeneration_ = goodGeneration;
+        barrier_.beginGeneration(goodGeneration);
+        nlohmann::json ready = hostReadJsonFile(readyPath_);
+        if (ready.is_object() && !ready.empty()) {
+            ready["status"] = "ready";
+            ready["generation"] = goodGeneration;
+            ready["dll"] = goodCopy;
+            ready["restored_from_failed_generation"] = failedGeneration;
+            hostWriteJsonFile(readyPath_, ready);
+        }
+        emitProbeEvent("game.generation.restored",
+                       "restored last-known-good generation in-process", 0,
+                       nlohmann::json{{"failed_generation", failedGeneration},
+                                      {"failed_dll", candidateDll},
+                                      {"generation", goodGeneration},
+                                      {"last_known_good_generation", goodGeneration},
+                                      {"dll", goodCopy},
+                                      {"reason", reason}});
+    } else {
+        lastFailedGeneration_ = failedGeneration;
+        noteSwapResume();
+        emitProbeEvent("game.generation.rollback-restore-failed",
+                       "could not reload last-known-good generation", 0,
+                       nlohmann::json{{"failed_generation", failedGeneration},
+                                      {"last_known_good_generation", goodGeneration},
+                                      {"dll", goodCopy},
+                                      {"result", static_cast<int>(loaded)}});
+        barrier_.resumeGeneration();
+    }
 }
 
 HostResult HostRuntime::driveRender(void* renderContext) {
@@ -2881,16 +3132,37 @@ void HostRuntime::poll() {
         now - lastFailedAt_ < std::chrono::seconds(5)) {
         return;
     }
+    const std::uint64_t oldGeneration =
+        activePublishedGeneration_ != 0 ? activePublishedGeneration_
+                                        : loader_.activeGeneration();
+    const std::string oldDll =
+        narrowUtf8(loader_.activeGenerationInfo().path);
+    hostWriteJsonFile(".dev/hotswap-active.json",
+                      nlohmann::json{{"schema_version", 1},
+                                     {"phase", "begin"},
+                                     {"old_generation", oldGeneration},
+                                     {"old_dll", oldDll},
+                                     {"candidate_generation", generation},
+                                     {"candidate_dll", dll}});
     if (!std::filesystem::exists(dll)) {
         lastFailedGeneration_ = generation;
         lastFailedDll_ = dll;
         lastFailedAt_ = now;
+        hostWriteHotswapFailed(generation, dll, oldGeneration, oldDll,
+                               "candidate_missing");
         emitProbeEvent("game.generation.activate-failed", "candidate missing", 0,
                        nlohmann::json{{"generation", generation}, {"dll", dll}});
+        emitProbeEvent("game.generation.rollback",
+                       "candidate missing; last-known-good remains active", 0,
+                       nlohmann::json{{"failed_generation", generation},
+                                      {"failed_dll", dll},
+                                      {"last_known_good_generation", oldGeneration},
+                                      {"last_known_good_dll", oldDll},
+                                      {"reason", "candidate_missing"},
+                                      {"path", ".dev/hotswap-failed.json"}});
         return;
     }
 
-    const std::uint64_t oldGeneration = loader_.activeGeneration();
     emitProbeEvent("game.generation.swap_begin", "generation swap starting", 0,
                    nlohmann::json{{"old_generation", oldGeneration},
                                   {"generation", generation},
@@ -2905,23 +3177,56 @@ void HostRuntime::poll() {
         emitProbeEvent("game.generation.swap-refused", "generation busy", 0,
                        nlohmann::json{{"generation", generation},
                                       {"result", static_cast<int>(quiesced)}});
+        emitProbeEvent("game.generation.rollback",
+                       "swap refused; last-known-good remains active", 0,
+                       nlohmann::json{{"failed_generation", generation},
+                                      {"failed_dll", dll},
+                                      {"last_known_good_generation", oldGeneration},
+                                      {"last_known_good_dll", oldDll},
+                                      {"reason", "swap_refused_busy"},
+                                      {"path", ""}});
         noteSwapResume();
         barrier_.resumeGeneration();
         return;
     }
 
     LoadedGeneration candidate;
-    const HostResult loaded = loader_.loadCandidate(
-        widenUtf8(dll.c_str()), &services_, &candidate);
+    HostResult loaded = HostResult::InternalError;
+    try {
+        loaded = loader_.loadCandidate(widenUtf8(dll.c_str()), &services_, &candidate);
+    } catch (const std::exception& error) {
+        emitProbeEvent("game.generation.activate-failed",
+                       "candidate initialize threw", 0,
+                       nlohmann::json{{"generation", generation},
+                                      {"dll", dll},
+                                      {"error", error.what()}});
+        loaded = HostResult::InternalError;
+    } catch (...) {
+        emitProbeEvent("game.generation.activate-failed",
+                       "candidate initialize threw unknown exception", 0,
+                       nlohmann::json{{"generation", generation}, {"dll", dll}});
+        loaded = HostResult::InternalError;
+    }
     if (loaded != HostResult::Ok) {
         discardPendingLogRotationPolicy();
         lastFailedGeneration_ = generation;
         lastFailedDll_ = dll;
         lastFailedAt_ = now;
+        hostWriteHotswapFailed(generation, dll, oldGeneration, oldDll,
+                               "candidate_rejected",
+                               nlohmann::json{{"result", static_cast<int>(loaded)}});
         emitProbeEvent("game.generation.activate-failed", "candidate rejected", 0,
                        nlohmann::json{{"generation", generation},
                                       {"dll", dll},
                                       {"result", static_cast<int>(loaded)}});
+        emitProbeEvent("game.generation.rollback",
+                       "candidate rejected; last-known-good remains active", 0,
+                       nlohmann::json{{"failed_generation", generation},
+                                      {"failed_dll", dll},
+                                      {"last_known_good_generation", oldGeneration},
+                                      {"last_known_good_dll", oldDll},
+                                      {"reason", "candidate_rejected"},
+                                      {"path", ".dev/hotswap-failed.json"}});
         noteSwapResume();
         barrier_.resumeGeneration();
         return;
@@ -2931,15 +3236,81 @@ void HostRuntime::poll() {
                    nlohmann::json{{"old_generation", oldGeneration},
                                   {"generation", generation},
                                   {"dll", dll}});
+    // Retain a distinct-path copy of the previous DLL so a post-commit first
+    // tick failure can reload fresh known-good code instead of the retired
+    // in-memory module whose statics were already shut down.
+    std::string rollbackCopy;
+    if (!oldDll.empty()) {
+        std::error_code copyError;
+        const auto rollbackDir = std::filesystem::absolute(".dev/hotswap-rollback", copyError);
+        if (!copyError) {
+            std::filesystem::create_directories(rollbackDir, copyError);
+            const auto copyPath = rollbackDir /
+                ("generation-" + std::to_string(oldGeneration) + "-before-" +
+                 std::to_string(generation) + ".dll");
+            if (!copyError && std::filesystem::exists(oldDll, copyError)) {
+                std::filesystem::copy_file(
+                    oldDll, copyPath, std::filesystem::copy_options::overwrite_existing,
+                    copyError);
+                if (!copyError) rollbackCopy = copyPath.string();
+            }
+        }
+    }
     const GameModuleV1* oldApi = loader_.active();
-    if (oldApi && oldApi->quiesce) {
-        oldApi->quiesce(QuiesceMode::Swap);
+    bool oldShutdownFailed = false;
+    std::string oldShutdownReason;
+    HostResult oldQuiesceResult = HostResult::Ok;
+    try {
+        if (oldApi && oldApi->quiesce) {
+            oldQuiesceResult = oldApi->quiesce(QuiesceMode::Swap);
+        }
+    } catch (const std::exception&) {
+        oldShutdownFailed = true;
+        oldShutdownReason = "old_quiesce_exception";
+    } catch (...) {
+        oldShutdownFailed = true;
+        oldShutdownReason = "old_quiesce_exception";
+    }
+    if (!oldShutdownFailed && oldQuiesceResult != HostResult::Ok) {
+        oldShutdownFailed = true;
+        oldShutdownReason = "old_quiesce_failed";
     }
     emitProbeEvent("game.generation.old_shutdown", "old generation quiesced", 0,
                    nlohmann::json{{"old_generation", oldGeneration},
                                   {"generation", generation}});
-    if (oldApi && oldApi->shutdown) {
-        oldApi->shutdown();
+    if (!oldShutdownFailed && oldApi && oldApi->shutdown) {
+        try {
+            if (oldApi->shutdown() != HostResult::Ok) {
+                oldShutdownFailed = true;
+                oldShutdownReason = "old_shutdown_failed";
+            }
+        } catch (const std::exception&) {
+            oldShutdownFailed = true;
+            oldShutdownReason = "old_shutdown_exception";
+        } catch (...) {
+            oldShutdownFailed = true;
+            oldShutdownReason = "old_shutdown_exception";
+        }
+    }
+    if (oldShutdownFailed) {
+        try { loader_.reject(std::move(candidate)); } catch (...) {}
+        discardPendingLogRotationPolicy();
+        lastFailedGeneration_ = generation;
+        lastFailedDll_ = dll;
+        lastFailedAt_ = now;
+        hostWriteHotswapFailed(generation, dll, oldGeneration, oldDll,
+                               oldShutdownReason);
+        emitProbeEvent("game.generation.rollback",
+                       "old generation shutdown failed; candidate not committed", 0,
+                       nlohmann::json{{"failed_generation", generation},
+                                      {"failed_dll", dll},
+                                      {"last_known_good_generation", oldGeneration},
+                                      {"last_known_good_dll", oldDll},
+                                      {"reason", oldShutdownReason},
+                                      {"path", ".dev/hotswap-failed.json"}});
+        noteSwapResume();
+        barrier_.resumeGeneration();
+        return;
     }
     // The ready manifest is the generation identity for the swap; a module may
     // hardcode a local version field that is not the build generation.
@@ -2952,6 +3323,21 @@ void HostRuntime::poll() {
     lastReadyGeneration_ = generation;
     lastFailedGeneration_ = 0;
     lastFailedDll_.clear();
+    pendingValidationGeneration_ = generation;
+    pendingValidationPreviousGeneration_ = oldGeneration;
+    pendingValidationPreviousDll_ = oldDll;
+    pendingValidationPreviousCopy_ = rollbackCopy;
+    pendingValidationCandidateDll_ = dll;
+    pendingValidationTicks_ = 0;
+    pendingValidationStarted_ = now;
+    hostWriteJsonFile(".dev/hotswap-active.json",
+                      nlohmann::json{{"schema_version", 1},
+                                     {"phase", "committed_pending_tick"},
+                                     {"old_generation", oldGeneration},
+                                     {"old_dll", oldDll},
+                                     {"old_copy", rollbackCopy},
+                                     {"candidate_generation", generation},
+                                     {"candidate_dll", dll}});
     barrier_.beginGeneration(generation);
     emitProbeEvent("game.generation.new_init", "new generation ready for lazy initialization", 0,
                    nlohmann::json{{"old_generation", oldGeneration},

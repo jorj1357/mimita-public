@@ -204,3 +204,79 @@ Gen1268 build-request-fe1a295098f0 published and retained server hot-swapped at 
 Reviewer: Newton
 
 Newton delivery verification on published generation 1268 (build-request-fe1a295098f0, DLL build\\game\\generation-1268\\game-g1268.dll SHA 8a89d526822456da846a1df377a2a2ab6d1494f16aeebeb7f5277c341c215409). Normal dashboard build-or-launch with MIMITA_RL_PHYSICS_BACKEND unset: python devscripts/check-dashboard-launch.py --force --json, request dashboard-check-1d0bcbb666, launch 2026-12-15T01:24:30.635Z, run 20261215_012430, client PID 10340, retained server PID 20224, passed=true failures=[]. Checklist: (1) published gen/client loaded gen 1268 via game.host.probe.started, server hotness gen1268; (2) client and server vehicle.physics.backend.selected backend=rocketgpu selection_source=default explicit_override=false; (3) client/server identity fields equal engine_version=1.4.1 reference_revision=506bb8ab... library_sha256=d924d66f... cache_key=fe4704ac... geometry_hash=arena_manifest_sha256=5741b495... collision_triangle_count=8020 tick_rate_hz=120; (4) hashes match config/reference/rocketgpu-accepted-baseline.json; (5) no failed/init_failed/ownership_conflict events, check aborts if env var set, fallback visible fail-closed code; (6) Gate2 fixes present: client authoritative_snapshot_mirror local_solver=false + vehicle.prediction.disabled 01:24:37.836Z, 501 arena.ball.state samples serverDriven=true, 0 arena.ball.soft_correct, regression_probe 28/28 input+2/2 boost all true at 01:24:43.335Z. Retained server hot-swap evidence at 01:23:03Z: vehicle.server.runtime_restored, 2x vehicle.server.spawned, arena.ball.spawned, server backend selected rocketgpu default, auto-seat player 4 vehicle 2. Unit contract python -m unittest devscripts.quality.test_check_dashboard_launch: 29/29 pass. Spec R-RL-BACKEND-DEFAULT-01 and decision record added to docs/specs/vehicles/rocketgpu-backend.md; evidence persisted docs/evidence/20261215-rocketgpu-normal-launch-delivery.md; Newton changelog docs/changelog/2026-12-15/20261215_0130-rocketgpu-normal-launch-default-delivery.md validated (Atlas final changelog to be linked). Human visual/feel acceptance remains separate; no solver/arena/config constants changed.
+
+## Attempt
+
+### 2026-12-15T03:11:04.432Z — presentation
+
+Source: build (build-request-1fd7813a27ca:requested)
+Hypothesis: Fix presentation compile error and verify approved presentation implementation
+Result: unknown
+Files: src/audio/audio-map.h, src/audio/audio-map.cpp, src/engine/engine-tick-camera.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/rl_physics/rl_rocketgpu_simulation.cpp
+Build: build-request-1fd7813a27ca generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T03:44:13.007Z — presentation
+
+Source: build (build-request-c5b13fe81dbf:requested)
+Hypothesis: Add client-mirror presentation cue reducer for connected client jump/flip/boost events
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-commands.cpp
+Build: build-request-c5b13fe81dbf generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T05:39:39.613Z — presentation
+
+Source: build (build-request-9eead2815e6e:requested)
+Hypothesis: Fix playtest P0 presentation: live native Skyline recreation, wheel rendering, debug inspector/effects, camera occlusion
+Result: unknown
+Files: src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-types.h, src/engine/engine-tick-camera.cpp
+Build: build-request-9eead2815e6e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T05:45:53.995Z — presentation
+
+Source: build (build-request-5df01a364967:requested)
+Hypothesis: Retry playtest-fix build after Vec3 fingerprint compile fix
+Result: unknown
+Files: src/vehicles/rocketsim-backend.cpp
+Build: build-request-5df01a364967 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-15T05:55:14.077Z — rl-gameplay-impl
+
+Message: `msg-a06eb98e9706` (message)
+
+Subject: Shared files and handoff coordination
+
+Hi presentation: I am continuing the RL gameplay handoff (rl-gameplay-impl). I still need to touch shared input/training paths in vehicle-system.cpp, rocketsim-backend.*, vehicle-types.h, and map-config/arena-ball for goal regions. I see your active leases on those files. Please tell me what you are editing and when you expect to release or how we should split (e.g. you keep presentation-only hunks; I add input/training/goal hunks around them). I will not revert or overwrite your changes, and will work on non-overlapping files meanwhile.
+
+## Agent suggestion
+
+### 2026-12-15T06:08:23.120Z — rl-gameplay-impl
+
+rl-gameplay-impl liveness: presentation has been in phase=starting since 05:36 UTC and did not answer my coordination message after the >10 minute window. Per AGENTS.md liveness I am continuing careful minimal edits in vehicle-system.cpp, vehicle-types.h, rocketsim-backend.cpp/.h (input shaping/trace hero hooks and probe) while preserving all existing presentation changes. Presentation owner: adopt current content; do not revert.
+
+## Attempt
+
+### 2026-12-15T06:33:50.808Z — presentation
+
+Source: build (build-request-41fdd0feddd6:requested)
+Hypothesis: Restore compilation after missing RocketGPU include; deliver working runtime
+Result: unknown
+Files: src/vehicles/rl-input-probe.cpp
+Build: build-request-41fdd0feddd6 generation=0
+Run: 
+Next: wait for build approval and publish

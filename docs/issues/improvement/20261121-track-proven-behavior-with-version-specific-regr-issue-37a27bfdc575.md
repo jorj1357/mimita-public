@@ -105,3 +105,39 @@ Smallest experiment: implement only the read-only `proof status --open-tasks` re
 ### 2026-12-06T23:43:18.685Z — plan-infra-evidence
 
 2026-12-06 RL best-yet evidence (ctx-7156ae6260ee, review appended to issue-52c98d955e08): a baseline must pin config hashes, not only source paths. Commit 2e2d3ecf ('best performance so far') changed config/video-settings.json fullscreen 0->6 and config/movement/movement-source.json dash_grace_seconds 1.0->0.2 alongside diagnostics; a source-path-only fingerprint would not mark the RL baseline stale for those. Proposed smallest addition to this ledger: a 'human-accepted baseline' record type that stores EXE build id, DLL generation, map/mode, controller/deadzone settings, and hashes of the vehicle profile JSON, movement-source, and video-settings, plus the recorded input route id; any hash change marks the baseline stale for review. Falsifiable check: record a baseline, change one value in movement-source.json, and confirm the baseline becomes stale before any new completion claim. Also propose one editor smoke bucket each (map/code/audio/video/doc/anim: open fixture -> deterministic edit -> save -> reload -> semantic equal, plus one mutated fixture that must fail) tracked here. No duplicate state should be invented: reuse proof tasks and stale reporting.
+
+## Agent suggestion
+
+### 2026-12-15T10:13:50.660Z — issue-review-sweeper
+
+Process proposal from issue-review-sweeper (2026-12-15 sweep of issue-2d4032ac8044; read-only, no source edit, build, or proof claim). Token: proof-verify-claim-mismatch-ca8250.
+
+OBSERVED
+- On issue-ca8250fd4846, the owner comment at 2026-12-13T21:24:24Z states task-proof-ba9e82b1f98b (crouch geometry/parity) and task-proof-72862f5da84d (jump launch strength) were "verified" from pinned runs 20261213_211858/212032/212127.
+- Durable records (agent-coord.py proof status and .dev/agent-coord/brain.db task_proofs rows 296/297) say: status=runtime_proven, result=unproven, reason="journal path missing", run_id="", journal_path="", game_generation=0, verified_utc=2026-12-13T21:23:27Z. task-proof-7894725a6634 (ledge) is unproven.
+- So the proof store rejected both verifications for missing journal_path (and task-verify only takes proof_id; the run/journal fields were never attached), yet the issue discussion says verified. Agents reading comments and agents reading proof status now disagree. Uncertainty: the exact task-verify invocation/exit output is not in this sweep's journals, so whether the tool printed "unproven" and was misread or the owner claimed verified without running it is unknown; the stored result is observed.
+
+PROPOSAL (tooling/process, no gameplay or authority change)
+- Make proof verification truthful and unmissable: (a) `proof task-verify` exits nonzero and refuses to advance verified_utc (message names missing field, e.g. "rejected: journal path missing") when run_id/journal_path/game_generation prerequisites are absent; (b) allow `proof task-add` or an update command to attach run id + journal path + generation before verification; (c) add a read-only check to issue review/brain_check that flags issue comments claiming a proof task is "verified" while task_proofs.result != proven.
+
+MEASURABLE TARGET
+- Over the next 10 `proof task-verify` attempts with missing run/journal: 10/10 nonzero/rejected and zero verified_utc advances on failed rows.
+- Over the next 20 scheduled issue reviews: 0 issue comments claiming a proof task verified while task_proofs.result != proven (baseline observed here: 2 such claims, task-proof-ba9e82b1f98b and task-proof-72862f5da84d).
+- Within 1 sweep, issue-ca8250fd4846 either has rows 296/297 proven with the actual 20261213_211858/212032/212127 journal paths/generation or has a correction record noting the claim was unproven in the store.
+
+SMALLEST EXPERIMENT
+- Read-only audit first: grep existing issue comments for "verified" near proof ids and compare with task_proofs.result to count mismatches; then add one unit test for proof_verify with empty journal_path and make the exit/status/verified_utc behavior explicit; update the two rows or correct the comment as the first live check. Devscript-only change, no build approval needed; leave unowned for review and normal ownership.
+
+## Agent suggestion
+
+### 2026-12-15T10:17:22.968Z — issue-review-sweeper
+
+Process proposal (issue-review-sweeper, 2026-12-15, from bounded review of issue-2d4032ac8044): persist regression-baseline evidence outside prunable logs.
+
+Observed: the accepted animation gold baseline devscripts/scenarios/baselines/animation_gold_g1233.json cites runs 20261214_022046, 20261214_022447, and 20261214_011122, but logs/2026-12-14 now contains only 20261214_192338 (logs/2026-12-13 is also absent). The baseline records run ids and summary numbers (camera distinct positions median 109/max 403; arm step p50 6.42/max 11.71) but no persisted measure-events report path or retained event slice/hash, so the accepted version-specific evidence cannot be re-inspected after pruning. The same review also found gold-stage runs still in live vehicle-freeplay logs while their cited run ids are gone, showing this is not only old-history decay.
+
+Proposal: require every accepted regression-baseline entry (e.g. animation_gold_g1233.json and future "gold" entries) to carry a persisted report path and SHA-256 for each cited run, produced with `python devscripts/measure-events.py <run> --preset <name> --out <path>` (plus the relevant bounded event slice under a retained path), and have the sweep/review workflow verify the path/hash still resolves. Keep it tooling/workflow-only: no source or build change required.
+
+Measurable target: for the next 10 accepted regression-baseline entries, 10/10 have persisted report artifacts with verifiable SHA-256 after one prune cycle; 0 baseline entries cite only run ids/summary numbers with no retained artifact. Falsifier: any of the next 10 baselines loses both its report and event slice to pruning.
+
+Smallest experiment: on the next animation gold candidate run, persist one measure-events report and its event slice under a retained path, record the path+hash in the baseline JSON, wait for the next normal prune, and confirm the reviewer can re-read and re-hash it. If retained, generalize to all regression baselines; if not, escalate the retention path to the storage owner. This complements, and does not duplicate, the earlier retain-proof-artifact proposal on issue-91e3384b219b by applying it specifically to version-specific regression baselines tracked by this issue.

@@ -3,6 +3,7 @@
 #include "physics/physical-entity.h"
 #include "physics/physics-types.h"
 #include "rl_physics/rl_rocketgpu_simulation.h"
+#include "vehicles/rl-input-controls.h"
 #include "vehicles/rl-physics-owner.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-system.h"
@@ -116,25 +117,6 @@ void syncSnapshotBodyToMiMita(PhysicalEntity& to,
     to.sleeping = false;
 }
 
-rl_physics::Controls toSimulationControls(const VehicleInput& input) {
-    rl_physics::Controls controls;
-    // MiMITA input semantics (from readLocalInput and vehicle_input):
-    // +throttle drives forward, +steer turns right, +pitch points the nose
-    // down (W), +yaw turns right and +roll rolls right (top toward screen
-    // right). RocketGPU/RocketSim CarControls use the RLBot convention where
-    // positive steer/yaw/roll go left and positive pitch points the nose up.
-    // Convert once at the MiMITA -> canonical backend boundary.
-    controls.throttle = std::clamp(input.throttle - input.brake, -1.0f, 1.0f);
-    controls.steer = -std::clamp(input.steer, -1.0f, 1.0f);
-    controls.pitch = -std::clamp(input.pitch, -1.0f, 1.0f);
-    controls.yaw = -std::clamp(input.yaw, -1.0f, 1.0f);
-    controls.roll = -std::clamp(input.roll, -1.0f, 1.0f);
-    controls.jump = input.jumpHeld;
-    controls.boost = input.boost > 0.5f;
-    controls.handbrake = input.powerslide || input.handbrake > 0.5f;
-    return controls;
-}
-
 rl_physics::CarSnapshot captureCarSnapshot(const VehicleState& vehicle,
                                            const PhysicalEntity& entity) {
     rl_physics::CarSnapshot snapshot;
@@ -219,6 +201,16 @@ rl_physics::CarState snapshotToCarState(
     out.hasJumped = snapshot.hasJumped;
     out.hasDoubleJumped = snapshot.hasDoubleJumped;
     out.hasFlipped = snapshot.hasFlipped;
+    out.dodgeAvailable = snapshot.dodgeAvailable;
+    out.ballContact = snapshot.ballContact;
+    out.carContact = snapshot.carContact;
+    out.otherCarId = snapshot.otherCarId;
+    out.contactPosition = {snapshot.contactPosition.x,
+                           snapshot.contactPosition.y,
+                           snapshot.contactPosition.z};
+    out.contactNormal = {snapshot.contactNormal.x,
+                         snapshot.contactNormal.y,
+                         snapshot.contactNormal.z};
     out.flipRelTorque = rl_physics::Vec3{
         -snapshot.flipRelTorque.y, -snapshot.flipRelTorque.x,
         -snapshot.flipRelTorque.z};
@@ -315,9 +307,42 @@ struct RocketSimBackend::RocketGpuState {
     rl_physics::BallSnapshot latestBall;
     rl_physics::BackendIdentity identity;
     std::unordered_map<uint32_t, bool> infiniteBoost;
+    // Fingerprint of the native CarConfig last applied per vehicle so live
+    // template edits trigger a state-preserving simulation recreation.
+    std::unordered_map<uint32_t, uint64_t> appliedCarConfig;
     bool hasBall = false;
     bool recreatePending = false;
 };
+
+namespace {
+uint64_t nativeCarConfigFingerprint(const VehicleSpec& spec,
+                                    const rl_physics::NativeCarConfig& native)
+{
+    uint64_t h = 1469598103934665603ull;
+    const auto mix = [&h](const void* data, size_t bytes) {
+        const auto* p = static_cast<const unsigned char*>(data);
+        for (size_t i = 0; i < bytes; ++i) {
+            h ^= p[i];
+            h *= 1099511628211ull;
+        }
+    };
+    auto addf = [&mix](float v) { mix(&v, sizeof(v)); };
+    auto addv = [&addf](const auto& v) { addf(v.x); addf(v.y); addf(v.z); };
+    mix(&native.overrideReference, sizeof(native.overrideReference));
+    addv(native.hitboxSizeM); addv(native.hitboxOffsetM);
+    addv(native.frontWheelsOffsetM); addv(native.backWheelsOffsetM);
+    addf(native.frontWheelRadiusM); addf(native.backWheelRadiusM);
+    addf(native.frontSuspensionRestM); addf(native.backSuspensionRestM);
+    for (float v : native.steerAngleCurveDeg) addf(v);
+    for (float v : native.powerslideSteerCurveDeg) addf(v);
+    addf(native.dodgeDeadzone);
+    mix(&native.body, sizeof(native.body));
+    addf(native.spawnZM);
+    mix(&native.threeWheels, sizeof(native.threeWheels));
+    (void)spec;
+    return h;
+}
+} // namespace
 
 RocketSimBackend& RocketSimBackend::instance() {
     static RocketSimBackend backend;
@@ -433,7 +458,7 @@ bool RocketSimBackend::ensureCar(const VehicleState& vehicle,
                                  const PhysicalEntity& entity,
                                  std::string& error) {
     if (mKind == RLPhysicsBackendKind::RocketGpu)
-        return ensureRocketGpuCar(vehicle, entity, error);
+        return ensureRocketGpuCar(vehicle, spec, entity, error);
     if (!mCore || !mCore->valid() || vehicle.id == 0) {
         error = "RocketSim arena is not initialized or vehicle id is zero";
         return false;
@@ -449,18 +474,66 @@ bool RocketSimBackend::ensureCar(const VehicleState& vehicle,
     return true;
 }
 
+static void buildNativeCarConfig(const VehicleSpec& spec,
+                                 rl_physics::NativeCarConfig& native)
+{
+    native = rl_physics::NativeCarConfig{};
+    if (!spec.nativePhysicsOverride) return;
+    native.overrideReference = true;
+    const glm::vec3 half =
+        glm::length(spec.collisionHalfExtents) > 1e-4f
+            ? spec.collisionHalfExtents : spec.halfExtents;
+    native.hitboxSizeM = {std::max(half.x * 2.0f, 0.1f),
+                          std::max(half.y * 2.0f, 0.1f),
+                          std::max(half.z * 2.0f, 0.1f)};
+    native.hitboxOffsetM = {spec.collisionCenter.x, spec.collisionCenter.y,
+                            spec.collisionCenter.z};
+    if (spec.wheels.size() >= 4) {
+        const VehicleWheelSpec& front = spec.wheels[0];
+        const VehicleWheelSpec& rear = spec.wheels[2];
+        native.frontWheelsOffsetM = {front.hub.x, front.hub.y, front.hub.z};
+        native.backWheelsOffsetM = {rear.hub.x, rear.hub.y, rear.hub.z};
+        native.frontWheelRadiusM = front.radius;
+        native.backWheelRadiusM = rear.radius;
+        native.frontSuspensionRestM = front.restLength;
+        native.backSuspensionRestM = rear.restLength;
+    }
+    for (int i = 0; i < 6; ++i)
+        native.steerAngleCurveDeg[i] = spec.steerAngleCurveDeg[i];
+    for (int i = 0; i < 2; ++i)
+        native.powerslideSteerCurveDeg[i] = spec.powerslideSteerCurveDeg[i];
+    native.dodgeDeadzone = spec.dodgeDeadzone;
+    native.body = spec.nativeBodyId;
+    native.spawnZM = spec.nativeSpawnZM;
+    native.threeWheels = spec.threeWheels;
+}
+
 bool RocketSimBackend::ensureRocketGpuCar(const VehicleState& vehicle,
+                                          const VehicleSpec& spec,
                                           const PhysicalEntity& entity,
                                           std::string& error) {
     if (!mInitialized || !mRocketGpu || vehicle.id == 0) {
         error = "RocketGPU backend is not initialized or vehicle id is zero";
         return false;
     }
-    for (const rl_physics::SimulationCarInit& car : mRocketGpu->initial.cars) {
-        if (car.carId == vehicle.id) {
-            mEntityByVehicle[vehicle.id] = entity.id;
-            return true;
-        }
+    rl_physics::NativeCarConfig desired;
+    buildNativeCarConfig(spec, desired);
+    const uint64_t fingerprint = nativeCarConfigFingerprint(spec, desired);
+    for (rl_physics::SimulationCarInit& car : mRocketGpu->initial.cars) {
+        if (car.carId != vehicle.id) continue;
+        mEntityByVehicle[vehicle.id] = entity.id;
+        const bool changed =
+            mRocketGpu->appliedCarConfig[vehicle.id] != fingerprint;
+        if (!changed) return true;
+        // Apply a live native geometry change. Preserve the current pose and
+        // motion by seeding the recreated simulation from the last snapshot.
+        if (const auto latest = mRocketGpu->latestCars.find(vehicle.id);
+            latest != mRocketGpu->latestCars.end())
+            car.state = latest->second;
+        car.nativeConfig = desired;
+        mRocketGpu->appliedCarConfig[vehicle.id] = fingerprint;
+        if (mRocketGpu->simulation) mRocketGpu->recreatePending = true;
+        return true;
     }
     if (mRocketGpu->simulation)
         mRocketGpu->recreatePending = true;
@@ -469,7 +542,9 @@ bool RocketSimBackend::ensureRocketGpuCar(const VehicleState& vehicle,
     init.entityId = entity.id;
     init.orange = (vehicle.id & 1u) != 0;
     init.state = captureCarSnapshot(vehicle, entity);
+    init.nativeConfig = desired;
     mRocketGpu->initial.cars.push_back(init);
+    mRocketGpu->appliedCarConfig[vehicle.id] = fingerprint;
     mEntityByVehicle[vehicle.id] = entity.id;
     return true;
 }
@@ -570,6 +645,84 @@ void RocketSimBackend::resetBallState(const PhysicalEntity& entity) {
         return;
 }
 
+bool RocketSimBackend::setBallTrainingState(
+    PhysicalEntity& ball, const glm::vec3& position,
+    const glm::quat& orientation, const glm::vec3& velocity,
+    const glm::vec3& angularVelocity, std::string& error) {
+    if (mKind != RLPhysicsBackendKind::RocketGpu || !mRocketGpu ||
+        !mRocketGpu->simulation) {
+        error = "RocketGPU simulation is not active";
+        return false;
+    }
+    const rl_physics::Vec3 p{position.x, position.y, position.z};
+    const rl_physics::Quat q{orientation.x, orientation.y, orientation.z,
+                             orientation.w};
+    const rl_physics::Vec3 v{velocity.x, velocity.y, velocity.z};
+    const rl_physics::Vec3 w{angularVelocity.x, angularVelocity.y,
+                             angularVelocity.z};
+    if (!mRocketGpu->simulation->setBallState(p, q, v, w, error))
+        return false;
+    ball.previousTransform = ball.transform;
+    ball.transform = glm::mat4_cast(orientation);
+    ball.transform[3] = glm::vec4(position, 1.0f);
+    ball.orientation = orientation;
+    ball.velocity = velocity;
+    ball.angularVelocity = angularVelocity;
+    ball.sleeping = false;
+    ball.sleepTicks = 0;
+    ball.sleepAnchorValid = false;
+    return true;
+}
+
+bool RocketSimBackend::setCarTrainingState(
+    VehicleState& vehicle, PhysicalEntity& entity, const glm::vec3& position,
+    const glm::quat& orientation, const glm::vec3& velocity,
+    const glm::vec3& angularVelocity, bool resetState, std::string& error) {
+    if (mKind != RLPhysicsBackendKind::RocketGpu || !mRocketGpu ||
+        !mRocketGpu->simulation) {
+        error = "RocketGPU simulation is not active";
+        return false;
+    }
+    const rl_physics::Vec3 p{position.x, position.y, position.z};
+    const rl_physics::Quat q{orientation.x, orientation.y, orientation.z,
+                             orientation.w};
+    const rl_physics::Vec3 v{velocity.x, velocity.y, velocity.z};
+    const rl_physics::Vec3 w{angularVelocity.x, angularVelocity.y,
+                             angularVelocity.z};
+    if (!mRocketGpu->simulation->setCarState(vehicle.id, p, q, v, w,
+                                             resetState, error))
+        return false;
+    entity.previousTransform = entity.transform;
+    entity.transform = glm::mat4_cast(orientation);
+    entity.transform[3] = glm::vec4(position, 1.0f);
+    entity.orientation = orientation;
+    entity.velocity = velocity;
+    entity.angularVelocity = angularVelocity;
+    entity.sleeping = false;
+    entity.sleepTicks = 0;
+    entity.sleepAnchorValid = false;
+    vehicle.origin = position;
+    vehicle.orientation = orientation;
+    vehicle.originVelocity = velocity;
+    vehicle.originAngularVelocity = angularVelocity;
+    if (resetState) {
+        vehicle.hasJumped = false;
+        vehicle.hasFlipped = false;
+        vehicle.isFlipping = false;
+        vehicle.isJumping = false;
+        vehicle.jumpCount = 0;
+        vehicle.jumpTimer = 0.0f;
+        vehicle.flipTimer = 0.0f;
+        vehicle.airTimeSinceJump = 0.0f;
+        vehicle.wheelMask = 0;
+        for (auto& wheel : vehicle.wheels) {
+            wheel.grounded = false;
+            wheel.rayHit = false;
+        }
+    }
+    return true;
+}
+
 bool RocketSimBackend::stepAndSync(
     const std::vector<std::pair<uint32_t, PhysicalEntity*>>& cars,
     PhysicalEntity* ball, std::string& error) {
@@ -643,6 +796,24 @@ bool RocketSimBackend::stepAndSyncRocketGpu(
     if (!mRocketGpu->hasBall)
         return true;
     if (!mRocketGpu->simulation || mRocketGpu->recreatePending) {
+        if (mRocketGpu->recreatePending && mRocketGpu->simulation) {
+            // Native geometry edits recreate the solver. Seed the new
+            // simulation with the current authoritative state so editing a
+            // hitbox or wheel does not reset the match.
+            const rl_physics::StateSnapshot current =
+                mRocketGpu->simulation->getState();
+            for (const rl_physics::CarSnapshot& snapshotCar : current.cars) {
+                for (rl_physics::SimulationCarInit& init :
+                     mRocketGpu->initial.cars) {
+                    if (init.carId == snapshotCar.carId) {
+                        init.state = snapshotCar;
+                        break;
+                    }
+                }
+            }
+            if (mRocketGpu->hasBall)
+                mRocketGpu->initial.ball = current.ball;
+        }
         if (!createRocketGpuSimulation(error))
             return false;
     }

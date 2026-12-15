@@ -96,6 +96,8 @@ class DevLoopWatchTests(unittest.TestCase):
             "game_build": {"status": "building"}}))
         self.assertTrue(self.watch._active_run_or_build({
             "active_build_generation": 7}))
+        self.assertTrue(self.watch._active_run_or_build({
+            "post_build_verification": {"status": "running"}}))
         self.assertFalse(self.watch._active_run_or_build({
             "run_alive": False,
             "game_build": {"status": "queued"},
@@ -140,6 +142,8 @@ class DevLoopWatchTests(unittest.TestCase):
               mock.patch.object(self.watch, "_status_matches_pid",
                                 return_value=False),
               mock.patch.object(self.watch, "_write_health_state") as write_state,
+              mock.patch.object(self.watch, "_build_unresponsive_diagnostic",
+                                return_value={"diagnostic_path": "test"}),
               mock.patch.object(self.watch, "terminate_verified_dev_loop") as terminate,
               mock.patch.object(self.watch, "do_restart") as restart):
             failures = self.watch._reconcile_daemon(
@@ -180,6 +184,8 @@ class DevLoopWatchTests(unittest.TestCase):
                                 return_value=[candidate]),
               mock.patch.object(self.watch, "_replace_unresponsive_daemon",
                                 return_value=(True, "replaced")) as recover,
+              mock.patch.object(self.watch, "_build_unresponsive_diagnostic",
+                                return_value={"diagnostic_path": "test"}),
               mock.patch.object(self.watch, "_write_health_state")):
             failures = self.watch._reconcile_daemon(
                 "npc-navigation", "60", "headless", {}, "", 123, 2)

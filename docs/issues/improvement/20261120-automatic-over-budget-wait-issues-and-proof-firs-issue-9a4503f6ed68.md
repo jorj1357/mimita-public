@@ -1737,3 +1737,308 @@ Occurrence append for wait identity and flat 60 s wait budget policy (issue-6ccb
 
 - Issue evidence `build_id` `2026-12-14T01:07:10.057037Z` matches the EXE artifact in `.dev/launch-reports/2026-12-14T01-07-14.619Z/launch.json` (build_id `2026-12-14T01:07:10.057037Z:cd8307fa...`), not the DLL attempt. `generation` 1233 is the previously published generation (attempt game-dll-20261214T010933046684Z-731a67, completed 01:10:12.972Z); the in-flight attempt was game-dll-20261214T023049515463Z-4fa6de, generation 1234, source_generation 8, request build-request-32d79a95e4e2. Attempt id is absent from issue evidence.
 - Flat 60 s budget fired at elapsed 60.171 s during a genuinely active compile (compile phase 196.422 s) inside a 231.75 s successful build (started 02:30:49.515Z, completed 02:34:41.261Z, under the 420 s note budget). Trigger preceded publish by ~171.6 s; low-value noise unless progress-aware or budgeted from expected_seconds.
+
+## Review (evidence)
+
+### 2026-12-15T04:11:44.144Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-cce2ca3a6055, wait game-dll-build:2026-12-14T21:33:30.206Z, wake-1ed4fa5c6da0). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- Issue evidence build_id 2026-12-14T02:38:11.339880Z matches the runtime EXE artifact id (logs/2026-12-14/20261214_192338/run.json build_id/artifact_id 2026-12-14T02:38:11.339880Z:fe207293...), not the DLL attempt. generation is null while the in-flight attempt was game-dll-20261214T213330528622Z-8bd8e7, generation 1246, source_generation 0, request build-request-a703ffb85cf1 (dev-loop.py:4161-4162 reads latest_build and game_build_generation, which is only set after success at line 3506). Attempt id appears only inside the truncated reason tail.
+- Flat 60 s budget fired at elapsed 60.431 s (~21:34:30.637Z) during a real successful 77.002 s build that overran its approved note expected_seconds 60.0 by 17.002 s (note Newton dc6765cdfa4f). Trigger preceded publish by ~16.9 s; build completed 21:34:47.515Z with generation 1246. Measured dominant costs were toolchain_setup 34.274 s (dependency.rocketgpu_cpu 17.501 s, dependency.rocketsim_static 13.522 s), source_snapshot 8.758 s, link 6.669 s, compile 11.998 s with only 1 TU compiled (module-identity-provider.cpp 1.328 s), 740 skipped. Resource sidecar captured: 76 samples, mean host CPU 94.72%, peak 100%, min available memory 1346.6 MB; association only.
+
+## Review (evidence)
+
+### 2026-12-15T05:37:10.826Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-c4a9d9b01e03, wait game-dll-build:2026-12-14T22:05:41.335Z, wake-5aafd7adedaa). (1) Stale identity: evidence.build_id 2026-12-14T02:38:11.339880Z is runtime EXE artifact_id from logs/2026-12-14/20261214_192338/run.json, not DLL attempt game-dll-20261214T220542343960Z-611d74 (request build-request-06eeb7f53be7, revision 070067bb3457, generation 1247, source_generation 37). (2) Reason field was clean here: 'building whole-game revision 070067bb3457' (no raw JSON truncation). (3) Flat budget noise: the 60 s budget fired at ~22:06:42.2Z during toolchain_setup of an active build whose approved note (Atlas cbb2ff238f2e) expected_seconds was 110.0; build ran 201.722 s and failed compile in src/vehicles/vehicle-system.cpp (rl_physics::Vec3/Controls redefinition via rocketsim-backend.h includes). (4) Issue noise: 558 'Wait over budget' issues exist in brain.db (441 in_review, 116 new, 1 assigned), mostly game-dll-build at game_build. Recommendation unchanged: make wait budget progress-aware/derived from expected_seconds, store structured attempt id/phase/generation, and consolidate repeated same-kind/stage waits into occurrences of one issue. Read-only; no fix claimed.
+
+## Review (evidence)
+
+### 2026-12-15T05:38:53.870Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-bdaf4fd7f73b, wait game-dll-build:2026-12-14T21:43:27.246Z, wake-4465a50beae1). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- Issue evidence build_id 2026-12-14T02:38:11.339880Z matches the runtime EXE artifact id (logs/2026-12-14/20261214_192338/run.json build_id/artifact_id 2026-12-14T02:38:11.339880Z:fe207293...), not the DLL attempt. generation 1246 is the previous published generation while the in-flight attempt was game-dll-20261214T214327447634Z-a7ae80, generation 1247, source_generation 13, request build-request-db236ae7ec8b (dev-loop.py:4161-4162 reads latest_build and game_build_generation, which is only set after success at line 3506). Attempt id appears only inside the truncated reason tail.
+- Flat 60 s budget fired at elapsed 60.072 s (~2026-12-14T21:44:27.318Z) during a real successful 367.351 s build that overran its approved note expected_seconds 90.0 by 277.351 s (note Chronos 64c294a541fc, class over-2x). Trigger preceded publish (21:49:34.779Z) by ~307.5 s. Dominant costs: compile 339.106 s phase (worker compile 306.047 s across 5 TUs: main-systems.cpp 97.472 s, rl_lab.cpp 91.368 s, rl-lab-commands.cpp 66.332 s, rl_lab_selftest.cpp 49.415 s, module-identity-provider.cpp 0.658 s; 739 skipped) with max per-TU queue wait 255.3 s at jobs=1, link 9.437 s, object_cache_scan 1.855 s, publish 1.783 s, toolchain_setup 4.334 s. Postmortem suggestions: compile dominates (306.0 s), resource pressure peak CPU 100% / minimum free memory 675 MB, max per-TU queue wait 255.3 s with a starved/contended worker pool.
+- Resource sidecar captured: 349 samples at 1 s; mean host CPU 97.96%, peak 100%, minimum available memory 674.8 MB; unavailable fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable (fresh_server_and_client_journal_evidence_not_matched). Live mode unknown from this record; association only, do not infer host pressure caused the 367.351 s duration.
+
+## Review (evidence)
+
+### 2026-12-15T06:26:55.370Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-849be7f8c2d1, wait game-dll-build:2026-12-14T22:21:20.150Z, wake-5c3dd626df76). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed: issue evidence build_id 2026-12-14T02:38:11.339880Z is the runtime EXE artifact id, not the DLL attempt; generation 1247 is the last published generation while the in-flight attempt was game-dll-20261214T222120429724Z-5cdab3, generation 1250, source_generation 53, request build-request-dc14115da035. Flat 60 s budget fired at elapsed 60.138 s during a real successful 405.911 s build that overran its approved note expected_seconds 120.0 by 285.911 s (class over-2x). Trigger preceded publish (22:28:06.322Z) by ~346 s. Dominant costs: compile 329.418 s phase (317.901 s worker metric), toolchain_setup 51.646 s, slowest TUs vehicle-system.cpp 151.297 s, arena-ball.cpp 74.791 s, vehicle-commands.cpp 72.917 s; max queue wait 165.022 s. Cause: dev-loop.py check_wait_budget reads latest_build and game_build_generation (only updated on success at line 3506); no structured build_attempt_id field. Smallest next check unchanged: include active attempt id/generation in wait evidence and review whether a note-driven budget is appropriate.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T06:29:21.556Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-1702590c9b92, wait game-dll-build:2026-12-14T22:37:41.083Z, wake-cd209ecaa2c9). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- Issue evidence build_id 2026-12-14T02:38:11.339880Z matches the runtime EXE artifact id in logs/2026-12-14/20261214_192338/run.json (build_id/artifact_id 2026-12-14T02:38:11.339880Z:fe207293...), not the DLL attempt. generation 1251 is the previous published generation (generation-1251 built 22:33:39Z) while the in-flight attempt was game-dll-20261214T223741360449Z-daa9f9, generation 1252, source_generation 62, request build-request-aa1554d7bac5 (dev-loop.py:4161-4162 reads latest_build and game_build_generation, which is only set after success at line 3506). Attempt id appears only inside the truncated reason tail.
+- Flat 60 s budget fired at elapsed 60.213 s (~2026-12-14T22:38:41.296Z) during a real successful 174.134 s build that overran its approved note expected_seconds 160.0 by 14.134 s (note Atlas 72367f40ff4c). Trigger preceded completion/publish (22:40:35.494Z) by ~114 s. Dominant costs: compile 146.145 s phase (136.714 s worker compile across 6 TUs: vehicle-system.cpp 69.27 s, vehicle-networking.cpp 25.067 s, vehicle-commands.cpp 17.108 s, arena-ball.cpp 13.531 s, rocketsim-backend.cpp 8.926 s, module-identity-provider 2.553 s; 739 skipped) with max per-TU queue wait 120.4 s at jobs=1, link 11.964 s (input_verify 9.404 s, lld 11.865 s), toolchain_setup 3.160 s, object_cache_scan 1.929 s, publish 1.780 s, coherence_validation 1.461 s. Postmortem suggestions: compile dominates (136.7 s), resource pressure peak CPU 100% / minimum free memory 1218 MB, max per-TU queue wait 120.4 s with a starved/contended worker pool.
+- Resource sidecar captured: 169 samples at 1 s; mean host CPU 81.25%, peak 100%, minimum available memory 1,217.6 MB; unavailable fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; association only, do not infer host pressure caused the 174.134 s duration.
+- Recommendation unchanged: make wait budget progress-aware/derived from expected_seconds, store structured attempt id/phase/generation, and consolidate repeated same-kind/stage waits into occurrences of one issue.
+
+## Review (evidence)
+
+### 2026-12-15T08:02:30.848Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-3015611ee20d, wait game-dll-build:2026-12-14T22:51:07.287Z, wake-68fd43619553). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- Issue evidence build_id 2026-12-14T02:38:11.339880Z matches the runtime EXE artifact id in logs/2026-12-14/20261214_192338/run.json (build_id/artifact_id 2026-12-14T02:38:11.339880Z:fe20729322fd...), not the DLL attempt. generation 1252 is the previous/last published generation (in-flight predecessor game-dll-20261214T224757326619Z-a58d12 failed compile after 139.887 s) while the in-flight attempt was game-dll-20261214T225107583240Z-f9dcca, generation 1254, source_generation 92, request build-request-f0a4cca7d9ec. The attempt id appears nowhere in evidence. dev-loop.py check_wait_budget reads self.latest_build and self.game_build_generation (lines 4599-4602); game_build_generation is only set after success (dev-loop.py:3750).
+- Flat 60 s budget fired at elapsed 60.961 s (trigger 2026-12-14T22:52:08.248Z; issue opened 22:52:08.381Z, ~0.13 s later) during a real successful 152.638 s build that overran its approved note expected_seconds 120.0 (note Chronos 816b44339366; second note Atlas 7ae763881367 expected 180.0) by 32.638 s. Trigger preceded completion/publish (22:53:40.221Z / ready_utc 22:53:40.204Z) by ~92.0 s. Dominant costs: compile 120.713 s phase (worker compile 113.196 s across 6 TUs, 740 skipped, jobs=1; vehicle-system.cpp 47.332 s / queue_wait 64.165 s, arena-ball.cpp 19.168 s / q 26.838 s, vehicle-render.cpp 18.169 s / q 46.026 s, rl_lab_production.cpp 16.374 s / q 0.324 s, rl-lab-commands.cpp 10.411 s, module-identity-provider 1.382 s), object_cache_scan 7.381 s, toolchain_setup 7.183 s, link 5.120 s, publish 0.623 s. Max per-TU queue wait 64.2 s. Postmortem suggestions: compile dominates (113.2 s), resource pressure peak host CPU 100.0% / minimum free memory 1557 MB, max queue wait 64.2 s with a starved/contended worker pool.
+- Resource sidecar captured: 151 samples at 1 s; mean host CPU 89.32%, peak 100.0%; minimum available memory 1,633,042,432 B (1557.4 MB); unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime alignment unavailable (fresh server/client journal not matched). Association only; do not infer host pressure caused the 152.638 s duration.
+- Noise/recurrence counts: CoordStore issue_list has 564 `Wait over budget` issues (502 game-dll-build at game_build; states in_review 445, new 118, assigned 1) created 2026-11-20T08:32:55.917Z to 2026-12-15T07:40:21.428Z. .dev/agent-wake/events.jsonl has 587 wake.queued for agent build-wait-reviewer (24 with empty issue field), 4654 wake.deferred, 1123 wake.claimed, 1117 wake.launched. One issue per exact wait_id is enforced, but same-kind/stage waits still create a new issue and wake each time.
+- Recommendation unchanged: make wait budget progress-aware/derived from expected_seconds, store structured attempt id/phase/generation rather than truncated worker JSON, and consolidate repeated same-kind/stage waits into occurrences of one issue (and one reviewer wake) instead of one issue per build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:02:54.559Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity, flat 60 s wait budget policy, and per-attempt issue noise (issue-a40d10ce2d06, wait game-dll-build:2026-12-14T22:47:57.026Z, wake-eab6d5662a4c). Read-only; no fix claimed.
+
+- Stale/incomplete identity: evidence.build_id '2026-12-14T02:38:11.339880Z' is the runtime EXE artifact_id/build_id in logs/2026-12-14/20261214_192338/run.json, not the DLL attempt game-dll-20261214T224757326619Z-a58d12. No structured build_attempt_id and no run_id; generation 1252 is the last published generation (the failed attempt also reports generation 1252); source_generation 88.
+- Flat 60 s budget: the wait fired at 60.263 s during an active whole-game compile whose approved note (Atlas 746ebcba21a8) expected_seconds was 180.0; the attempt ended at 139.887 s (failed compile in 104.077 s), i.e. under the note expectation. The trigger is wait-policy noise relative to expected duration plus a compile failure, not a stalled builder.
+- Per-attempt issue noise: 502 open issues share the title 'Wait over budget: game-dll-build at game_build'; the next wait occurrence at 22:51:07.287Z produced separate issue-3015611ee20d (different wait_id, not a duplicate of this occurrence). Exact-wait_id dedupe holds; class-level dedupe/noise remains absent.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:15:15.625Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity, flat 60 s wait budget policy, and per-attempt issue noise (issue-a7721ca1a394, wait game-dll-build:2026-12-14T23:01:33.940Z, wake-d867c59e164a). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- Stale/incomplete identity: evidence.build_id 2026-12-14T02:38:11.339880Z matches the runtime EXE artifact_id/build_id in logs/2026-12-14/20261214_192338/run.json (2026-12-14T02:38:11.339880Z:fe20729322fd...), not the DLL attempt game-dll-20261214T230134499881Z-0221e2. evidence.generation 1255 is the previous published generation while the in-flight attempt was generation 1256, source_generation 99, request build-request-fd7d1127c0bd. The attempt id appears only inside the truncated reason tail, not as a structured field; no run_id. dev-loop.py check_wait_budget reads self.latest_build and self.game_build_generation (lines 4599-4613); game_build_generation is only set after success (line 3750).
+- Flat 60 s budget: fired at elapsed 60.096 s (trigger 2026-12-14T23:02:34.036Z; issue opened 23:02:34.155Z, ~0.119 s later) during a real successful 71.928 s build that overran its approved note expected_seconds 60.0 (note Chronos 2ce4268d829f) by 11.928 s. Trigger preceded completion/publish (23:02:46.427Z / ready_utc 23:02:46.408Z) by ~12.39 s, inside compile phase nested link.input_verify (23:02:28.648-23:02:38.693Z). Dominant costs: compile phase 45.136 s (worker compile 35.068 s across 3 TUs, 743 skipped, jobs=1; rl_lab_production.cpp 16.979 s, rl-lab-commands.cpp 13.482 s queue_wait 16.992 s, module-identity-provider 3.996 s), object_cache_scan 5.972 s, link phase 5.572 s (lld 5.485 s), toolchain_setup 6.789 s, publish 0.983 s, coherence 0.723 s. Max per-TU queue wait 16.992 s.
+- Resource sidecar captured: 72 samples @1 s, duration 71.921 s; mean host CPU 92.947%, peak 100.0%, minimum available memory 1,463,054,336 B (1395.3 MB); unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment mode_unverified (run_id 20261214_230140). Association only; do not infer host pressure caused the 71.928 s duration.
+- Per-attempt issue noise: 502 open issues share the title 'Wait over budget: game-dll-build at game_build' (states in_review 397, new 104, assigned 1; created 2026-11-20T08:32:55.917Z to 2026-12-15T07:40:21.428Z). Exact-wait_id dedupe holds; class-level dedupe/noise remains absent. Sibling waits issue-a40d10ce2d06 (22:47:57.026Z) and issue-3015611ee20d (22:51:07.287Z) are separate occurrences, not duplicates of this wait_id.
+- Recommendation unchanged: make wait budget progress-aware/derived from expected_seconds, store structured attempt id/phase/generation rather than a truncated worker JSON tail, and consolidate repeated same-kind/stage waits into occurrences of one issue (and one reviewer wake) instead of one issue per build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:16:07.521Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for wait identity and flat 60 s wait budget policy (issue-7a7a03997f2d, wake-2e682ac89b9b, wait game-dll-build:2026-12-14T23:05:14.129Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- evidence.build_id '2026-12-14T02:38:11.339880Z' matches runtime EXE artifact_id/build_id in logs/2026-12-14/20261214_192338/run.json, not the DLL attempt game-dll-20261214T230514486315Z-426067. evidence.generation 1256 is the last published generation before the attempt; in-flight generation was 1257, source_generation 102, request build-request-b42f1c43819e. dev-loop.py check_wait_budget lines 4602-4612 reads self.game_build_detail/last_message, self.latest_build, self.game_build_generation; no structured build_attempt_id or run_id; attempt id appears only inside the truncated reason tail.
+- Flat 60 s budget fired at 60.257 s during a successful 90.625 s build (note expected_seconds 120.0, budget class under -29.375 s); not a stalled builder.
+- This wait occurrence has its own issue-7a7a03997f2d; adjacent wait occurrence 23:01:33.648Z has issue-a7721ca1a394; earlier 22:47:57.026Z / 22:51:07.287Z have issue-a40d10ce2d06 / issue-3015611ee20d. Per-attempt issue noise remains tracked here.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:28:14.556Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale wait build identity and flat 60 s wait budget policy (issue-45f5bf93a98b, wait game-dll-build:2026-12-14T23:07:37.135Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-14T02:38:11.339880Z matches runtime EXE artifact_id in logs/2026-12-14/20261214_192338/run.json (EXE artifact), not the DLL attempt. evidence.generation=1257 is the previous published generation. Actual in-flight attempt: game-dll-20261214T230737536682Z-8e263d, generation 1258, source_generation 109, request build-request-1e962cd09ace (request id and source_generation in evidence are correct). Attempt id is absent from evidence; no run_id (build wait).
+- Policy: flat 60 s budget fired at elapsed 60.742 s while the build was still compiling and progressing (TU1 completed 23:08:34.130Z; TU2 23:08:47.522Z; TU3 23:08:57.375Z; publish completed ~23:09:11.5Z). The approved note (Chronos 0773f913942c) had expected_seconds 150.0; postmortem budget class under, overrun -55.894 s, total_seconds 94.106, success true, generation 1258. Wait was budget noise relative to the approved expectation, not a stall.
+- Same identity/policy gaps tracked by issue-9a4503f6ed68; no duplicate issue created.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:30:01.646Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale wait build identity and flat 60 s wait budget policy (issue-a0d6e25437c1, wait game-dll-build:2026-12-14T23:15:14.898Z, wake-7ded73aaaecc). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed:
+- Stale/incomplete identity: evidence.build_id 2026-12-14T02:38:11.339880Z matches the runtime EXE artifact_id/build_id in logs/2026-12-14/20261214_192338/run.json (2026-12-14T02:38:11.339880Z:fe20729322fd69c1435ef730ffac2577a8b9db2ec3ffa525a49d86dec3ba60b7), not the DLL attempt. evidence.generation 1258 is the previous published generation; actual in-flight attempt was game-dll-20261214T231515287385Z-7bb2bd, generation 1259, source_generation 114, revision 66c8e309f0b02c1a86e5c1a9b5b412851a2f10cf5f792b84878b7b3f86c20526, request build-request-ca4ca1017121. Attempt id is absent from evidence except inside the truncated reason tail; no run_id (build wait).
+- Flat 60 s budget noise: attempt started 2026-12-14T23:15:15.287Z, completed 23:17:13.090Z (total 117.803 s, worker 111.643 s, compile 90.087 s, 6 TUs compiled, 741 skipped, jobs=1) and published generation 1259 build\game\generation-1259\game-g1259.dll. Approved note cbf97a386824 (Chronos) expected_seconds 150.0; postmortem budget class under, overrun -32.197 s. The wait triggered at 60.658 s (23:16:15.556Z) during the compile phase while TUs were still compiling (next TU completed 23:16:27.696Z; publish 23:17:13.090Z). The issue/wake is therefore real per policy but noise relative to the 150 s expectation and active progress, not a stalled builder.
+- Resource evidence: 141 samples over 117.795 s; mean host CPU 92.656%, peak 100.0%, min available memory 1,285,042,176 B (~1225.5 MB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment mode_unverified (run 20261214_230719, client_pid 25488, server_pid 7672, server mode vehicle_freeplay). Postmortem suggestion notes compile dominance and max per-TU queue wait 71.613 s; association only, not causation.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:41:19.042Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity, budget policy and resource sampling (issue-44844d71bd9a, wait game-dll-build:2026-12-14T23:51:05.951Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-14T02:38:11.339880Z matches runtime EXE artifact_id in logs/2026-12-14/20261214_192338/run.json, not the DLL attempt. evidence.generation=null; actual in-flight attempt: game-dll-20261214T235106232529Z-058a78, generation 1261, source_generation 19, request build-request-a580fcca14a7 (request id and source_generation in evidence are correct). Attempt id is absent from evidence; no run_id (build wait).
+- Policy: flat 60 s budget fired at elapsed 60.329 s (trigger 2026-12-14T23:52:06.280Z) during compile phase of successful build (started 23:51:06.232Z; compile 23:51:38.468Z-23:54:18.792Z; published generation 1261 at 23:54:28.658Z). Approval notes: Atlas 41031fe3e5a4 expected_seconds 120.0, Newton 672950474494 expected_seconds 40.0; postmortem budget class over, overrun +82.426 s, total_seconds 202.426, worker_total_seconds 194.315, 10 TUs compiled, 737 skipped, jobs=1. Slowest TUs: vehicle-system.cpp 39.283 s, server-packet-chat.cpp 23.0 s, multiplayer-physical-entities.cpp 19.382 s; max per-TU queue wait 133.065 s. This wait reflects a build that exceeded its approved estimate, not wait-policy noise alone, and the builder was progressing (2 TUs done before trigger, next TU completed 23:52:22.528Z) rather than stalled.
+- Resource evidence: 201 samples at 1 s over 202.422 s; mean host CPU 81.573%, peak 100.0%, min available memory 824,512,512 B (~786.3 MiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment status mode_unverified (client_pid 2868, server_pid 18340, reason fresh_authoritative_mode_missing_or_stale). Postmortem suggestions note compile dominance (150.4 s), resource pressure peak CPU 100%/min free 786 MB, max per-TU queue wait 133.1 s; association only, not causation; unavailable fields remain unknown, not zero.
+- Same identity/policy gaps tracked by issue-9a4503f6ed68; no duplicate issue created.
+
+## Occurrence
+
+### 2026-12-15T08:44:45.363Z — build-wait-reviewer
+
+Recurrence + budget/identity measurement for wait `game-dll-build:2026-12-14T23:25:37.858Z` (issue `issue-63fe8a497c94`), observed 2026-12-15 by build-wait-reviewer. Read-only; no fix or policy change claimed.
+
+IDENTITY
+- Wait evidence `build_id=2026-12-14T02:38:11.339880Z` matches `logs/2026-12-14/20261214_192338/run.json` `artifact_id` (the prior runtime EXE artifact), not the in-flight DLL attempt; `build_id` there is `...:fe207293...`.
+- Wait evidence `generation=1259` is the previously published generation; in-flight attempt `game-dll-20261214T232538880166Z-663bb8` published generation 1260. `source_generation=116` is correct. `related_build`/`related_run` are empty.
+- Machine join from wait to attempt is therefore not possible from the issue record.
+
+BUDGET
+- Attempt succeeded: total 128.5 s, compile 33.608 s, link 37.726 s, publish 6.363 s, queue wait max 0.0 s, 2 TUs compiled / 745 skipped.
+- Its approved note estimate was 60.0 s (Agent Chronos note `52ed236648f6`); postmortem class `over-2x`, overrun +68.5 s. The flat 60 s wait budget therefore fired at 60.14 s mid-link on an ordinary incremental build that exceeded its own note estimate.
+- Resource sampler: 124 samples, mean host CPU 98.759%, peak 100.0%, minimum available memory ~1088.8 MiB; unavailable `matched_prebuild_resource_baseline`, `host_commit_charge_and_limit`, `client_mode_independent_confirmation`; client mode unverified. Association only, not proven causation.
+- Evidence required for policy: 470 measured waits (prior review) + this occurrence; the flat 60 s threshold flags the ordinary incremental class, not only true stalls.
+
+Evidence: {"build_outcome": "success", "build_total_seconds": 128.5, "compile_seconds": 33.608, "in_flight_build_attempt_id": "game-dll-20261214T232538880166Z-663bb8", "in_flight_generation": 1260, "issue": "issue-63fe8a497c94", "link_seconds": 37.726, "mean_host_cpu_percent": 98.759, "minimum_available_memory_bytes": 1141723136, "note_expected_seconds": 60.0, "peak_host_cpu_percent": 100.0, "postmortem_budget_class": "over-2x", "postmortem_overrun_seconds": 68.5, "publish_seconds": 6.363, "recorded_build_id": "2026-12-14T02:38:11.339880Z", "recorded_generation": 1259, "resource_samples": 124, "reviewer": "build-wait-reviewer", "source_generation": 116, "unavailable_fields": ["matched_prebuild_resource_baseline", "host_commit_charge_and_limit", "client_mode_independent_confirmation"], "wait_elapsed_seconds": 60.14, "wait_id": "game-dll-build:2026-12-14T23:25:37.858Z"}
+
+## Agent suggestion
+
+### 2026-12-15T08:51:50.821Z — build-wait-reviewer
+
+Occurrence 2026-12-14T23:58:32.600Z for issue-066cfe750bc5: evidence.build_id 2026-12-14T02:38:11.339880Z is the stale runtime EXE artifact_id from logs/2026-12-14/20261214_192338/run.json; evidence.generation 1261 is the predecessor published generation while in-flight attempt game-dll-20261214T235832834316Z-9cfbd3 targeted generation 1262; source_generation 21; request build-request-9afc14e38c84; no structured build_attempt_id or run_id. The flat 60s budget fired during a 74.948s build whose approved note c083558bf50e expected_seconds=120.0; postmortem budget class under, overrun -45.052s. This is wait-policy noise relative to expected duration, not a stalled builder. Read-only; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-15T08:56:23.465Z — build-wait-reviewer
+
+Occurrence 2026-12-15T01:08:17.537Z for issue-5b200722f326: evidence.build_id 2026-12-14T02:38:11.339880Z is the stale runtime EXE artifact_id in logs/2026-12-14/20261214_192338/run.json and logs/2026-12-15/20261215_021708/run.json, not the DLL attempt; evidence.generation null vs in-flight generation 1266; build_attempt_id game-dll-20261215T010817726364Z-06d877 absent; request build-request-35b931d7abfd and source_generation 0 match. The 60.313s trigger hit during changed_source_preflight while src/vehicles/vehicle-system.cpp (49.976s) was still compiling; build succeeded in 88.957s, published generation 1266, ready_utc 01:09:46.665Z, notes [] why_missing=true expected_seconds=0.0 derived budget class over-5x (11.0s). Postmortem resource mean host CPU 87.061%, peak 100%, min free RAM 351.9MB; runtime_alignment mode_unverified. Flat 60s threshold flagged a healthy incremental build; no code fix claimed.
+
+## Agent suggestion
+
+### 2026-12-15T09:03:26.937Z — build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity, budget policy and resource sampling (issue-a62a7ec8e306, wait game-dll-build:2026-12-15T03:11:11.580Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-14T02:38:11.339880Z matches runtime EXE artifact_id in logs/2026-12-14/20261214_192338/run.json and logs/2026-12-15/20261215_021708/run.json, not the DLL attempt. evidence.generation=null; source_generation 11; request_ids [build-request-1fd7813a27ca] (request id and source_generation are correct). Actual in-flight attempt: game-dll-20261215T031111916764Z-c22993, request build-request-1fd7813a27ca (agent presentation, issue issue-30da01e20757), which FAILED in compile after 681.916 s compile / 698.289 s total, no generation published. Attempt id is absent from evidence; no run_id (build wait). Observed metadata mismatch: attempt/postmortem says generation 1268 with dll build\game\generation-1268\game-g1268.dll while TU progress records carry generation 1271; cause unknown.
+- Policy: flat 60 s budget fired at elapsed 60.879 s (estimated trigger 2026-12-15T03:12:12.459Z) during compile phase of the failed build (started 03:11:11.916Z; compile phase elapsed 15,982 ms to 697,976.699 ms; build.failed elapsed 698,189 ms; completed 03:22:50.205Z). Request build-request-1fd7813a27ca had why "Fix presentation compile error and verify approved presentation implementation" and expected_seconds 600; actual 698.289 s exceeded request expectation by 98.289 s. Postmortem expected_seconds 0.0, why_missing=true, notes []; derived budget class over-5x (derived 8.0 s, overrun 690.289 s). At trigger the build was progressing (compiled module-identity-provider 03:11:29.539, audio-map.cpp 03:11:40.461, engine-tick-ui-overlays.cpp 03:12:03.305; 47 TUs compiled total), not stalled. First failure: src/network/server-packet-chat.cpp submitted 03:11:29.768Z, queue_wait 671.786 s, started 03:22:41.554Z, failed 03:22:49.421Z after 7.859 s (compile error std::to_string(nearest->id) at line 816); 45 TUs cancelled. jobs=1 (memory_aware_jobs / host_saturated_aggressive_jobs); slowest compiles server-gamemode.cpp 33.65 s, engine-tick-ui.cpp 33.37 s, map-config.cpp 31.8 s, luau-script-host.cpp 27.954 s, map-editor.cpp 25.184 s; max queue wait 671.786 s. Request approval 03:11:05.325Z actor auto:peers_idle recorded resource.over_limit=true (cpu 100.0, available_ram_mb 1870.4, max_cpu_percent 90, min_available_ram_mb 1024) in its evidence; observation only, approval policy outcome unknown.
+- Resource evidence: .dev/build-timings/game-dll-20261215T031111916764Z-c22993.resource.json status captured, 688 samples @1 s over 698.284 s, errors=[]; mean host CPU 78.618%, peak 100.0%, minimum available memory 797,581,312 B (~760.6 MiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status unavailable (reason fresh_server_and_client_journal_evidence_not_matched). Postmortem suggestions flag missing --why, header changed without worker-measured fanout, compile dominance 681.9 s, resource pressure peak CPU 100%/min free 761 MB, max per-TU queue wait 671.8 s. Correlations only; unavailable fields are unknown, not zero.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:06:52.993Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity, budget policy, snapshot exposure and resource sampling (issue-72182eab47b2, wait game-dll-build:2026-12-15T03:24:06.028Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-14T02:38:11.339880Z matches runtime EXE artifact_id in logs/2026-12-14/20261214_192338/run.json, not the DLL attempt. evidence.generation=null; actual in-flight attempt game-dll-20261215T032406367221Z-471ebb had generation 1268 (not published), source_generation 16, request build-request-cf54440dbca4, revision e938d10bba1aad0d7e5dc8aca91cfe2ffa36c02052c8af6caa20999737fd5be5. Request id and source_generation in evidence are correct; attempt id is absent and no run_id applies (build wait).
+- Policy: flat 60 s budget fired at elapsed 60.556 s (trigger 2026-12-15T03:25:06.584Z) during changed_source_preflight of attempt game-dll-20261215T032406367221Z-471ebb (started 03:24:06.367Z). Request build-request-cf54440dbca4 (rl-gameplay-impl) expected_seconds=90 and attached build note 939f91d4d7c6 expected_seconds=90.0; postmortem budget used 90.0 s source note and class over-2x/overrun 311.006 s. The wait was a real long compile, not a stalled builder: build failed compile at 03:30:47.320Z (total 401.006 s) on src/vehicles/rocketsim-backend.cpp including src/vehicles/rocketsim-backend.h:109 "'glm' does not name a type" (failed TU 2.437 s after 280.834 s queue wait; 28 TUs compiled, 702 skipped, jobs=1).
+- Snapshot/lease observation: request paths listed only src/network/server-packet-chat.cpp, but attempt changed_paths included src/vehicles/vehicle-commands.cpp and src/vehicles/vehicle-system.cpp and it compiled rocketsim-backend.cpp. Coordination DB shows presentation held lease lease-3b61a429dc95 on src/vehicles/rocketsim-backend.h from 03:01:58.320Z to 03:51:06.592Z (session_end). Current src/vehicles/rocketsim-backend.h includes glm/glm.hpp lines 6-7, and rl-gameplay-impl retry build-request-8acd808b4278 ("Fix backend header compile", expected_seconds 240, created 03:31:54.381Z) is status published at 03:37:51.751Z. Whether the failed snapshot captured an in-flight leased header edit is an open question for build-policy/requester owners; not inferred as cause here.
+- Resource sidecar .dev/build-timings/game-dll-20261215T032406367221Z-471ebb.resource.json: status captured, 397 samples @1 s over 401.002 s, errors=[]; mean host CPU 79.137%, peak 100.0%, minimum available memory 1,025,167,360 B (~977.7 MiB); unavailable fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status unavailable/unverified. Association only, not causation; missing sample is unknown, not zero. Attempt gap_key build-resource-sampling:game-dll-20261215T032406367221Z-471ebb was already appended by build-wait-reviewer to issue-136d4553ff92 (msg-530cac96a8af, 04:08:20Z); not duplicated.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:15:36.842Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity, budget policy, snapshot exposure and resource sampling (issue-1efc3d386678, wait game-dll-build:2026-12-15T03:32:01.155Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-14T02:38:11.339880Z matches runtime EXE artifact_id in logs/2026-12-14/20261214_192338/run.json, not the DLL attempt. evidence.generation=null; actual wait-time attempt game-dll-20261215T033201497754Z-13d233 had generation 1273 (published), source_generation 17, request build-request-8acd808b4278, revision d134c714954b3b87bd46178f96ab110421adf14522d4e571932ec27806dce839. Request id and source_generation in evidence are correct; attempt id is absent and no run_id applies (build wait).
+- Policy: flat 60 s budget fired at elapsed 61.049 s (trigger 2026-12-15T03:33:02.204Z) during compile phase (03:32:18.319Z-03:37:45.183Z) of attempt game-dll-20261215T033201497754Z-13d233. Request build-request-8acd808b4278 (rl-gameplay-impl) expected_seconds=240 and attached build note 4121cf42752b expected_seconds=180.0; postmortem budget used 180.0 s source note and class over/overrun 169.898 s. The wait was a real long compile, not a stalled builder: build succeeded at 03:37:51.396Z after 349.898 s total, publishing generation 1273 (24 TUs compiled, 725 skipped, jobs=1); 3 TUs had completed by trigger (module-identity-provider.cpp 03:32:18.886Z, arena-ball.cpp 03:32:30.595Z, engine-tick-replay.cpp 03:32:43.990Z) and engine-tick-state.cpp completed 03:33:04.616Z. Slowest TUs: vehicle-system.cpp 32.730 s, engine-tick-state.cpp 20.617 s, engine-tick-net.cpp 19.340 s, server-packet-chat.cpp 17.907 s, vehicle-hud.cpp 16.178 s; max queue wait 306.239 s. Postmortem suggestions: compile dominates (318.8 s), resource pressure (peak CPU 100%, min free memory 1025 MB), max per-TU queue wait 306.2 s.
+- Snapshot/observation: attached note changed file src/vehicles/rocketsim-backend.h (header_fanout 80 per note, worker-measured header_fanout 4) and attempt changed_paths [src/vehicles/rocketsim-backend.h]; 23 cache invalidations listed (dependency newer than object / missing or invalid dependency file). No source edit made by this review.
+- Resource sidecar .dev/build-timings/game-dll-20261215T033201497754Z-13d233.resource.json: status captured, 346 samples @1 s over 349.893 s, errors=[]; mean host CPU 81.159%, peak 100.0%, minimum available memory 1,074,667,520 B (~1024.9 MiB); unavailable fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status unavailable/unverified. Association only, not causation; missing sample is unknown, not zero. Attempt gap_key build-resource-sampling:game-dll-20261215T033201497754Z-13d233 was already appended to issue-136d4553ff92 (and sibling occurrence docs) and is not duplicated here.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:19:24.972Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity and flat 60 s wait budget policy (issue-4611062ade7b, wait exe-build:17:2026-12-15T03:39:40.070Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-14T02:38:11.339880Z matches the prior published EXE artifact_id/build_id in logs/2026-12-14/20261214_192338/run.json (2026-12-14T02:38:11.339880Z:fe20729322fd69c1435ef730ffac2577a8b9db2ec3ffa525a49d86dec3ba60b7) and the latest-id in dev-loop status during the build, not the in-flight attempt. Actual attempt exe-build-20261214T223940-1863d6a7 published artifact 2026-12-15T03:40:54.990869Z:bce1664e3573545f32a2f6b96f10b797d9c6902062ff38e8ba81b0ab567865a3, source_generation 17, revision e208ac17758529ac471c8e1fa29256206b90975d (dirty, worktree_sha256 dfcc01dbe32f3c235b3d08659dcd79cc17e9265069e681c69ef2bf4ca4d95a05), request_ids []. evidence.generation/source_generation 17 match the active dev-loop generation; attempt id is absent and no run_id applies (build wait). Cause: devscripts/dev-loop.py check_wait_budget reads self.latest_build for build_id (~lines 4560-4575), updated only after success.
+- Policy: flat 60 s budget fired at elapsed 60.581 s (trigger 2026-12-15T03:40:40.651Z; issue opened 03:40:40.833Z) during stage compiling of attempt exe-build-20261214T223940-1863d6a7. Console log (.dev/dev-loop-console.log lines ~771650-771964): wait start 03:39:40.070Z; slot wait ~1 s; presentation DLL failed in 12.049 s (line 771719); compiling 0/45 at elapsed 15 s; detail compiling 3/45 [CXX] src\host\game-state-bridge-legacy.cpp at elapsed 58 s (line 771843); linking at elapsed 69 s; BUILD SUCCESS Compiled 4 Skipped 83 Time 69.08 sec (line 771916); published 03:40:54.990869Z (line 771964) = 74.921 s after wait start and 14.340 s after trigger. Resource sidecar .dev/build-timings/exe-build-20261214T223940-1863d6a7.resource.json: captured, 75 samples @1 s over 75.151 s, errors=[]; samples show setup 03:39:42.143Z, presentation_dll 03:39:43.148Z, compiling 03:39:55.340Z, linking 03:40:49.128Z, build_complete 03:40:52.199Z elapsed 69.078. Healthy progressing build, not a stalled builder; reason field was readable (raw-truncated defect issue-6e08d89b55e3 did not recur).
+- Resource sidecar: mean host CPU 87.379%, peak 100.0%, minimum available memory 1,238,667,264 B (~1.15 GiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable/unverified. Association only, not causation; missing sample is unknown, not zero. No new gap_key duplicated here; current build_resource_gaps already on issue-b9edd402e658.
+
+## Agent suggestion
+
+### 2026-12-15T09:28:36.254Z — build-wait-reviewer
+
+Occurrence 2026-12-15T05:37:46.540Z for issue-22384032bcff: evidence.build_id 2026-12-15T03:40:54.990869Z is the stale runtime EXE artifact_id (not the DLL attempt); evidence.generation is null; no structured build_attempt_id or run_id in evidence. Actual in-flight attempt game-dll-20261215T053746863487Z-c11712, request build-request-844f63e15d5c, revision c342866d4cdb5fa98673ba8a77e7e28f9589c223407004a961a90416f3e5a8a1, source_generation 9, targeting generation 1274. Flat 60s budget fired at 60.886s during attempt total 82.855s (worker 71.128s) whose build note 2e17087eec26 expected_seconds=90.0; postmortem budget class under, overrun_seconds -7.145. Attempt failed at changed_source_preflight on compile error src/vehicles/rocketsim-backend.cpp:350 (rl_physics::Vec3 vs glm::vec3 argument), 22.4s after trigger, so the builder was progressing, not stalled. Read-only; no fix claimed.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:31:36.558Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity and flat 60 s wait budget policy (issue-d26c5dd08d8e, wait game-dll-build:2026-12-15T03:44:19.986Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-15T03:40:54.990869Z matches runtime EXE artifact_id/build_id in logs/2026-12-15/20261215_034100/run.json (2026-12-15T03:40:54.990869Z:bce1664e3573545f32a2f6b96f10b797d9c6902062ff38e8ba81b0ab567865a3), not the DLL attempt. evidence.generation=1273 is the previous published generation (attempt game-dll-20261215T033201497754Z-13d233 published generation 1273 at 03:37:51Z); in-flight attempt game-dll-20261215T034420465447Z-0b048e published generation 1274 at 03:45:55Z. request_ids [build-request-c5b13fe81dbf] and source_generation 19 match; attempt id absent and no run_id applies (build wait). Cause: devscripts/dev-loop.py check_wait_budget reads self.latest_build and self.game_build_generation (~lines 4601-4613), assigned only on completion (~3750).
+- Policy: flat 60 s budget fired at elapsed 60.332 s (trigger 03:45:20.318Z; issue opened 03:45:20.605Z, wake queued 03:45:21.496Z) during changed_source_preflight/compile of attempt game-dll-20261215T034420465447Z-0b048e, 0.332 s past the threshold. Request build-request-c5b13fe81dbf (agent presentation, issue issue-30da01e20757) expected_seconds=240 and attached build note d3b4d65ab208 expected_seconds=180.0; postmortem budget used 180.0 s source note, class under, overrun -85.075 s. Build was healthy and progressing: vehicle-system.cpp started 03:44:35.610Z and was still compiling at trigger, completed 03:45:34.199Z after 58.534 s (queue_wait 0.392 ms); module-identity-provider.cpp completed 03:45:39.655Z (1.13 s); link 11.089 s; publish 1.227 s; build succeeded at 03:45:55.390Z in 94.925 s total (worker 83.956 s), publishing generation 1274. jobs=1 due to host_saturated_aggressive_jobs (worker [GAME BUILD] banner at 03:44:35.330Z: cpu=100.0 ram_mb=1564.1). Reason field was readable (raw-truncated defect issue-6e08d89b55e3 did not recur); build note/why present (why_missing false), so issue-77aebc00bf8d did not recur.
+- Resource sidecar .dev/build-timings/game-dll-20261215T034420465447Z-0b048e.resource.json: status captured, 95 samples @1 s over 94.916 s, errors=[]; mean host CPU 91.306%, peak 100.0%, minimum available memory 525,873,152 B (~501.5 MiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment mode_unverified/client_mode_unverified (run 20261215_034100, server vehicle_freeplay, 0 NPC/1 player, client FPS 152.06, 153/153 frames over budget, max 9.065 ms, p95 7.541 ms). Association only, not causation; missing sample is unknown, not zero. No new gap_key duplicated here; current build_resource_gaps (a5333d, ecaec0, 35b008) already recorded on issue-b9edd402e658.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:39:03.034Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity, flat 60 s wait budget policy and snapshot/cache observation (issue-9fece2eed103, wait game-dll-build:2026-12-15T05:39:45.326Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-15T03:40:54.990869Z matches runtime EXE artifact_id/build_id in .dev/builds/2026-12-15T03-40-54.990869Z/build-identity.json and logs/2026-12-15/20261215_042540/server-01/events.jsonl run.started, not the DLL attempt. evidence.generation=null; actual wait-time attempt game-dll-20261215T053945793933Z-ba1269 had generation 1274 (not published), source_generation 21, request build-request-9eead2815e6e, revision cebac7a8caf7e6d489b062057d89295eb2c9c63653806ee0687bd15b3f82da58, code_hash 1f839c959c96f762f207912f2080a49f4fe5101f07d3e2e8f3a326a6b7c49645. Request id and source_generation in evidence are correct; attempt id is absent and no run_id applies (build wait). Cause: devscripts/dev-loop.py check_wait_budget (~lines 4597-4613) reads self.latest_build and self.game_build_generation, updated only on completion.
+- Policy: flat 60 s budget fired at elapsed 61.106 s (trigger 2026-12-15T05:40:46.432Z; issue opened 05:40:46.581Z, wake queued 05:40:47.262Z) during compile phase (05:40:05.158Z-05:45:02.703Z, 297.545 s) of attempt game-dll-20261215T053945793933Z-ba1269. Request build-request-9eead2815e6e (agent presentation, issue issue-30da01e20757) expected_seconds=600; attached build note 705f8ad586c7 expected_seconds=600.0 and header_fanout 30; postmortem budget used 600.0 s source note, class under, overrun_seconds -282.321. The flat budget fired at ~10.2% of the 600 s expectation and 41.274 s into compile. Build was healthy and progressing at trigger: module-identity-provider.cpp compiled 05:40:06.285Z (0.877 s), engine-tick-camera.cpp compiled 05:40:33.805Z (27.136 s), map-editor.cpp started 05:40:33.785Z and completed 05:41:28.456Z (54.648 s), so 2 TUs compiled and map-editor was running at trigger. Attempt later failed compile at 05:45:02.494Z/05:45:03.473Z after 317.679 s total (worker 308.699 s), generation 1274 not published; TU statuses compiled 17, failed 1, skipped 722, cancelled 9; slowest TUs map-editor.cpp 54.648 s, engine-tick-camera.cpp 27.136 s, server-packet-chat.cpp 26.147 s, community-match-client.cpp 21.865 s, simulate-tick.cpp 18.257 s; max queue wait 289.348 s on failed rocketsim-backend.cpp. First compile error: src/vehicles/rocketsim-backend.cpp:350 no match for lambda const glm::vec3& called with const rl_physics::Vec3 (lines 348-350). Follow-up request build-request-5df01a364967 succeeded at 05:49:53.634Z in 233.536 s publishing generation 1277. Postmortem suggestions: header changed without worker-measured fanout; compile dominates (297.5 s); resource pressure (peak host CPU 100%, min free memory 950 MB); max per-TU queue wait 289.3 s. Build note/why present (why_missing=false), so issue-77aebc00bf8d did not recur.
+- Snapshot/observation: attached note files include src/vehicles/vehicle-types.h; attempt changed_paths [src/engine/engine-tick-camera.cpp, src/vehicles/vehicle-render.cpp, src/vehicles/vehicle-system.cpp, src/vehicles/vehicle-types.h]; worker-measured changed_header_fanout {} and changed_headers [] while note estimate was header_fanout 30; 26 cache invalidations (4 missing or invalid dependency file, 22 dependency newer than src/vehicles/vehicle-types.h). No source edit made by this review.
+- Resource sidecar .dev/build-timings/game-dll-20261215T053945793933Z-ba1269.resource.json: status captured, 313 samples @1 s over 317.675 s, errors=[]; mean host CPU 88.002%, peak 100.0%, minimum available memory 996,290,560 B (~950.1 MiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment server_actual_mode vehicle_freeplay observed 05:45:00.781Z, client_actual_mode null, client_mode_status stale_or_unreported, mode_verification_status client_mode_unverified, reason fresh_authoritative_mode_missing_or_stale. Association only, not causation; missing sample is unknown, not zero. This attempt's gap_key build-resource-sampling:game-dll-20261215T053945793933Z-ba1269 was already appended to issue-136d4553ff92 by an earlier build-wait-reviewer review (messages 6536/6537) and is not duplicated here.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:46:51.827Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity and flat 60 s wait budget policy (issue-7652aeb2f475, wait game-dll-build:2026-12-15T06:26:09.849Z, wake-eedfd565d265). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-15T06:21:01.501011Z matches runtime EXE artifact_id/build_id in logs/2026-12-15/20261215_062105/run.json (2026-12-15T06:21:01.501011Z:b850c77642a9a9996aefff1cfbeb49056aa608a254bf196113e63bcab8a2b5d3), not the DLL attempt. evidence.generation=null; in-flight attempt game-dll-20261215T062610203422Z-603b6b reported generation 1277 in postmortem/build.failed and worker progress records show generation 1279; source_generation 7, revision c839dc676b472760f5398044cb477aced9cf9166cce12bb0b7cc26e102557945, request_ids [build-request-711e899c40d4]. Request id and source_generation in evidence are correct; attempt id is absent from evidence and appears only inside the truncated reason tail; no run_id applies (build wait).
+- Policy: flat 60 s budget fired at elapsed 60.231 s (trigger 2026-12-15T06:27:10.080Z) during compile phase of attempt game-dll-20261215T062610203422Z-603b6b. Request build-request-711e899c40d4 (agent rl-gameplay-impl, issue-a892256f441c) expected_seconds=180 and attached notes 740f19760f79 expected 120.0 s and 6e294e938b23 expected 180.0 s (header_fanout 7 estimate); postmortem budget used 120.0 s source note, class over-2x, overrun_seconds 266.993. The builder was progressing at trigger: module-identity-provider.cpp compiled 06:26:30.373Z (1.687 s), controller-curve.cpp was running 06:26:30.600Z-06:27:15.305Z (44.690 s), and 13 more TUs compiled before failure. Attempt later failed compile at 06:32:37.136Z after 386.993 s total (worker 380.302 s): 14 compiled, 1 failed, 726 skipped, 11 cancelled. Failed TU src/vehicles/rl-input-probe.cpp (4.111 s after 361.9985 s queue wait); first errors 'RocketGpuSimulationOptions' is not a member of 'rl_physics' at line 71 and 'createRocketGpuSimulation' is not a member at lines 80/86/110/116. Generation 1277 was not published; current published generation at review time is 1284.
+- Resource sidecar .dev/build-timings/game-dll-20261215T062610203422Z-603b6b.resource.json: status captured, 379 samples @1 s over 386.987 s, errors=[]; mean host CPU 93.909%, peak 100.0%, minimum available memory 1,650,028,544 B (~1573.6 MiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status unavailable/unverified. Association only, not causation; missing sample is unknown, not zero. Current brain_check gap_keys a5333d/ecaec0/35b008 already recorded on issue-b9edd402e658 (review 1144) and not duplicated here.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:49:46.642Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity and flat 60 s wait budget policy (issue-207ff3ffbf83, wait exe-build:74:2026-12-15T06:19:37.865Z, wake-f0d5243378eb). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-15T03:40:54.990869Z matches the prior published EXE artifact in .dev/builds/2026-12-15T03-40-54.990869Z/build-identity.json (2026-12-15T03:40:54.990869Z:bce1664e3573545f32a2f6b96f10b797d9c6902062ff38e8ba81b0ab567865a3) and logs/2026-12-15/20261215_044935/run.json, not the in-flight attempt. Actual wait-time attempt exe-build-20261215T011937-fb9a4616 published artifact/build_id 2026-12-15T06:21:01.501011Z:b850c77642a9a9996aefff1cfbeb49056aa608a254bf196113e63bcab8a2b5d3, source_generation 74, revision e208ac17758529ac471c8e1fa29256206b90975d (dirty, worktree_sha256 33a450ac8dba222f91a49cd6dbd6d231139fa1b39c98ce3fd20360a4bda278e6), build_mode debug, request_ids []. evidence.generation/source_generation 74 match active dev-loop generation; attempt id absent from evidence; no run_id applies (build wait). Cause: devscripts/dev-loop.py check_wait_budget reads self.latest_build for build_id, updated only after success.
+- Policy: flat 60 s budget fired at elapsed 60.214 s (trigger 2026-12-15T06:20:38.079Z; issue created 06:20:38.962Z) during stage compiling of attempt exe-build-20261215T011937-fb9a4616. Build was healthy and progressing at trigger (reason src\network\server.cpp; still compiling) and published 23.422 s later at 06:21:01.501011Z; total duration 83.8798 s (worker timing: setup 0.019 s, build_script 79.897 s, post_build_processing 3.878 s, artifact_publish 0.33 s); wait-start-to-publish 83.636 s. Nearby context: coordination log records build-request-2b7e41c55e0c (issue-a892256f441c) expected_seconds=360 approved auto:peers_idle at 06:19:27.222Z; dev-loop control accepted agent-build 06:19:36.008Z and launch 06:19:37.445Z; EXE attempt started 06:19:37.865Z with request_ids []. Sibling wait issues for the same title are separate wait_ids, not duplicates of this wait_id.
+- Reason field: "compiling 0/0 [CXX] src\network\server.cpp" is structured progress detail (not raw game-build tail; raw-truncation defect issue-6e08d89b55e3 did not recur), but the 0/0 counter variant recurred and was appended to issue-6e08d89b55e3.
+- Resource sidecar .dev/build-timings/exe-build-20261215T011937-fb9a4616.resource.json: status captured, 80 samples @1 s over 83.877 s, errors=[], mean host CPU 98.427%, peak 100.0%, minimum available memory 1,086,754,816 B (~1.01 GiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status unavailable/unverified. Association only, not causation; missing sample is unknown, not zero. brain_check gap_keys a5333d/ecaec0/35b008 already recorded on issue-b9edd402e658; no new gap_key duplicated here.
+
+## Agent suggestion
+
+### 2026-12-15T09:57:10.786Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer wake-4387cc2ca064, issue-6477930842b8, wait game-dll-build:2026-12-15T07:39:21.059Z): wait issue evidence.build_id 2026-12-15T06:21:01.501011Z is the prior published EXE artifact id (also cited by issue-207ff3ffbf83), not the in-flight DLL attempt game-dll-20261215T073921341220Z-a5333d (request build-request-f24aaa210432), which started 07:39:21.341Z and published generation 1284 at 07:40:28.006Z after 66.687s. No structured build_attempt_id and no run_id (build wait). Flat 60s budget fired at elapsed 60.273s on an attempt whose approved note 021c6b968d26 expected 120.0s (postmortem budget class under, overrun -53.313s). Only one issue reports this wait_id; sibling wait issues have separate wait_ids. Journal events dev-loop.wait.over_budget and dev-loop.wait.reviewer-wake exist at logs/2026-12-15/20261215_073410/dev-loop/events.jsonl lines 131-132.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:59:43.083Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for stale/incomplete wait build identity and flat 60 s wait budget policy (issue-10d99cd131f0, wait game-dll-build:2026-12-15T06:34:20.048Z, wake-9465d2bc82a5). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- Identity: issue evidence build_id=2026-12-15T06:21:01.501011Z matches the runtime EXE artifact_id in logs/2026-12-15/20261215_062105/run.json and dev-loop launch events (artifact_id 2026-12-15T06:21:01.501011Z, build_id 2026-12-15T06:21:01.501011Z:b850c77642a9a9996aefff1cfbeb49056aa608a254bf196113e63bcab8a2b5d3), not the DLL attempt. Actual wait-time attempt game-dll-20261215T063420319743Z-801fa5, generation 1277 (worker progress records generation 1280), source_generation 10, revision 85c788ca6919fc4d32203074b8b342d4a08e0c1e9eb0fe45526b97f068adc831, request build-request-efe9e02ba1f5, started_utc 06:34:20.319Z, completed 06:37:48.907Z, total 208.588 s, success=false, failed_phase=link (link-other), worker_error "link failed in 5.125s" (ld.lld undefined symbol toSimulationControls(VehicleInput const&) referenced by src/vehicles/rl-input-probe.cpp:155). evidence.generation=null; attempt id absent from evidence; request_ids [build-request-efe9e02ba1f5] and source_generation 10 match build.started; no run_id applies (build wait). Cause: devscripts/dev-loop.py check_wait_budget reads self.latest_build and self.game_build_generation. Flat 60 s budget fired at elapsed 60.321 s (trigger 06:35:20.369Z; issue created 06:35:20.490Z) during changed_source_preflight with genuine compile progress (2 changed TUs completed, vehicle-system.cpp running 06:34:47.996Z-06:35:29.449Z); the build later failed at link after 208.588 s (postmortem budget source note seconds 120.0 despite request expected 150 s and notes 120/120/300/150 s). Note the preceding wait issue-7652aeb2f475 covered attempt 603b6b, and this is the next attempt 801fa5; follow-up attempt 015838 succeeded as generation 1281 at 06:39:48.718Z. No code fix claimed.

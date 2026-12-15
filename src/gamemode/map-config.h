@@ -356,6 +356,11 @@ struct ArenaBallConfig
     glm::vec3 spawn{0.0f, 0.0f, 2.0f};
     float radius = 0.9125f;
     float visualRadius = 0.95f;
+    // Optional live presentation overrides; empty texture keeps default.
+    std::string visualTexture;
+    std::string visualMaterial;
+    float visualOpacity = 1.0f;
+    bool groundIndicator = true;
     float massKg = 30.0f;
     float restitution = 0.6f;
     float friction = 0.35f;

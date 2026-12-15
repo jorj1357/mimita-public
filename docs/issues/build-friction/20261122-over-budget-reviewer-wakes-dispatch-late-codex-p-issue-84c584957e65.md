@@ -1403,3 +1403,386 @@ Observed in `.dev/agent-wake/events.jsonl` and `.dev/agent-wake/requests/wake-c0
 - 389 `wake.daemon.error` from 12 daemon PIDs 02:32:21.838Z-20:49:42.631Z (171 Errno 13/Permission denied, 130 WinError 32, 88 WinError 5) on `wake-c0ed23608314.json.tmp`/`.json`.
 - Two `wake.deferred.override`: 20:24:19.618Z (`defer_override:resource_pressure:ram:2342mb`) -> `wake.claimed` 20:24:19.634Z / `wake.launched` 20:24:19.692Z codex pid 13440; `wake.retry` 20:25:14.116Z to opencode; 20:50:12.143Z (`defer_override:resource_pressure:ram:1270mb`) -> `wake.adapter` 20:50:12.152Z, `wake.claimed` 20:50:12.157Z / `wake.launched` 20:50:12.214Z opencode pid 20316; `wake.session.opened` 20:50:14.557Z (ses_d89ae0a50ffeJoRc2eXhOHR9B6, attempts 1). Queue-to-session latency 65,904.273 s = 18 h 18 m 24.3 s.
 - Two `wake.launched` for one `wake.queued`; no `wake.session.opened` for the codex attempt.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T04:08:10.538Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for late/duplicate over-budget reviewer wake dispatch (issue-1767801be637, wake-f7afd112911c, wait game-dll-build:2026-12-14T21:16:38.584Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-f7afd112911c.json:
+- wake.queued 2026-12-14T21:17:40.406Z (agent build-wait-reviewer, issue issue-1767801be637, condition manual); exactly one request file, attempts=2.
+- 120 wake.deferred 2026-12-14T21:17:41.479Z-2026-12-15T03:45:57.768Z: 65 build_in_progress:batch_build_pending, 52 build_in_progress:game_dll_building, 3 wake_quota.
+- 315 wake.daemon.error events on requests/wake-f7afd112911c.json.tmp from 6 daemon PIDs (772, 2440, 5052, 18392, 26100, 29412): WinError 5 access denied 159, WinError 32 in use 81, Errno 13 permission denied 73, WinError 2 not found 2.
+- wake.deferred.override 2026-12-15T02:47:14.717Z (defer_override:resource_pressure:ram:1187mb, age 19774.3 s) -> codex claimed/launched 02:47:14.827/02:47:15.112Z pid 29800 -> wake.retry 02:48:25.731Z switched to opencode after 70.6 s.
+- wake.deferred.override 03:55:51.829Z (defer_override:resource_pressure:ram:2656mb, age 23891.4 s) -> opencode claimed/launched 03:55:51.851/03:55:51.908Z pid 8048; session ses_d882854e6ffe907ooiUWfyfipt matched 03:55:53.452Z; tab opened 03:55:54.193Z.
+- Queue-to-final-launch 23,891.5 s (~6 h 38 m 11.5 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T211639167626Z-5433b7 succeeded at 68.54 s and published generation 1245, so this is dispatch deferral/latency, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T04:11:43.237Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for late/duplicate over-budget reviewer wake dispatch (issue-cce2ca3a6055, wake-1ed4fa5c6da0, wait game-dll-build:2026-12-14T21:33:30.206Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-1ed4fa5c6da0.json:
+- wake.queued 2026-12-14T21:34:31.327Z (agent build-wait-reviewer, issue issue-cce2ca3a6055, condition manual); exactly one request file, attempts=2.
+- 140 wake.deferred 2026-12-14T21:34:32.576Z-2026-12-15T03:45:57.777Z: 75 build_in_progress:batch_build_pending, 62 build_in_progress:game_dll_building, 3 wake_quota.
+- 149 wake.daemon.error events on wake-1ed4fa5c6da0.json.tmp/.json from 2026-12-14T21:35:18.779Z to 2026-12-15T03:55:45.758Z, 6 daemon PIDs (772:40, 2440:39, 26100:33, 18392:23, 5052:12, 29412:2): WinError 5 access denied 101, WinError 32 in use 29, Errno 13 permission denied 17, WinError 2 not found 2.
+- wake.deferred.override 2026-12-15T02:47:15.151Z (defer_override:resource_pressure:ram:1187mb, age 18763.8 s) -> codex claimed/launched 02:47:15.437/02:47:15.738Z pid 29376 -> wake.retry 02:48:25.749Z switched to opencode after ~70.6 s.
+- wake.deferred.override 03:55:51.945Z (defer_override:resource_pressure:ram:2656mb, age 22880.6 s) -> wake.adapter opencode 03:55:51.951Z, claimed 03:55:51.955Z, launched 03:55:51.987Z pid 19848; wake.session records 03:55:53.447Z and 03:55:54.685Z for session ses_d88285556ffe1eob6YD0L4XATy.
+- Queue-to-final-launch 22,880.66 s (~6 h 21 m 20.7 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T213330528622Z-8bd8e7 succeeded at 77.002 s and published generation 1246, so this is dispatch deferral/latency, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T05:37:09.786Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for late/duplicate over-budget reviewer wake dispatch (issue-c4a9d9b01e03, wake-5aafd7adedaa, wait game-dll-build:2026-12-14T22:05:41.335Z). wake.queued 2026-12-14T22:06:43.505Z; 133 wake.deferred (78 batch_build_pending, 50 game_dll_building, 5 wake_quota); first override codex 2026-12-15T05:08:29.973Z (ram:1794mb, age 25306.5s) -> launched 05:08:30.097Z pid 32124; wake.retry 05:09:17.646Z -> opencode; second override 05:23:11.981Z (ram:1426mb, age 26188.5s) -> opencode claimed 05:23:12.057Z, launched 05:23:12.199Z pid 6416, session ses_d87d85f52ffeSiBsjTaQNpv0Vr 05:23:16.986Z. Queue-to-final-launch 26188.694s (~7h16m29s); two wake.launched events for one wait_id; 214 wake.daemon.error events 22:07:56.593Z-05:22:41.743Z on requests/wake-5aafd7adedaa.json.tmp/.json from 6 daemon PIDs (json.tmp lock errors: WinError5 121, Errno13 48, WinError32 44, WinError2 1). Read-only; no fix claimed.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T05:38:52.312Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for late/duplicate over-budget reviewer wake dispatch (issue-bdaf4fd7f73b, wake-4465a50beae1, wait game-dll-build:2026-12-14T21:43:27.246Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-4465a50beae1.json:
+- wake.queued 2026-12-14T21:44:29.131Z (agent build-wait-reviewer, issue issue-bdaf4fd7f73b, condition manual); exactly one request file, attempts=2.
+- 150 wake.deferred 2026-12-14T21:44:32.111Z-2026-12-15T05:19:22.985Z: 84 build_in_progress:batch_build_pending, 61 build_in_progress:game_dll_building, 5 wake_quota.
+- 504 wake.daemon.error events on requests/wake-4465a50beae1.json.tmp/.json from 2026-12-14T21:49:34.995Z to 2026-12-15T05:23:18.378Z, 6 daemon PIDs (2440:161, 772:131, 29412:123, 26100:43, 5052:30, 18392:16): WinError 32 in use 181, Errno 13 permission denied 180, WinError 5 access denied 139, WinError 2 not found 4.
+- wake.deferred.override 2026-12-15T05:08:29.842Z (defer_override:resource_pressure:ram:1794mb, age 26640.7 s) -> codex claimed/launched 05:08:29.875/05:08:29.968Z pid 29560 -> four duplicate wake.retry records at 05:09:20.442/459/465/651Z switched to opencode after ~50.6 s.
+- wake.deferred.override 2026-12-15T05:23:11.873Z (defer_override:resource_pressure:ram:1426mb, age 27522.7 s) -> wake.adapter opencode 05:23:11.903Z, claimed/launched 05:23:11.908/05:23:11.940Z pid 5396; wake.session records 05:23:16.972Z and 05:23:18.384/482/592/820Z for session ses_d87d85f6bffeqH8mN1P67xUS1F; request session_matched_utc 05:23:18.808Z, status launched, attempts=2.
+- Queue-to-final-launch 27,522.81 s (~7 h 38 m 42.8 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T214327447634Z-a7ae80 succeeded at 367.351 s and published generation 1247, so this is dispatch deferral/latency, not a stalled build.
+
+## Review (evidence)
+
+### 2026-12-15T06:26:56.389Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Late-dispatch recurrence for wake-5c3dd626df76 (issue-849be7f8c2d1, wait game-dll-build:2026-12-14T22:21:20.150Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-14T22:22:21.467Z -> wake.deferred.override 2026-12-15T06:00:14.356Z -> wake.claimed(codex) 06:00:14.763Z -> wake.launched(codex, pid 528) 06:00:15.034Z; wake.retry(opencode) 06:01:38.200Z and 06:01:40.811Z; second override 06:13:06.600Z -> wake.claimed(opencode) 06:13:06.635Z -> wake.launched(opencode, pid 17592) 06:13:06.758Z -> wake.session ses_d87aaadd9ffeOfrv1A5upm6pmG 06:13:07.888Z.
+- Queue-to-final-launch 28,245.3 s (~7 h 50 m 46 s), far above the proposed <=5 min bound.
+- 142 wake.deferred (build_in_progress:game_dll_building / batch_build_pending), 2 wake.deferred.override, 159 wake.daemon.error on .dev/agent-wake/requests/wake-5c3dd626df76.json.tmp (WinError 5 / WinError 2 / Errno 13), 1 wake.queued, 2 wake.claimed, 2 wake.launched for one queued wake (codex then opencode).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T06:29:08.308Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Recurrence evidence for late/duplicate over-budget reviewer wake dispatch (issue-1702590c9b92, wake-cd209ecaa2c9, wait game-dll-build:2026-12-14T22:37:41.083Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-cd209ecaa2c9.json:
+- wake.queued 2026-12-14T22:38:42.050Z (agent build-wait-reviewer, issue issue-1702590c9b92, condition manual); exactly one queued wake for this wait_id, one request file, attempts=2, defer_seconds=27263.
+- 121 wake.deferred: 74 build_in_progress:batch_build_pending, 40 build_in_progress:game_dll_building, 7 wake_quota.
+- 156 wake.daemon.error events on requests/wake-cd209ecaa2c9.json.tmp/.json from 2026-12-14T22:52:54.597Z to 2026-12-15T06:11:12.274Z, 6 daemon PIDs (2440:39, 772:35, 5052:23, 18392:20, 29412:20, 26100:19): WinError 5 access denied 116, Errno 13 permission denied 21, WinError 32 in use 16, WinError 2 not found 3.
+- wake.deferred.override 2026-12-15T06:00:15.107Z (defer_override:resource_pressure:ram:814mb, age 26493.1 s) -> codex claimed/launched 06:00:15.255/06:00:15.526Z pid 31912 -> wake.retry 06:01:30.717Z switched to opencode after ~75.5 s.
+- wake.deferred.override 06:13:06.820Z (defer_override:resource_pressure:ram:2091mb, age 27264.8 s) -> wake.adapter opencode 06:13:06.840Z, claimed 06:13:06.849Z, launched 06:13:06.953Z pid 33764; wake.session 06:13:08.037Z, wake.session.opened 06:13:10.609Z (session ses_d87aaad40ffeLNmnLflG5moYN4, attempts=1).
+- Queue-to-final-launch 27,264.90 s (~7 h 34 m 24.9 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T223741360449Z-daa9f9 succeeded at 174.134 s and published generation 1252, so this is dispatch deferral/latency, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:02:02.776Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-3015611ee20d, wait game-dll-build:2026-12-14T22:51:07.287Z, wake-68fd43619553). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-68fd43619553.json:
+- wake.queued 2026-12-14T22:52:09.369Z (agent build-wait-reviewer, issue issue-3015611ee20d, condition manual); exactly one queued wake for this wait_id, one request file, attempts=2, defer_seconds=32165, child_pid 33244.
+- 154 wake.deferred: 144 build_in_progress:game_dll_building/batch_build_pending, 10 wake_quota.
+- 153 wake.daemon.error events on requests/wake-68fd43619553.json.tmp/.json from 2026-12-14T23:12:22.395Z to 2026-12-15T07:48:07.706Z across 6 daemon PIDs (26100:38, 2440:34, 772:29, 29412:18, 5052:17, 18392:17): WinError 5 access denied 86, Errno 13 permission denied 35, WinError 32 in use 30, WinError 2 not found 2.
+- wake.deferred.override 2026-12-15T07:46:38.281Z (defer_override:resource_pressure:ram:2458mb, age_seconds 32068.9) -> wake.claimed(codex) 07:46:38.292Z, wake.launched(codex, pid 11400) 07:46:38.343Z -> wake.retry(opencode) 07:47:27.469Z (three duplicate retry events .469/.472/.474) after ~49.1 s.
+- wake.deferred.override 07:48:16.366Z (defer_override:resource_pressure:ram:1958mb, age_seconds 32167.0) -> wake.adapter(opencode) 07:48:16.408Z, wake.claimed(opencode) 07:48:16.412Z, wake.launched(opencode, pid 33244) 07:48:16.499Z; wake.session 07:48:17.140Z, wake.session.opened 07:48:17.804Z (session ses_d87538ecfffeQ09k1fZjT6jxjm, attempts=1).
+- Queue-to-final-launch 32,167.13 s (~8 h 56 m 7.1 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T225107583240Z-f9dcca succeeded at 152.638 s and published generation 1254, so this is dispatch deferral/latency, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:02:53.680Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-a40d10ce2d06, wake-eab6d5662a4c, wait game-dll-build:2026-12-14T22:47:57.026Z). Read-only; no fix claimed.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-eab6d5662a4c.json:
+- wake.queued 2026-12-14T22:48:58.009Z (agent build-wait-reviewer, issue issue-a40d10ce2d06, condition manual); exactly one queued wake for this wait_id, one request file, attempts=2, defer_seconds=32257, status launched.
+- 149 wake.deferred: 91 build_in_progress:batch_build_pending, 46 build_in_progress:game_dll_building, 9 wake_quota, 3 build_in_progress:batch_build_active; first 22:48:58.698Z, last 2026-12-15T07:46:20.307Z.
+- 441 wake.daemon.error events on requests/wake-eab6d5662a4c.json.tmp/.json from 2026-12-14T22:49:00.423Z to 2026-12-15T07:46:38.276Z across 6 daemon PIDs (26100:109, 772:98, 2440:94, 29412:73, 5052:34, 18392:33): WinError 5 access denied 192, Errno 13 permission denied 132, WinError 32 in use 115, WinError 2 not found 2.
+- wake.deferred.override 2026-12-15T07:46:38.206Z (defer_override:resource_pressure:ram:2458mb, age 32260.2 s) -> codex claimed/launched 07:46:38.217/07:46:38.278Z pid 7692 -> wake.retry 07:47:27.466Z switched to opencode -> second override 07:47:28.936Z (ram:2620mb, age 32310.9 s) -> wake.adapter opencode 07:47:28.947Z, claimed 07:47:28.952Z, launched 07:47:29.383Z pid 28428; wake.session.opened 07:47:43.749Z (session ses_d875445daffeNmBH6Cf0DWzh22, attempts=1).
+- Queue-to-final-launch 32,311.374 s (~8 h 58 m 31.4 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- The waited-on attempt game-dll-20261214T224757326619Z-a58d12 failed compile at 139.887 s; dispatch deferral is independent of that failure but delayed this review by ~9 h.
+
+Full review appended to issue-a40d10ce2d06.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:15:14.859Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-a7721ca1a394, wait game-dll-build:2026-12-14T23:01:33.940Z, wake-d867c59e164a). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-d867c59e164a.json:
+- wake.queued 2026-12-14T23:02:34.919Z (agent build-wait-reviewer, issue issue-a7721ca1a394, condition manual); exactly one queued wake for this wait_id, one request file, attempts=2, defer_seconds=32437, status launched, child_pid 32536.
+- 145 wake.deferred from 2026-12-14T23:02:36.377Z to 2026-12-15T07:55:40.162Z: 84 build_in_progress:batch_build_pending, 42 build_in_progress:game_dll_building, 12 wake_quota, 7 build_in_progress:batch_build_active.
+- 226 wake.daemon.error events on requests/wake-d867c59e164a.json.tmp/.json from 2026-12-14T23:04:29.793Z to 2026-12-15T08:03:14.720Z across 6 daemon PIDs (26100:51, 2440:45, 5052:19, 18392:21, 772:54, 29412:36): WinError 5 access denied 125, Errno 13 permission denied 55, WinError 32 in use 44, WinError 2 not found 2.
+- wake.deferred.override burst 2026-12-15T07:47:27.473-478Z (three daemons 26100/29412/2440, defer_override:resource_pressure:ram:2670mb, age 31492.6 s) -> three wake.claimed(codex) 07:47:27.485/486/490Z -> two concurrent wake.launched(codex): 07:47:27.529Z pid 16672 (daemon 2440) and 07:47:27.630Z pid 11072 (daemon 29412); daemon 26100 hit wake.failed 07:47:27.530Z WinError 32 on request rename -> wake.retry to opencode 07:48:13.462Z.
+- Second wake.deferred.override burst 08:03:14.694/701/719Z (pids 772/2440/26100, defer_override:resource_pressure:ram:2709mb, age 32439.8 s) -> wake.adapter(opencode) 08:03:14.709Z pids 772/2440 and 08:03:14.726Z pid 26100 -> wake.failed 08:03:14.722Z pid 772 Errno 13 -> wake.claimed(opencode) 08:03:14.730Z pid 26100 -> wake.launched(opencode) 08:03:14.760Z pid 32536; wake.session 08:03:17.320/17.473Z; wake.session.opened 08:03:18.197Z (session ses_d8745d863ffeHWg5Scv8f0jY9J, attempts=1).
+- Queue-to-final-launch 32,439.839 s (~9 h 0 m 39.8 s); three wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed, including two concurrent codex launches).
+- Waited-on build game-dll-20261214T230134499881Z-0221e2 succeeded at 71.928 s and published generation 1256, so this is dispatch deferral/latency and duplicate launch, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:16:06.914Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-7a7a03997f2d, wake-2e682ac89b9b, wait game-dll-build:2026-12-14T23:05:14.129Z). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-2e682ac89b9b.json:
+- wake.queued 2026-12-14T23:06:15.165Z; request file one, attempts=2, defer_seconds=32217, status launched, child_pid 560, adapter opencode.
+- 160 wake.deferred (96 batch_build_pending, 45 game_dll_building, 12 wake_quota, 7 batch_build_active) from 23:06:16.368Z to 2026-12-15T07:55:40.185Z.
+- 232 wake.daemon.error on requests/wake-2e682ac89b9b.json.tmp/.json from 23:07:46.602Z to 08:03:02.808Z across 6 daemon PIDs (2440:54, 772:48, 29412:45, 26100:35, 18392:26, 5052:24): WinError 5 188, Errno 13 30, WinError 32 13, WinError 2 1. One wake.failed 07:47:27.543Z Errno 13 permission denied .json.tmp.
+- 3 deferred overrides 07:47:27.532/.533/.657Z (resource_pressure:ram:2670mb) launched codex pid 3864 at 07:47:27.971Z, then two wake.retry events 07:48:14.720/.982Z to opencode and final opencode launch 08:03:14.780Z pid 560; wake.session.opened 08:03:18.191Z ses_d8745d861ffepX370FoPXnU9So.
+- Queue-to-first-launch 31,272.806 s (~8h41m12.8s); queue-to-final-launch 32,219.615 s (~8h56m59.6s); two wake.launched events for one wait_id (queue-once held, launch-once failed). Waited-on build game-dll-20261214T230514486315Z-426067 succeeded at 90.625 s.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:28:13.764Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-45f5bf93a98b, wait game-dll-build:2026-12-14T23:07:37.135Z, wake-67473bc8064f). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-67473bc8064f.json:
+- wake.queued 2026-12-14T23:08:38.624Z (agent build-wait-reviewer, issue issue-45f5bf93a98b, condition manual); exactly one queued wake for this wait_id, one request file, attempts=2, defer_seconds=32835, status launched, child_pid 3076, session ses_d87398e0cffeBtdQwJGOBNTZ4.
+- 156 wake.deferred from 2026-12-14T23:08:39.815Z to 2026-12-15T08:15:40.642Z: 94 build_in_progress:batch_build_pending, 42 build_in_progress:game_dll_building, 13 wake_quota, 7 build_in_progress:batch_build_active.
+- 234 wake.daemon.error events on requests/wake-67473bc8064f.json.tmp/.json across 6 daemon PIDs (2440:71, 772:48, 29412:45, 26100:39, 5052:16, 18392:15): WinError 5 access denied 121, Errno 13 permission denied 63, WinError 32 in use 48, WinError 2 not found 2.
+- First deferred override 2026-12-15T07:47:27.546Z pid 26100 (defer_override:resource_pressure:ram:2670mb, age 31128.9 s) -> wake.claimed(codex) 07:47:27.557Z -> wake.launched(codex) 07:47:27.668Z pid 24228. Second override 08:15:55.435Z pid 5052 (ram:2739mb, age 32836.8 s) -> wake.claimed(codex) 08:15:55.450Z -> wake.launched(codex) 08:15:55.494Z pid 12932. Then wake.retry 08:16:40.551Z pid 772 to opencode -> override 08:16:40.692Z pid 29412 (ram:2648mb, age 32882.1 s) -> wake.adapter(opencode) 08:16:40.698Z -> wake.claimed(opencode) 08:16:40.701Z -> wake.launched(opencode) 08:16:40.726Z pid 3076 -> wake.session 08:16:42.168Z -> wake.session.opened 08:16:42.381Z (attempts=1).
+- Queue-to-first-launch 31,129.044 s (~8 h 38 m 49.0 s); queue-to-final-launch 32,882.102 s (~9 h 8 m 2.1 s); three wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T230737536682Z-8e263d succeeded in 94.106 s, published generation 1258, and was within its 150 s approved note budget (overrun -55.894 s), so this is dispatch deferral/latency and duplicate launch, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:30:00.839Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-a0d6e25437c1, wait game-dll-build:2026-12-14T23:15:14.898Z, wake-7ded73aaaecc). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+Observed in .dev/agent-wake/events.jsonl and .dev/agent-wake/requests/wake-7ded73aaaecc.json:
+- wake.queued 2026-12-14T23:16:16.424Z (agent build-wait-reviewer, issue issue-a0d6e25437c1, condition manual, pid 7880); exactly one queued wake for this wait_id, one request file, attempts=2, defer_seconds=32808, status launched, child_pid 21320, session ses_d8733a70bffeGUXqVgEz19lmXY.
+- 151 wake.deferred from 2026-12-14T23:16:19.426Z to 2026-12-15T08:17:27.428Z: 91 build_in_progress:batch_build_pending, 39 build_in_progress:game_dll_building, 14 wake_quota, 7 build_in_progress:batch_build_active.
+- 117 wake.daemon.error events on requests/wake-7ded73aaaecc.json.tmp/.json from 2026-12-14T23:16:19Z to 2026-12-15T08:23:07Z across 6 daemon PIDs (26100:35, 772:25, 29412:23, 2440:21, 18392:9, 5052:4): WinError 5 access denied 35, Errno 13 permission denied 42, WinError 32 in use 37, WinError 2 not found 3.
+- First override burst 2026-12-15T08:16:40.553Z (pid 772, defer_override:resource_pressure:ram:2624mb, age 32424.1 s, active_wakes 1) -> wake.claimed(codex) 08:16:40.563Z -> wake.launched(codex) 08:16:40.582Z pid 29676 -> wake.retry(opencode) 08:17:25.362Z pid 18392.
+- Second override burst 2026-12-15T08:23:07.512Z (pid 26100, defer_override:resource_pressure:ram:2492mb, age 32811.1 s, active_wakes 1) -> wake.adapter(opencode) 08:23:07.530Z -> wake.claimed(opencode) 08:23:07.532Z -> wake.launched(opencode) 08:23:07.548Z pid 21320 -> wake.session 08:23:09.056Z -> wake.session.opened 08:23:09.251Z.
+- Queue-to-final-launch 32,811.124 s (~9 h 6 m 51.1 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed). The waited-on build (game-dll-20261214T231515287385Z-7bb2bd) succeeded at 117.803 s and published generation 1259, so this is dispatch deferral/latency, not a stalled build.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T08:41:18.759Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-44844d71bd9a, wait game-dll-build:2026-12-14T23:51:05.951Z, wake-a3015f3336e7). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-14T23:52:07.133Z (agent build-wait-reviewer, condition manual, issue issue-44844d71bd9a); one request file .dev/agent-wake/requests/wake-a3015f3336e7.json; defer_seconds 31088.
+- 131 wake.deferred 2026-12-14T23:52:10.267Z to 2026-12-15T08:25:41.956Z (77 build_in_progress:batch_build_pending, 33 build_in_progress:game_dll_building, 14 wake_quota, 7 build_in_progress:batch_build_active); 138 wake.daemon.error events on wake-a3015f3336e7.json.tmp/.json from 23:53:17.621Z to 08:30:15.747Z across 6 daemon PIDs (772:49, 26100:28, 2440:23, 29412:23, 5052:8, 18392:7): WinError 5 access denied 79, Errno 13 permission denied 38, WinError 32 in use 20, WinError 2 not found 1.
+- First override 2026-12-15T08:30:16.907Z pid 18392 (defer_override:resource_pressure:ram:2311mb, age 31089.8 s) -> wake.claimed(codex) -> wake.launched(codex) 08:30:16.960Z pid 34528; codex log 08:31:01-02Z shows model_not_found for gpt-6-luna with ChatGPT account. Three wake.retry(opencode) 08:31:02Z; second override 08:31:02.742Z pid 2440 (ram:1801mb, age 31135.6 s) -> wake.adapter(opencode) -> wake.claimed(opencode) -> wake.launched(opencode) 08:31:02.823Z pid 24176 -> wake.session.opened 08:31:11.240Z (session ses_d872c65fcffeDeiDH5kB0qgP78, attempts=1).
+- Queue-to-first-launch 31,089.827 s (~8 h 38 m 9.8 s); queue-to-final-launch 31,135.690 s (~8 h 38 m 55.7 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261214T235106232529Z-058a78 succeeded in 202.426 s, published generation 1261, and exceeded its 120 s approved note estimate by 82.426 s, so this is dispatch deferral/latency plus duplicate launch, not a stalled build.
+
+## Occurrence
+
+### 2026-12-15T08:44:45.321Z — build-wait-reviewer
+
+Occurrence for wake `wake-938f62b4778d` (issue `issue-63fe8a497c94`, wait `game-dll-build:2026-12-14T23:25:37.858Z`), observed 2026-12-15 by build-wait-reviewer. Read-only; no source edit or fix claimed.
+
+FACTS (`.dev/agent-wake/events.jsonl`, `.dev/agent-wake/requests/wake-938f62b4778d.json`)
+- `wake.queued` once at 2026-12-14T23:26:39.321Z.
+- 142 `wake.deferred` from 23:26:40.730Z to 08:25:41.944Z: 84 `build_in_progress:batch_build_pending`, 37 `build_in_progress:game_dll_building`, 14 `wake_quota`, 7 `build_in_progress:batch_build_active`.
+- 124 `wake.daemon.error` on `wake-938f62b4778d.json.tmp` from 23:31:53.662Z to 08:29:07.673Z (WinError 5/32, Errno 13).
+- First launch: codex claimed/launched 08:23:07.777Z/08:23:07.834Z, pid 10644. The codex log shows model/MCP errors (models-cache decode, Linear/GitHub MCP auth). `wake.retry` to opencode 08:23:53.980Z/.991Z.
+- Effective launch: opencode claimed/launched 08:29:12.275Z/08:29:12.294Z, pid 35268; session `ses_d872e1644ffezsJAiWmzQTLYMe` opened 08:29:14.088Z.
+- Queue-to-first-launch 32,188.5 s; queue-to-effective-launch 32,553.0 s. Two `wake.launched` events for one wake. Exactly-once queue held; launch-once and the <=5 min dispatch target failed.
+- The waited-on build (`game-dll-20261214T232538880166Z-663bb8`) succeeded at 128.5 s (generation 1260), so this is dispatch/telemetry, not a stalled build.
+
+Evidence: {"build_attempt_id": "game-dll-20261214T232538880166Z-663bb8", "build_outcome": "success", "build_total_seconds": 128.5, "daemon_errors": 124, "defer_count": 142, "defer_reasons": {"build_in_progress:batch_build_active": 7, "build_in_progress:batch_build_pending": 84, "build_in_progress:game_dll_building": 37, "wake_quota": 14}, "effective_adapter": "opencode", "effective_launched_utc": "2026-12-15T08:29:12.294Z", "effective_pid": 35268, "first_adapter": "codex", "first_launched_utc": "2026-12-15T08:23:07.834Z", "first_pid": 10644, "issue": "issue-63fe8a497c94", "launches_for_wait": 2, "queue_to_effective_launch_seconds": 32552.973, "queue_to_first_launch_seconds": 32188.513, "retry_utc": "2026-12-15T08:23:53.980Z", "wait_id": "game-dll-build:2026-12-14T23:25:37.858Z", "wake": "wake-938f62b4778d", "wake_queued_utc": "2026-12-14T23:26:39.321Z"}
+
+## Agent suggestion
+
+### 2026-12-15T08:51:49.893Z — build-wait-reviewer
+
+Occurrence 2026-12-14T23:58:32.600Z, wake-54ce97735055 for issue-066cfe750bc5 (game-dll-build wait during attempt game-dll-20261214T235832834316Z-9cfbd3, generation 1262 published in 74.948s). wake.queued 2026-12-14T23:59:33.589Z; queue-to-first-launch 30689.0s (codex 2026-12-15T08:31:02.601Z pid 34688); queue-to-final-launch 31357.531s (~8h42m37.5s; opencode 08:42:11.120Z pid 28096). 138 wake.deferred (80 build_in_progress:batch_build_pending, 34 build_in_progress:game_dll_building, 17 wake_quota, 7 build_in_progress:batch_build_active). 287 wake.daemon.error on wake-54ce97735055.json.tmp/.json (WinError 5 access denied 151, WinError 32 in use 70, Errno 13 permission denied 63, WinError 2 not found 3). Three wake.launched events for one wait_id: two codex (08:31:02.601Z pid 34688 and 08:31:02.661Z pid 31968, after three duplicate override/claim rows and a wake.failed Errno 13 at 08:31:02.603Z) plus opencode (08:42:11.120Z pid 28096 after three wake.retry rows). Exactly-once queue held; exactly-one-launch failed. The build-first rule held the wake on a pending Mode 3 batch for most of the delay. Read-only review; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-15T08:56:22.574Z — build-wait-reviewer
+
+Occurrence 2026-12-15T01:08:17.537Z, wake-5ec946d396c0 for issue-5b200722f326 (game-dll-build wait during attempt game-dll-20261215T010817726364Z-06d877, generation 1266 published in 88.957 s). wake.queued 2026-12-15T01:09:19.258Z; queue-to-first-launch 26503.726 s (codex 2026-12-15T08:31:02.984Z pid 18024); two wake.retry 08:31:47.942Z/08:31:48.113Z; queue-to-final-launch 27422.707 s (~7h37m2.7s; opencode 08:46:21.965Z pid 15216) after concurrent daemon race (two overrides/adapters/claims by pids 5052 & 18392, one launched, one wake.failed WinError 32). 120 wake.deferred (69 batch_build_pending, 28 game_dll_building, 16 wake_quota, 7 batch_build_active). 134 wake.daemon.error on wake-5ec946d396c0.json.tmp/.json (WinError 5 83, Errno 13 26, WinError 32 24, WinError 2 1). Two wake.launched events for one wait_id: queue-once held, launch-once failed. Read-only review; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-15T09:03:26.222Z — build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-a62a7ec8e306, wait game-dll-build:2026-12-15T03:11:11.580Z, wake-ec1f08d7a4c1). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T03:12:13.866Z (agent build-wait-reviewer, condition manual, issue issue-a62a7ec8e306); one request file .dev/agent-wake/requests/wake-ec1f08d7a4c1.json (created 03:12:13.860Z, attempts 2, defer_seconds 20440).
+- 87 wake.deferred 03:12:15.426Z to 08:47:13.821Z (45 build_in_progress:batch_build_pending, 19 build_in_progress:game_dll_building, 16 wake_quota, 7 build_in_progress:batch_build_active); 185 wake.daemon.error events on wake-ec1f08d7a4c1.json.tmp/.json from 03:14:09.118Z to 08:52:56.716Z across 6 daemon PIDs (29412:43, 2440:41, 772:40, 26100:37, 18392:12, 5052:12): WinError 5 access denied 119, Errno 13 permission denied 35, WinError 32 in use 30, WinError 2 not found 1.
+- First override 2026-12-15T08:46:22.048Z pid 5052 (defer_override:resource_pressure:ram:1788mb, age 20048.2 s) -> wake.claimed(codex) 08:46:22.088Z -> wake.launched(codex) 08:46:22.157Z pid 16612; two wake.retry(opencode) at 08:47:13.333Z and 08:47:13.357Z; second/third overrides 08:52:56.592Z pid 29412 and 08:52:56.595Z pid 2440 (ram:2220mb, age 20442.7 s) -> two wake.adapter(opencode) and two wake.claimed(opencode) 08:52:56.608-613Z -> one wake.launched(opencode) 08:52:56.717Z pid 34008 -> wake.session 08:52:59.343Z / wake.session.opened 08:52:59.629Z (session ses_d871859baffe13bNZaxdheRh2p, attempts 1).
+- Queue-to-first-launch 20,048.282 s (~5 h 34 m 8 s); queue-to-final-launch 20,442.851 s (~5 h 40 m 43 s); two wake.launched events for one wait_id (exactly-once queue held; exactly-one-launch failed).
+- Waited-on build game-dll-20261215T031111916764Z-c22993 FAILED in compile after 698.289 s (no generation published), so this occurrence is dispatch deferral/latency plus duplicate launch on an actual slow failed build, not a stalled builder.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:06:52.157Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-72182eab47b2, wait game-dll-build:2026-12-15T03:24:06.028Z, wake-01bc96b3e74d). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T03:25:07.573Z (agent build-wait-reviewer, condition manual, issue issue-72182eab47b2); one request file .dev/agent-wake/requests/wake-01bc96b3e74d.json (created 03:25:07.570Z); request attempts=2, defer_seconds=19798, child_pid 23348, follower_pid 32084, session_id ses_d87165a3effeqCe21rtzCiSlmk, status launched.
+- 98 wake.deferred 2026-12-15T03:25:08.836Z to 08:53:43.649Z (52 build_in_progress:batch_build_pending, 22 build_in_progress:game_dll_building, 17 wake_quota, 7 build_in_progress:batch_build_active); 179 wake.daemon.error events on wake-01bc96b3e74d.json.tmp/.json from 03:29:48.064Z to 08:53:49.699Z across 6 daemon PIDs (29412:35, 5052:19, 2440:45, 26100:38, 18392:15, 772:27): WinError 5 access denied 144, WinError 32 in use 17, Errno 13 permission denied 18.
+- First override 2026-12-15T08:52:56.646Z pid 772 (defer_override:resource_pressure:ram:2198mb, age 19669.1 s) -> wake.claimed 08:52:56.660Z adapter codex -> wake.launched 08:52:57.331Z pid 32180. Two wake.retry events 08:53:42.668Z pid 5052 and 08:53:42.690Z pid 18392 switched to opencode after ~45.3 s.
+- Second override 2026-12-15T08:55:07.689Z pid 5052 (ram:2311mb, age 19800.1 s) -> wake.adapter opencode 08:55:07.702Z -> wake.claimed 08:55:07.706Z -> wake.launched 08:55:07.727Z pid 23348. wake.session 08:55:08.502Z pid 18392 and 08:55:08.528Z pid 32084; wake.session.opened 08:55:08.960Z pid 32084.
+- Queue-to-first-launch 19,669.758 s (~5 h 27 m 50 s); queue-to-final-launch 19,800.154 s (~5 h 30 m 0 s); wait-start-to-final-launch 19,861.699 s (~5 h 31 m 2 s). Two wake.launched events for one wait_id (queue-once held; launch-once failed). Waited-on build was game-dll-20261215T032406367221Z-471ebb (failed compile at 401.006 s, not stalled).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:15:18.760Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-1efc3d386678, wait game-dll-build:2026-12-15T03:32:01.155Z, wake-3f42070ebe4a). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T03:33:03.374Z (agent build-wait-reviewer, condition manual, issue issue-1efc3d386678); one request file .dev/agent-wake/requests/wake-3f42070ebe4a.json (created 03:33:03.371Z); request attempts=2, defer_seconds=19991, child_pid 35712, follower_pid 6820, session_id ses_d870c24d9ffeG5VDYTiO5j1hRf, status launched.
+- 96 wake.deferred 2026-12-15T03:33:04.499Z to 09:05:35.249Z (52 build_in_progress:batch_build_pending, 19 wake_quota, 18 build_in_progress:game_dll_building, 7 build_in_progress:batch_build_active); 264 wake.daemon.error events on wake-3f42070ebe4a.json.tmp/.json from 03:33:54.781Z to 09:05:46.534Z across 6 daemon PIDs (29412:58, 2440:56, 772:52, 26100:49, 5052:26, 18392:23): WinError 5 access denied 180, Errno 13 permission denied 45, WinError 32 in use 37, WinError 2 file not found 2.
+- First override 2026-12-15T09:04:45.123Z pid 18392 (defer_override:resource_pressure:ram:2268mb, age 19901.8 s) -> wake.claimed 09:04:45.137Z adapter codex -> wake.launched 09:04:45.193Z pid 5056. wake.retry 09:05:33.883Z pid 18392 switched to opencode after 48.690 s.
+- Second override 2026-12-15T09:06:16.723Z pid 18392 (ram:1482mb, age 19993.4 s) -> wake.adapter opencode 09:06:16.745Z -> wake.claimed 09:06:16.748Z -> wake.launched 09:06:16.773Z pid 35712. wake.session 09:06:17.940Z pid 6820; wake.session.opened 09:06:18.459Z pid 6820 (attempts=1).
+- Queue-to-first-launch 19,901.819 s (~5 h 31 m 42 s); queue-to-final-launch 19,993.399 s (~5 h 33 m 13 s); wait-start-to-final-launch 20,055.618 s (~5 h 34 m 16 s). Two wake.launched events for one wait_id (queue-once held; launch-once failed). Waited-on build was game-dll-20261215T033201497754Z-13d233 (succeeded, published generation 1273 at 349.898 s, not stalled).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:19:25.274Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-4611062ade7b, wait exe-build:17:2026-12-15T03:39:40.070Z, wake-e0d5c978394e). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T03:40:41.856Z (agent build-wait-reviewer, condition manual, issue issue-4611062ade7b); one request file .dev/agent-wake/requests/wake-e0d5c978394e.json (created_utc 03:40:41.850Z); request attempts=2, defer_seconds=19607, child_pid 35232, session_id ses_d870af9deffeQ13Z2Rz44vBPpp, status launched.
+- 79 wake.deferred 2026-12-15T03:40:43.309Z to 09:06:17.735Z (44 build_in_progress:batch_build_pending, 15 wake_quota, 13 build_in_progress:game_dll_building, 7 build_in_progress:batch_build_active); 133 wake.daemon.error events on wake-e0d5c978394e.json.tmp/.json from 03:44:50.945Z to 09:07:28.056Z across 6 daemon PIDs (26100:32, 772:30, 29412:29, 2440:27, 5052:9, 18392:6): WinError 5 access denied 104, Errno 13 permission denied 16, WinError 32 in use 13.
+- First override 2026-12-15T09:05:33.887Z pid 18392 (defer_override:resource_pressure:ram:1607mb, age 19492.0 s) -> wake.claimed(codex) 09:05:33.904Z -> wake.launched(codex) 09:05:33.931Z pid 28804. wake.retry to opencode 09:06:16.806Z pid 18392.
+- Second override 2026-12-15T09:07:33.228Z pid 18392 (ram:1860mb, age 19611.4 s) -> wake.adapter opencode 09:07:33.238Z -> wake.claimed(opencode) 09:07:33.242Z -> wake.launched(opencode) 09:07:33.272Z pid 35232; wake.session 09:07:33.961Z pid 2440; wake.session.opened 09:07:34.512Z pid 28072 (attempts=1).
+- Queue-to-first-launch 19,492.075 s (~5 h 24 m 52 s); queue-to-final-launch 19,611.416 s (~5 h 26 m 51 s); wait-start-to-final-launch 19,673.202 s (~5 h 27 m 53 s); first-to-final launch 119.341 s. Two wake.launched events for one wait_id (queue-once held; launch-once failed). Waited-on EXE build attempt exe-build-20261214T223940-1863d6a7 succeeded and published 2026-12-15T03:40:54.990869Z at 74.921 s, not stalled.
+
+## Agent suggestion
+
+### 2026-12-15T09:28:36.009Z — build-wait-reviewer
+
+Occurrence 2026-12-15T05:37:46.540Z, wake-6a8c1b0f87c8 for issue-22384032bcff (game-dll-build wait during attempt game-dll-20261215T053746863487Z-c11712, gen 1274; attempt failed at changed_source_preflight in 82.855s). wake.queued 2026-12-15T05:38:48.260Z; first wake.launched 09:17:18.982Z codex pid 23496 (queue-to-first-launch 13050.722s ~3h37m30.7s? compute 05:38:48.260->09:17:18.982=3h38m30.722s=13110.722s); final wake.launched 09:19:46.600Z opencode pid 24488 (queue-to-final 13258.34s ~3h40m58.3s); wake.retry opencode 09:18:05.569Z. 69 wake.deferred 05:38:49.487Z..09:18:05.917Z: 33 build_in_progress:batch_build_pending, 16 wake_quota, 14 build_in_progress:game_dll_building, 6 build_in_progress:batch_build_active. 95 wake.daemon.error 05:40:57.941Z..09:19:40.408Z on wake-6a8c1b0f87c8.json.tmp/.json (WinError 5 access denied 71, Errno 13 permission denied 16, WinError 32 in use 8). Three wake.launched events (codex 09:17:18.982Z pid 23496; opencode 09:19:46.044Z pid 2340; opencode 09:19:46.600Z pid 24488), a wake.failed Errno 13 at 09:19:45.997Z, and two wake.session.opened events 09:19:48.034Z/09:19:48.427Z with the same session ses_d86ffc944ffe4KEb0VNt3qNBEJ. Exactly-once queue held; exactly-one-launch failed. Read-only review; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-15T09:28:45.341Z — build-wait-reviewer
+
+Correction to the previous wake-6a8c1b0f87c8 occurrence note: queue-to-first-launch for wake-6a8c1b0f87c8 is 13110.722s (3h38m30.722s), 05:38:48.260Z -> 09:17:18.982Z; queue-to-final-launch is 13258.34s (3h40m58.3s). The parenthetical drafting arithmetic in the prior suggestion was wrong; all event timestamps stand.
+
+## Agent suggestion
+
+### 2026-12-15T09:29:53.775Z — build-wait-reviewer
+
+Duplicate-session confirmation for occurrence 2026-12-15T05:37:46.540Z, wake-6a8c1b0f87c8 for issue-22384032bcff (attempt game-dll-20261215T053746863487Z-c11712, gen 1274 failed at changed_source_preflight in 82.855s). The duplicate opencode launch produced two live build-wait-reviewer sessions for the same wake prompt: ses_d86ffc944ffe4KEb0VNt3qNBEJ (linked context ctx-aac3af3eebce) and ses_d86ffcba1ffeH58D0mddcxtuKf (linked context ctx-3697d9642e5c), both at 2026-12-15T09:19:46.6-09:19:47.2Z with identical quote_hash c090e870ba6b4162c1435ad9750b9902912236580a216eabc76a1005e1c16f48. The first session appended review 1195 to issue-22384032bcff at 09:28:22.798Z; the second independently verified the same facts and deliberately did not append a duplicate review. This is direct evidence that exactly-one-launch failure can duplicate reviewer work, not only duplicate launch records. Read-only; no source edit or fix claimed.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:31:36.286Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-d26c5dd08d8e, wait game-dll-build:2026-12-15T03:44:19.986Z, wake-9bb545491bf3). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T03:45:21.496Z (agent build-wait-reviewer, issue issue-d26c5dd08d8e, condition manual); one request file .dev/agent-wake/requests/wake-9bb545491bf3.json (created 03:45:21.492Z); request attempts=2, defer_seconds=19960, child_pid 16612, follower_pid 8568, session_id ses_d8701542cffeAyqjjfKfRK3TR9, status launched.
+- 84 wake.deferred 2026-12-15T03:45:23.130Z to 09:17:20.054Z (45 build_in_progress:batch_build_pending, 18 wake_quota, 14 build_in_progress:game_dll_building, 7 build_in_progress:batch_build_active); 142 wake.daemon.error events on requests/wake-9bb545491bf3.json.tmp/.json from 03:50:27.707Z to 09:15:23.279Z across 6 daemon PIDs (772:30, 2440:24, 5052:16, 26100:29, 18392:14, 29412:29): WinError 5 access denied 97, Errno 13 permission denied 28, WinError 32 in use 17.
+- First override 2026-12-15T09:16:28.038Z pid 5052 (defer_override:resource_pressure:ram:1598mb, age 19866.5 s) -> wake.claimed(codex) 09:16:28.053Z -> wake.launched(codex) 09:16:28.091Z pid 25752. wake.retry to opencode 09:17:18.921Z pid 18392 after 50.830 s.
+- Second override 09:18:05.511Z pid 2440 (ram:1652mb, age 19964.0 s) -> wake.adapter opencode 09:18:05.529Z -> wake.claimed(opencode) 09:18:05.531Z -> wake.launched(opencode) 09:18:05.545Z pid 16612; wake.session 09:18:06.796Z pid 8568 and 09:18:07.129Z pid 18392; wake.session.opened 09:18:07.024Z pid 8568 (attempts=1).
+- Queue-to-first-launch 19,866.595 s (~5 h 31 m 6.6 s); queue-to-final-launch 19,964.049 s (~5 h 32 m 44 s); wait-start-to-final-launch 19,965.559 s (~5 h 32 m 45.6 s); first-to-final launch 97.454 s. Two wake.launched events for one wait_id (queue-once held; launch-once failed). Waited-on build game-dll-20261215T034420465447Z-0b048e succeeded and published generation 1274 at 94.925 s, not stalled.
+- Additional pathology: the synchronous dev-loop.wait.reviewer-wake event at logs/2026-12-15/20261215_034100/dev-loop/events.jsonl:61 (03:45:22.698Z) carries adapter codex, queued true and launch_error PermissionError WinError 5 from agent-wake.py run_once -> _record_deferral -> write_json os.replace on unrelated old request requests/wake-f7afd112911c.json.tmp -> .json (wake-f7afd112911c is issue-1767801be637, queued 2026-12-14T21:17:40Z, status delivered, attempts 2). Same run --once drain cross-request interference class as the existing misattribution note; wait_id/issue/wake.queued fields remain correct.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:39:02.525Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-9fece2eed103, wait game-dll-build:2026-12-15T05:39:45.326Z, wake-1009e3cf5851). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T05:40:47.262Z (agent build-wait-reviewer, issue issue-9fece2eed103, condition manual); one request file .dev/agent-wake/requests/wake-1009e3cf5851.json (created_utc 05:40:47.258Z); request attempts=2, defer_seconds=13695, child_pid 752, follower_pid 2724, session_id ses_d86f74bfbfferv2TUbGWIR384B, status launched.
+- 68 wake.deferred 2026-12-15T05:40:50.728Z to 09:20:37.348Z (34 build_in_progress:batch_build_pending, 16 wake_quota, 12 build_in_progress:game_dll_building, 6 build_in_progress:batch_build_active); 147 wake.daemon.error events on wake-1009e3cf5851.json.tmp/.json from 05:40:48.902Z to 09:28:59.520Z across 6 daemon PIDs (772:34, 2440:31, 26100:25, 5052:21, 29412:19, 18392:17): WinError 5 access denied 76, Errno 13 permission denied 36, WinError 32 in use 32, WinError 2 file not found 3.
+- First override 2026-12-15T09:19:45.999Z pid 26100 (defer_override:resource_pressure:ram:1705mb, age 13138.7 s) -> wake.claimed(codex) 09:19:46.011Z -> wake.launched(codex) 09:19:46.121Z pid 13132; codex log shows model_not_found for gpt-6-luna with ChatGPT account at 09:19:47.960Z. wake.retry to opencode 09:20:34.447Z pid 5052 (48.326 s after codex launch); one further wake.deferred (wake_quota) at 09:20:37.348Z.
+- Second override 09:29:02.995Z pid 26100 (defer_override:resource_pressure:ram:1677mb, age 13695.7 s) -> wake.adapter opencode 09:29:03.001Z -> wake.claimed(opencode) 09:29:03.006Z -> wake.launched(opencode) 09:29:03.022Z pid 752; wake.session 09:29:03.683Z pid 2724; wake.session.opened 09:29:03.870Z (session ses_d86f74bfbfferv2TUbGWIR384B, attempts=1).
+- Queue-to-first-launch 13,138.859 s (~3 h 38 m 59 s); queue-to-final-launch 13,695.760 s (~3 h 48 m 16 s); wait-start-to-final-launch 13,757.696 s (~3 h 49 m 18 s); first-to-final launch 556.901 s (~9 m 17 s). Two wake.launched events for one wait_id (queue-once held; launch-once failed). Waited-on build game-dll-20261215T053945793933Z-ba1269 was progressing at trigger (compile phase began 05:40:05.158Z; 2 TUs compiled by 05:40:46.432Z trigger) and later failed compile at 317.679 s (generation 1274 not published), not stalled.
+- Additional pathology: the synchronous dev-loop.wait.reviewer-wake event at logs/2026-12-15/20261215_044935/dev-loop/events.jsonl:100 (05:40:48.768Z) carries adapter codex, queued true and launch_error PermissionError [Errno 13] on unrelated older request requests/wake-a3015f3336e7.json.tmp (wake-a3015f3336e7 is issue-44844d71bd9a, created 2026-12-14T23:52:07.129Z, status delivered, attempts 2). Same synchronous run --once drain cross-request interference class as the existing misattribution note; wait_id/issue/wake.queued fields remain correct.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:46:51.888Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-7652aeb2f475, wait game-dll-build:2026-12-15T06:26:09.849Z, wake-eedfd565d265). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T06:27:10.984Z (agent build-wait-reviewer, issue issue-7652aeb2f475, condition manual); 45 wake.deferred events 06:27:12.936Z-09:32:54.743Z (7 build_in_progress:game_dll_building, 16 build_in_progress:batch_build_pending, 6 build_in_progress:batch_build_active, 16 wake_quota); 69 wake.daemon.error events 06:35:21.036Z-09:32:54.739Z across 6 daemon PIDs (2440:17, 772:24, 29412:12, 5052:5, 26100:10, 18392:1): WinError 5 access denied 53, Errno 13 permission denied 13, WinError 32 in use 3.
+- First override 09:32:08.459Z pid 772 (defer_override:resource_pressure:ram:1836mb, age 11097.5 s) -> wake.claimed(codex) 09:32:08.468Z -> wake.launched(codex) 09:32:08.512Z pid 17476. wake.retry to opencode 09:32:53.212Z pid 18392 after 44.700 s; second override 09:32:57.178Z pid 5052 (ram:1814mb, age 11146.2 s) -> wake.adapter(opencode) 09:32:57.191Z -> wake.claimed(opencode) 09:32:57.193Z -> wake.launched(opencode) 09:32:57.210Z pid 33264; wake.session 09:32:57.882Z; wake.session.opened 09:32:58.193Z session_id ses_d86f3b93fffeXcCEaKbVNru1Co. Request file .dev/agent-wake/requests/wake-eedfd565d265.json: attempts=2, defer_seconds=11144, status launched, child_pid 33264, follower_pid 34916.
+- Queue-to-first-launch 11097.528 s (~3 h 04 m 57.5 s); queue-to-final-launch 11146.226 s (~3 h 05 m 46.2 s); wait-start-to-final-launch 11207.361 s (~3 h 06 m 47.4 s). Queue-once held; launch-once failed (two wake.launched events for one wait).
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:49:57.235Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-207ff3ffbf83, wait exe-build:74:2026-12-15T06:19:37.865Z, wake-f0d5243378eb). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T06:20:41.801Z (agent build-wait-reviewer, condition manual, issue issue-207ff3ffbf83); one request file .dev/agent-wake/requests/wake-f0d5243378eb.json (created_utc 06:20:41.797Z); request attempts=2, defer_seconds=11918, child_pid 34320, follower_pid 13104, session_id ses_d86edd61bffeFrag03483EoD4a, status launched.
+- 48 wake.deferred 2026-12-15T06:20:43.524Z to 09:32:59.065Z (18 build_in_progress:batch_build_pending, 8 build_in_progress:game_dll_building, 6 build_in_progress:batch_build_active, 16 wake_quota); 167 wake.daemon.error events on wake-f0d5243378eb.json.tmp/.json (WinError 5 access denied 81, Errno 13 permission denied 52, WinError 32 in use 34) across six daemon PIDs (772:44, 2440:32, 26100:50, 29412:28, 5052:3, 18392:10).
+- First override 2026-12-15T09:32:08.300Z pid 29412 (defer_override:resource_pressure:ram:1844mb, age 11486.5 s) and near-simultaneous override 09:32:08.316Z pid 26100 (ram:1843mb, age 11486.5 s) -> three wake.claimed(codex) 09:32:08.312/.326/.334Z (pids 29412, 26100, 2440) -> three wake.launched(codex) 09:32:08.371/.372/.444Z (pids 31064, 33576, 3596). wake.retry to opencode 09:32:57.176Z pid 5052 (49.0 s after first codex launch).
+- Final override 09:39:22.954Z pid 18392 (defer_override:resource_pressure:ram:1532mb, age 11921.2 s) -> wake.adapter opencode 09:39:22.973Z -> wake.claimed(opencode) 09:39:22.977Z -> wake.launched(opencode) 09:39:23.000Z pid 34320; wake.session 09:39:23.811Z; wake.session.opened 09:39:24.242Z (session ses_d86edd61bffeFrag03483EoD4a, attempts=1).
+- Queue-to-first-launch 11,486.570 s (~3 h 11 m 26.6 s); queue-to-final-launch 11,921.199 s (~3 h 18 m 41.2 s); wait-start-to-final-launch 11,985.135 s (~3 h 19 m 45.1 s); first-to-final launch 434.629 s. Four wake.launched events for one wait_id (queue-once held; exactly-one-launch and <=5 min dispatch target failed). Only one opencode session opened for this wake; no codex session ID recorded.
+- Waited-on EXE build attempt exe-build-20261215T011937-fb9a4616 succeeded and published artifact 2026-12-15T06:21:01.501011Z (generation 74) in 83.8798 s total, 23.422 s after the 06:20:38.079Z trigger; not stalled. Resolution: synchronous dev-loop.wait.reviewer-wake record at logs/2026-12-15/20261215_044935/dev-loop/events.jsonl line 301 reports queued=true adapter=codex launch_error empty; launch_result lists deferred wake-f0d5243378eb at 06:20:43.524Z.
+
+## Agent suggestion
+
+### 2026-12-15T09:57:10.991Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer wake-4387cc2ca064, issue-6477930842b8, wait game-dll-build:2026-12-15T07:39:21.059Z): wake wake-4387cc2ca064 queued once at 07:40:22.283Z; 31 wake.deferred (18 wake_quota, 6 batch_build_active, 5 batch_build_pending, 2 game_dll_building); 67 wake.daemon.error on request temp file (WinError 5=53, Errno 13=8, WinError 32=5, WinError 2=1); 3 defer overrides 09:48:05.647Z ram 1613mb and 09:51:16.073Z/.075Z ram 1677mb. Two claims/launches: codex pid 13324 09:48:05.764Z, wake.retry 09:48:49.146Z, one wake.failed Errno 13 09:51:16.088Z, opencode pid 34912 launched 09:51:16.110Z, session opened 09:51:16.808Z ses_d86e2f4a2ffehK4ODxgnDiDwrL (attempts=1, defer_seconds=7852). Queue-to-first-launch 7663.481s (~2h07m43.5s); queue-to-final-launch 7853.827s (~2h10m53.8s); wait-start-to-final-launch 7915.051s (~2h11m55.1s). Queue-once held; exactly-one-launch and <=5min target failed.
+
+## Review (occurrences-appended)
+
+### 2026-12-15T09:59:43.371Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for late/duplicate over-budget reviewer wake dispatch (issue-10d99cd131f0, wait game-dll-build:2026-12-15T06:34:20.048Z, wake-9465d2bc82a5). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- wake.queued 2026-12-15T06:35:21.102Z (agent build-wait-reviewer, issue issue-10d99cd131f0, condition manual); one request file .dev/agent-wake/requests/wake-9465d2bc82a5.json (created_utc 2026-12-15T06:35:21.099Z), attempts=2, defer_seconds=11605, status launched, child_pid 18856, follower_pid 25840, session_id ses_d86e532e2ffeWmAzrjev51vC6e.
+- 48 wake.deferred events 06:35:22.268Z-09:48:07.484Z: 6 build_in_progress:game_dll_building, 16 build_in_progress:batch_build_pending, 6 build_in_progress:batch_build_active, 20 wake_quota.
+- 117 wake.daemon.error events 06:35:27.075Z-09:48:12.929Z on requests/wake-9465d2bc82a5.json.tmp/.json across 6 daemon PIDs (772:30, 26100:24, 29412:23, 2440:17, 18392:13, 5052:10): WinError 5 access denied 52, Errno 13 permission denied 36, WinError 32 in use 29. First error: [WinError 5] Access is denied: 'C:\mimita-v9\.dev\agent-wake\requests\wake-9465d2bc82a5.json.tmp' -> 'C:\mimita-v9\.dev\agent-wake\requests\wake-9465d2bc82a5.json'.
+- 5 wake.deferred.override events: 09:47:15.526Z/.530/.535/.557 (defer_override:resource_pressure:ram:1577mb, age_seconds 11514.4) and 09:48:49.091Z (ram:1719mb, age_seconds 11608.0). 5 wake.claimed events: 4 codex claims 09:47:15.538Z-.564Z and 1 opencode claim 09:48:49.100Z. 3 wake.launched events: codex pid 33056 09:47:15.594Z, duplicate codex pid 24408 09:47:15.681Z, and opencode pid 18856 09:48:49.115Z after wake.retry adapter opencode 09:48:05.644Z. wake.adapter(opencode) 09:48:49.098Z; wake.session 09:48:50.351Z; wake.session.opened 09:48:50.522Z session_id ses_d86e532e2ffeWmAzrjev51vC6e.
+- Queue-to-first-launch 11514.492 s (~3 h 11 m 54.5 s); queue-to-final-launch 11608.013 s (~3 h 13 m 28.0 s); wait-start-to-final-launch 11669.067 s (~3 h 14 m 29.1 s). Queue-once held; launch-once failed (three launches, five claims, five overrides, 117 daemon errors). Far above the proposed <=5 min bound.

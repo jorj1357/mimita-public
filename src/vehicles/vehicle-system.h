@@ -166,6 +166,8 @@ private:
     // D-pad-down deterministic wall air-dribble reset, edge latched so every
     // press fires exactly once and repeats identically.
     void pollLocalAirDribble(const VehicleState& state, uint32_t tick);
+    void pollLocalTrainingAction(const VehicleState& state, uint32_t tick,
+                                 bool held, bool& previous, const char* command);
     void enterNearestLocalVehicle(uint32_t tick);
     // Exit-vehicle key (F) edge latch, polled for the local driver.
     void pollLocalVehicleKey(uint32_t tick);
@@ -220,6 +222,8 @@ private:
     bool mPrevBallCamHeld = false;
     bool mPrevPassHeld = false;
     bool mPrevAirDribbleHeld = false;
+    bool mPrevTakePossessionHeld = false;
+    bool mPrevDefendShotHeld = false;
     bool mPrevVehicleKey = false;
     bool mHudCarAssist = false;
     bool mHudSpeed = false;

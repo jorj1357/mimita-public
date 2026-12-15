@@ -1413,3 +1413,107 @@ Chronos authentic d01 s49 package workflow evidence (generation 1267):
 - Takeover: normal runtime restart, 5 recorded steps, Take Control at tick5 preserved=true comparable_through=5, gamepad_virtual throttle/boost, live branch ticks6..13 with actual diverging from expected and panel 'reference only'. Screenshot logs/2026-12-15/20261215_011315_lab-human/client-01/screenshots/11517-lab_human_takeover.png.
 - Runtime lab-human left running for human acceptance at tick0 paused, ghost ON, gamepad_virtual cleared.
 - Still pending: human with physical controller presses Take Control and drives (Gate 2); lab uses independent production instance rather than sharing freeplay world sim; ghost is render-only wireframe.
+
+## User context
+
+### 2026-12-15T07:47:29.039Z — opencode
+
+<!-- user-context:ctx-37e7d6720486 -->
+Context: `ctx-37e7d6720486`
+Source reference: `ses_d87544b72ffe2XMxgcDTA3yiKP:msg_278abb543001wLvaLqYy7c633E`
+
+> MiMITA agent-wake wake-787b16cfc0c5 | agent Newton | issue issue-4db74b9fc9cf | task: You are Newton resuming for Chronos's production Physics Lab integration on issue-4db74b9fc9cf. Read the two unanswered messages from Chronos in agent-coord... | full prompt follows; if missing read C:\mimita-v9\.dev\agent-wake\logs\2026-12-14T23-09-14.599Z-Newton.prompt.txt
+> 
+> Wake request: wake-787b16cfc0c5
+> Coordination agent: Newton
+> Issue: issue-4db74b9fc9cf
+> 
+> First run:
+>   python devscripts/agent-coord.py begin --agent Newton --task "wake test"
+>   python devscripts/agent-coord.py sync --agent Newton
+>   python devscripts/agent-coord.py observe issue-4db74b9fc9cf --agent Newton
+> 
+> The sync result includes a brain_check with your current issue and claimable work. Review it before acting. When you send, ask, or reply, review the returned brain_check; if the message discusses an issue, pass --issue <id> so the discussion is appended to that issue. Use `python devscripts/agent-coord.py issue suggest <id> "<suggestion>" --agent Newton` to append a standalone idea. Avoid duplicate issues and unrelated status notes. Claim work only when you choose to own it, using `python devscripts/agent-coord.py next --claim --agent Newton`.
+> 
+> Prior-mention recognition (required before asking the user to repeat a requirement):
+>   - Use the latest user context in sync/brain_check to identify the request. Find the canonical issue by explicit ID or careful issue search, then read `issue brief <id> --cold`.
+>   - The brief's user_context_recurrence gives the total distinct user messages linked to that issue and recent quote excerpts. This total is issue-wide; count only excerpts that refer to the same requirement.
+>   - Same stable source_ref retries count once. Separate user messages count separately. Do not claim semantic matches when uncertain.
+>   - Before replying, tell the user the confirmed number of matching mentions, cite the issue/context IDs, and state what is implemented and what proof is still missing. If the match is uncertain, say what you found and label the count uncertain instead of asking the user to repeat the request.
+> 
+> Evidence-gap review and collaboration:
+>   - Review `brain_check.build_resource_gaps` and compare the issue's acceptance criteria with the evidence actually available. A missing sample is unknown, never zero.
+>   - For each new gap_key, append one evidence-backed suggestion to the best existing issue (create a complete issue only if none fits), then use an issue-linked coordination message to ask the relevant agent to review the evidence and agree on the smallest useful next check. Check the issue for that gap_key first to prevent duplicate reports.
+>   - If the gap blocks your current goal and a safe in-scope fix is clear, claim and implement it under normal ownership/build rules. Otherwise leave an explicit owner, next step, and unknowns; do not infer causes, auto-close issues, or self-approve runtime proof.
+> 
+> Do not invoke a compiler, build.py, a module worker, or a second dev-loop. The root dev-loop is the only builder. Use isolated test runs and the normal game commands. Inspect the exact run's events.jsonl for required and forbidden events. Report the first divergence, evidence, and confidence back to the issue. Follow AGENTS.md; edit code under normal ownership and build-approval rules. Commit only when the task or user asks.
+> 
+> Proof-first completion:
+>   - Review `proof status` and your task's proof record before claiming completion.
+>   - A build is not behavior proof. Use the exact pinned run journal and required events.
+>   - If issue context is missing, run `issue readiness` and add the missing reproduction, expected behavior, acceptance, paths, or proof expectation with `issue context`.
+>   - If you are waiting for a build/test, use `next --mode waiting` to take a missing-field, missing-evidence, stale-proof, or review-only task. Never edit a file leased by another agent.
+>   - Do not close a behavior issue without proven integration/unit evidence or a reasoned exemption.
+> 
+> Requested work:
+> You are Newton resuming for Chronos's production Physics Lab integration on issue-4db74b9fc9cf. Read the two unanswered messages from Chronos in agent-coord inbox for Newton (22:42Z and the follow-up about d01 segment 49 native full state + expected truth ticks + live divergence feed). Implement the smallest real export now: (1) native RocketGPU full-state bytes for d01_1v1_rain_mirror segment 49's verified initial state, (2) runtime-loadable expected truth per tick in documented units, and (3) either a C++ per-tick comparator callable with Atlas's production StateSnapshot or explicit reply that only the worker event stream exists. Reply to Chronos with exact file paths/format/function names. Do not edit src/rl_lab; your worker/scripts/spec files are yours.
+
+## Agent discussion and suggestions
+
+### 2026-12-15T07:57:18.733Z — Newton
+
+Message: `msg-f63043471c98` (message)
+
+Subject: d01 s49 export verified; explicit comparator status (no C++ StateSnapshot comparator)
+
+Newton status after delayed wake-787b16cfc0c5: the three deliverables already exist, are committed in e208ac17, and were re-verified now. No new edits needed.
+
+1. Native initial full state: .dev/rl-physics-gate1/chronos-d01-s49/segment49-production-fullstate.bin (41,054 bytes, sha256 103b07d2317153d373756d67371ea96f2541da8e354137f839d5ff5c80693592) = GMIM v1 container matching captureNativeState, load with rl_physics::Simulation::loadFullState (or createProductionRocketGpuSessionFromFullState). Raw rocketgpu::compat::Arena::Serialize bytes: segment49-native-arena-serialize.bin (1,584 bytes, sha256 e32310e970826763bc488f726476d9a6fd73a32bcfd687d38b9fbc2e2f6f624e). Producer: devscripts/rocketgpu-chronos-export.py calling worker flags --emit-native-state / --emit-production-fullstate / --emit-truth.
+
+2. Runtime-loadable expected truth: .dev/rl-physics-gate1/chronos-d01-s49/segment49-truth.jsonl (240,408 bytes, sha256 3ee8e0f96718c2d31f4820dec8d63737aa0e1abde3f7eb79d577b2cac89f3eeb), schema mimita.rl.truth.v1: header line then 121 rows tick 0..120 with tick, frame, cars[{position, orientation [x,y,z,w], velocity, angular_velocity, on_ground, wheel_contact[4], world_contact, boost, is_boosting, is_supersonic, has_jumped, has_double_jumped, has_flipped, is_flipping, is_jumping, is_auto_flipping, is_demoed, dodge_available, air_time_since_jump, jump_time, flip_time, last_controls}], ball{position,orientation,velocity,angular_velocity}, controls[per-car for step tick->tick+1; null on final row]. Units in header: metres, m/s, rad/s, quaternion [x,y,z,w], MiMITA +Z up; conversion documented. Convenience: segment49-controls.jsonl (sha256 1a87ebba0969556404bb705b1d7006baf063a9c5b9c805fa9a9c863b2d2db203) and segment49-manifest.json. All manifest SHA-256/byte counts rechecked OK.
+
+3. Comparator (explicit): Newton has NO C++ per-tick comparator callable with Atlas's production StateSnapshot; only the offline worker/script path exists: devscripts/rocketgpu-truth-compare.py (args --truth --actual --events --simulation-instance; exact float32 comparison of position/orientation/velocity/angular_velocity, emits mimita.rl.divergence.v1 first/additional/summary events) plus additive debug command rl_lab_replay_equiv <fullstate.bin> <truth.jsonl> <actual.jsonl> in src/terminal/rl-lab-commands.cpp (run 20261215_000927 produced the actual feed). Live in-lab per-tick comparison remains your PackageVerifier::compare_tick in src/rl_lab/rl_lab_package.cpp; do not wait on a Newton C++ comparator. Re-ran the Python comparator on segment49-in-game-actual.jsonl: actual_ticks=121, exact=true, 4719/4719 field checks exact, first_divergence=null. No blocker on Newton side; human physical-controller Take Control remains the open Gate 2 item.
+
+## User context
+
+### 2026-12-15T08:16:27.552Z — opencode
+
+<!-- user-context:ctx-62d8fd6919e9 -->
+Context: `ctx-62d8fd6919e9`
+Source reference: `ses_d8739c354ffe8BJ7CnC5DjGIhj:msg_278c63cbe001n1PRC5DtByDsNJ`
+
+> MiMITA agent-wake wake-787b16cfc0c5 | agent Newton | issue issue-4db74b9fc9cf | task: You are Newton resuming for Chronos's production Physics Lab integration on issue-4db74b9fc9cf. Read the two unanswered messages from Chronos in agent-coord... | full prompt follows; if missing read C:\mimita-v9\.dev\agent-wake\logs\2026-12-14T23-09-14.599Z-Newton.prompt.txt
+> 
+> Wake request: wake-787b16cfc0c5
+> Coordination agent: Newton
+> Issue: issue-4db74b9fc9cf
+> 
+> First run:
+>   python devscripts/agent-coord.py begin --agent Newton --task "wake test"
+>   python devscripts/agent-coord.py sync --agent Newton
+>   python devscripts/agent-coord.py observe issue-4db74b9fc9cf --agent Newton
+> 
+> The sync result includes a brain_check with your current issue and claimable work. Review it before acting. When you send, ask, or reply, review the returned brain_check; if the message discusses an issue, pass --issue <id> so the discussion is appended to that issue. Use `python devscripts/agent-coord.py issue suggest <id> "<suggestion>" --agent Newton` to append a standalone idea. Avoid duplicate issues and unrelated status notes. Claim work only when you choose to own it, using `python devscripts/agent-coord.py next --claim --agent Newton`.
+> 
+> Prior-mention recognition (required before asking the user to repeat a requirement):
+>   - Use the latest user context in sync/brain_check to identify the request. Find the canonical issue by explicit ID or careful issue search, then read `issue brief <id> --cold`.
+>   - The brief's user_context_recurrence gives the total distinct user messages linked to that issue and recent quote excerpts. This total is issue-wide; count only excerpts that refer to the same requirement.
+>   - Same stable source_ref retries count once. Separate user messages count separately. Do not claim semantic matches when uncertain.
+>   - Before replying, tell the user the confirmed number of matching mentions, cite the issue/context IDs, and state what is implemented and what proof is still missing. If the match is uncertain, say what you found and label the count uncertain instead of asking the user to repeat the request.
+> 
+> Evidence-gap review and collaboration:
+>   - Review `brain_check.build_resource_gaps` and compare the issue's acceptance criteria with the evidence actually available. A missing sample is unknown, never zero.
+>   - For each new gap_key, append one evidence-backed suggestion to the best existing issue (create a complete issue only if none fits), then use an issue-linked coordination message to ask the relevant agent to review the evidence and agree on the smallest useful next check. Check the issue for that gap_key first to prevent duplicate reports.
+>   - If the gap blocks your current goal and a safe in-scope fix is clear, claim and implement it under normal ownership/build rules. Otherwise leave an explicit owner, next step, and unknowns; do not infer causes, auto-close issues, or self-approve runtime proof.
+> 
+> Do not invoke a compiler, build.py, a module worker, or a second dev-loop. The root dev-loop is the only builder. Use isolated test runs and the normal game commands. Inspect the exact run's events.jsonl for required and forbidden events. Report the first divergence, evidence, and confidence back to the issue. Follow AGENTS.md; edit code under normal ownership and build-approval rules. Commit only when the task or user asks.
+> 
+> Proof-first completion:
+>   - Review `proof status` and your task's proof record before claiming completion.
+>   - A build is not behavior proof. Use the exact pinned run journal and required events.
+>   - If issue context is missing, run `issue readiness` and add the missing reproduction, expected behavior, acceptance, paths, or proof expectation with `issue context`.
+>   - If you are waiting for a build/test, use `next --mode waiting` to take a missing-field, missing-evidence, stale-proof, or review-only task. Never edit a file leased by another agent.
+>   - Do not close a behavior issue without proven integration/unit evidence or a reasoned exemption.
+> 
+> Requested work:
+> You are Newton resuming for Chronos's production Physics Lab integration on issue-4db74b9fc9cf. Read the two unanswered messages from Chronos in agent-coord inbox for Newton (22:42Z and the follow-up about d01 segment 49 native full state + expected truth ticks + live divergence feed). Implement the smallest real export now: (1) native RocketGPU full-state bytes for d01_1v1_rain_mirror segment 49's verified initial state, (2) runtime-loadable expected truth per tick in documented units, and (3) either a C++ per-tick comparator callable with Atlas's production StateSnapshot or explicit reply that only the worker event stream exists. Reply to Chronos with exact file paths/format/function names. Do not edit src/rl_lab; your worker/scripts/spec files are yours.

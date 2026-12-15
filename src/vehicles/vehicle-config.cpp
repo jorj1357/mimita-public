@@ -115,6 +115,21 @@ VehicleWheelSpec parseWheel(const json& wheel)
     spec.toeDeg = readFloat(wheel, "toeDeg", spec.toeDeg, -20.0f, 20.0f);
     spec.casterDeg = readFloat(wheel, "casterDeg", spec.casterDeg,
                                -20.0f, 20.0f);
+    if (wheel.contains("visualHub") && wheel["visualHub"].is_array()) {
+        spec.visualHub = readVec3(wheel, "visualHub", spec.visualHub);
+        spec.hasVisualTransform = true;
+    }
+    if (wheel.contains("visualRadius")) {
+        spec.visualRadius =
+            readFloat(wheel, "visualRadius", spec.visualRadius, 0.02f, 2.0f);
+        spec.hasVisualTransform = true;
+    }
+    if (wheel.contains("visualWidth")) {
+        spec.visualWidth =
+            readFloat(wheel, "visualWidth", spec.visualWidth, 0.02f, 1.5f);
+        spec.hasVisualTransform = true;
+    }
+    spec.visualModel = readString(wheel, "visualModel", spec.visualModel);
     spec.steer = readBool(wheel, "steer", spec.steer);
     spec.drive = readBool(wheel, "drive", spec.drive);
     spec.brake = readBool(wheel, "brake", spec.brake);
@@ -492,6 +507,25 @@ bool VehicleConfigRegistry::loadFile(const std::string& path,
         readVec3(root, "renderScale", spec.renderScale), glm::vec3(0.01f),
         glm::vec3(100.0f));
     spec.wheelTexture = readString(root, "wheelTexture", spec.wheelTexture);
+    spec.nativePhysicsOverride =
+        readBool(root, "nativePhysicsOverride", spec.nativePhysicsOverride);
+    spec.dodgeDeadzone = readFloat(
+        root, "dodgeDeadzone", spec.dodgeDeadzone, 0.0f, 1.0f);
+    spec.nativeBodyId = static_cast<int>(
+        readFloat(root, "nativeBodyId", (float)spec.nativeBodyId, 0.0f, 10000.0f));
+    spec.nativeSpawnZM = readFloat(
+        root, "nativeSpawnZM", spec.nativeSpawnZM, 0.0f, 5.0f);
+    spec.threeWheels = readBool(root, "threeWheels", spec.threeWheels);
+    const auto readCurve = [&root](const char* key, float* out, size_t count) {
+        if (!root.contains(key) || !root[key].is_array() ||
+            root[key].size() < count)
+            return;
+        for (size_t i = 0; i < count; ++i)
+            out[i] = std::clamp(root[key][i].get<float>(), 0.0f, 90.0f);
+    };
+    readCurve("steerAngleCurveDeg", spec.steerAngleCurveDeg.data(), 6);
+    readCurve("powerslideSteerCurveDeg",
+              spec.powerslideSteerCurveDeg.data(), 2);
     spec.engineSound = readString(root, "engineSound", spec.engineSound);
     spec.wheelSegments = static_cast<int>(
         readFloat(root, "wheelSegments", (float)spec.wheelSegments, 8.0f,

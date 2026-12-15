@@ -1733,3 +1733,139 @@ are presentation-only and take effect on the next camera update. Airborne
 camera up remains world-aligned through a flip; supported wall/ceiling camera
 up follows the surface normal. Collision safety cannot be relaxed into car or
 arena penetration by changing response settings.
+
+### 2026-12-15 presentation decisions (context `ctx-5694f72aee45`)
+
+- **Camera.** Positional stiffness, rotational stiffness, velocity influence,
+  distance, height, FOV, swivel speed, transition speed, collision behavior and
+  world-up/surface-up blend are independent live JSON values in
+  `config/cameras/vehicle-camera.json`. Positional stiffness `1.0` removes
+  target lag. Camera roll stays world/support based and never inherits chassis
+  roll. Minimum clearance never replaces configured framing distance.
+- **Skyline.** `config/vehicles/skyline_rl.json` is the dedicated presentation
+  preset and preserves the manually tuned shell scale/offset/rotation. The
+  reference `octane_rl`/`rl_soccar` physics remains immutable. Native RocketGPU
+  geometry is opt-in through `nativePhysicsOverride`; unsupported native
+  properties are reported rather than silently accepted. Visual wheel
+  transforms/dimensions are independent from physical hub/radius/suspension.
+- **Debug.** `config/debug/rocket-league-debug.json` is the single persisted
+  owner. The overlay uses effective solver/template geometry, gold hitbox, cyan
+  rays, configurable thickness, origin sphere and endpoint arrowhead.
+- **Ball.** Appearance remains the existing sphere by default. Visual radius,
+  texture/model/material (where supported by the shader), trail, color,
+  opacity and ground indicator are live presentation data in
+  `config/effects/ball-trail.json`; physical radius remains in map physics.
+- **Audio/effects.** Existing assets are reused. Authoritative RocketGPU state
+  transitions emit cues; ordinary flip availability and airborne ball-derived
+  flip restoration are separate events. `config/presentation/rocket-league-presentation.json`
+  owns assets, pitch/volume curves, ranges and cooldowns. The shared pure curve
+  evaluator is `PresentationCurve`/`evaluatePresentationCurve` in
+  `src/audio/audio-map.h`; JSON owns parameters and Lua may subscribe later.
+- **Invalid edits.** All presentation loaders retain the last known-good
+  configuration on malformed JSON or missing files.
+
+### 2026-12-15 input delivery, controller curves, and training rules
+
+Context: `ctx-7d227e4d206f`, `ctx-e5c1d0f34a2b`, `ctx-e0abcd717956`,
+`ctx-235b726efbe5`; handoff `docs/handoffs/2026-12-15-rl-gameplay-continuation-handoff.md`.
+
+#### R-RL-INPUT-DELIVERY-01 — tick-indexed send/receive/solver/release trace
+
+Every physical press and release of a player vehicle input must be attributable
+through independent wall timestamps and physics ticks. Record, on transitions
+only (never per frame for unchanged input):
+
+- `vehicle.input.send` (client): `client_tick`, `client_time_ms`, `sequence`,
+  `vehicle_id`, current and previous channel values, `changed` channel list,
+  physical input magnitudes (raw stick/trigger/button values), and physical
+  press duration in milliseconds and physics ticks for released channels.
+- `vehicle.input.receive` (server): `server_tick`, `server_time_ms`,
+  `client_tick`, `sequence`, `player_id`, `vehicle_id`, current and previous
+  values, `changed`, `all_zero`, and `jump_held`.
+- `vehicle.input.solver` (server fixed tick): `solver_tick`, `physics_tick`,
+  `vehicle_id`, `phase` (`press`/`release`/`change`), applied and previous
+  values, `first_input_tick`, `last_input_tick`, `first_release_tick`, press
+  duration ticks, and the resulting velocity and angular velocity after the
+  solver step.
+
+An all-zero input packet is never suppressed when any channel was previously
+nonzero. A release must be received by the authoritative server and applied by
+the native solver on the first solver tick after receipt; a press and release
+within the same tick window must not leave a latched nonzero control. Good
+events: one send, receive, and solver row for each transition, with the first
+solver tick receiving release and post-step velocity/angular velocity recorded.
+Bad events: a pressed channel with no release trace, a release that produces no
+server receipt, or a solver row whose native control remains nonzero after the
+recorded release. Accuracy: engine input state and native RocketGPU
+`lastControls` agree on the first release tick.
+
+#### R-RL-INPUT-CURVE-01 — one live controller curve owner
+
+`config/input/controller-curves.json` is the single owner for controller input
+shaping and live per-player overrides. It is hot-reloaded while the process is
+running; malformed JSON or non-finite values retain the last known-good
+configuration. The shared numerical evaluator is
+`evaluatePresentationCurve()` in `src/audio/audio-map.h` (presentation curve
+owner); controller shaping reuses it rather than adding another interpolator.
+
+Each shaped channel (`throttle`, `brake`, `steer`, `pitch`, `analogAirRoll`)
+exposes: `lowerDeadzone`, `upperSaturation`, `responseCurve` (piecewise linear
+points), `sensitivity`, and `releaseSnap`. Defaults preserve the accepted
+response exactly: throttle/brake lower deadzone `0.02`, upper saturation
+`0.85`, release snap `0.03`, linear curve, sensitivity `1.0`; steer/pitch lower
+deadzone `0.10`, upper saturation `1.0`, linear curve, sensitivity `1.0`.
+`players.<playerId>` entries override any subset of channels for that local
+player id; all other players use the default profile.
+
+`analogAirRoll` controls the R1/powerslide modifier's analog horizontal-stick
+rolling, with `enabled`, source selection and its own curve parameters.
+Square/Circle directional air roll remains binary `±1` and is never passed
+through an analog curve or sensitivity multiplier. Good events:
+`input.controller_curve.loaded` records source, profile, and effective values
+on first load or live change; `input.controller_curve.applied` records the
+player id, raw and shaped values for active channel transitions. Bad events:
+binary roll magnitude other than `1.0`, deadzone leakage, non-finite output,
+or a malformed reload replacing the last known-good config. Accuracy: at and
+below the lower deadzone output is exactly zero; at full travel output reaches
+`min(1, sensitivity)` along the configured curve; default profile output is
+identical to the previously accepted linear response.
+
+#### R-RL-INPUT-REFERENCE-01 — tick-duration matrices and RocketGPU reference
+
+`rl_input_timing_probe` runs isolated temporary RocketGPU simulations and never
+mutates live gameplay. It covers:
+
+- throttle and brake magnitudes `0.01`, `0.05`, `0.10`, `0.25`, `0.50`, `1.0`
+  for durations `1`, `2`, `3`, `6`, `12` physics ticks;
+- binary directional air roll holds for `1`, `2`, `3`, `6`, `12` ticks,
+  followed by release and verification that subsequent native controls are
+  zero;
+- each sequence is applied through the production input-to-control mapping to
+  one instance and the exact same control sequence is stepped on an
+  independently created RocketGPU reference instance from the same initial
+  state. No momentum or angular velocity is artificially cancelled.
+
+Good event: `vehicle.physics.backend.input_timing_probe` with `ok`, per-case
+counts, `release_zero_ok`, `trajectory_match_ok`, maximum position/velocity/
+angular-velocity deltas, and one row per matrix case. Trajectory match is
+`<= 1e-4` in position (m), linear velocity (m/s), and angular velocity (rad/s).
+Bad events: any mismatch, any nonzero control after release, or any case
+omitted. This proves whether native physics is the source of an input
+integration discrepancy separately from the input delivery trace.
+
+#### R-RL-TRAINING-PERMISSIONS-01 — host-approved training actions
+
+Training permissions are server-owned and default enabled. Host commands
+`training on|off`, `training status`, `training allow|deny <playerId>
+[once|session]`, and `training revoke <playerId>` never grant admin authority.
+A host executes recognized training actions immediately. A non-host action is
+queued (latest pending per player) with a chat notice and `training.request.queued`
+until a host grants `once` or `session`; denied players are rejected. Every
+host-approved action mutates authoritative RocketGPU ball/car state at the next
+tick and emits `arena.training.*` or `arena.air_dribble.setup` evidence without
+rebuilding the arena or changing solver constants. Good events: host command
+ack, queued non-host request, approval application, and surviving authoritative
+pose. Bad events: non-host training action applied without approval, approval
+granting admin commands, or action lost on the next solver tick. D-pad bindings
+are left pass, right wall air-dribble setup, down possession, and up defend
+shot, one edge per press (`vehicle.input.local`, `arena.training.request`).

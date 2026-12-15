@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "id": "rocket_rl_input_timing_v1",
+  "description": "R-RL-INPUT-REFERENCE-01: throttle/brake magnitude x tick-duration matrices and binary directional air-roll holds compared against an independently stepped RocketGPU reference instance, plus post-release zero native controls.",
+  "launch": {
+    "launch_mode": 60,
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    },
+    {
+      "id": "client_ready",
+      "wait_seconds": 15
+    }
+  ],
+  "steps": [
+    {
+      "id": "input_timing_probe",
+      "command": "rl_input_timing_probe",
+      "delay_ms_after": 3000
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.input_timing_probe",
+      "field": "ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.input_timing_probe",
+      "field": "mapping_ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.input_timing_probe",
+      "field": "release_zero_ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.input_timing_probe",
+      "field": "trajectory_match_ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.input_timing_probe",
+      "field": "failed_cases",
+      "equals": 0
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "All 70 tick-duration matrix cases match the independent RocketGPU reference within 1e-4 and native controls are zero after release."
+}

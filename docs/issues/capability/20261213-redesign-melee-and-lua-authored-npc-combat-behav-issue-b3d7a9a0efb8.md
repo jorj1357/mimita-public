@@ -366,3 +366,55 @@ CROSS-LINKS: FCS objective/rush issue `issue-be1adb51b6ac`; payload behavior `is
 ### 2026-12-14T17:35:25.721Z — npc-decision-luau-map
 
 SPEC CLARIFICATION: Luau owns NPC behavior parameters as well as decisions. Skill tiers, weapon cadence/cycles, perception thresholds, navigation preferences, technique probabilities/timing and archetype values belong in Luau modules/data. `config/behavior-profiles.json` and `config/npc-difficulty.json` are legacy migration inputs, not the final live tuning owner. Shared physical movement mechanics (`config/movement/*.json`) and actor collision mechanics remain native. The tuning inventory now marks this distinction and supersedes its old JSON phase-gate checklist.
+
+## User quote
+
+### 2026-12-15T03:23:15.476Z — fcs-luau-capability-gap
+
+Via fcs-luau-capability-gap; supports unspecified:
+
+> so whats left to being abl eto make it so
+
+fun cs mode has npcs but all npc beuvaior is thru lua
+
+like do we have a full capabiliteis list? of whatnpc stuff is c++ and whatslua and then what to do to move it to lua
+
+i want to get that
+end goal is antthign todo with npc beahvior, where they go, how good or bad, how they get to the place they wanna go , the techniques liek walkor air strafe  bhop rocket jump  dashing  down dashing  dash into or use another actor's velocity from bumping  or shoot behind u using gun knockback to go places  ncps can do that
+
+antthing taht a human does  a npc can
+
+so that prob means i need to record a scenario with me doing all the moves ?
+but how to convert that fixed scnario into npcs being able to dnamicall go?
+
+make it so npcs , thru underlying logic reproduce the scenario tick for tick i think?
+
+## Agent suggestion
+
+### 2026-12-15T03:23:16.030Z — fcs-luau-capability-gap
+
+CAPABILITY/DEMONSTRATION TRACE (2026-12-14): Audited `config/luau/capabilities.json` and `src/luau/luau-script-host.cpp`. The manifest has 69 entries; the four NPC-specific registered calls are `npc.request_goal`, `npc.clear_goal`, `npc.set_behavior`, and `npc.set_loadout`. NPC-relevant shared APIs currently include `world.get_time`, `world.find_actors`, `world.get_aim_point`, `world.raycast`, `actor.get_state`, `actor.apply_damage`, `actor.heal`, `actor.spawn`, `actor.remove`, `actor.grab`, `actor.release`, `actor.throw`, `on_tick`, `combat.on_hit`, and game-round callbacks. `player.input`/`player.equip_weapon` operate on players and do not give a script player-equivalent control over an NPC. `actor.throw` controls a held target and does not provide self-movement recoil. The Luau spec mentions `world.get_actor`, `actor.set_speed_multiplier`, `actor.play_action`, and `actor.say`, but no corresponding registration was found in the current manifest/host search; count them as spec declarations, not available capabilities.
+
+MISSING POLICY/ACTUATION SURFACE: no NPC per-tick movement-input/aim control, no generic requests for jump/dash/down-dash/attack/recoil techniques, no NPC weapon equip/fire/reload intent API, no bounded route-candidate query with Luau-owned route scoring/replan timing, no policy blackboard/memory/RNG surface, and no bounded squad-message surface. `npc.request_goal` currently delegates following/path/replan to native `NpcNavigator`; the Luau spec has now been corrected so Luau owns destination/route/technique/replan policy and native code only computes bounded reachability/path facts and executes selected actions. `src/npc/npc-behavior-module.cpp` and the domains mapped in the parent spec remain C++ migration owners.
+
+DEMONSTRATION ANSWER: capture one fixed-tick replay suite of labeled maneuvers (rocket jump, bhop, air-strafe including W plus view rotation, slope dash/down-dash, actor-contact momentum, firing recoil, plus interruptions). Preserve each tick's inputs, pose/velocity, contact/surface, ability/weapon state, objective/target context, content/build/seed identity, and resulting events. A replay is a reference trace and regression oracle, not the runtime NPC brain. Annotate intent/preconditions and use varied start states/goals; Luau selects and parameterizes a reusable technique from current facts, requests player-equivalent inputs, observes native physics results, and adapts/replans. The NPC behavior spec now defines this dynamic demonstration rule and acceptance evidence.
+
+ORDERED REMAINING WORK: (1) Gate 1 complete current branch-to-capability/API map and freeze API ownership; (2) build generic observation, route-candidate, movement-input/ability, weapon-action, policy-state and team-report operations in the existing owners; (3) route every mapped native policy decision through server Luau and remove duplicate C++ choices; (4) implement script revision live reload/rollback and causally linked decision→request→native result→goal progress events; (5) create labeled human replay suite and dynamic generalization scenarios; (6) prove Fun Counter Strike first (rush/objectives/weapon rotation/techniques) on pinned runs, then Payload and shared archetype regressions; (7) human Gate 2 reviews feel. Do not claim Lua-controlled FCS until the live policy changes on reload without C++ relink/respawn and Gate 1 + Gate 2 pass.
+
+CROSS-LINKS: FCS `issue-be1adb51b6ac`; payload NPC `issue-676d43d88c5a`; navigation `issue-a2f28921218c`; cart collision `issue-87d8c9c7ffb1`; replay capture `docs/specs/replay/replay.md`; Luau capability contract `docs/specs/mods/luau-scripting.md`. This activation changed specifications/tracker only; no code, build, live run, or replay capture.
+
+## Agent suggestion
+
+### 2026-12-15T03:24:59.340Z — fcs-luau-capability-gap
+
+CORRECTION / NEXT STEP: This capability audit was performed on 2026-12-15 UTC. The prior note's inline “2026-12-14” label is a documentation-date typo; the coordinator timestamp is authoritative. The 69-entry registry gives a current NPC-facing slice, not the complete movement interface. The `world.find_actors`/`world.raycast`/`actor.get_state` family can observe actors and geometry; the four `npc.*` calls only set profile/loadout or goal. No current registered call lets Luau drive an NPC with player-equivalent per-tick inputs, choose an NPC weapon attack, inspect bounded route alternatives, or maintain policy memory/squad intent. The full manifest has broad non-NPC APIs, but those are not a substitute for this missing NPC policy surface.
+
+REPLAY CONVERSION: no current replay-to-Luau automatic learning/conversion pipeline was found. A recording is useful evidence, but it does not create dynamic NPC behavior by itself. The intended pipeline is: tick-accurate capture → segment and label intent/preconditions → extract reusable state-conditioned technique → author/generate candidate Luau module → run exact replay plus varied start/goal/route scenarios → live-reload and verify causal runtime events. Replay playback remains a golden reference/regression; the runtime policy observes the current world and chooses/adapts a technique, so it can find a different valid route.
+
+SCOPE CLARIFICATION: “anything a human does” means NPC policy can request every action supported by shared player/gameplay mechanics through generic, validated capabilities (including aim/input, jumping/dashing, airborne control, rocket/recoil movement and contact momentum). Native physics still decides the resulting trajectory. First implementation should prove one Fun Counter Strike policy end-to-end, then move reusable capabilities and policies for broader NPC archetypes; it must not claim all human capabilities until the API/action inventory and runtime matrix cover each.
+
+## Agent suggestion
+
+### 2026-12-15T03:26:45.128Z — fcs-luau-capability-gap
+
+SEARCH/REFERENCE COVERAGE (2026-12-15 UTC): Using recursive `rg` against `src`, `config/luau/capabilities.json`, and the Luau scripting spec: command `rg -n 'npc\.(request_goal|clear_goal|set_behavior|set_loadout)' src config/luau/capabilities.json docs/specs/mods/luau-scripting.md` returned 20 matching lines. Consumer search `rg -n 'api_npc_(request_goal|clear_goal|set_behavior|set_loadout)' src/luau/luau-script-host.cpp` returned 8 lines. Proof/registry search `rg -n 'luau\.world\.npc_goal|luau\.world\.npc_goal_cleared|luau\.npc\.behavior|luau\.npc\.loadout' src config/luau` returned 8 lines. Positive controls `rg -n 'player\.input|world\.raycast|actor\.throw' src config/luau/capabilities.json` returned 101 lines. Search for missing input/movement/weapon/route/memory endpoints: `rg -n 'npc\.(set_input|request_movement|request_weapon|route_candidates|get_movement_state|blackboard)' src config/luau` returned 0 lines; consumer search `rg -n 'api_npc_(set_input|request_movement|request_weapon|route_candidates|get_movement_state|blackboard)' src` returned 0 lines. Zero means no current key/consumer was found in these exact roots; it is not proof that all possible generic APIs were exhaustively reviewed. The manifest count was 69 entries; NPC-specific registered keys were the four listed above. Existing proof events confirm goal/profile/loadout operations, not full movement policy.

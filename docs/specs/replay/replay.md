@@ -93,6 +93,20 @@ only; it is not a current acceptance requirement or implementation milestone.
 Cross-machine determinism must not be claimed until measured across supported
 hardware, builds, configurations, and content.
 
+Exact input/state reproduction is the replay and regression mode. It is not the
+runtime NPC decision policy. A movement demonstration may be segmented and
+annotated to author reusable Luau skills, but a live NPC must select and adapt
+those skills from current goals, world facts and movement state. The NPC behavior
+contract owns that dynamic policy; this replay contract owns faithful capture
+and playback of the source trace.
+
+## Decision log
+
+- 2026-12-15 — A tick-accurate human movement recording is a reference and
+  regression trace for dynamic NPC skill authoring, not a fixed policy script.
+  Exact trace playback remains useful for replay fidelity, while Luau makes
+  context-sensitive runtime choices. Context: `issue-b3d7a9a0efb8`.
+
 ## Export and performance
 
 Interactive and headless export use the same render path and report

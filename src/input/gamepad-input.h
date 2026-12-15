@@ -8,6 +8,7 @@
 */
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 
@@ -53,6 +54,9 @@ public:
     // when no physical pad is available. It is not a second gameplay path.
     void setVirtualState(float throttle, float brake, float steer, bool jump,
                          bool boost, bool powerslide, bool ballcam);
+    // Bounded diagnostic extension for D-pad and binary directional air-roll
+    // actions on the same virtual pad path.
+    void setVirtualAction(const std::string& action, bool pressed);
     void clearVirtualState();
     bool virtualActive() const { return mVirtual; }
 
@@ -73,14 +77,34 @@ public:
         return (axis >= 0 && axis < mAxisCount && axis < 16) ? mAxes[axis]
                                                              : 0.0f;
     }
-    float value(const std::string& action) const;
+    // R-RL-INPUT-CURVE-01: `value` applies the live controller curve profile
+    // for the local player id. `rawValue` exposes the decoded physical value
+    // before deadzone/curve/sensitivity so traces can record physical magnitude.
+    float value(const std::string& action, uint32_t playerId = 0) const;
+    float rawValue(const std::string& action) const;
 
     // Logical vehicle helpers. Values are normalized 0..1 (throttle/brake) or
     // -1..1 (steer).
-    float throttle() const { return value("throttle"); }
-    float brake() const { return value("brake"); }
-    float steer() const { return value("steer"); }
-    float pitch() const { return value("pitch"); }
+    float throttle(uint32_t playerId = 0) const
+    {
+        return value("throttle", playerId);
+    }
+    float brake(uint32_t playerId = 0) const
+    {
+        return value("brake", playerId);
+    }
+    float steer(uint32_t playerId = 0) const
+    {
+        return value("steer", playerId);
+    }
+    float pitch(uint32_t playerId = 0) const
+    {
+        return value("pitch", playerId);
+    }
+    // Analog R1 air roll mapping (configured source axis and curve).
+    float analogAirRoll(uint32_t playerId = 0) const;
+    const char* analogAirRollSourceAxis(uint32_t playerId = 0) const;
+    bool analogAirRollEnabled(uint32_t playerId = 0) const;
     float swivelX() const { return value("swivelX"); }
     float swivelY() const { return value("swivelY"); }
     bool boost() const { return held("boost"); }
@@ -94,6 +118,8 @@ public:
     // D-pad down: deterministic wall air-dribble reset, repeatable on every
     // press. Bound in config/input/gamepad.json like every other action.
     bool airDribble() const { return held("airDribble"); }
+    bool takePossession() const { return held("takePossession"); }
+    bool defendShot() const { return held("defendShot"); }
 
 private:
     GamepadInput();
@@ -109,6 +135,9 @@ private:
     const char* backendName() const;
     void triggerTravel(int axis, float& rest, float& lo, float& hi,
                        const char*& convention) const;
+    float rawAxisValue(int axis, bool trigger, bool invert,
+                       const std::string& mode = "auto",
+                       float sign = 1.0f) const;
     float axisValue(int axis, bool trigger, bool invert, float deadzone,
                     float upperDeadzone = 1.0f,
                     const std::string& mode = "auto",
@@ -163,4 +192,10 @@ private:
     bool mVirtualBoost = false;
     bool mVirtualPowerslide = false;
     bool mVirtualBallcam = false;
+    bool mVirtualAirRollLeft = false;
+    bool mVirtualAirRollRight = false;
+    bool mVirtualPassBall = false;
+    bool mVirtualAirDribble = false;
+    bool mVirtualTakePossession = false;
+    bool mVirtualDefendShot = false;
 };

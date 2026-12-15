@@ -438,7 +438,7 @@ Exposed server API (capability-scoped, all validated):
 | `trigger.on(event, fn)` | receive volume events | registration only |
 | `profile.grant(player, item, qty)` | profile transaction | server-authorized op, idempotent |
 | `world.give_item`, `world.set_flag` | world-scoped state | bounded, persisted with world |
-| `npc.request_goal(actor, target_id)` | request that an NPC follow a stable authored target through `NavigationRequest` and the shared `NpcNavigator` | server-only, target must belong to the loaded world; path cost and repath policy stay with NPC navigation |
+| `npc.request_goal(actor, target_id)` | provide the NPC's current authored destination to the shared navigation mechanism | server-only, target must belong to the loaded world; Luau owns destination commitment, route choice, route variation, and replan timing; native navigation computes bounded reachable route facts and executes the selected movement |
 | `inventory.combine(player, recipe_id, ingredient_counts, event_id)` | validate a configured recipe and atomically consume ingredients/create the result through the existing RPG profile owner | server-authorized, bounded ingredient counts, idempotent event ID; requires an owner extension if no existing transaction supports it |
 | `profile.grant_currency(player, amount, event_id)` | reward money for an accepted authored order through one idempotent profile transaction | server-only, bounded amount, duplicate event ID applies once |
 | `actor.say(actor, text, voice_preset_id)` | submit sanitized authored dialogue to the common actor-chat owner; optional preset uses the voice-generation owner | server-only, phrase/preset validated, rate-limited, fixed-tick call queues work rather than synthesizing audio |
@@ -449,8 +449,12 @@ Everything else (network, filesystem, OS, environment, sockets, process,
 arbitrary memory, reflection into the engine) is denied and reported.
 
 The listed capabilities are examples of the shared composition surface, not a
-limit on what creators can author. `npc.request_goal` binds the existing NPC
-goal/navigation owner; the two profile operations must use the same
+limit on what creators can author. Native path search may compute reachable
+route candidates and their cost/geometry as a bounded mechanism, but the NPC
+Luau policy chooses the destination, candidate route, traversal technique,
+commitment, and replan timing. `npc.request_goal` carries that authored goal to
+the existing navigation executor; it must not install a competing C++ route
+policy. The two profile operations must use the same
 server-authoritative profile transaction and order idempotency; `actor.say`
 binds the actor-chat and optional TTS owners. No capability may modify profile,
 navigation, or actor-chat implementation state directly. If an owner cannot
@@ -937,6 +941,17 @@ Every capability above remains part of this target independent of issue order.
   acceptance criteria.
 
 ## Decision log
+
+### 2026-12-15 — Luau owns NPC route policy; native navigation returns facts
+
+Decision: an NPC Luau policy selects the destination, route candidate,
+traversal/technique, commitment and replan timing. Native C++ may run bounded
+navmesh/graph algorithms and return reachable route candidates, costs and
+transition facts, then execute the selected movement through shared physics.
+The native navigator must not silently own NPC route scoring or tactical
+replanning. Motion recordings are tick-accurate demonstrations and regression
+references; live policy adapts reusable skills to current state and goal rather
+than replaying absolute positions. Context: `issue-b3d7a9a0efb8`.
 
 ### 2026-12-13 — Luau authors NPC behavior over the native C++ base
 

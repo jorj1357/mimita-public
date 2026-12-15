@@ -84,6 +84,19 @@ struct BallTrailFxConfig
     float alphaStart = 0.5f;
     float alphaEnd = 0.0f;
     float radiusM = 0.18f;
+    glm::vec3 color{1.0f, 1.0f, 1.0f};
+    float opacity = 1.0f;
+    float visualRadiusM = 0.95f;
+    std::string texture;
+    std::string material;
+    std::string model;
+    bool groundIndicator = true;
+    glm::vec3 groundColor{1.0f, 1.0f, 1.0f};
+    float groundOpacity = 0.55f;
+    float groundMaxRadiusM = 0.9f;
+    float groundMinRadiusM = 0.18f;
+    float groundHeightFalloffM = 6.0f;
+    float groundThicknessM = 0.025f;
 };
 BallTrailFxConfig gBallTrail;
 std::filesystem::file_time_type gBallTrailWriteTime{};
@@ -116,6 +129,52 @@ void loadBallTrailConfig()
         root.value("alphaEnd", gBallTrail.alphaEnd), 0.0f, 1.0f);
     gBallTrail.radiusM = std::clamp(
         root.value("radiusM", gBallTrail.radiusM), 0.02f, 1.0f);
+    const auto readColor = [&root](const char* key,
+                                   const glm::vec3& fallback) {
+        if (!root.contains(key) || !root[key].is_array() ||
+            root[key].size() < 3)
+            return fallback;
+        const auto& a = root[key];
+        return glm::vec3(
+            std::clamp(a[0].get<float>(), 0.0f, 1.0f),
+            std::clamp(a[1].get<float>(), 0.0f, 1.0f),
+            std::clamp(a[2].get<float>(), 0.0f, 1.0f));
+    };
+    gBallTrail.color = readColor("color", gBallTrail.color);
+    gBallTrail.opacity = std::clamp(
+        root.value("opacity", gBallTrail.opacity), 0.0f, 1.0f);
+    gBallTrail.visualRadiusM = std::clamp(
+        root.value("visualRadiusM", gBallTrail.visualRadiusM), 0.05f, 5.0f);
+    gBallTrail.texture = root.value("texture", gBallTrail.texture);
+    gBallTrail.material = root.value("material", gBallTrail.material);
+    gBallTrail.model = root.value("model", gBallTrail.model);
+    if (root.contains("groundIndicator") &&
+        root["groundIndicator"].is_object()) {
+        const auto& ground = root["groundIndicator"];
+        gBallTrail.groundIndicator =
+            ground.value("enabled", gBallTrail.groundIndicator);
+        if (ground.contains("color") && ground["color"].is_array() &&
+            ground["color"].size() >= 3) {
+            gBallTrail.groundColor = glm::vec3(
+                std::clamp(ground["color"][0].get<float>(), 0.0f, 1.0f),
+                std::clamp(ground["color"][1].get<float>(), 0.0f, 1.0f),
+                std::clamp(ground["color"][2].get<float>(), 0.0f, 1.0f));
+        }
+        gBallTrail.groundOpacity = std::clamp(
+            ground.value("opacity", gBallTrail.groundOpacity), 0.0f, 1.0f);
+        gBallTrail.groundMaxRadiusM = std::clamp(
+            ground.value("maxRadiusM", gBallTrail.groundMaxRadiusM),
+            0.05f, 5.0f);
+        gBallTrail.groundMinRadiusM = std::clamp(
+            ground.value("minRadiusM", gBallTrail.groundMinRadiusM),
+            0.02f, 5.0f);
+        gBallTrail.groundHeightFalloffM = std::clamp(
+            ground.value("heightFalloffM", gBallTrail.groundHeightFalloffM),
+            0.1f, 100.0f);
+        gBallTrail.groundThicknessM = std::clamp(
+            ground.value("thicknessM", gBallTrail.groundThicknessM),
+            0.005f, 0.5f);
+    }
     gBallTrailWriteTime = writeTime;
 }
 
@@ -4335,9 +4394,15 @@ void drawTexturedPhysicalSphere(const Camera& camera, const PhysicalEntity& e)
         gPhysicalSphereVertexCount = static_cast<std::int32_t>(verts.size());
     }
 
+    float visualScale =
+        e.modelRenderScale.x > 0.001f ? e.modelRenderScale.x : 1.0f;
+    if (e.persistenceId == "arena-ball" && gBallTrail.visualRadiusM > 0.001f)
+        visualScale = gBallTrail.visualRadiusM /
+                      std::max(e.halfExtents.x, 0.001f);
     const glm::mat4 model =
         physicalEntityRenderTransform(e) *
-        glm::scale(glm::mat4(1.0f), glm::vec3(std::max(e.halfExtents.x, 0.001f)));
+        glm::scale(glm::mat4(1.0f),
+                   glm::vec3(std::max(e.halfExtents.x, 0.001f) * visualScale));
     const glm::mat4 view = camera.getView();
     const glm::mat4 proj = camera.getProj((float)gRenderer->sceneWidth,
                                           (float)gRenderer->sceneHeight);
@@ -4406,7 +4471,10 @@ void drawTexturedPhysicalSphere(const Camera& camera, const PhysicalEntity& e)
     r::activeTexture(0);
     // Authored spheres (the arena ball) do not carry a texture path. A zero
     // texture samples black and looks invisible; use the default texture.
-    std::uint32_t sphereTexture = gTextures.getPath(e.texturePath);
+    const std::string& texturePath =
+        (e.persistenceId == "arena-ball" && !gBallTrail.texture.empty())
+            ? gBallTrail.texture : e.texturePath;
+    std::uint32_t sphereTexture = gTextures.getPath(texturePath);
     if (!sphereTexture)
         sphereTexture = gTextures.get("default");
     r::bindTexture(r::TextureTarget::Texture2D, sphereTexture);
@@ -4746,7 +4814,9 @@ void drawPhysicalEntities(const Camera& camera)
                         gBallTrail.alphaStart, gBallTrail.alphaEnd, t);
                     DebugVis::drawFilledSphere(
                         camera, sTrailPositions[static_cast<size_t>(i)],
-                        gBallTrail.radiusM, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
+                        gBallTrail.radiusM,
+                        glm::vec4(gBallTrail.color,
+                                  alpha * gBallTrail.opacity));
                 }
                 static double sLastTrailLogMs = 0.0;
                 const double nowMs = physicalRenderNowMs();
@@ -4766,6 +4836,34 @@ void drawPhysicalEntities(const Camera& camera)
                          {"speed_mps", glm::length(e.velocity)}},
                         __FILE__, __LINE__, __func__);
                 }
+            }
+        }
+        // Arena-ball ground projection indicator: a live-editable ring whose
+        // radius shrinks with height above the arena floor. Presentation only;
+        // it never changes the ball pose or collision radius.
+        if (e.persistenceId == "arena-ball" && gBallTrail.groundIndicator &&
+            gBallTrail.groundOpacity > 0.001f) {
+            const glm::vec3 ballPos = physicalEntityRenderPosition(e);
+            const float height = std::max(0.0f, ballPos.z -
+                std::max(0.0f, e.halfExtents.x));
+            const float t = std::clamp(
+                height / std::max(0.1f, gBallTrail.groundHeightFalloffM),
+                0.0f, 1.0f);
+            const float radius = glm::mix(
+                gBallTrail.groundMaxRadiusM,
+                gBallTrail.groundMinRadiusM, t);
+            const glm::vec3 center(ballPos.x, ballPos.y, 0.025f);
+            const glm::vec4 ringColor(
+                gBallTrail.groundColor, gBallTrail.groundOpacity);
+            constexpr int kSegments = 40;
+            for (int i = 0; i < kSegments; ++i) {
+                const float a0 = 6.2831853f * i / kSegments;
+                const float a1 = 6.2831853f * (i + 1) / kSegments;
+                DebugVis::drawFilledBeam(
+                    camera,
+                    center + glm::vec3(std::cos(a0), std::sin(a0), 0.0f) * radius,
+                    center + glm::vec3(std::cos(a1), std::sin(a1), 0.0f) * radius,
+                    gBallTrail.groundThicknessM, ringColor);
             }
         }
         // Ghost ball: once the authoritative ball stream stops, the render

@@ -82,7 +82,10 @@
   // Scale is a per-axis multiplier; [1,1,1] keeps the automatic fit unchanged.
   "renderOffset": [0.0, 0.0, -0.15],
   "renderRotationEuler": [0.0, -90.0, -90.0],
-  "renderScale": [2.0, 2.0, 2.0],
+  // "renderScale": [2.0, 2.0, 2.0],
+  // "renderScale": [1.0, 1.0, 1.0],
+  // "renderScale": [1.5, 1.5, 1.5],
+  "renderScale": [1.8, 1.8, 1.8],
   "wheelTexture": "assets/textureshq/dark1.png",
   // "wheelTexture": "",
   "engineSound": "assets/sound/weapon/chainsaw/chainsawidle.wav",

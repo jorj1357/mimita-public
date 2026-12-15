@@ -22,6 +22,7 @@
 
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
+#include "input/controller-curve.h"
 #include "utils/json-comments.h"
 
 using json = nlohmann::json;
@@ -651,6 +652,26 @@ void GamepadInput::setVirtualState(float throttle, float brake, float steer,
          {"ballcam", mVirtualBallcam}});
 }
 
+void GamepadInput::setVirtualAction(const std::string& action, bool pressed)
+{
+    mVirtual = true;
+    if (action == "jump") mVirtualJump = pressed;
+    else if (action == "boost") mVirtualBoost = pressed;
+    else if (action == "powerslide") mVirtualPowerslide = pressed;
+    else if (action == "ballcam" || action == "ballCam") mVirtualBallcam = pressed;
+    else if (action == "airRollLeft") mVirtualAirRollLeft = pressed;
+    else if (action == "airRollRight") mVirtualAirRollRight = pressed;
+    else if (action == "passBall") mVirtualPassBall = pressed;
+    else if (action == "airDribble") mVirtualAirDribble = pressed;
+    else if (action == "takePossession") mVirtualTakePossession = pressed;
+    else if (action == "defendShot") mVirtualDefendShot = pressed;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "input.gamepad.virtual_action", "gamepad",
+        "synthetic gamepad action changed for bounded controller-path proof", 0,
+        {{"action", action}, {"pressed", pressed}});
+}
+
 void GamepadInput::clearVirtualState()
 {
     if (!mVirtual)
@@ -663,6 +684,12 @@ void GamepadInput::clearVirtualState()
     mVirtualBoost = false;
     mVirtualPowerslide = false;
     mVirtualBallcam = false;
+    mVirtualAirRollLeft = false;
+    mVirtualAirRollRight = false;
+    mVirtualPassBall = false;
+    mVirtualAirDribble = false;
+    mVirtualTakePossession = false;
+    mVirtualDefendShot = false;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::General, StructuredLevel::Important,
         "input.gamepad.virtual", "gamepad",
@@ -1215,9 +1242,8 @@ void GamepadInput::poll()
     logPoll();
 }
 
-float GamepadInput::axisValue(int axis, bool trigger, bool invert,
-                              float deadzone, float upperDeadzone,
-                              const std::string& mode, float sign) const
+float GamepadInput::rawAxisValue(int axis, bool trigger, bool invert,
+                                 const std::string& mode, float sign) const
 {
     if (axis < 0 || axis >= mAxisCount || axis >= 16)
         return 0.0f;
@@ -1225,24 +1251,12 @@ float GamepadInput::axisValue(int axis, bool trigger, bool invert,
     if (!std::isfinite(value))
         return 0.0f;
 
-    const auto remap01 = [&](float raw) {
-        if (raw <= deadzone)
-            return 0.0f;
-        const float span = std::max(
-            std::clamp(upperDeadzone, deadzone + 0.01f, 1.0f) - deadzone,
-            0.01f);
-        const float unit = std::clamp((raw - deadzone) / span, 0.0f, 1.0f);
-        // Release snap: at or below the configured snap the trigger is
-        // released. This stops a noisy wireless trigger from holding a small
-        // throttle.
-        return unit <= mTriggerReleaseSnap ? 0.0f : unit;
-    };
-
     if (trigger)
     {
         // The wire convention belongs to the backend, not to a guessed
         // sample window. A released trigger must stay released even while
-        // the other trigger is held.
+        // the other trigger is held. Deadzone, saturation, curve, sensitivity
+        // and release snap are applied by ControllerCurveSystem.
         std::string resolved = mode;
         if (resolved == "auto")
         {
@@ -1252,11 +1266,11 @@ float GamepadInput::axisValue(int axis, bool trigger, bool invert,
                 resolved = mStandardTriggerMode;  // resolved once per device
         }
         if (resolved == "axis01")
-            return remap01(std::clamp(value, 0.0f, 1.0f));
+            return std::clamp(value, 0.0f, 1.0f);
         if (resolved == "signed")
-            return remap01(std::clamp((value + 1.0f) * 0.5f, 0.0f, 1.0f));
+            return std::clamp((value + 1.0f) * 0.5f, 0.0f, 1.0f);
         if (resolved == "combined")
-            return remap01(std::clamp(value * sign, 0.0f, 1.0f));
+            return std::clamp(value * sign, 0.0f, 1.0f);
 
         // Unknown backend (raw, non-standard GLFW joystick). Use the
         // latched released rest that updateTriggerCalibration maintains.
@@ -1266,11 +1280,28 @@ float GamepadInput::axisValue(int axis, bool trigger, bool invert,
         const float travel = cal.hi - cal.lo;
         if (std::fabs(travel) <= 1e-3f)
             return 0.0f;
-        return remap01(std::clamp((value - cal.rest) / travel, 0.0f, 1.0f));
+        return std::clamp((value - cal.rest) / travel, 0.0f, 1.0f);
     }
 
-    const float deadzoned = invert ? -value : value;
-    return applyDeadzone(deadzoned, deadzone, upperDeadzone);
+    return std::clamp(invert ? -value : value, -1.0f, 1.0f);
+}
+
+float GamepadInput::axisValue(int axis, bool trigger, bool invert,
+                              float deadzone, float upperDeadzone,
+                              const std::string& mode, float sign) const
+{
+    const float raw = rawAxisValue(axis, trigger, invert, mode, sign);
+    if (trigger)
+    {
+        if (raw <= deadzone)
+            return 0.0f;
+        const float span = std::max(
+            std::clamp(upperDeadzone, deadzone + 0.01f, 1.0f) - deadzone,
+            0.01f);
+        const float unit = std::clamp((raw - deadzone) / span, 0.0f, 1.0f);
+        return unit <= mTriggerReleaseSnap ? 0.0f : unit;
+    }
+    return applyDeadzone(raw, deadzone, upperDeadzone);
 }
 
 void GamepadInput::logPoll()
@@ -1367,9 +1398,56 @@ bool GamepadInput::buttonValue(int button) const
     return mButtons[button] != 0;
 }
 
+float GamepadInput::rawValue(const std::string& action) const
+{
+    if (!mConnected && !mVirtual)
+        return 0.0f;
+    if (mVirtual)
+    {
+        if (action == "throttle")
+            return mVirtualThrottle;
+        if (action == "brake")
+            return mVirtualBrake;
+        if (action == "steer")
+            return mVirtualSteer;
+        if (action == "pitch")
+            return 0.0f;
+        if (action == "jump")
+            return mVirtualJump ? 1.0f : 0.0f;
+        if (action == "boost")
+            return mVirtualBoost ? 1.0f : 0.0f;
+        if (action == "powerslide")
+            return mVirtualPowerslide ? 1.0f : 0.0f;
+        if (action == "ballcam")
+            return mVirtualBallcam ? 1.0f : 0.0f;
+        if (action == "airRollLeft")
+            return mVirtualAirRollLeft ? 1.0f : 0.0f;
+        if (action == "airRollRight")
+            return mVirtualAirRollRight ? 1.0f : 0.0f;
+        if (action == "passBall")
+            return mVirtualPassBall ? 1.0f : 0.0f;
+        if (action == "airDribble")
+            return mVirtualAirDribble ? 1.0f : 0.0f;
+        if (action == "takePossession")
+            return mVirtualTakePossession ? 1.0f : 0.0f;
+        if (action == "defendShot")
+            return mVirtualDefendShot ? 1.0f : 0.0f;
+    }
+    auto it = mBindings.find(action);
+    if (it == mBindings.end())
+        return 0.0f;
+    const GamepadBinding& binding = it->second;
+    if (binding.axis >= 0)
+        return rawAxisValue(binding.axis, binding.trigger, binding.invert,
+                            binding.mode, binding.sign);
+    if (binding.button >= 0)
+        return buttonValue(binding.button) ? 1.0f : 0.0f;
+    return 0.0f;
+}
+
 bool GamepadInput::held(const std::string& action) const
 {
-    if (!mConnected)
+    if (!mConnected && !mVirtual)
         return false;
     if (mVirtual)
     {
@@ -1381,6 +1459,18 @@ bool GamepadInput::held(const std::string& action) const
             return mVirtualPowerslide;
         if (action == "ballcam")
             return mVirtualBallcam;
+        if (action == "airRollLeft")
+            return mVirtualAirRollLeft;
+        if (action == "airRollRight")
+            return mVirtualAirRollRight;
+        if (action == "passBall")
+            return mVirtualPassBall;
+        if (action == "airDribble")
+            return mVirtualAirDribble;
+        if (action == "takePossession")
+            return mVirtualTakePossession;
+        if (action == "defendShot")
+            return mVirtualDefendShot;
     }
     auto it = mBindings.find(action);
     if (it == mBindings.end())
@@ -1389,15 +1479,13 @@ bool GamepadInput::held(const std::string& action) const
     if (binding.button >= 0)
         return buttonValue(binding.button);
     if (binding.axis >= 0)
-        return axisValue(binding.axis, binding.trigger, binding.invert,
-                         binding.deadzone, binding.upperDeadzone,
-                         binding.mode, binding.sign) > 0.35f;
+        return value(action) > 0.35f;
     return false;
 }
 
-float GamepadInput::value(const std::string& action) const
+float GamepadInput::value(const std::string& action, uint32_t playerId) const
 {
-    if (!mConnected)
+    if (!mConnected && !mVirtual)
         return 0.0f;
     if (mVirtual)
     {
@@ -1415,16 +1503,89 @@ float GamepadInput::value(const std::string& action) const
             return mVirtualPowerslide ? 1.0f : 0.0f;
         if (action == "ballcam")
             return mVirtualBallcam ? 1.0f : 0.0f;
+        if (action == "airRollLeft")
+            return mVirtualAirRollLeft ? 1.0f : 0.0f;
+        if (action == "airRollRight")
+            return mVirtualAirRollRight ? 1.0f : 0.0f;
+        if (action == "passBall")
+            return mVirtualPassBall ? 1.0f : 0.0f;
+        if (action == "airDribble")
+            return mVirtualAirDribble ? 1.0f : 0.0f;
+        if (action == "takePossession")
+            return mVirtualTakePossession ? 1.0f : 0.0f;
+        if (action == "defendShot")
+            return mVirtualDefendShot ? 1.0f : 0.0f;
     }
     auto it = mBindings.find(action);
     if (it == mBindings.end())
         return 0.0f;
     const GamepadBinding& binding = it->second;
     if (binding.axis >= 0)
-        return axisValue(binding.axis, binding.trigger, binding.invert,
-                         binding.deadzone, binding.upperDeadzone,
-                         binding.mode, binding.sign);
+    {
+        const float raw = rawAxisValue(binding.axis, binding.trigger,
+                                       binding.invert, binding.mode,
+                                       binding.sign);
+        // R-RL-INPUT-CURVE-01: vehicle channels have one live shaping owner.
+        ControllerCurveSystem& curves = ControllerCurveSystem::instance();
+        float shaped = 0.0f;
+        if (action == "throttle")
+            shaped = curves.shapeThrottle(playerId, raw);
+        else if (action == "brake")
+            shaped = curves.shapeBrake(playerId, raw);
+        else if (action == "steer")
+            shaped = curves.shapeSteer(playerId, raw);
+        else if (action == "pitch")
+            shaped = curves.shapePitch(playerId, raw);
+        else
+            return axisValue(binding.axis, binding.trigger, binding.invert,
+                             binding.deadzone, binding.upperDeadzone,
+                             binding.mode, binding.sign);
+        static std::unordered_map<std::string, float> sLastShaped;
+        const std::string key =
+            std::string(action) + ":" + std::to_string(playerId);
+        const float last = sLastShaped.count(key) ? sLastShaped[key] : 0.0f;
+        if (std::fabs(shaped - last) > 0.05f ||
+            ((std::fabs(shaped) > 1e-4f) != (std::fabs(last) > 1e-4f))) {
+            sLastShaped[key] = shaped;
+            curves.logApplied(playerId, action.c_str(), raw, shaped, 0);
+        }
+        return shaped;
+    }
     if (binding.button >= 0)
         return buttonValue(binding.button) ? 1.0f : 0.0f;
     return 0.0f;
+}
+
+float GamepadInput::analogAirRoll(uint32_t playerId) const
+{
+    if (!mConnected && !mVirtual)
+        return 0.0f;
+    const ControllerCurveSystem& curves = ControllerCurveSystem::instance();
+    const ControllerAnalogAirRollConfig& config =
+        curves.profile(playerId).analogAirRoll;
+    if (!config.enabled)
+        return 0.0f;
+    const char* source = config.sourceAxis == "pitch" ? "pitch" : "steer";
+    const float raw = rawValue(source);
+    // Virtual pad values are already normalized synthetic inputs; preserve
+    // the established gamepad_virtual behavior without re-applying a deadzone.
+    if (mVirtual)
+        return std::clamp(raw, -1.0f, 1.0f);
+    return curves.shapeAnalogAirRoll(playerId, raw);
+}
+
+const char* GamepadInput::analogAirRollSourceAxis(uint32_t playerId) const
+{
+    return ControllerCurveSystem::instance()
+               .profile(playerId)
+               .analogAirRoll.sourceAxis == "pitch"
+           ? "pitch"
+           : "steer";
+}
+
+bool GamepadInput::analogAirRollEnabled(uint32_t playerId) const
+{
+    return ControllerCurveSystem::instance()
+        .profile(playerId)
+        .analogAirRoll.enabled;
 }

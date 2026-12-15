@@ -22,6 +22,8 @@ Contract:
 
 This script does not build, launch, or own the game; it only supervises the
 dev-loop daemon process.
+
+Rules: R-DEVLOOP-UNRESPONSIVE-01, R-DEVLOOP-EXIT-REPORT-01.
 """
 
 from __future__ import annotations
@@ -67,8 +69,14 @@ WATCH_LOG_MAX_BYTES = 2_000_000
 DAEMON_LOG_PATH = DEV_ROOT / "dev-loop-console.log"
 LAST_GAME_CLIENT_EXIT_PATH = DEV_ROOT / "last-game-client-exit.json"
 LAST_DEV_LOOP_EXIT_PATH = DEV_ROOT / "last-dev-loop-exit.json"
+UNRESPONSIVE_DIAGNOSTIC_PATH = DEV_ROOT / "last-dev-loop-unresponsive.json"
+EXIT_REPORTS_DIR = DEV_ROOT / "exit-reports"
+TERMINATION_INTENT_DIR = DEV_ROOT / "termination-intents"
 DASHBOARD_POLICY_PATH = DEV_ROOT / "dashboard-policy.json"
 DASHBOARD_LOCK_PATH = DEV_ROOT / "dev-loop-dashboard.lock"
+HEALTH_PROBE_TIMEOUT_SECONDS = 2.0
+_LAST_HEALTH_PROBE: dict = {}
+_LAST_HEALTH_SUCCESS_UTC = ""
 _KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True) if os.name == "nt" else None
 _WATCHED_CLIENTS: dict[tuple[str, str, int], dict] = {}
 _WATCHED_DAEMONS: dict[int, subprocess.Popen] = {}
@@ -164,6 +172,8 @@ def _recent_events(path: str, limit: int = 5) -> list[dict]:
             "wall_time": str(record.get("wall_time", ""))[:40],
             "reason": str(record.get("reason", ""))[:240],
             "generation": fields.get("generation"),
+            "old_generation": fields.get("old_generation"),
+            "dll": fields.get("dll"),
             "source": str(record.get("source", ""))[:160],
         })
     return events[-limit:]
@@ -179,6 +189,107 @@ def _watch_log_tail(limit: int = 30) -> list[str]:
     except OSError:
         return []
     return [line[:1000] for line in text.splitlines()[-limit:]]
+
+
+def _read_text_tail(path: Path, limit: int = 40) -> list[str]:
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 128 * 1024))
+            text = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    return [line[:1000] for line in text.splitlines()[-limit:]]
+
+
+def _parse_utc(value: object) -> datetime.datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed.astimezone(datetime.timezone.utc)
+
+
+def _age_ms_since(value: object) -> float | None:
+    parsed = _parse_utc(value)
+    if parsed is None:
+        return None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return round(max(0.0, (now - parsed).total_seconds() * 1000.0), 1)
+
+
+def _termination_intent(pid: int) -> dict | None:
+    value = read_json(TERMINATION_INTENT_DIR / f"{int(pid)}.json")
+    return value if isinstance(value, dict) else None
+
+
+def _current_generation_info() -> tuple[int, str]:
+    current = read_json(ROOT / "build" / "game" / "current.json")
+    if not isinstance(current, dict):
+        return 0, ""
+    try:
+        generation = int(current.get("generation") or 0)
+    except (TypeError, ValueError):
+        generation = 0
+    return generation, str(current.get("dll") or "")
+
+
+def _generation_for_exit(last_events: list[dict]) -> tuple[int, str]:
+    generation, dll = _current_generation_info()
+    for row in reversed(last_events or []):
+        event = str(row.get("event") or "")
+        if event.startswith("game.generation.") or event.startswith(
+                "network.hotswap."):
+            # The active generation during old_shutdown is old_generation; after
+            # activation it is generation.
+            old = row.get("old_generation")
+            new = row.get("generation")
+            if event in ("game.generation.old_shutdown",
+                         "game.generation.swap_begin",
+                         "game.generation.rollback") and old:
+                try:
+                    return int(old), dll
+                except (TypeError, ValueError):
+                    pass
+            if new:
+                try:
+                    return int(new), dll
+                except (TypeError, ValueError):
+                    pass
+    return generation, dll
+
+
+def _publish_exit_artifact(prefix: str, report: dict, last_path: Path) -> Path:
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y%m%dT%H%M%S%fZ")
+    safe_prefix = "".join(ch if ch.isalnum() or ch in "._-" else "_"
+                          for ch in str(prefix or "exit"))[:64]
+    report_path = EXIT_REPORTS_DIR / f"{safe_prefix}-{stamp}.json"
+    try:
+        EXIT_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    report["report_path"] = str(report_path)
+    write_json_atomic(report_path, report)
+    write_json_atomic(last_path, report)
+    return report_path
+
+
+def _log_paths(run: dict, client_journal: str = "") -> dict:
+    events_path = str(run.get("events_path") or "")
+    return {
+        "client_journal": client_journal,
+        "events": events_path,
+        "daemon_console": str(DAEMON_LOG_PATH),
+        "watch_log": str(WATCH_LOG_PATH),
+        "server_journal": str(run.get("server_journal_path") or ""),
+    }
 
 
 def _exit_classification(exit_code: int | None) -> tuple[str, str]:
@@ -261,6 +372,20 @@ def _publish_client_exit(run: dict, instance: dict, exit_code: int | None,
     journal = str(instance.get("journal_path") or "")
     last_events = _recent_events(journal)
     classification, exit_kind = _exit_classification(exit_code)
+    intent = _termination_intent(pid)
+    observed_artifacts = _crash_artifacts(run_id, pid)
+    if intent:
+        intent_reason = str(intent.get("reason") or "daemon_shutdown")
+        classification = f"terminated by daemon: {intent_reason}"
+        exit_kind = "terminated"
+        cause_status = "observed"
+        exit_reason = f"terminated_by_daemon:{intent_reason}"
+        crash_artifacts = []
+    else:
+        cause_status = "observable" if exit_kind != "unknown" else "unknown"
+        exit_reason = classification
+        crash_artifacts = observed_artifacts
+    generation, active_dll = _generation_for_exit(last_events)
     report = {
         "schema_version": 1,
         "role": "client",
@@ -268,7 +393,19 @@ def _publish_client_exit(run: dict, instance: dict, exit_code: int | None,
         "run_id": run_id,
         "pid": pid,
         "executable": str(instance.get("executable") or ""),
+        "process_identity": {
+            "pid": pid,
+            "role": "client",
+            "instance_id": str(instance.get("instance_id") or "client"),
+            "run_id": run_id,
+            "executable": str(instance.get("executable") or ""),
+            "process_started_utc": str(instance.get("process_started_utc") or ""),
+            "build_id": str(instance.get("build_id") or ""),
+            "launch_id": str(instance.get("launch_id") or ""),
+        },
         "journal_path": journal,
+        "active_generation": generation,
+        "active_dll": active_dll,
         "observed_utc": utc_now(),
         "observed_by": observed_by,
         "exit_code": exit_code,
@@ -276,13 +413,19 @@ def _publish_client_exit(run: dict, instance: dict, exit_code: int | None,
                            if exit_code is not None else ""),
         "classification": classification,
         "exit_kind": exit_kind,
-        "cause_status": "unknown",
+        "exit_reason": exit_reason,
+        "cause_status": cause_status,
+        "termination_intent": intent or {},
         "identity_detail": identity_detail,
         "last_events": last_events,
         "last_event": last_events[-1] if last_events else {},
-        "crash_artifacts": _crash_artifacts(run_id, pid),
+        "last_lifecycle_event": (last_events[-1] if last_events else {}),
+        "log_paths": _log_paths(run, journal),
+        "crash_artifacts": crash_artifacts,
+        "observed_crash_artifacts": observed_artifacts,
     }
-    write_json_atomic(LAST_GAME_CLIENT_EXIT_PATH, report)
+    _publish_exit_artifact(f"client-{pid}", report,
+                           LAST_GAME_CLIENT_EXIT_PATH)
     events_path = str(run.get("events_path") or current_events_path())
     append_journal_event(events_path, "dev-loop.instance.exited", report,
                          f"GAME CLIENT EXIT: {classification}")
@@ -290,7 +433,7 @@ def _publish_client_exit(run: dict, instance: dict, exit_code: int | None,
     log(f"GAME CLIENT EXIT: {report['instance_id']} pid={pid} "
         f"code={exit_code if exit_code is not None else 'unavailable'} "
         f"{report['exit_code_hex'] or ''} · {classification} · "
-        f"last client event={last_event} · report={LAST_GAME_CLIENT_EXIT_PATH}")
+        f"last client event={last_event} · report={report['report_path']}")
 
 
 def observe_managed_clients(run: dict) -> None:
@@ -346,36 +489,151 @@ def observe_managed_clients(run: dict) -> None:
         watched["reported"] = True
 
 
+def _existing_daemon_report(pid: int) -> dict:
+    """Return the newest non-unknown daemon exit report for this PID."""
+    candidates: list[tuple[float, dict]] = []
+    last = read_json(LAST_DEV_LOOP_EXIT_PATH)
+    if (isinstance(last, dict) and int(last.get("pid") or 0) == int(pid)
+            and last.get("role") == "dev-loop-daemon"):
+        candidates.append((0.0, last))
+    try:
+        patterns = (f"daemon-crash-{int(pid)}-*.json",
+                    f"daemon-{int(pid)}-*.json")
+        for pattern in patterns:
+            for path in EXIT_REPORTS_DIR.glob(pattern):
+                value = read_json(path)
+                if (isinstance(value, dict)
+                        and int(value.get("pid") or 0) == int(pid)
+                        and value.get("role") == "dev-loop-daemon"):
+                    try:
+                        mtime = path.stat().st_mtime
+                    except OSError:
+                        mtime = 0.0
+                    candidates.append((mtime, value))
+    except OSError:
+        pass
+    observed = [item for item in candidates
+                if item[1].get("observed_by") == "dev-loop-daemon"
+                or item[1].get("cause_status") not in ("unknown", "")]
+    if not observed:
+        return {}
+    observed.sort(key=lambda item: item[0], reverse=True)
+    return observed[0][1]
+
+
+def _daemon_self_report(pid: int) -> dict:
+    """Find a daemon-written exception/exit report (never downgrade)."""
+    return _existing_daemon_report(pid)
+
+
+def _emit_daemon_exit_report(run: dict, pid: int, exit_code: int | None,
+                             observed_by: str, *,
+                             disappeared: bool = False) -> dict:
+    run_id = str(run.get("run_id") or current_events_path() and
+                 (read_json(CURRENT_RUN_PATH) or {}).get("run_id") or "")
+    events_path = str(run.get("events_path") or current_events_path() or "")
+    last_events = _recent_events(events_path, limit=15)
+    self_report = _daemon_self_report(pid)
+    intent = stop_intent()
+    generation, dll = _current_generation_info()
+    if self_report:
+        classification = str(
+            self_report.get("classification")
+            or self_report.get("exit_reason")
+            or "daemon unhandled exception")
+        exit_kind = str(self_report.get("exit_kind") or "daemon_exception")
+        cause_status = str(self_report.get("cause_status") or "observed")
+        exit_reason = str(self_report.get("exit_reason") or classification)
+        if self_report.get("exit_code") is not None:
+            exit_code = self_report.get("exit_code")
+        try:
+            generation = int(self_report.get("active_generation") or generation)
+        except (TypeError, ValueError):
+            pass
+        dll = str(self_report.get("active_dll") or dll)
+    elif disappeared:
+        classification = "daemon process disappeared; exit code unavailable"
+        exit_kind = "unknown"
+        cause_status = "unknown"
+        exit_reason = classification
+    else:
+        classification, exit_kind = _exit_classification(exit_code)
+        if intent and exit_kind != "exception_exit":
+            intent_reason = str(intent.get("reason") or "explicit")
+            classification = f"stopped by request: {intent_reason}"
+            exit_kind = "requested_stop"
+            cause_status = "observed"
+            exit_reason = f"stopped_by_request:{intent_reason}"
+        else:
+            cause_status = "observed" if exit_kind != "unknown" else "unknown"
+            exit_reason = classification
+    exit_code_hex = (f"0x{int(exit_code) & 0xFFFFFFFF:08X}"
+                     if exit_code is not None else "")
+    crash_artifacts = list((self_report or {}).get("crash_artifacts") or [])
+    report = {
+        "schema_version": 1,
+        "role": "dev-loop-daemon",
+        "run_id": run_id,
+        "pid": int(pid),
+        "daemon_pid": int(pid),
+        "process_identity": {
+            "pid": int(pid),
+            "role": "dev-loop-daemon",
+            "executable": str((self_report or {}).get("executable")
+                              or sys.executable),
+            "command_line": str((self_report or {}).get("command_line")
+                                or f'"{sys.executable}" "{DEV_LOOP_SCRIPT}" --daemon'),
+            "script_path": str(DEV_LOOP_SCRIPT),
+            "script_hash": str((self_report or {}).get("script_hash")
+                               or run.get("daemon_script_hash") or ""),
+            "profile": str((self_report or {}).get("profile")
+                           or run.get("profile") or ""),
+            "launch_mode": str((self_report or {}).get("launch_mode")
+                               or run.get("launch_mode") or ""),
+        },
+        "active_generation": generation,
+        "active_dll": dll,
+        "observed_utc": utc_now(),
+        "observed_by": observed_by,
+        "exit_code": exit_code,
+        "exit_code_hex": exit_code_hex,
+        "classification": classification,
+        "exit_kind": exit_kind,
+        "exit_reason": exit_reason,
+        "cause_status": cause_status,
+        "shutdown_intent": intent,
+        "daemon_exception_report": self_report or {},
+        "daemon_traceback": str((self_report or {}).get("traceback") or ""),
+        "last_events": last_events,
+        "last_event": last_events[-1] if last_events else {},
+        "last_lifecycle_event": last_events[-1] if last_events else {},
+        "log_paths": {
+            "events": events_path,
+            "daemon_console": str(DAEMON_LOG_PATH),
+            "watch_log": str(WATCH_LOG_PATH),
+        },
+        "crash_artifacts": crash_artifacts,
+        "watch_log_tail": _watch_log_tail(),
+        "daemon_console_tail": _read_text_tail(DAEMON_LOG_PATH, 40),
+    }
+    _publish_exit_artifact(f"daemon-{int(pid)}", report,
+                           LAST_DEV_LOOP_EXIT_PATH)
+    append_journal_event(events_path, "dev-loop.watcher.daemon-exited",
+                         report, f"DEV-LOOP EXIT: {classification}")
+    log(f"DEV-LOOP EXIT: pid={pid} code="
+        f"{exit_code if exit_code is not None else 'unavailable'} "
+        f"{exit_code_hex} · {classification} · "
+        f"report={report.get('report_path')}")
+    return report
+
+
 def observe_daemon_exits(run: dict) -> None:
-    run_id = str(run.get("run_id") or "")
     for pid, process in list(_WATCHED_DAEMONS.items()):
         exit_code = process.poll()
         if exit_code is None or pid in _REPORTED_DAEMON_EXITS:
             continue
         _REPORTED_DAEMON_EXITS.add(pid)
-        intent = stop_intent()
-        classification, exit_kind = _exit_classification(exit_code)
-        report = {
-            "schema_version": 1,
-            "role": "dev-loop-daemon",
-            "run_id": run_id,
-            "pid": pid,
-            "observed_utc": utc_now(),
-            "exit_code": exit_code,
-            "exit_code_hex": f"0x{int(exit_code) & 0xFFFFFFFF:08X}",
-            "classification": classification,
-            "exit_kind": exit_kind,
-            "shutdown_intent": intent,
-            "cause_status": "unknown",
-            "watch_log_tail": _watch_log_tail(),
-        }
-        write_json_atomic(LAST_DEV_LOOP_EXIT_PATH, report)
-        append_journal_event(str(run.get("events_path") or ""),
-                             "dev-loop.watcher.daemon-exited", report,
-                             f"DEV-LOOP EXIT: {classification}")
-        log(f"DEV-LOOP EXIT: pid={pid} code={exit_code} "
-            f"0x{int(exit_code) & 0xFFFFFFFF:08X} · {classification} · "
-            f"report={LAST_DEV_LOOP_EXIT_PATH}")
+        _emit_daemon_exit_report(run, pid, exit_code, "watchdog")
         del _WATCHED_DAEMONS[pid]
     previous = read_json(WATCH_STATE_PATH) or {}
     try:
@@ -386,25 +644,12 @@ def observe_daemon_exits(run: dict) -> None:
             and previous_pid not in _REPORTED_DAEMON_EXITS
             and not pid_alive(previous_pid)):
         _REPORTED_DAEMON_EXITS.add(previous_pid)
-        report = {
-            "schema_version": 1,
-            "role": "dev-loop-daemon",
-            "run_id": run_id,
-            "pid": previous_pid,
-            "observed_utc": utc_now(),
-            "exit_code": None,
-            "exit_code_hex": "",
-            "classification": "daemon process disappeared; exit code unavailable",
-            "exit_kind": "unknown",
-            "cause_status": "unknown",
-            "watch_log_tail": _watch_log_tail(),
-        }
-        write_json_atomic(LAST_DEV_LOOP_EXIT_PATH, report)
-        append_journal_event(str(run.get("events_path") or ""),
-                             "dev-loop.watcher.daemon-exited", report,
-                             "DEV-LOOP EXIT: process disappeared; exit code unavailable")
-        log(f"DEV-LOOP EXIT: pid={previous_pid} exit code unavailable; "
-            f"report={LAST_DEV_LOOP_EXIT_PATH}")
+        if _existing_daemon_report(previous_pid):
+            # A prior watcher/daemon already recorded this exit; do not
+            # duplicate it or downgrade it after a watcher restart.
+            return
+        _emit_daemon_exit_report(
+            run, previous_pid, None, "watchdog-reconcile", disappeared=True)
 
 
 def script_sha256() -> str:
@@ -435,28 +680,118 @@ def lock_pid() -> int:
         return 0
 
 
-def probe_daemon_status(current: dict, timeout: float = 1.0) -> dict | None:
-    """Use the existing authenticated status action as the daemon health probe."""
+def probe_daemon_health(current: dict,
+                        timeout: float = HEALTH_PROBE_TIMEOUT_SECONDS) -> dict:
+    """Constant-time authenticated health probe with phase diagnostics."""
     port = current.get("control_port")
     token = current.get("control_token")
-    if not port or not token:
-        return None
+    result = {
+        "ok": False,
+        "action": "health",
+        "phase": "precheck",
+        "elapsed_ms": 0.0,
+        "error": "",
+        "response_bytes": 0,
+        "daemon_pid": 0,
+        "expected_pid": 0,
+        "health": {},
+        "checked_utc": utc_now(),
+    }
+    started = time.perf_counter()
+    phase = "precheck"
     try:
-        with socket.create_connection(("127.0.0.1", int(port)),
-                                      timeout=max(0.1, float(timeout))) as connection:
-            payload = {"token": token, "action": "status",
+        if not port or not token:
+            result["error"] = "no control endpoint/token in state.json"
+            return result
+        phase = "connect"
+        with socket.create_connection(
+                ("127.0.0.1", int(port)),
+                timeout=max(0.1, float(timeout))) as connection:
+            phase = "send"
+            payload = {"token": token, "action": "health",
                        "request_id": f"health-{uuid.uuid4().hex[:8]}"}
             connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-            response = json.loads(connection.recv(65536).decode("utf-8"))
-    except (OSError, ValueError, json.JSONDecodeError):
+            phase = "receive"
+            raw = connection.recv(65536)
+            result["response_bytes"] = len(raw or b"")
+            if not raw:
+                result["error"] = "empty health response"
+                return result
+            phase = "decode"
+            response = json.loads(raw.decode("utf-8"))
+        if not isinstance(response, dict) or not response.get("accepted"):
+            phase = "auth"
+            result["error"] = (
+                f"health request rejected: {str((response or {}).get('error') or 'unknown')}"
+                if isinstance(response, dict) else "health response is not an object")
+            return result
+        health = response.get("health")
+        if not isinstance(health, dict):
+            # Compatibility with an older daemon that only answers status.
+            state = response.get("state")
+            if isinstance(state, dict):
+                health = {
+                    "daemon_pid": state.get("daemon_pid"),
+                    "loop_heartbeat_utc": state.get("updated_at"),
+                    "heartbeat_age_ms": state.get("heartbeat_age_ms"),
+                    "last_status_read_error": state.get("last_status_read_error", ""),
+                    "legacy_status_response": True,
+                }
+            else:
+                result["error"] = "health response missing health object"
+                return result
+        phase = "complete"
+        try:
+            daemon_pid = int(health.get("daemon_pid") or 0)
+        except (TypeError, ValueError):
+            daemon_pid = 0
+        result["health"] = health
+        result["daemon_pid"] = daemon_pid
+        result["ok"] = True
+    except socket.timeout as error:
+        result["error"] = f"socket timeout: {error}"
+    except json.JSONDecodeError as error:
+        phase = "decode"
+        result["error"] = f"JSONDecodeError: {error}"
+    except (OSError, ValueError) as error:
+        result["error"] = f"{type(error).__name__}: {error}"
+    finally:
+        result["phase"] = phase
+        result["elapsed_ms"] = round(
+            (time.perf_counter() - started) * 1000.0, 1)
+        result["checked_utc"] = utc_now()
+    return result
+
+
+def probe_daemon_status(current: dict,
+                        timeout: float = HEALTH_PROBE_TIMEOUT_SECONDS) -> dict | None:
+    """Backward-compatible wrapper returning health/state on success."""
+    result = probe_daemon_health(current, timeout=timeout)
+    if not result.get("ok"):
         return None
-    state = response.get("state") if isinstance(response, dict) else None
-    return state if response.get("accepted") and isinstance(state, dict) else None
+    health = result.get("health")
+    return health if isinstance(health, dict) else None
 
 
 def _status_matches_pid(current: dict, pid: int) -> bool:
-    state = probe_daemon_status(current)
-    return bool(state and int(state.get("daemon_pid") or 0) == int(pid))
+    global _LAST_HEALTH_SUCCESS_UTC
+    result = probe_daemon_health(current)
+    _LAST_HEALTH_PROBE.clear()
+    _LAST_HEALTH_PROBE.update(result)
+    response_pid = int(result.get("daemon_pid") or 0)
+    if not result.get("ok"):
+        result["expected_pid"] = int(pid)
+        return False
+    if response_pid != int(pid):
+        result["ok"] = False
+        result["phase"] = "identity"
+        result["response_pid"] = response_pid
+        result["expected_pid"] = int(pid)
+        result["error"] = (
+            f"daemon_pid_mismatch: response={response_pid} expected={int(pid)}")
+        return False
+    _LAST_HEALTH_SUCCESS_UTC = str(result.get("checked_utc") or utc_now())
+    return True
 
 
 def _adopt_daemon_lock(pid: int) -> bool:
@@ -510,37 +845,171 @@ def _active_run_or_build(state: dict) -> bool:
     game_build = state.get("game_build")
     if isinstance(game_build, dict) and game_build.get("status") == "building":
         return True
+    verification = state.get("post_build_verification")
+    if isinstance(verification, dict) and verification.get("status") in (
+            "running", "starting"):
+        return True
     instances = state.get("instances")
     return isinstance(instances, list) and any(
         isinstance(item, dict) and item.get("state") in
         {"starting", "online", "running"} for item in instances)
 
 
+def _build_unresponsive_diagnostic(pid: int, failure_count: int, probe: dict,
+                                   run: dict, reason: str) -> dict:
+    """Write the actionable artifact for a failed authenticated health probe."""
+    health = probe.get("health") if isinstance(probe.get("health"), dict) else {}
+    current = read_json(CURRENT_RUN_PATH) or run or {}
+    if not isinstance(current, dict):
+        current = {}
+    heartbeat = {
+        key: health.get(key) for key in (
+            "loop_heartbeat_utc", "heartbeat_age_ms", "pending_control_count",
+            "build_status", "active_build_generation", "active_build_phase",
+            "game_build_status", "game_build_generation",
+            "post_build_verification", "last_status_read_error",
+            "client_pids", "server_pid", "legacy_status_response",
+        ) if key in health
+    }
+    if not heartbeat:
+        heartbeat = {key: current.get(key) for key in (
+            "updated_at", "build_status", "active_build_generation",
+            "active_build_phase", "game_build", "client_pids", "server_pid",
+            "run_alive", "daemon_script_hash") if key in current}
+    heartbeat_age_ms = probe.get("heartbeat_age_ms")
+    if heartbeat_age_ms is None:
+        heartbeat_age_ms = _age_ms_since(heartbeat.get("loop_heartbeat_utc")
+                                         or current.get("updated_at"))
+    state_summary = {
+        key: current.get(key) for key in (
+            "run_id", "launch_mode", "build_status", "active_build_generation",
+            "active_build_phase", "game_build", "run_alive", "server_pid",
+            "client_pids", "client_ready", "server_ready", "message",
+            "post_build_verification", "daemon_script_hash",
+        ) if key in current
+    }
+    events_path = str(run.get("events_path") or current.get("events_path") or "")
+    logs = {
+        "daemon_console": str(DAEMON_LOG_PATH),
+        "watch_log": str(WATCH_LOG_PATH),
+        "events_path": events_path,
+        "unresponsive_diagnostic": str(UNRESPONSIVE_DIAGNOSTIC_PATH),
+    }
+    console_tail = _read_text_tail(DAEMON_LOG_PATH, 40)
+    watch_tail = _watch_log_tail(30)
+    diagnostic = {
+        "schema_version": 1,
+        "observed_utc": utc_now(),
+        "reason": str(reason or ""),
+        "daemon_pid": int(pid or 0),
+        "lock_pid": int(lock_pid() or 0),
+        "consecutive_failures": int(failure_count),
+        "probe": {
+            "phase": probe.get("phase") or "",
+            "elapsed_ms": probe.get("elapsed_ms"),
+            "error": probe.get("error") or "",
+            "response_bytes": probe.get("response_bytes"),
+            "daemon_pid": probe.get("daemon_pid"),
+            "expected_pid": probe.get("expected_pid"),
+            "checked_utc": probe.get("checked_utc"),
+        },
+        "probe_phase": probe.get("phase") or "",
+        "elapsed_ms": probe.get("elapsed_ms"),
+        "error": probe.get("error") or "",
+        "response_bytes": probe.get("response_bytes"),
+        "heartbeat": heartbeat,
+        "heartbeat_age_ms": heartbeat_age_ms,
+        "last_success_utc": _LAST_HEALTH_SUCCESS_UTC,
+        "last_success_age_ms": _age_ms_since(_LAST_HEALTH_SUCCESS_UTC),
+        "latest_state": state_summary,
+        "daemon_identity": {
+            "daemon_pid": int(pid or 0),
+            "lock_pid": int(lock_pid() or 0),
+            "profile": current.get("profile") or "",
+            "launch_mode": current.get("launch_mode") or "",
+            "daemon_script_hash": current.get("daemon_script_hash") or "",
+            "script_path": str(DEV_LOOP_SCRIPT),
+            "role": "dev-loop-daemon",
+        },
+        "logs": logs,
+        "log_tail": {
+            "daemon_console": console_tail,
+            "watch_log": watch_tail,
+        },
+        "diagnostic_path": str(UNRESPONSIVE_DIAGNOSTIC_PATH),
+    }
+    write_json_atomic(UNRESPONSIVE_DIAGNOSTIC_PATH, diagnostic)
+    return diagnostic
+
+
 def _write_health_state(status: str, pid: int, failures: int,
-                        reason: str, events_path: str) -> None:
+                        reason: str, events_path: str, *,
+                        probe: dict | None = None,
+                        diagnostic: dict | None = None) -> None:
     state = read_json(WATCH_STATE_PATH) or {}
     previous = (state.get("daemon_health"), state.get("daemon_health_pid"),
-                state.get("daemon_health_reason"))
-    current = (status, int(pid or 0), str(reason or ""))
+                state.get("daemon_health_reason"),
+                int(state.get("daemon_health_failures") or 0))
+    current = (status, int(pid or 0), str(reason or ""), int(failures))
     state.update({"daemon_health": status, "daemon_health_pid": int(pid or 0),
                   "daemon_health_failures": int(failures),
                   "daemon_health_reason": str(reason or ""),
                   "daemon_health_checked_utc": utc_now()})
+    if probe:
+        state["daemon_health_probe"] = {
+            key: probe.get(key) for key in (
+                "phase", "elapsed_ms", "error", "response_bytes",
+                "daemon_pid", "expected_pid", "checked_utc")
+        }
+    if diagnostic:
+        state["daemon_unresponsive_diagnostic"] = str(
+            diagnostic.get("diagnostic_path") or UNRESPONSIVE_DIAGNOSTIC_PATH)
     write_json(WATCH_STATE_PATH, state)
     if previous != current:
         fields = {"status": status, "daemon_pid": int(pid or 0),
                   "consecutive_failures": int(failures), "reason": reason}
+        if probe:
+            fields.update({
+                "probe_phase": probe.get("phase") or "",
+                "elapsed_ms": probe.get("elapsed_ms"),
+                "error": probe.get("error") or "",
+                "response_bytes": probe.get("response_bytes"),
+                "checked_utc": probe.get("checked_utc") or "",
+            })
+            health = probe.get("health") if isinstance(probe.get("health"), dict) else {}
+            if isinstance(health, dict) and health:
+                fields["heartbeat_age_ms"] = health.get("heartbeat_age_ms")
+                fields["loop_heartbeat_utc"] = health.get("loop_heartbeat_utc")
+                fields["health_probe_ok"] = bool(probe.get("ok"))
+        if diagnostic:
+            fields.update({
+                "diagnostic_path": diagnostic.get("diagnostic_path"),
+                "heartbeat_age_ms": diagnostic.get("heartbeat_age_ms"),
+                "error": diagnostic.get("error") or probe.get("error") if probe else diagnostic.get("error"),
+                "probe_phase": diagnostic.get("probe_phase"),
+                "elapsed_ms": diagnostic.get("elapsed_ms"),
+                "last_success_utc": diagnostic.get("last_success_utc"),
+                "log_tail": (diagnostic.get("log_tail") or {}).get("daemon_console", [])[-5:],
+            })
         if status in ("healthy", "adopted"):
             event = "dev-loop.watcher.health"
         elif status in ("stopped", "stopping"):
             event = "dev-loop.watcher.stop-respected"
+        elif status == "unresponsive":
+            event = "dev-loop.watcher.unresponsive"
         else:
             event = "dev-loop.watcher.recovery-blocked"
         append_journal_event(events_path, event, fields,
                              reason or f"dev-loop daemon health: {status}")
         if status not in ("healthy", "adopted", "stopped", "stopping"):
+            extra = ""
+            if diagnostic:
+                extra = (f" phase={diagnostic.get('probe_phase')}"
+                         f" elapsed_ms={diagnostic.get('elapsed_ms')}"
+                         f" error={diagnostic.get('error')}"
+                         f" diagnostic={diagnostic.get('diagnostic_path')}")
             log(f"VISIBLE ERROR: dev-loop daemon health={status} pid={pid} "
-                f"failures={failures} reason={reason}")
+                f"failures={failures} reason={reason}{extra}")
 
 
 def dashboard_required() -> bool:
@@ -816,7 +1285,7 @@ def _reconcile_daemon(profile: str, launch_mode: str, visibility: str,
                             f"process scan failed: {error}",
                             str(run.get("events_path") or ""))
         return failure_pid, failure_count
-    reason = "authenticated status request failed"
+    reason = "authenticated health probe failed"
 
     locked_candidate = next((item for item in candidates
                              if int(item.get("pid") or 0) == int(pid)), None)
@@ -830,7 +1299,9 @@ def _reconcile_daemon(profile: str, launch_mode: str, visibility: str,
         alive = False
 
     if alive and _status_matches_pid(run, pid):
-        _write_health_state("healthy", pid, 0, "", str(run.get("events_path") or ""))
+        _write_health_state(
+            "healthy", pid, 0, "", str(run.get("events_path") or ""),
+            probe=dict(_LAST_HEALTH_PROBE) or None)
         return 0, 0
 
     if not alive:
@@ -853,9 +1324,10 @@ def _reconcile_daemon(profile: str, launch_mode: str, visibility: str,
         pid = int(candidates[0].get("pid") or 0)
         if pid and _status_matches_pid(run, pid):
             if _adopt_daemon_lock(pid):
-                _write_health_state("adopted", pid, 0,
-                                    "restored lock for responsive daemon",
-                                    str(run.get("events_path") or ""))
+                _write_health_state(
+                    "adopted", pid, 0, "restored lock for responsive daemon",
+                    str(run.get("events_path") or ""),
+                    probe=dict(_LAST_HEALTH_PROBE) or None)
                 return 0, 0
             _write_health_state("blocked", pid, 0,
                                 "could not safely adopt daemon lock",
@@ -874,8 +1346,17 @@ def _reconcile_daemon(profile: str, launch_mode: str, visibility: str,
     if int(failure_pid) != int(pid):
         failure_pid, failure_count = int(pid), 0
     failure_count += 1
-    _write_health_state("unresponsive", pid, failure_count, reason,
-                        str(run.get("events_path") or ""))
+    probe = dict(_LAST_HEALTH_PROBE) if _LAST_HEALTH_PROBE else {
+        "ok": False, "phase": "probe", "elapsed_ms": None,
+        "error": reason, "response_bytes": 0, "daemon_pid": 0,
+        "checked_utc": utc_now(), "health": {},
+    }
+    events_path = str(run.get("events_path") or "")
+    diagnostic = _build_unresponsive_diagnostic(
+        pid, failure_count, probe, run, reason)
+    _write_health_state(
+        "unresponsive", pid, failure_count, reason, events_path,
+        probe=probe, diagnostic=diagnostic)
     if failure_count < 3:
         return failure_pid, failure_count
 
@@ -884,9 +1365,10 @@ def _reconcile_daemon(profile: str, launch_mode: str, visibility: str,
     repaired, detail = _replace_unresponsive_daemon(
         pid, candidate, candidates, run, profile, launch_mode, visibility,
         running_hash)
-    _write_health_state("healthy" if repaired else "blocked", pid,
-                        0 if repaired else failure_count, detail,
-                        str(run.get("events_path") or ""))
+    _write_health_state(
+        "healthy" if repaired else "blocked", pid,
+        0 if repaired else failure_count, detail, events_path,
+        probe=dict(_LAST_HEALTH_PROBE) or probe)
     return (0, 0) if repaired else (failure_pid, failure_count)
 
 

@@ -932,6 +932,25 @@ void registerDebugCommands()
     });
 
     Terminal::instance().registerCommand({
+        "training",
+        "Host training permissions. training on|off | status | allow|deny <playerId> [once|session] | revoke <playerId>",
+        "training <on|off|status|allow|deny|revoke> ...",
+        [](const std::vector<std::string>& args) {
+            std::string command = "training";
+            for (const std::string& arg : args) command += " " + arg;
+            if (::mimita::game::mpContextPtr() &&
+                ::mimita::game::mpContextPtr()->active) {
+                MimitaNet::mpSendServerCommand(*::mimita::game::mpContextPtr(),
+                                               command);
+                Terminal::instance().addLog("[TRAINING] Sent to server (host only).");
+                return;
+            }
+            Terminal::instance().addLog("[TRAINING] HOST ONLY — run on the server host.");
+        },
+        "2026-12-14", CommandCategory::Debug
+    });
+
+    Terminal::instance().registerCommand({
         "healthall",
         "Set spawn HP for ALL entities (player, NPCs). Host only. Syntax: healthall <hp> | healthall default|reset",
         "healthall <value>",

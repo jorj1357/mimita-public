@@ -1,0 +1,133 @@
+{
+  // Shared live-editable Rocket League presentation recipes. Input is a
+  // collision impulse when available, otherwise relative normal impact speed
+  // in m/s. Curve x is normalized input 0..1; values are multipliers.
+  "cues": {
+    "jump": {
+      "asset": "vehicle/jump", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.8], [1.0, 0.8]]},
+      "pitch": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "cooldownSeconds": 0.05, "maxDistance": 45.0
+    },
+    "double_jump": {
+      "asset": "vehicle/airjump", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.85], [1.0, 0.85]]},
+      "pitch": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "cooldownSeconds": 0.05, "maxDistance": 45.0
+    },
+    "dodge": {
+      "asset": "vehicle/dodge", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.75], [1.0, 0.75]]},
+      "pitch": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "cooldownSeconds": 0.05, "maxDistance": 45.0
+    },
+    "flip.available": {
+      "asset": "vehicle/airjump", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.35], [1.0, 0.35]]},
+      "pitch": {"curve": [[0.0, 1.25], [1.0, 1.25]]},
+      "cooldownSeconds": 0.2, "maxDistance": 30.0
+    },
+    "flip.expired": {
+      "asset": "vehicle/dodge", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.3], [1.0, 0.3]]},
+      "pitch": {"curve": [[0.0, 0.75], [1.0, 0.75]]},
+      "cooldownSeconds": 0.2, "maxDistance": 30.0
+    },
+    "flip.restored.ground": {
+      "asset": "vehicle/airjump", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.45], [1.0, 0.45]]},
+      "pitch": {"curve": [[0.0, 1.1], [1.0, 1.1]]},
+      "cooldownSeconds": 0.2, "maxDistance": 35.0
+    },
+    "flip.restored.ball": {
+      "asset": "vehicle/airjump", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.7], [1.0, 0.7]]},
+      "pitch": {"curve": [[0.0, 0.85], [1.0, 0.85]]},
+      "cooldownSeconds": 0.1, "maxDistance": 35.0
+    },
+    "boost.start": {
+      "asset": "vehicle/boost", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.9], [1.0, 0.9]]},
+      "pitch": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "cooldownSeconds": 0.15, "maxDistance": 45.0
+    },
+    "boost.loop": {
+      "asset": "vehicle/boost", "input": [0.0, 100.0],
+      "volume": {"curve": [[0.0, 0.55], [1.0, 0.8]]},
+      "pitch": {"curve": [[0.0, 0.95], [1.0, 1.1]]},
+      "cooldownSeconds": 0.25, "loopSeconds": 0.25, "maxDistance": 45.0
+    },
+    "boost.stop": {
+      "asset": "vehicle/boost", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.28], [1.0, 0.28]]},
+      "pitch": {"curve": [[0.0, 0.85], [1.0, 0.85]]},
+      "cooldownSeconds": 0.15, "maxDistance": 40.0
+    },
+    "boost.empty": {
+      "asset": "vehicle/boost", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.25], [1.0, 0.25]]},
+      "pitch": {"curve": [[0.0, 0.65], [1.0, 0.65]]},
+      "cooldownSeconds": 0.2, "maxDistance": 40.0
+    },
+    "landing": {
+      "asset": "vehicle/land", "input": [0.0, 30.0],
+      "volume": {"curve": [[0.0, 0.25], [1.0, 1.0]]},
+      "pitch": {"curve": [[0.0, 1.08], [1.0, 0.9]]},
+      "cooldownSeconds": 0.1, "maxDistance": 45.0
+    },
+    "wall.contact": {
+      "asset": "vehicle/wall_bump", "input": [0.0, 25.0],
+      "volume": {"curve": [[0.0, 0.25], [1.0, 1.0]]},
+      "pitch": {"curve": [[0.0, 1.08], [1.0, 0.88]]},
+      "cooldownSeconds": 0.12, "maxDistance": 45.0
+    },
+    "ball.contact": {
+      "asset": "vehicle/ball_hit", "input": [0.0, 40.0],
+      "volume": {"curve": [[0.0, 0.22], [0.5, 0.62], [1.0, 1.0]]},
+      "pitch": {"curve": [[0.0, 1.18], [0.5, 1.0], [1.0, 0.82]]},
+      "cooldownSeconds": 0.1, "maxDistance": 50.0
+    },
+    "ball.world.contact": {
+      "asset": "vehicle/wall_bump", "input": [0.0, 35.0],
+      "volume": {"curve": [[0.0, 0.2], [1.0, 0.9]]},
+      "pitch": {"curve": [[0.0, 1.1], [1.0, 0.8]]},
+      "cooldownSeconds": 0.1, "maxDistance": 55.0
+    },
+    "car.contact": {
+      "asset": "vehicle/wall_bump", "input": [0.0, 30.0],
+      "volume": {"curve": [[0.0, 0.25], [1.0, 0.9]]},
+      "pitch": {"curve": [[0.0, 1.05], [1.0, 0.9]]},
+      "cooldownSeconds": 0.15, "maxDistance": 45.0
+    },
+    "supersonic.start": {
+      "asset": "vehicle/boost", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.3], [1.0, 0.3]]},
+      "pitch": {"curve": [[0.0, 1.35], [1.0, 1.35]]},
+      "cooldownSeconds": 0.5, "maxDistance": 40.0
+    },
+    "powerslide.loop": {
+      "asset": "vehicle/land", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.12], [1.0, 0.2]]},
+      "pitch": {"curve": [[0.0, 1.25], [1.0, 1.25]]},
+      "cooldownSeconds": 0.18, "loopSeconds": 0.18, "maxDistance": 30.0
+    },
+    "boost_pickup": {
+      "asset": "vehicle/boost", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.35], [1.0, 0.65]]},
+      "pitch": {"curve": [[0.0, 1.2], [1.0, 1.35]]},
+      "cooldownSeconds": 0.08, "maxDistance": 35.0
+    },
+    "goal": {
+      "asset": "vehicle/goal", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "pitch": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "cooldownSeconds": 1.0, "maxDistance": 90.0
+    },
+    "respawn": {
+      "asset": "vehicle/ghost", "input": [0.0, 1.0],
+      "volume": {"curve": [[0.0, 0.4], [1.0, 0.4]]},
+      "pitch": {"curve": [[0.0, 1.0], [1.0, 1.0]]},
+      "cooldownSeconds": 0.3, "maxDistance": 40.0
+    }
+  }
+}

@@ -12,9 +12,10 @@
 
 namespace {
 
-constexpr float kMinPeriodSeconds = 1.0f / 60.0f;
+constexpr float kMinPeriodSeconds = 1.0f / 120.0f;
 constexpr float kMaxPeriodSeconds = 0.8f;
 constexpr float kMinPeriodHighRpm = 0.02f;
+constexpr float kSimulationTickHz = 120.0f;
 
 } // namespace
 
@@ -64,7 +65,8 @@ void updateVehicleEngineAudio(VehicleState& state, const VehicleSpec& spec,
         std::max(kMinPeriodSeconds,
                  (1.0f - t) * kMaxPeriodSeconds + t * kMinPeriodHighRpm);
     const uint64_t periodTicks = std::max<uint64_t>(
-        1, static_cast<uint64_t>(std::llround(periodSeconds * 60.0f)));
+        1, static_cast<uint64_t>(
+               std::llround(periodSeconds * kSimulationTickHz)));
 
     if (tick < state.nextEnginePulseTick)
         return;
@@ -72,6 +74,11 @@ void updateVehicleEngineAudio(VehicleState& state, const VehicleSpec& spec,
 
     AudioEvent event;
     event.name = spec.engineSound;
+    // Vehicle templates store a full repo path while the audio registry owns
+    // names relative to assets/sound. Normalise once at the boundary.
+    const std::string prefix = "assets/sound/";
+    if (event.name.compare(0, prefix.size(), prefix) == 0)
+        event.name.erase(0, prefix.size());
     event.category = AudioCategory::Ambient;
     event.world = true;
     event.position = position;

@@ -763,8 +763,46 @@ public:
                     return false;
                 }
             }
+            CarConfig carConfig = OctaneConfig();
+            const NativeCarConfig& native = carInit.nativeConfig;
+            if (native.overrideReference) {
+                constexpr float kUU = 100.0f;
+                carConfig.hitbox_size = {
+                    native.hitboxSizeM.y * kUU,
+                    native.hitboxSizeM.x * kUU,
+                    native.hitboxSizeM.z * kUU};
+                carConfig.hitbox_offset = {
+                    native.hitboxOffsetM.y * kUU,
+                    native.hitboxOffsetM.x * kUU,
+                    native.hitboxOffsetM.z * kUU};
+                carConfig.front_wheels_offset = {
+                    native.frontWheelsOffsetM.y * kUU,
+                    native.frontWheelsOffsetM.x * kUU,
+                    native.frontWheelsOffsetM.z * kUU};
+                carConfig.back_wheels_offset = {
+                    native.backWheelsOffsetM.y * kUU,
+                    native.backWheelsOffsetM.x * kUU,
+                    native.backWheelsOffsetM.z * kUU};
+                carConfig.front_wheel_radius = native.frontWheelRadiusM * kUU;
+                carConfig.back_wheel_radius = native.backWheelRadiusM * kUU;
+                carConfig.front_suspension_rest =
+                    native.frontSuspensionRestM * kUU;
+                carConfig.back_suspension_rest =
+                    native.backSuspensionRestM * kUU;
+                for (int i = 0; i < 6; ++i)
+                    carConfig.steer_angle_curve_deg[i] =
+                        native.steerAngleCurveDeg[i];
+                for (int i = 0; i < 2; ++i)
+                    carConfig.powerslide_steer_angle_curve_deg[i] =
+                        native.powerslideSteerCurveDeg[i];
+                carConfig.dodge_deadzone = native.dodgeDeadzone;
+                carConfig.body = static_cast<uint16_t>(
+                    std::max(0, native.body));
+                carConfig.spawn_z = native.spawnZM * kUU;
+                carConfig.three_wheels = native.threeWheels ? 1 : 0;
+            }
             Car* car = arena->AddCar(carInit.orange ? Team::Orange : Team::Blue,
-                                     OctaneConfig());
+                                     carConfig);
             if (!car) {
                 error = "RocketGPU AddCar returned null";
                 return false;
@@ -852,9 +890,25 @@ public:
         for (const CarBinding& binding : mCars) {
             Car* car = findCar(binding);
             if (!car) continue;
-            snapshot.cars.push_back(
-                fromCoreCarState(car->GetState(), binding.requestedId,
-                                 binding.entityId));
+            const CarStateCompat coreState = car->GetState();
+            CarSnapshot carSnapshot = fromCoreCarState(
+                coreState, binding.requestedId, binding.entityId);
+            carSnapshot.ballContact =
+                coreState.ballHitInfo.isValid &&
+                coreState.ballHitInfo.tickCountWhenHit == snapshot.tick;
+            carSnapshot.carContact = coreState.carContact.otherCarID != 0;
+            carSnapshot.otherCarId = coreState.carContact.otherCarID;
+            carSnapshot.contactNormal = coreDirectionToMimita(
+                coreState.worldContact.contactNormal);
+            if (coreState.latestTouch.tick != ~0ULL &&
+                coreState.latestTouch.tick == snapshot.tick) {
+                carSnapshot.ballContact = true;
+                carSnapshot.contactPosition = coreVectorToMimita(
+                    coreState.latestTouch.location);
+                carSnapshot.contactNormal = coreDirectionToMimita(
+                    coreState.latestTouch.normal);
+            }
+            snapshot.cars.push_back(std::move(carSnapshot));
         }
         return snapshot;
     }
@@ -873,6 +927,62 @@ public:
                 return false;
             }
             car->SetControls(toCarControls(controls));
+            return true;
+        }
+        error = "RocketGPU unknown car id " + std::to_string(carId);
+        return false;
+    }
+
+    bool setBallState(const Vec3& position, const Quat& orientation,
+                      const Vec3& velocity, const Vec3& angularVelocity,
+                      std::string& error) override {
+        if (!mArena || !mArena->ball) {
+            error = "RocketGPU arena has no ball";
+            return false;
+        }
+        BallSnapshot snapshot;
+        snapshot.position = position;
+        snapshot.orientation = orientation;
+        snapshot.velocity = velocity;
+        snapshot.angularVelocity = angularVelocity;
+        mArena->ball->SetState(toCoreBallState(snapshot));
+        error.clear();
+        return true;
+    }
+
+    bool setCarState(uint32_t carId, const Vec3& position,
+                     const Quat& orientation, const Vec3& velocity,
+                     const Vec3& angularVelocity, bool resetState,
+                     std::string& error) override {
+        if (!mArena) {
+            error = "RocketGPU simulation is not initialized";
+            return false;
+        }
+        for (const CarBinding& binding : mCars) {
+            if (binding.requestedId != carId) continue;
+            Car* car = findCar(binding);
+            if (!car) break;
+            CarStateCompat state = car->GetState();
+            state.pos = mimitaVectorToCore(position);
+            state.rotMat = rotMatFromQuat(orientation);
+            state.vel = mimitaVectorToCore(velocity);
+            state.angVel = mimitaAngularToCore(angularVelocity);
+            if (resetState) {
+                state.hasJumped = false;
+                state.hasDoubleJumped = false;
+                state.hasFlipped = false;
+                state.isFlipping = false;
+                state.isJumping = false;
+                state.isAutoFlipping = false;
+                state.jumpTime = 0.0f;
+                state.flipTime = 0.0f;
+                state.airTime = 0.0f;
+                state.airTimeSinceJump = 0.0f;
+                state.autoFlipTimer = 0.0f;
+                state.lastControls = CarControls{};
+            }
+            car->SetState(state);
+            error.clear();
             return true;
         }
         error = "RocketGPU unknown car id " + std::to_string(carId);

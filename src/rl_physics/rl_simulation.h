@@ -77,6 +77,12 @@ struct CarSnapshot {
     bool isBoosting = false;
     bool isSupersonic = false;
     bool isAutoFlipping = false;
+    // Authoritative presentation transition inputs.
+    bool ballContact = false;
+    bool carContact = false;
+    uint32_t otherCarId = 0;
+    Vec3 contactPosition;
+    Vec3 contactNormal;
     float boost = 0.0f;
     // Authoritative handbrake solver value (smoothed 0..1), not raw input.
     float handbrake = 0.0f;
@@ -129,11 +135,35 @@ struct Checkpoint {
     std::vector<uint8_t> nativeState;
 };
 
+// Optional native RocketGPU car geometry in MiMITA SI axes (X forward,
+// Y right, Z up, metres/degrees). Absent keeps the backend's reference config.
+struct NativeCarConfig {
+    bool overrideReference = false;
+    Vec3 hitboxSizeM;
+    Vec3 hitboxOffsetM;
+    Vec3 frontWheelsOffsetM;
+    Vec3 backWheelsOffsetM;
+    float frontWheelRadiusM = 0.125f;
+    float backWheelRadiusM = 0.15f;
+    float frontSuspensionRestM = 0.3875499f;
+    float backSuspensionRestM = 0.3705499f;
+    float steerAngleCurveDeg[6] = {
+        30.570510864257812f, 18.294261932373047f, 10.429570198059082f,
+        6.0558881759643555f, 4.874049186706543f, 1.9791786670684814f};
+    float powerslideSteerCurveDeg[2] = {
+        22.478458404541016f, 7.224311351776123f};
+    float dodgeDeadzone = 0.5f;
+    int body = 147;
+    float spawnZM = 0.3602f;
+    bool threeWheels = false;
+};
+
 struct SimulationCarInit {
     uint32_t carId = 0;
     uint32_t entityId = 0;
     bool orange = false;
     CarSnapshot state;
+    NativeCarConfig nativeConfig;
 };
 
 struct SimulationInitialState {
@@ -209,6 +239,29 @@ public:
     // Stage controls for the next step; latched until replaced or reset.
     virtual bool setControls(uint32_t carId, const Controls& controls,
                              std::string& error) = 0;
+    // Replace one authoritative ball body at the current tick without
+    // rebuilding the arena or disturbing any car. Backends that cannot do
+    // this atomically report failure.
+    virtual bool setBallState(const Vec3& position, const Quat& orientation,
+                              const Vec3& velocity,
+                              const Vec3& angularVelocity,
+                              std::string& error) {
+        (void)position; (void)orientation; (void)velocity;
+        (void)angularVelocity; (void)error;
+        error = "backend does not support authoritative ball state mutation";
+        return false;
+    }
+    // Replace one car's pose/velocity, optionally clearing jump, dodge and
+    // contact history so the next tick treats it as a fresh placement.
+    virtual bool setCarState(uint32_t carId, const Vec3& position,
+                             const Quat& orientation, const Vec3& velocity,
+                             const Vec3& angularVelocity, bool resetState,
+                             std::string& error) {
+        (void)carId; (void)position; (void)orientation; (void)velocity;
+        (void)angularVelocity; (void)resetState; (void)error;
+        error = "backend does not support authoritative car state mutation";
+        return false;
+    }
     // Sandbox/debug boost override. When enabled the authoritative backend
     // keeps that car's boost at its configured maximum without changing the
     // normal consumption rate while disabled. Backends without an override

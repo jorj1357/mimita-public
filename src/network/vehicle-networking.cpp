@@ -10,12 +10,14 @@
 #include "network/vehicle-seat-policy.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -37,6 +39,7 @@
 #include "physics/ray-utils.h"
 #include "vehicles/vehicle-boost-pads.h"
 #include "vehicles/vehicle-config.h"
+#include "vehicles/vehicle-input-trace.h"
 #include "vehicles/rl-physics-owner.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-system.h"
@@ -60,6 +63,12 @@ double boostPadNowMs()
                std::chrono::steady_clock::now().time_since_epoch())
                .count();
 }
+
+} // namespace
+
+namespace {
+std::unordered_map<uint32_t, VehicleInputTraceTracker> gServerReceiveTrace;
+std::unordered_map<uint32_t, VehicleInputTraceTracker> gClientSendTrace;
 } // namespace
 
 float arenaBoostPadRemainingSeconds(std::size_t index)
@@ -2403,6 +2412,12 @@ void handleVehicleInputPacket(SOCKET sock, const char* buffer, int bytes,
     input.shiftDown = (pkt->flags & VEHICLE_INPUT_SHIFT_DOWN) != 0;
     VehicleSystem::instance().setInput(pkt->vehicleId, input);
 
+    // R-RL-INPUT-DELIVERY-01: tick-indexed server receipt trace on transitions.
+    logVehicleInputServerReceive(gServerReceiveTrace[pkt->vehicleId],
+                                 pkt->vehicleId, pkt->header.playerId,
+                                 serverTick, pkt->header.tick, pkt->sequence,
+                                 boostPadNowMs(), input);
+
     if ((pkt->flags & VEHICLE_INPUT_HAS_POSE) != 0 &&
         bytes >= (int)sizeof(VehicleInputWithPosePacket))
     {
@@ -2991,11 +3006,6 @@ void mpSendVehicleInput(MultiplayerContext& ctx, uint32_t currentMs)
 {
     if (!ctx.connected || ctx.localPlayerId == 0)
         return;
-    static uint32_t sLastVehicleInputMs = 0;
-    if (currentMs - sLastVehicleInputMs < 15u)
-        return;
-    sLastVehicleInputMs = currentMs;
-
     VehicleSystem& vehicles = VehicleSystem::instance();
     if (vehicles.hasPendingSeatRequest())
     {
@@ -3033,6 +3043,11 @@ void mpSendVehicleInput(MultiplayerContext& ctx, uint32_t currentMs)
     if (!state || (!state->serverMirror && !state->clientPredicted))
         return;
     const VehicleInput input = vehicles.sampleLocalInput();
+    // R-RL-INPUT-DELIVERY-01: tick-indexed client send trace. Any transition
+    // (including a release-to-zero) is sent and logged on this frame; only the
+    // legacy rate-limited diagnostic log below is throttled.
+    logVehicleInputClientSend(gClientSendTrace[vehicleId], vehicleId, ctx.tick,
+                              currentMs, boostPadNowMs(), input);
     static uint32_t sLastLocalInputLogMs = 0;
     static uint32_t sLastIdleSampleMs = 0;
     const bool hasInput =
@@ -3040,22 +3055,25 @@ void mpSendVehicleInput(MultiplayerContext& ctx, uint32_t currentMs)
         std::abs(input.steer) > 0.01f || input.clutch > 0.01f ||
         input.handbrake > 0.01f || std::abs(input.pitch) > 0.01f ||
         std::abs(input.yaw) > 0.01f || std::abs(input.roll) > 0.01f ||
+        input.jumpHeld ||
         input.engineToggle || input.modeToggle ||
         input.shiftUp || input.shiftDown;
     // One unconditional 1 Hz sample. Without it a driver that produces no
     // input at all is invisible in the journal, which is exactly the state that
     // is hardest to diagnose ("I press and nothing happens").
     const bool idleSampleDue = currentMs - sLastIdleSampleMs >= 1000u;
-    if (hasInput && currentMs - sLastLocalInputLogMs >= 250u)
-    {
+    // Input packets are never suppressed for an idle/all-zero state: a release
+    // must reach the authoritative server on the next frame/tick so it cannot
+    // remain latched at its last nonzero value. Only the diagnostic log is
+    // rate-limited.
+    const bool logNow = hasInput
+        ? currentMs - sLastLocalInputLogMs >= 250u
+        : idleSampleDue;
+    if (hasInput && logNow)
         sLastLocalInputLogMs = currentMs;
-    }
-    else if (!hasInput && !idleSampleDue)
-    {
-        return;
-    }
-    if (!hasInput)
+    if (!hasInput && idleSampleDue)
         sLastIdleSampleMs = currentMs;
+    if (logNow)
     {
         sLastLocalInputLogMs = currentMs;
         StructuredLogger::instance().writeEvent(

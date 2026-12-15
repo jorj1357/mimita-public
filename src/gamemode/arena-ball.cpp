@@ -139,6 +139,12 @@ ArenaBallSpawn spawnFromMap(const MapObjectiveConfig& config, std::string* error
     entity->persistenceId = kBallPersistenceId;
     entity->shape = PhysicalEntityShape::Sphere;
     entity->halfExtents = glm::vec3(radius);
+    // Presentation scale/texture are separate from the analytic collision
+    // radius; the renderer applies modelRenderScale only to the drawn sphere.
+    entity->modelRenderScale = glm::vec3(
+        std::max(ball.visualRadius, radius) / std::max(radius, 0.001f));
+    if (!ball.visualTexture.empty())
+        entity->texturePath = ball.visualTexture;
     entity->mass = std::max(ball.massKg, 0.001f);
     const float volume = (4.0f / 3.0f) * glm::pi<float>() * radius * radius * radius;
     entity->density = std::max(entity->mass / volume, 0.001f);

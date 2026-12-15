@@ -13,7 +13,17 @@
   // speed. 0.0 = six car lengths (loose).
   // "stiffness": 0.5,
   // "stiffness": 0.0,
-  "stiffness": 1.0,
+  "positionalStiffness": 1.0,
+  // Independent rotation alignment. 1.0 removes rotational lag; use a lower
+  // value only when deliberate yaw/pitch trailing is wanted.
+  // "rotationalStiffness": 1.0,
+  "rotationalStiffness": 0.95,
+  // 0 follows the car nose; 1 restores the old velocity-blended look.
+  // "velocityInfluence": 0.0,
+  "velocityInfluence": 1.0,
+  // 0 keeps the horizon world-up; 1 follows the contacted support normal.
+  // "surfaceUpBlend": 1.0,
+  "surfaceUpBlend": 0.0,
   // Stiffness tuning: six Octane bodies (6 x 1.18 m) of trailing at the
   // profile top speed of 23 m/s. 0.5 therefore trails 3.54 m, 0.0 trails
   // 7.08 m at 23 m/s.
@@ -41,14 +51,15 @@
   "lookBehindYawDeg": 180.0,
 
   // Hard floor so a collision cannot pull the camera inside the chassis.
+  // Clearance floor only; it does not replace distanceM/heightM framing.
   // "minCarDistanceM": 1.40,
-  "minCarDistanceM": 3.40,
+  "minCarDistanceM": 0.01,
+  // "minCarDistanceM": 5.40,
   // Live safety/response tuning. Collision wins over the normal movement rate.
-  // "collisionPushbackM": 0.30,
-  // "collisionPushbackM": 3.30,
-  "collisionPushbackM": 0.01,
-  // "collisionMinDistanceM": 0.90,
-  "collisionMinDistanceM": 5.90,
+  "collisionPushbackM": 0.30,
+  // "collisionPushbackM": 1.30,
+  "collisionMinDistanceM": 0.90,
+  // "collisionMinDistanceM": 2.90,
   "collisionResponseInPerSec": 12.0,
   "collisionResponseOutPerSec": 7.0,
   "distanceResponsePerSec": 18.0,
@@ -87,6 +98,7 @@
     "pitchDeg": -7.0,
     "fovDeg": 110.0,
     "stiffness": 1.0,
+    "rotationalStiffness": 1.0,
     "minCarDistanceM": 1.40,
     "keepCarInView": true,
     // "minCarScreenMargin": 0.12,

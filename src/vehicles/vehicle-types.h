@@ -7,6 +7,7 @@
 */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -41,6 +42,15 @@ struct VehicleWheelSpec {
     float camberDeg = 0.0f;
     float toeDeg = 0.0f;
     float casterDeg = 0.0f;
+    // Optional visual-only overrides. When hasVisualTransform is true the
+    // procedural wheel is positioned/sized from these values while physics
+    // keeps hub/radius/width above. visualModel is reserved for per-wheel GLB
+    // support; an empty value uses the procedural cylinder.
+    bool hasVisualTransform = false;
+    glm::vec3 visualHub{0.0f};
+    float visualRadius = -1.0f;
+    float visualWidth = -1.0f;
+    std::string visualModel;
     bool steer = false;
     bool drive = false;
     bool brake = true;
@@ -183,6 +193,19 @@ struct VehicleSpec {
     glm::vec3 renderRotationEuler{0.0f};
     glm::vec3 renderScale{1.0f};
     std::string wheelTexture = "assets/textureshq/dark1.png";
+    // Opt-in native RocketGPU car geometry. Absent keeps the accepted native
+    // OctaneConfig() untouched; true maps the template geometry and exposed
+    // native fields into the solver at simulation creation/recreation.
+    bool nativePhysicsOverride = false;
+    std::array<float, 6> steerAngleCurveDeg{
+        30.570510864257812f, 18.294261932373047f, 10.429570198059082f,
+        6.0558881759643555f, 4.874049186706543f, 1.9791786670684814f};
+    std::array<float, 2> powerslideSteerCurveDeg{
+        22.478458404541016f, 7.224311351776123f};
+    float dodgeDeadzone = 0.5f;
+    int nativeBodyId = 147;
+    float nativeSpawnZM = 0.3602f;
+    bool threeWheels = false;
     std::string engineSound =
         "assets/sound/weapon/chainsaw/chainsawidle.wav";
     int wheelSegments = 32;
@@ -355,6 +378,23 @@ struct VehicleState {
     bool hasFlipped = false;
     bool isFlipping = false;
     bool isJumping = false;
+    // Authoritative presentation inputs mirrored from the active backend.
+    bool dodgeAvailable = false;
+    bool isSupersonic = false;
+    bool ballContact = false;
+    bool carContact = false;
+    uint32_t otherCarId = 0;
+    glm::vec3 contactPosition{0.0f};
+    glm::vec3 contactNormal{0.0f, 0.0f, 1.0f};
+    bool presentationInitialised = false;
+    bool prevDodgeAvailable = false;
+    bool prevIsFlipping = false;
+    bool prevBoosting = false;
+    bool prevGrounded = false;
+    bool prevJumped = false;
+    bool prevDoubleJumped = false;
+    bool ballFlipRestored = false;
+    float prevVelocityZ = 0.0f;
     bool hasJumped = false;
     float flipTimer = 0.0f;
     float jumpTimer = 0.0f;
