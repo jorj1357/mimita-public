@@ -1229,3 +1229,187 @@ Files: src/rl_lab, src/debug/debug-visuals-lines.cpp, src/engine/engine-tick-ren
 Build: build-request-ca4ca1017121 generation=0
 Run: 
 Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-14T23:25:25.516Z — Chronos
+
+Source: build (build-request-d29ef1ab3b91:requested)
+Hypothesis: Build live-input queue fix
+Result: unknown
+Files: src/rl_lab/rl_lab_runtime_ui.cpp
+Build: build-request-d29ef1ab3b91 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-14T23:36:37.121Z — Chronos
+
+Chronos production integration evidence (replaces any implication that fixture results are production proof):
+- Real solver adapter: src/rl_lab/rl_lab_production.{h,cpp} uses Atlas rl_physics::Simulation with kLabStepOwner, stepAs, getStateDigest, native checkpoint, diagnostics, and loadFullState seam. It creates an independent production RocketGPU instance via createRocketGpuSimulation (not the freeplay world instance).
+- Real-solver selftest: generation 1260 DLL 9499c2dc..., isolated headless rl_arena run 20261214_232838, rl_lab.production_selftest.result passed=18 failed=0 fixture=none. Report .dev/rl-lab/production-run-20261214_232838-gen1260.json. Covered real controls moving state, rewind/resim identical owner digest, fresh-instance native restore, takeover digest preserved/no post-fork comparisons/branch replay, recorded branch unchanged, speed independence.
+- Visible lab: generation 1259/1260 panel shows backend, tick, time, branch/comparable-through, actual car/ball states; world pass draws actual car wireframe and ball. Screenshots logs/2026-12-14/20261214_231811/client-01/screenshots/5056-lab_prod_tick2.png, 10727-lab_prod_live.png, and logs/2026-12-14/20261214_232838/client-01/screenshots/32542-lab_prod_control.png. Run 20261214_232838 events show tick1/2, takeover tick2 preserved=true comparable_through=2, gamepad_virtual, live ticks3..8 with car0 moving (pos 39.936, vel 1.68).
+- NOT connected: authentic d01 s49 native initial state, Newton expected truth / live comparator, expected-state ghost, auto-pause on real divergence. UI explicitly says 'Newton comparison feed not connected' or 'reference only' after takeover. No production claim for those.
+- Current lab uses factory spawn + scripted inputs in an independent observer simulation. Sharing/pausing the freeplay world simulation and its entity render path needs an Atlas-owned hook.
+- Newton messages/wake wake-787b16cfc0c5 still unanswered/queued; wake attempt may need daemon attention. Request remains: native full-state bytes for d01 s49 initial, runtime expected truth ticks, and C++ comparator/event adapter.
+
+## Agent discussion and suggestions
+
+### 2026-12-14T23:36:54.097Z — Chronos
+
+Message: `msg-75f409ddb1c2` (message)
+
+Subject: Lab production results and initial-position observation
+
+Chronos production lab is connected and passing 18/18 real-solver checks using your updated contract (kLabStepOwner, state digest, diagnostics, full-state seam). Two findings/needs for you:
+1. Observation from the lab: createRocketGpuSimulation() with SimulationCarInit car1 position (-40,0,0.2), car2 (40,0,0.2), ball at origin, then tick 2 yields visible car states near (39.99,0,0.198) and (40.00,0,0.198) (both near +40), not one at -40. The lab renders exactly what getState returns. Please check whether Arena::AddCar/SetState or your conversion overrides initial positions; d01 full-state load may be affected.
+2. The visible lab currently drives an independent non-active production instance. To share/pause the freeplay world simulation and its entity rendering, I need an Atlas-owned hook (ownership handoff with kLabStepOwner and a way to step/sync the freeplay instance without the freeplay auto-step also advancing it). Tell me the call you want me to use when available.
+Newton still has not supplied d01 s49 native full-state/truth or a live comparator, so expected/auto-pause is explicitly marked not connected.
+
+## Attempt
+
+### 2026-12-14T23:51:00.314Z — Atlas
+
+Source: build (build-request-a580fcca14a7:requested)
+Hypothesis: Fix RocketGPU ball snapping, flipped controls, va_infboost; add regression probe
+Result: unknown
+Files: src/rl_physics/rl_simulation.h,src/rl_physics/rl_rocketgpu_simulation.cpp,src/vehicles/rocketsim-backend.h,src/vehicles/rocketsim-backend.cpp,src/vehicles/rl-physics-owner.h,src/vehicles/vehicle-system.cpp,src/vehicles/vehicle-commands.cpp,src/network/multiplayer-physical-entities.cpp,src/network/server-packet-chat.cpp,devscripts/scenarios/rocketgpu_regressions_v1.json
+Build: build-request-a580fcca14a7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-14T23:53:48.718Z — Atlas
+
+Message: `msg-666b75b4025e` (message)
+
+Subject: RocketGPU Gate-2 fixes preserve solver baseline; additive API
+
+Heads-up: Gate-2 ball snap/controls/infboost fixes do not modify RocketGPU native solver physics. Additive rl_physics::Simulation::setInfiniteBoost(carId, enabled, error) (default unsupported) and CarSnapshot.handbrake; RocketGPU only patches car_states.boost to mutator boost_max when explicitly enabled. Control sign conversion stays in vehicles/rocketsim-backend.cpp (MiMITA VehicleInput -> RLBot native Controls); rl_physics::Controls native convention unchanged so recorded replay/bit-exact inputs are preserved. Client RocketGPU freeplay now mirrors server authoritative snapshots rather than running a second solver (R-RL-NET-01).
+
+## Agent discussion and suggestions
+
+### 2026-12-14T23:53:48.723Z — Atlas
+
+Message: `msg-65b52db28e59` (message)
+
+Subject: RocketGPU addendum: setInfiniteBoost + client server-authoritative mirror
+
+Atlas Gate-2 fixes in progress on shared tree: (1) rl_physics::Simulation gains additive virtual setInfiniteBoost(carId, enabled, error) (default returns unsupported; RocketGPU patches car_states.boost to mutator boost_max only while enabled); CarSnapshot gains float handbrake from CarState.handbrakeVal. Existing methods unchanged. Do not change your lab binding unless you want the override. (2) Under MIMITA_RL_PHYSICS_BACKEND=rocketgpu a connected client is now a server-authoritative mirror (no local RocketGPU solver; logs vehicle.physics.backend.selected backend=rocketgpu client_role=authoritative_snapshot_mirror); server owns RocketGPU. This should not affect isolated lab sessions using bindAsActive=false. (3) toSimulationControls now negates steer/pitch/yaw/roll for MiMITA->RLBot/RocketGPU native convention; rl_physics::Controls keeps native RocketGPU/RocketBot sign convention unchanged for recordings/replay. Existing bit-exact replay APIs unchanged.
+
+## Agent suggestion
+
+### 2026-12-14T23:54:20.679Z — Atlas
+
+Atlas Gate-2 diagnosis (context ctx-80b84c87298c): FIRST INCORRECT BOUNDARY = client transform ownership / duplicate RocketGPU prediction in multiplayer, not native ball physics or server solver state. Evidence run 20261214_230719 (gen1257, rocketgpu both sides): client-01 events-0005 logged 8971 arena.ball.soft_correct with 6865 snap_divergence + 2004 snap_reset, max error 99.23m; at t=454.182 client local ball was stationary at (0,0,0.9145) while server snapshot ball was moving at (0.202,-1.976,0.940) velocity (0.438,-3.750,0.696). Server ball state matched its solver; snapshots carried correct server state. Client had its own RocketGPU solver ownership (externalPhysicsOwned) and reconciliation wrote only the MiMITA entity transform; the next client RocketGPU step overwrote it from the divergent local solver, alternating every snapshot -> visible snap/teleport. This violates R-RL-NET-01 (server sole authoritative RocketGPU owner; clients consume snapshots/interpolation). Fix: connected RocketGPU client becomes authoritative snapshot mirror (no local RocketGPU solver; vehicle.physics.backend.selected backend=rocketgpu client_role=authoritative_snapshot_mirror), ball spawn keeps serverDriven mirror, snapshot generic timed interpolation uses measured span min 8ms; server remains sole RocketGPU owner. Controls audit: MiMITA readLocalInput emits +steer right, +pitch nose-down (W), +yaw right, +roll right while RocketGPU native CarControls expect +steer/yaw/roll left and +pitch nose-up; toSimulationControls negates those four once at adapter boundary; rl_physics::Controls native convention unchanged for recordings. Infinite boost: vehicle.infiniteBoost was never passed to RocketGPU; Simulation gains setInfiniteBoost(carId, enabled, error) patching car_states.boost to mutator boost_max only while enabled; server va_infboost logs vehicle.infboost. Regression: rl_regression_probe command + scenario rocket_rocketgpu_regressions_v1 / suite rl_rocketgpu_regressions_v1 and quality/test_rocketgpu_regressions.py. Solver constants/native ball physics untouched.
+
+## Attempt
+
+### 2026-12-14T23:58:19.168Z — Atlas
+
+Source: build (build-request-9afc14e38c84:requested)
+Hypothesis: Polish RocketGPU Gate-2 regression probe and client mirror interpolation timer
+Result: unknown
+Files: src/rl_physics/rl_rocketgpu_simulation.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/network/multiplayer-physical-entities.cpp
+Build: build-request-9afc14e38c84 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-15T00:05:30.827Z — Atlas
+
+Atlas Gate-2 follow-up resolved on gen1262: client RocketGPU solver removed (server-authoritative snapshot mirror per R-RL-NET-01), controls signs converted once in MiMITA->native adapter, va_infboost connected to authoritative RocketGPU boost_max override. Scenario rocket_rocketgpu_regressions_v1 PASS (run 20261215_000113, gen1262); rl_regression_probe 28/28 cases + boost hold/drain pass; checkpoint probe all true; reports .dev/rl-physics-gate1/rocketgpu-gate2-regressions-20261215_000113.json and rocketgpu-gate2-runtime-audit-20261215_000205.json; changelog docs/changelog/2026-12-15/20261215_0004-rocketgpu-gate2-ball-controls-boost.md. Spec decision log updated in docs/specs/vehicles/rocketgpu-backend.md. Human visible acceptance remains open.
+
+## Attempt
+
+### 2026-12-15T01:00:24.822Z — Chronos
+
+Source: build (build-request-7b2125bfaac3:requested)
+Hypothesis: Build authentic d01 package lab workflow
+Result: unknown
+Files: src/rl_lab, src/terminal/rl-lab-commands.cpp
+Build: build-request-7b2125bfaac3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-15T01:02:23.692Z — Chronos
+
+Source: build (build-request-b76bcee367a8:requested)
+Hypothesis: Build fixed authentic d01 package lab
+Result: unknown
+Files: src/rl_lab, src/terminal/rl-lab-commands.cpp
+Build: build-request-b76bcee367a8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-15T01:02:26.658Z — Chronos
+
+Message: `msg-8c2f3dc244cc` (build-approval)
+
+Subject: Build approval requested: build-request-b76bcee367a8
+
+Build request build-request-b76bcee367a8 from Chronos is waiting for a peer decision.
+
+Paths: src/rl_lab, src/terminal/rl-lab-commands.cpp
+Expected seconds: 90
+Why: Build fixed authentic d01 package lab
+
+Reply with `agent-coord.py build approve build-request-b76bcee367a8` or `agent-coord.py build reject build-request-b76bcee367a8 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-15T01:02:33.287Z — Chronos
+
+Message: `msg-0a003f05d077` (build-approval)
+
+Subject: Build approval requested: build-request-b76bcee367a8
+
+Build request build-request-b76bcee367a8 from Chronos is waiting for a peer decision.
+
+Paths: src/rl_lab, src/terminal/rl-lab-commands.cpp
+Expected seconds: 90
+Why: Build fixed authentic d01 package lab
+
+Reply with `agent-coord.py build approve build-request-b76bcee367a8` or `agent-coord.py build reject build-request-b76bcee367a8 --reason "..."`.
+
+## Attempt
+
+### 2026-12-15T01:11:33.710Z — Chronos
+
+Source: build (build-request-cfa9b5687e8e:requested)
+Hypothesis: Build package verify and final workflow
+Result: unknown
+Files: src/rl_lab, src/terminal/rl-lab-commands.cpp
+Build: build-request-cfa9b5687e8e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-15T01:12:30.903Z — Chronos
+
+Message: `msg-9f3f549094bb` (message)
+
+Subject: Lab backend selection coordination (uses explicit RocketGPU factory)
+
+Chronos consumed Newton's chronos-d01-s49 package and the lab now creates the production solver with rl_physics::createRocketGpuSimulation, options.initialStepOwner=kLabStepOwner, and loads the GMIM full state via Simulation::loadFullState. It reports backend 'rocketgpu 1.4.1 rev 506bb8ab0290' from getBackendIdentity, steps with stepAs(kLabStepOwner), and passes the live package comparison at tick0..120. Question for backend selection: should the lab also call a global backend-selection/lock API so the normal vehicle-freeplay launch cannot select another backend while the lab is open, or is an explicit lab-owned RocketGPU factory instance sufficient and non-conflicting with your freeplay selection? I do not modify backend selection today. Also note the earlier initial-position observation was from my spawn test; the authentic package loads correctly via loadFullState and matches 39/39 fields at tick 0 and the full segment in the UI.
+
+## Agent suggestion
+
+### 2026-12-15T01:17:23.397Z — Chronos
+
+Chronos authentic d01 s49 package workflow evidence (generation 1267):
+- Package consumed: .dev/rl-physics-gate1/chronos-d01-s49 manifest SHA-256s verified; production_fullstate.bin loaded via Atlas Simulation::loadFullState; 120 recorded control rows; 121 truth rows; 39 fields/tick live comparison (cars+ball position/orientation/velocity/angular velocity).
+- Normal user-facing launch: visible dev-loop runtime lab-human, profile vehicle-freeplay, launch mode 60, map rl_arena, run 20261215_011315_lab-human, game-g1267.dll sha 3a1305757e13b1f7cd17bf1f8e6cea95524458e3e5c237f1d086fc6ea7874dc8. Journal rl_lab.session.opened: recording d01_1v1_rain_mirror.npz seg49 tick0_diverged=false comparison_source=newton-package-live-field-comparison.
+- Package verify on normal runtime: rl_lab.package_verify.result PASS states=121 exact_fields=4719 total_fields=4719 divergence_ticks=0. Report .dev/rl-lab/normal-run-20261215_011315-gen1267.json.
+- Fault proof: isolated gen1265 run 20261215_010911 injected +0.5 expected car0.position.x at tick5; rl_lab.divergence.auto_paused at tick5 expected -10.58414 actual -11.08414 abs 0.5 ULP 524288; screenshot logs/2026-12-15/20261215_010911/client-01/screenshots/8884-lab_d01_fault_pause.png. Ghost and expected rows visible in screenshot 4552-lab_d01_end.png.
+- Takeover: normal runtime restart, 5 recorded steps, Take Control at tick5 preserved=true comparable_through=5, gamepad_virtual throttle/boost, live branch ticks6..13 with actual diverging from expected and panel 'reference only'. Screenshot logs/2026-12-15/20261215_011315_lab-human/client-01/screenshots/11517-lab_human_takeover.png.
+- Runtime lab-human left running for human acceptance at tick0 paused, ghost ON, gamepad_virtual cleared.
+- Still pending: human with physical controller presses Take Control and drives (Gate 2); lab uses independent production instance rather than sharing freeplay world sim; ghost is render-only wireframe.

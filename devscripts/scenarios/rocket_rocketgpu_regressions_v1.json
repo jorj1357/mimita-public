@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "id": "rocket_rocketgpu_regressions_v1",
+  "description": "RocketGPU regression checks for MiMITA control-direction mapping, authoritative infinite boost, and server-authoritative ball snapshot mirroring (no client ball prediction corrections after the client becomes a pure mirror).",
+  "launch": {
+    "launch_mode": 60,
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "profile": "vehicle-freeplay"
+  },
+  "setup": [
+    {
+      "id": "profile",
+      "wait_for_event": "vehicle.profile.applied",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "probe",
+      "command": "rl_regression_probe",
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "ball_near",
+      "command": "ball_set",
+      "args": ["-36.5", "0", "0.9313", "0", "0", "0"],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "drive_into_ball",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0"],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "stop",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "reset_for_boost",
+      "command": "va_car_reset",
+      "delay_ms_after": 500
+    },
+    {
+      "id": "infboost_on",
+      "command": "va_infboost",
+      "args": ["1"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "boost_hold_infinite",
+      "command": "vehicle_input",
+      "args": ["local", "1", "0", "0", "1", "0", "0", "0", "0", "0", "1"],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "infboost_off",
+      "command": "va_infboost",
+      "args": ["0"],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "stop_after_boost",
+      "command": "vehicle_input",
+      "args": ["local", "0", "0", "0", "1", "0"],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.regression_probe",
+      "field": "ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.regression_probe",
+      "field": "mapping_ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.regression_probe",
+      "field": "input_directions_ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_equals",
+      "event": "vehicle.physics.backend.regression_probe",
+      "field": "infinite_boost_ok",
+      "equals": true
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.infboost",
+      "field": "enabled",
+      "equals": true,
+      "minimum": 1
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "vehicle.infboost",
+      "field": "enabled",
+      "equals": false,
+      "minimum": 1
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "vehicle.hud",
+      "field": "boost_percent",
+      "value": 99
+    },
+    {
+      "type": "event_count_at_most",
+      "event": "arena.ball.soft_correct",
+      "maximum": 0
+    },
+    {
+      "type": "event_count_at_most",
+      "event": "vehicle.pose.server_error",
+      "maximum": 0
+    },
+    {
+      "type": "event_count_at_most",
+      "event": "vehicle.physics.backend.ownership_conflict",
+      "maximum": 0
+    }
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "RocketGPU regression checks for MiMITA control-direction mapping, authoritative infinite boost, and server-authoritative ball snapshot mirroring."
+}

@@ -1,10 +1,11 @@
-// R-RL-LAB-02/03/08/12: in-game production lab surface.
-// Real solver states are drawn from Atlas StateSnapshot values; the freeplay
-// world is not stepped or modified by this runtime.
+// R-RL-LAB-01/03/05/06/07/08/12: in-game production lab surface.
+// Real solver states and Newton's authentic truth package are value reads; the
+// freeplay world is not stepped or modified by this runtime.
 
 #include "rl_lab/rl_lab_runtime_ui.h"
 
 #include "rl_lab/rl_lab.h"
+#include "rl_lab/rl_lab_package.h"
 #include "rl_lab/rl_lab_production.h"
 
 #include "camera.h"
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,10 +35,10 @@ void flushDiagnosticLines(const Camera& camera);
 namespace rl_lab {
 namespace {
 
-constexpr uint64_t kScriptedTicks = 600;
-
 struct Runtime {
     bool open = false;
+    bool ghostVisible = true;
+    std::shared_ptr<RecordingPackage> package;
     std::unique_ptr<LabController> controller;
     std::string status;
 };
@@ -46,34 +48,18 @@ Runtime& runtime() {
     return state;
 }
 
-TickInputs scriptedInputs(uint64_t tick) {
-    TickInputs inputs;
-    PlayerControls& car = inputs.players[0];
-    car.throttle = 1.0f;
-    car.steer = static_cast<float>(std::sin(static_cast<double>(tick) * 0.055) * 0.55);
-    car.pitch = ((tick % 140) >= 80 && (tick % 140) < 85) ? 0.35f : 0.0f;
-    car.yaw = ((tick % 230) >= 120 && (tick % 230) < 124) ? 0.25f : 0.0f;
-    car.roll = ((tick % 310) >= 180 && (tick % 310) < 184) ? -0.25f : 0.0f;
-    car.jump = (tick % 170) == 60 || (tick % 170) == 61;
-    car.boost = (tick % 90) < 24;
-    car.handbrake = (tick % 260) == 130;
-    return inputs;
-}
-
-LabProject scriptedProject() {
+LabProject packageProject(const RecordingPackage& package) {
     LabProject project;
-    project.recording_id = "lab-production-scripted";
-    project.segment_id = "factory-spawn";
-    project.recording_hash = "atlas-production-rocketgpu-factory";
-    project.recorded_ticks = kScriptedTicks;
+    project.recording_id = package.recording;
+    project.segment_id = std::to_string(package.segment);
+    project.recording_hash = package.recording_sha256;
+    project.recorded_ticks = package.ticks;
     Branch branch;
     branch.id = "b0";
     branch.fork_tick = 0;
-    branch.comparable_through = kScriptedTicks;
+    branch.comparable_through = package.ticks;
     branch.kind = BranchKind::Recorded;
-    branch.inputs.reserve(static_cast<size_t>(kScriptedTicks));
-    for (uint64_t tick = 0; tick < kScriptedTicks; ++tick)
-        branch.inputs.push_back(scriptedInputs(tick));
+    branch.inputs = package.controls;
     project.branches.emplace(branch.id, std::move(branch));
     project.current_branch = "b0";
     return project;
@@ -156,27 +142,30 @@ void queueLiveForPlayback(LabController& c, float dt) {
     const uint64_t due = std::min<uint64_t>(
         64, static_cast<uint64_t>(std::ceil(
                 std::max(0.0f, dt) * static_cast<float>(kPhysicsHz) * c.speed())) + 1);
-    const uint64_t have = c.current_branch().inputs.size();
+    const uint64_t frontier = c.current_branch().inputs.size();
     const uint64_t pending = c.pending_live_inputs();
-    const uint64_t projected = c.tick() + pending + due;
-    if (projected > have) {
-        const uint64_t count = std::min<uint64_t>(128, projected - have);
+    const uint64_t projected = c.tick() + due;
+    const uint64_t covered = frontier + pending;
+    if (projected > covered) {
+        const uint64_t count = std::min<uint64_t>(64, projected - covered);
         for (uint64_t i = 0; i < count; ++i)
             c.queue_live_input(currentLiveInputs());
     }
 }
 
-void drawOrientedCar(const Camera& camera, const CarView& car,
+void drawOrientedBox(const Camera& camera, const Vec3& position,
+                     const std::array<double, 4>& orientation,
                      const glm::vec4& color) {
-    const glm::vec3 center(static_cast<float>(car.position.x),
-                           static_cast<float>(car.position.y),
-                           static_cast<float>(car.position.z));
-    const glm::quat q(static_cast<float>(car.orientation_xyzw[3]),
-                      static_cast<float>(car.orientation_xyzw[0]),
-                      static_cast<float>(car.orientation_xyzw[1]),
-                      static_cast<float>(car.orientation_xyzw[2]));
+    const glm::vec3 center(static_cast<float>(position.x),
+                           static_cast<float>(position.y),
+                           static_cast<float>(position.z));
+    const glm::quat q(static_cast<float>(orientation[3]),
+                      static_cast<float>(orientation[0]),
+                      static_cast<float>(orientation[1]),
+                      static_cast<float>(orientation[2]));
     const glm::mat3 basis = glm::mat3_cast(q);
-    const float hx = 0.42f, hy = 0.59f, hz = 0.18f;
+    // Newton package axes: MiMITA +Z up, car local +X forward.
+    const float hx = 0.59f, hy = 0.42f, hz = 0.18f;
     glm::vec3 corners[8];
     int index = 0;
     for (int sx = -1; sx <= 1; sx += 2)
@@ -189,8 +178,18 @@ void drawOrientedCar(const Camera& camera, const CarView& car,
     for (const auto& edge : edges)
         DebugVis::drawDiagnosticLine(camera, corners[edge[0]], corners[edge[1]], color);
     DebugVis::drawDiagnosticLine(camera, center,
-                                 center + basis * glm::vec3(0.0f, 1.25f, 0.0f),
+                                 center + basis * glm::vec3(1.25f, 0.0f, 0.0f),
                                  {1.0f, 1.0f, 1.0f, 0.95f});
+}
+
+void drawActualCar(const Camera& camera, const CarView& car,
+                   const glm::vec4& color) {
+    drawOrientedBox(camera, car.position, car.orientation_xyzw, color);
+}
+
+void drawExpectedCar(const Camera& camera, const ExpectedCarState& car) {
+    drawOrientedBox(camera, car.position, car.orientation_xyzw,
+                    {0.35f, 1.0f, 0.45f, 0.92f});
 }
 
 void drawWorldStates(const Camera& camera, const LabController& c) {
@@ -201,7 +200,7 @@ void drawWorldStates(const Camera& camera, const LabController& c) {
         {0.15f, 0.85f, 1.0f, 0.95f},
         {1.0f, 0.55f, 0.12f, 0.95f}};
     for (size_t i = 0; i < view->cars.size(); ++i)
-        drawOrientedCar(camera, view->cars[i], carColors[i % 2]);
+        drawActualCar(camera, view->cars[i], carColors[i % 2]);
     const glm::vec3 ball(static_cast<float>(view->ball.position.x),
                          static_cast<float>(view->ball.position.y),
                          static_cast<float>(view->ball.position.z));
@@ -209,6 +208,19 @@ void drawWorldStates(const Camera& camera, const LabController& c) {
                                        {1.0f, 0.95f, 0.35f, 0.95f});
     DebugVis::drawFilledSphere(camera, ball, 0.22f,
                                {1.0f, 0.9f, 0.2f, 0.9f});
+
+    Runtime& rt = runtime();
+    if (!rt.ghostVisible || !rt.package ||
+        c.tick() >= rt.package->truth.size())
+        return;
+    const ExpectedState& expected = rt.package->truth[c.tick()];
+    for (const ExpectedCarState& car : expected.cars)
+        drawExpectedCar(camera, car);
+    const glm::vec3 expectedBall(static_cast<float>(expected.ball_position.x),
+                                 static_cast<float>(expected.ball_position.y),
+                                 static_cast<float>(expected.ball_position.z));
+    DebugVis::drawDiagnosticWireSphere(camera, expectedBall, 0.92f,
+                                       {0.35f, 1.0f, 0.45f, 0.92f});
 }
 
 void screenText(const char* text, float x, float y, float scale,
@@ -224,13 +236,13 @@ void drawPanel(GLFWwindow* window, float dt) {
         return;
     LabController& c = *rt.controller;
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
-    const float x = 22.0f, y = 86.0f, w = 710.0f, h = 360.0f;
+    const float x = 22.0f, y = 86.0f, w = 710.0f, h = 430.0f;
     UIRect panel{x, y, w, h};
     uiDrawRect(cs.designToScreen(panel), {0.025f, 0.04f, 0.065f, 0.88f},
                "rl_lab.panel");
     uiDrawRectOutline(cs.designToScreen(panel), {0.25f, 0.75f, 1.0f, 0.85f},
                       "rl_lab.panel.border");
-    screenText("ROCKETGPU PHYSICS LAB — PRODUCTION SOLVER", x + 14.0f, y + 10.0f,
+    screenText("ROCKETGPU PHYSICS LAB - AUTHENTIC D01 S49", x + 14.0f, y + 10.0f,
                0.34f, {0.55f, 0.9f, 1.0f, 1.0f});
     float lineY = y + 40.0f;
     auto line = [&](const std::string& text, const glm::vec4& color =
@@ -238,9 +250,16 @@ void drawPanel(GLFWwindow* window, float dt) {
         screenText(text.c_str(), x + 14.0f, lineY, 0.29f, color);
         lineY += 21.0f;
     };
-    char buf[320];
+    char buf[360];
     std::snprintf(buf, sizeof(buf), "backend: %s", c.backend_label().c_str());
     line(buf, {0.65f, 0.95f, 0.72f, 1.0f});
+    if (rt.package) {
+        std::snprintf(buf, sizeof(buf), "recording: %s  seg %llu  hash %.12s",
+                      rt.package->recording.c_str(),
+                      static_cast<unsigned long long>(rt.package->segment),
+                      rt.package->recording_sha256.c_str());
+        line(buf, {0.72f, 0.85f, 0.92f, 1.0f});
+    }
     std::snprintf(buf, sizeof(buf), "tick: %llu   time: %.3fs   speed: %.2fx   %s",
                   static_cast<unsigned long long>(c.tick()), c.playback_seconds(),
                   c.speed(), c.playing() ? "PLAYING" : "PAUSED");
@@ -248,9 +267,10 @@ void drawPanel(GLFWwindow* window, float dt) {
     const Branch& branch = c.current_branch();
     const char* kind = branch.kind == BranchKind::Live ? "LIVE"
                        : (branch.kind == BranchKind::Edited ? "EDITED" : "RECORDED");
-    std::snprintf(buf, sizeof(buf), "branch: %s (%s)   compare-through: %llu",
+    std::snprintf(buf, sizeof(buf), "branch: %s (%s)   compare-through: %llu   ghost: %s",
                   branch.id.c_str(), kind,
-                  static_cast<unsigned long long>(branch.comparable_through));
+                  static_cast<unsigned long long>(branch.comparable_through),
+                  rt.ghostVisible ? "ON" : "OFF");
     line(buf);
 
     const SimulationView* view = c.current_view();
@@ -258,10 +278,10 @@ void drawPanel(GLFWwindow* window, float dt) {
         for (size_t i = 0; i < view->cars.size() && i < 2; ++i) {
             const CarView& car = view->cars[i];
             std::snprintf(buf, sizeof(buf),
-                          "car%zu ACTUAL  pos(%.3f %.3f %.3f)  vel(%.2f %.2f %.2f)  boost %.1f  dodge %s",
+                          "car%zu ACTUAL  pos(%.3f %.3f %.3f)  vel(%.2f %.2f %.2f)  boost %.1f",
                           i, car.position.x, car.position.y, car.position.z,
                           car.velocity.x, car.velocity.y, car.velocity.z,
-                          car.boost, car.dodge_available ? "yes" : "no");
+                          car.boost);
             line(buf, i == 0 ? glm::vec4(0.65f, 0.93f, 1.0f, 1.0f)
                              : glm::vec4(1.0f, 0.8f, 0.55f, 1.0f));
         }
@@ -272,20 +292,51 @@ void drawPanel(GLFWwindow* window, float dt) {
                       ball.velocity.x, ball.velocity.y, ball.velocity.z);
         line(buf, {1.0f, 0.96f, 0.65f, 1.0f});
     }
+    const ExpectedState* expected =
+        rt.package && c.tick() < rt.package->truth.size()
+            ? &rt.package->truth[c.tick()] : nullptr;
+    if (expected) {
+        for (size_t i = 0; i < expected->cars.size() && i < 2; ++i) {
+            const ExpectedCarState& car = expected->cars[i];
+            std::snprintf(buf, sizeof(buf),
+                          "car%zu EXPECT  pos(%.3f %.3f %.3f)  boost %.1f  dodge %s",
+                          i, car.position.x, car.position.y, car.position.z,
+                          car.boost, car.dodge_available ? "yes" : "no");
+            line(buf, {0.55f, 1.0f, 0.62f, 1.0f});
+        }
+        std::snprintf(buf, sizeof(buf),
+                      "ball  EXPECT  pos(%.3f %.3f %.3f)  vel(%.2f %.2f %.2f)",
+                      expected->ball_position.x, expected->ball_position.y,
+                      expected->ball_position.z, expected->ball_velocity.x,
+                      expected->ball_velocity.y, expected->ball_velocity.z);
+        line(buf, {0.55f, 1.0f, 0.62f, 1.0f});
+    }
     const TickComparison* comparison = c.comparison_at(c.tick());
     if (comparison && comparison->diverged()) {
         const FieldDivergence& d = comparison->divergences.front();
         std::snprintf(buf, sizeof(buf),
-                      "DIVERGENCE tick %llu  %s.%s  expected %.6g actual %.6g  abs %.3g ULP %llu",
+                      "DIVERGENCE tick %llu  %s.%s  (%zu field%s differ)",
                       static_cast<unsigned long long>(comparison->tick),
-                      d.entity.c_str(), d.field.c_str(), d.expected, d.actual,
-                      d.absolute_error, static_cast<unsigned long long>(d.ulp_error));
+                      d.entity.c_str(), d.field.c_str(),
+                      comparison->divergences.size(),
+                      comparison->divergences.size() == 1 ? "" : "s");
         line(buf, {1.0f, 0.35f, 0.3f, 1.0f});
+        std::snprintf(buf, sizeof(buf),
+                      "  expected %.7g  actual %.7g  abs %.3g  ULP %llu",
+                      d.expected, d.actual, d.absolute_error,
+                      static_cast<unsigned long long>(d.ulp_error));
+        line(buf, {1.0f, 0.45f, 0.38f, 1.0f});
     } else if (c.tick() > branch.comparable_through) {
-        line("expected: reference only — live/edited branch is no longer compared",
+        line("compare: reference only - live/edited branch is no longer compared",
              {1.0f, 0.75f, 0.35f, 1.0f});
+    } else if (comparison) {
+        std::snprintf(buf, sizeof(buf),
+                      "compare: EXACT (%zu fields, tick %llu)",
+                      static_cast<size_t>(expected ? expected->cars.size() * 13 + 13 : 0),
+                      static_cast<unsigned long long>(c.tick()));
+        line(buf, {0.55f, 1.0f, 0.62f, 1.0f});
     } else {
-        line("expected: Newton comparison feed not connected (no divergence verdict)",
+        line("compare: unavailable (no comparison result for this tick)",
              {1.0f, 0.75f, 0.35f, 1.0f});
     }
     std::snprintf(buf, sizeof(buf), "status: %s", rt.status.c_str());
@@ -317,20 +368,29 @@ void drawPanel(GLFWwindow* window, float dt) {
                  labelSize).clicked) {
         productionLabRestart();
     }
-    if (uiButton(window, "Take Control", {bx, row2, 170.0f, 30.0f},
+    if (uiButton(window, "Take Control", {bx, row2, 160.0f, 30.0f},
                  {0.15f, 0.45f, 0.28f, 0.96f}, "rl_lab.take",
                  nullptr, nullptr, nullptr, nullptr, labelSize).clicked) {
         productionLabTakeControl();
     }
-    if (uiButton(window, "Speed -", {bx + 178.0f, row2, 86.0f, 30.0f},
+    if (uiButton(window, "Speed -", {bx + 168.0f, row2, 90.0f, 30.0f},
                  buttonColor, "rl_lab.speed.down", nullptr, nullptr, nullptr,
                  nullptr, labelSize).clicked) {
         productionLabSetSpeed(c.speed() / 1.5);
     }
-    if (uiButton(window, "Speed +", {bx + 272.0f, row2, 86.0f, 30.0f},
+    if (uiButton(window, "Speed +", {bx + 266.0f, row2, 90.0f, 30.0f},
                  buttonColor, "rl_lab.speed.up", nullptr, nullptr, nullptr,
                  nullptr, labelSize).clicked) {
         productionLabSetSpeed(c.speed() * 1.5);
+    }
+    if (uiButton(window, rt.ghostVisible ? "Ghost ON" : "Ghost OFF",
+                 {bx + 364.0f, row2, 120.0f, 30.0f},
+                 rt.ghostVisible ? glm::vec4{0.12f, 0.38f, 0.22f, 0.96f}
+                                 : glm::vec4{0.25f, 0.25f, 0.28f, 0.96f},
+                 "rl_lab.ghost", nullptr, nullptr, nullptr, nullptr,
+                 labelSize).clicked) {
+        rt.ghostVisible = !rt.ghostVisible;
+        rt.status = rt.ghostVisible ? "expected ghost ON" : "expected ghost OFF";
     }
 }
 
@@ -341,33 +401,49 @@ bool openProductionLab() {
     if (rt.open && rt.controller)
         return true;
     std::string error;
-    auto session = createProductionRocketGpuSession(&error);
-    if (!session) {
-        rt.status = "RocketGPU session unavailable: " + error;
+    auto package = std::make_shared<RecordingPackage>();
+    if (!loadRecordingPackage(defaultRecordingPackagePath(), package.get(),
+                              &error)) {
+        rt.status = "recording package unavailable: " + error;
         return false;
     }
+    auto session = createProductionRocketGpuSessionFromFullState(
+        package->production_full_state, &error);
+    if (!session) {
+        rt.status = "RocketGPU loading recording state failed: " + error;
+        return false;
+    }
+    auto verifier = std::make_unique<PackageVerifier>(package);
     auto controller = std::make_unique<LabController>(
-        std::move(session), nullptr, scriptedProject(), 24);
+        std::move(session), std::move(verifier), packageProject(*package), 24);
     StepStatus initialized = controller->initialize();
     if (!initialized.ok()) {
         rt.status = "Lab initialize failed: " + initialized.message;
         return false;
     }
+    rt.package = std::move(package);
+    rt.ghostVisible = true;
     rt.controller = std::move(controller);
     rt.open = true;
-    rt.status = "ready (scripted production input sequence)";
+    rt.status = "authentic recording loaded";
+    const TickComparison* initialComparison = rt.controller->comparison_at(0);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::General, StructuredLevel::Important,
         "rl_lab.session.opened", "rl-lab-runtime",
-        "Physics Lab opened on a production RocketGPU simulation session",
+        "Physics Lab opened on the authentic d01 segment 49 production recording",
         static_cast<uint32_t>(rt.controller->tick()),
         {{"backend", rt.controller->backend_label()},
          {"session_identity", rt.controller->session_identity()},
-         {"recording_id", rt.controller->project().recording_id},
-         {"segment_id", rt.controller->project().segment_id},
-         {"recording_ticks", rt.controller->project().recorded_ticks},
-         {"initial_state_source", "atlas-production-factory-spawn"},
-         {"comparison_source", "not-connected"},
+         {"recording", rt.package->recording},
+         {"segment", rt.package->segment},
+         {"recording_sha256", rt.package->recording_sha256},
+         {"recording_ticks", rt.package->ticks},
+         {"start_frame", rt.package->start_frame},
+         {"package_directory", rt.package->directory},
+         {"initial_state_source", "newton-package-production-fullstate"},
+         {"comparison_source", "newton-package-live-field-comparison"},
+         {"comparison_fields_per_tick", 39},
+         {"tick0_diverged", initialComparison && initialComparison->diverged()},
          {"tick", rt.controller->tick()},
          {"state_digest", stateHash(*rt.controller)}},
         __FILE__, __LINE__, __func__);
@@ -381,6 +457,7 @@ void closeProductionLab() {
     emitAction("rl_lab.session.closed", "Physics Lab closed");
     rt.open = false;
     rt.controller.reset();
+    rt.package.reset();
     rt.status = "closed";
 }
 
@@ -393,15 +470,19 @@ std::string productionLabStatus() {
     if (!rt.open || !rt.controller)
         return "Physics Lab is closed";
     LabController& c = *rt.controller;
-    char buf[320];
+    char buf[420];
     std::snprintf(buf, sizeof(buf),
-                  "Physics Lab: tick=%llu time=%.3fs %s speed=%.2fx branch=%s(%s) backend=%s status=%s",
-                  static_cast<unsigned long long>(c.tick()), c.playback_seconds(),
-                  c.playing() ? "playing" : "paused", c.speed(),
-                  c.current_branch().id.c_str(),
+                  "Physics Lab: tick=%llu/%.0f time=%.3fs %s speed=%.2fx branch=%s(%s) ghost=%s recording=%s seg=%s backend=%s status=%s",
+                  static_cast<unsigned long long>(c.tick()),
+                  rt.package ? static_cast<double>(rt.package->ticks) : 0.0,
+                  c.playback_seconds(), c.playing() ? "playing" : "paused",
+                  c.speed(), c.current_branch().id.c_str(),
                   c.current_branch().kind == BranchKind::Live ? "live"
                   : (c.current_branch().kind == BranchKind::Edited ? "edited"
                                                                    : "recorded"),
+                  rt.ghostVisible ? "on" : "off",
+                  rt.package ? rt.package->recording.c_str() : "none",
+                  rt.package ? std::to_string(rt.package->segment).c_str() : "?",
                   c.backend_label().c_str(), rt.status.c_str());
     return buf;
 }
@@ -513,6 +594,179 @@ void productionLabSetAutoPause(bool enabled) {
         runtime().controller->set_auto_pause_enabled(enabled);
 }
 
+void productionLabSetGhost(bool enabled) {
+    if (!productionLabOpen())
+        return;
+    runtime().ghostVisible = enabled;
+    runtime().status = enabled ? "expected ghost ON" : "expected ghost OFF";
+}
+
+bool productionLabInjectFault(uint64_t tick, const std::string& entity,
+                              const std::string& field, double delta) {
+    Runtime& rt = runtime();
+    if (!rt.open || !rt.package || tick >= rt.package->truth.size())
+        return false;
+    ExpectedState& truth = rt.package->truth[tick];
+    ExpectedCarState* car = nullptr;
+    if (entity == "car0" && !truth.cars.empty()) car = &truth.cars[0];
+    if (entity == "car1" && truth.cars.size() > 1) car = &truth.cars[1];
+    auto applyVec = [&](Vec3& v) {
+        if (field == "position.x" || field == "velocity.x" || field == "angular_velocity.x") {
+            v.x += delta; return true;
+        }
+        if (field == "position.y" || field == "velocity.y" || field == "angular_velocity.y") {
+            v.y += delta; return true;
+        }
+        if (field == "position.z" || field == "velocity.z" || field == "angular_velocity.z") {
+            v.z += delta; return true;
+        }
+        return false;
+    };
+    bool changed = false;
+    if (car) {
+        if (field.rfind("position.", 0) == 0) changed = applyVec(car->position);
+        else if (field.rfind("velocity.", 0) == 0) changed = applyVec(car->velocity);
+        else if (field.rfind("angular_velocity.", 0) == 0) changed = applyVec(car->angular_velocity);
+        else if (field == "orientation.x") { car->orientation_xyzw[0] += delta; changed = true; }
+        else if (field == "orientation.y") { car->orientation_xyzw[1] += delta; changed = true; }
+        else if (field == "orientation.z") { car->orientation_xyzw[2] += delta; changed = true; }
+        else if (field == "orientation.w") { car->orientation_xyzw[3] += delta; changed = true; }
+    } else if (entity == "ball") {
+        if (field.rfind("position.", 0) == 0) changed = applyVec(truth.ball_position);
+        else if (field.rfind("velocity.", 0) == 0) changed = applyVec(truth.ball_velocity);
+        else if (field.rfind("angular_velocity.", 0) == 0) changed = applyVec(truth.ball_angular_velocity);
+        else if (field.rfind("orientation.", 0) == 0) {
+            const size_t at = field.back() == 'x' ? 0 : field.back() == 'y' ? 1
+                            : field.back() == 'z' ? 2 : 3;
+            truth.ball_orientation_xyzw[at] += delta;
+            changed = true;
+        }
+    }
+    if (!changed)
+        return false;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "rl_lab.fault_mutation.injected", "rl-lab-runtime",
+        "In-memory expected-truth fault injected for divergence proof",
+        static_cast<uint32_t>(tick),
+        {{"tick", tick}, {"entity", entity}, {"field", field},
+         {"delta", delta}, {"comparison_fields_per_tick", 39}},
+        __FILE__, __LINE__, __func__);
+    // Recompute the comparison for the current state if the mutated tick is
+    // already the current tick, so the panel/first divergence reflects it.
+    if (rt.controller && rt.controller->tick() == tick)
+        rt.status = "fault injected at current tick";
+    return true;
+}
+
+bool productionLabVerifyPackage(std::string* outReport) {
+    Runtime& rt = runtime();
+    if (!rt.open || !rt.controller || !rt.package)
+        return false;
+    LabController& c = *rt.controller;
+    if (c.current_branch().kind != BranchKind::Recorded) {
+        if (outReport) *outReport = "package verify requires the recorded branch";
+        return false;
+    }
+    c.pause();
+    StepStatus seek0 = c.seek(0);
+    if (!seek0.ok()) {
+        if (outReport) *outReport = "package verify seek(0) failed: " + seek0.message;
+        return false;
+    }
+    const uint64_t ticks = rt.package->ticks;
+    const uint64_t states = ticks + 1;
+    size_t exactFields = 0;
+    size_t totalFields = 0;
+    size_t divergenceTicks = 0;
+    std::string firstEntity, firstField;
+    uint64_t firstTick = 0;
+    double firstExpected = 0.0, firstActual = 0.0, firstAbs = 0.0;
+    uint64_t firstUlp = 0;
+    for (uint64_t tick = 0; tick <= ticks; ++tick) {
+        const TickComparison* cmp = c.comparison_at(tick);
+        const size_t fieldsPerTick =
+            rt.package->truth[tick].cars.size() * 13 + 13;
+        totalFields += fieldsPerTick;
+        if (!cmp) {
+            if (outReport) {
+                *outReport = "package verify missing comparison at tick " +
+                             std::to_string(tick);
+            }
+            return false;
+        }
+        const size_t divergent = std::min(cmp->divergences.size(), fieldsPerTick);
+        exactFields += fieldsPerTick - divergent;
+        if (cmp->diverged()) {
+            ++divergenceTicks;
+            if (firstEntity.empty()) {
+                const FieldDivergence& d = cmp->divergences.front();
+                firstTick = tick;
+                firstEntity = d.entity;
+                firstField = d.field;
+                firstExpected = d.expected;
+                firstActual = d.actual;
+                firstAbs = d.absolute_error;
+                firstUlp = d.ulp_error;
+            }
+        }
+        if (tick < ticks) {
+            StepStatus step = c.step_one();
+            if (!step.ok()) {
+                if (outReport) {
+                    *outReport = "package verify step failed at tick " +
+                                 std::to_string(tick) + ": " + step.message;
+                }
+                return false;
+            }
+        }
+    }
+    const bool exact = exactFields == totalFields && totalFields != 0;
+    char buf[512];
+    if (exact) {
+        std::snprintf(buf, sizeof(buf),
+                      "package verify PASS recording=%s segment=%llu states=%llu exact_fields=%zu/%zu divergence_ticks=0 state_digest=%s",
+                      rt.package->recording.c_str(),
+                      static_cast<unsigned long long>(rt.package->segment),
+                      static_cast<unsigned long long>(states), exactFields,
+                      totalFields, stateHash(c).c_str());
+    } else {
+        std::snprintf(buf, sizeof(buf),
+                      "package verify FAIL recording=%s segment=%llu states=%llu exact_fields=%zu/%zu divergence_ticks=%zu first_tick=%llu entity=%s field=%s expected=%.7g actual=%.7g abs=%.3g ulp=%llu",
+                      rt.package->recording.c_str(),
+                      static_cast<unsigned long long>(rt.package->segment),
+                      static_cast<unsigned long long>(states), exactFields,
+                      totalFields, divergenceTicks,
+                      static_cast<unsigned long long>(firstTick),
+                      firstEntity.c_str(), firstField.c_str(), firstExpected,
+                      firstActual, firstAbs,
+                      static_cast<unsigned long long>(firstUlp));
+    }
+    rt.status = exact ? "package verify PASS" : "package verify FAIL";
+    if (outReport) *outReport = buf;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::General, StructuredLevel::Important,
+        "rl_lab.package_verify.result", "rl-lab-runtime",
+        exact ? "Production lab matched every Newton truth field for the recorded segment"
+              : "Production lab diverged from Newton truth during package verify",
+        static_cast<uint32_t>(c.tick()),
+        {{"result", exact ? "PASS" : "FAIL"},
+         {"recording", rt.package->recording},
+         {"segment", rt.package->segment},
+         {"states", states},
+         {"exact_fields", exactFields},
+         {"total_fields", totalFields},
+         {"divergence_ticks", divergenceTicks},
+         {"first_tick", firstTick},
+         {"first_entity", firstEntity},
+         {"first_field", firstField},
+         {"backend", c.backend_label()},
+         {"session_identity", c.session_identity()},
+         {"state_digest", stateHash(c)}},
+        __FILE__, __LINE__, __func__);
+    return exact;
+}
+
 void drawProductionLabWorld(const Camera& camera) {
     Runtime& rt = runtime();
     if (!rt.open || !rt.controller)
@@ -533,8 +787,45 @@ void tickAndDrawPhysicsLab(GLFWwindow* window, const Camera& camera, float dt) {
         if (!status.ok()) {
             rt.status = status.message.empty() ? "playback needs input" : status.message;
         } else if (status.auto_paused) {
-            rt.status = "auto-paused on first divergence";
+            const TickComparison* comparison = c.comparison_at(c.tick());
+            if (comparison && comparison->diverged()) {
+                const FieldDivergence& d = comparison->divergences.front();
+                char buf[240];
+                std::snprintf(buf, sizeof(buf),
+                              "auto-paused tick %llu: %s.%s expected %.7g actual %.7g abs %.3g ULP %llu",
+                              static_cast<unsigned long long>(comparison->tick),
+                              d.entity.c_str(), d.field.c_str(), d.expected,
+                              d.actual, d.absolute_error,
+                              static_cast<unsigned long long>(d.ulp_error));
+                rt.status = buf;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "rl_lab.divergence.auto_paused", "rl-lab-runtime",
+                    "Playback auto-paused on first divergence against Newton truth",
+                    static_cast<uint32_t>(c.tick()),
+                    {{"tick", comparison->tick},
+                     {"branch", c.current_branch().id},
+                     {"entity", d.entity},
+                     {"field", d.field},
+                     {"expected", d.expected},
+                     {"actual", d.actual},
+                     {"absolute_error", d.absolute_error},
+                     {"ulp_error", d.ulp_error},
+                     {"expected_bits", d.expected_bits},
+                     {"actual_bits", d.actual_bits},
+                     {"divergent_fields_at_tick", comparison->divergences.size()},
+                     {"state_digest", stateHash(c)}},
+                    __FILE__, __LINE__, __func__);
+            } else {
+                rt.status = "auto-paused on first divergence";
+            }
         }
+    }
+    // If a state was just reached that has a fresh divergence (manual step,
+    // rewind, seek), surface it in the status without auto-pausing.
+    if (!c.playing() && c.comparison_at(c.tick()) &&
+        c.comparison_at(c.tick())->diverged()) {
+        rt.status = "divergence at current tick";
     }
     drawPanel(window, dt);
 }

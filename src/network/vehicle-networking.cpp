@@ -1420,8 +1420,29 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
                         World* npcWorld, uint32_t& nextEntityId, uint32_t tick)
 {
-    if (!VehicleSystem::instance().isServerProcess())
-        return;
+    VehicleSystem& vehicles = VehicleSystem::instance();
+    if (!vehicles.isServerProcess())
+    {
+        // A game-generation swap reloads this DLL, resetting VehicleSystem's
+        // process-local server flag to false. The resident server keeps ticking
+        // the new generation, so restore the authoritative server role, load
+        // the vehicle templates/profiles, and register the fixed-tick callback
+        // once per generation instead of returning forever with no vehicle
+        // owner, spawns, arena ball, or backend selection
+        // (issue-baec8078b934, issue-30da01e20757).
+        vehicles.setServerProcess(true);
+        const bool configLoaded = vehicles.loadConfig("config/vehicles");
+        vehicles.registerFixedTick();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.server.runtime_restored", "server",
+            "restored authoritative vehicle runtime after generation swap",
+            tick,
+            {{"reason", "generation_swap_reset_server_process"},
+             {"config_loaded", configLoaded},
+             {"fallback", false}},
+            __FILE__, __LINE__, __func__);
+    }
 
     // A dedicated server never runs the engine config-polling path, so this is
     // its only profile reload. It used to race the engine thread's first load
@@ -1534,6 +1555,25 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
                      {"position", {spawn.position.x, spawn.position.y,
                                     spawn.position.z}}});
             }
+        }
+        // A generation swap creates a fresh DLL-local PhysicalEntitySystem, so
+        // the arena ball from the previous generation is gone while the
+        // resident map/gamemode state still says the arena is active. Restore
+        // it through the same authored-map owner when the map is loaded.
+        if (!mapId.empty() && map.arena.present && map.arena.ball.present &&
+            !ArenaBall::find())
+        {
+            std::string ballError;
+            const ArenaBall::ArenaBallSpawn ballId =
+                ArenaBall::spawnFromMap(map, &ballError);
+            if (ballId == 0 && !ballError.empty())
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Errors,
+                    "arena.ball.spawn-failed", mapId,
+                    "arena ball could not be restored for the new generation",
+                    tick,
+                    {{"map", mapId}, {"error", ballError}},
+                    __FILE__, __LINE__, __func__);
         }
     }
 

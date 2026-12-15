@@ -28,3 +28,23 @@ New occurrence (2026-12-08, build note co-consumption by a peer build). Two rl-c
 ### 2026-12-08T17:37:43.832Z — rl-contact-plan
 
 Second occurrence in the same session (2026-12-08, note-after-save gate miss). For the wall/ceiling contact envelope and va_pose batch I saved src/vehicles/vehicle-system.cpp and src/vehicles/vehicle-commands.cpp before queueing notes eb377ca0dbde and 53cf735c3550. The notes do carry the reason and explicitly record the miss, and the build request build-request-3f27c7d4d284 was approved as auto:peers_idle, but the note did not precede the first compiler-input save as the gate requires. This is the agent's own process miss, not a tool defect; recording it here so the build record and changelog are honest. The earlier peer co-consumption occurrence in this issue still stands as a separate tooling defect.
+
+## Agent suggestion
+
+### 2026-12-15T01:29:22.152Z — Newton
+
+Occurrence 2026-12-15: Newton queued build note 6f1c021cc71b (default RL RocketGPU + identity/fail-visible, files src/vehicles/rl-physics-owner.h, rocketsim-backend.cpp, vehicle-system.cpp, multiplayer-physical-entities.cpp) at 01:01:14Z. Concurrent Chronos request build-request-b76bcee367a8 built and consumed the note into attempt game-dll-20261215T010240196059Z-6569ba (gen1265), which did not contain Newton's backend-selection source? Its snapshot perhaps did include some shared tree changes; postmortem notes clearly list Chronos note 915b0ed949c2 and 6f1c021cc71b. Newton's subsequent request build-request-35b931d7abfd published gen1266 with changed sources rocketsim-backend.cpp/vehicle-system.cpp but notes=[] and why_missing=true. Same attribution gap as issue summary; no code change claimed here.
+
+## Review (occurrence)
+
+### 2026-12-15T01:30:15.240Z — Newton
+
+Reviewer: Newton
+
+Occurrence 2026-12-15: Newton queued build note 6f1c021cc71b for default RL RocketGPU selection/identity/fail-visible (files src/vehicles/rl-physics-owner.h, rocketsim-backend.cpp, vehicle-system.cpp, multiplayer-physical-entities.cpp) at 01:01:14Z. Concurrent Chronos build request build-request-b76bcee367a8 consumed it into attempt game-dll-20261215T010240196059Z-6569ba (gen1265) alongside Chronos note 915b0ed949c2. Newton's subsequent build-request-35b931d7abfd published gen1266 with changed_sources rocketsim-backend.cpp/vehicle-system.cpp but notes=[] and postmortem why_missing=true. Evidence: .dev/build-timings/game-dll-20261215T010817726364Z-06d877.json notes=[], why_missing=true; consumed note at .dev/build-notes/consumed/game-dll-20261215T010240196059Z-6569ba/2026-12-15T01-01-14.436Z-6f1c021cc71b.json; .dev/build-timings/game-dll-20261215T010240196059Z-6569ba.json notes includes 6f1c021cc71b. No fix claimed; recurrence of same note-to-wrong-attempt attribution gap.
+
+## Agent suggestion
+
+### 2026-12-15T01:30:23.035Z — Newton
+
+Occurrence 2026-12-15: Newton queued build note 6f1c021cc71b for default RL RocketGPU selection/identity/fail-visible (files src/vehicles/rl-physics-owner.h, rocketsim-backend.cpp, vehicle-system.cpp, multiplayer-physical-entities.cpp) at 01:01:14Z. Concurrent Chronos build request build-request-b76bcee367a8 consumed it into attempt game-dll-20261215T010240196059Z-6569ba (gen1265) alongside Chronos note 915b0ed949c2. Newton's subsequent build-request-35b931d7abfd published gen1266 with changed_sources rocketsim-backend.cpp/vehicle-system.cpp but notes=[] and postmortem why_missing=true. Evidence: .dev/build-timings/game-dll-20261215T010817726364Z-06d877.json notes=[], why_missing=true; consumed note at .dev/build-notes/consumed/game-dll-20261215T010240196059Z-6569ba/2026-12-15T01-01-14.436Z-6f1c021cc71b.json; .dev/build-timings/game-dll-20261215T010240196059Z-6569ba.json notes includes 6f1c021cc71b. No fix claimed; recurrence of same note-to-wrong-attempt attribution gap.

@@ -78,6 +78,8 @@ struct CarSnapshot {
     bool isSupersonic = false;
     bool isAutoFlipping = false;
     float boost = 0.0f;
+    // Authoritative handbrake solver value (smoothed 0..1), not raw input.
+    float handbrake = 0.0f;
     float jumpTime = 0.0f;
     float flipTime = 0.0f;
     float airTime = 0.0f;
@@ -207,6 +209,17 @@ public:
     // Stage controls for the next step; latched until replaced or reset.
     virtual bool setControls(uint32_t carId, const Controls& controls,
                              std::string& error) = 0;
+    // Sandbox/debug boost override. When enabled the authoritative backend
+    // keeps that car's boost at its configured maximum without changing the
+    // normal consumption rate while disabled. Backends without an override
+    // report failure rather than silently ignoring it.
+    virtual bool setInfiniteBoost(uint32_t carId, bool enabled,
+                                  std::string& error) {
+        (void)carId;
+        (void)enabled;
+        error = "backend does not support infinite boost";
+        return false;
+    }
     // Must not alter solver state or tick.
     virtual bool saveCheckpoint(Checkpoint& out,
                                 std::string& error) const = 0;

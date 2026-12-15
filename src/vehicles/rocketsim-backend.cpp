@@ -5,7 +5,9 @@
 #include "rl_physics/rl_rocketgpu_simulation.h"
 #include "vehicles/rl-physics-owner.h"
 #include "vehicles/vehicle-profile.h"
+#include "vehicles/vehicle-system.h"
 #include "vehicles/vehicle-types.h"
+#include "gamemode/map-config.h"
 #include "world/world.h"
 
 #include <RocketSim.h>
@@ -15,6 +17,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <functional>
 #include <stdexcept>
 
 namespace {
@@ -114,11 +118,17 @@ void syncSnapshotBodyToMiMita(PhysicalEntity& to,
 
 rl_physics::Controls toSimulationControls(const VehicleInput& input) {
     rl_physics::Controls controls;
+    // MiMITA input semantics (from readLocalInput and vehicle_input):
+    // +throttle drives forward, +steer turns right, +pitch points the nose
+    // down (W), +yaw turns right and +roll rolls right (top toward screen
+    // right). RocketGPU/RocketSim CarControls use the RLBot convention where
+    // positive steer/yaw/roll go left and positive pitch points the nose up.
+    // Convert once at the MiMITA -> canonical backend boundary.
     controls.throttle = std::clamp(input.throttle - input.brake, -1.0f, 1.0f);
-    controls.steer = std::clamp(input.steer, -1.0f, 1.0f);
-    controls.pitch = std::clamp(input.pitch, -1.0f, 1.0f);
-    controls.yaw = std::clamp(input.yaw, -1.0f, 1.0f);
-    controls.roll = std::clamp(input.roll, -1.0f, 1.0f);
+    controls.steer = -std::clamp(input.steer, -1.0f, 1.0f);
+    controls.pitch = -std::clamp(input.pitch, -1.0f, 1.0f);
+    controls.yaw = -std::clamp(input.yaw, -1.0f, 1.0f);
+    controls.roll = -std::clamp(input.roll, -1.0f, 1.0f);
     controls.jump = input.jumpHeld;
     controls.boost = input.boost > 0.5f;
     controls.handbrake = input.powerslide || input.handbrake > 0.5f;
@@ -153,6 +163,7 @@ rl_physics::CarSnapshot captureCarSnapshot(const VehicleState& vehicle,
     snapshot.isJumping = vehicle.isJumping;
     snapshot.isBoosting = vehicle.boostActive;
     snapshot.boost = std::clamp(vehicle.boostCharge, 0.0f, 100.0f);
+    snapshot.handbrake = vehicle.handbrakeVal;
     snapshot.jumpTime = vehicle.jumpTimer;
     snapshot.flipTime = vehicle.flipTimer;
     snapshot.airTimeSinceJump = vehicle.airTimeSinceJump;
@@ -164,10 +175,10 @@ rl_physics::CarSnapshot captureCarSnapshot(const VehicleState& vehicle,
         vehicle.flipTorqueLocal.z};
     snapshot.lastControls.throttle =
         std::clamp(vehicle.throttle - vehicle.brake, -1.0f, 1.0f);
-    snapshot.lastControls.steer = vehicle.steer;
-    snapshot.lastControls.pitch = vehicle.pitchInput;
-    snapshot.lastControls.yaw = vehicle.yawInput;
-    snapshot.lastControls.roll = vehicle.rollInput;
+    snapshot.lastControls.steer = -vehicle.steer;
+    snapshot.lastControls.pitch = -vehicle.pitchInput;
+    snapshot.lastControls.yaw = -vehicle.yawInput;
+    snapshot.lastControls.roll = -vehicle.rollInput;
     snapshot.lastControls.jump = vehicle.jumpHeldPrev;
     snapshot.lastControls.boost = vehicle.boostInput > 0.5f;
     snapshot.lastControls.handbrake =
@@ -218,6 +229,7 @@ rl_physics::CarState snapshotToCarState(
     out.airTime = snapshot.airTime;
     out.airTimeSinceJump = snapshot.airTimeSinceJump;
     out.boost = snapshot.boost;
+    out.handbrakeVal = snapshot.handbrake;
     out.isBoosting = snapshot.isBoosting;
     out.isSupersonic = snapshot.isSupersonic;
     out.isAutoFlipping = snapshot.isAutoFlipping;
@@ -302,6 +314,7 @@ struct RocketSimBackend::RocketGpuState {
     std::unordered_map<uint32_t, rl_physics::CarSnapshot> latestCars;
     rl_physics::BallSnapshot latestBall;
     rl_physics::BackendIdentity identity;
+    std::unordered_map<uint32_t, bool> infiniteBoost;
     bool hasBall = false;
     bool recreatePending = false;
 };
@@ -505,6 +518,18 @@ void RocketSimBackend::setInput(uint32_t vehicleId, const VehicleInput& input) {
         return;
 }
 
+void RocketSimBackend::setInfiniteBoost(uint32_t vehicleId, bool enabled) {
+    if (mKind != RLPhysicsBackendKind::RocketGpu || !mRocketGpu ||
+        vehicleId == 0)
+        return;
+    mRocketGpu->infiniteBoost[vehicleId] = enabled;
+    if (mRocketGpu->simulation) {
+        std::string error;
+        (void)mRocketGpu->simulation->setInfiniteBoost(vehicleId, enabled,
+                                                       error);
+    }
+}
+
 void RocketSimBackend::ensureBall(const PhysicalEntity& entity) {
     if (mKind == RLPhysicsBackendKind::RocketGpu) {
         if (!mRocketGpu) return;
@@ -594,6 +619,10 @@ bool RocketSimBackend::createRocketGpuSimulation(std::string& error) {
         return false;
     for (const auto& entry : mRocketGpu->pendingControls) {
         if (!simulation->setControls(entry.first, entry.second, error))
+            return false;
+    }
+    for (const auto& entry : mRocketGpu->infiniteBoost) {
+        if (!simulation->setInfiniteBoost(entry.first, entry.second, error))
             return false;
     }
     mRocketGpu->simulation = std::move(simulation);
@@ -942,8 +971,454 @@ RocketGpuCheckpointProbeResult runRocketGpuCheckpointProbe() {
     return result;
 }
 
+RocketGpuRegressionProbeResult runRocketGpuRegressionProbe() {
+    RocketGpuRegressionProbeResult result;
+    auto fail = [&](const std::string& message) {
+        result.error = message;
+        result.ok = false;
+        return result;
+    };
+    auto addCase = [](std::vector<RocketGpuProbeCase>& cases,
+                      const std::string& name, bool pass, float a = 0.0f,
+                      float b = 0.0f, const std::string& detail = {}) {
+        RocketGpuProbeCase entry;
+        entry.name = name;
+        entry.pass = pass;
+        entry.metricA = a;
+        entry.metricB = b;
+        entry.detail = detail;
+        cases.push_back(std::move(entry));
+    };
+    auto mappingCase = [&](const std::string& name, bool pass, float value) {
+        addCase(result.inputCases, "map_" + name, pass, value);
+    };
+
+    // 1. VehicleInput -> canonical RocketGPU control mapping.
+    VehicleInput input;
+    input.throttle = 1.0f;
+    auto mapped = toSimulationControls(input);
+    mappingCase("throttle_forward", mapped.throttle == 1.0f, mapped.throttle);
+    input = VehicleInput{};
+    input.brake = 1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("brake_reverse", mapped.throttle == -1.0f, mapped.throttle);
+    input = VehicleInput{};
+    input.steer = 1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("steer_right", mapped.steer == -1.0f, mapped.steer);
+    input.steer = -1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("steer_left", mapped.steer == 1.0f, mapped.steer);
+    input = VehicleInput{};
+    input.pitch = 1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("pitch_down_w", mapped.pitch == -1.0f, mapped.pitch);
+    input.pitch = -1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("pitch_up_s", mapped.pitch == 1.0f, mapped.pitch);
+    input = VehicleInput{};
+    input.yaw = 1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("yaw_right", mapped.yaw == -1.0f, mapped.yaw);
+    input.yaw = -1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("yaw_left", mapped.yaw == 1.0f, mapped.yaw);
+    input = VehicleInput{};
+    input.roll = 1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("roll_right", mapped.roll == -1.0f, mapped.roll);
+    input.roll = -1.0f;
+    mapped = toSimulationControls(input);
+    mappingCase("roll_left", mapped.roll == 1.0f, mapped.roll);
+    input = VehicleInput{};
+    input.boost = 1.0f;
+    input.jumpHeld = true;
+    input.powerslide = true;
+    mapped = toSimulationControls(input);
+    mappingCase("jump", mapped.jump, mapped.jump ? 1.0f : 0.0f);
+    mappingCase("boost", mapped.boost, mapped.boost ? 1.0f : 0.0f);
+    mappingCase("handbrake", mapped.handbrake, mapped.handbrake ? 1.0f : 0.0f);
+    result.mappingOk = true;
+    for (const RocketGpuProbeCase& entry : result.inputCases) {
+        if (entry.name.rfind("map_", 0) == 0 && !entry.pass)
+            result.mappingOk = false;
+    }
+
+    // 2. Real RocketGPU solver response to each semantic input direction.
+    rl_physics::RocketGpuSimulationOptions options;
+    options.bindAsActive = false;
+    options.initialStepOwner = rl_physics::kVerificationStepOwner;
+    std::string error;
+    struct GroundSim {
+        std::unique_ptr<rl_physics::Simulation> sim;
+        rl_physics::Checkpoint base;
+        rl_physics::CarSnapshot baseCar;
+    };
+    GroundSim ground;
+    ground.sim = rl_physics::createRocketGpuSimulation(
+        probeInitialState(), options, error);
+    if (!ground.sim)
+        return fail(error);
+    for (int i = 0; i < 120; ++i) {
+        if (!ground.sim->stepAs(rl_physics::kVerificationStepOwner, error))
+            return fail(error);
+    }
+    if (!ground.sim->saveCheckpoint(ground.base, error))
+        return fail(error);
+    rl_physics::StateSnapshot settled = ground.sim->getState();
+    if (settled.cars.empty())
+        return fail("input probe ground simulation has no car");
+    ground.baseCar = settled.cars.front();
+
+    auto runGroundCase = [&](const std::string& name,
+                             const VehicleInput& caseInput, int ticks,
+                             const std::function<bool(
+                                 const rl_physics::CarSnapshot&,
+                                 const rl_physics::CarSnapshot&)>& check,
+                             const std::function<float(
+                                 const rl_physics::CarSnapshot&,
+                                 const rl_physics::CarSnapshot&)>& metricA,
+                             const std::function<float(
+                                 const rl_physics::CarSnapshot&,
+                                 const rl_physics::CarSnapshot&)>& metricB) {
+        if (!ground.sim->restoreCheckpoint(ground.base, error)) {
+            addCase(result.inputCases, name, false, 0.0f, 0.0f, error);
+            return;
+        }
+        if (!ground.sim->setControls(1, toSimulationControls(caseInput),
+                                     error)) {
+            addCase(result.inputCases, name, false, 0.0f, 0.0f, error);
+            return;
+        }
+        for (int i = 0; i < ticks; ++i) {
+            if (!ground.sim->stepAs(rl_physics::kVerificationStepOwner,
+                                    error)) {
+                addCase(result.inputCases, name, false, 0.0f, 0.0f, error);
+                return;
+            }
+        }
+        const rl_physics::StateSnapshot state = ground.sim->getState();
+        if (state.cars.empty()) {
+            addCase(result.inputCases, name, false, 0.0f, 0.0f,
+                    "no car in snapshot");
+            return;
+        }
+        const rl_physics::CarSnapshot& car = state.cars.front();
+        addCase(result.inputCases, name, check(car, ground.baseCar),
+                metricA(car, ground.baseCar), metricB(car, ground.baseCar));
+    };
+    auto positionDeltaX = [](const rl_physics::CarSnapshot& car,
+                             const rl_physics::CarSnapshot& base) {
+        return car.position.x - base.position.x;
+    };
+    auto positionDeltaZ = [](const rl_physics::CarSnapshot& car,
+                             const rl_physics::CarSnapshot& base) {
+        return car.position.z - base.position.z;
+    };
+    auto boostDelta = [](const rl_physics::CarSnapshot& car,
+                         const rl_physics::CarSnapshot& base) {
+        return car.boost - base.boost;
+    };
+    auto forward = [](const rl_physics::CarSnapshot& car) {
+        const glm::quat q(car.orientation.w, car.orientation.x,
+                          car.orientation.y, car.orientation.z);
+        return glm::normalize(q * glm::vec3(1.0f, 0.0f, 0.0f));
+    };
+    auto up = [](const rl_physics::CarSnapshot& car) {
+        const glm::quat q(car.orientation.w, car.orientation.x,
+                          car.orientation.y, car.orientation.z);
+        return glm::normalize(q * glm::vec3(0.0f, 0.0f, 1.0f));
+    };
+    auto zeroB = [](const rl_physics::CarSnapshot&,
+                    const rl_physics::CarSnapshot&) { return 0.0f; };
+
+    input = VehicleInput{};
+    input.throttle = 1.0f;
+    runGroundCase("throttle_forward", input, 60,
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot& base) {
+                      return positionDeltaX(car, base) > 0.1f;
+                  },
+                  positionDeltaX, zeroB);
+    input = VehicleInput{};
+    input.brake = 1.0f;
+    runGroundCase("reverse", input, 60,
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot& base) {
+                      return positionDeltaX(car, base) < -0.05f;
+                  },
+                  positionDeltaX, zeroB);
+    input = VehicleInput{};
+    input.throttle = 1.0f;
+    input.steer = 1.0f;
+    runGroundCase("steer_right", input, 90,
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot&) {
+                      return forward(car).y < -0.05f;
+                  },
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot&) {
+                      return forward(car).y;
+                  },
+                  zeroB);
+    input.steer = -1.0f;
+    runGroundCase("steer_left", input, 90,
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot&) {
+                      return forward(car).y > 0.05f;
+                  },
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot&) {
+                      return forward(car).y;
+                  },
+                  zeroB);
+    input = VehicleInput{};
+    input.handbrake = 1.0f;
+    input.powerslide = true;
+    runGroundCase("handbrake", input, 24,
+                  [](const rl_physics::CarSnapshot& car,
+                     const rl_physics::CarSnapshot&) {
+                      return car.handbrake > 0.5f;
+                  },
+                  [](const rl_physics::CarSnapshot& car,
+                     const rl_physics::CarSnapshot&) {
+                      return car.handbrake;
+                  },
+                  zeroB);
+    input = VehicleInput{};
+    input.jumpHeld = true;
+    runGroundCase("jump", input, 12,
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot& base) {
+                      return positionDeltaZ(car, base) > 0.05f;
+                  },
+                  positionDeltaZ, zeroB);
+    input = VehicleInput{};
+    input.throttle = 1.0f;
+    input.boost = 1.0f;
+    runGroundCase("boost_normal", input, 60,
+                  [&](const rl_physics::CarSnapshot& car,
+                      const rl_physics::CarSnapshot& base) {
+                      return positionDeltaX(car, base) > 0.1f &&
+                             boostDelta(car, base) < -5.0f;
+                  },
+                  positionDeltaX, boostDelta);
+
+    // 3. Air control response: pitch/yaw/roll and explicit air roll signs.
+    rl_physics::SimulationInitialState airInitial = probeInitialState();
+    airInitial.cars[0].state.position = {-20.0f, 0.0f, 5.0f};
+    std::unique_ptr<rl_physics::Simulation> airSim =
+        rl_physics::createRocketGpuSimulation(airInitial, options, error);
+    if (!airSim)
+        return fail(error);
+    rl_physics::Checkpoint airBase;
+    if (!airSim->saveCheckpoint(airBase, error))
+        return fail(error);
+    rl_physics::StateSnapshot airBaseState = airSim->getState();
+    if (airBaseState.cars.empty())
+        return fail("input probe air simulation has no car");
+    const rl_physics::CarSnapshot airBaseCar = airBaseState.cars.front();
+    auto runAirCase = [&](const std::string& name,
+                          const VehicleInput& caseInput, int ticks,
+                          const std::function<bool(
+                              const rl_physics::CarSnapshot&)>& check,
+                          const std::function<float(
+                              const rl_physics::CarSnapshot&)>& metric) {
+        if (!airSim->restoreCheckpoint(airBase, error)) {
+            addCase(result.inputCases, name, false, 0.0f, 0.0f, error);
+            return;
+        }
+        if (!airSim->setControls(1, toSimulationControls(caseInput), error)) {
+            addCase(result.inputCases, name, false, 0.0f, 0.0f, error);
+            return;
+        }
+        for (int i = 0; i < ticks; ++i) {
+            if (!airSim->stepAs(rl_physics::kVerificationStepOwner, error)) {
+                addCase(result.inputCases, name, false, 0.0f, 0.0f, error);
+                return;
+            }
+        }
+        const rl_physics::StateSnapshot state = airSim->getState();
+        if (state.cars.empty()) {
+            addCase(result.inputCases, name, false, 0.0f, 0.0f,
+                    "no car in snapshot");
+            return;
+        }
+        const rl_physics::CarSnapshot& car = state.cars.front();
+        addCase(result.inputCases, name, check(car), metric(car), 0.0f);
+    };
+    (void)airBaseCar;
+    input = VehicleInput{};
+    input.pitch = 1.0f;
+    runAirCase("pitch_down_w", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).z < -0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).z;
+               });
+    input.pitch = -1.0f;
+    runAirCase("pitch_up_s", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).z > 0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).z;
+               });
+    input = VehicleInput{};
+    input.yaw = 1.0f;
+    runAirCase("yaw_right", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).y < -0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).y;
+               });
+    input.yaw = -1.0f;
+    runAirCase("yaw_left", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).y > 0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return forward(car).y;
+               });
+    input = VehicleInput{};
+    input.roll = 1.0f;
+    runAirCase("roll_right", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y < -0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y;
+               });
+    input.roll = -1.0f;
+    runAirCase("roll_left", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y > 0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y;
+               });
+    // Directional air roll is decoded by readLocalInput into the same signed
+    // roll channel; cover both directions explicitly.
+    input = VehicleInput{};
+    input.roll = 1.0f;
+    input.airRollModifier = true;
+    runAirCase("air_roll_right", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y < -0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y;
+               });
+    input.roll = -1.0f;
+    runAirCase("air_roll_left", input, 20,
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y > 0.03f;
+               },
+               [&](const rl_physics::CarSnapshot& car) {
+                   return up(car).y;
+               });
+
+    result.inputDirectionsOk = result.mappingOk;
+    for (const RocketGpuProbeCase& entry : result.inputCases) {
+        if (!entry.pass)
+            result.inputDirectionsOk = false;
+    }
+
+    // 4. Infinite boost: enabled keeps the authoritative RocketGPU boost
+    // maximum; disabled resumes normal consumption.
+    if (!ground.sim->restoreCheckpoint(ground.base, error))
+        return fail(error);
+    if (!ground.sim->setInfiniteBoost(1, true, error))
+        return fail(error);
+    input = VehicleInput{};
+    input.boost = 1.0f;
+    if (!ground.sim->setControls(1, toSimulationControls(input), error))
+        return fail(error);
+    float minWhileInfinite = 1.0e9f;
+    float maxObserved = 0.0f;
+    for (int i = 0; i < 120; ++i) {
+        if (!ground.sim->stepAs(rl_physics::kVerificationStepOwner, error))
+            return fail(error);
+        const rl_physics::StateSnapshot state = ground.sim->getState();
+        if (state.cars.empty())
+            return fail("boost probe has no car");
+        const float boost = state.cars.front().boost;
+        minWhileInfinite = std::min(minWhileInfinite, boost);
+        maxObserved = std::max(maxObserved, boost);
+    }
+    const rl_physics::StateSnapshot afterEnable = ground.sim->getState();
+    if (afterEnable.cars.empty())
+        return fail("boost probe has no car after enable hold");
+    const float boostAfterEnable = afterEnable.cars.front().boost;
+    addCase(result.boostCases, "infinite_boost_no_depletion",
+            minWhileInfinite >= 99.5f, minWhileInfinite, boostAfterEnable);
+    if (!ground.sim->setInfiniteBoost(1, false, error))
+        return fail(error);
+    for (int i = 0; i < 60; ++i) {
+        if (!ground.sim->stepAs(rl_physics::kVerificationStepOwner, error))
+            return fail(error);
+    }
+    const rl_physics::StateSnapshot afterDisable = ground.sim->getState();
+    if (afterDisable.cars.empty())
+        return fail("boost probe has no car after disable hold");
+    const float boostAfterDisable = afterDisable.cars.front().boost;
+    const float consumed = boostAfterEnable - boostAfterDisable;
+    const bool resumed = consumed > 10.0f && consumed < 25.0f &&
+                         boostAfterDisable < boostAfterEnable - 10.0f;
+    addCase(result.boostCases, "infinite_boost_disabled_resumes",
+            resumed, consumed, boostAfterDisable);
+    result.boostMaxObserved = maxObserved;
+    result.boostMinWhileInfinite = minWhileInfinite;
+    result.boostAfterEnableHold = boostAfterEnable;
+    result.boostAfterDisableHold = boostAfterDisable;
+    result.boostConsumedAfterDisable = consumed;
+    result.infiniteBoostOk = true;
+    for (const RocketGpuProbeCase& entry : result.boostCases) {
+        if (!entry.pass)
+            result.infiniteBoostOk = false;
+    }
+
+    result.ok = result.mappingOk && result.inputDirectionsOk &&
+                result.infiniteBoostOk;
+    return result;
+}
+
 bool rocketGpuOwnsPhysicsEntity(uint32_t entityId) {
     const RocketSimBackend& backend = RocketSimBackend::instance();
     return backend.selectedBackend() == RLPhysicsBackendKind::RocketGpu &&
            backend.ownsEntity(entityId);
+}
+
+namespace {
+const char* explicitRlPhysicsBackendOverride() {
+    const char* env = std::getenv("MIMITA_RL_PHYSICS_BACKEND");
+    return (env && *env) ? env : nullptr;
+}
+
+bool activeProfileIsRocketLeague() {
+    const std::string& profile =
+        VehicleSystem::instance().activeProfileId();
+    if (profile == "rl_soccar_freeplay" || profile == "rl_soccar")
+        return true;
+    if (!profile.empty())
+        return false;
+    // Seat/spawn events can arrive before the gamemode packet applies the
+    // vehicle profile on a client; the RL arena map already identifies the
+    // Rocket League mode in that window.
+    return MapConfigRegistry::instance().mapId() == "rl_arena";
+}
+} // namespace
+
+std::string requestedRlPhysicsBackend(bool rocketLeagueProfile) {
+    if (const char* env = explicitRlPhysicsBackendOverride())
+        return std::string(env);
+    return rocketLeagueProfile ? "rocketgpu" : "";
+}
+
+bool rocketGpuBackendRequested() {
+    if (const char* env = explicitRlPhysicsBackendOverride())
+        return std::string(env) == "rocketgpu";
+    return activeProfileIsRocketLeague();
 }

@@ -2,7 +2,9 @@
 
 #include "vehicles/vehicle-system.h"
 #include "vehicles/rocketsim-backend.h"
+#include "vehicles/rl-physics-owner.h"
 #include "vehicles/rl-constants.h"
+#include "rl_physics/rl_rocketgpu_simulation.h"
 
 #include <nlohmann/json.hpp>
 #include <RocketSim.h>
@@ -60,6 +62,10 @@
 static bool vehiclePhysicsTraceEnabled() {
     return StructuredLogger::instance().shouldLog(
         StructuredCategory::Physics, StructuredLevel::Trace);
+}
+
+static bool isRocketLeaguePhysicsProfileId(const std::string& profileId) {
+    return profileId == "rl_soccar_freeplay" || profileId == "rl_soccar";
 }
 
 // Client-only: send one bounded car-ball contact request so the server applies
@@ -1450,11 +1456,40 @@ bool VehicleSystem::enterLocalDriver(uint32_t vehicleId, int seat,
     state->driverActorId = static_cast<int>(actorId);
     state->inputOverride = false;
     state->inputOverrideTicks = 0;
+    // R-RL-NET-01: RocketGPU is server authoritative. A connected RocketGPU
+    // client renders the authoritative server snapshots and never creates a
+    // second local solver. Its local car stays a server mirror; input still
+    // flows through sampleLocalInput()/mpSendVehicleInput(). rocketGpuBackendRequested
+    // handles RL profiles (including the pre-profile RL-arena window).
+    if (rocketGpuBackendRequested() && !isServerProcess() &&
+        MP_CONTEXT.active)
+    {
+        PhysicalEntity* chassis =
+            PhysicalEntitySystem::instance().find(state->entityId);
+        if (chassis)
+        {
+            chassis->serverDriven = true;
+            chassis->clientPredicted = false;
+            chassis->renderPoseTimed = true;
+        }
+        state->serverMirror = true;
+        state->clientPredicted = false;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "vehicle.prediction.disabled", std::to_string(vehicleId),
+            "rocketgpu client mirrors the authoritative server solver", 0,
+            {{"vehicle_id", vehicleId},
+             {"entity_id", state->entityId},
+             {"chassis_network_id", state->chassisNetworkId},
+             {"mp_active", MP_CONTEXT.active},
+             {"reason", "rocketgpu_server_authoritative"}},
+            __FILE__, __LINE__, __func__);
+    }
     // Client-side prediction: when this client owns the car, it simulates the
     // chassis locally so throttle/steer/jump respond on the input tick instead
     // of after a server round trip. The local car is the authority for its own
     // pose; the server adopts it and snapshots never rubber-band it.
-    if (!isServerProcess() && !state->clientPredicted)
+    else if (!isServerProcess() && !state->clientPredicted)
     {
         PhysicalEntity* chassis =
             PhysicalEntitySystem::instance().find(state->entityId);
@@ -6923,16 +6958,128 @@ void VehicleSystem::update(float dt, const World& world)
         PhysicalEntitySystem::instance().simulationTick()));
 
     const char* backendEnv = std::getenv("MIMITA_RL_PHYSICS_BACKEND");
-    const std::string backendRequested = backendEnv ? backendEnv : "";
+    const bool explicitBackendOverride = backendEnv && *backendEnv;
     const bool rlPhysicsProfile =
-        mActiveProfileId == "rl_soccar_freeplay" ||
-        mActiveProfileId == "rl_soccar";
+        isRocketLeaguePhysicsProfileId(mActiveProfileId);
+    // R-RL-BACKEND-DEFAULT-01: Rocket League profiles select RocketGPU by
+    // default. An explicit MIMITA_RL_PHYSICS_BACKEND remains a debugging
+    // override only; a normal dev-loop launch needs no environment variable.
+    const std::string backendRequested =
+        requestedRlPhysicsBackend(rlPhysicsProfile);
+    const char* selectionSource =
+        explicitBackendOverride ? "env" : "default";
+    if (rlPhysicsProfile && explicitBackendOverride &&
+        backendRequested != "mimita" && backendRequested != "rocketsim" &&
+        backendRequested != "rocketgpu")
+    {
+        const uint64_t tick =
+            PhysicalEntitySystem::instance().simulationTick();
+        for (VehicleState& state : mVehicles)
+            if (PhysicalEntity* entity =
+                    PhysicalEntitySystem::instance().find(state.entityId))
+                entity->externalPhysicsOwned = true;
+        if (PhysicalEntity* ball = ArenaBall::find())
+            ball->externalPhysicsOwned = true;
+        static std::string sLastInvalidBackendLogged;
+        if (sLastInvalidBackendLogged != backendRequested)
+        {
+            sLastInvalidBackendLogged = backendRequested;
+            structuredLogger.writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.init_failed", "invalid",
+                "unknown Rocket League physics backend requested; refusing silent fallback",
+                static_cast<uint32_t>(tick),
+                {{"backend", backendRequested},
+                 {"reason", "unknown MIMITA_RL_PHYSICS_BACKEND value"},
+                 {"fallback", false},
+                 {"selection_source", selectionSource}},
+                __FILE__, __LINE__, __func__);
+        }
+        return;
+    }
+    const bool rocketGpuClientMirror = rlPhysicsProfile &&
+        backendRequested == "rocketgpu" && !isServerProcess() &&
+        MP_CONTEXT.active;
     const bool rocketsimRequested = rlPhysicsProfile &&
+        !rocketGpuClientMirror &&
         (backendRequested == "rocketsim" || backendRequested == "rocketgpu");
     RocketSimBackend& rocketsim = RocketSimBackend::instance();
     static bool rocketsimWasRequested = false;
     static std::string lastBackendSelection;
-    if (!rocketsimRequested)
+    if (rocketGpuClientMirror)
+    {
+        if (rocketsimWasRequested)
+        {
+            for (VehicleState& state : mVehicles)
+                if (PhysicalEntity* entity =
+                        PhysicalEntitySystem::instance().find(state.entityId))
+                    entity->externalPhysicsOwned = false;
+            if (PhysicalEntity* ball = ArenaBall::find())
+                ball->externalPhysicsOwned = false;
+        }
+        rocketsim.reset();
+        rocketsimWasRequested = false;
+        if (lastBackendSelection != "rocketgpu-mirror" &&
+            lastBackendSelection != "rocketgpu-mirror-failed")
+        {
+            const uint64_t tick =
+                PhysicalEntitySystem::instance().simulationTick();
+            rl_physics::RocketGpuSimulationOptions mirrorOptions;
+            rl_physics::BackendIdentity mirrorIdentity;
+            std::string mirrorError;
+            if (!rl_physics::describeRocketGpu(
+                    mirrorOptions, mirrorIdentity, mirrorError))
+            {
+                for (VehicleState& state : mVehicles)
+                    if (PhysicalEntity* entity =
+                            PhysicalEntitySystem::instance().find(state.entityId))
+                        entity->externalPhysicsOwned = true;
+                if (PhysicalEntity* ball = ArenaBall::find())
+                    ball->externalPhysicsOwned = true;
+                structuredLogger.writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.physics.backend.init_failed", "rocketgpu",
+                    "RocketGPU client mirror failed identity/arena validation; refusing silent fallback",
+                    static_cast<uint32_t>(tick),
+                    {{"backend", "rocketgpu"},
+                     {"reason", mirrorError},
+                     {"fallback", false},
+                     {"selection_source", selectionSource},
+                     {"explicit_override", explicitBackendOverride}},
+                    __FILE__, __LINE__, __func__);
+                lastBackendSelection = "rocketgpu-mirror-failed";
+            }
+            else
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.physics.backend.selected", "rocketgpu",
+                    "RocketGPU client renders authoritative server snapshots; no local solver",
+                    static_cast<uint32_t>(tick),
+                    {{"backend", "rocketgpu"},
+                     {"tick_rate_hz", mirrorIdentity.tickRateHz},
+                     {"engine_version", mirrorIdentity.engineVersion},
+                     {"reference_revision", mirrorIdentity.revision},
+                     {"library_sha256", mirrorIdentity.librarySha256},
+                     {"cache_key", mirrorIdentity.cacheKey},
+                     {"geometry_hash", mirrorIdentity.geometryHash},
+                     {"arena_manifest_sha256",
+                      mirrorIdentity.arenaManifestSha256},
+                     {"collision_triangle_count",
+                      mirrorIdentity.geometryTriangles},
+                     {"entity_owner", "server:rocketgpu-backend"},
+                     {"client_role", "authoritative_snapshot_mirror"},
+                     {"local_solver", false},
+                     {"selection_source", selectionSource},
+                     {"explicit_override", explicitBackendOverride}},
+                    __FILE__, __LINE__, __func__);
+                lastBackendSelection = "rocketgpu-mirror";
+            }
+        }
+        // Keep local input sampling/forwarding and the server-mirror
+        // presentation branch active; do not select a local external solver.
+    }
+    else if (!rocketsimRequested)
     {
         if (rocketsimWasRequested)
         {
@@ -6955,7 +7102,9 @@ void VehicleSystem::update(float dt, const World& world)
                 "MiMITA selected as authoritative RL physics backend",
                 static_cast<uint32_t>(tick),
                 {{"backend", "mimita"}, {"tick_rate_hz", 120},
-                 {"entity_owner", "MiMITA VehicleSystem and PhysicalEntitySystem"}},
+                 {"entity_owner", "MiMITA VehicleSystem and PhysicalEntitySystem"},
+                 {"selection_source", selectionSource},
+                 {"explicit_override", explicitBackendOverride}},
                 __FILE__, __LINE__, __func__);
             lastBackendSelection = "mimita";
         }
@@ -6972,6 +7121,7 @@ void VehicleSystem::update(float dt, const World& world)
         const uint64_t tick =
             PhysicalEntitySystem::instance().simulationTick();
         const char* selectedBackendName = rocketsim.backendName();
+        static std::string lastBackendFailureKey;
         auto ownershipFailure = [&](const std::string& reason) {
             // Fail closed: leave the selected entities frozen and report why.
             // Never silently fall through to the MiMITA integrator.
@@ -6981,6 +7131,11 @@ void VehicleSystem::update(float dt, const World& world)
                     entity->externalPhysicsOwned = true;
             if (PhysicalEntity* ball = ArenaBall::find())
                 ball->externalPhysicsOwned = true;
+            const std::string failureKey =
+                std::string(selectedBackendName) + ":" + reason;
+            if (lastBackendFailureKey == failureKey)
+                return;
+            lastBackendFailureKey = failureKey;
             structuredLogger.writeEvent(
                 StructuredCategory::Physics, StructuredLevel::Important,
                 "vehicle.physics.backend.ownership_conflict",
@@ -6989,7 +7144,23 @@ void VehicleSystem::update(float dt, const World& world)
                     " backend failed to retain exclusive entity ownership",
                 static_cast<uint32_t>(tick),
                 {{"backend", selectedBackendName}, {"reason", reason},
+                 {"requested_backend", backendRequested},
+                 {"selection_source", selectionSource},
                  {"fallback", false}}, __FILE__, __LINE__, __func__);
+            structuredLogger.writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.failed", selectedBackendName,
+                std::string(selectedBackendName) +
+                    " backend initialization failed; refusing silent fallback",
+                static_cast<uint32_t>(tick),
+                {{"backend", selectedBackendName},
+                 {"requested_backend", backendRequested},
+                 {"selection_source", selectionSource},
+                 {"reason", reason},
+                 {"fallback", false}}, __FILE__, __LINE__, __func__);
+            Debug::error(Debug::Category::Physics,
+                         "[RL] %s backend initialization failed: %s (no fallback)\n",
+                         selectedBackendName, reason.c_str());
         };
 
         for (VehicleState& state : mVehicles)
@@ -7002,6 +7173,9 @@ void VehicleSystem::update(float dt, const World& world)
         std::string backendError;
         if (!rocketsim.initialize(world, backendError))
         {
+            // ownershipFailure emits the deduplicated visible
+            // vehicle.physics.backend.failed + ownership_conflict events and
+            // leaves entities frozen (no silent fallback to MiMITA).
             ownershipFailure(backendError);
             return;
         }
@@ -7026,7 +7200,9 @@ void VehicleSystem::update(float dt, const World& world)
                   backendIdentity.arenaManifestSha256},
                  {"collision_triangle_count",
                   rocketsim.geometryTriangleCount()},
-                 {"entity_owner", std::string(selectedBackendName) + "-backend"}},
+                 {"entity_owner", std::string(selectedBackendName) + "-backend"},
+                 {"selection_source", selectionSource},
+                 {"explicit_override", explicitBackendOverride}},
                 __FILE__, __LINE__, __func__);
             lastBackendSelection = selectedBackendName;
         }
@@ -7075,6 +7251,7 @@ void VehicleSystem::update(float dt, const World& world)
                 state.pendingInput.shiftDown = false;
             }
             rocketsim.setInput(state.id, input);
+            rocketsim.setInfiniteBoost(state.id, state.infiniteBoost);
             activeCars.emplace_back(state.id, entity);
         }
 
@@ -7736,6 +7913,10 @@ void VehicleSystem::update(float dt, const World& world)
         {
             // Chassis motion and wheel presentation come from the server.
             // Never apply suspension/tire/engine forces to a mirror.
+            if (state.localDriver && state.inputOverride &&
+                state.inputOverrideTicks > 0 &&
+                --state.inputOverrideTicks == 0)
+                state.inputOverride = false;
             state.origin = glm::vec3(entity->transform[3]);
             state.orientation = entity->orientation;
             state.originVelocity = entity->velocity;

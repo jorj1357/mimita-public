@@ -53,6 +53,33 @@ struct RocketGpuCheckpointProbeResult {
 // independent temporary RocketGPU instance and never mutates live gameplay.
 RocketGpuCheckpointProbeResult runRocketGpuCheckpointProbe();
 
+struct RocketGpuProbeCase {
+    std::string name;
+    bool pass = false;
+    float metricA = 0.0f;
+    float metricB = 0.0f;
+    std::string detail;
+};
+
+// Regression probe for the MiMITA input conversion, real RocketGPU directional
+// response, and the authoritative infinite-boost override. Runs on isolated
+// temporary simulations and never mutates live gameplay.
+struct RocketGpuRegressionProbeResult {
+    bool ok = false;
+    bool mappingOk = false;
+    bool inputDirectionsOk = false;
+    bool infiniteBoostOk = false;
+    std::vector<RocketGpuProbeCase> inputCases;
+    std::vector<RocketGpuProbeCase> boostCases;
+    float boostMaxObserved = 0.0f;
+    float boostMinWhileInfinite = 0.0f;
+    float boostAfterEnableHold = 0.0f;
+    float boostAfterDisableHold = 0.0f;
+    float boostConsumedAfterDisable = 0.0f;
+    std::string error;
+};
+RocketGpuRegressionProbeResult runRocketGpuRegressionProbe();
+
 // R-RL-BACKEND-OWNER-01: owns the selected external RL physics arena island.
 // R-RL-PHYSICS-ISOLATION-01: delegates physics to the isolated production core
 // or the production RocketGPU simulation; this class only adapts MiMITA
@@ -73,6 +100,7 @@ public:
     void resetCarState(const VehicleState& vehicle,
                        const PhysicalEntity& entity);
     void setInput(uint32_t vehicleId, const VehicleInput& input);
+    void setInfiniteBoost(uint32_t vehicleId, bool enabled);
     void ensureBall(const PhysicalEntity& entity);
     void resetBallState(const PhysicalEntity& entity);
     bool stepAndSync(const std::vector<std::pair<uint32_t, PhysicalEntity*>>& cars,

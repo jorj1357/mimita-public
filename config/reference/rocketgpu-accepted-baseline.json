@@ -1,0 +1,87 @@
+{
+  "schema": "mimita.rocketgpu.accepted-baseline.v1",
+  "status": "human_accepted_gate_2",
+  "date": "2026-12-14",
+  "human_acceptance": {
+    "context": "ctx-80b84c87298c",
+    "statement": "RocketGPU physics feels 1:1 with Rocket League. Preserve this working version.",
+    "run_id": "20261214_230719",
+    "game_generation": 1257,
+    "game_dll_sha256": "398fbe19d560b97431b037f05e1b41993b88f7a22fb13f9c781ddb26842c6ce4",
+    "executable_sha256": "fe20729322fd69c1435ef730ffac2577a8b9db2ec3ffa525a49d86dec3ba60b7",
+    "profile": "vehicle-freeplay",
+    "map": "rl_arena",
+    "backend": "rocketgpu"
+  },
+  "repository": {
+    "branch": "codex/creative-studio",
+    "accepted_commit": "93fe722d176e3d02625029604d01187dc6e363c5",
+    "commit_time": "2026-12-14 18:15:20 -0500",
+    "commit_subject": "rocket elauge m ode wokring just ocntrols flipped but tits swokring phsis driving ogm"
+  },
+  "solver": {
+    "name": "RocketGPU",
+    "version": "1.4.1",
+    "repository": "https://github.com/thecosmicskye/RocketGPU",
+    "revision": "506bb8ab02909beedaab4cf6e510e1b59254e197",
+    "license": "MIT",
+    "license_file_sha256": "2f5f8e91eb504a75111309e79c35b6e8bc5130ed3acbc3e6e787f6bf59df0f57",
+    "notice_file_sha256": "a089aa61236880c940cd384aa02bb62b3fdc1aceba116611e48f1064f5ff9f0f",
+    "library_sha256": "d924d66f187b577bd17afedbfb8e762fcfc9e6e8a976e60d9652465c7fbb8e47",
+    "cache_key": "fe4704ac41c0e2404568f7acda84f27558555eca6735ff792244a4e53385b24d",
+    "tick_rate_hz": 120,
+    "unchanged_policy": "Do not tune native solver constants without a demonstrated discrepancy and coordinated review; downstream integration fixes must not alter native ball/solver physics."
+  },
+  "arena": {
+    "source_glb": "assets/maps/rl/arena2_normalized.glb",
+    "reference_manifest_sha256": "5741b495fee13f0cb486d64b3ef250f684c0679a4075729366c3a70e709a7f6c",
+    "runtime_manifest_file": "assets/maps/rl/rocketgpu/manifest.json",
+    "runtime_manifest_file_sha256": "7d14c4a3a8d85eb7847d87e574a5c53b36131d0209e0ad830b231cfd1ae7904c",
+    "collision_mesh_dir": ".dev/rocketgpu-collision-meshes-reference/soccar",
+    "triangle_count": 8020,
+    "equivalence_note": "Derived 16-slot .cmf reference collision arena, not official Rocket League mesh; official equivalence is not claimed."
+  },
+  "configuration": {
+    "config/reference/rocketgpu-upstream.json": "2c320bda7cca90dbfa76e8e9b05a1a1297dbddfca8450b18075992f273bb8a3d",
+    "config/reference/rocketgpu-official-planes.json": "8a498ab84a98c2e52e36c26e9931f42f332880cfbedbabba442556a5d30f37d7",
+    "config/reference/arena2-collision-policy.json": "ac3628c966196e7f60cb69aa2d08c3441cb4fed3e75f1f3e6d529bd71ce79ee2",
+    "assets/maps/rl/rocketgpu/manifest.json": "7d14c4a3a8d85eb7847d87e574a5c53b36131d0209e0ad830b231cfd1ae7904c",
+    "config/maps/rl_arena.json": "787cd363c8c9d25049efe9420b423cc804ce4d1303c53ec369b8a5d59f812ce7",
+    "config/vehicle-profiles/rl_soccar_freeplay.json": "3aeb90732077be30dfc59b3cefca7470bcc8b97e626a28f25fb8c2b952b4a5de",
+    "config/vehicle-profiles/rl_soccar.json": "4fa69bd2fc2f0280ced6192d328d24d55275117bb850ab4ae5c6be28eb4c3984",
+    "config/vehicles/octane_rl.json": "abfc42a93590be28a5a1d9f5c3ce49d549d32cafff4963319db25bd797c58f17",
+    "config/cameras/vehicle-camera.json": "c34ac39e1a45236c8d4d74a610f2c2fef25d8ca867430c6828375fd5b7ddfba6",
+    "config/input/gamepad.json": "2cf1a9c93b1c45820683190e62ac789099ec9c8c315a4a1a6e8c17190ad1dc49",
+    "config/input/gamecontrollerdb.txt": "cb1f1247b8a797299e051ce4925185a7690e760dc62f48ee21054c7c7021c8ec"
+  },
+  "verification_evidence": {
+    "data_root": ".dev/references/rocketgpu/fullstate-suite-v3/data",
+    "reports": {
+      ".dev/rl-physics-gate1/rocketgpu-suite-d01-v5.json": "0235ca17d6f92cf6eba530d290d76ffa0cff07cb6b1d01399dbb30e2ed418c6c",
+      ".dev/rl-physics-gate1/rocketgpu-d01-s49-semantics.json": "5709d18fc7a89af503f138f4ab1d2140055d6a5ac231aef20d772897a31445d0",
+      ".dev/rl-physics-gate1/rocketgpu-d01-s7-semantics.json": "9b1c218c7ed07a160c73b61598e2518f34a4216eab6e6d246d170ac7809a4911",
+      ".dev/rl-physics-gate1/rocketgpu-suite-scenarios-sample2-v2.json": "16e3e1160e4b6fc5093e6a5d18f30aece3bc93e3ac4708f4aeb335778b8731f6",
+      ".dev/rl-physics-gate1/rocketgpu-suite-v3-broad-sample.json": "169297481e2392248afae2deee35547100eb39ff788aca1a96ae54c6e2c6dd17",
+      ".dev/rl-physics-gate1/rocketgpu-faults-d01-v3.json": "13157857e709969c706ff164003051edede4b60973adbaed2b9650585818fae9",
+      ".dev/rl-physics-gate1/rocketgpu-v5-alignment.json": "470c63f8bf4eb8f030a89cab12316667be448475e2812718f0e83126ff099d59",
+      ".dev/rl-physics-gate1/arena-reference-geometry.json": "57caa399d07594b2b7c3d6bfbac2f3221b5a4fd92f29ee0b18215679c9551c6b",
+      ".dev/rl-physics-gate1/arena-geometry-audit.json": "06d8972b5270a6946e039f11866be5f8f8c821ee9beb83e76d01d00e692fb2e5",
+      ".dev/rl-physics-gate1/jitter-d01-s300-car2.json": "eb96a74c1abeeb46f927b1a9f62b1a580a5ad93299dea23904e0bf4541c05e10",
+      ".dev/rl-physics-gate1/jitter-u11-s12-car5.json": "18b9bca030057927a9292d8a588eb315e6474d6ac50d9a571704e7aa158a31c6"
+    },
+    "summary": {
+      "d01_full_recording": {
+        "scored_segments": 398,
+        "exact_segments": 357,
+        "exact_fields": 2428246,
+        "total_fields": 2459970,
+        "exact_body_ticks": 134236,
+        "total_body_ticks": 136665,
+        "tick0_exact": "25920/25920"
+      },
+      "targeted_exact_segments": ["d01 s49 6480/6480", "d01 s7 6480/6480", "d01 s119 6480/6480", "d01 s35 6426/6426"],
+      "fault_detection": "5/5",
+      "worker_semantics": "docs/specs/vehicles/rocketgpu-verification-semantics.md"
+    }
+  }
+}

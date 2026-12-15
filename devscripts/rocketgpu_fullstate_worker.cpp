@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <fstream>
@@ -26,7 +27,10 @@ using rocketgpu::CarConfig;
 using rocketgpu::CarControls;
 using rocketgpu::Team;
 using rocketgpu::compat::Car;
+using rocketgpu::compat::CarStateCompat;
+using rocketgpu::compat::BallStateCompat;
 using rocketgpu::compat::GameMode;
+using rocketgpu::compat::RotMat;
 using rocketgpu::BoostPadState;
 using rocketgpu::MutatorConfig;
 
@@ -141,6 +145,280 @@ void writeBodies(Writer& w, const std::map<std::string, std::vector<uint8_t>>& s
     for (float value : fwd) w.f32(value);
     for (float value : right) w.f32(value);
     for (float value : up) w.f32(value);
+}
+
+// --- Reference export helpers (Chronos truth package; normal worker output
+// does not use them unless the matching CLI option is supplied). ---
+
+struct ExportMatrix3 {
+    // Columns: forward, right, up (matching rl_physics::Mat3 and RotMat).
+    float c[3][3] = {{1.0f, 0.0f, 0.0f},
+                     {0.0f, 1.0f, 0.0f},
+                     {0.0f, 0.0f, 1.0f}};
+};
+
+void exportRotateBasisToMimita(ExportMatrix3& m) {
+    for (int col = 0; col < 3; ++col) {
+        const float x = m.c[col][0];
+        const float y = m.c[col][1];
+        m.c[col][0] = y;
+        m.c[col][1] = -x;
+    }
+}
+
+rocketgpu::Quat exportQuatFromMatrix(const ExportMatrix3& m) {
+    // Same conversion as src/rl_physics/rl_rocketgpu_simulation.cpp.
+    const float m00 = m.c[0][0], m01 = m.c[1][0], m02 = m.c[2][0];
+    const float m10 = m.c[0][1], m11 = m.c[1][1], m12 = m.c[2][1];
+    const float m20 = m.c[0][2], m21 = m.c[1][2], m22 = m.c[2][2];
+    rocketgpu::Quat q;
+    const float trace = m00 + m11 + m22;
+    if (trace > 0.0f) {
+        const float s = std::sqrt(trace + 1.0f) * 2.0f;
+        q.w = 0.25f * s;
+        q.x = (m21 - m12) / s;
+        q.y = (m02 - m20) / s;
+        q.z = (m10 - m01) / s;
+    } else if (m00 > m11 && m00 > m22) {
+        const float s = std::sqrt(1.0f + m00 - m11 - m22) * 2.0f;
+        q.w = (m21 - m12) / s;
+        q.x = 0.25f * s;
+        q.y = (m01 + m10) / s;
+        q.z = (m02 + m20) / s;
+    } else if (m11 > m22) {
+        const float s = std::sqrt(1.0f + m11 - m00 - m22) * 2.0f;
+        q.w = (m02 - m20) / s;
+        q.x = (m01 + m10) / s;
+        q.y = 0.25f * s;
+        q.z = (m12 + m21) / s;
+    } else {
+        const float s = std::sqrt(1.0f + m22 - m00 - m11) * 2.0f;
+        q.w = (m10 - m01) / s;
+        q.x = (m02 + m20) / s;
+        q.y = (m12 + m21) / s;
+        q.z = 0.25f * s;
+    }
+    const float length = std::sqrt(q.x * q.x + q.y * q.y +
+                                   q.z * q.z + q.w * q.w);
+    if (length > 1e-8f) {
+        q.x /= length;
+        q.y /= length;
+        q.z /= length;
+        q.w /= length;
+    } else {
+        q = rocketgpu::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    return q;
+}
+
+rocketgpu::Quat exportMimitaOrientation(const RotMat& r) {
+    ExportMatrix3 core;
+    core.c[0][0] = r.forward.x;
+    core.c[0][1] = r.forward.y;
+    core.c[0][2] = r.forward.z;
+    core.c[1][0] = r.right.x;
+    core.c[1][1] = r.right.y;
+    core.c[1][2] = r.right.z;
+    core.c[2][0] = r.up.x;
+    core.c[2][1] = r.up.y;
+    core.c[2][2] = r.up.z;
+    exportRotateBasisToMimita(core);
+    return exportQuatFromMatrix(core);
+}
+
+// Compat exposes UU at 100 UU/m; MiMITA is metres with X length, Y width, Z up.
+rocketgpu::Vec3 exportMimitaPosition(const rocketgpu::Vec3& coreUu) {
+    return rocketgpu::Vec3{coreUu.y / 100.0f, -coreUu.x / 100.0f,
+                           coreUu.z / 100.0f};
+}
+
+rocketgpu::Vec3 exportMimitaAngular(const rocketgpu::Vec3& coreRadPerSec) {
+    return rocketgpu::Vec3{coreRadPerSec.y, -coreRadPerSec.x,
+                           coreRadPerSec.z};
+}
+
+void putU32(std::vector<uint8_t>& out, uint32_t value) {
+    for (int i = 0; i < 4; ++i)
+        out.push_back(static_cast<uint8_t>((value >> (i * 8)) & 0xFFu));
+}
+
+void putU64(std::vector<uint8_t>& out, uint64_t value) {
+    for (int i = 0; i < 8; ++i)
+        out.push_back(static_cast<uint8_t>((value >> (i * 8)) & 0xFFu));
+}
+
+void appendJsonFloat(std::string& out, float value) {
+    if (!std::isfinite(value)) {
+        out += "null";
+        return;
+    }
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(value));
+    out += buffer;
+}
+
+void appendJsonVec(std::string& out, const rocketgpu::Vec3& v) {
+    out += '[';
+    appendJsonFloat(out, v.x);
+    out += ',';
+    appendJsonFloat(out, v.y);
+    out += ',';
+    appendJsonFloat(out, v.z);
+    out += ']';
+}
+
+void appendJsonQuat(std::string& out, const rocketgpu::Quat& q) {
+    out += '[';
+    appendJsonFloat(out, q.x);
+    out += ',';
+    appendJsonFloat(out, q.y);
+    out += ',';
+    appendJsonFloat(out, q.z);
+    out += ',';
+    appendJsonFloat(out, q.w);
+    out += ']';
+}
+
+const char* jsonBool(bool value) { return value ? "true" : "false"; }
+
+void appendJsonControls(std::string& out, const CarControls& c) {
+    out += "{\"throttle\":";
+    appendJsonFloat(out, c.throttle);
+    out += ",\"steer\":";
+    appendJsonFloat(out, c.steer);
+    out += ",\"pitch\":";
+    appendJsonFloat(out, c.pitch);
+    out += ",\"yaw\":";
+    appendJsonFloat(out, c.yaw);
+    out += ",\"roll\":";
+    appendJsonFloat(out, c.roll);
+    out += ",\"jump\":";
+    out += jsonBool(c.jump != 0);
+    out += ",\"boost\":";
+    out += jsonBool(c.boost != 0);
+    out += ",\"handbrake\":";
+    out += jsonBool(c.handbrake != 0);
+    out += '}';
+}
+
+void writeTruthLine(std::ostream& out, int64_t tick, Arena& arena) {
+    std::string line;
+    line.reserve(2048);
+    line += "{\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"cars\":[";
+    const std::vector<Car*>& cars = arena.GetCars();
+    for (size_t i = 0; i < cars.size(); ++i) {
+        if (!cars[i]) continue;
+        const CarStateCompat s = cars[i]->GetState();
+        if (i) line += ',';
+        line += "{\"index\":";
+        line += std::to_string(i);
+        line += ",\"position\":";
+        appendJsonVec(line, exportMimitaPosition(s.pos));
+        line += ",\"orientation\":";
+        appendJsonQuat(line, exportMimitaOrientation(s.rotMat));
+        line += ",\"velocity\":";
+        appendJsonVec(line, exportMimitaPosition(s.vel));
+        line += ",\"angular_velocity\":";
+        appendJsonVec(line, exportMimitaAngular(s.angVel));
+        line += ",\"on_ground\":";
+        line += jsonBool(s.isOnGround);
+        line += ",\"wheel_contact\":[";
+        for (int w = 0; w < 4; ++w) {
+            if (w) line += ',';
+            line += jsonBool(s.wheelsWithContact[w]);
+        }
+        line += "],\"world_contact\":";
+        line += jsonBool(s.worldContact.hasContact);
+        line += ",\"boost\":";
+        appendJsonFloat(line, s.boost);
+        line += ",\"is_boosting\":";
+        line += jsonBool(s.isBoosting);
+        line += ",\"is_supersonic\":";
+        line += jsonBool(s.isSupersonic);
+        line += ",\"has_jumped\":";
+        line += jsonBool(s.hasJumped);
+        line += ",\"has_double_jumped\":";
+        line += jsonBool(s.hasDoubleJumped);
+        line += ",\"has_flipped\":";
+        line += jsonBool(s.hasFlipped);
+        line += ",\"is_flipping\":";
+        line += jsonBool(s.isFlipping);
+        line += ",\"is_jumping\":";
+        line += jsonBool(s.isJumping);
+        line += ",\"is_auto_flipping\":";
+        line += jsonBool(s.isAutoFlipping);
+        line += ",\"is_demoed\":";
+        line += jsonBool(s.isDemoed);
+        const bool dodgeAvailable =
+            s.isOnGround ||
+            (!s.hasFlipped && !s.hasDoubleJumped && s.airTimeSinceJump < 1.25f);
+        line += ",\"dodge_available\":";
+        line += jsonBool(dodgeAvailable);
+        line += ",\"air_time_since_jump\":";
+        appendJsonFloat(line, s.airTimeSinceJump);
+        line += ",\"jump_time\":";
+        appendJsonFloat(line, s.jumpTime);
+        line += ",\"flip_time\":";
+        appendJsonFloat(line, s.flipTime);
+        line += ",\"last_controls\":";
+        appendJsonControls(line, s.lastControls);
+        line += '}';
+    }
+    line += "],\"ball\":{";
+    if (arena.ball) {
+        const BallStateCompat b = arena.ball->GetState();
+        line += "\"position\":";
+        appendJsonVec(line, exportMimitaPosition(b.pos));
+        line += ",\"orientation\":";
+        appendJsonQuat(line, exportMimitaOrientation(b.rotMat));
+        line += ",\"velocity\":";
+        appendJsonVec(line, exportMimitaPosition(b.vel));
+        line += ",\"angular_velocity\":";
+        appendJsonVec(line, exportMimitaAngular(b.angVel));
+    }
+    line += "}}\n";
+    out << line;
+}
+
+bool writeBytesFile(const std::string& path, const std::vector<uint8_t>& bytes,
+                    std::string& error) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) {
+        error = "cannot open export path " + path;
+        return false;
+    }
+    if (!bytes.empty())
+        file.write(reinterpret_cast<const char*>(bytes.data()),
+                   static_cast<std::streamsize>(bytes.size()));
+    if (!file) {
+        error = "failed writing export path " + path;
+        return false;
+    }
+    return true;
+}
+
+bool writeProductionFullState(Arena& arena, const std::string& path,
+                              std::string& error) {
+    // Matches captureNativeState in src/rl_physics/rl_rocketgpu_simulation.cpp.
+    std::vector<uint8_t> wrapper;
+    arena.Serialize(wrapper);
+    const std::map<std::string, std::vector<uint8_t>> full =
+        arena.GetFullState();
+    std::vector<uint8_t> out;
+    putU32(out, 0x4D494D47u);
+    putU32(out, 1u);
+    putU64(out, static_cast<uint64_t>(wrapper.size()));
+    out.insert(out.end(), wrapper.begin(), wrapper.end());
+    putU32(out, static_cast<uint32_t>(full.size()));
+    for (const auto& entry : full) {
+        putU32(out, static_cast<uint32_t>(entry.first.size()));
+        out.insert(out.end(), entry.first.begin(), entry.first.end());
+        putU64(out, static_cast<uint64_t>(entry.second.size()));
+        out.insert(out.end(), entry.second.begin(), entry.second.end());
+    }
+    return writeBytesFile(path, out, error);
 }
 
 void putUnsignedLE(std::vector<uint8_t>& out, size_t offset, size_t width, uint32_t value) {
@@ -288,7 +566,23 @@ void setMutatorField(MutatorConfig& m, const std::string& n, double v) {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    std::string nativeStatePath;
+    std::string productionFullStatePath;
+    std::string truthPath;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--emit-native-state" && i + 1 < argc) {
+            nativeStatePath = argv[++i];
+        } else if (arg == "--emit-production-fullstate" && i + 1 < argc) {
+            productionFullStatePath = argv[++i];
+        } else if (arg == "--emit-truth" && i + 1 < argc) {
+            truthPath = argv[++i];
+        } else {
+            std::cerr << "rocketgpu worker: unknown argument: " << arg << "\n";
+            return 20;
+        }
+    }
 #if defined(_WIN32)
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -408,6 +702,29 @@ int main() {
         }
         arena->SetFullState(fullState);
 
+        std::string exportError;
+        if (!nativeStatePath.empty()) {
+            std::vector<uint8_t> raw;
+            arena->Serialize(raw);
+            if (!writeBytesFile(nativeStatePath, raw, exportError))
+                throw std::runtime_error(exportError);
+        }
+        if (!productionFullStatePath.empty()) {
+            if (!writeProductionFullState(*arena, productionFullStatePath,
+                                          exportError))
+                throw std::runtime_error(exportError);
+        }
+        std::ofstream truthOut;
+        if (!truthPath.empty()) {
+            truthOut.open(truthPath, std::ios::binary | std::ios::trunc);
+            if (!truthOut) {
+                std::cerr << "rocketgpu worker: cannot open truth path "
+                          << truthPath << "\n";
+                return 21;
+            }
+            writeTruthLine(truthOut, 0, *arena);
+        }
+
         Writer w{std::cout};
         const bool diagnostics = []() {
             const char* v = std::getenv("ROCKETGPU_WORKER_DIAGNOSTICS");
@@ -480,6 +797,16 @@ int main() {
             arena->Step(1);
             creditBoost(arena.get(), credits);
             emit();
+            if (truthOut)
+                writeTruthLine(truthOut, tick + 1, *arena);
+        }
+        if (truthOut) {
+            truthOut.flush();
+            if (!truthOut) {
+                std::cerr << "rocketgpu worker: failed writing truth path "
+                          << truthPath << "\n";
+                return 22;
+            }
         }
         std::cout.flush();
         return 0;

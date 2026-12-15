@@ -9,6 +9,7 @@
 */
 
 #include "network/multiplayer-context.h"
+#include "vehicles/rl-physics-owner.h"
 
 #include <algorithm>
 #include <chrono>
@@ -197,10 +198,24 @@ void mpProcessPhysicalEntitySpawnEventPacket(
     if ((event->reserved & 4u) != 0)
     {
         e->persistenceId = "arena-ball";
-        e->serverDriven = false;
-        e->clientPredicted = true;
-        e->replicate = false;
-        e->renderPoseTimed = false;
+        // R-RL-NET-01: RocketGPU is server authoritative. The client mirrors
+        // the server ball snapshot through the existing timed interpolation
+        // path instead of stepping a second independent solver that the
+        // server corrections could never reach.
+        if (rocketGpuBackendRequested())
+        {
+            e->serverDriven = true;
+            e->clientPredicted = false;
+            e->replicate = false;
+            e->renderPoseTimed = false;
+        }
+        else
+        {
+            e->serverDriven = false;
+            e->clientPredicted = true;
+            e->replicate = false;
+            e->renderPoseTimed = false;
+        }
         // Local ball prediction so a hit responds on this client's tick. The
         // server remains authoritative for goals/resets and the state packet
         // reconciles this copy instead of overwriting it.
@@ -369,7 +384,7 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
         const glm::vec3 serverAngular(entry.angularVelocity[0],
                                       entry.angularVelocity[1],
                                       entry.angularVelocity[2]);
-        if (e->persistenceId == "arena-ball")
+        if (e->persistenceId == "arena-ball" && e->clientPredicted)
         {
             // Locally predicted ball. The server snapshot is the correction
             // source, but it represents a past tick. Compare against the
@@ -663,10 +678,17 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
             continue;
         }
         // The interpolated render pose uses previousTransform -> transform, so
-        // keep the last pose as previous before writing the new one.
-        e->previousTransform = e->transform;
-        e->transform = glm::mat4_cast(glm::normalize(orientation));
-        e->transform[3] = glm::vec4(serverPosition, 1.0f);
+        // keep the last pose as previous before writing the new one. An
+        // authoritative RocketGPU reset/goal teleport is a real discontinuity:
+        // snap that snapshot instead of zipping across the arena.
+        const glm::vec3 priorPosition(e->transform[3]);
+        const bool teleport = rocketGpuBackendRequested() &&
+            glm::length(serverPosition - priorPosition) > 2.0f;
+        const glm::mat4 newTransform =
+            glm::translate(glm::mat4(1.0f), serverPosition) *
+            glm::mat4_cast(glm::normalize(orientation));
+        e->previousTransform = teleport ? newTransform : e->transform;
+        e->transform = newTransform;
         e->orientation = glm::normalize(orientation);
         e->velocity = serverVelocity;
         e->angularVelocity = glm::vec3(entry.angularVelocity[0],
@@ -682,9 +704,12 @@ void mpProcessPhysicalEntityStatePacket(MultiplayerContext&,
             const double measured = e->lastNetworkPoseMs > 0.0
                 ? now - e->lastNetworkPoseMs
                 : 0.0;
+            const double minSpan = rocketGpuBackendRequested() ? 8.0 : 20.0;
             const double span = std::clamp(
-                measured > 0.0 ? measured : 33.3, 20.0, 100.0);
-            e->renderPoseTimed = true;
+                measured > 0.0 ? measured : 33.3, minSpan, 100.0);
+            e->renderPoseTimed = !teleport;
+            if (teleport)
+                e->renderOffset = glm::vec3(0.0f);
             e->renderPoseStartMs = now;
             e->renderPoseEndMs = now + span;
             e->lastNetworkPoseMs = now;

@@ -98,6 +98,22 @@ StepStatus LabController::initialize() {
     state0.view.tick = 0;
     cache_view(state0);
 
+    if (verifier_) {
+        const Branch& branch = project_.branches.at(project_.current_branch);
+        ComparisonRequest request;
+        request.branch_id = branch.id;
+        request.tick = 0;
+        request.input_tick = 0;
+        request.comparable = true;
+        request.actual = state0;
+        TickComparison comparison;
+        SimulationResult compared = verifier_->compare_tick(request, &comparison);
+        if (compared.ok()) {
+            comparison.tick = 0;
+            runtime().comparisons[0] = comparison;
+        }
+    }
+
     runtime().checkpoints[0] =
         std::make_shared<const SimulationCheckpoint>(std::move(checkpoint));
     session_branch_id_ = project_.current_branch;

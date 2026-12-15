@@ -714,7 +714,7 @@ void test_real_takeover_and_reload(Checker& check) {
     }
     check.check(replayMatches,
                 "real takeover: saved live branch replays bit-identically on a fresh RocketGPU instance");
-    check.check(loadedVerifier->calls.size() <= 12,
+    check.check(loadedVerifier->calls.size() <= 13,
                 "real takeover: reloaded branch never compares after tick 12");
     StepStatus parent = loaded->select_branch("b0");
     if (parent.ok()) parent = loaded->seek(18);

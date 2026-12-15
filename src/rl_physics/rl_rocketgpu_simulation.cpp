@@ -14,6 +14,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -239,6 +240,7 @@ CarStateCompat toCoreCarState(const CarSnapshot& snapshot) {
     out.airTime = snapshot.airTime;
     out.airTimeSinceJump = snapshot.airTimeSinceJump;
     out.boost = snapshot.boost;
+    out.handbrakeVal = snapshot.handbrake;
     out.isBoosting = snapshot.isBoosting;
     out.isSupersonic = snapshot.isSupersonic;
     out.isAutoFlipping = snapshot.isAutoFlipping;
@@ -276,6 +278,7 @@ CarSnapshot fromCoreCarState(const CarStateCompat& state,
     out.isSupersonic = state.isSupersonic;
     out.isAutoFlipping = state.isAutoFlipping;
     out.boost = state.boost;
+    out.handbrake = state.handbrakeVal;
     out.jumpTime = state.jumpTime;
     out.flipTime = state.flipTime;
     out.airTime = state.airTime;
@@ -830,6 +833,8 @@ public:
             error = "RocketGPU step did not advance exactly one tick";
             return false;
         }
+        if (!mInfiniteBoostCars.empty() && !applyInfiniteBoost(error))
+            return false;
         return true;
     }
 
@@ -874,6 +879,33 @@ public:
         return false;
     }
 
+    bool setInfiniteBoost(uint32_t carId, bool enabled,
+                          std::string& error) override {
+        if (!mArena) {
+            error = "RocketGPU simulation is not initialized";
+            return false;
+        }
+        bool known = false;
+        for (const CarBinding& binding : mCars) {
+            if (binding.requestedId == carId) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            error = "RocketGPU unknown car id " + std::to_string(carId);
+            return false;
+        }
+        const bool wasEnabled = mInfiniteBoostCars.count(carId) != 0;
+        if (enabled)
+            mInfiniteBoostCars.insert(carId);
+        else
+            mInfiniteBoostCars.erase(carId);
+        if (enabled && !wasEnabled)
+            return applyInfiniteBoost(error);
+        return true;
+    }
+
     bool saveCheckpoint(Checkpoint& out, std::string& error) const override {
         if (!mArena) {
             error = "RocketGPU simulation is not initialized";
@@ -908,7 +940,7 @@ public:
             return false;
         mArena = std::move(restored);
         mCars = std::move(updated);
-        return true;
+        return mInfiniteBoostCars.empty() || applyInfiniteBoost(error);
     }
 
     bool reset(std::string& error) override {
@@ -928,7 +960,7 @@ public:
             return false;
         mArena = std::move(restored);
         mCars = std::move(updated);
-        return true;
+        return mInfiniteBoostCars.empty() || applyInfiniteBoost(error);
     }
 
     uint64_t getTick() const override {
@@ -958,7 +990,7 @@ public:
             return false;
         mArena = std::move(restored);
         mCars = std::move(updated);
-        return true;
+        return mInfiniteBoostCars.empty() || applyInfiniteBoost(error);
     }
 
     StateDigest getStateDigest(std::string& error) const override {
@@ -1023,6 +1055,44 @@ public:
     }
 
 private:
+    bool applyInfiniteBoost(std::string& error) {
+        if (!mArena) return true;
+        try {
+            const float maxBoost = mArena->GetMutatorConfig().boost_max;
+            auto state = mArena->GetFullState({"car_states"});
+            auto boostIt = state.find("car_states.boost");
+            if (boostIt == state.end() ||
+                boostIt->second.size() < mCars.size() * sizeof(float)) {
+                error = "RocketGPU infinite boost field is unavailable";
+                return false;
+            }
+            bool changed = false;
+            for (size_t slot = 0; slot < mCars.size(); ++slot) {
+                if (mInfiniteBoostCars.count(mCars[slot].requestedId) == 0)
+                    continue;
+                const size_t offset = slot * sizeof(float);
+                float current = 0.0f;
+                std::memcpy(&current, boostIt->second.data() + offset,
+                            sizeof(float));
+                if (current != maxBoost) {
+                    std::memcpy(boostIt->second.data() + offset, &maxBoost,
+                                sizeof(float));
+                    changed = true;
+                }
+            }
+            if (changed) {
+                std::map<std::string, std::vector<uint8_t>> patch;
+                patch["car_states.boost"] = std::move(boostIt->second);
+                mArena->SetFullState(patch);
+            }
+            return true;
+        } catch (const std::exception& e) {
+            error = std::string("RocketGPU infinite boost update failed: ") +
+                    e.what();
+            return false;
+        }
+    }
+
     bool createArena(std::unique_ptr<Arena>& out, std::string& error) {
         try {
             ArenaConfig config;
@@ -1099,6 +1169,7 @@ private:
     std::unique_ptr<Arena> mArena;
     std::vector<CarBinding> mCars;
     std::vector<uint8_t> mInitialState;
+    std::set<uint32_t> mInfiniteBoostCars;
     uint32_t mBallEntityId = 0;
     bool mBindAsActive = true;
     uint64_t mStepOwner = 0;

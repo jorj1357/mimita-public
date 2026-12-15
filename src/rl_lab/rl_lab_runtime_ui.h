@@ -4,6 +4,7 @@
 // The UI owns no physics: it steps an Atlas production RocketGPU session
 // through LabController and draws immutable value snapshots.
 
+#include <cstdint>
 #include <string>
 
 struct GLFWwindow;
@@ -24,6 +25,13 @@ bool productionLabRestart();
 bool productionLabTakeControl();
 bool productionLabSetSpeed(double speed);
 void productionLabSetAutoPause(bool enabled);
+void productionLabSetGhost(bool enabled);
+// Dev-only fault mutation of the in-memory expected truth for divergence proof.
+bool productionLabInjectFault(uint64_t tick, const std::string& entity,
+                              const std::string& field, double delta);
+// Replays the recorded branch from tick 0 to the end and reports exact field
+// counts against Newton's package. Leaves the lab at the final recorded tick.
+bool productionLabVerifyPackage(std::string* outReport);
 
 // Draws actual lab car(s)/ball into the world debug-line pass and flushes it.
 // Called from the world-render pass so the overlay is visible with debug off.

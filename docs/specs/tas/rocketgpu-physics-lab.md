@@ -193,10 +193,64 @@ replays unchanged.
   fault verifier. Evidence: generation 1250 isolated run
   `20261214_223202`, `rl_lab.selftest.result` passed 71, failed 0
   (`.dev/rl-lab/selftest-20261214_223202-gen1250.json`). This is fixture
-  evidence for time/branch/checkpoint invariants, not production RocketGPU or
-  rendered/human proof.
-- Not yet complete: runtime `rl_lab.*` events (only the selftest result/failure
-  events exist), Atlas production session adapter and authentic recording
-  loading, Newton event adapter, in-game lab mode/render/ghost/overlay UI,
-  shared timeline/video-editor adapter, controller edge latching into live
-  frames, Lua/AI providers, rendered and human Gate 1/2 evidence.
+  evidence only, not production RocketGPU proof.
+- `src/rl_lab/rl_lab_production.{h,cpp}` adapts Atlas's public
+  `rl_physics::Simulation` contract (step owner `kLabStepOwner`, owner native
+  state digest, native checkpoint, diagnostics capabilities, `loadFullState`
+  seam for recording initial state). It creates an independent production
+  RocketGPU instance through `createRocketGpuSimulation`; it does not take over
+  the freeplay world simulation yet.
+- `rl_lab_production_selftest` runs time/rewind/fresh-restore/takeover/speed
+  checks against the real production RocketGPU solver, never the trace double.
+  Evidence: generation 1260 isolated run `20261214_232838`,
+  `rl_lab.production_selftest.result` passed 18, failed 0, `fixture=none`
+  (`.dev/rl-lab/production-run-20261214_232838-gen1260.json`).
+- In-game `rl_lab_open` creates a real production RocketGPU session and draws
+  actual car wireframes plus ball into the arena world pass; the HUD panel
+  displays backend identity, tick, playback time, branch/comparability and
+  actual car/ball states, with Play/Pause, Step, Rewind, Restart, Take Control
+  and speed controls. Commands emit `rl_lab.session.opened`, `rl_lab.step`,
+  `rl_lab.rewind.completed`, `rl_lab.restart.completed`,
+  `rl_lab.playback.started/paused` and `rl_lab.takeover` with owner state
+  digests. Run `20261214_232838` shows take-control tick 2, preserved digest,
+  live branch, equality comparison-through 2, real step/rewind/live stepping,
+  and virtual gamepad throttle moving the live lab car at ticks 3..8.
+  Screenshot evidence: `logs/2026-12-14/20261214_231811/client-01/screenshots/5056-lab_prod_tick2.png`,
+  `.../10727-lab_prod_live.png` (generation 1259), and
+  `logs/2026-12-14/20261214_232838/client-01/screenshots/32542-lab_prod_control.png`
+  (generation 1260).
+- Authentic package integration (2026-12-15): `src/rl_lab/rl_lab_package.{h,cpp}`
+  validates `.dev/rl-physics-gate1/chronos-d01-s49` manifest SHA-256 hashes,
+  parses the 120 recorded control rows and 121 truth rows, loads
+  `production_fullstate.bin` through `Simulation::loadFullState`, renders
+  expected car/ball wireframes as non-physical green ghosts, and compares 39
+  fields per tick (2 cars + ball × position/orientation/velocity/angular
+  velocity) live against truth. `rl_lab_ghost on|off` toggles ghosts;
+  `rl_lab_fault <tick> <entity> <field> <delta>` mutates in-memory expected
+  truth only for divergence proof; `rl_lab_verify_package` replays the recorded
+  branch and journals exact field totals.
+- Normal user-facing launch evidence: visible dev-loop runtime `lab-human`
+  (`dev-loop.py --request start-runtime --runtime lab-human --runtime-profile
+  vehicle-freeplay --runtime-launch-mode 60 --runtime-map rl_arena`) launched
+  generation 1267 (`game-g1267.dll`, SHA-256 `3a130575...`) at run
+  `20261215_011315_lab-human`. `rl_lab_open` loaded recording
+  `d01_1v1_rain_mirror.npz` segment 49 with `tick0_diverged=false`; 
+  `rl_lab_verify_package` reported `result=PASS states=121 exact_fields=4719
+  total_fields=4719 divergence_ticks=0`; after restart and five recorded steps,
+  `rl_lab_takeover` at tick 5 preserved the digest (`preserved=true`,
+  `comparable_through=5`), virtual gamepad throttle/boost drove live ticks
+  6..13, and the panel switched to `reference only` comparison. Screenshot:
+  `logs/2026-12-15/20261215_011315_lab-human/client-01/screenshots/11517-lab_human_takeover.png`.
+  The runtime was returned to tick 0 paused with ghost ON for human use.
+- Fault proof evidence: in isolated generation 1267 run `20261215_010911`,
+  injecting +0.5 into expected `car0.position.x` at tick 5 caused playback to
+  auto-pause at exactly tick 5 with expected -10.58414, actual -11.08414,
+  absolute error 0.5 and ULP 524288; screenshot
+  `logs/2026-12-15/20261215_010911/client-01/screenshots/8884-lab_d01_fault_pause.png`.
+- Known limitations remaining: the lab still drives an independent observer
+  RocketGPU instance rather than pausing/stepping the freeplay world
+  simulation; world-entity sharing needs an Atlas-owned hook. Controller
+  sampling reads `VehicleState` per frame without edge-latched tap capture;
+  physical-controller human acceptance, rendered-vs-headless bit proof,
+  contact/suspension/collision-shape overlays, shared timeline/video-editor
+  integration and Lua/AI providers remain.

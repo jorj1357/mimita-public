@@ -1661,6 +1661,63 @@ void registerVehicleCommands()
     });
 
     Terminal::instance().registerCommand({
+        "rl_regression_probe",
+        "Run RocketGPU input-direction and infinite-boost regression probes",
+        "rl_regression_probe",
+        [](const std::vector<std::string>&) {
+            const RocketGpuRegressionProbeResult result =
+                runRocketGpuRegressionProbe();
+            nlohmann::json inputCases = nlohmann::json::array();
+            for (const RocketGpuProbeCase& entry : result.inputCases)
+            {
+                inputCases.push_back({
+                    {"name", entry.name},
+                    {"pass", entry.pass},
+                    {"metric_a", entry.metricA},
+                    {"metric_b", entry.metricB},
+                    {"detail", entry.detail}});
+            }
+            nlohmann::json boostCases = nlohmann::json::array();
+            for (const RocketGpuProbeCase& entry : result.boostCases)
+            {
+                boostCases.push_back({
+                    {"name", entry.name},
+                    {"pass", entry.pass},
+                    {"metric_a", entry.metricA},
+                    {"metric_b", entry.metricB},
+                    {"detail", entry.detail}});
+            }
+            Terminal::instance().addLog(
+                result.ok
+                    ? "[RL] RocketGPU regression probe PASS"
+                    : "[RL] RocketGPU regression probe FAIL: " + result.error);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.physics.backend.regression_probe", "rocketgpu",
+                result.ok
+                    ? "RocketGPU input-direction and infinite-boost regression proof passed"
+                    : "RocketGPU regression probe failed",
+                0,
+                {{"backend", "rocketgpu"},
+                 {"ok", result.ok},
+                 {"mapping_ok", result.mappingOk},
+                 {"input_directions_ok", result.inputDirectionsOk},
+                 {"infinite_boost_ok", result.infiniteBoostOk},
+                 {"input_cases", inputCases},
+                 {"boost_cases", boostCases},
+                 {"boost_max_observed", result.boostMaxObserved},
+                 {"boost_min_while_infinite",
+                  result.boostMinWhileInfinite},
+                 {"boost_after_enable_hold", result.boostAfterEnableHold},
+                 {"boost_after_disable_hold", result.boostAfterDisableHold},
+                 {"boost_consumed_after_disable",
+                  result.boostConsumedAfterDisable},
+                 {"error", result.error}},
+                __FILE__, __LINE__, __func__);
+        }
+    });
+
+    Terminal::instance().registerCommand({
         "rl_checkpoint_probe",
         "Run Gate-1 RocketGPU native checkpoint/read-only/fallback proof",
         "rl_checkpoint_probe",

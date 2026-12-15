@@ -1043,7 +1043,20 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
                              commandStr == "va_infboost 1";
         if (VehicleState* vehicle =
                 VehicleSystem::instance().find(it->second.seatedVehicleId))
+        {
             vehicle->infiniteBoost = enabled;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "vehicle.infboost", std::to_string(vehicle->id),
+                enabled ? "server infinite boost enabled"
+                        : "server infinite boost disabled",
+                tick,
+                {{"vehicle_id", vehicle->id},
+                 {"enabled", enabled},
+                 {"source", "server_command"},
+                 {"boost", vehicle->boostCharge}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
         ack(true, enabled ? "applied: va_infboost 1"
                           : "applied: va_infboost 0");
         return;

@@ -4,3 +4,15 @@
 
 > can u help make mimita.fun/jorj1357/portfolio ... i want black bg just continue same look of the website as it is right now
 
+
+## Assignment
+
+### 2026-12-15T01:06:20.439Z — mobile-controls-toggle
+
+Owner: mobile-controls-toggle v2
+
+## Agent suggestion
+
+### 2026-12-15T01:08:30.433Z — mobile-controls-toggle
+
+Local browser review of /jorj1357/portfolio on 2026-12-15 (agent mobile-controls-toggle): Vite build passed; route loaded directly with no console errors; black body background, MingLiU font; all 7 sections, section hash links, workflow tabs (4 stages), contact/GitHub links present; no horizontal overflow at 1000px or 390px frame. Removed unverified real-name footer label; footer now JORJ1357. DEPLOYMENT BLOCKER: mimita.fun serves a Sep 7 build (VPS git f94b5636, dist Sep 7, live JS asset index-Bup-rt37.js) without the portfolio route. Documented website release f94b5636..HEAD includes website/server/migrations/009_social_features.sql, which website_release.py rejects as requiring separate human approval. No ad-hoc/partial production file edits performed. Next step needs human decision: approve migration 009 + full website release of HEAD, or specify a narrower portfolio-only release path. Unknown: live DB migration state beyond VPS migrations directory 001-008; production drift not audited beyond read-only checks.

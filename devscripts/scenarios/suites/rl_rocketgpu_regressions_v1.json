@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rl_rocketgpu_regressions_v1",
+  "description": "RocketGPU-specific regression suite for human Gate 2 feedback: control fade directions, authoritative infinite boost, and server-authoritative ball snapshot mirroring without client prediction corrections.",
+  "created_utc": "2026-12-14T23:55:00Z",
+  "map": "rl_arena",
+  "issue": "issue-4db74b9fc9cf",
+  "acceptance": "PASS with MIMITA_RL_PHYSICS_BACKEND=rocketgpu proves the regression probe and snapshot ownership invariants; human feel acceptance remains separate.",
+  "scenarios": [
+    {
+      "id": "rocket_rocketgpu_regressions_v1",
+      "behavior": "controls",
+      "guards": "all MiMITA input directions map to the correct RocketGPU response; va_infboost holds and releases boost; client ball/car mirror authoritative snapshots with no soft corrections or duplicate solver divergence"
+    }
+  ]
+}

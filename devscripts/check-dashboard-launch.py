@@ -35,6 +35,7 @@ import datetime
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 import uuid
@@ -48,6 +49,9 @@ from devscripts.dev_loop import launch_report  # noqa: E402
 
 STATE_PATH = ROOT / ".dev" / "state.json"
 LOGS_ROOT = ROOT / "logs"
+ACCEPTED_BASELINE_PATH = ROOT / "config" / "reference" / "rocketgpu-accepted-baseline.json"
+CURRENT_GAME_PATH = ROOT / "build" / "game" / "current.json"
+DEV_LOOP_SCRIPT = ROOT / "devscripts" / "dev-loop.py"
 
 SUCCESS_RESULTS = {
     "succeeded", "ready", "started", "accepted", "selected", "resolved",
@@ -289,6 +293,376 @@ def snapshot_evidence(client_journal: str, launch_id: str,
     return evidence
 
 
+def is_rocket_league_launch(report: dict, stages: list[dict], manifest: dict) -> bool:
+    """Normal Rocket League launches must select RocketGPU without env vars."""
+    texts: list[str] = []
+    for row in stages:
+        for key in ("mode_name", "map", "profile"):
+            value = row.get(key)
+            if value:
+                texts.append(str(value))
+    instances = manifest.get("instances") if isinstance(manifest, dict) else None
+    for row in instances or []:
+        if not isinstance(row, dict):
+            continue
+        for key in ("mode", "map", "profile"):
+            value = row.get(key)
+            if value:
+                texts.append(str(value))
+    for key in ("mode_name", "map", "profile"):
+        value = report.get(key)
+        if value:
+            texts.append(str(value))
+    joined = " ".join(texts).lower()
+    return "rocket league" in joined or (
+        "rl_arena" in joined and "vehicle_freeplay" in joined)
+
+
+def journal_event_rows(journal_path: str, event_names: set[str], *,
+                       max_bytes_per_file: int = 32 * 1024 * 1024,
+                       max_files: int = 6) -> list[dict]:
+    """Return matching recent journal rows, newest segments first."""
+    if not journal_path:
+        return []
+    directory = Path(journal_path).parent
+    files = sorted(directory.glob("events*.jsonl"),
+                   key=lambda path: path.stat().st_mtime, reverse=True)
+    needles = [name.encode("utf-8") for name in sorted(event_names)]
+    rows: list[dict] = []
+    for path in files[:max_files]:
+        try:
+            size = path.stat().st_size
+            start = max(0, size - max_bytes_per_file)
+            with path.open("rb") as handle:
+                handle.seek(start)
+                data = handle.read()
+        except OSError:
+            continue
+        if start > 0:
+            newline = data.find(b"\n")
+            if newline >= 0:
+                data = data[newline + 1:]
+        for raw in data.splitlines():
+            if not any(needle in raw for needle in needles):
+                continue
+            try:
+                row = json.loads(raw.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(row, dict) and row.get("event") in event_names:
+                rows.append(row)
+    return rows
+
+
+def _event_order_key(row: dict) -> tuple[datetime.datetime, float]:
+    when = parse_utc(row.get("wall_time")) or datetime.datetime.min.replace(
+        tzinfo=datetime.timezone.utc)
+    try:
+        t = float(row.get("t") or 0.0)
+    except (TypeError, ValueError):
+        t = 0.0
+    return when, t
+
+
+def latest_event(rows: list[dict], event_name: str) -> dict | None:
+    matches = [row for row in rows if row.get("event") == event_name]
+    if not matches:
+        return None
+    return max(matches, key=_event_order_key)
+
+
+def normalize_repo_path(value: object) -> str:
+    text = str(value or "").replace("\\", "/").strip()
+    marker = "/build/game/generation-"
+    lowered = text.lower()
+    if marker in lowered:
+        text = text[lowered.index(marker) + 1:]
+    return text.lower()
+
+
+def client_loaded_generation(rows: list[dict]) -> tuple[str, int]:
+    row = latest_event(rows, "game.host.probe.started")
+    if not row:
+        return "", 0
+    fields = row.get("fields") or {}
+    dll = str(fields.get("dll") or "")
+    generation = 0
+    marker = "generation-"
+    if marker in dll:
+        tail = dll.split(marker, 1)[1]
+        digits = ""
+        for ch in tail:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        if digits:
+            generation = int(digits)
+    return dll, generation
+
+
+def run_normal_launch_gameplay_probe(client_journal: str, timeout: float = 60.0) -> dict:
+    """Run the isolated regression probe in the normally launched client."""
+    evidence = {"command": "rl_regression_probe", "returncode": None,
+                "command_output": "", "probe": None, "error": ""}
+    if not client_journal:
+        evidence["error"] = "client journal missing"
+        return evidence
+    try:
+        completed = subprocess.run(
+            [sys.executable, str(DEV_LOOP_SCRIPT), "--command",
+             "rl_regression_probe", "--command-timeout", str(timeout)],
+            cwd=ROOT, capture_output=True, text=True, timeout=timeout + 20)
+        evidence["returncode"] = completed.returncode
+        evidence["command_output"] = (
+            (completed.stdout or "") + (completed.stderr or ""))[-4000:]
+    except (OSError, subprocess.TimeoutExpired) as error:
+        evidence["error"] = f"{type(error).__name__}: {error}"
+        return evidence
+    rows = journal_event_rows(
+        client_journal,
+        {"vehicle.physics.backend.regression_probe"},
+        max_bytes_per_file=64 * 1024 * 1024)
+    probe = latest_event(rows, "vehicle.physics.backend.regression_probe")
+    if not probe:
+        evidence["error"] = "no vehicle.physics.backend.regression_probe event"
+        return evidence
+    evidence["probe"] = probe.get("fields") or {}
+    return evidence
+
+
+def gather_rocketgpu_launch_evidence(report: dict, stages: list[dict],
+                                     manifest: dict, *,
+                                     run_probe: bool = True) -> tuple[dict, dict]:
+    """Collect backend/identity/fix evidence for a normal dev-loop launch."""
+    baseline = read_json(ACCEPTED_BASELINE_PATH)
+    current = read_json(CURRENT_GAME_PATH)
+    instances = manifest.get("instances") or []
+    client = next((row for row in instances if row.get("role") == "client"), {})
+    server = next((row for row in instances if row.get("role") == "server"), {})
+    client_journal = str(client.get("journal_path") or "")
+    server_journal = str(server.get("journal_path") or "")
+    client_names = {
+        "game.host.probe.started",
+        "vehicle.physics.backend.selected",
+        "vehicle.physics.backend.failed",
+        "vehicle.physics.backend.init_failed",
+        "vehicle.physics.backend.ownership_conflict",
+        "vehicle.physics.backend.regression_probe",
+        "vehicle.prediction.disabled",
+        "arena.ball.state",
+        "arena.ball.soft_correct",
+        "vehicle.pose.server_error",
+        "vehicle.pose.server_divergence",
+    }
+    server_names = {
+        "game.hotness.summary",
+        "vehicle.physics.backend.selected",
+        "vehicle.physics.backend.failed",
+        "vehicle.physics.backend.init_failed",
+        "vehicle.physics.backend.ownership_conflict",
+    }
+    client_rows = journal_event_rows(client_journal, client_names,
+                                     max_bytes_per_file=64 * 1024 * 1024)
+    server_rows = journal_event_rows(server_journal, server_names)
+    client_selected = latest_event(client_rows,
+                                   "vehicle.physics.backend.selected")
+    server_selected = latest_event(server_rows,
+                                   "vehicle.physics.backend.selected")
+    server_selected_time = (_event_order_key(server_selected)
+                            if server_selected else None)
+    server_failure_rows = []
+    for row in server_rows:
+        if row.get("event") not in (
+                "vehicle.physics.backend.failed",
+                "vehicle.physics.backend.init_failed",
+                "vehicle.physics.backend.ownership_conflict"):
+            continue
+        if server_selected_time is not None and _event_order_key(row) < server_selected_time:
+            continue
+        server_failure_rows.append(row)
+    client_loaded_dll, client_loaded_gen = client_loaded_generation(client_rows)
+    hotness = latest_event(server_rows, "game.hotness.summary")
+    server_generation = 0
+    if hotness:
+        try:
+            server_generation = int((hotness.get("fields") or {}).get("generation") or 0)
+        except (TypeError, ValueError):
+            server_generation = 0
+    ball_state = latest_event(client_rows, "arena.ball.state")
+    ball_fields = (ball_state.get("fields") or {}) if ball_state else {}
+    probe_evidence = {"probe": None, "error": "", "returncode": None}
+    if run_probe:
+        probe_evidence = run_normal_launch_gameplay_probe(client_journal)
+    else:
+        probe = latest_event(client_rows,
+                             "vehicle.physics.backend.regression_probe")
+        probe_evidence["probe"] = (probe.get("fields") or {}) if probe else None
+    evidence = {
+        "required": is_rocket_league_launch(report, stages, manifest),
+        "published_generation": int(current.get("generation") or 0),
+        "published_dll": normalize_repo_path(current.get("dll")),
+        "client_loaded_dll": normalize_repo_path(client_loaded_dll),
+        "client_loaded_generation": client_loaded_gen,
+        "server_generation": server_generation,
+        "client_selected": (client_selected or {}).get("fields") or {},
+        "client_selected_found": bool(client_selected),
+        "server_selected": (server_selected or {}).get("fields") or {},
+        "server_selected_found": bool(server_selected),
+        "client_failure_events": sum(
+            1 for row in client_rows
+            if row.get("event") in (
+                "vehicle.physics.backend.failed",
+                "vehicle.physics.backend.init_failed",
+                "vehicle.physics.backend.ownership_conflict")),
+        "server_failure_events": len(server_failure_rows),
+        "soft_correct_count": sum(
+            1 for row in client_rows if row.get("event") == "arena.ball.soft_correct"),
+        "pose_server_error_count": sum(
+            1 for row in client_rows
+            if row.get("event") in (
+                "vehicle.pose.server_error", "vehicle.pose.server_divergence")),
+        "ball_state_found": bool(ball_state),
+        "ball_server_driven": bool(ball_fields.get("serverDriven")),
+        "prediction_disabled_count": sum(
+            1 for row in client_rows
+            if row.get("event") == "vehicle.prediction.disabled"),
+        "gameplay_probe": probe_evidence,
+    }
+    return evidence, baseline
+
+
+def validate_rocketgpu_launch_evidence(evidence: dict | None,
+                                       baseline: dict | None) -> list[str]:
+    failures: list[str] = []
+    if not evidence or not evidence.get("required"):
+        return failures
+    if not baseline:
+        failures.append("accepted RocketGPU baseline config is missing or unreadable")
+        baseline = {}
+    generation = evidence.get("published_generation") or 0
+    if generation <= 0:
+        failures.append("published game generation is missing in build/game/current.json")
+    if evidence.get("client_loaded_generation") != generation:
+        failures.append(
+            f"normal launch client loaded generation {evidence.get('client_loaded_generation')!r}, "
+            f"expected published generation {generation!r} "
+            f"(dll={evidence.get('client_loaded_dll')!r})")
+    if evidence.get("published_dll") and evidence.get("client_loaded_dll") != evidence.get("published_dll"):
+        failures.append(
+            f"normal launch client DLL {evidence.get('client_loaded_dll')!r} != "
+            f"published DLL {evidence.get('published_dll')!r}")
+    if evidence.get("server_generation") != generation:
+        failures.append(
+            f"server hotness generation {evidence.get('server_generation')!r} != "
+            f"published generation {generation!r}")
+
+    for role in ("client", "server"):
+        if not evidence.get(f"{role}_selected_found"):
+            failures.append(f"{role} journal has no vehicle.physics.backend.selected event")
+            continue
+        fields = evidence.get(f"{role}_selected") or {}
+        if fields.get("backend") != "rocketgpu":
+            failures.append(
+                f"normal dev-loop {role} selected backend {fields.get('backend')!r}, "
+                "expected 'rocketgpu'")
+        if fields.get("selection_source") != "default":
+            failures.append(
+                f"{role} backend selection source is {fields.get('selection_source')!r}, "
+                "expected 'default' (normal launch must not require env override)")
+        if "explicit_override" not in fields or fields.get("explicit_override") is not False:
+            failures.append(
+                f"{role} explicit_override is {fields.get('explicit_override')!r}, "
+                "expected false")
+
+    client_fields = evidence.get("client_selected") or {}
+    server_fields = evidence.get("server_selected") or {}
+    if client_fields.get("client_role") != "authoritative_snapshot_mirror":
+        failures.append(
+            "normal launch client backend role is "
+            f"{client_fields.get('client_role')!r}, expected "
+            "'authoritative_snapshot_mirror'")
+    if client_fields.get("local_solver") is not False:
+        failures.append(
+            "normal launch client local_solver is "
+            f"{client_fields.get('local_solver')!r}, expected false")
+    if evidence.get("prediction_disabled_count", 0) < 1:
+        failures.append(
+            "normal launch client has no vehicle.prediction.disabled event "
+            "(server-authoritative mirror not active)")
+    identity_keys = (
+        "engine_version", "reference_revision", "library_sha256",
+        "cache_key", "geometry_hash", "arena_manifest_sha256",
+        "collision_triangle_count", "tick_rate_hz",
+    )
+    for key in identity_keys:
+        client_value = client_fields.get(key)
+        server_value = server_fields.get(key)
+        if client_value is None or server_value is None:
+            failures.append(
+                f"{key} missing from client/server backend identity "
+                f"(client={client_value!r}, server={server_value!r})")
+        elif str(client_value) != str(server_value):
+            failures.append(
+                f"client/server backend identity mismatch for {key}: "
+                f"{client_value!r} != {server_value!r}")
+    solver = baseline.get("solver") or {}
+    arena = baseline.get("arena") or {}
+    expected_identity = {
+        "engine_version": solver.get("version"),
+        "reference_revision": solver.get("revision"),
+        "library_sha256": solver.get("library_sha256"),
+        "cache_key": solver.get("cache_key"),
+        "geometry_hash": arena.get("reference_manifest_sha256"),
+        "arena_manifest_sha256": arena.get("reference_manifest_sha256"),
+        "collision_triangle_count": arena.get("triangle_count"),
+        "tick_rate_hz": solver.get("tick_rate_hz"),
+    }
+    for key, expected in expected_identity.items():
+        if expected is None:
+            continue
+        for role, fields in (("client", client_fields), ("server", server_fields)):
+            actual = fields.get(key)
+            if actual is not None and str(actual) != str(expected):
+                failures.append(
+                    f"{role} accepted baseline mismatch for {key}: "
+                    f"{actual!r} != {expected!r}")
+    if evidence.get("client_failure_events", 0) > 0:
+        failures.append(
+            f"normal launch client logged {evidence.get('client_failure_events')} "
+            "backend initialization/ownership failure event(s)")
+    if evidence.get("server_failure_events", 0) > 0:
+        failures.append(
+            f"normal launch server logged {evidence.get('server_failure_events')} "
+            "backend initialization/ownership failure event(s) after selection")
+    if not evidence.get("ball_state_found"):
+        failures.append("client journal has no arena.ball.state sample for the normal launch")
+    elif not evidence.get("ball_server_driven"):
+        failures.append(
+            "normal launch client arena ball is not serverDriven (ball snap ownership fix missing)")
+    if evidence.get("soft_correct_count", 0) != 0:
+        failures.append(
+            f"normal launch client logged {evidence.get('soft_correct_count')} "
+            "arena.ball.soft_correct event(s) (duplicate prediction fix missing)")
+    if evidence.get("pose_server_error_count", 0) != 0:
+        failures.append(
+            f"normal launch client logged {evidence.get('pose_server_error_count')} "
+            "vehicle.pose.server_error/server_divergence event(s)")
+    probe = evidence.get("gameplay_probe") or {}
+    fields = probe.get("probe")
+    if probe.get("returncode") not in (0, None) or not fields:
+        failures.append(
+            "normal launch gameplay regression probe did not complete "
+            f"(rc={probe.get('returncode')!r}, error={probe.get('error') or '-'})")
+    else:
+        for key in ("ok", "mapping_ok", "input_directions_ok", "infinite_boost_ok"):
+            if fields.get(key) is not True:
+                failures.append(
+                    f"normal launch regression probe field {key!r} is "
+                    f"{fields.get(key)!r}, expected true")
+    return failures
+
+
 if os.name == "nt":
     from ctypes import wintypes
 
@@ -327,7 +701,9 @@ def validate_evidence(report: dict, stages: list[dict], manifest: dict,
                       snapshots: dict, window: dict, *,
                       daemon: dict | None = None,
                       processes: dict | None = None,
-                      freshness: dict | None = None) -> list[str]:
+                      freshness: dict | None = None,
+                      physics: dict | None = None,
+                      baseline: dict | None = None) -> list[str]:
     """Return every failed acceptance item; an empty list is a pass."""
     failures: list[str] = []
     if report.get("result") != "succeeded":
@@ -439,11 +815,13 @@ def validate_evidence(report: dict, stages: list[dict], manifest: dict,
                 failures.append(
                     f"{name} is stale: last evidence {age:.1f}s old "
                     f"(max {max_age:.0f}s)")
+    failures.extend(validate_rocketgpu_launch_evidence(physics, baseline))
     return failures
 
 
 def gather_and_validate(report: dict, *, rpc_timeout: float = 5.0,
-                       max_event_age_ms: float = 120000.0) -> dict:
+                       max_event_age_ms: float = 120000.0,
+                       run_probe: bool = True) -> dict:
     launch_id = str(report.get("launch_id") or "")
     stages = launch_report.stages(ROOT, launch_id)
     manifest_path, manifest = run_manifest_for(report, stages)
@@ -479,9 +857,12 @@ def gather_and_validate(report: dict, *, rpc_timeout: float = 5.0,
     ages["manifest_age_s"] = (round((now - manifest_updated).total_seconds(), 1)
                              if manifest_updated else None)
     freshness = {**ages, "max_age_s": max_event_age_ms / 1000.0}
+    physics, baseline = gather_rocketgpu_launch_evidence(
+        report, stages, manifest, run_probe=run_probe)
     failures = validate_evidence(report, stages, manifest, snapshots, window,
                                  daemon=daemon, processes=processes,
-                                 freshness=freshness)
+                                 freshness=freshness, physics=physics,
+                                 baseline=baseline)
     return {
         "launch_id": launch_id,
         "request_id": report.get("request_id") or "",
@@ -502,6 +883,22 @@ def gather_and_validate(report: dict, *, rpc_timeout: float = 5.0,
         "snapshots": snapshots.get("matched", 0),
         "window_title": window.get("title", ""),
         "window_visible": bool(window.get("visible")),
+        "physics": {
+            "required": bool(physics.get("required")),
+            "published_generation": physics.get("published_generation"),
+            "client_loaded_generation": physics.get("client_loaded_generation"),
+            "server_generation": physics.get("server_generation"),
+            "client_backend": (physics.get("client_selected") or {}).get("backend"),
+            "server_backend": (physics.get("server_selected") or {}).get("backend"),
+            "client_selection_source": (
+                physics.get("client_selected") or {}).get("selection_source"),
+            "server_selection_source": (
+                physics.get("server_selected") or {}).get("selection_source"),
+            "ball_server_driven": physics.get("ball_server_driven"),
+            "soft_correct_count": physics.get("soft_correct_count"),
+            "gameplay_probe_ok": (
+                (physics.get("gameplay_probe") or {}).get("probe") or {}).get("ok"),
+        },
         "failures": failures,
         "passed": not failures,
     }
@@ -521,6 +918,18 @@ def print_human(summary: dict) -> None:
           f"window={summary['window_title'] or '-'} visible={summary['window_visible']}")
     print(f"  freshness: {summary['journal_ages_s']}")
     print(f"  snapshot: {summary['snapshots']} matching event(s) in {summary['client_journal'] or '-'}")
+    physics = summary.get("physics") or {}
+    if physics.get("required"):
+        print(f"  generation: published={physics.get('published_generation')} "
+              f"client_dll={physics.get('client_loaded_generation')} "
+              f"server={physics.get('server_generation')}")
+        print(f"  backend: client={physics.get('client_backend') or '-'} "
+              f"({physics.get('client_selection_source') or '-'}) "
+              f"server={physics.get('server_backend') or '-'} "
+              f"({physics.get('server_selection_source') or '-'})")
+        print(f"  fixes: ball_server_driven={physics.get('ball_server_driven')} "
+              f"soft_correct={physics.get('soft_correct_count')} "
+              f"probe_ok={physics.get('gameplay_probe_ok')}")
     for failure in summary["failures"]:
         print(f"  FAIL: {failure}")
 
@@ -543,6 +952,12 @@ def main(argv: list[str] | None = None) -> int:
     state = read_json(STATE_PATH)
     live_clients = [row for row in (state.get("instances") or [])
                     if row.get("role") == "client" and row.get("state") == "online"]
+    if not args.check_only and os.environ.get("MIMITA_RL_PHYSICS_BACKEND"):
+        print(
+            "FAIL: unset MIMITA_RL_PHYSICS_BACKEND before running the normal "
+            "dev-loop launch regression test; RocketGPU must be the default",
+            file=sys.stderr)
+        return 2
     if live_clients and not args.force and not args.check_only:
         message = (
             "refusing to replace live same-checkout client(s) "
@@ -575,7 +990,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     summary = gather_and_validate(report, rpc_timeout=args.rpc_timeout,
-                                  max_event_age_ms=args.max_event_age_ms)
+                                  max_event_age_ms=args.max_event_age_ms,
+                                  run_probe=not args.check_only)
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
