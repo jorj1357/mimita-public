@@ -1,13 +1,13 @@
 # jorj1357 Hiring Portfolio
 
-Status: TARGET CONTRACT, first visual draft
+Status: TARGET CONTRACT, source implemented; browser review passed locally; production deployment blocked on human decision for the stale website release backlog (migration 009)
 Issue: `issue-26f37e25bb69`
 Route: `/jorj1357/portfolio`
 
 ## Purpose
 
-Help a prospective teammate or employer understand within seconds what Tyler
-can build and how he works. The page shows concrete systems and reasoning
+Help a prospective teammate or employer understand within seconds what the
+author can build and how they work. The page shows concrete systems and reasoning
 through diagrams, motion, and short explanations. It keeps the existing Mimita
 black-background and MingLiU visual identity while giving the portfolio its own
 clear navigation and visual rhythm.
@@ -102,6 +102,15 @@ must be decorative and non-blocking.
 
 ## History and open items
 
+- 2026-12-15 local review (agent `mobile-controls-toggle`): Vite production build
+  passed; `/jorj1357/portfolio` loaded directly in the in-app browser with no
+  console errors. Confirmed black body background, MingLiU font, all seven
+  sections, working section hash links, working workflow tabs, contact/GitHub
+  links, and no horizontal overflow at 1000 px and in a 390 px frame. Removed an
+  unverified real-name footer label and used `JORJ1357`. Production
+  `mimita.fun` still serves a Sep 7 build without the route; the documented
+  website release path `f94b5636..HEAD` includes `009_social_features.sql`,
+  which requires separate human approval.
 - First draft: visuals are diagrams and a stylized motion scene, not supplied
   gameplay recordings. Replace or supplement them with real footage after the
   user picks which clips to feature.

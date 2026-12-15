@@ -149,7 +149,7 @@ export default function Portfolio() {
       </section>
 
       <footer className="portfolio-footer">
-        <div className="footer-orbit" aria-hidden="true">J</div><p className="eyebrow">HAVE A SYSTEM YOU WANT TO MAKE REAL?</p><h2>Let’s build<br /><em>the playable version.</em></h2><div className="footer-actions"><a className="button-primary" href="mailto:hello@mimita.fun">EMAIL ME <span>↗</span></a><a className="button-quiet" href="https://github.com/jorj1357/mimita-public" target="_blank" rel="noreferrer">EXPLORE THE REPO <span>↗</span></a></div><div className="footer-meta"><span>TYLER “JORJ1357” ALI</span><span>BUILT INSIDE MIMITA.FUN</span><a href="/jorj1357">MUSIC + SOCIALS ↗</a><a href="#top">BACK TO TOP ↑</a></div>
+        <div className="footer-orbit" aria-hidden="true">J</div><p className="eyebrow">HAVE A SYSTEM YOU WANT TO MAKE REAL?</p><h2>Let’s build<br /><em>the playable version.</em></h2><div className="footer-actions"><a className="button-primary" href="mailto:hello@mimita.fun">EMAIL ME <span>↗</span></a><a className="button-quiet" href="https://github.com/jorj1357/mimita-public" target="_blank" rel="noreferrer">EXPLORE THE REPO <span>↗</span></a></div><div className="footer-meta"><span>JORJ1357</span><span>BUILT INSIDE MIMITA.FUN</span><a href="/jorj1357">MUSIC + SOCIALS ↗</a><a href="#top">BACK TO TOP ↑</a></div>
       </footer>
     </main>
   )
