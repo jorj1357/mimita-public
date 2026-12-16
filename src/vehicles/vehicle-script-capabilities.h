@@ -50,6 +50,12 @@ bool setScore(int blue, int orange, uint32_t tick, std::string* error);
 bool commitMode(const json& revisionArg, const json& stateArg, const json& eventsArg,
                 uint32_t tick, std::string* error);
 json readMode();
+
+// Server-authoritative team/bot roster commands (Task 2).
+json botConfig();
+bool applyVehicleBotsCommand(const std::string& args, uint32_t tick, std::string* message);
+bool setPlayerTeam(uint32_t actorId, const std::string& team, uint32_t tick,
+                   std::string* message);
 // Called by the script host when a script callback fails; committed state is kept.
 void markModeFault(const std::string& reason);
 

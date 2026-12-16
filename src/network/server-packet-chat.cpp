@@ -23,6 +23,7 @@
 #include "network/network-events.h"
 #include "network/chat-rate-limiter.h"
 #include "vehicles/rocketsim-backend.h"
+#include "vehicles/vehicle-script-capabilities.h"
 #include "vehicles/vehicle-system.h"
 #include "void-death/void-death.h"
 #include "config/networking-config.h"
@@ -1008,6 +1009,44 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
         const auto list = liveAdminPlayerList(players);
         const std::string text = formatAdminPlayerList(list);
         ack(true, text.c_str());
+        return;
+    }
+
+    if (commandStr == "vehicle_bots" || commandStr.rfind("vehicle_bots ", 0) == 0)
+    {
+        if (!serverAdminAccessEnabled(it->second))
+        {
+            ack(false, "rejected: no admin access");
+            return;
+        }
+        const std::string args = commandStr.size() > 12 ? commandStr.substr(13)
+                                                         : std::string();
+        std::string message;
+        const bool accepted =
+            VehicleScriptCapabilities::applyVehicleBotsCommand(args, tick, &message);
+        ack(accepted, message.c_str());
+        return;
+    }
+
+    if (commandStr.rfind("vehicle_team ", 0) == 0)
+    {
+        std::string team = commandStr.substr(13);
+        for (char& c : team)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        int teamIndex = -2;
+        if (team == "blue") teamIndex = 0;
+        else if (team == "orange") teamIndex = 1;
+        else if (team == "spectator" || team == "spec") teamIndex = -1;
+        if (teamIndex == -2)
+        {
+            ack(false, "rejected: usage vehicle_team blue|orange|spectator");
+            return;
+        }
+        it->second.matchTeam = teamIndex;
+        std::string message;
+        const bool accepted = VehicleScriptCapabilities::setPlayerTeam(
+            it->second.id, team == "spec" ? std::string("spectator") : team, tick, &message);
+        ack(accepted, message.c_str());
         return;
     }
 

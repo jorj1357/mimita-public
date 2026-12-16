@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities vehicle.list, vehicle.observe, vehicle.claim_controller, vehicle.set_controls, vehicle.set_input_gate, vehicle.pads, ball.observe, team.set, ai.load_model, ai.create_session, ai.infer, ai.poll, log.info, world.get_time
+-- @capabilities vehicle.list, vehicle.observe, vehicle.claim_controller, vehicle.release_controller, vehicle.set_controls, vehicle.set_input_gate, vehicle.pads, vehicle.bot_config, vehicle.spawn, vehicle.despawn, ball.observe, team.set, ai.load_model, ai.create_session, ai.infer, ai.poll, ai.destroy, log.info, world.get_time
 -- Whiskers V5 Luau model adapter and one-bot scheduler (issue-e861af9f7a13).
 -- Generated from action-table.json by generate_luau_adapter.py; encoder is a
 -- port of upstream whiskers/obs.py (ball_pred=true, opp_inputs=false).
@@ -366,46 +366,186 @@ local function buildObservationTensor(handles, selfHandle)
     return tensor
 end
 
-local model, session, vehicleHandle, owner = nil, nil, nil, {kind = "bot", id = 1001}
-local initialized, pendingJob, pendingTick, heldControls = false, nil, nil, nil
 local TICK_PERIOD = 4 -- 15 Hz at 60 Hz simulation ticks
 local MAX_STALE_TICKS = 8
+local models = {}
+local bots = {}
+local failedUntil = {}
 
 local function currentTick()
     return math.floor(mimita.world.get_time() * 60.0 + 0.5)
 end
 
-local function initBot()
-    model = mimita.ai.load_model("whiskers_v5")
-    if not model then return false end
-    session = mimita.ai.create_session(model, {1, 462})
-    if not session then return false end
-    local handles = mimita.vehicle.list()
-    if not handles or #handles == 0 then return false end
+local function getModel(modelId)
+    if models[modelId] ~= nil then return models[modelId] end
+    local model = mimita.ai.load_model(modelId)
+    if model then models[modelId] = model end
+    return model
+end
+
+local function releaseBot(key, rec)
+    if not rec then rec = bots[key] end
+    if not rec then return end
+    if rec.vehicle then
+        if rec.owner then mimita.vehicle.release_controller(rec.vehicle, rec.owner) end
+        if rec.spawned then mimita.vehicle.despawn(rec.vehicle) end
+    end
+    if rec.session then mimita.ai.destroy(rec.session) end
+    bots[key] = nil
+end
+
+local function spawnPose(team, slot)
+    local side = (team == "orange") and 1.0 or -1.0
+    local lateral = 0.0
+    if slot == 2 then lateral = 2.5 elseif slot == 3 then lateral = -2.5 end
+    local row = math.floor((slot - 1) / 2)
+    return {side * (40.0 + row * 3.0), lateral, 0.35}
+end
+
+local function spawnBot(key, team, slot, ownerId, modelId)
+    local owner = {kind = "bot", id = ownerId}
+    local handles = mimita.vehicle.list() or {}
+    local used = {}
+    for _, rec in pairs(bots) do
+        if rec and rec.vehicle then used[rec.vehicle.id] = true end
+    end
     local chosen = nil
+    local chosenObs = nil
+    local bestScore = -1
     for _, h in ipairs(handles) do
-        local obs = mimita.vehicle.observe(h)
-        if obs and obs.controller and obs.controller.kind == "none" then
-            if not chosen or obs.team == "orange" then chosen = h end
+        if not used[h.id] then
+            local obs = mimita.vehicle.observe(h)
+            if obs and obs.controller and obs.controller.kind == "none" then
+                local score = 1
+                if team == "auto" then
+                    if obs.team == "orange" then score = 2 end
+                elseif obs.team == team then
+                    score = 2
+                end
+                if score > bestScore then
+                    bestScore = score
+                    chosen = h
+                    chosenObs = obs
+                end
+            end
         end
     end
-    if not chosen then return false end
-    if not mimita.vehicle.claim_controller(chosen, owner) then return false end
-    local obs = mimita.vehicle.observe(chosen)
-    if obs then mimita.team.set(chosen, obs.team) end
-    vehicleHandle = chosen
-    mimita.log.info("whiskers bot ready vehicle=" .. tostring(chosen.id) ..
-                    " team=" .. tostring(obs and obs.team or "?"))
-    return true
+    local spawned = false
+    if not chosen then
+        local pos = spawnPose(team, slot)
+        local yaw = (team == "orange") and 180.0 or 0.0
+        chosen = mimita.vehicle.spawn({
+            template = "octane_rl", position = pos, yaw = yaw,
+            team = team, driver_actor_id = ownerId,
+        })
+        spawned = chosen ~= nil
+        chosenObs = nil
+    end
+    if not chosen then return nil end
+    if not mimita.vehicle.claim_controller(chosen, owner) then
+        if spawned then mimita.vehicle.despawn(chosen) end
+        return nil
+    end
+    local assignedTeam = team
+    if team == "auto" then
+        local obs = mimita.vehicle.observe(chosen)
+        assignedTeam = (obs and obs.team == "orange") and "orange" or "blue"
+    else
+        mimita.team.set(chosen, team)
+    end
+    local model = getModel(modelId)
+    if not model then
+        releaseBot(key, {vehicle = chosen, owner = owner, spawned = spawned})
+        return nil
+    end
+    local session = mimita.ai.create_session(model, {1, 462})
+    if not session then
+        releaseBot(key, {vehicle = chosen, owner = owner, spawned = spawned})
+        return nil
+    end
+    local rec = {
+        key = key, team = assignedTeam, owner = owner, ownerId = ownerId,
+        vehicle = chosen, session = session, modelId = modelId, spawned = spawned,
+        pendingJob = nil, pendingTick = nil, controls = nil,
+    }
+    bots[key] = rec
+    return rec
+end
+
+local function sortedBotKeys()
+    local keys = {}
+    for k in pairs(bots) do keys[#keys + 1] = k end
+    table.sort(keys)
+    return keys
+end
+
+local function reconcile(config, tick)
+    local desired = {}
+    local order = {}
+    if config.auto then
+        local d = {key = "legacy", team = "auto", slot = 1, ownerId = 1001, modelId = "whiskers_v5"}
+        desired[d.key] = d
+        order[#order + 1] = d
+    else
+        for _, team in ipairs({"blue", "orange"}) do
+            local tc = config[team]
+            local count = tc and tonumber(tc.count) or 0
+            local model = (tc and tc.model) or "whiskers_v5"
+            if count < 0 then count = 0 end
+            for slot = 1, count do
+                local ownerId = ((team == "blue") and 1000 or 2000) + slot
+                local d = {
+                    key = team .. ":" .. tostring(slot), team = team, slot = slot,
+                    ownerId = ownerId, modelId = model,
+                }
+                desired[d.key] = d
+                order[#order + 1] = d
+            end
+        end
+    end
+    local remove = {}
+    for key in pairs(bots) do
+        if not desired[key] then remove[#remove + 1] = key end
+    end
+    table.sort(remove)
+    for _, key in ipairs(remove) do releaseBot(key, bots[key]) end
+    for _, d in ipairs(order) do
+        local rec = bots[d.key]
+        if rec and rec.modelId ~= d.modelId then
+            releaseBot(d.key, rec)
+            rec = nil
+        end
+        if rec then
+            local obs = mimita.vehicle.observe(rec.vehicle)
+            if not obs then
+                releaseBot(d.key, rec)
+                rec = nil
+            end
+        end
+        if not rec then
+            if failedUntil[d.key] == nil or tick >= failedUntil[d.key] then
+                rec = spawnBot(d.key, d.team, d.slot, d.ownerId, d.modelId)
+                if rec then
+                    failedUntil[d.key] = nil
+                    mimita.log.info("whiskers bot ready key=" .. d.key ..
+                        " vehicle=" .. tostring(rec.vehicle.id) ..
+                        " team=" .. tostring(rec.team) ..
+                        " owner=" .. tostring(d.ownerId))
+                else
+                    failedUntil[d.key] = tick + 120
+                end
+            end
+        end
+    end
 end
 
 local function decodeAction(logits)
     local bestIndex, bestValue = 1, -1e30
     for i = 1, 90 do
-        local v = logits[i + 0] or logits[i]
-        if i <= #logits then
-            v = logits[i]
-            if v > bestValue then bestValue = v; bestIndex = i end
+        local v = logits[i]
+        if v ~= nil and v > bestValue then
+            bestValue = v
+            bestIndex = i
         end
     end
     local row = ACTIONS[bestIndex]
@@ -424,43 +564,56 @@ local function decodeAction(logits)
 end
 
 mimita.on_tick(function()
-    if not initialized then
-        initialized = initBot()
-        if not initialized then return end
-    end
+    local config = mimita.vehicle.bot_config()
+    if not config then return end
     local tick = currentTick()
-    if pendingJob ~= nil then
-        local status = mimita.ai.poll(pendingJob)
-        if status and status.status ~= "pending" then
-            local job = pendingJob
-            pendingJob = nil
-            if status.status == "ready" and status.tensor then
-                local observationTick = tonumber(status.observation_tick) or pendingTick or tick
-                if tick - observationTick <= MAX_STALE_TICKS then
-                    local controls, index = decodeAction(status.tensor)
-                    heldControls = controls
-                else
-                    mimita.log.warn("whiskers discarded stale inference tick=" .. tostring(observationTick))
+    reconcile(config, tick)
+    local keys = sortedBotKeys()
+    if #keys == 0 then return end
+    for _, key in ipairs(keys) do
+        local rec = bots[key]
+        if rec and rec.pendingJob ~= nil then
+            local status = mimita.ai.poll(rec.pendingJob)
+            if status and status.status ~= "pending" then
+                rec.pendingJob = nil
+                if status.status == "ready" and status.tensor then
+                    local observationTick = tonumber(status.observation_tick) or rec.pendingTick or tick
+                    if tick - observationTick <= MAX_STALE_TICKS then
+                        rec.controls = decodeAction(status.tensor)
+                    else
+                        mimita.log.warn("whiskers discarded stale inference key=" .. key ..
+                            " tick=" .. tostring(observationTick))
+                    end
+                elseif status.status == "failed" then
+                    mimita.log.warn("whiskers inference failed key=" .. key .. ": " ..
+                        tostring(status.error))
                 end
-            elseif status.status == "failed" then
-                mimita.log.warn("whiskers inference failed: " .. tostring(status.error))
             end
-            if job == nil then pendingJob = nil end
         end
     end
-    if tick % TICK_PERIOD == 0 and pendingJob == nil then
+    if tick % TICK_PERIOD == 0 then
         local handles = mimita.vehicle.list()
         if handles and #handles > 0 then
-            local tensor, err = buildObservationTensor(handles, vehicleHandle)
-            if tensor then
-                local job = mimita.ai.infer(session, tensor)
-                if job then pendingJob = job; pendingTick = tick end
-            elseif err then
-                mimita.log.warn("whiskers observation failed: " .. tostring(err))
+            for _, key in ipairs(keys) do
+                local rec = bots[key]
+                if rec and rec.pendingJob == nil then
+                    local tensor = buildObservationTensor(handles, rec.vehicle)
+                    if tensor then
+                        local job = mimita.ai.infer(rec.session, tensor)
+                        if job then
+                            rec.pendingJob = job
+                            rec.pendingTick = tick
+                        end
+                    end
+                end
             end
         end
     end
-    if heldControls then
-        mimita.vehicle.set_controls(vehicleHandle, heldControls)
+    keys = sortedBotKeys()
+    for _, key in ipairs(keys) do
+        local rec = bots[key]
+        if rec and rec.controls then
+            mimita.vehicle.set_controls(rec.vehicle, rec.controls)
+        end
     end
 end)

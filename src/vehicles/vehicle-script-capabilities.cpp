@@ -1,6 +1,7 @@
 // Native vehicle AI capability layer exposed to Luau.
 #include "vehicles/vehicle-script-capabilities.h"
 
+#include "ai/model-manifest.h"
 #include "debug/structured-log.h"
 #include "gamemode/arena-ball.h"
 #include "gamemode/map-config.h"
@@ -12,7 +13,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <mutex>
+#include <sstream>
 #include <unordered_map>
 #include <vector>
 
@@ -44,12 +47,50 @@ struct ModeState {
 ModeState gMode;
 uint64_t gAnnounceSerial = 0;
 
+struct BotTeamSetting {
+    int count = 0;
+    std::string model = "whiskers_v5";
+};
+BotTeamSetting gBotTeam[2];
+bool gBotLegacyAuto = true;
+
+int engineTeamCapacity()
+{
+    std::ifstream in("config/gamemodes/vehicle_freeplay.json", std::ios::binary);
+    if (!in)
+        return 8;
+    try {
+        json doc;
+        in >> doc;
+        int capacity = 0;
+        if (doc.contains("teams") && doc.at("teams").is_array()) {
+            for (const auto& team : doc.at("teams"))
+                if (team.is_object() && team.contains("capacity") &&
+                    team.at("capacity").is_number_integer())
+                    capacity = std::max(capacity, team.at("capacity").get<int>());
+        }
+        return capacity > 0 ? capacity : 8;
+    } catch (...) {
+        return 8;
+    }
+}
+
 void emit(const char* name, const std::string& correlationId, const std::string& reason,
           uint32_t tick, const json& fields = json::object())
 {
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Physics, StructuredLevel::Important, name, correlationId,
         reason, tick, fields, __FILE__, __LINE__, __func__);
+}
+
+void emitRosterChanged(const std::string& team, const std::string& actorOrBot,
+                       const std::string& result, uint32_t tick, const json& extra = json::object())
+{
+    json fields{{"round", 0}, {"team", team}, {"actor_or_bot", actorOrBot},
+                {"result", result}};
+    for (auto it = extra.begin(); it != extra.end(); ++it)
+        fields[it.key()] = it.value();
+    emit("vehicle.match.roster_changed", "roster", result, tick, fields);
 }
 
 uint64_t controlsHash(const VehicleInput& in)
@@ -853,6 +894,134 @@ void markModeFault(const std::string& reason)
 {
     std::lock_guard<std::mutex> lock(gStateMutex);
     gMode.fault = reason;
+}
+
+json botConfig()
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    return json{
+        {"auto", gBotLegacyAuto},
+        {"blue", {{"count", gBotTeam[0].count}, {"model", gBotTeam[0].model}}},
+        {"orange", {{"count", gBotTeam[1].count}, {"model", gBotTeam[1].model}}},
+    };
+}
+
+bool applyVehicleBotsCommand(const std::string& args, uint32_t tick, std::string* message)
+{
+    std::istringstream stream(args);
+    std::string first;
+    stream >> first;
+    auto reply = [&](bool ok, const std::string& text, const std::string& team,
+                     const std::string& target) {
+        if (message) *message = text;
+        emitRosterChanged(team, target, ok ? "ok" : "rejected", tick,
+                          json{{"reason", ok ? "ok" : text}});
+        return ok;
+    };
+    if (first.empty()) {
+        if (message) *message = "rejected: usage vehicle_bots blue|orange <n> [model] | clear";
+        return false;
+    }
+    if (first == "clear") {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        gBotTeam[0].count = 0;
+        gBotTeam[1].count = 0;
+        gBotLegacyAuto = false;
+        if (message) *message = "applied: vehicle_bots clear";
+        emitRosterChanged("blue", "bots:0", "ok", tick, json{{"reason", "ok"}});
+        emitRosterChanged("orange", "bots:0", "ok", tick, json{{"reason", "ok"}});
+        return true;
+    }
+    const int teamIdx = first == "blue" ? 0 : (first == "orange" ? 1 : -1);
+    if (teamIdx < 0)
+        return reply(false, "rejected: team must be blue|orange", "", first);
+    std::string countText;
+    if (!(stream >> countText))
+        return reply(false, "rejected: usage vehicle_bots blue|orange <n> [model]",
+                     first, first);
+    int count = -1;
+    try {
+        size_t used = 0;
+        count = std::stoi(countText, &used);
+        if (used != countText.size()) count = -1;
+    } catch (...) {
+        count = -1;
+    }
+    if (count < 0)
+        return reply(false, "rejected: invalid bot count", first, countText);
+    std::string model;
+    stream >> model;
+    std::string currentModel;
+    {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        currentModel = gBotTeam[teamIdx].model;
+    }
+    if (model.empty())
+        model = currentModel;
+    if (count == 0) {
+        if (!model.empty() && model != currentModel) {
+            ModelManifest manifest;
+            std::string err;
+            const std::string manifestPath = "config/models/" + model + ".json";
+            if (!loadModelManifest(manifestPath, manifest, &err))
+                return reply(false, "rejected: unknown model " + model, first, model);
+        }
+        {
+            std::lock_guard<std::mutex> lock(gStateMutex);
+            gBotTeam[teamIdx].count = 0;
+            gBotTeam[teamIdx].model = model;
+            gBotLegacyAuto = false;
+        }
+        std::string text = "applied: vehicle_bots " + first + " 0";
+        if (message) *message = text;
+        emitRosterChanged(first, "bots:0", "ok", tick, json{{"reason", "ok"}});
+        return true;
+    }
+    ModelManifest manifest;
+    std::string err;
+    const std::string manifestPath = "config/models/" + model + ".json";
+    if (!loadModelManifest(manifestPath, manifest, &err))
+        return reply(false, "rejected: unknown model " + model, first, model);
+    const auto& sizes = manifest.declaredTeamSizes;
+    if (std::find(sizes.begin(), sizes.end(), count) == sizes.end()) {
+        const int maxSupported = sizes.empty() ? 0 : *std::max_element(sizes.begin(), sizes.end());
+        return reply(false, "rejected: model " + model + " supports team sizes up to " +
+                     std::to_string(maxSupported) + " (got " + std::to_string(count) + ")",
+                     first, model);
+    }
+    const int capacity = engineTeamCapacity();
+    if (count > capacity)
+        return reply(false, "rejected: engine team capacity is " + std::to_string(capacity),
+                     first, model);
+    {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        gBotTeam[teamIdx].count = count;
+        gBotTeam[teamIdx].model = model;
+        gBotLegacyAuto = false;
+    }
+    if (message)
+        *message = "applied: vehicle_bots " + first + " " + std::to_string(count) +
+                   " " + model;
+    emitRosterChanged(first, "bots:" + std::to_string(count) + ":" + model, "ok", tick,
+                      json{{"reason", "ok"}, {"count", count}, {"model", model}});
+    return true;
+}
+
+bool setPlayerTeam(uint32_t actorId, const std::string& team, uint32_t tick,
+                   std::string* message)
+{
+    const int teamIdx = teamFromName(team);
+    if (actorId == 0 || teamIdx == -2) {
+        if (message) *message = "rejected: usage vehicle_team blue|orange|spectator";
+        return false;
+    }
+    ServerGamemodeState& d = serverGamemodeState();
+    d.communityTeams[actorId] = teamIdx;
+    d.stateBroadcastPending = true;
+    if (message) *message = "applied: vehicle_team " + team;
+    emitRosterChanged(team, std::to_string(actorId), "ok", tick,
+                      json{{"reason", "ok"}});
+    return true;
 }
 
 json announce(const std::string& text, double seconds, uint32_t tick)
