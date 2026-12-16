@@ -1,7 +1,7 @@
 {
  "schema": "mimita.vehicle_ai.clean_checkout_verification.v1",
- "commit": "c2bbf84a19b9c1b5d37b987a0b6c57fc9b711ecf",
- "archive_file_count": 9738,
+ "commit": "6e409ca354063d8eff4b6b69d2688654840a0de9",
+ "archive_file_count": 9749,
  "checks": {
   "required_files_present": true,
   "model_onnx_hash_matches_manifest": true,
