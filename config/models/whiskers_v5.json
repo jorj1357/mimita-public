@@ -1,0 +1,59 @@
+{
+  "id": "whiskers_v5",
+  "display_name": "Whiskers V5",
+  "version": "c301ec471a6b94c0f61d4256e334f5baef6ecd0d",
+  "attribution": "Whiskers V5, adventure-gpt/whiskers-v5-bot, MIT",
+  "source_repository": "https://github.com/adventure-gpt/whiskers-v5-bot",
+  "source_commit": "c301ec471a6b94c0f61d4256e334f5baef6ecd0d",
+  "license": {
+    "spdx": "MIT",
+    "license_file": "models/whiskers_v5/c301ec471a6b94c0f61d4256e334f5baef6ecd0d/LICENSE.txt",
+    "commercial_use_permitted": true,
+    "redistribution_permitted": true,
+    "obligation": "preserve copyright and permission notice in distributed copies"
+  },
+  "weights": {
+    "file": "src/model.pt",
+    "sha256": "49b757e058f86317d4b37b163e0c36bc2742854a3c80da501c1decc0306f3ef7",
+    "format": "PyTorch checkpoint containing actor weights only"
+  },
+  "model": {
+    "file": "models/whiskers_v5/c301ec471a6b94c0f61d4256e334f5baef6ecd0d/model.onnx",
+    "sha256": "02eed719e26a122e4fff6e6149690b350869812ac3eed92d9a8087d9601ddf0d",
+    "runtime": "onnxruntime_cpu",
+    "runtime_version": "1.24.3",
+    "input_name": "observation",
+    "output_name": "logits",
+    "input_shape": ["batch", 462],
+    "output_shape": ["batch", 90],
+    "input_dtype": "float32",
+    "output_dtype": "float32"
+  },
+  "inference": {
+    "decision_interval_rlbot_ticks": 8,
+    "decision_hz_at_120hz": 15,
+    "operating_system": "CPU",
+    "intra_op_threads": 1
+  },
+  "observation": {
+    "encoder": "whiskers/obs.py ObsBuilder(ball_pred=true, opp_inputs=false)",
+    "dimension": 462,
+    "global_dimension": 297,
+    "other_car_slots": 5,
+    "car_features_per_slot": 33,
+    "maximum_team_size_architecturally_representable": 3,
+    "demonstrated_competence": "1v1 only in published comparison; 2v2/3v3 unmeasured"
+  },
+  "action_table": {
+    "file": "devscripts/experiments/vehicle_ai/action-table.json",
+    "sha256": "ea59c649183cabc00bc9f5db9f75d4f1b32de4b4496c0d4c4684175c10332ca6",
+    "count": 90,
+    "controls": ["throttle", "steer", "pitch", "yaw", "roll", "jump", "boost", "handbrake"],
+    "selection": "argmax of logits"
+  },
+  "declared_team_sizes": [1, 2, 3],
+  "dependencies": {
+    "python_runtime": false,
+    "onnxruntime": "1.24.3"
+  }
+}

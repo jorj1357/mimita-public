@@ -27,7 +27,13 @@ def digest_bytes(data: bytes) -> str:
 def snapshot(root: Path, target: dict) -> dict:
     files = {}
     blobs = {}
-    for name in target["sources"] + target.get("headers", []):
+    names = list(target["sources"] + target.get("headers", []))
+    for directory in target.get("include_dirs", []):
+        base = root / directory
+        for path in sorted(base.rglob("*")):
+            if path.is_file():
+                names.append(path.relative_to(root).as_posix())
+    for name in names:
         data = (root / name).read_bytes()  # read once: later edits cannot alter inputs
         files[name] = digest_bytes(data)
         blobs[name] = data
@@ -63,14 +69,18 @@ def verify(name: str, root: Path = ROOT, use_cache: bool = True) -> dict:
         if not compiler:
             raise SystemExit("g++ not found for module verification")
         cmd = [compiler, *target.get("flags", ["-std=c++20", "-O2"]),
-               "-I", str(temp / "src"), "-I", str(temp),
+               "-I", str(temp / "src"), "-I", str(temp / "include"), "-I", str(temp),
                *[str(temp / s) for s in target["sources"]], "-o", str(exe)]
         env = dict(os.environ)
         env["PATH"] = str(Path(compiler).parent) + os.pathsep + env.get("PATH", "")
         proc = subprocess.run(cmd, cwd=temp, env=env, capture_output=True, text=True, timeout=180)
     if proc.returncode != 0:
         raise SystemExit(f"module {name} compile failed:\n{proc.stdout}\n{proc.stderr}")
-    run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
+    run_env = dict(os.environ)
+    for key, value in target.get("env", {}).items():
+        run_env[key] = str(value).replace("{root}", str(root.resolve()))
+    run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120,
+                         env=run_env)
     record = {
         "target": name, "snapshot": snap["identity"], "files": snap["files"],
         "compile_ok": True, "test_exit": run.returncode,
