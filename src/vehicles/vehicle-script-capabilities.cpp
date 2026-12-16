@@ -24,6 +24,7 @@ namespace {
 
 using json = nlohmann::json;
 using MimitaNet::ServerGamemodeState;
+using MimitaNet::serverGamemodeState;
 
 std::mutex gStateMutex;
 uint32_t* gNextEntityId = nullptr;
