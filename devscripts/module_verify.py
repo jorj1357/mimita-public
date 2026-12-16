@@ -77,6 +77,9 @@ def verify(name: str, root: Path = ROOT, use_cache: bool = True) -> dict:
     if proc.returncode != 0:
         raise SystemExit(f"module {name} compile failed:\n{proc.stdout}\n{proc.stderr}")
     run_env = dict(os.environ)
+    compiler = shutil.which(target.get("compiler", "g++"))
+    if compiler:
+        run_env["PATH"] = str(Path(compiler).parent) + os.pathsep + run_env.get("PATH", "")
     for key, value in target.get("env", {}).items():
         run_env[key] = str(value).replace("{root}", str(root.resolve()))
     run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120,
