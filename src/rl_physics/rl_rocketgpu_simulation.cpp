@@ -937,7 +937,8 @@ public:
             &MimitaPerf::counters().rocketGetStateUs);
         StateSnapshot snapshot;
         if (!mArena) return snapshot;
-        snapshot.tick = mArena->GetTickCount();
+        const uint64_t currentTick = mArena->GetTickCount();
+        snapshot.tick = currentTick;
         snapshot.tickRateHz = static_cast<uint32_t>(std::lround(mArena->GetTickRate()));
         snapshot.ball.entityId = mBallEntityId;
         if (mArena->ball) {
@@ -945,6 +946,13 @@ public:
                                               mBallEntityId);
         }
         snapshot.cars.reserve(mCars.size());
+        // RocketGPU records a contact with the environment tick that was current
+        // before StepEnv increments env.tick at the end of the step, while
+        // Arena::tick_count_ is advanced by Arena::Step after sim_->step().
+        // A contact produced by the just-completed step therefore carries
+        // currentTick - 1, not snapshot.tick.
+        const uint64_t stepTick =
+            currentTick > 0 ? currentTick - 1 : ~0ULL;
         for (const CarBinding& binding : mCars) {
             Car* car = findCar(binding);
             if (!car) continue;
@@ -953,13 +961,13 @@ public:
                 coreState, binding.requestedId, binding.entityId);
             carSnapshot.ballContact =
                 coreState.ballHitInfo.isValid &&
-                coreState.ballHitInfo.tickCountWhenHit == snapshot.tick;
+                coreState.ballHitInfo.tickCountWhenHit == stepTick;
             carSnapshot.carContact = coreState.carContact.otherCarID != 0;
             carSnapshot.otherCarId = coreState.carContact.otherCarID;
             carSnapshot.contactNormal = coreDirectionToMimita(
                 coreState.worldContact.contactNormal);
             if (coreState.latestTouch.tick != ~0ULL &&
-                coreState.latestTouch.tick == snapshot.tick) {
+                coreState.latestTouch.tick == stepTick) {
                 carSnapshot.ballContact = true;
                 carSnapshot.contactPosition = coreVectorToMimita(
                     coreState.latestTouch.location);
