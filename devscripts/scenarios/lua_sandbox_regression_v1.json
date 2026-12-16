@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "id": "lua_sandbox_regression_v1",
+  "description": "T-LUA-03 regression: existing Luau gravity/npc/client demo scripts with explicit capability manifests still load and run under C03 default-deny sandbox and stripped unsafe libraries; capability-probe denials remain, declared scripts have no denials/failures, client presentation notify still fires.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "existing Luau gravity-gun/npc-zap/client-hud scripts run in the live game pair",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    }
+  ],
+  "steps": [
+    {
+      "id": "create_demo",
+      "command": "luau_demo",
+      "args": [],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "pin_project",
+      "command": "luau_project",
+      "args": [
+        "luau-gravity-demo"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "await_gravity",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "gravity-gun"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_npc",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "npc-zap"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_client",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "client-hud"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_probe",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "capability-probe"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_probe_denied",
+      "wait_for_event": "creative.capability.denied",
+      "where": {
+        "script_id": "capability-probe",
+        "capability": "entity.spawn_part"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_world_time_called",
+      "wait_for_event": "creative.capability.called",
+      "where": {
+        "script_id": "capability-probe",
+        "capability": "world.get_time"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "wait_client_notify",
+      "wait_seconds": 6
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "lua_sandbox_regression_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "T-LUA-03-gravity-loaded",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "gravity-gun"
+      }
+    },
+    {
+      "id": "T-LUA-03-npc-loaded",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "npc-zap"
+      }
+    },
+    {
+      "id": "T-LUA-03-client-loaded",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "client-hud"
+      }
+    },
+    {
+      "id": "T-LUA-03-client-notify",
+      "type": "event_present",
+      "event": "luau.client.presentation",
+      "where": {
+        "script_id": "client-hud",
+        "kind": "ui.notify"
+      }
+    },
+    {
+      "id": "T-LUA-03-probe-denied",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "capability-probe",
+        "capability": "entity.spawn_part"
+      }
+    },
+    {
+      "id": "T-LUA-03-declared-called",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "script_id": "capability-probe",
+        "capability": "world.get_time"
+      }
+    },
+    {
+      "id": "T-LUA-03-no-gravity-denial",
+      "type": "event_absent",
+      "event": "luau.api.denied",
+      "where": {
+        "script_id": "gravity-gun"
+      }
+    },
+    {
+      "id": "T-LUA-03-no-npc-denial",
+      "type": "event_absent",
+      "event": "luau.api.denied",
+      "where": {
+        "script_id": "npc-zap"
+      }
+    },
+    {
+      "id": "T-LUA-03-no-client-denial",
+      "type": "event_absent",
+      "event": "luau.api.denied",
+      "where": {
+        "script_id": "client-hud"
+      }
+    },
+    {
+      "id": "T-LUA-03-no-script-failures",
+      "type": "event_absent",
+      "event": "luau.script.failed"
+    },
+    {
+      "id": "T-LUA-03-no-crash",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

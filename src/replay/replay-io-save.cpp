@@ -1,5 +1,6 @@
 #include "replay.h"
 #include "replay-io.h"
+#include "replay/replay-capture.h"
 
 #include <cstdio>
 #include <algorithm>
@@ -119,12 +120,40 @@ bool ReplayClip::save(const std::string& path) const
 
 bool ReplayClip::load(const std::string& path)
 {
-    std::ifstream file(path);
+    // Incremental schema-v2 recording stream: load through the shared bounded
+    // reader (hash verified, dirty actor frames carried to full playback state).
+    {
+        const std::string suffix = ReplayCapture::kStreamRecordExtension;
+        bool looksStream = path.size() >= suffix.size() &&
+            path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0;
+        if (!looksStream) {
+            std::ifstream probe(path);
+            std::string first;
+            if (probe.is_open() && std::getline(probe, first))
+                looksStream = first.find(ReplayCapture::kStreamFormat) != std::string::npos;
+        }
+        if (looksStream) {
+            std::string mapPath;
+            std::string err;
+            if (!ReplayCapture::loadStreamClip(path, *this, nullptr, &mapPath, &err))
+                return false;
+            this->mapPath = mapPath;
+            return !sceneFrames.empty() || !frames.empty();
+        }
+    }
+    std::ifstream file(path, std::ios::binary);
     if (!file.is_open())
         return false;
     try {
         json root;
         root = nlohmann::json::parse(file, nullptr, true, true);
+        std::string reason;
+        std::string hash;
+        if (!ReplayCapture::validateSourceBeforeLoad(path, &root, &reason, &hash)) {
+            ReplayCapture::emitSourceRejected(path, reason, "", hash, "load");
+            return false;
+        }
+        ReplayCapture::expandExportJsonFrames(root);
         const json metadata = root.value("metadata", json::object());
         mapPath = metadata.value("mapPath", "");
         killerId = metadata.value("killerId", "");

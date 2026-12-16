@@ -1,0 +1,182 @@
+{
+  "client-01": {
+    "creative.capability.described": {
+      "events": 7,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 0,
+      "max_calls_in_event": null,
+      "by_name_calls": {
+        "functions.read": 4,
+        "world.get_time": 2,
+        "console.local": 1
+      },
+      "by_name_events": {
+        "functions.read": 4,
+        "world.get_time": 2,
+        "console.local": 1
+      }
+    },
+    "creative.capability.called": {
+      "events": 6,
+      "aggregated_true": 0,
+      "aggregated_false": 4,
+      "total_calls": 4,
+      "max_calls_in_event": 1,
+      "by_name_calls": {
+        "ui.notify": 2,
+        "world.get_time": 4
+      },
+      "by_name_events": {
+        "ui.notify": 2,
+        "world.get_time": 4
+      }
+    },
+    "luau.api.call": {
+      "events": 4,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 4,
+      "max_calls_in_event": 1,
+      "by_name_calls": {
+        "ui.notify": 2,
+        "world.get_time": 2
+      },
+      "by_name_events": {
+        "ui.notify": 2,
+        "world.get_time": 2
+      }
+    },
+    "creative.capability.denied": {
+      "events": 1,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 0,
+      "max_calls_in_event": null,
+      "by_name_calls": {
+        "entity.spawn_part": 1
+      },
+      "by_name_events": {
+        "entity.spawn_part": 1
+      }
+    },
+    "luau.api.denied": {
+      "events": 1,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 0,
+      "max_calls_in_event": null,
+      "by_name_calls": {
+        "entity.spawn_part": 1
+      },
+      "by_name_events": {
+        "entity.spawn_part": 1
+      }
+    }
+  },
+  "server-01": {
+    "creative.capability.called": {
+      "events": 30,
+      "aggregated_true": 9,
+      "aggregated_false": 21,
+      "total_calls": 561,
+      "max_calls_in_event": 60,
+      "by_name_calls": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 542,
+        "log.info": 6,
+        "world.find_actors": 5,
+        "entity.spawn_part": 1,
+        "actor.apply_damage": 4
+      },
+      "by_name_events": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 11,
+        "log.info": 6,
+        "world.find_actors": 5,
+        "entity.spawn_part": 1,
+        "actor.apply_damage": 4
+      }
+    },
+    "luau.api.call": {
+      "events": 31,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 561,
+      "max_calls_in_event": 60,
+      "by_name_calls": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 542,
+        "log.info": 6,
+        "entity.spawn_part": 1,
+        "world.find_actors": 5,
+        "actor.apply_damage": 4
+      },
+      "by_name_events": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 11,
+        "log.info": 6,
+        "entity.spawn_part": 2,
+        "world.find_actors": 5,
+        "actor.apply_damage": 4
+      }
+    },
+    "creative.capability.described": {
+      "events": 5,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 0,
+      "max_calls_in_event": null,
+      "by_name_calls": {
+        "functions.read": 3,
+        "world.get_time": 2
+      },
+      "by_name_events": {
+        "functions.read": 3,
+        "world.get_time": 2
+      }
+    },
+    "luau.api.denied": {
+      "events": 3,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 0,
+      "max_calls_in_event": null,
+      "by_name_calls": {
+        "entity.spawn_part": 3
+      },
+      "by_name_events": {
+        "entity.spawn_part": 3
+      }
+    },
+    "creative.capability.denied": {
+      "events": 3,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls": 0,
+      "max_calls_in_event": null,
+      "by_name_calls": {
+        "entity.spawn_part": 3
+      },
+      "by_name_events": {
+        "entity.spawn_part": 3
+      }
+    }
+  },
+  "scenario": {
+    "result_path": "logs/2026-12-16/20261216_034542/scenario-results\\capability_registry_v1-scenario-capability_registry_v1-7556694f.json",
+    "verdict": "PASS",
+    "generation": 1314,
+    "assertions_total": 33,
+    "assertions_passed": 33,
+    "execution_complete": true
+  }
+}

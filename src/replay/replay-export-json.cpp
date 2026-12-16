@@ -30,6 +30,7 @@
 #include <GLFW/glfw3.h>
 
 #include "replay/replay.h"
+#include "replay/replay-capture.h"
 #include "replay/replay-editor.h"
 #include "video/outro.h"
 #include "replay/replay-export-target.h"
@@ -329,6 +330,22 @@ bool startReplayExport(const std::string& jsonPath, int renderWidth, int renderH
         return false;
     }
 
+    std::string sourceRejectReason;
+    std::string sourceHash;
+    if (!ReplayCapture::validateSourceBeforeLoad(jsonPath, nullptr, &sourceRejectReason, &sourceHash))
+    {
+        ReplayCapture::emitSourceRejected(jsonPath, sourceRejectReason, "", sourceHash, "export");
+        gJob.state = ReplayExportJob::Failed;
+        gJob.errorMsg = "Replay source rejected (" + sourceRejectReason + "):\n" + jsonPath;
+        Debug::warn(Debug::Category::Replay,
+            "[EXPORT-PRESS] FAILED: source rejected reason=%s path=%s\n",
+            sourceRejectReason.c_str(), jsonPath.c_str());
+        const std::string failedJob = ReplayCapture::onExportStarted(jsonPath, "", 0, 0, sourceHash, "");
+        ReplayCapture::onExportFinished(failedJob, jsonPath, "", false,
+                                        "source_rejected:" + sourceRejectReason,
+                                        0, 0, sourceHash, false, nlohmann::json::object());
+        return false;
+    }
     if (!std::filesystem::exists(jsonPath))
     {
         gJob.state = ReplayExportJob::Failed;
@@ -347,6 +364,9 @@ bool startReplayExport(const std::string& jsonPath, int renderWidth, int renderH
         gJob.errorMsg = "Failed to load clip for export:\n" + jsonPath;
         Debug::warn(Debug::Category::Replay,
             "[EXPORT-PRESS] FAILED: clip.load() failed: %s\n", jsonPath.c_str());
+        const std::string failedJob = ReplayCapture::onExportStarted(jsonPath, "", 0, 0, sourceHash, "");
+        ReplayCapture::onExportFinished(failedJob, jsonPath, "", false,
+                                        "load_failed", 0, 0, sourceHash, false, nlohmann::json::object());
         return false;
     }
     if (clip.header.tickCount == 0 && clip.sceneFrames.empty()) {
@@ -355,6 +375,9 @@ bool startReplayExport(const std::string& jsonPath, int renderWidth, int renderH
         Debug::warn(Debug::Category::Replay,
             "[EXPORT-PRESS] FAILED: clip empty (tickCount=%u sceneFrames=%zu)\n",
             clip.header.tickCount, clip.sceneFrames.size());
+        const std::string failedJob = ReplayCapture::onExportStarted(jsonPath, "", 0, 0, sourceHash, "");
+        ReplayCapture::onExportFinished(failedJob, jsonPath, "", false,
+                                        "clip_empty", 0, 0, sourceHash, false, nlohmann::json::object());
         return false;
     }
     gJob.totalTicks = clip.header.tickCount;
@@ -369,7 +392,20 @@ bool startReplayExport(const std::string& jsonPath, int renderWidth, int renderH
         jsonPath.c_str(), renderWidth, renderHeight, width, height);
     gJob.clipExport = restoreLiveOnFinish;
     gJob.restoreLiveOnFinish = restoreLiveOnFinish;
-    return spawnExportSubprocess(jsonPath, width, height);
+    const bool spawned = spawnExportSubprocess(jsonPath, width, height);
+    if (!spawned) {
+        gJob.state = ReplayExportJob::Failed;
+        gJob.errorMsg = "Failed to start replay export subprocess";
+        const std::string failedJob = ReplayCapture::onExportStarted(jsonPath, gJob.outputPath,
+                                                                     width, height, sourceHash, "");
+        ReplayCapture::onExportFinished(failedJob, jsonPath, gJob.outputPath, false,
+                                        "subprocess_spawn_failed", 0, gJob.totalTicks,
+                                        sourceHash, false, nlohmann::json::object());
+        return false;
+    }
+    ReplayCapture::onExportStarted(jsonPath, gJob.outputPath, width, height, sourceHash,
+                                   std::filesystem::path(jsonPath).filename().string());
+    return true;
 }
 
 void restoreReplayExportEditorState()

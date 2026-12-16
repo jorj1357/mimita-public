@@ -6,11 +6,26 @@ per-editor networking, history, undo, asset, keyframe or permission
 implementations.
 **Audience:** creative-tools, Lua/Luau, networking, persistence, replay,
 rendering/audio, verification and build-coordination owners.
-**Status:** DRAFT — proposed target contract for Stage 3 review. No
-implementation is authorized by this document alone; implementation is tracked
-by the creative-platform parent issue `issue-7fa82d2dcce5` and its
+**Status:** DRAFT — proposed target contract; **Stage 3 independent review
+completed and corrections applied** (see
+`docs/investigations/2026-12-15-creative-platform-stage3-review-findings.md`).
+No implementation is authorized by this document alone; implementation is
+tracked by the creative-platform parent issue `issue-7fa82d2dcce5` and its
 dependency-linked child issues (see the ledger `workstreams` and investigation
-§11/§13).
+§11/§13).**
+
+**Stage 3 corrections applied here:** (1) authenticated packet encryption/
+identity verification is explicitly required or must be recorded as an
+owner-approved scope limitation — current `networking.md` lists it as future
+work and no per-packet implementation was found; (2) concerns/disputes on
+operations/objects and optional TTL-bounded advisory temporary locks are first
+class; (3) branch compare/merge/reconciliation is tracked as optional longer-term
+after canon/mirror/view/fork; (4) download confirmation policy, transfer controls
+and asset GC/retention are explicit; (5) effect roster/motion-blur/DOF depth/
+temporal inputs are explicit and verified by matrix; (6) verification reuses the
+existing `dev-loop.py` scenario runner (already persisting assertion IDs/
+tolerance/matched refs), `devscripts/rl-regression.py` suite runner and
+`badconn` network impairment presets rather than building parallel harnesses.
 **Does not:** authorize product code, require internet access for local
 creation, permit unrestricted native filesystem/OS access from Lua, replace the
 fixed 60 Hz simulation or make human acceptance claims.
@@ -297,6 +312,11 @@ overlays, masks, dynamic lighting and Lua-defined procedural shader effects,
 without a dedicated C++ feature per new effect. Existing `PostFXData`/`PostFX`
 primitives and shaders are reused; new effect definitions require validated,
 bounded registry entries. Preview and export use the same composition path.
+Stage 3 requires an effect roster coverage matrix (A-FX-05): every required
+effect renders its reference result or has an explicit owner-approved
+unsupported/out-of-scope decision; motion blur/DOF declare temporal/depth/
+velocity inputs and cost budgets; adjustment layers affect only applicable
+layers below.
 
 Good events: effect/transition operations and render validation with effect
 instance IDs/params; bad events: unbounded shader, preview/export mismatch,
@@ -382,7 +402,7 @@ local data.
 
 Pending: issue-7fa82d2dcce5.
 
-### R-CREATIVE-CANON-01 — Canon, mirror, view, fork
+### R-CREATIVE-CANON-01 — Canon, mirror, view, fork (optional longer-term compare/merge)
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
@@ -418,9 +438,15 @@ live-revision-protocol surfaces both drafts). Keyframes/clips merge per target
 with revision preconditions; object create/delete use tombstones; script/asset
 replacement are immutable content revisions; project deletion/permission
 changes use request/approval. Optimistic local feedback reconciles against
-accepted/rejected operations; optional temporary locks are advisory and expire.
+accepted/rejected operations; optional temporary locks are advisory, TTL-bounded,
+permission-scoped and expire without blocking accepted operations indefinitely.
+Concerns/disputes may be attached to specific operations/objects with durable
+author/reason/status/resolution history and notification; they are never
+silently discarded. Longer-term optional branch compare/merge/reconciliation
+must preserve parent provenance/conflicts/drafts or be explicitly deferred by
+owner decision; initial gate remains canon/mirror/view/fork.
 
-Good events: `creative.operation.accepted/applied/replicated`, `creative.operation.conflict`, `collab.conflict.opened/resolved`. Bad events: duplicate applied, stale base silently overwriting another draft, conflict resolution deleting a draft, wall-clock order divergence. Falsifier: two concurrent accepted FOV edits do not converge to the server-ordered value on all mirrors while preserving both in history.
+Good events: `creative.operation.accepted/applied/replicated`, `creative.operation.conflict`, `creative.concern.created/resolved`, `creative.lock.acquired/released/expired/rejected`, `collab.conflict.opened/resolved`. Bad events: duplicate applied, stale base silently overwriting another draft, conflict resolution deleting a draft, wall-clock order divergence. Falsifier: two concurrent accepted FOV edits do not converge to the server-ordered value on all mirrors while preserving both in history.
 
 
 Pending: issue-7fa82d2dcce5.
@@ -492,10 +518,72 @@ proxy metadata and explicitly distinguishes full vs partial synchronization.
 Good events: `creative.asset.*` including transfer fields (ID, asset, filename,
 type, hash, project, source/destination user/client, request/start/completion
 timestamps, total/transferred bytes, progress, rate, priority, status, retry,
-integrity, failure). Bad events: corrupted asset verified, transfer without
-permission, partial project claimed complete. Falsifier: interrupted large
-transfer loses progress or a corrupt byte is marked verified.
+integrity, failure), `creative.asset.transfer_controlled` for permitted local/
+server pause/resume/cancel/prioritize/deprioritize/inspect/retry controls and
+`creative.asset.gc_completed` for retention-safe garbage collection. Bad events:
+corrupted asset verified, transfer without permission, partial project claimed
+complete, referenced/retained asset deleted by GC, unauthorized control applied.
+Falsifier: interrupted large transfer loses progress, a corrupt byte is marked
+verified, large asset downloads silently outside policy, or GC deletes a
+referenced/retained asset.
 
+
+Pending: issue-7fa82d2dcce5.
+
+**Stage 4 C10 first-slice implementation contract (owner Agent 1):**
+
+- Reuse the single SHA-256 owner `MimitaWorldProject::sha256Hex/sha256File`
+  (`src/worldproject/world-project-sha256.{h,cpp}`); do not add a second hash
+  implementation. Objects live under a local asset root:
+  `objects/<sha256>` (immutable bytes), `meta/<sha256>.json` (canonical JSON
+  metadata: asset_id, filename, media_type, byte_size, registered_at_utc,
+  source_principal, provenance, license, project references), and
+  `quarantine/<sha256>.json` markers. Byte content is identified only by the
+  lowercase SHA-256 hex; paths/filenames are metadata, never identity.
+- Import path: read bounded bytes/file → hash → validate media type/size/sha256
+  → dedupe existing verified object (emit `creative.asset.registered` with
+  deduplicated=true and reuse bytes, no second write) or atomically write
+  object+metadata (`creative.asset.registered`). Existing object mismatch is
+  rejected/quarantined (`creative.asset.hash_rejected`), never overwritten.
+- Verification path: recompute SHA-256; match emits
+  `creative.asset.hash_verified`; mismatch emits `creative.asset.hash_rejected`,
+  writes quarantine marker, marks asset unavailable and never emits verified/
+  available/completed.
+- Download policy path: a pure decision function over asset identity/size/type,
+  requester preferences (auto-download enabled, threshold bytes default 10 MiB,
+  data-saver/connection/storage/project importance/cache/security context,
+  storage free space) returns `auto_download`, `confirm`, or `deny` with the
+  full confirmation fields (file identity, size, destination storage, source,
+  expected storage consumption, project, alternatives) for confirm/deny; only
+  `auto_download` may enqueue without confirmation, never solely by size.
+- Transfer queue path: immutable transfer_id; states queued → started →
+  progressed → completed|failed/cancelled/paused; progress bounded ≤1/s and
+  monotonic unless resume offset reset; `transfer_completed` only after
+  receiver-side SHA-256 verification; persistent partial file + verified offset
+  supports resume across restart; failure emits `transfer_failed` with
+  retryable/partial path. Controls (pause/resume/cancel/prioritize/deprioritize/
+  inspect/retry) emit `creative.asset.transfer_controlled`; permission/scope is
+  enforced (local-only control never overrides server-wide authority; unauthorized
+  server priority changes become durable request/denial, not applied).
+- GC path: collect referenced asset ids from projects/transfers, protect
+  retention-held ids and quota; delete only unreferenced eligible objects, emit
+  one `creative.asset.gc_completed` with scanned/deleted/retained counts, bytes
+  and quota_after; never delete referenced/retained/provenance records.
+- Offline/local mode: reuse existing server local-only/loopback authority;
+  asset registry and policy/transfer/GC must work with zero coordinator/auth
+  network calls. No new network protocol is added by this slice; packet
+  authentication/encryption (`CAP-NET-TRANSPORT-ENCRYPTION`, A-NET-06/A-PERM-05)
+  remains an explicit owner decision/limitation until approved and must not be
+  claimed implemented.
+- Events use the canonical StructuredLogger JSONL envelope and the ledger
+  `creative.asset.*` names/fields; regression/mutation/visible scenarios must
+  assert positive events, prohibited events (corrupt marked verified, referenced
+  deleted, unauthorized control applied, silent large download) and state.
+- Acceptance for this slice: focused C++/Python tests prove hash/dedupe/verify/
+  quarantine/policy/control/GC state and mutations; build through root dev-loop
+  with build note; runtime visible scenario shows offline project + asset
+  registration/transfer control/GC events in pinned journal. Full C10 remains
+  open for network modes/remote transfers/encryption/dashboard until delivered.
 
 Pending: issue-7fa82d2dcce5.
 
@@ -517,7 +605,7 @@ privacy hides unrelated desktop/private data. Large asset transfers/work queue
 must not block 60 Hz gameplay or interactive edits; durable ops, presence and
 bulk data scheduling/channels are separated.
 
-Good events: dashboard state queries/transfer events/presence events; bad events: unrelated private data exposed, dashboard stale/incorrect, bulk transfer starves simulation. Falsifier: dashboard values disagree with authoritative journals or interactive editing stalls during a large transfer/export.
+Good events: dashboard state queries/transfer events/transfer_controlled/presence events; bad events: unrelated private data exposed, dashboard stale/incorrect, bulk transfer starves simulation, local control overrides server authority without permission, unauthorized priority change applied instead of request/denial. Falsifier: dashboard values disagree with authoritative journals, interactive editing stalls during a large transfer/export, or controls exceed permission/scope.
 
 
 Pending: issue-7fa82d2dcce5.
@@ -555,9 +643,13 @@ a Lua file does not authorize execution (separate transfer/inspect/edit/
 authorize/execute-local/operate-on-server/replicate stages). Lua has no raw
 filesystem/OS/network access; path traversal/symlink/untrusted project loading
 are validated; scripts/shaders have resource quotas and rate limits; malformed
-inputs fail closed; transport encryption/identity verification use existing
-auth/transport or explicitly document gaps; room codes are not a complete auth
-model.
+inputs fail closed. **Stage 3 security gap:** no per-packet authenticated
+encryption/peer identity verification above transport was found; `networking.md`
+lists packet authentication/encryption/AEAD datagrams as TODO (lines 4011,
+4261-4268). Before claiming private/public session confidentiality/integrity,
+the owner must decide and the implementation must provide authenticated
+encryption/identity/replay protection tests (A-PERM-05/A-NET-06) or explicitly
+record the limitation; room codes are not a complete auth model.
 
 Good events: capability/authorization audit events including denial reason; bad events: sandbox escape, unauthorized asset access, path traversal, automatic script execution on receipt. Falsifier: a malicious project/script/asset cannot read files outside project scope, execute OS commands, or consume unbounded CPU/memory.
 
@@ -569,6 +661,19 @@ Pending: issue-7fa82d2dcce5.
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
 | draft | Every capability | verification child issue reusing `devscripts/dev-loop.py` scenario runner, `perf-goal-gate`, network trace tests, canonical JSONL | - | 2026-12-15 |
+
+Verification reuses/extend existing `devscripts/dev-loop.py` scenario runner
+(which already persists caller/generated assertion IDs, tolerance,
+experiment_boundary, matched_event_refs, ordered/causal/approx assertions and
+terminal verdict), `devscripts/rl-regression.py` + `scenarios/suites/`
+manifest suite runner (4 existing suites incl non-RL network/animation),
+`src/network/badconn` latency/loss/reorder/blackout presets for network
+impairment, `perf-goal-gate.py`/check-json-contracts self-tests,
+`measure-events.py`, and network trace tests. Do not create parallel suite or
+fault simulators. Remaining gaps are creative scenarios/suites/baselines,
+proof-grade/fixture/mutation coverage, duplicate/bandwidth-cap/crash/partition/
+migration orchestration, convergence verifier, creative performance workloads
+and visible Gate 1 correlation.
 
 Every capability has: stable ID, requirement mapping, event contract (exact
 name/emitter/required+optional fields/correlation/order/multiplicity/time
@@ -727,3 +832,220 @@ document without Stage 3 audit and child-issue acceptance. Evidence/context:
 `creative-everything.md`, `video-editor.md`, `mimita-daw.md`,
 `creator-studio.md` remain valid unless the investigation identifies a
 conflict requiring owner resolution.
+
+### 2026-12-15 — Stage 3 independent review corrections
+
+Decision: retain the single-kernel architecture and video-first vertical slice,
+apply Stage 3 corrections without adding parallel systems: reuse existing
+scenario runner persistence/assertions, `rl-regression.py` suite runner and
+`badconn` network impairment presets; record missing authenticated packet
+encryption/identity verification as a security capability/owner decision
+(`CAP-NET-TRANSPORT-ENCRYPTION`); add concerns/disputes + optional TTL advisory
+locks, longer-term optional branch compare/merge, download confirmation policy/
+transfer controls/GC, effect roster matrix, custom Lua interpolation,
+request schema/aging fields, and remove unnecessary hard C14 dependencies from
+C01/C02/C05/C09. Rationale/evidence: Stage 3 findings S3-001..S3-017 in
+`docs/investigations/2026-12-15-creative-platform-stage3-review-findings.md`
+verified against repository source/specs. Falsifier: a future audit finds a
+duplicate runner/simulator, an unrecorded encryption claim, missing required
+effect/assertion contract, or dependency cycle/unnecessary block. Status:
+DRAFT pending owner activation; no product code/build/runtime/Gate claim.
+
+### 2026-12-15 — C01 creative kernel Stage 4 implementation choices
+
+Decision: implement the single offline-capable `CreativeKernel` in
+`src/creative/` with project/branch/revision canonical state, one operation
+envelope/pipeline, append-only per-branch JSONL journal + atomic snapshots,
+schema-version migration (snapshot and operation envelopes), author-scoped
+touched-object undo/redo, and console `creative` + Luau global `creative`
+entry points. Canonical content hash covers kind + canonical normalized state
+(objects/assets/renders), excludes project ids/timestamps/view state, and
+normalizes numeric values so console and Lua produce identical hashes.
+Existing owners are wrapped through synchronous bridges (`VideoProjectStore`
+validation/content hash/revision files and `WorldEditSession` typed
+validation/undo ownership), and the legacy `video_project`/`worldedit`
+covered paths route through the kernel. Render operations produce a validated
+deterministic project-manifest job in C01; actual media decode/export
+validation remains C09 scope. Rationale/evidence: issue `issue-7c09f9f8bea1`,
+Stage 4 integration contract. Falsifiable check: runtime `creative selftest`
+(operation lifecycle, duplicate/stale/unauthorized rejection, transaction
+rollback, restart/torn-tail recovery, undo/redo ownership, view exclusion,
+fork parent immutability, migration round-trip, guarded mutations) and
+console/Lua parity scenarios pass with required events present and prohibited
+events absent.
+
+### 2026-12-16 — C04 shared property/keyframe/time/timeline foundations
+
+Decision: implement C04's shared model as new, dependency-light owners under
+`src/creative/` (no edits to frozen C01/C02/C05 or vehicle files):
+`creative-property.{h,cpp}` owns typed property values, the explicit
+interpolation capability matrix, cubic Bezier easing, quaternion
+nlerp/slerp, keyframe validation/round-trip/canonical SHA-256 hashing
+(reusing `MimitaWorldProject::sha256Hex`), deterministic insert/update/delete/
+move/copy/paste primitives, and a sandboxed deterministic custom-Lua
+interpolation callback hook. Type matrix: continuous scalar/vector/color/
+position/scale allow constant, linear, cubic_bezier, custom_lua; rotation
+allows constant, linear, cubic_bezier, quaternion_nlerp, quaternion_slerp,
+custom_lua; boolean/enum/string allow constant only. Keyframes carry
+microsecond timeline/source times for parity with the C01 operation envelope;
+`creative-time.{h,cpp}` owns normalized exact rational arithmetic, explicit
+clock domains and 60 Hz source conversion identities, piecewise time remapping
+with linear speed ramps/freeze/reverse/catch-up/resync, and discrete-event
+sampling at exact source boundaries. `creative-timeline.{h,cpp}` owns
+tracks/clips/markers/ripple edits plus a separate `TimelineViewState` that is
+excluded from canonical hash; tracks embed shared `PropertyTrack`s for camera/
+clip/audio automation reuse. Operations without undo/event ownership here are
+model primitives for the single C01 pipeline; console/Lua bindings and
+existing replay/animation/map editor widget migration remain next-train work.
+Rationale/evidence: issue `issue-bb26b5394484`, rules `R-CREATIVE-PROP-01`
+and `R-CREATIVE-TIME-01`; offline verification
+`devscripts/module_verify.py creative_c04` (206 checks, 5 mutants) and
+`creative_c04_timeline` (52 checks, 3 mutants), both passing. Falsifiable
+check: reference ramp 4.0-4.5 s advances source exactly 1/4 s to 17/4 s,
+discrete events preserve source tick/time and order at 24/60/120/240 fps,
+round-trip/replicate hashes match and local view changes do not change hash;
+next combined build must compile new TUs and runtime scenario contract
+`docs/evidence/creative-c04/c04-scenario-contract.md` must pass before any
+runtime/Gate claim.
+
+### 2026-12-16 — C03 Lua application layer over reviewed native primitives
+
+Decision: implement `R-CREATIVE-LUAAPP-01` by extending the existing Luau host
+with an explicit `editor` runtime/context (kind `editor_automation`) and a
+bounded immediate-mode app UI host in `src/luau/luau-app-ui.{h,cpp}` that
+renders through `uiDrawRect/uiDrawText/uiButton/uiCheckbox/uiSlider/
+uiTextInputRender/uiBeginScrollArea` and hit-tests pointer/key/drop/scroll/
+focus/resize against those shared widgets. Bindings are registry-declared
+`mimita.gui.*` (window/panel/label/button/checkbox/slider/text_input/draw_rect/
+draw_text/scroll/clip/drop_target/set_focus/on_drop/screen_size), `app.*`
+(register/navigate/current/list/time/now_ms), `state.*` (table preserved across
+hot reload with `@state_schema` + `migrateState`), `input.*`, `window.info`/
+`set_cursor_mode`, `clipboard.*`, `notification.show`, project-scoped
+`project.file_*` and `file_dialog.*` (native open/save dialog confined to the
+project working directory; explicit path accepted for deterministic proof),
+generation-leased `job.*`, read/queue `video.*`, `render.postfx` parameter
+updates through the existing PostFX owner, and `creative.*` wrappers calling the
+C01 `CreativeKernel` operation pipeline (same envelope/events as console/Lua/AI).
+Empty manifests default-deny in server/client/editor/luau_eval/scratchpad;
+unsafe standard libraries and C01 creative bindings are gated/stripped in the
+standalone runtime. Hot reload exchanges VM state safely (state transfer before
+old VM close; candidate compiled per script; invalid script emits per-script
+rejection and last-good stays active; job leases cancelled on reload/unload so no
+callback runs after generation unload). Rationale/evidence: issue
+`issue-85403918c14e`, user context `ctx-59a8f7e88486`; visible demo command
+`luau_app_demo` creates project `luau-editor-demo` with an `editor-panel` script
+that registers/navigates apps, renders a draggable/resizable window with native
+widgets, edits a real C01 project object through a button action, handles
+focus/typing/drop/scroll/resize/PostFX/notification/clipboard/file/job/video/
+sound, and survives Lua hot reload of layout/style/behavior with no C++ rebuild.
+Alternatives rejected: a parallel Lua GUI toolkit (duplicates ui-system),
+native per-editor panels (violates Lua-authoring goal), empty-manifest allow-all
+or whole-batch reload rejection (sandbox/proof blockers), and direct
+thread-to-Lua callbacks (generation-lifetime hazard). Falsifiable check:
+runtime scenario `devscripts/scenarios/lua_app_layer_v1.json` (A-LUA-01..06)
+and offline `devscripts/quality/test_lua_app_layer.py` (156 registry entries,
+5 mutations); runtime PASS evidence is recorded on the C03 issue; C01-blocked
+items remain tracked explicitly (see issue discussion).
+
+### 2026-12-16 — C04 console/Lua/C02 integration and C01 persistence
+
+Decision: route every C04 property/keyframe/timeline mutation through the
+existing C01 `CreativeKernel::submit` pipeline as new durable operation types
+(`property.define`, `property.keyframe`, `timeline.create`, `timeline.track`,
+`timeline.clip`, `timeline.marker`, `timeline.remap`) stored in canonical
+state sections `properties` and `timelines` (included in canonical hash,
+journal, snapshots and before/after touched undo-redo diffs). Console
+`creative` subcommands and Lua `creative.*` convenience functions only build
+that same operation envelope; read-only evaluation/seek lives in a shared
+`creative-service` used by console, `luau_eval`, C02 native capability handlers
+and (via Agent3 wrappers) C03 editor applications. Custom Lua interpolation
+receives plain from/to/t/id values inside the existing stripped Luau sandbox,
+is invoked twice with identical inputs and must return identical valid
+type-checked output; console/default evaluation permits only host-validated
+deterministic names (`ease_quad`, `ease_smoothstep`, `ease_cubic_in_out`) and
+rejects unknown ids with no code evaluation. C02 discovers C04 operations via
+`registerNativeCapability`; existing C03 config lua entries are preserved via
+skip-if-exists and Agent3 uses non-colliding wrapper names. Rational remap
+segments are persisted as normalized `{num,den}` values keyed by clip id.
+Rationale/evidence: issue `issue-bb26b5394484`, rules `R-CREATIVE-PROP-01`,
+`R-CREATIVE-TIME-01`, `R-CREATIVE-REG-01`; offline module tests 211 checks/5
+mutants and 52 checks/3 mutants pass; source-only until next combined build and
+serialized runtime scenarios `creative_c04_demo_v1`, `creative_c04_reload_v1`,
+`creative_c04_lua_v1` pass. Falsifiable check: running application scenario
+creates timeline/track/clips/markers/keyframes, switches linear/cubic
+Bezier/quaternion slerp-nlerp/custom interpolation modes, evaluates exact
+values (linear midpoint 10, cubic midpoint 6.307136, slerp y 0.195090, nlerp y
+0.187365), seeks reference ramp/freeze/reverse/catch-up (source 17/4 s,
+17/4 s, 19/2 s, 6/1 s), undo/redo and separate-process reload preserve values,
+Lua and console canonical hash/revision parity hold, and custom Lua
+nondeterminism/sandbox escape are rejected.
+
+### 2026-12-16 — Stage 4 Priority 1/2 reliability fixes and first-slice unlocks
+
+Decision (command queue): poll the precreated queue file on the worker thread
+through one persistent `std::ifstream` handle opened once at startup and read
+appended bytes from the logical offset; emit `dev-loop.command.reader-opened`
+(open_ms) and rate-limited `reader-stalled` phase diagnostics; dev-loop
+precreates the isolated queue file and waits for `reader-opened` (legacy/
+fallback generations skip). Options rejected: `getline`/`tellg` fixes alone
+(standalone harness passed but gen1309/1312 still lost/delayed commands),
+per-poll reopen with byte reads (gen1312 run 20261216_024309 stopped making
+progress in CreateFile/ifstream open after file creation), and main-thread
+open (documented gen1158 frame freezes). Evidence: gen1316 all eight runs
+log reader-opened 0.09-0.37ms, zero reader-stalled, observed==delivered.
+Falsifiable check: module_verify slow-open fault injection passes only for
+preopened persistent reader and rejects reopening.
+
+Decision (C05 verification): dispatch replay verify/inspect file I/O through
+worker jobs (off the frame thread) and persist bounded checkpoint events in a
+`<recording>.checkpoints.jsonl` sidecar copied with mutation fixtures;
+`loadCheckpoints` checks the current journal then the recording sidecar.
+Options rejected: synchronous verify on the frame thread (gen1314 vehicle run
+20261216_034821 blocked >17.5s in NtCreateFile/CreateFileA; hash_flip 10.7s),
+and relying only on the current run journal (prepared actor_id_change fixture
+verified with checkpoints_checked=0). Evidence: gen1316 completeness 40/40,
+vehicle 29/29, mutations 6/6; commands completed 0-1ms on frame thread while
+workers verified 3 checkpoints/9 checkpoints and rejected 4 mutations with
+zero stall-watchdog during worker windows. Falsifiable check: semantics of
+async verify fail four fixtures for the expected reason strings; checkpoint
+sidecar is required for actor_id_change rejection in a later run.
+
+Decision (C14 verification and evaluator): event assertions resolve payload
+fields under `fields` before colliding top-level journal metadata
+(reason/result/event...), falling back to top-level when absent; regression
+test covers replay.verify.failed `reason`. Falsifiable check: 18 unit tests and
+creative-verify all pass; mutation mutation assertions report source_hash_mismatch
+and source_missing.
+
+Decision (first slice unlocks): after pinned gen1316 C01/C02/C05 runtime PASS,
+unlock C06 (C01+C04+C05), C08 (C01+C03+C04+C15 first-slice decisions: WAV
+first, MP3 deferred, no new GPL/copied dependencies, existing FFmpeg local dev
+only with redistribution compliance unresolved), C09 (C01+C04+C15), and a
+minimal C07 replay-to-WAV-music-to-export video slice; full C07 acceptance
+still waits C06/C08/C09 and C03/C04 own runtime scenarios remain tracked.
+Rationale: user first-slice decisions and shortest path to the 10-second
+record/import/scrub/edit/add-music/export milestone; no Gate 1/Gate 2 claims.
+Issue: `issue-7fa82d2dcce5`.
+
+### 2026-12-16 — C04 runtime verification and published interface
+
+Decision: accept the C04 console/Lua/C02 integration as runtime-verified on
+generation 1321 after serialized isolated proofs: `creative_c04_demo_v1` run
+`20261216_044404` PASS 41/41, `creative_c04_reload_v1` run `20261216_044436`
+PASS 6/6, `creative_c04_lua_v1` run `20261216_044453` PASS 23/23 (70/70
+assertions; DLL sha256
+`57b60c72c684dd85b16f33ee12fd7708ee5e496f32df6515fea253df9a0a063e`).
+Published shared interfaces for C06/C08/C09 reuse are in
+`docs/evidence/creative-c04/c04-interface-publication.md`: C01 durable ops
+`property.define`, `property.keyframe`, `timeline.{create,track,clip,marker,
+remap}` with canonical state/journal/undo; console `creative` subcommands;
+Lua `creative.*` convenience bindings; C02 native capability descriptors;
+shared `evaluateProperty`/`seekTimeline` service. Evidence includes exact
+numeric values (linear 10, cubic-bezier 6.307136, slerp y 0.195090, nlerp y
+0.187365), remap seeks (17/4 ramp/freeze, 6/1 catch-up, 19/2 reverse),
+separate-process reload exact state, Lua deterministic custom interpolation
+value 25 with nondeterminism and sandbox rejection, hash/revision parity and
+C02 validate_ok/describe/list/call. Falsifiable check for downstream owners:
+C06/C08/C09 consume these interfaces without creating another keyframe,
+timeline or time-remap owner; any new event/field must extend the shared
+registry/spec and pass the same C01/C04 operation/journal/hash proofs.

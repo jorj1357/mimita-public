@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "decision_id": "creative_platform_license_decisions_v1",
+  "issue": "issue-9e9f2c635018",
+  "decided_utc": "2026-12-15T00:00:00Z",
+  "status": "recorded_no_new_library_integrated; gated items require owner decision",
+  "project_license": "MIT",
+  "policy": {
+    "new_dependency_default": "not_approved_until_explicit_decision_and_notice_update",
+    "gpl_link_or_copy": "forbidden_without_explicit_owner_approved_compatible_license_obligations",
+    "lgpl_dynamic_link": "owner_gate_required_with_notices_relink_and_shared_modifications",
+    "external_process": "allowed_only_with_own_license_source_notice_obligations",
+    "notice_checker": "devscripts/check-third-party-licenses.py",
+    "notices_path": "docs/third-party-licenses.md",
+    "principle": "Prefer existing dependencies, permissive-compatible libraries, or external-process/architecture reference; do not copy GPL/license-incompatible code; no unverified license claims."
+  },
+  "local_components": [
+    {"name": "MiMITA", "path": "LICENSE", "license": "MIT", "decision": "project_license", "evidence": "README.md:19-21 and LICENSE actual license section"},
+    {"name": "flecs", "path": "external/flecs/LICENSE", "license": "MIT", "decision": "existing_dependency_reuse"},
+    {"name": "Luau", "path": "external/luau/LICENSE.txt", "license": "MIT", "version": "submodule 3d91c9d5c280c95bfc4be63aac46012cf861d394 release/748", "decision": "existing_dependency_reuse"},
+    {"name": "manifold", "path": "external/manifold/LICENSE", "license": "Apache-2.0", "decision": "existing_dependency_reuse"},
+    {"name": "libjuice", "path": "external/libjuice/LICENSE", "license": "MPL-2.0", "decision": "existing_dependency_reuse"},
+    {"name": "recastnavigation", "path": "external/recastnavigation/License.txt", "license": "zlib", "decision": "existing_dependency_reuse"},
+    {"name": "miniz", "path": "external/miniz/LICENSE", "license": "MIT", "decision": "existing_dependency_reuse"},
+    {"name": "rvo2", "path": "external/rvo2/LICENSE", "license": "Apache-2.0", "decision": "existing_dependency_reuse"},
+    {"name": "blink", "path": "external/blink/LICENSE.md", "license": "BSD-3-Clause-style", "decision": "existing_dependency_reuse"},
+    {"name": "cr", "path": "external/cr/LICENSE", "license": "MIT", "decision": "existing_dependency_reuse"},
+    {"name": "miniaudio", "path": "include/miniaudio.h", "license": "Unlicense OR MIT-0", "version": "v0.11.23", "decision": "existing_dependency_reuse"},
+    {"name": "stb_image", "path": "include/stb_image.h", "license": "Unlicense OR MIT", "version": "v2.30", "decision": "existing_dependency_reuse"},
+    {"name": "stb_image_write", "path": "include/stb_image_write.h", "license": "Unlicense OR MIT", "version": "v1.16", "decision": "existing_dependency_reuse"},
+    {"name": "stb_image_resize2", "path": "include/stb_image_resize2.h", "license": "Unlicense OR MIT", "version": "v2.10", "decision": "existing_dependency_reuse"},
+    {"name": "stb_vorbis", "path": "include/stb_vorbis.c", "license": "Unlicense OR MIT", "decision": "existing_dependency_reuse"},
+    {"name": "nlohmann/json", "path": "include/nlohmann/json.hpp", "license": "MIT", "version": "3.12.0", "decision": "existing_dependency_reuse"},
+    {"name": "tinygltf", "path": "include/tinygltf/tiny_gltf.h", "license": "MIT", "decision": "existing_dependency_reuse"},
+    {"name": "cgltf", "path": "include/cgltf.h", "license": "MIT", "version": "1.14", "decision": "existing_dependency_reuse"},
+    {"name": "tiny_obj_loader", "path": "include/tiny_obj_loader.h", "license": "MIT", "decision": "existing_dependency_reuse"},
+    {"name": "qoi", "path": "include/qoi.h", "license": "MIT", "decision": "existing_dependency_reuse"},
+    {"name": "GLFW", "path": "include/glfw/glfw3.h", "license": "zlib/libpng-style", "version": "3.4", "decision": "existing_dependency_reuse"},
+    {"name": "zlib", "path": "include/zlib.h", "license": "zlib", "decision": "existing_dependency_reuse"},
+    {"name": "nanosvg", "path": "include/nanosvg/nanosvg.h", "license": "zlib-style", "decision": "existing_dependency_reuse_notice_verify"},
+    {"name": "micropather", "path": "external/micropather/readme.md", "license": "permissive_declared_verify_exact_text", "decision": "existing_dependency_reuse_notice_verify"},
+    {"name": "ffmpeg.exe", "path": "tools/ffmpeg.exe", "license": "GPL-2.0-or-later-enabled external binary (local build --enable-gpl --enable-libx264)", "decision": "external_process_only_owner_gate_redistribution", "owner_gate": "C15-GATE-FFMPEG-BINARY-REDISTRIBUTION"},
+    {"name": "rocketsim-reference", "path": "external/rocketsim/README.mimita.md", "license": "MIT (Bullet 3.24 zlib inside reference)", "decision": "external_reference_not_in_shared_checkout"}
+  ],
+  "candidates": {
+    "Blender": {
+      "license": "GPL-2.0-or-later",
+      "decision": "rejected_incompatible_reference_only",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "Do not copy or link Blender GPL source; architectural reference only (VSE retiming, F-curves, keyframes, depsgraph, undo, assets)."
+    },
+    "OpenTimelineIO": {
+      "license": "Apache-2.0 (confirm CMake Modified Apache wording)",
+      "decision": "deferred_optional_compatible",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "Apache-2.0 notice and change markers; optional interchange/adapters only after a new integration decision/issue."
+    },
+    "FFmpeg": {
+      "license": "LGPL-2.1-or-later default; local tools/ffmpeg.exe GPL-enabled build",
+      "decision": "existing_external_process_only_lgpl_dynamic_deferred",
+      "approved_for_integration": false,
+      "owner_gate": true,
+      "obligations": "Keep GPL ffmpeg.exe as separate external subprocess with GPL source/notice compliance or replace; LGPL-only shared libraries require owner approval of dynamic linking/relink/notices and must not include GPL/x264; never link GPL build into MIT binary."
+    },
+    "MLT": {
+      "license": "LGPL-2.1-or-later (per-module exceptions unaudited)",
+      "decision": "deferred_optional_lgpl_dynamic",
+      "approved_for_integration": false,
+      "owner_gate": true,
+      "obligations": "LGPL dynamic DLL only if owner accepts LGPL/relink/notices/module audit; otherwise architectural reference/external renderer."
+    },
+    "Kdenlive": {
+      "license": "GPL-3.0",
+      "decision": "rejected_incompatible_reference_only",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "GPLv3 + Qt/KF6/QML heavy coupling; architectural reference only, no copying/linking."
+    },
+    "OpenShot": {
+      "license": "GPL-3.0-or-later app; libopenshot LGPL-3.0",
+      "decision": "rejected_incompatible_reference_only",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "Python/Qt/FFmpeg GPLv3 application; reference only, no copying/linking (libopenshot path unverified)."
+    },
+    "Olive": {
+      "license": "GPL-3.0",
+      "decision": "rejected_incompatible_reference_only",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "GPLv3 unstable alpha/Qt/FFmpeg; architectural reference only."
+    },
+    "Godot": {
+      "license": "MIT",
+      "decision": "approved_reference_source_reuse_conditional",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "MIT notice if source adapted; selective keyframe/bezier/track concepts only, validate values/ranges/budgets; no engine integration now."
+    },
+    "Dear ImGui": {
+      "license": "MIT",
+      "decision": "deferred_optional_ui_dependency",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "Not integrated; only RecastDemo contrib copy exists. If adopted, vendor with MIT notice and coexist with custom src/gui input/render pass via a new decision."
+    },
+    "miniaudio": {
+      "license": "Unlicense OR MIT-0",
+      "decision": "existing_dependency_reuse",
+      "approved_for_integration": true,
+      "owner_gate": false,
+      "obligations": "Keep public-domain/MIT-0 notice; local v0.11.23 retained; bump only with notice/update."
+    },
+    "aubio": {
+      "license": "GPL-3.0-or-later (optional FFTW GPL)",
+      "decision": "rejected_incompatible_reference_only",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "Do not link/copy aubio into MIT binary; implement independent spectral-flux/onset/beat algorithms or approved permissive/external tool."
+    },
+    "OpenFX": {
+      "license": "BSD-3-Clause",
+      "decision": "deferred_optional_plugin_host",
+      "approved_for_integration": false,
+      "owner_gate": true,
+      "obligations": "BSD-3 notice; native DLL plugin code-execution trust/sandbox and third-party plugin license gating required before adoption."
+    },
+    "Git": {
+      "license": "GPL-2.0-only",
+      "decision": "rejected_incompatible_external_process_or_reference_only",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "GPL-2.0-only not linkable/copyable; architectural reference or hardened external CLI only with compliance; not needed for core op log."
+    },
+    "Syncthing": {
+      "license": "MPL-2.0",
+      "decision": "deferred_external_daemon",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "MPL file-level obligations/notices/source for MPL files if external daemon shipped; keep separate process/dir; audit Go dependencies."
+    },
+    "Yjs": {
+      "license": "MIT",
+      "decision": "deferred_optional_crdt_merge",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "No JS runtime in game; requires embedded JS/FFI/port and new decision; optional later merge/scale only, validate update sizes/auth."
+    },
+    "Automerge": {
+      "license": "MIT",
+      "decision": "deferred_optional_crdt_merge",
+      "approved_for_integration": false,
+      "owner_gate": false,
+      "obligations": "Rust/C FFI or WASM/JS runtime not in current build; optional later merge/scale only; pin prebuild integrity/untrusted update bounds."
+    }
+  },
+  "owner_gates": [
+    {
+      "gate_id": "C15-GATE-FFMPEG-BINARY-REDISTRIBUTION",
+      "description": "Do not redistribute tools/ffmpeg.exe until GPL source/notice obligations for the exact bundled GPL build are satisfied or the binary is replaced/removed; owner/legal decision required."
+    },
+    {
+      "gate_id": "C15-GATE-LGPL-DYNAMIC",
+      "description": "LGPL-only FFmpeg shared libraries or MLT dynamic DLLs require explicit owner approval of LGPL obligations, notices, relinkability, and module-license audit before integration."
+    },
+    {
+      "gate_id": "C15-GATE-NEW-LIBRARY-NOTICE",
+      "description": "Every new external library/process must update docs/third-party-licenses.md and this decision JSON and pass devscripts/check-third-party-licenses.py before integration."
+    },
+    {
+      "gate_id": "C15-GATE-OPENFX-TRUST",
+      "description": "OpenFX native plugin loading requires an explicit plugin trust/sandbox/license policy; not approved by default."
+    }
+  ]
+}

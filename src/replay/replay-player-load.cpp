@@ -1,5 +1,6 @@
 #include "replay.h"
 #include "replay-io.h"
+#include "replay/replay-capture.h"
 
 #include <cstdio>
 #include <algorithm>
@@ -29,9 +30,51 @@ bool ReplayPlayer::loadClip(ReplayClip clip)
 
 bool ReplayPlayer::loadFromJSON(const std::string& path) {
     printf("[REPLAY] loading clip from %s\n", path.c_str());
+    std::string sourceReason;
+    std::string sourceHash;
+    if (!ReplayCapture::validateSourceBeforeLoad(path, nullptr, &sourceReason, &sourceHash)) {
+        ReplayCapture::emitSourceRejected(path, sourceReason, "", sourceHash, "load");
+        printf("[REPLAY] source rejected path=%s reason=%s\n", path.c_str(), sourceReason.c_str());
+        return false;
+    }
+    {
+        const std::string suffix = ReplayCapture::kStreamRecordExtension;
+        bool looksStream = path.size() >= suffix.size() &&
+            path.compare(path.size() - suffix.size(), suffix.size(), suffix) == 0;
+        if (!looksStream) {
+            std::ifstream probe(path);
+            std::string first;
+            if (probe.is_open() && std::getline(probe, first))
+                looksStream = first.find(ReplayCapture::kStreamFormat) != std::string::npos;
+        }
+        if (looksStream) {
+            ReplayClip streamClip;
+            std::vector<ReplayAsset> streamAssets;
+            std::string mapPath;
+            std::string err;
+            if (!ReplayCapture::loadStreamClip(path, streamClip, &streamAssets, &mapPath, &err)) {
+                printf("[REPLAY] stream clip load failed path=%s reason=%s\n", path.c_str(), err.c_str());
+                return false;
+            }
+            const bool loaded = loadClip(std::move(streamClip));
+            mAssets = std::move(streamAssets);
+            mOutfitPath.clear();
+            for (const ReplayAsset& asset : mAssets) {
+                if (asset.id.find("outfit") != std::string::npos) {
+                    mOutfitPath = asset.path;
+                    break;
+                }
+            }
+            ReplayCapture::onPlayerLoaded(*this, path, sourceHash);
+            printf("[REPLAY] stream clip loaded path=%s sceneFrames=%zu frames=%zu header.tickCount=%u\n",
+                   path.c_str(), mClip.sceneFrames.size(), mFrames.size(), mHeader.tickCount);
+            return loaded;
+        }
+    }
     ReplayClip clip;
     if (clip.load(path)) {
         loadClip(std::move(clip));
+        ReplayCapture::onPlayerLoaded(*this, path, sourceHash);
         printf("[REPLAY] clip loaded path=%s sceneFrames=%zu frames=%zu header.tickCount=%u\n",
                path.c_str(), mClip.sceneFrames.size(), mFrames.size(), mHeader.tickCount);
         return true;
@@ -47,6 +90,7 @@ bool ReplayPlayer::loadFromJSON(const std::string& path) {
     try {
         json j;
         j = nlohmann::json::parse(file, nullptr, true, true);
+        ReplayCapture::expandExportJsonFrames(j);
 
         auto& h = j["header"];
         mHeader.version = h.value("version", 1);
@@ -222,6 +266,7 @@ bool ReplayPlayer::loadFromJSON(const std::string& path) {
 
         printf("[REPLAY] Loaded %zu frames from %s\n", mFrames.size(), path.c_str());
         rebuildInterpolatedFrameAtTick();
+        ReplayCapture::onPlayerLoaded(*this, path, sourceHash);
         return true;
 
     } catch (const std::exception& e) {

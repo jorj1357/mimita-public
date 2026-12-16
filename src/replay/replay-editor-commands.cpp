@@ -1,5 +1,6 @@
 #include "replay-editor.h"
 #include "replay/video-project-store.h"
+#include "creative/creative-kernel.h"
 #include "replay.h"
 #include "devtools/terminal.h"
 #include "camera.h"
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <optional>
 #include <system_error>
+#include <chrono>
 #include <utility>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
@@ -71,15 +73,27 @@ void registerReplayEditorCommands() {
             }
             const std::string& operation = args[0];
             std::string projectId;
-            std::string jobId;
             std::string error;
-            bool accepted = false;
             if (operation == "create" && args.size() == 2) {
                 projectId = args[1];
-                accepted = VideoProjectStore::queueCreate(
-                    projectId, jobId, error);
-            } else if (operation == "add-replays" && args.size() >= 9 &&
-                       (args.size() - 3) % 6 == 0) {
+                const auto result = MimitaCreative::CreativeKernel::instance()
+                    .createProject(projectId, "video", "local", projectId,
+                                   "console", "local", "video_project");
+                if (result.accepted) {
+                    Terminal::instance().addLog(
+                        "[VIDEO] pipeline create project=" + projectId +
+                        " revision=" + std::to_string(result.revision) +
+                        " hash=" + result.content_hash);
+                } else {
+                    VideoProjectStore::rejectEdit(projectId, operation, "",
+                        result.reason.empty() ? result.reason_code : result.reason);
+                    Terminal::instance().addLog(
+                        "[VIDEO] " + (result.reason.empty() ? result.reason_code : result.reason));
+                }
+                return;
+            }
+            if (operation == "add-replays" && args.size() >= 9 &&
+                (args.size() - 3) % 6 == 0) {
                 projectId = args[1];
                 const std::string& trackId = args[2];
                 std::vector<VideoProjectStore::ReplayRange> ranges;
@@ -100,10 +114,62 @@ void registerReplayEditorCommands() {
                     }
                     ranges.push_back(std::move(range));
                 }
-                accepted = VideoProjectStore::queueAddReplays(
-                    projectId, trackId, ranges, jobId, error);
-            } else if (operation == "open" &&
-                       (args.size() == 2 || args.size() == 3)) {
+                auto& kernel = MimitaCreative::CreativeKernel::instance();
+                const auto query = kernel.queryProject(projectId, "main");
+                if (!query.found) {
+                    error = query.error.empty() ? "project-not-found" : query.error;
+                    VideoProjectStore::rejectEdit(projectId, operation, "", error);
+                    Terminal::instance().addLog("[VIDEO] " + error);
+                    return;
+                }
+                const auto stamp = static_cast<unsigned long long>(
+                    std::chrono::steady_clock::now().time_since_epoch().count());
+                MimitaCreative::OperationRequest request;
+                request.schema_version = "2";
+                request.operation_id = "video-import-" + std::to_string(stamp);
+                request.project_id = projectId;
+                request.branch_id = "main";
+                request.operation_type = "transaction";
+                request.author = "local";
+                request.client_id = "console";
+                request.session_id = "video_project";
+                request.interface_name = "video_project";
+                request.base_revision = query.revision;
+                nlohmann::json operations = nlohmann::json::array();
+                std::size_t index = 0;
+                for (const auto& range : ranges) {
+                    operations.push_back({
+                        {"operation_id", request.operation_id + "-" + std::to_string(index)},
+                        {"operation_type", "import"},
+                        {"author", "local"},
+                        {"target_object_id", range.clipId},
+                        {"args", {
+                            {"clip_id", range.clipId},
+                            {"source_id", range.sourceId},
+                            {"track_id", range.trackId},
+                            {"path", range.replayPath},
+                            {"source_in_tick", range.sourceInTick},
+                            {"source_out_tick", range.sourceOutTick},
+                            {"start_us", range.startUs}}}});
+                    ++index;
+                }
+                request.args_json = nlohmann::json{{"operations", operations}}.dump();
+                const auto result = kernel.submit(request);
+                if (result.accepted) {
+                    Terminal::instance().addLog(
+                        "[VIDEO] pipeline add-replays accepted project=" + projectId +
+                        " revision=" + std::to_string(result.revision) +
+                        " hash=" + result.content_hash);
+                } else {
+                    const std::string reason = result.reason.empty()
+                        ? result.reason_code : result.reason;
+                    VideoProjectStore::rejectEdit(projectId, operation, "", reason);
+                    Terminal::instance().addLog("[VIDEO] " + reason);
+                }
+                return;
+            }
+            if (operation == "open" &&
+                (args.size() == 2 || args.size() == 3)) {
                 projectId = args[1];
                 std::optional<std::uint64_t> revision;
                 if (args.size() == 3) {
@@ -117,20 +183,37 @@ void registerReplayEditorCommands() {
                     }
                     revision = parsedRevision;
                 }
-                accepted = VideoProjectStore::queueOpen(
-                    projectId, revision, jobId, error);
-            } else {
-                projectId = args.size() > 1 ? args[1] : "";
-                error = "invalid video_project command or argument count";
-                VideoProjectStore::rejectEdit(
-                    projectId, operation, "", error);
+                if (revision) {
+                    // Historical revision open remains on the legacy read-only
+                    // owner path; covered mutations always use the kernel.
+                    std::string jobId;
+                    if (VideoProjectStore::queueOpen(projectId, revision, jobId, error)) {
+                        Terminal::instance().addLog(
+                            "[VIDEO] queued open job=" + jobId);
+                    } else if (!error.empty()) {
+                        Terminal::instance().addLog("[VIDEO] " + error);
+                    }
+                    return;
+                }
+                const auto result = MimitaCreative::CreativeKernel::instance()
+                    .openProject(projectId, "main", "console", "local", "video_project");
+                if (result.accepted) {
+                    Terminal::instance().addLog(
+                        "[VIDEO] pipeline open project=" + projectId +
+                        " revision=" + std::to_string(result.revision) +
+                        " hash=" + result.content_hash);
+                } else {
+                    VideoProjectStore::rejectEdit(projectId, operation, "",
+                        result.reason.empty() ? result.reason_code : result.reason);
+                    Terminal::instance().addLog("[VIDEO] " +
+                        (result.reason.empty() ? result.reason_code : result.reason));
+                }
+                return;
             }
-            if (accepted) {
-                Terminal::instance().addLog(
-                    "[VIDEO] queued " + operation + " job=" + jobId);
-            } else if (!error.empty()) {
-                Terminal::instance().addLog("[VIDEO] " + error);
-            }
+            projectId = args.size() > 1 ? args[1] : "";
+            error = "invalid video_project command or argument count";
+            VideoProjectStore::rejectEdit(projectId, operation, "", error);
+            Terminal::instance().addLog("[VIDEO] " + error);
         }
     });
 

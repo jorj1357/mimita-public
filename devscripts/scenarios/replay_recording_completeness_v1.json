@@ -1,0 +1,612 @@
+{
+  "schema_version": 1,
+  "id": "replay_recording_completeness_v1",
+  "description": "C05 presentation-complete recording (A-REC-01..05): record >60s of real Dust2 gameplay (vs_jason match with roster actors, body poses, weapons, hitscan/projectile effects, damage/particles, audio, HUD and RNG state) using record_start/record_stop; verify SHA-256, tick continuity, category coverage and live checkpoint reconstruction from the written stream via replay.verify_latest; visibly inspect a reconstructed checkpoint tick; assert required events, lifecycle fields and prohibited events absent. Playback/export end-to-end lifecycle acceptance is owned by C09/C07; C05 emits replay.playback.started and replay.export.* hooks and this recording scenario does not claim those lifecycle proofs.",
+  "launch": {
+    "profile": "npc-navigation",
+    "launch_mode": "46",
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "C05 visible runtime demonstration of recording real Dust2 gameplay and reconstructing recorded state"
+  },
+  "setup": [
+    {
+      "id": "wait_player_ready",
+      "wait_for_event": "state.player-core.created",
+      "timeout_seconds": 180
+    },
+    {
+      "id": "settle_spawn",
+      "wait_seconds": 3
+    },
+    {
+      "id": "spawn_test_npc",
+      "command": "npc_spawn_legacy",
+      "args": [
+        "-594",
+        "29",
+        "2361"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "equip_revolver",
+      "command": "equipweapon",
+      "args": [
+        "revolver"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "steps": [
+    {
+      "id": "record_start",
+      "command": "record_start",
+      "args": [
+        "gameplay"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "cycle_01_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_01_move",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "600"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_01_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_02_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_02_move",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "500"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_02_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_03_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_03_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_03_move",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "500"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_04_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_04_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_04_move",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "-1",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "equip_rocket",
+      "command": "equipweapon",
+      "args": [
+        "rocket_launcher"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "cycle_05_rocket_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "equip_revolver_again",
+      "command": "equipweapon",
+      "args": [
+        "revolver"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "cycle_06_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_06_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_06_move",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_07_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_07_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_07_move",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_08_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_08_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_08_move",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_09_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_09_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_09_move",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "-1",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_10_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_10_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_10_move",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_11_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_11_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "cycle_11_move",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "cycle_12_soak",
+      "wait_seconds": 5
+    },
+    {
+      "id": "cycle_12_shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "record_stop",
+      "command": "record_stop",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "verify_latest",
+      "command": "replay.verify_latest",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "wait_verify_completed",
+      "wait_for_event": "replay.verify.completed",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "inspect_sample",
+      "command": "replay.inspect_latest",
+      "args": [
+        "600"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_inspect_sampled",
+      "wait_for_event": "replay.inspect.sampled",
+      "timeout_seconds": 90
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-REC-STARTED",
+      "type": "event_count_at_least",
+      "event": "replay.record.started",
+      "minimum": 1
+    },
+    {
+      "id": "A-REC-STARTED-SCHEMA",
+      "type": "event_field_equals",
+      "event": "replay.record.started",
+      "field": "schema_version",
+      "equals": 2
+    },
+    {
+      "id": "A-REC-STARTED-TICKRATE",
+      "type": "event_field_equals",
+      "event": "replay.record.started",
+      "field": "tick_rate",
+      "equals": 60
+    },
+    {
+      "id": "A-REC-STARTED-STREAMING",
+      "type": "event_field_equals",
+      "event": "replay.record.started",
+      "field": "streaming",
+      "equals": true
+    },
+    {
+      "id": "A-REC-STOPPED",
+      "type": "event_count_at_least",
+      "event": "replay.record.stopped",
+      "minimum": 1
+    },
+    {
+      "id": "A-REC-STOPPED-KIND",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "source_kind",
+      "equals": "gameplay"
+    },
+    {
+      "id": "A-REC-STOPPED-SCHEMA",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "schema_version",
+      "equals": 2
+    },
+    {
+      "id": "A-REC-STOPPED-TICKRATE",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "tick_rate",
+      "equals": 60
+    },
+    {
+      "id": "A-REC-STOPPED-STREAM-OK",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "stream_ok",
+      "equals": true
+    },
+    {
+      "id": "A-REC-STOPPED-TICKS",
+      "type": "event_field_last_at_least",
+      "event": "replay.record.stopped",
+      "field": "total_ticks",
+      "value": 3600
+    },
+    {
+      "id": "A-REC-RECORD-ID-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.started",
+        "field": "record_id"
+      },
+      "right": {
+        "event": "replay.record.stopped",
+        "field": "record_id"
+      }
+    },
+    {
+      "id": "A-REC-VERIFY-RECORD-ID-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.started",
+        "field": "record_id"
+      },
+      "right": {
+        "event": "replay.verify.completed",
+        "field": "record_id"
+      }
+    },
+    {
+      "id": "A-REC-SOURCE-HASH-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.stopped",
+        "field": "source_hash"
+      },
+      "right": {
+        "event": "replay.verify.completed",
+        "field": "source_hash"
+      }
+    },
+    {
+      "id": "A-REC-PATH-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.stopped",
+        "field": "path"
+      },
+      "right": {
+        "event": "replay.verify.completed",
+        "field": "path"
+      }
+    },
+    {
+      "id": "A-REC-UNSUPPORTED-CAPTIONS",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.captions.status",
+      "equals": "unsupported"
+    },
+    {
+      "id": "A-REC-UNSUPPORTED-VOICE",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.voice_chat.status",
+      "equals": "unsupported"
+    },
+    {
+      "id": "A-REC-CAPTURED-ACTORS",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.actors.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-CAPTURED-WEAPONS",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.weapons.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-CAPTURED-CAMERAS",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.cameras.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-CAPTURED-POSES",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.skeletal_poses.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-CAPTURED-HUD",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.hud.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-CHECKPOINT",
+      "type": "event_count_at_least",
+      "event": "replay.record.checkpoint",
+      "minimum": 2
+    },
+    {
+      "id": "A-REC-CHECKPOINT-SCHEMA",
+      "type": "event_field_equals",
+      "event": "replay.record.checkpoint",
+      "field": "schema_version",
+      "equals": 2
+    },
+    {
+      "id": "A-REC-CHECKPOINT-ACTORS",
+      "type": "event_field_last_at_least",
+      "event": "replay.record.checkpoint",
+      "field": "actor_count",
+      "value": 1
+    },
+    {
+      "id": "A-REC-VERIFIED",
+      "type": "event_count_at_least",
+      "event": "replay.verify.completed",
+      "minimum": 1
+    },
+    {
+      "id": "A-REC-VERIFIED-HASH",
+      "type": "event_field_equals",
+      "event": "replay.verify.completed",
+      "field": "source_hash_verified",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VERIFIED-CONTINUITY",
+      "type": "event_field_equals",
+      "event": "replay.verify.completed",
+      "field": "tick_continuity",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VERIFIED-BOUNDED",
+      "type": "event_field_equals",
+      "event": "replay.verify.completed",
+      "field": "bounded_read",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VERIFIED-TICKS",
+      "type": "event_field_last_at_least",
+      "event": "replay.verify.completed",
+      "field": "total_ticks",
+      "value": 3600
+    },
+    {
+      "id": "A-REC-VERIFIED-CHECKPOINTS",
+      "type": "event_field_last_at_least",
+      "event": "replay.verify.completed",
+      "field": "checkpoints_checked",
+      "value": 2
+    },
+    {
+      "id": "A-REC-VERIFIED-TIMING",
+      "type": "event_field_last_between",
+      "event": "replay.verify.completed",
+      "field": "duration_ms",
+      "minimum": 0,
+      "maximum": 15000
+    },
+    {
+      "id": "A-REC-INSPECTED",
+      "type": "event_present",
+      "event": "replay.inspect.sampled"
+    },
+    {
+      "id": "A-REC-INSPECTED-TICK",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "tick",
+      "equals": 600
+    },
+    {
+      "id": "A-REC-INSPECTED-FOUND",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "tick_found",
+      "equals": true
+    },
+    {
+      "id": "A-REC-INSPECTED-CHECKPOINT",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "checkpoint_verified",
+      "equals": true
+    },
+    {
+      "id": "A-REC-INSPECTED-VERIFIED",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "tick_verified",
+      "equals": true
+    },
+    {
+      "id": "A-REC-INSPECTED-RECORD-ID",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.started",
+        "field": "record_id"
+      },
+      "right": {
+        "event": "replay.inspect.sampled",
+        "field": "record_id"
+      }
+    },
+    {
+      "id": "A-REC-VERIFY-FAIL-ABSENT",
+      "type": "event_absent",
+      "event": "replay.verify.failed"
+    },
+    {
+      "id": "A-REC-SOURCE-REJECTED-ABSENT",
+      "type": "event_absent",
+      "event": "replay.source.rejected"
+    },
+    {
+      "id": "A-REC-EXPORT-FAILED-ABSENT",
+      "type": "event_absent",
+      "event": "replay.export.failed"
+    }
+  ],
+  "timeout_seconds": 300
+}

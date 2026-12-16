@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "replay/replay-export.h"
+#include "replay/replay-capture.h"
 #include "replay/replay-factory.h"
 #include "replay/replay-editor.h"
 
@@ -23,6 +24,7 @@ void registerReplayCommands()
     registerReplayPlaybackCommands();
     registerReplayExportCommands();
     registerReplayEditorCommands();
+    registerReplayRecordingCommands();
 
     Terminal::instance().registerCommand({
         "replay.record", "Start replay recording", "replay.record",
@@ -35,47 +37,11 @@ void registerReplayCommands()
                 Terminal::instance().addLog("[REPLAY] No active map is loaded");
                 return;
             }
-            REPLAY_RECORDER.beginRecording(0.0f, "mimita");
-
-            const std::string mapPath = ACTIVE_MAP_PATH;
-            const std::string playerPath = "assets/entity/player/default/mimita-char-no-animations-v4.glb";
-            const std::string revolverPath = "assets/objects/weapons/mimita-revolver-v1.glb";
-            REPLAY_RECORDER.registerAsset("map:active", "map_glb", mapPath, {}, "basic", "world");
-            REPLAY_RECORDER.registerAsset("model:player", "actor_glb", playerPath, {}, "basic", "player");
-            REPLAY_RECORDER.registerAsset("model:revolver", "weapon_glb", revolverPath, {}, "basic", "weapon");
-            const std::string shotgunPath = "assets/objects/weapons/mimita-shotgun-v1.glb";
-            REPLAY_RECORDER.registerAsset("model:shotgun", "weapon_glb", shotgunPath, {}, "basic", "weapon");
-            REPLAY_RECORDER.registerAsset("texture:outfit", "texture", GetPlayerSettings().outfitPath, {}, {}, "outfit");
-            ReplayWorldMetadata replayWorld;
-            replayWorld.mapAssetId = "map:active";
-            replayWorld.mapPath = mapPath;
-            for (const Mesh::Batch& batch : THE_WORLD.mesh.batches) {
-                const std::string materialName = batch.materialName.empty() ? "default" : batch.materialName;
-                bool alreadyRegistered = false;
-                for (const ReplayMaterialReference& material : replayWorld.materials) {
-                    if (material.materialName == materialName) {
-                        alreadyRegistered = true;
-                        break;
-                    }
-                }
-                if (!alreadyRegistered)
-                    replayWorld.materials.push_back({materialName, "", "basic"});
+            std::string error;
+            if (!ReplayCapture::startInteractiveRecording(REPLAY_RECORDER, "gameplay", &error)) {
+                Terminal::instance().addLog("[REPLAY] Recording start failed: " + error);
+                return;
             }
-            REPLAY_RECORDER.setWorldMetadata(replayWorld);
-
-            ReplayLightingState replayLighting;
-            auto& lc = LightingConfig::instance();
-            replayLighting.directionalLight = lc.lightDir();
-            replayLighting.ambientStrength = lc.ambientStrength();
-            replayLighting.diffuseStrength = lc.diffuseStrength();
-            replayLighting.edgeDarkness = lc.edgeDarkness();
-            replayLighting.edgeWidth = lc.edgeWidth();
-            replayLighting.aoDarkness = lc.aoDarkness();
-            replayLighting.aoContrast = lc.aoContrast();
-            replayLighting.textureContrast = lc.textureContrast();
-            replayLighting.textureBrightness = lc.textureBrightness();
-            REPLAY_RECORDER.setLighting(replayLighting);
-
             Terminal::instance().addLog("[REPLAY] Recording started");
         }
     });

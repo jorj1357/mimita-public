@@ -1,0 +1,77 @@
+{
+  "run": "20261216_034614",
+  "generation": 1314,
+  "result_path": "logs/2026-12-16/20261216_034614/scenario-results\\replay_recording_completeness_v1-scenario-replay_recording_completeness_v1-70f43487.json",
+  "verdict": "PASS",
+  "assertions_passed": 40,
+  "assertions_total": 40,
+  "execution_complete": true,
+  "record_id": "rpl-20261216_034638-23720-1",
+  "record_path": "replays/recordings/20261216_034638-rpl-20261216_034638-23720-1.replaylog.jsonl",
+  "schema_version": 2,
+  "tick_rate": 60,
+  "streaming": true,
+  "checkpoints_count": 9,
+  "stopped": {
+    "record_id": "rpl-20261216_034638-23720-1",
+    "schema_version": 2,
+    "source_kind": "gameplay",
+    "tick_rate": 60,
+    "total_ticks": 4761,
+    "stream_ok": true,
+    "bytes": 15700243,
+    "source_hash": "da61ff9a275516c4a5c1d4afd1a1fc6b0a87bf9a4a1e9c897971bedb4879691f",
+    "path": "replays/recordings/20261216_034638-rpl-20261216_034638-23720-1.replaylog.jsonl",
+    "categories_present": [
+      "actors",
+      "animations",
+      "assets",
+      "audio_events",
+      "cameras",
+      "creation_destruction",
+      "decals",
+      "dynamic_lights",
+      "hitscan_tracers",
+      "hud",
+      "map_identity",
+      "materials",
+      "particles",
+      "projectiles",
+      "rng_seeds",
+      "skeletal_poses",
+      "tick_order",
+      "weapons"
+    ],
+    "categories_absent": [
+      "ball",
+      "damage_numbers",
+      "ragdolls",
+      "vehicles",
+      "world_objects"
+    ],
+    "categories_unsupported": [
+      "captions",
+      "voice_chat"
+    ]
+  },
+  "verify": {
+    "record_id": "rpl-20261216_034638-23720-1",
+    "source_hash": "da61ff9a275516c4a5c1d4afd1a1fc6b0a87bf9a4a1e9c897971bedb4879691f",
+    "path": "replays/recordings/20261216_034638-rpl-20261216_034638-23720-1.replaylog.jsonl",
+    "total_ticks": 4761,
+    "ticks_verified": 4761,
+    "checkpoints_checked": 9,
+    "duration_ms": 5417.1134,
+    "source_hash_verified": true,
+    "tick_continuity": true,
+    "bounded_read": true
+  },
+  "inspect": {
+    "record_id": "rpl-20261216_034638-23720-1",
+    "tick": 600,
+    "tick_found": true,
+    "checkpoint_recorded": true,
+    "checkpoint_verified": true,
+    "tick_verified": true
+  }
+}

@@ -1,0 +1,2424 @@
+{
+  "schema_version": 1,
+  "tool": "creative-verify.py",
+  "generated_utc": "2026-12-16T00:02:01Z",
+  "fixtures": {
+    "schema_version": 1,
+    "tool": "creative-verify.py",
+    "generated_utc": "2026-12-16T00:02:01Z",
+    "fixture_count": 56,
+    "validation_count": 9,
+    "passed": true,
+    "failures": [],
+    "fixtures": [
+      {
+        "case_id": "FX-PRESENT-PASS",
+        "operator": "event_present",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "FX-PRESENT-PASS-ID",
+        "assertion_id_generated": false,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1
+        }
+      },
+      {
+        "case_id": "FX-PRESENT-FAIL",
+        "operator": "event_present",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "count": 0
+        }
+      },
+      {
+        "case_id": "FX-ABSENT-PASS",
+        "operator": "event_absent",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "count": 0
+        }
+      },
+      {
+        "case_id": "FX-ABSENT-FAIL",
+        "operator": "event_absent",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1
+        }
+      },
+      {
+        "case_id": "FX-EQUALS-PASS",
+        "operator": "event_field_equals",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "value": 7
+        }
+      },
+      {
+        "case_id": "FX-EQUALS-FAIL",
+        "operator": "event_field_equals",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "value": 8
+        }
+      },
+      {
+        "case_id": "FX-COUNT-MIN-PASS",
+        "operator": "event_count_at_least",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "count": 2,
+          "minimum": 2
+        }
+      },
+      {
+        "case_id": "FX-COUNT-MIN-FAIL",
+        "operator": "event_count_at_least",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1,
+          "minimum": 2
+        }
+      },
+      {
+        "case_id": "FX-COUNT-MAX-PASS",
+        "operator": "event_count_at_most",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1,
+          "maximum": 1
+        }
+      },
+      {
+        "case_id": "FX-COUNT-MAX-FAIL",
+        "operator": "event_count_at_most",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "count": 2,
+          "maximum": 1
+        }
+      },
+      {
+        "case_id": "FX-FIELD-COUNT-MIN-PASS",
+        "operator": "event_field_count_at_least",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "count": 2,
+          "minimum": 2,
+          "field": "reason_code",
+          "equals": "duplicate_operation"
+        }
+      },
+      {
+        "case_id": "FX-FIELD-COUNT-MIN-FAIL",
+        "operator": "event_field_count_at_least",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1,
+          "minimum": 2,
+          "field": "reason_code",
+          "equals": "duplicate_operation"
+        }
+      },
+      {
+        "case_id": "FX-FIELD-COUNT-MAX-PASS",
+        "operator": "event_field_count_at_most",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 0,
+          "maximum": 0,
+          "field": "reason_code",
+          "equals": "x"
+        }
+      },
+      {
+        "case_id": "FX-FIELD-COUNT-MAX-FAIL",
+        "operator": "event_field_count_at_most",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1,
+          "maximum": 0,
+          "field": "reason_code",
+          "equals": "x"
+        }
+      },
+      {
+        "case_id": "FX-ALL-LEAST-PASS",
+        "operator": "event_field_all_at_least",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "all",
+          "bound": "least",
+          "samples": 2,
+          "min": 4.0,
+          "max": 5.0,
+          "values": [
+            4.0,
+            5.0
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ALL-LEAST-FAIL",
+        "operator": "event_field_all_at_least",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "all",
+          "bound": "least",
+          "samples": 2,
+          "min": 3.9,
+          "max": 4.0,
+          "values": [
+            4.0,
+            3.9
+          ],
+          "first_failure": {
+            "value": 3.9,
+            "tick": 2,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-2",
+              "event": "creative.sample",
+              "tick": 2
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ALL-MOST-PASS",
+        "operator": "event_field_all_at_most",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "all",
+          "bound": "most",
+          "samples": 2,
+          "min": 3.0,
+          "max": 4.0,
+          "values": [
+            3.0,
+            4.0
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ALL-MOST-FAIL",
+        "operator": "event_field_all_at_most",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "all",
+          "bound": "most",
+          "samples": 2,
+          "min": 3.0,
+          "max": 4.1,
+          "values": [
+            3.0,
+            4.1
+          ],
+          "first_failure": {
+            "value": 4.1,
+            "tick": 2,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-2",
+              "event": "creative.sample",
+              "tick": 2
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ALL-BETWEEN-PASS",
+        "operator": "event_field_all_between",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 2,
+          "min": 2.0,
+          "max": 4.0,
+          "values": [
+            2.0,
+            4.0
+          ],
+          "first_failure": null,
+          "minimum": 2.0,
+          "maximum": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ALL-BETWEEN-FAIL",
+        "operator": "event_field_all_between",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "all",
+          "bound": "between",
+          "samples": 2,
+          "min": 1.9,
+          "max": 4.0,
+          "values": [
+            1.9,
+            4.0
+          ],
+          "first_failure": {
+            "value": 1.9,
+            "tick": 1,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          },
+          "minimum": 2.0,
+          "maximum": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ANY-LEAST-PASS",
+        "operator": "event_field_any_at_least",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "least",
+          "samples": 2,
+          "min": 1.0,
+          "max": 4.5,
+          "values": [
+            1.0,
+            4.5
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ANY-LEAST-FAIL",
+        "operator": "event_field_any_at_least",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "least",
+          "samples": 2,
+          "min": 1.0,
+          "max": 3.9,
+          "values": [
+            1.0,
+            3.9
+          ],
+          "first_failure": {
+            "value": 1.0,
+            "tick": 1,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ANY-MOST-PASS",
+        "operator": "event_field_any_at_most",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "most",
+          "samples": 2,
+          "min": 4.0,
+          "max": 5.0,
+          "values": [
+            5.0,
+            4.0
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ANY-MOST-FAIL",
+        "operator": "event_field_any_at_most",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "most",
+          "samples": 2,
+          "min": 4.1,
+          "max": 5.0,
+          "values": [
+            4.1,
+            5.0
+          ],
+          "first_failure": {
+            "value": 4.1,
+            "tick": 1,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ANY-BETWEEN-PASS",
+        "operator": "event_field_any_between",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "between",
+          "samples": 2,
+          "min": 1.0,
+          "max": 3.0,
+          "values": [
+            1.0,
+            3.0
+          ],
+          "first_failure": null,
+          "minimum": 2.0,
+          "maximum": 4.0
+        }
+      },
+      {
+        "case_id": "FX-ANY-BETWEEN-FAIL",
+        "operator": "event_field_any_between",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "between",
+          "samples": 2,
+          "min": 1.0,
+          "max": 5.0,
+          "values": [
+            1.0,
+            5.0
+          ],
+          "first_failure": {
+            "value": 1.0,
+            "tick": 1,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          },
+          "minimum": 2.0,
+          "maximum": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LAST-LEAST-PASS",
+        "operator": "event_field_last_at_least",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "last",
+          "bound": "least",
+          "samples": 2,
+          "min": 1.0,
+          "max": 4.5,
+          "values": [
+            1.0,
+            4.5
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LAST-LEAST-FAIL",
+        "operator": "event_field_last_at_least",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "last",
+          "bound": "least",
+          "samples": 2,
+          "min": 3.9,
+          "max": 5.0,
+          "values": [
+            5.0,
+            3.9
+          ],
+          "first_failure": {
+            "value": 3.9,
+            "tick": 2,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-2",
+              "event": "creative.sample",
+              "tick": 2
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LAST-MOST-PASS",
+        "operator": "event_field_last_at_most",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "last",
+          "bound": "most",
+          "samples": 2,
+          "min": 4.0,
+          "max": 5.0,
+          "values": [
+            5.0,
+            4.0
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LAST-MOST-FAIL",
+        "operator": "event_field_last_at_most",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "last",
+          "bound": "most",
+          "samples": 2,
+          "min": 1.0,
+          "max": 4.1,
+          "values": [
+            1.0,
+            4.1
+          ],
+          "first_failure": {
+            "value": 4.1,
+            "tick": 2,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-2",
+              "event": "creative.sample",
+              "tick": 2
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LAST-BETWEEN-PASS",
+        "operator": "event_field_last_between",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "last",
+          "bound": "between",
+          "samples": 2,
+          "min": 3.0,
+          "max": 5.0,
+          "values": [
+            5.0,
+            3.0
+          ],
+          "first_failure": null,
+          "minimum": 2.0,
+          "maximum": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LAST-BETWEEN-FAIL",
+        "operator": "event_field_last_between",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "last",
+          "bound": "between",
+          "samples": 2,
+          "min": 3.0,
+          "max": 4.1,
+          "values": [
+            3.0,
+            4.1
+          ],
+          "first_failure": {
+            "value": 4.1,
+            "tick": 2,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-2",
+              "event": "creative.sample",
+              "tick": 2
+            }
+          },
+          "minimum": 2.0,
+          "maximum": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LEGACY-LEAST-PASS",
+        "operator": "event_field_at_least",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "least",
+          "samples": 2,
+          "min": 1.0,
+          "max": 4.5,
+          "values": [
+            1.0,
+            4.5
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LEGACY-LEAST-FAIL",
+        "operator": "event_field_at_least",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "least",
+          "samples": 2,
+          "min": 1.0,
+          "max": 3.9,
+          "values": [
+            1.0,
+            3.9
+          ],
+          "first_failure": {
+            "value": 1.0,
+            "tick": 1,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LEGACY-MOST-PASS",
+        "operator": "event_field_at_most",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "most",
+          "samples": 2,
+          "min": 1.0,
+          "max": 4.0,
+          "values": [
+            1.0,
+            4.0
+          ],
+          "first_failure": null,
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-LEGACY-MOST-FAIL",
+        "operator": "event_field_at_most",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "mode": "any",
+          "bound": "most",
+          "samples": 2,
+          "min": 4.1,
+          "max": 5.0,
+          "values": [
+            5.0,
+            4.1
+          ],
+          "first_failure": {
+            "value": 5.0,
+            "tick": 1,
+            "wall_time": "2026-12-15T00:00:00.000Z",
+            "journal_ref": {
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          },
+          "value": 4.0
+        }
+      },
+      {
+        "case_id": "FX-SEQUENCE-PASS",
+        "operator": "event_sequence",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "FX-SEQ-ID",
+        "assertion_id_generated": false,
+        "tolerance": null,
+        "matched_event_refs_count": 3,
+        "actual": {
+          "matched_count": 3,
+          "required_count": 3,
+          "captures": {
+            "op": "op-1"
+          },
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "creative.operation.requested-1",
+              "event": "creative.operation.requested",
+              "tick": 1
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "creative.operation.applied-2",
+              "event": "creative.operation.applied",
+              "tick": 2
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 30,
+              "byte_end": 40,
+              "event_id": "creative.operation.persisted-3",
+              "event": "creative.operation.persisted",
+              "tick": 3
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-SEQUENCE-REORDER",
+        "operator": "event_sequence",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "FX-SEQ-ID",
+        "assertion_id_generated": false,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "matched_count": 1,
+          "required_count": 3,
+          "captures": {
+            "op": "op-1"
+          },
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "creative.operation.requested-2",
+              "event": "creative.operation.requested",
+              "tick": 2
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-SEQUENCE-ID-MISMATCH",
+        "operator": "event_sequence",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "FX-SEQ-ID",
+        "assertion_id_generated": false,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "matched_count": 1,
+          "required_count": 3,
+          "captures": {
+            "op": "op-1"
+          },
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "creative.operation.requested-1",
+              "event": "creative.operation.requested",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-SEQUENCE-MISSING",
+        "operator": "event_sequence",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "FX-SEQ-ID",
+        "assertion_id_generated": false,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "matched_count": 2,
+          "required_count": 3,
+          "captures": {
+            "op": "op-1"
+          },
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "creative.operation.requested-1",
+              "event": "creative.operation.requested",
+              "tick": 1
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "creative.operation.applied-2",
+              "event": "creative.operation.applied",
+              "tick": 2
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-FIELDS-EQUAL-PASS",
+        "operator": "event_fields_equal",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": "k1",
+          "right_value": "k1",
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-FIELDS-EQUAL-FAIL",
+        "operator": "event_fields_equal",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": "s1",
+          "right_value": "s2",
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-FIELDS-TOLERANCE-PASS",
+        "operator": "event_fields_equal",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "FX-FIELDS-TOL-PASS",
+        "assertion_id_generated": false,
+        "tolerance": 0.5,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": 1000.0,
+          "right_value": 1000.25,
+          "difference": 0.25,
+          "tolerance": 0.5,
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-FIELDS-TOLERANCE-FAIL",
+        "operator": "event_fields_equal",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "FX-FIELDS-TOL-FAIL",
+        "assertion_id_generated": false,
+        "tolerance": 0.1,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": 1000.0,
+          "right_value": 1000.25,
+          "difference": 0.25,
+          "tolerance": 0.1,
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-CAUSAL-LINK-PASS",
+        "operator": "event_causal_link",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "FX-CAUSAL-PASS",
+        "assertion_id_generated": false,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": "k1",
+          "right_value": "k1",
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-CAUSAL-LINK-FAIL",
+        "operator": "event_causal_link",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": "s2",
+          "right_value": "s1",
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-CAUSAL-TOLERANCE-PASS",
+        "operator": "event_causal_link",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "FX-CAUSAL-TOL-PASS",
+        "assertion_id_generated": false,
+        "tolerance": 0.5,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": 1000.25,
+          "right_value": 1000.0,
+          "difference": 0.25,
+          "tolerance": 0.5,
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-CAUSAL-TOLERANCE-FAIL",
+        "operator": "event_causal_link",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "FX-CAUSAL-TOL-FAIL",
+        "assertion_id_generated": false,
+        "tolerance": 0.1,
+        "matched_event_refs_count": 2,
+        "actual": {
+          "left_value": 1000.25,
+          "right_value": 1000.0,
+          "difference": 0.25,
+          "tolerance": 0.1,
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 20,
+              "byte_end": 30,
+              "event_id": "render.sampled-2",
+              "event": "render.sampled",
+              "tick": 2
+            },
+            {
+              "run_id": "run-fixture",
+              "instance_id": "client-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "keyframe.stored-1",
+              "event": "keyframe.stored",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-APPROX-BOUNDARY-PASS",
+        "operator": "event_field_approx_equals",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "FX-APPROX-ID",
+        "assertion_id_generated": false,
+        "tolerance": 0.01,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "value": 1.01,
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-APPROX-OUTSIDE-FAIL",
+        "operator": "event_field_approx_equals",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "FX-APPROX-ID",
+        "assertion_id_generated": false,
+        "tolerance": 0.01,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "value": 1.0101,
+          "matched_event_refs": [
+            {
+              "run_id": "run-fixture",
+              "instance_id": "server-01",
+              "journal_path": "journal-a",
+              "byte_start": 10,
+              "byte_end": 20,
+              "event_id": "creative.sample-1",
+              "event": "creative.sample",
+              "tick": 1
+            }
+          ]
+        }
+      },
+      {
+        "case_id": "FX-SCOPE-SETUP-ONLY-FAIL",
+        "operator": "event_present",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "count": 0
+        }
+      },
+      {
+        "case_id": "FX-SCOPE-EXPERIMENT-PASS",
+        "operator": "event_present",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 1,
+        "actual": {
+          "count": 1
+        }
+      },
+      {
+        "case_id": "FX-SPAWN-BOUNDS-PASS",
+        "operator": "spawn_in_bounds",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "in_bounds": 1,
+          "total": 1,
+          "bounds": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              10,
+              10,
+              10
+            ]
+          ]
+        }
+      },
+      {
+        "case_id": "FX-SPAWN-BOUNDS-FAIL",
+        "operator": "spawn_in_bounds",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "in_bounds": 0,
+          "total": 1,
+          "bounds": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              10,
+              10,
+              10
+            ]
+          ]
+        }
+      },
+      {
+        "case_id": "FX-MAP-IDS-AGREE-PASS",
+        "operator": "map_ids_agree",
+        "expected_pass": true,
+        "actual_pass": true,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "server_map": "maps/funworld3.glb",
+          "client_required": "funworld3",
+          "client_loaded": "maps/funworld3.glb"
+        }
+      },
+      {
+        "case_id": "FX-MAP-IDS-AGREE-FAIL",
+        "operator": "map_ids_agree",
+        "expected_pass": false,
+        "actual_pass": false,
+        "passed_contract": true,
+        "assertion_id": "creative_verification_fixture:assertion:0000",
+        "assertion_id_generated": true,
+        "tolerance": null,
+        "matched_event_refs_count": 0,
+        "actual": {
+          "server_map": "maps/funworld3.glb",
+          "client_required": "funworld3",
+          "client_loaded": "maps/arena2.glb"
+        }
+      }
+    ],
+    "validation": [
+      {
+        "case_id": "VAL-PROOF-GRADE-ID-PASS",
+        "expect_error": null,
+        "actual_error": "",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-PROOF-GRADE-ID-FAIL",
+        "expect_error": "requires an explicit id",
+        "actual_error": "creative_verification_fixture: proof-grade assertion 0 requires an explicit id",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-DUPLICATE-ID-FAIL",
+        "expect_error": "duplicates assertion id",
+        "actual_error": "creative_verification_fixture: assertion 1 duplicates assertion id 'DUP'",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-UNKNOWN-TYPE-FAIL",
+        "expect_error": "unknown type",
+        "actual_error": "creative_verification_fixture: assertion 0 has unknown type 'not_an_assertion'",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-BAD-SCOPE-FAIL",
+        "expect_error": "scope must be run or experiment",
+        "actual_error": "creative_verification_fixture: assertion 0 scope must be run or experiment",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-APPROX-TOLERANCE-FAIL",
+        "expect_error": "non-negative tolerance",
+        "actual_error": "creative_verification_fixture: assertion 0 needs non-negative tolerance",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-LINK-NEG-TOLERANCE-FAIL",
+        "expect_error": "tolerance must be a finite non-negative number",
+        "actual_error": "creative_verification_fixture: assertion 0 tolerance must be a finite non-negative number",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-LINK-TOLERANCE-PASS",
+        "expect_error": null,
+        "actual_error": "",
+        "passed_contract": true
+      },
+      {
+        "case_id": "VAL-MISSING-ASSERTIONS-FAIL",
+        "expect_error": "assertions must be a non-empty list",
+        "actual_error": "creative_verification_fixture: assertions must be a non-empty list",
+        "passed_contract": true
+      }
+    ]
+  },
+  "mutations": {
+    "schema_version": 1,
+    "tool": "creative-verify.py",
+    "generated_utc": "2026-12-16T00:02:01Z",
+    "mutation_count": 10,
+    "passed": true,
+    "failures": [],
+    "mutations": [
+      {
+        "mutation_id": "MUT-SEQUENCE-ORDER",
+        "target_family": "event_sequence",
+        "modified_behavior": "reverse requested/applied order",
+        "expected_rejecting_assertion": "MUT-SEQ",
+        "expected_reason": "matched_count",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-SEQ",
+          "actual": {
+            "matched_count": 1,
+            "required_count": 3,
+            "captures": {
+              "op": "op-1"
+            },
+            "matched_event_refs": [
+              {
+                "run_id": "run-fixture",
+                "instance_id": "server-01",
+                "journal_path": "journal-a",
+                "byte_start": 20,
+                "byte_end": 30,
+                "event_id": "creative.operation.requested-2",
+                "event": "creative.operation.requested",
+                "tick": 2
+              }
+            ]
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-REMOVE-REQUIRED-EVENT",
+        "target_family": "event_sequence",
+        "modified_behavior": "remove persisted required event",
+        "expected_rejecting_assertion": "MUT-REMOVE",
+        "expected_reason": "required_count",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-REMOVE",
+          "actual": {
+            "matched_count": 2,
+            "required_count": 3,
+            "captures": {
+              "op": "op-1"
+            },
+            "matched_event_refs": [
+              {
+                "run_id": "run-fixture",
+                "instance_id": "server-01",
+                "journal_path": "journal-a",
+                "byte_start": 10,
+                "byte_end": 20,
+                "event_id": "creative.operation.requested-1",
+                "event": "creative.operation.requested",
+                "tick": 1
+              },
+              {
+                "run_id": "run-fixture",
+                "instance_id": "server-01",
+                "journal_path": "journal-a",
+                "byte_start": 20,
+                "byte_end": 30,
+                "event_id": "creative.operation.applied-2",
+                "event": "creative.operation.applied",
+                "tick": 2
+              }
+            ]
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-CAUSAL-ID",
+        "target_family": "event_causal_link",
+        "modified_behavior": "child event references wrong keyframe id",
+        "expected_rejecting_assertion": "MUT-CAUSAL",
+        "expected_reason": "left_value",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-CAUSAL",
+          "actual": {
+            "left_value": "k2",
+            "right_value": "k1",
+            "matched_event_refs": [
+              {
+                "run_id": "run-fixture",
+                "instance_id": "client-01",
+                "journal_path": "journal-a",
+                "byte_start": 20,
+                "byte_end": 30,
+                "event_id": "render.sampled-2",
+                "event": "render.sampled",
+                "tick": 2
+              },
+              {
+                "run_id": "run-fixture",
+                "instance_id": "client-01",
+                "journal_path": "journal-a",
+                "byte_start": 10,
+                "byte_end": 20,
+                "event_id": "keyframe.stored-1",
+                "event": "keyframe.stored",
+                "tick": 1
+              }
+            ]
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-FIELDS-EQUAL-ID",
+        "target_family": "event_fields_equal",
+        "modified_behavior": "cross-event identity field differs",
+        "expected_rejecting_assertion": "MUT-FIELDS",
+        "expected_reason": "left_value",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-FIELDS",
+          "actual": {
+            "left_value": "k1",
+            "right_value": "k9",
+            "matched_event_refs": [
+              {
+                "run_id": "run-fixture",
+                "instance_id": "client-01",
+                "journal_path": "journal-a",
+                "byte_start": 10,
+                "byte_end": 20,
+                "event_id": "keyframe.stored-1",
+                "event": "keyframe.stored",
+                "tick": 1
+              },
+              {
+                "run_id": "run-fixture",
+                "instance_id": "client-01",
+                "journal_path": "journal-a",
+                "byte_start": 20,
+                "byte_end": 30,
+                "event_id": "render.sampled-2",
+                "event": "render.sampled",
+                "tick": 2
+              }
+            ]
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-CROSS-EVENT-TOLERANCE",
+        "target_family": "event_fields_equal_tolerance",
+        "modified_behavior": "numeric difference exceeds tolerance",
+        "expected_rejecting_assertion": "MUT-FIELDS-TOL",
+        "expected_reason": "difference",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-FIELDS-TOL",
+          "actual": {
+            "left_value": 1000.0,
+            "right_value": 1000.25,
+            "difference": 0.25,
+            "tolerance": 0.1,
+            "matched_event_refs": [
+              {
+                "run_id": "run-fixture",
+                "instance_id": "client-01",
+                "journal_path": "journal-a",
+                "byte_start": 10,
+                "byte_end": 20,
+                "event_id": "keyframe.stored-1",
+                "event": "keyframe.stored",
+                "tick": 1
+              },
+              {
+                "run_id": "run-fixture",
+                "instance_id": "client-01",
+                "journal_path": "journal-a",
+                "byte_start": 20,
+                "byte_end": 30,
+                "event_id": "render.sampled-2",
+                "event": "render.sampled",
+                "tick": 2
+              }
+            ]
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-APPROX-TOLERANCE",
+        "target_family": "event_field_approx_equals",
+        "modified_behavior": "sample outside declared tolerance",
+        "expected_rejecting_assertion": "MUT-TOL",
+        "expected_reason": "value",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-TOL",
+          "actual": {
+            "value": 1.02,
+            "matched_event_refs": [
+              {
+                "run_id": "run-fixture",
+                "instance_id": "server-01",
+                "journal_path": "journal-a",
+                "byte_start": 10,
+                "byte_end": 20,
+                "event_id": "creative.sample-1",
+                "event": "creative.sample",
+                "tick": 1
+              }
+            ]
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-NUMERIC-BOUND",
+        "target_family": "numeric_bounds",
+        "modified_behavior": "numeric sample below all_at_least bound",
+        "expected_rejecting_assertion": "MUT-NUM",
+        "expected_reason": "first_failure",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-NUM",
+          "actual": {
+            "mode": "all",
+            "bound": "least",
+            "samples": 1,
+            "min": 3.0,
+            "max": 3.0,
+            "values": [
+              3.0
+            ],
+            "first_failure": {
+              "value": 3.0,
+              "tick": 1,
+              "wall_time": "2026-12-15T00:00:00.000Z",
+              "journal_ref": {
+                "journal_path": "journal-a",
+                "byte_start": 10,
+                "byte_end": 20,
+                "run_id": "run-fixture",
+                "instance_id": "server-01",
+                "event_id": "creative.sample-1",
+                "event": "creative.sample",
+                "tick": 1
+              }
+            },
+            "value": 4.0
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-SCOPE-SETUP-ONLY",
+        "target_family": "experiment_scope",
+        "modified_behavior": "leave only setup-only event before experiment boundary",
+        "expected_rejecting_assertion": "MUT-SCOPE",
+        "expected_reason": "count",
+        "actual_result": {
+          "mutated_passed": false,
+          "assertion_id": "MUT-SCOPE",
+          "actual": {
+            "count": 0
+          }
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-PROOF-GRADE-ID",
+        "target_family": "validation",
+        "modified_behavior": "remove explicit assertion id from proof-grade scenario",
+        "expected_rejecting_assertion": "scenario_validate",
+        "expected_reason": "requires an explicit id",
+        "actual_result": {
+          "mutated_error": "creative_verification_fixture: proof-grade assertion 0 requires an explicit id",
+          "valid_error": ""
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      },
+      {
+        "mutation_id": "MUT-DUPLICATE-ASSERTION-ID",
+        "target_family": "validation",
+        "modified_behavior": "duplicate explicit assertion id",
+        "expected_rejecting_assertion": "scenario_validate",
+        "expected_reason": "duplicates assertion id",
+        "actual_result": {
+          "mutated_error": "creative_verification_fixture: assertion 1 duplicates assertion id 'A1'",
+          "valid_error": ""
+        },
+        "mutation_rejected_for_expected_reason": true,
+        "restored_original_passed": true,
+        "passed": true
+      }
+    ],
+    "guard": {
+      "guard_id": "GUARD-UNRELATED-ERROR",
+      "description": "unknown assertion type/unrelated error must not be counted as intended mutation rejection",
+      "evaluator_error": {
+        "error": "unknown assertion type 'not_an_assertion'"
+      },
+      "counted_as_proof": false,
+      "passed": true
+    },
+    "restoration_statement": "All mutation cases are in-memory/temporary fixture mutations; the valid inputs were re-evaluated after each mutation and passed; no product source was modified."
+  },
+  "convergence": {
+    "schema_version": 1,
+    "tool": "creative-verify.py",
+    "generated_utc": "2026-12-16T00:02:01Z",
+    "case_count": 10,
+    "passed": true,
+    "failures": [],
+    "cases": [
+      {
+        "case_id": "CONV-FULL-PASS",
+        "expected_pass": true,
+        "actual_pass": true,
+        "verdict": "FULL_CONVERGED",
+        "failures": [],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": true,
+          "verdict": "FULL_CONVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": true,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 0,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-HASH-DIVERGE",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "canonical_project_hash_equal"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": false,
+            "required_asset_manifest_equal": true,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 0,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [
+            "canonical_project_hash_equal"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-REVISION-DIVERGE",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "canonical_revision_equal"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": false,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": true,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 0,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [
+            "canonical_revision_equal"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-MANIFEST-DIVERGE",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "required_asset_manifest_equal"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": false,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 0,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [
+            "required_asset_manifest_equal"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-MISSING-OP",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "missing_required_operations_nonzero"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": true,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 1,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 0,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [
+            "missing_required_operations_nonzero"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-DUP-OP",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "duplicate_applied_operations_nonzero"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": true,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 0,
+            "duplicate_applied_operations": 1,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [
+            "duplicate_applied_operations_nonzero"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-FULL-UNVERIFIED-FAIL",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "required_asset_manifest_equal",
+          "unverified_required_assets_nonzero"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": false,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 1,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 0,
+            "project_state_A": "full",
+            "project_state_B": "full"
+          },
+          "failures": [
+            "required_asset_manifest_equal",
+            "unverified_required_assets_nonzero"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-PARTIAL-PASS",
+        "expected_pass": true,
+        "actual_pass": true,
+        "verdict": "PARTIAL_CONVERGED",
+        "failures": [],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": true,
+          "verdict": "PARTIAL_CONVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": true,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 1,
+            "unverified_required_assets_B": 1,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 1,
+            "placeholders_B": 1,
+            "project_state_A": "partial",
+            "project_state_B": "partial"
+          },
+          "failures": [],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-PARTIAL-AS-FULL-FAIL",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "DIVERGED",
+        "failures": [
+          "required_asset_manifest_equal",
+          "project_state_mismatch",
+          "unverified_required_assets_nonzero",
+          "placeholders_present_in_full_state"
+        ],
+        "passed_contract": true,
+        "result": {
+          "schema_version": 1,
+          "tool": "creative-verify.py",
+          "generated_utc": "2026-12-16T00:02:01Z",
+          "passed": false,
+          "verdict": "DIVERGED",
+          "equations": {
+            "canonical_revision_equal": true,
+            "canonical_project_hash_equal": true,
+            "required_asset_manifest_equal": false,
+            "missing_required_operations_A": 0,
+            "missing_required_operations_B": 0,
+            "unverified_required_assets_A": 0,
+            "unverified_required_assets_B": 1,
+            "duplicate_applied_operations": 0,
+            "placeholders_A": 0,
+            "placeholders_B": 1,
+            "project_state_A": "full",
+            "project_state_B": "partial"
+          },
+          "failures": [
+            "required_asset_manifest_equal",
+            "project_state_mismatch",
+            "unverified_required_assets_nonzero",
+            "placeholders_present_in_full_state"
+          ],
+          "left_project_id": "p1",
+          "right_project_id": "p1",
+          "note": "Equations match prompt \u00a742; local view/presence state must be excluded from canonical hashes by producers. Partial sync is reported separately (PARTIAL_CONVERGED), never as FULL_CONVERGED."
+        }
+      },
+      {
+        "case_id": "CONV-INVALID-SCHEMA-FAIL",
+        "expected_pass": false,
+        "actual_pass": false,
+        "verdict": "INVALID",
+        "failures": [
+          "schema_invalid"
+        ],
+        "passed_contract": true,
+        "result": {
+          "passed": false,
+          "verdict": "INVALID",
+          "errors": [
+            "left: canonical_revision must be an integer"
+          ],
+          "failures": [
+            "schema_invalid"
+          ],
+          "equations": {}
+        }
+      }
+    ]
+  },
+  "performance": {
+    "schema_version": 1,
+    "tool": "creative-verify.py",
+    "generated_utc": "2026-12-16T00:02:01Z",
+    "case_count": 4,
+    "passed": true,
+    "failures": [],
+    "cases": [
+      {
+        "case_id": "PERF-PASS",
+        "expected_verdict": "PASS",
+        "actual_verdict": "PASS",
+        "passed_contract": true,
+        "failures": [],
+        "missing": []
+      },
+      {
+        "case_id": "PERF-FAIL",
+        "expected_verdict": "FAIL",
+        "actual_verdict": "FAIL",
+        "passed_contract": true,
+        "failures": [
+          "operation_budget_exceeded",
+          "scrub_budget_exceeded",
+          "hot_reload_budget_exceeded",
+          "render job1 completed without validated"
+        ],
+        "missing": []
+      },
+      {
+        "case_id": "PERF-INCONCLUSIVE",
+        "expected_verdict": "INCONCLUSIVE",
+        "actual_verdict": "INCONCLUSIVE",
+        "passed_contract": true,
+        "failures": [],
+        "missing": [
+          "operation",
+          "scrub",
+          "hot_reload"
+        ]
+      },
+      {
+        "case_id": "PERF-MISSING-REQUIRED-METRIC",
+        "expected_verdict": "INCONCLUSIVE",
+        "actual_verdict": "INCONCLUSIVE",
+        "passed_contract": true,
+        "failures": [],
+        "missing": [
+          "hot_reload"
+        ]
+      }
+    ]
+  },
+  "gate1_pack": {
+    "schema_version": 1,
+    "tool": "creative-verify.py",
+    "generated_utc": "2026-12-16T00:02:01Z",
+    "pack_path": "C:\\mimita-v9\\docs\\investigations\\2026-12-15-creative-verification-gate1-pack.json",
+    "ledger_path": "C:\\mimita-v9\\docs\\investigations\\2026-12-15-creative-platform-capability-matrix.json",
+    "passed": true,
+    "failure_count": 0,
+    "failures": [],
+    "scenario_count": 23,
+    "prompt_step_count": 36,
+    "gate1_claimed": false,
+    "status": "contract_only_not_executed",
+    "evidence_statuses": {
+      "V-SINGLE-01": "not_executed",
+      "V-SINGLE-02": "not_executed",
+      "V-SINGLE-03": "not_executed",
+      "V-SINGLE-04": "not_executed",
+      "V-SINGLE-05": "not_executed",
+      "V-SINGLE-06": "not_executed",
+      "V-SINGLE-07": "not_executed",
+      "V-SINGLE-08": "not_executed",
+      "V-SINGLE-09": "not_executed",
+      "V-SINGLE-10": "not_executed",
+      "V-SINGLE-11": "not_executed",
+      "V-SINGLE-12": "not_executed",
+      "V-MULTI-01": "not_executed",
+      "V-MULTI-02": "not_executed",
+      "V-MULTI-03": "not_executed",
+      "V-MULTI-04": "not_executed",
+      "V-MULTI-05": "not_executed",
+      "V-MULTI-06": "not_executed",
+      "V-MULTI-07": "not_executed",
+      "V-MULTI-08": "not_executed",
+      "V-MULTI-09": "not_executed",
+      "V-MULTI-10": "not_executed",
+      "V-MULTI-11": "not_executed"
+    }
+  },
+  "fault_matrix": {
+    "schema_version": 1,
+    "tool": "creative-verify.py",
+    "generated_utc": "2026-12-16T00:02:01Z",
+    "matrix_path": "C:\\mimita-v9\\docs\\investigations\\2026-12-15-creative-verification-fault-matrix.json",
+    "passed": true,
+    "failures": [],
+    "mode_count": 14,
+    "badconn_available_modes": {
+      "latency": [
+        "1",
+        "2",
+        "5",
+        "8",
+        "9"
+      ],
+      "loss": [
+        "1",
+        "3",
+        "5",
+        "8",
+        "9"
+      ],
+      "reorder": [
+        "1",
+        "4",
+        "5",
+        "8",
+        "9"
+      ],
+      "blackout": [
+        "1",
+        "10",
+        "6",
+        "7",
+        "8",
+        "9"
+      ]
+    },
+    "existing_badconn_count": 4,
+    "extension_needed_count": 10,
+    "note": "existing_badconn modes are reused; extension_needed modes remain C14/C13 implementation work and were not run against live product here."
+  },
+  "passed": true
+}

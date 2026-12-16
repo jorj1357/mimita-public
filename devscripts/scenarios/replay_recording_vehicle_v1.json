@@ -1,0 +1,340 @@
+{
+  "schema_version": 1,
+  "id": "replay_recording_vehicle_v1",
+  "description": "C05 Vehicle Arena recording: capture vehicle movement/control state, arena ball state, HUD score/phase/timer, camera and entities with stable IDs from real rl_arena vehicle_freeplay gameplay; verify hash/continuity/coverage/checkpoint reconstruction, assert lifecycle fields/timing, inspect a reconstructed checkpoint tick and prohibit rejection/failure events.",
+  "launch": {
+    "launch_mode": "60",
+    "profile": "vehicle-freeplay",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "C05 visible runtime demonstration of recording a Vehicle Arena match state"
+  },
+  "setup": [
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "record_start",
+      "command": "record_start",
+      "args": [
+        "gameplay"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "drive",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "teleport",
+      "command": "vehicle_teleport",
+      "args": [
+        "local",
+        "2.0",
+        "0.0",
+        "0.6",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "boost",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "1"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "brake",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "settle_more",
+      "wait_seconds": 2
+    },
+    {
+      "id": "record_stop",
+      "command": "record_stop",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "verify_latest",
+      "command": "replay.verify_latest",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "wait_verify_completed",
+      "wait_for_event": "replay.verify.completed",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "inspect_sample",
+      "command": "replay.inspect_latest",
+      "args": [
+        "60"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_inspect_sampled",
+      "wait_for_event": "replay.inspect.sampled",
+      "timeout_seconds": 90
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-REC-VEH-STARTED",
+      "type": "event_count_at_least",
+      "event": "replay.record.started",
+      "minimum": 1
+    },
+    {
+      "id": "A-REC-VEH-STOPPED",
+      "type": "event_present",
+      "event": "replay.record.stopped"
+    },
+    {
+      "id": "A-REC-VEH-STOPPED-KIND",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "source_kind",
+      "equals": "gameplay"
+    },
+    {
+      "id": "A-REC-VEH-STOPPED-SCHEMA",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "schema_version",
+      "equals": 2
+    },
+    {
+      "id": "A-REC-VEH-STOPPED-STREAM-OK",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "stream_ok",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-STOPPED-TICKS",
+      "type": "event_field_last_at_least",
+      "event": "replay.record.stopped",
+      "field": "total_ticks",
+      "value": 300
+    },
+    {
+      "id": "A-REC-VEH-RECORD-ID-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.started",
+        "field": "record_id"
+      },
+      "right": {
+        "event": "replay.record.stopped",
+        "field": "record_id"
+      }
+    },
+    {
+      "id": "A-REC-VEH-VERIFY-RECORD-ID-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.started",
+        "field": "record_id"
+      },
+      "right": {
+        "event": "replay.verify.completed",
+        "field": "record_id"
+      }
+    },
+    {
+      "id": "A-REC-VEH-SOURCE-HASH-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.stopped",
+        "field": "source_hash"
+      },
+      "right": {
+        "event": "replay.verify.completed",
+        "field": "source_hash"
+      }
+    },
+    {
+      "id": "A-REC-VEH-PATH-MATCH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "replay.record.stopped",
+        "field": "path"
+      },
+      "right": {
+        "event": "replay.verify.completed",
+        "field": "path"
+      }
+    },
+    {
+      "id": "A-REC-VEH-CAPTURED-VEHICLES",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.vehicles.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-VEH-CAPTURED-BALL",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.ball.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-VEH-CAPTURED-HUD",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.hud.status",
+      "equals": "present"
+    },
+    {
+      "id": "A-REC-VEH-UNSUPPORTED-CAPTIONS",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.captions.status",
+      "equals": "unsupported"
+    },
+    {
+      "id": "A-REC-VEH-UNSUPPORTED-VOICE",
+      "type": "event_field_equals",
+      "event": "replay.record.stopped",
+      "field": "coverage.voice_chat.status",
+      "equals": "unsupported"
+    },
+    {
+      "id": "A-REC-VEH-CHECKPOINT",
+      "type": "event_count_at_least",
+      "event": "replay.record.checkpoint",
+      "minimum": 2
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED",
+      "type": "event_present",
+      "event": "replay.verify.completed"
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED-HASH",
+      "type": "event_field_equals",
+      "event": "replay.verify.completed",
+      "field": "source_hash_verified",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED-CONTINUITY",
+      "type": "event_field_equals",
+      "event": "replay.verify.completed",
+      "field": "tick_continuity",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED-BOUNDED",
+      "type": "event_field_equals",
+      "event": "replay.verify.completed",
+      "field": "bounded_read",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED-TICKS",
+      "type": "event_field_last_at_least",
+      "event": "replay.verify.completed",
+      "field": "total_ticks",
+      "value": 300
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED-CHECKPOINTS",
+      "type": "event_field_last_at_least",
+      "event": "replay.verify.completed",
+      "field": "checkpoints_checked",
+      "value": 2
+    },
+    {
+      "id": "A-REC-VEH-VERIFIED-TIMING",
+      "type": "event_field_last_between",
+      "event": "replay.verify.completed",
+      "field": "duration_ms",
+      "minimum": 0,
+      "maximum": 15000
+    },
+    {
+      "id": "A-REC-VEH-INSPECTED",
+      "type": "event_present",
+      "event": "replay.inspect.sampled"
+    },
+    {
+      "id": "A-REC-VEH-INSPECTED-FOUND",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "tick_found",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-INSPECTED-CHECKPOINT",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "checkpoint_verified",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-INSPECTED-VERIFIED",
+      "type": "event_field_equals",
+      "event": "replay.inspect.sampled",
+      "field": "tick_verified",
+      "equals": true
+    },
+    {
+      "id": "A-REC-VEH-VERIFY-FAIL-ABSENT",
+      "type": "event_absent",
+      "event": "replay.verify.failed"
+    },
+    {
+      "id": "A-REC-VEH-SOURCE-REJECTED-ABSENT",
+      "type": "event_absent",
+      "event": "replay.source.rejected"
+    }
+  ],
+  "timeout_seconds": 180
+}

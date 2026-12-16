@@ -12,6 +12,9 @@
 */
 
 #include "weapon-rocket-launcher.h"
+#include "replay/replay-capture.h"
+
+#include <cmath>
 #include "weapon-types.h"
 #include "weapon-fire.h"
 #include "weapon-audio.h"
@@ -523,6 +526,34 @@ void update(
         if (rocket.exploded) {
             it = state.activeRockets.erase(it);
             continue;
+        }
+
+        {
+            ReplayCapture::EntityState e;
+            if (rocket.fireSerial != 0)
+                e.entityId = "projectile:rocket:" + std::to_string(rocket.fireSerial);
+            else if (rocket.authoritativeProjectileId != 0)
+                e.entityId = "projectile:rocket:" + std::to_string(rocket.authoritativeProjectileId);
+            else
+                e.entityId = "projectile:rocket_local:" + std::to_string(rocket.ownerId) + ":" +
+                    std::to_string((long long)std::llround(rocket.spawnTime * 1000.0f));
+            e.kind = "projectile";
+            e.label = def.id;
+            e.assetId = def.id;
+            e.ownerId = std::to_string(rocket.ownerId);
+            e.position = rocket.position;
+            e.rotation = rocket.orientation;
+            e.velocity = rocket.velocity;
+            e.radius = std::max(0.01f, def.projectileRadius);
+            e.lifetime = rocket.maxLifetime;
+            e.age = std::max(0.0f, rocket.maxLifetime - rocket.lifetime);
+            e.state = {
+                {"fire_serial", rocket.fireSerial},
+                {"authoritative_projectile_id", rocket.authoritativeProjectileId},
+                {"distance_traveled", rocket.distanceTraveled},
+                {"player_owned", true},
+            };
+            ReplayCapture::recordEntity(e);
         }
 
         rocket.lifetime -= dt;

@@ -4,18 +4,21 @@
 **Investigated commit:** `53c5b2fbfb4019b790f942aeec583992dc4e3b4e` on branch `codex/creative-studio`
 **Assignment source:** `C:\Users\guita\OneDrive\Desktop\porm.txt` (2052 lines), user contexts `ctx-e14f81b46c34` ("can u do this prompt…") and `ctx-d3f5386f8677` ("Proceed with Stages 1–2…").
 **Auditor:** `opencode-creative-platform-audit` (Stages 1–2 only; see status below).
-**Machine-readable ledger:** [`2026-12-15-creative-platform-capability-matrix.json`](2026-12-15-creative-platform-capability-matrix.json) (schema v1, 96 capabilities, 36 requirements; see §24 for counts).
+**Machine-readable ledger:** [`2026-12-15-creative-platform-capability-matrix.json`](2026-12-15-creative-platform-capability-matrix.json) (schema v1, 102 capabilities, 36 requirements; see §24 for counts).
+**Stage 3 independent review findings:** [`2026-12-15-creative-platform-stage3-review-findings.md`](2026-12-15-creative-platform-stage3-review-findings.md) — completed by `opencode-creative-platform-stage3-review`; corrections applied 2026-12-15.
 **Proposed architecture DRAFT:** [`../../specs/creator-tools/creative-platform-architecture.md`](../../specs/creator-tools/creative-platform-architecture.md)
-**Stage 3 review prompt (PREPARED ONLY):** [`2026-12-15-creative-platform-stage3-review-prompt.md`](2026-12-15-creative-platform-stage3-review-prompt.md)
+**Stage 3 review prompt:** [`2026-12-15-creative-platform-stage3-review-prompt.md`](2026-12-15-creative-platform-stage3-review-prompt.md) — executed by the separate reviewer identity `opencode-creative-platform-stage3-review`; see findings document for verdict/corrections.
 
-> **Status / honesty statement.** This activation executed **Stages 1–2 only**:
-> investigation and implementation specification. It did **not** implement product
-> features, modify product source/config, request or run a build, launch or
-> execute the game, run product tests/scenarios, or claim Gate 1, Gate 2,
-> independent review, or human acceptance. All "VERIFIED" rows rely on
-> pre-existing evidence found in the repository (and say what is missing, e.g.
-> a pruned raw journal). Stage 3 is prepared as a prompt only. Stages 4–6 remain
-> future work.
+> **Status / honesty statement.** Stage 1–2 delivered the investigation and
+> implementation specification; **Stage 3 independent review is now complete**
+> by the separate reviewer identity `opencode-creative-platform-stage3-review`
+> (see findings document) and its corrections have been applied to these docs,
+> ledger, DRAFT spec and tracker issues. Neither activation implemented product
+> features, modified product source/config, requested/ran a build, launched the
+> game, ran product tests/scenarios, or claimed Gate 1, Gate 2, or human
+> acceptance. All "VERIFIED" rows rely on pre-existing evidence found in the
+> repository (and say what is missing, e.g. a pruned raw journal). Stages 4–6
+> remain future work; implementation readiness is reported in the findings doc.
 
 **Evidence hygiene.** Every capability entry separates source evidence, existing
 tests/events, runtime evidence, missing behavior and unresolved questions. No
@@ -128,18 +131,18 @@ no requirement is orphaned (see ledger `traceability`).
 | R-LUA-01 | 7 | Lua-native app layer: windows/text/drawing/input/cursor/hover/focus/drag-drop/scroll/layout/clipping/render targets/textures/shaders/audio/video/file access/dialogs/clipboard/notifications/jobs/serialization/networking/scene/objects/cameras/animation/lights/particles; hot reload/state/lifetime/permissions; no rebuild for Lua GUI fixes. | `mods/luau-scripting.md`, `code-editor.md`; Lua has only 69 gameplay capabilities. |
 | R-SHARED-01 | 8 | Shared timelines/tracks/layers/clips/markers/keyframes/curves/inspectors/selection/gizmos/assets/tools/shortcuts/drag-drop/undo/history/serialization/autosave/recovery/collab/render/export; no isolated video editor. | `video-editor.md`, `animations/*`, `entity-editor.md`; fragmented native editors. |
 | R-NET-01 | 9 | Same client-server architecture; offline local authority (no internet/registration), private authorized remote, public policy-scoped discovery; reuse existing server/auth/transport; NAT/relay/direct analysis. | `networking.md`, `creative-everything.md:479-566`; game rooms exist, creative session model missing. |
-| R-CANON-01 | 10 | Server canon, durable local mirror, local view, fork (IDs/branches/revisions/parents/provenance/snapshots/sync/compare/optional merge); fork never silently changes canon. | `world-projects.md`, `live-collaboration.md`; contradictions below. |
+| R-CANON-01 | 10 | Server canon, durable local mirror, local view, fork (IDs/branches/revisions/parents/provenance/snapshots/sync/compare/optional merge); fork never silently changes canon. Stage 3 added explicit longer-term optional branch compare/merge capability `CAP-CANON-BRANCH-COMPARE-MERGE-OPTIONAL` (initial gate remains canon/mirror/view/fork; merge needs owner decision). | `world-projects.md`, `live-collaboration.md`; contradictions below. |
 | R-HIST-01 | 11 | Durable per-project history (ops/authors/revisions/time/ticks/notes/comments/decisions/requests/rejections/forks/asset provenance/comms refs); separate server activity; snapshot/index/compaction/archival. | `creative-everything.md:1020-1250`; none implemented. |
-| R-ORDER-01 | 12 | Server authoritative order (not client wall clock); property last-accepted history; conflict strategies by operation consequences; optimistic feedback/preconditions/optional locks/concerns. | `live-revision-protocol.md`, `creative-everything.md:1164-1250`; local-only model. |
+| R-ORDER-01 | 12 | Server authoritative order (not client wall clock); property last-accepted history; conflict strategies by operation consequences; optimistic feedback/preconditions/optional temporary locks/concerns/disputes. Stage 3 added `CAP-ORDER-CONCERNS-LOCKS-MISSING` with events/assertions/tests/mutations. | `live-revision-protocol.md`, `creative-everything.md:1164-1250`; local-only model. |
 | R-AUTH-01 | 13 | Ownership/authorization; ordinary edits no repeated approval; destructive requests with full fields/responses; delegation/host/admin; avoid abandonment deadlock; recoverable tombstones; restrict irreversible deletion. | `creative-everything.md:1562-1639`; host/room grants local only. |
 | R-UNDO-01 | 14 | Ctrl+Z undoes requester's most recent eligible operation (4-op example undoes 1 and 3 only); never destroys others' work; dependency-aware inverse/preconditions/conflicts/approval; observable history-preserving undo/redo; disconnect/reconnect/autosave/reopen/fork semantics. | `creative-everything.md:1039-1074`, `world-projects.md:94-100`; model conflicts unresolved. |
 | R-REQ-01 | 15 | Generalized request/approval queue/aggregated notifications; required fields; configurable policies/auto-approval; durable IDs, schema/timestamps/expiry; revalidate stale accepted requests. | `creative-everything.md:568-610`; none implemented. |
-| R-ASSET-01 | 16 | Content-addressed SHA-256 assets/manifests/lifecycle; dedupe/every version/chunk/resume/partial/cache/corruption/quota/bandwidth/background/provenance/permissions/GC/peer distribution; hash ≠ safety. | `world-projects.md:40-60`, `creative-everything.md:1336-1400`; avatar-only generic gap. |
+| R-ASSET-01 | 16 | Content-addressed SHA-256 assets/manifests/lifecycle; dedupe/every version/chunk/resume/partial/cache/corruption/quota/bandwidth/background/provenance/permissions/GC/peer distribution; hash ≠ safety. Stage 3 added explicit GC/retention, transfer controls and download confirmation assertions/events/tests/mutations. | `world-projects.md:40-60`, `creative-everything.md:1336-1400`; avatar-only generic gap. |
 | R-DL-01 | 17 | Configurable auto-download policy (10 MB initial threshold not sole criterion); context factors; confirmation fields; partial sync/placeholders/proxy; full vs partial distinction. | `creative-everything.md:1252-1354`; unimplemented. |
-| R-DASH-01 | 18 | GUI + discoverable console dashboard with server/client/project/sync/op/history/request/transfer/bandwidth/latency/queue fields; full transfer fields; local vs server controls; permission checks; large transfers don't block editing; scheduling/channels. | `creative-suite-dashboard.md`, `creative-everything.md:132,1807-1882`; in-game dashboard missing. |
+| R-DASH-01 | 18 | GUI + discoverable console dashboard with server/client/project/sync/op/history/request/transfer/bandwidth/latency/queue fields; full transfer fields; local vs server controls (pause/resume/cancel/prioritize/deprioritize/inspect/retry + permission requests); permission checks; large transfers don't block editing; scheduling/channels. | `creative-suite-dashboard.md`, `creative-everything.md:132,1807-1882`; in-game dashboard missing. |
 | R-PRES-01 | 19 | Opt-in presence/activity (editor/project/branch/camera/viewport/cursor/selection/timeline/playback/active op/transfers); reversible follow view without canon mutation; privacy. | `live-collaboration.md:28-60`; spec-only. |
 | R-DUR-01 | 20 | Durable local mirrors, autosave/journal/crash recovery/interrupted writes/reconnect/missing ops/snapshots/caches/host shutdown-crash/migration/offline/fork/merge; successor/authority/permissions/epoch/durability/missing assets/stale host/partitions/rejoin; timestamp not authority; honest guarantees. | `creative-everything.md:1430-1504,1922-1963`; none implemented. |
-| R-PERM-01 | 21 | Granular capabilities; every remote operation authenticated+authorized; AI explicit permissions; script transfer/inspect/edit/authorize/execute-local/server-op/replicate separation; sandbox/quotas/malformed/path traversal/file access/encryption/identity/untrusted loading; no raw OS/FS. | `creative-everything.md:1562-1639,2018-2080`, `luau-scripting.md:505-537`; sandbox gaps found. |
+| R-PERM-01 | 21 | Granular capabilities; every remote operation authenticated+authorized; AI explicit permissions; script transfer/inspect/edit/authorize/execute-local/server-op/replicate separation; sandbox/quotas/malformed/path traversal/file access/encryption/identity/untrusted loading; no raw OS/FS. Stage 3 added `CAP-NET-TRANSPORT-ENCRYPTION` (MISSING: packet auth/encryption above transport is spec TODO, source search finds none) and A-PERM-05/A-NET-06. | `creative-everything.md:1562-1639,2018-2080`, `luau-scripting.md:505-537`; sandbox gaps found. |
 | R-VID-01 | 22–23 | Responsive CapCut-simple editor, CapCut/DaVinci/AE replacement target; extensible importer/decoder inventory; full reference workflow Create→Video→defaults→import→timeline editing/markers/overlays/text/transitions/adjustment/effects/camera/world/audio tracks→music waveform/fades/BPM/beats/lyrics reusable→camera/effects→save/export/reopen portable. | `video-editor.md` (+ uncommitted slice), `creator-studio.md`; specification only. |
 | R-REC-01 | 24 | Replay/scenario recording completeness for presentation-quality playback across actors/transforms/velocities/cameras/weapons/projectiles/tracers/damage/particles/decals/lights/materials/animations/skeletal/audio/GUI/creation-destruction/maps/RNG/order/ticks; editable where meaningful; shared test/creative capture. | `replay.md` partial; `replay-scene.h` schema gaps. |
 | R-RWE-01 | 25 | Non-destructive project overrides/additional objects/effects/cameras/timing using stable IDs for position/rotation/scale/visibility/material/animation/camera/light/particle/projectile/weapon/tracer/damage/HUD; insert objects/lights/images; reuse map-editor selection/gizmos/inspector/keyframes. | raw notes `video-editor.md:708-758`; no formal owner rule. |
@@ -307,7 +310,28 @@ conflict for owner resolution instead of silently dropping either requirement.
    is not evidence. No partition/host migration guarantee statement yet.
 10. **Missing standard spec elements:** `creative-everything.md` lacks rule IDs
     and evidence contract required by `docs/specs/README.md`; several rules in
-    the new proposed architecture spec are DRAFT until Stage 3/owner review.
+    the new proposed architecture spec are DRAFT until owner activation.
+11. **Network encryption/authentication gap (Stage 3):** `docs/specs/networking/networking.md`
+    explicitly lists `Add packet authentication and encryption` (line 4011),
+    `Authenticate and encrypt gameplay packets` (line 4261) and AEAD-encrypted
+    gameplay datagrams (line 4268) as future work; source search finds no
+    AES/DTLS/TLS/AEAD/HMAC/sign per-packet implementation, and an ICE comment at
+    `src/network/multiplayer-packets.cpp:1103` says “encrypted (or direct) P2P
+    path” without DTLS/TLS code. `networking.md:3160` (“only forwards
+    authenticated encrypted packets”) must be read in its own context/not as
+    proof for gameplay/creative datagrams. Added as missing capability
+    `CAP-NET-TRANSPORT-ENCRYPTION`.
+12. **Stage 3 independent-evidence corrections:** current scenario runner
+    already persists `assertion_id` (caller id or flagged generated fallback),
+    tolerance, experiment boundary, matched event refs and ordered/causal/
+    approximate assertions (`dev-loop.py:7908-7930,8535-8585`); suite execution
+    already exists via `devscripts/rl-regression.py` + 4 manifests under
+    `devscripts/scenarios/suites/`; network impairment simulation already exists
+    via `badconn` latency/loss/reorder/blackout presets plus trace tests. The
+    Stage 1 account understated/omitted these; corrected in §4, §14–§19,
+    ledger and issues. Remaining real gaps are creative scenarios/suites,
+    proof-grade/fixture/mutation coverage, duplication/bandwidth/crash/
+    partition/migration orchestration, and creative performance/convergence.
 
 **Preserved valid decisions:** local-first/no mandatory account for local work
 (`creator-studio`, `video-editor`, `mimita-daw`); video-first first-playable
@@ -325,9 +349,16 @@ issue workflow.
 Classification definitions (ledger `classification_definitions`): **VERIFIED**
 (reproducible runtime evidence), **IMPLEMENTED** (source without sufficient
 runtime evidence), **PARTIAL**, **NATIVE_ONLY** (native but not Lua-exposed),
-**DUPLICATED**, **MISSING**, **UNKNOWN**. Counts at 2026-12-15:
-96 capabilities — MISSING 38, PARTIAL 30, IMPLEMENTED 24, DUPLICATED 1,
-NATIVE_ONLY 1, VERIFIED 2, UNKNOWN 0.
+**DUPLICATED**, **MISSING**, **UNKNOWN**. Stage 3 corrected counts at
+2026-12-15: **102 capabilities** — Stage 3 counts were MISSING 39, PARTIAL 33,
+IMPLEMENTED 26, DUPLICATED 1, NATIVE_ONLY 1, VERIFIED 2, UNKNOWN 0. **Stage 4
+Agent 1 progress (see §26):** `CAP-VERIFY-CONVERGENCE-CHECK` (former
+CAP-VERIFY-CONVERGENCE-MISSING) promoted to IMPLEMENTED, `CAP-EXT-BASELINE`
+promoted to IMPLEMENTED; current ledger status counts are **MISSING 38, PARTIAL
+32, IMPLEMENTED 28, DUPLICATED 1, NATIVE_ONLY 1, VERIFIED 2, UNKNOWN 0**.
+(Stage 3 added six previously omitted capabilities and reclassified the
+existing suite runner and network fault simulator from MISSING to PARTIAL; see
+findings S3-007/S3-003.)
 
 | Area | What exists (source evidence) | Status / gaps |
 |---|---|---|
@@ -338,12 +369,12 @@ NATIVE_ONLY 1, VERIFIED 2, UNKNOWN 0.
 | **Audio/DAW** | miniaudio 0.11.23 spatial/music engine (`src/audio/audio.cpp`, `music-manager.cpp`, `miniaudio-impl.cpp`); PCM decode/resample + FFmpeg predecode cache for non mp3/wav/flac; replay export mixes events+music; Lua `sound.play/broadcast`. | No waveform UI, BPM/beat/tempo detection, mic/voice, DAW arrangement/piano roll/mixer/automation/effects/export; no reusable lyrics/beat annotations. |
 | **Animation/keyframes/time** | Animation clips/sampling/overrides at 60 ticks/s (`src/entities/player-animation-config.cpp`, `animation-clip-sampling.cpp`, `animation-overrides.cpp`); replay editor camera/time keyframes (`src/replay/replay-editor.h:98-190`, `.cpp:22,287`); controller/audio curves specific. | Duplicated easing; replay Bezier=smoothstep/exponential≈t^4, speed keys hold; no generic property/keyframe/curve editor/capability matrix/rational timebases/speed remapping; existing clip scenarios definitions only. |
 | **Replay/recording/export** | ReplayRecorder/RingBuffer/replay-scene structs (`replay.h:47-78,229-235`, `replay-scene.h`), capture loop (`engine-tick-replay.cpp:424-599`), replay IO/player/editor/commands; scenario recorder/server/player; offscreen replay export target + FFmpeg/MF/subprocess/outro (`replay-export*.cpp`, `video/outro*.cpp`). | Missing full capture categories/stability/incremental I/O; no replay-world override layer; no composed video project export/validation event/portable package; historical export exit-code-3 failure unresolved; scenario recorder debug-only. |
-| **Video project store** | `VideoProjectStore` schema/revisions/SHA-256 sources/queued host jobs/create/add-replays/open/events (`src/replay/video-project-store.*`, `replay-editor-commands.cpp:60-135`). | Only 3 ops; camera_keyframes empty; no consumer/UI/render/export. **VERIFIED historical slice** gen1043 run 20261204_230651 (durable report; raw journal pruned; not re-executed) — editor/export/UI unproven. |
-| **Lua/Luau host** | Luau 0.748; persistent per-script sandbox host, 69 capabilities/20 namespaces, server/client contexts, callbacks/wait, polling reload/external file reconciliation, limits 16 MiB/250k safepoints/4 ms phase, script caps 64/256 KiB/4 MiB (`src/luau/luau-script-host.cpp:80-84,226-362,576-646,3594-3812,4084-4664,5319-5384,5509-5605`); `config/luau/capabilities.json` + generated docs/stub; `LuauRuntime::execute` scratchpad/eval. | No editor context/app bindings (GUI/render/file/dialog/job/network/audio/video etc.); static registry not runtime-loaded/validated; empty capability list allows all; editor context leaks to server; scratchpad/eval opens os/debug without strip; whole-batch reload rejection/state not migrated; declared proof events absent; shared globals thread-safety; script cannot restart after return. Existing Lua gameplay scenarios/evidence (~docs/evidence/20261213-survive-luau-loop.md live reload 12 ms). |
-| **Networking/session/identity** | 60 Hz authoritative server/fixed step/packets/chunked snapshots/reliable events/prediction-reconcile/interpolation/health reconnect (`src/network/server.cpp:1384-1484`, `packets.h`, `schema/packet-snapshot.h`, `snapshot-chunks.h`, `multiplayer-reconcile.cpp`); room codes/coordinator HTTP/browser/ICE STUN-TURN/libjuice (`coordinator-client.cpp`, `server-ice.cpp`, `ice-agent.cpp`, `server-browser.h`, online menu); AuthSystem/login/tokens/accountId/VIP verify (`src/auth/*`, server-packets); session host/admin grants (`server-packets.cpp:373-387`, `server-packet-chat.cpp:113-191,829-982`). | Gameplay-only networking; isolated auth/roles not wired to project/asset permissions; guests accountId=0; no creative protocol channel, revision/presence/cursor/conflict packets; `live-collaboration` implementation paths absent; external coordinator/TURN dependency; no Steam relay; no scale/topology/host migration. |
+| **Video project store / creators** | `VideoProjectStore` schema/revisions/SHA-256 sources/queued host jobs/create/add-replays/open/events (`src/replay/video-project-store.*`, `replay-editor-commands.cpp:60-135`); `ReplayFactory`/`ReplayBrowser` highlight clips `.mclip.json` metadata/event timeline/swipe browser/background worker (`src/replay/replay-factory.h:30-137`, `replay-factory-*.cpp`); `My Creations` and world-project browser/commands (`src/gui/gui-main.cpp:185,1441`, `config/gui/my-creations-menu.json`, `src/mapeditor/map-editor-projects.cpp:304-926`); video display settings fullscreen modes/forced-off VSync/fps cap/frame pacer (`src/video/video-mode.h`, `video-settings.*`, `frame-pacer.cpp`, `video-commands.cpp:19-142`, `renderer.cpp:111,425`). | Only 3 video-project ops; camera_keyframes empty; no consumer/UI/render/export. **VERIFIED historical slice** gen1043 run 20261204_230651 (durable report; raw journal pruned; not re-executed) — editor/export/UI unproven. Replay factory/browser, My Creations and display settings exist but are native-only, world/replay-oriented, no creative `.mproj`/video editor reuse or scenario proof yet. |
+| **Lua/Luau host** | Luau 0.748 (verified `external/luau` submodule commit `3d91c9d5c280c95bfc4be63aac46012cf861d394`, message `Sync to upstream/release/748`); persistent per-script sandbox host, 69 capabilities/20 namespaces, server/client contexts, callbacks/wait, polling reload/external file reconciliation, limits 16 MiB/250k safepoints/4 ms phase, script caps 64/256 KiB/4 MiB (`src/luau/luau-script-host.cpp:80-84,226-362,576-646,3594-3812,4084-4664,5319-5384,5509-5605`); `config/luau/capabilities.json` + generated docs/stub; `LuauRuntime::execute` scratchpad/eval. | No editor context/app bindings (GUI/render/file/dialog/job/network/audio/video etc.); static registry not runtime-loaded/validated; empty capability list allows all; editor context leaks to server; scratchpad/eval opens os/debug without strip; whole-batch reload rejection/state not migrated; declared proof events absent; shared globals thread-safety; script cannot restart after return. Existing Lua gameplay scenarios/evidence (~docs/evidence/20261213-survive-luau-loop.md live reload 12 ms). |
+| **Networking/session/identity** | 60 Hz authoritative server/fixed step/packets/chunked snapshots/reliable events/prediction-reconcile/interpolation/health reconnect (`src/network/server.cpp:1384-1484`, `packets.h`, `schema/packet-snapshot.h`, `snapshot-chunks.h`, `multiplayer-reconcile.cpp`); room codes/coordinator HTTP/browser/ICE STUN-TURN/libjuice (`coordinator-client.cpp`, `server-ice.cpp`, `ice-agent.cpp`, `server-browser.h`, online menu); AuthSystem/login/tokens/accountId/VIP verify (`src/auth/*`, server-packets); session host/admin grants (`server-packets.cpp:373-387`, `server-packet-chat.cpp:113-191,829-982`); badconn latency/loss/reorder/blackout impairment presets (`src/network/badconn/*`, `badconn` commands). | Gameplay-only networking; **no authenticated packet encryption above transport found** — networking spec lists packet authentication/encryption/AEAD datagrams as future work (`docs/specs/networking/networking.md:4011,4261-4268`) and source search finds no per-packet crypto (ICE comment mentions encrypted/direct path without DTLS/TLS implementation); isolated auth/roles not wired to project/asset permissions; guests accountId=0; no creative protocol channel, revision/presence/cursor/conflict packets; `live-collaboration` implementation paths absent; external coordinator/TURN dependency; no Steam relay; no scale/topology/host migration. |
 | **Assets/persistence/drafts** | SHA-256 helpers (`worldproject/world-project-sha256.*`, `network/avatar-transfer.cpp:24-62`); WorldProjectStore manifests/versions/blobs/fork/drafts/package/migrate (`src/worldproject/*`); avatar chunk transfer/cache/verify (`avatar-network-client.cpp`, `server-avatar-network.cpp`); atomic map save/backups/autosave/undo; replay/avatar autosaves; crash handler/minidump/process.crash (`src/debug/crash-handler.cpp:350-621`); PersistenceQueue/RPG profiles. | No generic content-address registry/transfer resume/partial/peer/quota/dashboard/policy; no creative durable mirror/op journal; fragmented undo/autosave; no host migration/authority epoch/fault harness; docs/third-party-licenses missing. |
 | **Console/registry** | `Terminal` registry ~800+ commands with name/description/usage/category/date/aliases, history/autocomplete/search/aliases (`src/devtools/terminal.h:47-75`, terminal.cpp); `help/commands/command_stats/cmd` (`terminal-help-commands.cpp`). | No structured metadata/permissions/events/examples, no `functions list/describe`, no Lua/remote discovery. |
-| **Verification/events** | StructuredLogger canonical JSONL envelope/rotation/quota (`structured-log.cpp:1687-1727`, `canonical-jsonl.md`); scenario runner with comprehensive assertions incl `event_sequence`/`event_fields_equal`/`event_causal_link`/`event_field_approx_equals`/where/scoped experiment (`dev-loop.py:7077-7091,7631-7930,8545-8584`), 120+ scenario JSONs, quality tests; perf-goal-gate 26 mutations; check-json-contracts runtimeTests; physics-oracle faults; measure-events/report tooling. | No creative scenarios/coverage; no generic regression suite CLI, mutation harness, fault-injection harness, convergence verifier, creative perf workload; replay export event family absent/category off; older capability report predates new ordered/causal evaluator additions (re-audit before extending). |
+| **Verification/events** | StructuredLogger canonical JSONL envelope/rotation/quota (`structured-log.cpp:1687-1727`, `canonical-jsonl.md`); scenario runner supports `event_sequence`/`event_fields_equal`/`event_causal_link`/`event_field_approx_equals`/where/scoped experiment and already persists caller `assertion_id` or flagged generated fallback, `tolerance`, `experiment_boundary`, `matched_event_refs` in `scenario.assert`, terminal verdict/`assertions_evaluated` in `scenario.finished` (`dev-loop.py:7077-7091,7631-7930,7908-7930,8535-8585`); **120 scenario JSONs + 4 suite manifests** under `devscripts/scenarios/suites/`; **existing suite runner** `devscripts/rl-regression.py` loads arbitrary `--suite` manifests, runs through root dev-loop per scenario, records verdict/status and compares baselines (`--record/--compare`, `PASS/FAIL/INCONCLUSIVE/UNSTABLE/REGRESSION`; non-RL network/animation suites already exist; unit test `test_rl_regression_suite.py`); **existing per-client network impairment simulator badconn** (latency/loss/burst/reorder/blackout presets from config/networkingconfig.json, `src/network/badconn/*`, `badconn` console commands) plus `network_trace.py`/tests; perf-goal-gate 26 mutations; check-json-contracts runtimeTests; physics-oracle faults; measure-events/report tooling; 42 `devscripts/quality/test_*.py` scripts. | **Corrections from Stage 3:** no new suite runner or fault simulator should be built; reuse/extend existing suite runner + badconn. Remaining gaps: no creative workflow scenarios/suite/baselines; proof-grade/fixture coverage for every assertion operator and mutation-of-assertion tests; no duplicate/bandwidth-cap/crash/partition/host-migration orchestration wired into scenarios (tool smoke flags warn not wired); no convergence verifier/creative performance workload; replay export canonical event family absent/category off; older capability report predates current evaluator (do not cite it as current limitation). |
 
 ---
 
@@ -385,6 +416,20 @@ NATIVE_ONLY 1, VERIFIED 2, UNKNOWN 0.
    creative performance/visible Gate scenarios (CAP-VERIFY-*-MISSING/PARTIAL).
 10. **External/licensing record:** missing third-party notices file and pending
     library/process decisions (CAP-EXT-BASELINE/CANDIDATES, C15).
+11. **Security/network:** no authenticated packet encryption/identity verification
+    above transport (CAP-NET-TRANSPORT-ENCRYPTION, R-PERM-01/R-NET-01).
+12. **Ordering/governance:** no concerns/disputes on operations/objects or
+    optional temporary advisory locks (CAP-ORDER-CONCERNS-LOCKS-MISSING).
+13. **Longer-term canon:** no branch compare/merge/reconciliation mechanism
+    (CAP-CANON-BRANCH-COMPARE-MERGE-OPTIONAL, explicitly staged after fork/sync).
+14. **Download/asset/dashboard depth:** no download confirmation decision policy
+    with required display fields/context criteria, no transfer control/GC events,
+    no asset GC retention proof (A-ASSET-06/07, A-NET-05/06, T-ASSET-03/04,
+    T-NET-03).
+15. **Verification contracts:** effect roster matrix (A-FX-05/T-REND-03/M-REND-03),
+    custom Lua interpolation sandbox/eval (A-KF-07/T-KF-03/M-KF-03), request
+    schema version/aging fields, and explicit reuse of existing suite runner/
+    badconn simulator were added by Stage 3.
 
 ---
 
@@ -533,6 +578,23 @@ target and draft rules `R-CREATIVE-*`. Summary:
    runner, `perf-goal-gate.py`, `check-json-contracts.py`, `measure-events.py`,
    network trace tests, dev-loop isolated multi-instance runs.
 
+**Stage 3 architectural additions/corrections:** (a) require an owner security
+decision + implementation or explicit documentation of scope for authenticated
+packet encryption/identity verification (`CAP-NET-TRANSPORT-ENCRYPTION`;
+networking spec TODO lines 4011/4261-4268; no per-packet crypto found);
+(b) add concerns/disputes linked to operations/objects and optional TTL-bounded
+advisory temporary locks with events/assertions (`CAP-ORDER-CONCERNS-LOCKS-MISSING`);
+(c) track branch compare/merge/reconciliation as explicit longer-term optional
+capability (`CAP-CANON-BRANCH-COMPARE-MERGE-OPTIONAL`) while initial gate stays
+canon/mirror/view/fork; (d) add download confirmation decision fields/context
+policy, transfer controls (pause/resume/cancel/prioritize/deprioritize/inspect/
+retry with local-vs-server authority) and GC/retention events/assertions;
+(e) require effect roster coverage matrix including motion blur/DOF/fisheye
+and depth/velocity/multi-frame inputs in C09; (f) reuse existing scenario
+runner, `rl-regression.py` suite runner and `badconn` fault presets rather than
+building parallel verification/fault systems; (g) no new parallel store/event/
+network channels beyond the single kernel and canonical journal.
+
 **Design philosophy enforcement:** minimize independent rules/mechanisms; every
 general capability listed has concrete beneficiary editors/requirements in §2
 and ledger; no abstraction solely for elegance; operations are the single
@@ -555,6 +617,20 @@ spec is authoritative for naming).
 | Copy aubio/Blender/Git source | Rejected: GPL/GPL-3/GPL-2-only incompatible; independent algorithms or permissive libraries (Godot MIT concepts, OTIO Apache-2.0, miniaudio/OpenFX) only after C15. |
 | Single universal `.mproj` file vs per-kind project directories | Open decision: prompt/creative-everything prefer one ownership/project concept; existing stores are per-kind. Chosen default in DRAFT: one kernel project ID/envelope with registered per-kind schema handlers (documented in C01); resolve final file extension/packaging in Stage 3/decision log without discarding existing stores. |
 
+**Stage 3 alternatives checked:** (1) building a new multi-scenario suite runner
+was rejected because `devscripts/rl-regression.py` + `scenarios/suites/` already
+run arbitrary suite manifests through root dev-loop with verdicts/baselines —
+extend/generalize and add creative suites instead; (2) building a new network
+fault simulator was rejected because `badconn` already provides per-client
+latency/loss/reorder/blackout presets and commands — reuse it and add only
+missing duplication/bandwidth/crash/partition orchestration; (3) assuming
+transport encryption exists was rejected — spec TODO/source search show no
+per-packet authenticated encryption, so it is recorded as a missing security
+capability/decision rather than silently assumed; (4) adding branch merge to the
+initial gate was rejected because prompt §10 asks initial vs longer-term
+separation and fork/sync deliver user value first — merge remains explicit
+optional longer-term tracked capability.
+
 **Durable decision log** for the proposed architecture is in the DRAFT spec
 (`docs/specs/creator-tools/creative-platform-architecture.md#decision-log`) with
 user context references; existing valid decisions in existing specs remain.
@@ -571,8 +647,10 @@ manifold Apache-2.0, libjuice MPL-2.0, recastnavigation zlib, miniz MIT, rvo2
 Apache-2.0, blink BSD-3-style, cr MIT. Headers in `include/`: miniaudio
 **0.11.23** (Unlicense OR MIT-0; single TU `src/audio/miniaudio-impl.cpp`), stb
 public domain/MIT, nlohmann/json 3.12.0 MIT, tinygltf MIT, nanosvg, glad, GLFW/
-glm/etc. **Dear ImGui is NOT vendored** (only a copy in RecastDemo contrib);
-Bullet source absent. `tools/ffmpeg.exe` is **n9.0 GPL build**
+glm/etc. **Dear ImGui is not integrated** (only a copy under
+`external/recastnavigation/RecastDemo/Contrib/imgui`); no Bullet source found in
+the project build. Luau `0.748` is verified by submodule commit
+`3d91c9d5c280c95bfc4be63aac46012cf861d394` (`Sync to upstream/release/748`). `tools/ffmpeg.exe` is **n9.0 GPL build**
 (`--enable-gpl --enable-libx264 --enable-static`, GCC 16.2.0/MSYS2, no
 `--enable-version3`/`--enable-nonfree`) used only via `CreateProcessW` in
 `src/video/outro-ffmpeg.cpp` / `src/replay/replay-export-ffmpeg.cpp`; Media
@@ -629,13 +707,13 @@ Syncthing external optional; avoid aubio code entirely in binary.
 |---|---|---|---|
 | C14 | `issue-f672e2f8db63` | Verification foundation: event/assertion/regression/mutation/fault/perf/Gate harness | parent |
 | C15 | `issue-9e9f2c635018` | External reuse/licensing decisions/notices/codec-library ADR | parent |
-| C01 | `issue-7c09f9f8bea1` | Creative kernel: operation pipeline/project-branch-revision/object/history/journal/persistence/migration/undo foundation | parent, C14 |
-| C02 | `issue-0e45626f7eda` | Discoverable capability registry/functions list-describe/metadata validation | parent, C14 |
+| C01 | `issue-7c09f9f8bea1` | Creative kernel: operation pipeline/project-branch-revision/object/history/journal/persistence/migration/undo foundation | parent (Stage 3 removed unnecessary hard C14 gate: verification harness extended concurrently) |
+| C02 | `issue-0e45626f7eda` | Discoverable capability registry/functions list-describe/metadata validation | parent (Stage 3 removed unnecessary hard C14 gate) |
 | C03 | `issue-85403918c14e` | Lua-native app layer/editor context/native bindings/sandbox/hot reload | parent, C01, C02 |
 | C04 | `issue-bb26b5394484` | Shared creative infra: property/keyframe/curve/rational time/timeline/inspector/gizmo/shortcuts | parent, C01, C02 |
-| C05 | `issue-09ac398deea2` | Recording completeness/presentation capture/shared capture architecture | parent, C14 |
+| C05 | `issue-09ac398deea2` | Recording completeness/presentation capture/shared capture architecture | parent (Stage 3 removed unnecessary hard C14 gate) |
 | C06 | `issue-55a96d192b8b` | Non-destructive replay-world editing + independent cameras/tracking | parent, C01, C04, C05 |
-| C09 | `issue-54de55cb8e5e` | Compositor/extensible effects/import decoders/validated export/portable projects | parent, C14, C01, C04, C15 |
+| C09 | `issue-54de55cb8e5e` | Compositor/extensible effects/import decoders/validated export/portable projects | parent, C01, C04, C15 (Stage 3 removed unnecessary hard C14 gate) |
 | C08 | `issue-5bff685c4248` | Shared audio/DAW components/reusable annotations/analysis/export | parent, C01, C03, C04, C15 |
 | C07 | `issue-56cb9a62608a` | Video editor reference workflow + playable replay-to-music slice | parent, C01, C03, C04, C05, C06, C08, C09 |
 | C10 | `issue-e60d14559ef0` | Server modes + content-addressed assets/sync/download policy/dashboard/presence transport | parent, C01, C02 |
@@ -643,31 +721,71 @@ Syncthing external optional; avoid aubio code entirely in binary.
 | C12 | `issue-caa9d07795b2` | Governance: permissions/security/requests/approvals/author undo | parent, C01, C03, C11 |
 | C13 | `issue-af4e159c96e5` | Durability/local mirror/reconnect/host migration/partitions/fault proof | parent, C10, C11 |
 
-**Dependency graph (edges = prerequisite → dependent):**
+**Dependency graph (Stage 3 corrected; edges = prerequisite → dependent):**
 
 ```text
-parent ── C14 (verification) ── C01 ── C03 ── C08 ─┐
-   │            │                 │  └─ C04 ── C06 ─┤
-   │            │                 └────── C02 ── C10 ─ C11 ─ C12
-   │            └─ C05 ────────────────────────┐   │      └─ C13
-   └─ C15 ──────────────────────┬─ C09 ────────┼── C07 (depends C01,C03,C04,C05,C06,C08,C09)
-                                └─ C08        └─ C06
-C10 depends parent,C01,C02; C11 depends parent,C01,C10; C12 depends parent,C01,C03,C11; C13 depends parent,C10,C11
+parent ─┬─ C14 verification (parallel, reusable runner/suite/badconn)
+        ├─ C15 external/license decision (parallel; gates external library choices)
+        ├─ C01 creative kernel (parallel; no C14 hard gate)
+        ├─ C02 capability registry (parallel; no C14 hard gate)
+        ├─ C05 recording completeness (parallel; no C14 hard gate)
+        │
+        ├─ C03 Lua app layer   ← C01, C02
+        ├─ C04 shared creative ← C01, C02
+        │      ├─ C06 replay-world ← C04 + C05
+        │      ├─ C09 FX/export    ← C04 + C15 (C01 through C04)
+        │      └─ C08 audio        ← C03 + C04 + C15
+        │
+        ├─ C10 server/assets ← C01, C02
+        │      └─ C11 collab core ← C10
+        │             ├─ C12 governance ← C11 + C03
+        │             └─ C13 durability ← C10 + C11
+        │
+        └─ C07 video editor ← C01, C03, C04, C05, C06, C08, C09
 ```
+
+**Effort/risk/reuse estimates (prompt §34; rough planning ranges, not schedule
+commitments) are stored per workstream in ledger `workstreams`:** C14 M/medium
+risk/reuses dev-loop evaluator, rl-regression suite, badconn, perf self-tests;
+C15 S/medium license risk/reuses local headers/license inspection and FFmpeg
+subprocess; C01 L-XL/high risk/reuses VideoProjectStore, WorldProjectStore,
+WorldEditSession, StructuredLogger; C02 M/low-medium/reuses capabilities.json,
+luau-api-docs, Terminal; C03 XL/high/reuses Luau host, GUI layout/ui-system,
+host bridges, HostWorker; C04 L-XL/high/reuses animation sampling, replay
+keyframes/camera, map gizmos/inspector, Godot MIT keyframe reference; C05 L/
+medium-high/reuses replay recorder/scene/io/player, scenario capture,
+ReplayFactory/Browser; C06 L-XL/high/reuses replay IDs, map gizmos/inspector,
+camera systems; C09 L-XL/medium-high/reuses PostFX/shaders/offscreen export,
+FFmpeg/MF, HostWorker/NotificationSystem; C08 L-XL/medium-high/reuses
+miniaudio/MusicManager/decode/mix; C07 XL/high/reuses VideoProjectStore,
+ReplayEditor/exporter, PostFX/audio, Create/My Creations; C10 L-XL/high/reuses
+network/ICE/auth, avatar SHA-256/chunk transfer, WorldProjectStore blobs,
+badconn, notifications/terminal; C11 XL/high/reuses C01 kernel,
+WorldEditSession local conflict model, live-revision protocol concepts,
+snapshot transport; C12 L-XL/high/reuses AuthSystem, host/admin grants,
+notifications, C01/C11; C13 L-XL/high/reuses WorldProjectStore/VideoProjectStore
+atomic persistence, crash handler, badconn/fault tests, C10/C11.
+
+**Stage 3 readiness:** immediately ready (only parent prerequisite): C14, C15,
+C01, C02, C05. C15 is a decision/licensing task that may require owner input
+before implementation integrations. Blocked by dependencies: C03/C04 wait
+C01+C02; C06 waits C04+C05; C09 waits C04+C15; C08 waits C03+C04+C15; C10 waits
+C01+C02; C11 waits C10; C12 waits C11+C03; C13 waits C10+C11; C07 waits all
+listed prerequisites. Full readiness/correctness report is in the Stage 3
+findings document.
 
 **Leverage-based order (why, not arbitrary):**
 
-- **P0 (prerequisites/decisions, parallel):** C14 verification primitives
-  (every later slice needs assertions/test proofs), C15 license/notices/
-  codec-library ADR (blocks C08/C09 external choices), and owner reconciliation
-  of spec contradictions (§3.2). Low effort relative to unblocking; no need to
-  wait for product code.
-- **P1 (highest-leverage kernel, parallel):** C01 operation/project/history
-  kernel unlocks GUI parity, Lua scripting/AI, keyframes, undo, networking,
-  history and verification; C02 capability registry/discovery unlocks
-  discoverability/remote safety and validates bindings; C04 shared creative
-  model and C05 recording capture can proceed alongside C01/C02 (C04/C05 depend
-  on C01/C02/C14 only where needed; C05 can start with C14).
+- **P0/P1 (execute simultaneously now; Stage 3 removed unnecessary C14 hard
+  gates):** C14 verification primitives/fixture extensions and C15
+  license/notices/codec ADR can run immediately; C01 operation/project/history
+  kernel and C02 capability registry/discovery can also start immediately in
+  parallel (C02 validates existing capabilities and hooks new operation APIs
+  without waiting for C01), and C05 replay recording capture can start
+  immediately against existing replay owner/runner. Owner reconciliation of
+  spec contradictions (§3.2) proceeds in parallel. Do not wait for C14/C15 to
+  finish before starting C01/C02/C05; each agent adds its own scenarios using
+  existing evaluator while C14 extends it. C04/C03 start after C01+C02.
 - **P2 (application/feature layers after kernel):** C03 Lua app layer (after
   C01/C02); C09 compositor/effects/export (after C04/C01/C15); C08 audio (after
   C03/C04/C01/C15); C06 replay-world (after C04/C05/C01); C10 server/assets
@@ -756,9 +874,7 @@ capture vN schema/recorded entity IDs; job/notification progress payloads.
   inbox`, `activity set`, `begin/end`), claim unowned issues via `next --claim`,
   preserve others' runs/files, record waits/blockers.
 - **File-ownership map by workstream (primary areas):**
-  - C14: `devscripts/dev-loop.py` scenario evaluator/suite, `devscripts/quality`,
-    `devscripts/scenarios`, `devscripts/perf-goal-gate.py`, `measure-events.py`,
-    canonical logging specs/tests, network trace test hooks.
+  - C14: `devscripts/dev-loop.py` scenario evaluator/scenario.assert (extend existing fields/operators), **reuse/generalize `devscripts/rl-regression.py` + `devscripts/scenarios/suites/`** (no new suite runner), **reuse/extend `src/network/badconn/*` + commands** for network impairment (no new simulator), `devscripts/quality` tests/fixtures, `devscripts/perf-goal-gate.py`, `measure-events.py`, canonical logging specs/tests, network trace tests.
   - C15: `LICENSE`/notices, `docs/specs/...` decisions, build/link dependency
     inventory; no product source import until approved.
   - C01: new creative kernel source/headers, adapters/wrappers into
@@ -785,7 +901,10 @@ capture vN schema/recorded entity IDs; job/notification progress payloads.
   - C09: `src/render/post-fx.*`, shader/compositor sources, `src/replay/
     replay-export*`/subprocess/outro, import decoders, notifications/export UI.
   - C10: `src/network/*` creative channel/assets, coordinator/ICE/auth use,
-    asset registry, dashboard UI/console, transfer policy.
+    asset registry, dashboard UI/console, transfer policy, transport packet
+    authentication/encryption decision/implementation (`CAP-NET-TRANSPORT-
+    ENCRYPTION`), and integration of existing `badconn` presets for testing;
+    coordinate `packets.h`/schema codegen with C11/C12.
   - C11: collaboration packets/protocol/canon/history/presence/conflicts,
     reuse C01/C10; coordinate packet schemas/codegen.
   - C12: permissions/requests/approvals/security/author undo tied to C01/C11/C03.
@@ -802,7 +921,7 @@ capture vN schema/recorded entity IDs; job/notification progress payloads.
 | Milestone | Entry criteria | Deliverables / exit evidence | Issues |
 |---|---|---|---|
 | M0 Stage 3 audit passed | This package complete | Independent reviewer findings/corrections with durable evidence; no blockers; issue updated | prepared prompt |
-| M1 Foundations | M0 + decisions C15/licenses where needed | Kernel operation/project/revision/journal/persist/undo unit+integration tests; registry/metadata validation + `functions list/describe`; extended scenario assertions/suite; shared property/keyframe/time model; these all have reproducible proof | C14, C15, C01, C02, C04 |
+| M1 Foundations | M0; Stage 3 shows C14/C15/C01/C02/C05 can start simultaneously; C04 needs C01+C02 | Kernel operation/project/revision/journal/persist/undo tests; registry/metadata validation + `functions list/describe`; verification fixture/suite/fault extensions reusing existing runner/suite/badconn; replay capture schema/proof; shared property/keyframe/time model; reproducible proof | C14, C15, C01, C02, C05, C04 |
 | M2 Authoring capabilities | M1 kernel/registry/model | Editor Lua context/app bindings/sandbox/hot reload; replay capture completeness; audio analysis/annotation; compositor/effect/import/export basics; each with event/assertion/mutation tests | C03, C05, C08, C09 |
 | M3 Playable video slice | M1/M2 slice prerequisites | Create→Video→replay+music→compose→music sync→title/keyframes→save/reopen→export MP4; 10 s and 90 s examples; visible Gate 1 single-user + assertions; Gate 2 owner review separately | C06, C07 |
 | M4 Replay-world + audio depth | M1/M2/M3 | Non-destructive overrides/inserted objects/camera tracking; reusable song annotation assets; DAW/shared audio capabilities; 3D/world/camera/world tracks acceptance; performance proof | C06, C07, C08 |
@@ -822,7 +941,7 @@ satisfies a milestone.
 
 ## 14. Event contracts
 
-### 14.1 Conventions and reuse
+### 14.1 Conventions, reuse and global time bounds
 
 - **One log:** all events use the existing `StructuredLogger::writeEvent`
   canonical JSONL envelope (`src/debug/structured-log.cpp:1687-1727`;
@@ -853,6 +972,19 @@ satisfies a milestone.
   and per render/export/transfer job; progress events may repeat bounded;
   `scenario.finished` exactly once per scenario; a prohibited event is never
   "absent because logging is disabled" — tests must cover its emission path.
+- **Global time bounds/ordering:** `wall_time` is UTC ISO-8601; per-instance
+  journal `seq`/byte offsets define order within one journal; cross-process
+  order requires shared source-produced IDs/causal parent and must not use
+  file-read or client wall-clock order; progress/aggregate events are bounded
+  (≤1 per second per job/transfer unless first/last/terminal); terminal events
+  occur once per job/operation; all tests assert ordering/multiplicity/bounds
+  with explicit time windows (event loop bounded by scenario timeouts/declared
+  windows; none rely on an unbounded wait).
+- **Reuse of existing verification infrastructure (Stage 3):** scenario
+  evaluation/assertion journal fields already exist (`dev-loop.py:7908-7930,
+  8535-8585`); suite manifests/runner already exist (`rl-regression.py` +
+  `scenarios/suites/`); network impairment presets exist (`badconn`). New
+  contracts extend these instead of creating parallel harnesses.
 
 ### 14.2 Proposed `creative.*` contracts
 
@@ -895,11 +1027,13 @@ correlation — ordering/multiplicity/bounds — must appear when / must not app
 | `creative.asset.hash_verified` | C10 verifier | asset_id, expected_sha256, actual_sha256, verified_at_utc, verified_by, byte_size | asset_id/transfer_id | Once per verification success | Appears when bytes match; never if mismatch |
 | `creative.asset.hash_rejected` | C10 verifier | asset_id/transfer_id, expected_sha256, actual_sha256, reason, rejected_at_utc, quarantined_path | asset_id/transfer_id | Once per mismatch; marks corrupted not available | Appears on corruption; never followed by available/completed verified |
 | `creative.asset.placeholder_used` | C10/C07 | project_id, asset_id (or placeholder_id), filename, media_type, byte_size, reason, project_state=partial, (proxy_available) | project+asset | Once per placeholder activation/use state transition; no fake availability | Appears when rendering/opening with missing media placeholder; never labeled fully synced |
+| `creative.asset.transfer_controlled` | C10 transfer scheduler | control_id, transfer_id, asset_id, action(pause/resume/cancel/prioritize/deprioritize/inspect/retry), actor_id/principal, scope(local/server), permission_result, effective_state, requested_at_utc, (request_id, previous/new_priority, reason) | transfer_id + control_id + project | Once per requested control action; unauthorized shared priority changes create request/denial instead of applying; local controls cannot override server authority | Appears for permitted local/server control or explicit request/denial; never applies unauthorized/unavailable control or other client's local state as server-wide |
+| `creative.asset.gc_completed` | C10 asset store | run_id, scanned_assets, deleted_asset_ids/bytes, retained_referenced_assets, retained_assets_in_retention, quota_bytes_after, completed_at_utc | run_id + asset ids | Once per GC run; deletion only unreferenced assets outside retention/quorum/permission policy | Appears when GC runs; never deletes referenced or retained asset, never silently loses project provenance |
 | `creative.client.joined` / `.disconnected` / `.reconnected` | C10/C11 session | client_id, session_id, user_id/principal, connection_id, role/editor_state, (reconnected_from, address/transport, started_at_utc) | session+client | Once per transition; reconnect distinct event with same durable client/principal; no unrelated private data | Appears on connection lifecycle; never leaks other projects/files |
 | `creative.host.authority_changed` | C13/C11 | project_id, branch_id, old_authority, new_authority, authority_epoch_before/after, operation_log_position/hash, reason, change_at_utc, tick | project+branch+epoch | Once per authority transition; epoch strictly monotonic | Appears on handoff/failover; never with unchanged/invalid epoch |
 | `creative.host.stale_rejected` | C13/C11 | principal/host_id, project_id, presented_epoch, current_epoch, rejected_operation_id/seq, reason=stale_authority, rejected_at_utc | project+host+epoch | Once per rejected stale host op/attempt; no state mutation | Appears when old host tries authority after new epoch; never before valid fencing |
-| `creative.request.created` | C12 request service | request_id, requesting_user_id, target_project_id, target_object_id/resource, requested_operation, created_at_utc, required_authorization, status=pending, (reason, affected_dependencies, revision, expiration) | request_id+project/object | Once per request; durable across restart | Appears for destructive/privileged/assistance requests; never for ordinary edits needing no approval |
-| `creative.request.resolved` | C12 | request_id, resolution(approved/rejected/clarified/alternative/forked/expired), resolver_principal, resolved_at_utc, current_revision, revalidated=true/false, result_operation_id (if applied), (response_history_digest) | request_id | Exactly once terminal per request; approved action applies only after revalidation | Appears when decision recorded; never approved against stale state without revalidation event |
+| `creative.request.created` | C12 request service | schema_version, request_id, requesting_user_id, target_project_id, target_object_id/resource, requested_operation, created_at_utc, expires_at_utc, required_authorization, status=pending, (reason, affected_dependencies, revision, response_history, current_age_seconds derived on query) | request_id+project/object | Once per request; durable across restart; timestamps UTC ISO-8601 stored so age is computable later | Appears for destructive/privileged/assistance requests; never for ordinary edits needing no approval |
+| `creative.request.resolved` | C12 | schema_version, request_id, resolution(approved/rejected/clarified/alternative/forked/expired), resolver_principal, resolved_at_utc, current_revision, revalidated=true/false, result_operation_id (if applied), response_history (ordered entries) | request_id | Exactly once terminal per request; approved action applies only after revalidation | Appears when decision recorded; never approved against stale state without revalidation event |
 | `creative.request.expired` | C12 | request_id, expired_at_utc, reason, policy/ttl, current_revision | request_id | Once per expiry; response history retained | Appears when policy expires/abandons; never blocks maintenance forever |
 | `creative.request.revalidated` | C12 | request_id, resolution_operation_id, original_revision, current_revision, revalidation_result, checks[], checked_at_utc | request_id | Once per revalidation at resolution time, before approved application | Appears when an old request is accepted/attempted against newer state; never skipped for delayed approval |
 | `creative.render.started` | C09/C10 host job | job_id, project_id, revision/content_hash, kind(export/preview/analysis/import), output_path/format/settings digest, started_at_utc, pid/worker, (source_ids) | job_id + project/revision | Once per render job start; background/lease-safe | Appears when job begins; never blocks interactive game tick |
@@ -910,7 +1044,9 @@ correlation — ordering/multiplicity/bounds — must appear when / must not app
 | `replay.record.started` / `.stopped` | C05 replay recorder | record_id, source_kind(gameplay/test/creative), start_tick, start_at_utc, (stop_tick, stop_at_utc, path, source_hash, schema_version, duration_ticks, categories_present, categories_unsupported[]) | record_id | Once per record lifecycle; stopped has final hash/path/schema/summary | Appears on capture; never claims complete categories without summary |
 | `replay.playback.started` | C05/C07 | replay_id/source_hash, start_tick, timebase mapping, output_fps/rate, instance_id | replay+run | Once per playback/scrub/preview start (bounded seek events) | Appears when playback begins; never modifies source replay |
 | `replay.export.started` / `.progressed` / `.completed` / `.failed` / `.validated` | C05/C09 replay export | job_id, source_replay_id/hash, project_id, output_path, range/settings, progress fields, validation fields as above | job_id + source hash | Same bounds/terminal multiplicity as render events; `.validated` only after full decode | Appears for actual export lifecycle; never replay export hidden from journal |
-| `notification.shown` (proposed unless existing owner event exists) | C03/C07 GUI notification | notification_id, kind(progress/success/failure/request/autosave), text_digest/title, action(open_path/open_queue/none), created_at_utc, duration/aggregation, (related_job_id/request_id) | notification/action | Once per user-visible notification; aggregated progress bounded | Appears for user-facing tips/progress/requests; never exposes private data/duplicates per tick |
+| `notification.shown` (proposed generic; existing notification events are only `dev_timer_tips.config_loaded/config_rejected/config_save_failed/tick/toggled` in `src/notifications/notifications.cpp:329-684`, no generic shown event) | C03/C07 GUI notification | notification_id, kind(progress/success/failure/request/autosave), text_digest/title, action(open_path/open_queue/none), created_at_utc, duration/aggregation, (related_job_id/request_id) | notification/action | Once per user-visible notification; aggregated progress bounded | Appears for user-facing tips/progress/requests; never exposes private data/duplicates per tick |
+| `creative.concern.created` / `.resolved` | C11/C12 concern store | concern_id, project_id, target_operation_id/object_id, author_principal, reason, created_at_utc, status(open/resolved/dismissed), (resolution, resolver_principal, resolved_at_utc, linked_request_id) | concern_id + operation/object | Once per concern create/resolve; history preserved (not deleted); may link to request/decision | Appears when concern/dispute raised or resolved; never silently discarded |
+| `creative.lock.acquired` / `.released` / `.expired` / `.rejected` | C11 lock manager | lock_id, project_id, object_id, scope, owner_principal, acquired_at_utc, expires_at_utc, status, (renewed_count, operation_id, reason) | lock_id + object/project | Once per state transition; advisory/TTL-bounded; expired/unauthorized locks never authorize/deny accepted ops outside policy | Appears when advisory lock acquired/released/expired/rejected; never blocks accepted operation indefinitely or overrides authorization |
 
 ### 14.3 Existing/owner event contracts (already defined; must be reused, not renamed)
 
@@ -919,12 +1055,12 @@ correlation — ordering/multiplicity/bounds — must appear when / must not app
 | `video_editor.project.job.queued` / `.completed` / `.failed` | `src/replay/video-project-store.cpp:50-56,101-177` (existing) | job_id, operation, project_id, revision/content_hash/result; failed adds reason, previous_revision_active; queued/completed/failed per job |
 | `video_editor.project.saved` / `.opened` / `.clip.added` / `.edit.rejected` / `.media.missing` | `video-project-store.cpp:512,586,671,682,726,743,754`; spec `video-editor.md:400-418` | project_id, revision/content_hash/clip_count/track_count/missing_sources; clip fields source_kind/source_id/source_hash/in_ms/out_ms/track_id/clip_id; rejection reason/operation/clip_id; media missing source hash/reason. **Specified but not yet emitted in code:** `.camera.keyframed`, `.audio.transform.applied`, `.transition.applied`, `.export.validated`, `.export.failed`, `.export.invalid`, `.performance.budget_exceeded`, `.transport.command.accepted`, `.transport.started`, `.clip.reused` (C07/C09/C14 must emit or explicitly reclassify with owner approval). |
 | `audio_editor.project.opened`/`.saved`, `.media.imported`, `.transport.started`, `.export.validated`, `.voice.preset.applied`, `.media.import.failed`, `.project.save.rejected`, `.tempo.rejected`, `.export.failed`/`.invalid`, `.performance.budget_exceeded` | Owner spec `mimita-daw.md:599-635` (specified; not implemented) | Required fields defined in that spec (project/revision/content_hash; media_id/source_hash/codec/sample_rate/channels/duration; BPM/beat/sample_position; export format/bitrate/duration/validation; reasons; performance budget fields). C08 must implement or revise with owner agreement. |
-| `luau.script.loaded` / `.started` / `.reloaded` / `.stopped` / `.failed` / `.cleanup`; `luau.script.log` / `.print`; `luau.api.denied`; `luau.authority.attempt`; `luau.tick.budget_exceeded`; `luau.round.phase(.dispatch)`; `luau.trigger.*`; `luau.interaction.*`; `luau.remote_project.received/rejected`; `luau.snapshot.sent/received/rejected`; `luau.world.part_*`; `luau.profile.*`; `luau.shop.*`; `luau.player.weapon_*`; `luau.actor.*`; `luau.effect.spawn`; `luau.client.presentation` | `src/luau/luau-script-host.cpp` (existing), config proof events, scenarios | Existing fields per emitter; C02 must confirm/align declared proof events. **Declared in config but not found emitted currently:** `luau.api.call`, `luau.memory.cap_exceeded`, `luau.script.hung`, `luau.script.unapproved`, `luau.client.state_write` — fix declaration or emitter in C02/C03. |
+| `luau.script.loaded` / `.started` / `.reloaded` / `.stopped` / `.failed` / `.cleanup`; `luau.script.log` / `.print`; `luau.api.denied`; `luau.authority.attempt`; `luau.tick.budget_exceeded`; `luau.round.phase(.dispatch)`; `luau.trigger.*`; `luau.interaction.*`; `luau.remote_project.received/rejected`; `luau.snapshot.sent/received/rejected`; `luau.world.part_*`; `luau.profile.*`; `luau.shop.*`; `luau.player.weapon_*`; `luau.actor.*`; `luau.effect.spawn`; `luau.sound.broadcast` / `luau.sound.received`; `luau.client.presentation` | `src/luau/luau-script-host.cpp` (existing; sound emitters at `luau-script-host.cpp:3471` and `src/network/multiplayer-tick.cpp:3439`), config proof events, scenarios | Existing fields per emitter. **Stage 3 corrected:** `luau.api.call` is declared as `proof_event` in 11 capability entries but has no emitter found in `src`/dev-loop; `luau.sound.broadcast / luau.sound.received` is a combined proof_event string and both ARE emitted. `luau.memory.cap_exceeded`, `luau.script.hung`, `luau.script.unapproved`, `luau.client.state_write` are specified bad events in `docs/specs/mods/luau-scripting.md` / hotreload/architecture specs (not declared in capability config) and have no emitter found — implement or explicitly amend specs in C02/C03. |
 | `code_editor.scratchpad.opened/run/rendered/layout_invalid/limit_rejected/render_blocked`; `code_editor.script.document.opened/persisted/rejected/save_rejected`; `code_editor.external_change.detected`; `code_editor.external_file.deleted/rejected`; `code_editor.live_reload.applied/rejected` | `src/luau/luau-code-editor.cpp`, `luau-script-host.cpp`, `map-editor-projects.cpp` (existing) | Existing fields per emitter; persistence/reload proofs cited in issue-5534074d9309 |
 | `world-project.created/opened/version-saved/forked/live-forked/exported/imported/recovered/migrated`; `world-edit.begin/accepted/conflict/rejected/applied/snapshot` | `src/worldproject/*` (existing) | Existing fields per emitter; local only; C01 generalizes into kernel where appropriate |
 | `collab.presence.changed`, `collab.cursor.sampled`, `collab.cursor.expired`, `collab.conflict.opened`, `collab.conflict.resolved` | Specified `live-collaboration.md:28-60` (not implemented) | session/client/resource/revision/sequence IDs, cursor coordinate/visibility, conflict authors/revisions; C11 must implement or amend spec. |
 | `network.room.registered`, `network.connect.stage`, `network.connection-state.changed`, `network.client.snapshot.received/gap/applied`, `network.ice.path`, `network.session.health`, `network.server.local-gameplay-ready`, `admin.access.granted/rejected/changed`, `server.tick.rate` | `src/network/*` (existing) | Existing network event fields (`src/network/network-events.h:1-143`, server/packet handlers); reused by C10/C11/C12/C13 |
-| `scenario.started`, `scenario.step`, `scenario.assert`, `scenario.finished`, `agent.command.request/accepted/dispatched/applied/failed`, `input.normalized` | `devscripts/dev-loop.py`, runtime command owners; contract `canonical-jsonl.md:88-105` | scenario_id/request_id/assertion_id/index/phase/type/expected/actual/tolerance/passed/matched_event_refs; `scenario.finished` single terminal verdict and `assertions_evaluated=true` required for pass; C14 extends without renaming |
+| `scenario.started`, `scenario.step`, `scenario.assert`, `scenario.finished`, `agent.command.request/accepted/dispatched/applied/failed`, `input.normalized` | `devscripts/dev-loop.py`, runtime command owners; contract `canonical-jsonl.md:88-105` | **Already implemented in current dev-loop.py:7908-7930,8535-8585:** scenario.assert persists scenario_id/assertion_index/assertion_id (+assertion_id_generated)/type/scope/passed/expected/actual/tolerance/experiment_boundary/matched_event_refs; scenario.finished persists passed/verdict/assertions_evaluated/failure_kind/first_failed_assertion(+id)/assertion_count/events_path/journal_paths. Remaining C14 gaps are creative scenarios/fixtures, proof_grade enforcement, assertion-operator mutation coverage, and suite/badconn reuse — extend without renaming. |
 | `performance.fps`, `performance.benchmark.summary`, `performance.frame-slice`, `server.tick.rate`, `game.generation.activated`, `game.hotness.summary`, `dev-loop.game-generation.ready/failed`, `process.crash` | `src/perf/perf.cpp`, server, host-runtime, dev-loop, crash-handler (existing) | Existing fields; C14 creative perf harness consumes/extends; proof must include workload/hardware/percentiles |
 
 ---
@@ -1036,7 +1172,7 @@ provisional until owner config in C04/C14; rationale is stated.
 | A-UNDO-01 | Prompt 4-op sequence Admin camera, Friend music, Admin FOV, Friend marker; Admin Ctrl+Z twice → ops 3 and 1 undone (state/history events), ops 2 and 4 still present; Friend undo affects only Friend's latest | exact op IDs/state/history | sequence + each undo | fail; blocker if wrong author/lost work |
 | A-UNDO-02 | Undo whose inverse precondition/dependency conflicts or needs approval → conflict/request event, no silent destruction of subsequent participant work, draft/history preserved | exact conflict/request/state | conflict undo sequence | fail |
 | A-UNDO-03 | Undo eligibility after disconnect/reconnect/autosave/reopen/fork → documented semantics exact (eligible own latest eligible op per branch/session rules), observable undo/redo, history unbroken | exact op IDs/state | cycle tests | fail |
-| A-REQ-01 | Create multiple request types (deletion/permission/server access/transfer priority/asset/destructive/script/conflict/admin) → durable IDs survive restart, queue exposes all fields/status/response history | exact fields/IDs/count | create/resolve/restart | fail |
+| A-REQ-01 | Create multiple request types (deletion/permission/server access/transfer priority/asset/destructive/script/conflict/admin) → durable schema_version/IDs/timestamps (UTC ISO-8601, age computable)/all fields/status/response history survive restart; queue exposes all fields including required authorization/dependencies/current age/response history | exact fields/IDs/count/schema_version; age computed from timestamp within declared clock tolerance | create/resolve/restart/delayed query | fail missing field/lost request |
 | A-REQ-02 | 3 new requests → aggregated notification "3 new requests"/equivalent opens queue; no intrusive individual dialogs per action; reading/expiring updates aggregate | exact notification count/action | notification window | fail |
 | A-REQ-03 | Policy engine auto-approval for pre-authorized classes → allowed class approved with auto policy record; non-authorized destructive/privileged class not auto-approved | exact policy decisions | policy matrix | fail |
 | A-REQ-04 | Request TTL expiry/stale revalidation/abandoned creator → expired event/cleanup, admin escalation prevents permanent maintenance block, accepted delayed request revalidated first | exact states/events | expiry + delayed resolution | fail |
@@ -1052,17 +1188,27 @@ provisional until owner config in C04/C14; rationale is stated.
 | A-EVT-01 | Sample canonical events in journals → required envelope fields present, per-instance identity correct, in-journal order by seq/byte offsets, matched_event_refs resolve to actual records | exact schema/offset validity | all recorded run | fail invalid record |
 | A-EVT-02 | Deliberately break a prohibited behavior (e.g. hash check) → dedicated prohibited detection event/assertion fires; absence of generic error is not the detector; restore passes | exact expected prohibited event present | mutation window | fail if undetected |
 | A-EVT-03 | Each scenario/event contract field/emitter/order/multiplicity/bounds verified against schema/actual events → matches required/optional/conditions (required present, prohibited absent, bounded counts) | exact field set/types; numeric bounds exact/declared | scenario run | fail contract mismatch |
-| A-TEST-01 | Paired positive/negative fixture per assertion operator (present/absent/field/approx/tolerance/sequence/causal/cross-event/scoped) → correct pass/fail, expected/actual/assertion_id/tolerance persisted | exact verdict/tolerance; fixture values exact | fixture suite | fail any operator gap |
-| A-TEST-02 | Multi-scenario regression manifest/suite via dev-loop → per-scenario PASS/FAIL/INCONCLUSIVE, pinned build/run/journals, no false PASS on missing/unevaluated assertions | exact verdicts | suite run | fail missing/ambiguous verdict |
+| A-TEST-01 | Extend existing paired positive/negative fixture suite for every assertion operator including current event_sequence/event_fields_equal/event_causal_link/event_field_approx_equals/where/scope=experiment and caller assertion_id/proof_grade behavior → correct pass/fail, expected/actual/assertion_id(+generated flag)/tolerance/experiment_boundary/matched_event_refs persisted (already implemented fields verified, not re-invented) | exact verdict/tolerance; fixture values exact | fixture suite | fail any operator gap |
+| A-TEST-02 | Reuse existing `devscripts/rl-regression.py --suite <manifest> --run/--compare/--record` with new creative suite manifests under `devscripts/scenarios/suites/` (existing runner already reports per-scenario verdict PASS/FAIL/INCONCLUSIVE/UNSTABLE/REGRESSION/status JSON) → pinned build/run/journals, no false PASS on missing/unevaluated assertions; extend docs/naming only if needed | exact verdicts | suite run | fail missing/ambiguous verdict or parallel second suite runner |
 | A-TEST-03 | Intentional mutation per critical behavior → specific expected assertion fails for intended reason, actual result/evidence recorded, implementation restored and test passes | exact rejecting assertion ID/expected-vs-actual reason | mutation cycle | fail unrelated crash-only or still pass |
-| A-TEST-04 | Fault-injection suite across listed network failure modes → each produces documented expected outcome (success/deny/retry/fork/convergence/no impossible guarantee), deterministic repeat | exact expected classification/counts | fault run | fail mismatch |
+| A-TEST-04 | Reuse existing `badconn` presets/commands for latency/jitter/loss/reorder/blackout plus minimal added test hooks/orchestration for duplicate/bandwidth cap/host crash/partition/migration; fault suite across listed modes → each produces documented expected outcome (success/deny/retry/fork/convergence/no impossible guarantee), deterministic repeat | exact expected classification/counts | fault run | fail mismatch or parallel unintegrated simulator |
 | A-PERF-01 | Named workload/hardware input→visible feedback samples → p50/p95/p99/max within ≤1 displayed frame target | 1 frame at configured refresh; sample distribution reported | measured interactive session | fail; record distribution/hardware |
 | A-PERF-02 | Timeline cached scrub/marker/keyframe ordinary ops → latency distribution target ≤16.7 ms where practical; report workload/layers/effects/hardware | p50/p95/p99/max ms, failures counted | named workload | fail if budget exceeded without documented reason |
 | A-PERF-03 | External save/edit→detect→validate→activate/reject Lua app/script → latency distribution target ≤1 s where practical; build id unchanged | ms percentiles; target threshold | reload cycles | fail |
 | A-PERF-04 | Concurrent export/transfer/autosave workload → GUI stays responsive, background work non-blocking, idle CPU/memory low/stable, integrated studio budgets (every client frame ≤4.167 ms, ≥99.99% server ticks ≤16.667 ms, zero hard snapshot timeouts or stalls >100 ms) | per-sample budgets; percentile 99.99; zero hard timeouts; hardware/workload named | declared acceptance workload | fail; emit owner budget_exceeded |
-| A-GATE-01 | Gate 1 single-user visible demo steps (open app/start local server/record/navigate Create/dashboard/create video/import/scrub/play/markers/music/import/edit keyframes/cameras/effects/modify recorded objects/undo/redo/save/reopen/render/open exported video) → each visible step correlated with required structured events/assertions and state checks | exact step coverage; events/assertions referenced | full recorded demo run | fail missing visible/internal correlation |
+| A-GATE-01 | Gate 1 single-user visible demo steps (open app, start local/offline server, **record gameplay via record_start/stop or recent clip**, navigate Creative dashboard/My Creations → Create, run functions discovery, create video project, import recording, scrub, play, markers M, import music, edit keyframes, create cameras, add effects, modify recorded objects, undo, redo, save, reopen, render, open exported video) → each visible step correlated with required structured events/assertions/state checks (incl `replay.record.started/stopped`) | exact step coverage; events/assertions referenced | full recorded demo run | fail missing visible/internal correlation |
 | A-GATE-02 | Gate 1 multiplayer visible demo steps (join private/public server, shared projects, asset acquisition/transfer queue, independent navigation, follow, simultaneous edits, shared history, destructive request approve/reject, author undo, disconnect/reconnect, interrupted transfer recovery, fork, host migration when implemented) → each visible step correlated with events/assertions | exact step coverage/negative checks | multi-client run | fail |
 | A-GATE-03 | Gate 2 owner personal real video projects protocol → creation time/wait/failures/unexpected behaviors/external software operations/repetitive actions/unautomatable repetitions/C++ rebuilds/Lua reloads/lost edits/collab/export failures/missing capabilities recorded; explicit owner acceptance verdict, automated evidence cannot pass Gate 2 | exact metrics no invention; verdict owner-only | real projects over time | fail/self-claim = process violation |
+| A-NET-05 | Dashboard/transfer-control actions pause/resume/cancel/prioritize/deprioritize/inspect/retry within permissions → local controls affect only local client view/transfer, server-wide controls affect shared transfer/scheduler with `creative.asset.transfer_controlled`/state change; unauthorized shared priority/action denied or creates durable request; controls match authoritative dashboard fields | exact action scope/permission/state; event IDs exact | control action + next progress/status window | fail if local overrides server/shared without authority or unauthorized control applied |
+| A-NET-06 | Transport authentication/encryption policy: tampered, replayed, duplicated or unauthenticated packets/peer joins are rejected with denial/audit events and zero authoritative state change; any encrypted transport policy that is enabled is verified (key exchange/identity/rotation) or the gap is explicitly recorded owner decision/blocker | exact zero accepted tampered/replayed packets; crypto verification per chosen policy | tamper/replay/join attempts across session | security blocker if accepted or if "encrypted" claimed without implementation/decision |
+| A-ASSET-06 | Auto-download policy for small/large assets under varied storage/connection/preferences/project importance/data-limit/cache/security contexts → auto-downloads only allowed policy cases; otherwise confirmation shows file identity, size, destination storage, source, expected storage consumption, project, alternatives and records decision; user preference overrides threshold (10 MB is initial default not sole criterion) | exact policy decision/event fields; threshold/preference values exact; displayed fields complete | import/open referencing missing asset + response | fail silent large download, missing required confirmation info, or hardcoded-only-size decision |
+| A-ASSET-07 | GC/quota/retention run over referenced/unreferenced/retention-held assets → referenced and retention-held assets never deleted; unreferenced eligible assets deleted with `creative.asset.gc_completed` counts/bytes/quota after; quota enforcement respects limits; provenance/license survives retained records | exact asset ID sets/byte counts/quota | GC run + post-query | fail referenced/retained deletion, missing GC event, or quota bypass |
+| A-ORDER-05 | Raise concern/dispute on specific operation/object then resolve/dismiss → durable record author/reason/target/status/resolution/history/notification; visible to authorized participants; never silently discarded | exact IDs/state/history/timestamps | create→notify→resolve→reopen | fail discarded/unlinked concern or missing notification/history |
+| A-ORDER-06 | Optional temporary advisory lock acquire/renew/release/expire/reject under TTL/permission/scope → events/state exact; expired/unauthorized lock never blocks accepted operations indefinitely or grants authority; stale-lock contention handled per policy | TTL exact per clock/ticks tolerance declared; state/events exact | lock lifecycle + concurrent edit attempt | fail expired/unauthorized lock blocks forever or silently overrides authorization |
+| A-CANON-06 | Optional longer-term branch compare/merge/reconciliation: if implemented, compare reports exact object/property/revision differences, explicit merge preserves parent provenance/canon rules/conflicts/drafts without silent loss; if not implemented, owner-approved deferral is recorded and no merge is claimed | exact diff/merge/conflict IDs/hashes; explicit deferral record | compare/merge scenario or decision review | fail silent loss/parent mutation or unrecorded absence claimed complete |
+| A-FX-05 | Effect roster coverage matrix for every prompt §29 effect (monochrome, invert, saturation, contrast, brightness, gamma, chromatic aberration, motion blur, depth of field, fisheye,FOV, resolution/stretch/crop/scale, transitions, image/text/GIF overlays, masks, adjustment layers, dynamic lighting, custom procedural) → each renders reference result or has explicit owner-approved unsupported/out-of-scope record with reason; adjustment layer affects below only; motion blur/DOF use declared temporal/depth inputs | reference pixel comparisons per effect tolerance A-REND-01; coverage list exact | effect matrix render run | fail missing effect without explicit decision or preview/export mismatch |
+| A-KF-07 | Custom Lua-defined interpolation registered for a property type → validated/sandboxed/deterministic evaluation matches reference samples/derivative continuity per contract, serializes/reopens/replicates identically; unsupported/escaping/erroring callback rejected with reason/no state corruption | value 1e-6 relative or declared contract tolerance; exact rejection/hash | edit/eval/save/reopen/replicate/reject attempts | fail nondeterminism/sandbox escape or unsupported function accepted |
+| A-PERM-05 | Spoofed principal/replayed operation/tampered peer packet/unauthorized sender attempts → authenticated principal required and rejection/audit event emitted, zero authoritative state change; untrusted peer cannot impersonate host/editor/AI principal | exact zero accepted spoof/replay; event IDs exact | each attack attempt | security blocker if identity/authorization bypassed |
 | A-EXT-01 | External reuse table vs upstream evidence → each candidate exact repo/version/commit/files/symbols/license/algorithms/integration/notes/unknowns; no unverified claims stated as fact | exact citations/fields | document review | fail unsupported claim |
 | A-EXT-02 | License/notices audit before/after dependency changes → third-party notices complete for bundled code/assets/binaries, no GPL-incompatible linking/copying; LGPL/MPL obligations recorded; unknown status explicit | exact file/link map; zero forbidden links | review/build link audit | fail violation/block |
 
@@ -1118,6 +1264,23 @@ the named failure/denial events + state assertions in §15. Key prohibited cases
     manifest distinctness assertion fails (A-ASSET-05, A-CANON-01).
 18. Cross-project/private data revealed on public join → visibility/privacy
     assertion detects extra entry (A-NET-02/03, A-PRES-01/03).
+
+19. Tampered/replayed/unauthenticated packet or spoofed principal accepted
+    → auth/encryption denial/audit event + zero state change; claim of
+    encryption without implementation/decision caught by A-NET-06/A-PERM-05.
+20. Unauthorized transfer control/local control overrides server shared
+    transfer or GC deletes referenced/retention-held asset →
+    `creative.asset.transfer_controlled` denial/request + asset set assertions
+    (A-NET-05, A-ASSET-07).
+21. Large asset silently downloaded without policy/confirmation/display
+    fields or preference/context decision → A-ASSET-06 fails.
+22. Concern/dispute silently discarded, expired/unauthorized lock blocks
+    accepted operation indefinitely → A-ORDER-05/06 fails.
+23. Branch merge (when implemented) mutates parent/loses conflict/draft or
+    absence is unrecorded/claimed implemented → A-CANON-06 fails.
+24. Required effect missing from coverage matrix without explicit owner
+    decision, or custom Lua interpolation nondeterministic/escaping →
+    A-FX-05/A-KF-07 fail.
 
 ---
 
@@ -1178,12 +1341,20 @@ child issues; this table specifies their required content. All tests are
 | T-NET-02 | Dashboard/queue query during active activity/transfer; controls local/server permission | exact fields/state/controls (A-NET-04) | stale/wrong/unauthorized control | live snapshot window; cleanup |
 | T-DUR-01 | Kill process mid-save/op/asset write; restart; recovery | restored event/last-good hash/no lost ack (A-DUR-01, A-OP-05) | corruption/lost durable op | fault kill harness; isolated workspace; cleanup |
 | T-DUR-02 | Host clean shutdown/crash → successor migration → old host rejoin | authority_changed/stale_rejected/monotonic epoch/convergence (A-DUR-03/04) | two authorities/stale accept | multi-process harness; cleanup |
-| T-FAULT-01 | Deterministic network fault matrix (loss/dup/reorder/latency/jitter/bandwidth/disconnect/crash/partition) | expected outcome per §19, convergence/bounds (A-TEST-04, A-DUR-05, A-ORDER-03) | divergence/unbounded stall/two authorities | injector bounds; cleanup; repeatable seeds |
+| T-FAULT-01 | Extend/reuse existing badconn latency/loss/reorder/blackout presets plus minimal duplicate/bandwidth/crash/partition/migration orchestration for deterministic fault matrix | expected outcome per §19, convergence/bounds (A-TEST-04, A-DUR-05, A-ORDER-03) | divergence/unbounded stall/two authorities | injector bounds; cleanup; repeatable seeds |
 | T-FAULT-02 | Interrupted transfer + reconnect/client crash/host crash combinations | resume/convergence/expected recovery (A-ASSET-02, A-DUR-02) | lost acknowledged op/corrupt verified | fault harness; cleanup |
-| T-TEST-01 | Paired positive/negative fixtures for every scenario assertion operator including ordered/causal/approx/where/scope | expected pass/fail with stored expected/actual/ID/tolerance (A-TEST-01) | wrong verdict/undetected bad input | offline runner unit suite; cleanup |
-| T-TEST-02 | Multi-scenario regression manifest run via dev-loop | per-scenario PASS/FAIL/INCONCLUSIVE pinned journals (A-TEST-02) | false pass/missing verdict | suite of existing+focused scenarios; resource/time declared |
+| T-TEST-01 | Extend existing paired positive/negative fixtures for every scenario assertion operator including already-present ordered/causal/approx/where/scope/assertion_id/tolerance/matched refs | expected pass/fail with stored expected/actual/ID/tolerance/matched refs (A-TEST-01) | wrong verdict/undetected bad input | offline runner unit suite; cleanup |
+| T-TEST-02 | Reuse rl-regression.py + new creative suite manifests via root dev-loop (`--suite --run --record/--compare`) — do not fork runner | per-scenario PASS/FAIL/INCONCLUSIVE/UNSTABLE/REGRESSION pinned journals/status JSON (A-TEST-02) | false pass/missing verdict | suite of existing+focused scenarios; resource/time declared |
 | T-TEST-03 | Intentional mutation cycle for critical assertions: modify code/config/fixture as supported | expected assertion fails for intended reason, evidence recorded, restore passes (A-TEST-03) | unrelated crash-only counted | isolated or guarded mutation; restoration mandatory |
 | T-EXT-01 | License/notice/reuse audit script/check (doc + link/dependency mapping) | table complete/notices/no forbidden linkage (A-EXT-01/02) | unverified claim/forbidden link | read-only repo doc/link audit; no runtime |
+| T-NET-03 | Transport auth/encryption policy test: tampered/replayed/unauthenticated packets/peer join attempts; dashboard transfer controls local vs server pause/resume/cancel/prioritize/deprioritize/inspect/retry/unauthorized priority request | denial/audit events/zero state change; control scope/permission/request exact (A-NET-05/06, A-PERM-05) | plaintext/tamper/replay accepted; local control overrides server; unauthorized control applied |
+| T-ASSET-03 | Missing asset auto-download under varied preferences/context: small auto threshold, large confirmation showing all required fields, preference overrides, denied/cancel, partial/proxy/placeholder | events/decision/display fields/policy exact (A-ASSET-06) | silent large download; missing confirmation info; only-size decision |
+| T-ASSET-04 | GC/quota/retention run with referenced/unreferenced/retained assets and corrupted/peer assets; verify sets/bytes/quota/provenance | `creative.asset.gc_completed`; referenced/retained untouched; counts exact (A-ASSET-07) | referenced/retained deleted; quota bypass; provenance lost |
+| T-ORDER-03 | Raise/resolve/dismiss concerns on op/object; acquire/renew/release/expire/reject advisory locks under TTL/permissions with concurrent edit attempt | events/state/history/notification/TTL exact; expired lock not blocking (A-ORDER-05/06) | concern silently lost; expired/unauthorized lock blocks indefinitely or grants authority |
+| T-CANON-05 | Branch compare/diff/merge/reconciliation if owner approves implementation; otherwise record explicit deferral decision | exact diff/merge/conflict/provenance/no-silent-loss or deferral record (A-CANON-06) | parent mutation/draft loss or unrecorded absence |
+| T-PERM-03 | Packet spoof/tamper/replay/peer identity impersonation attempts (host/editor/AI principals) | authenticated-principal rejection/audit event/zero state change (A-PERM-05, A-NET-06) | identity/authorization bypass |
+| T-REND-03 | Effect roster matrix render/preview/export for all prompt §29 effects incl motion blur/DOF/fisheye/masks/dynamic lighting/Lua effect, adjustment layer below-only | reference pixels/coverage list exact or explicit unsupported decision (A-FX-05, A-FX-01/02) | missing effect undocumented; preview/export mismatch |
+| T-KF-03 | Custom Lua interpolation registration/eval/determinism/serialize/reopen/replicate/rejection of invalid/escaping callback | reference eval 1e-6/declared + exact rejection/hash (A-KF-07) | nondeterminism/sandbox escape/unsupported accepted |
 | T-GUI/others existing | Existing regression suites (`devscripts/quality/test_*.py`, scenario contract, perf-goal-gate --self-test, scenario roundtrip) remain passing after each change | no regressions in existing checks | newly failing existing tests | run through repo tools; record commands/results |
 
 ---
@@ -1247,6 +1418,13 @@ test result, evidence path, restoration statement.
 | M-EVT-01 | Remove required event or change its ordering/field | A-EVT-01/03 fail; contract validation catches | not executed; planned |
 | M-TEST-01 | Break an assertion evaluator operator (e.g. sequence order/tolerance) | A-TEST-01 paired fixture fails | not executed; planned |
 | M-TEST-02 | Make test/crash hide real behavior error | A-TEST-03 fail; reject unrelated crash-only | not executed; planned |
+| M-PERM-03 | Disable/pretend packet authentication/encryption or accept spoofed/replayed principal | A-PERM-05/A-NET-06 rejection/zero state fails | not executed; planned |
+| M-NET-02 | Accept unauthorized transfer control or let local control override server-wide action | A-NET-05 fail | not executed; planned |
+| M-ASSET-03 | Skip download policy/confirmation fields or delete referenced/retained asset / omit GC event | A-ASSET-06/A-ASSET-07 fail | not executed; planned |
+| M-ORDER-03 | Ignore expired/unauthorized lock or discard concern without history | A-ORDER-05/A-ORDER-06 fail | not executed; planned |
+| M-CANON-04 | Branch merge mutates parent/loses conflict/draft (if implemented) or unrecorded absence | A-CANON-06 fail | not executed; planned |
+| M-REND-03 | Remove required effect from roster without decision or fake matrix pass | A-FX-05 fail | not executed; planned |
+| M-KF-03 | Make custom Lua interpolation nondeterministic/unsandboxed or accept error callback | A-KF-07 fail | not executed; planned |
 | M-EXT-01 | Change a license/version claim to unverified or link GPL library | A-EXT-01/02 audit fails | not executed; planned |
 
 For any mutation whose runtime injection is unsafe/unavailable, C14 must
@@ -1261,6 +1439,18 @@ C14 must provide deterministic injectable transport/network hooks (e.g.
 test-only loopback proxy/packet scheduler behind explicit config, no effect on
 normal gameplay) and dev-loop orchestration for multi-instance fault runs. For
 each mode define expected outcomes without impossible guarantees:
+
+**Stage 3 reuse note:** latency/jitter/loss/reorder/blackout simulation already
+exists in `src/network/badconn/*` with per-client presets loaded from
+`config/networkingconfig.json` (`badconn list/<N>/0/reload`) and scenario
+helpers; extend/reuse it for those rows. `tools/test-networking.py` and
+`test-ice-multiplayer.py` parse `--packet-loss/--latency-ms/--jitter-ms` but
+`test-networking.py:205` warns they are not wired yet. Duplicate/bandwidth-cap/
+host-crash/partition/host-migration/dev-loop orchestration and creative-event
+assertions remain missing and are C14/C13 deliverables. F-LOSS/F-DUP/F-LATENCY/
+F-JITTER/F-REORDER/F-HOST-SHUTDOWN/F-HOST-CRASH/F-CLIENT-CRASH/F-PARTITION/
+F-REJOIN-STALE/F-ASSET-CORRUPT scenarios must say which existing badconn preset
+or minimal new hook is used; no parallel fault simulator.
 
 | Fault ID / mode | Injection / action | Expected observable outcome (event/state assertions) | Must not happen |
 |---|---|---|---|
@@ -1321,6 +1511,12 @@ assets zero and placeholders zero. Events `creative.project.synchronized`
 | P-NET | Replication/operation/presence latency/bandwidth/queue backlog | Measured for named cohort/topology (gameplay 60 Hz unaffected); publish latency/bandwidth distributions and convergence time; no 1M-scale claim until measured |
 | P-AUDIO | Audio playback/mix/analysis under workload | No underruns/glitches, measured CPU/memory, sample-accurate timing per assertions |
 
+**Reuse note:** `src/video/video-settings.*`, `video-mode.h`, `frame-pacer.cpp`
+and forced-off VSync constraints are existing display settings owners for
+editor preview/export resolution/fps/workloads; do not add a second fps/VSync
+path. P-INTEGRATED/P-UI must record project preview vs export fps, display
+refresh/frame cap, workload/hardware and full distributions.
+
 **Required method:** state falsifiable hypothesis, record real before/after
 numbers with pinned run IDs, generation/SHA, units, sample size, workload/
 hardware and journal/report paths using `devscripts/measure-events.py
@@ -1345,7 +1541,7 @@ insufficient. These scenarios are **not executed in Stage 1–2**.
 
 | Scenario ID | Visible user steps | Correlated required evidence | State assertions / prohibited checks |
 |---|---|---|---|
-| V-SINGLE-01 | Open MiMITA client; start local/offline server without internet/account; open console; run `functions list`, `functions describe <capability>`, `help`; show server/queue/session status | `creative.operation.*` none for queries; `creative.capability.described`; existing `logger.started`/network local-ready; offline no external registration | A-REG-01/03, A-NET-01; no remote dependency; private data absent |
+| V-SINGLE-01 | Open MiMITA client; start local/offline server without internet/account; **record a short gameplay session with record_start/record_stop (or recent clip) and show replay files/events**; navigate to Creative dashboard/My Creations/Create; open console; run `functions list`, `functions describe <capability>`, `help`; show server/queue/session status | `creative.operation.*` none for queries; `creative.capability.described`; `replay.record.started`/`replay.record.stopped` (+ path/hash/summary); existing `logger.started`/network local-ready; offline no external registration | A-REG-01/03, A-NET-01, A-REC-01/05; no remote dependency; private data absent |
 | V-SINGLE-02 | Main Menu → Create → Video → New project: show ISO-8601 default name, edit/cut/select-all, resolution 1920×1080/60 defaults, press OK one-click; console/Lua equivalent operation | `creative.project.created`/`opened`; `video_editor.project.job.*`/`.saved` as applicable; `creative.capability.called` for Lua | A-VID-01, A-OP-01, A-REG-04; custom/default settings stored exactly |
 | V-SINGLE-03 | In Video workspace import recent recorded Dust2/NPC gameplay replay; immediately scrub timeline (zoom), play/pause, jump to recorded ticks, press M to add marker in selected context | `video_editor.clip.added`/`creative.operation.applied`; `creative.timeline.seek_completed`; replay/playback events | A-VID-02/03, A-LUA-02 (input latency), P-SCRUB/P-UI; source replay hash unchanged |
 | V-SINGLE-04 | Trim/split/move clips across multiple tracks; add media overlay, text title, transition, adjustment layer, camera/audio/world-object track; trigger a rejected invalid edit | `creative.operation.*` + domain edit events; `video_editor.edit.rejected` for invalid; `creative.keyframe.*` where animated | A-VID-03, A-OP-03/04, A-FX-01; rejected edit leaves neighbor/state untouched |
@@ -1362,17 +1558,17 @@ insufficient. These scenarios are **not executed in Stage 1–2**.
 
 | Scenario ID | Visible user steps (multiple running clients) | Correlated required evidence | State assertions / prohibited checks |
 |---|---|---|---|
-| V-MULTI-01 | Host starts local/private server; second client joins with room code/authorized flow; unauthorized third attempt denied; show server/client identity/project authority | `creative.client.joined`, `network.room.registered`, `creative.capability.denied`/join denial; `creative.host.*` | A-NET-01/02, A-AUTH-01; private project not listed/leaked |
+| V-MULTI-01 | Host starts local/private server; second client joins with room code/authorized flow; unauthorized third attempt/impersonation/tampered join denied; show server/client identity/project authority | `creative.client.joined`, `network.room.registered`, `creative.capability.denied`/join denial; `creative.host.*` | A-NET-01/02, A-AUTH-01; private project not listed/leaked |
 | V-MULTI-02 | Public mode server with published project; discover/join from another client; verify only permitted projects/history visible, local private projects/files absent | discovery/join/project events; visibility assertions | A-NET-03, A-PERM-01/02; no unrelated data leak |
 | V-MULTI-03 | Clients view shared projects/revisions/history/notes; show each client's editor presence (in video/audio/map/code/dashboard, since ticks) opt-in; follow another user's view then stop | `creative.project.opened/synchronized`; `collab.presence.changed`, cursor events, follow local view state | A-PRES-01..03, A-CANON-01/03; view/follow does not alter canon/private data |
-| V-MULTI-04 | Client B opens project missing media; asset request/transfer queue visible; inspect transfer fields; pause/resume/cancel/prioritize/retry within permission; unauthorized priority change creates request/denial | `creative.asset.requested/transfer_*`, hash verified, queue/dashboard events; request/denial | A-ASSET-01..05, A-NET-04; no corruption verify/no unauthorized control |
-| V-MULTI-05 | Clients independently navigate timelines/scrub/play (local views) while simultaneously editing independent props and same property FOV; observe authoritative final value and conflict UI with both drafts; choose reapply/discard/fork | `creative.operation.*` accepted/applied/replicated/ack/conflict; `collab.conflict.*`; convergence | A-ORDER-01..04, A-CANON-01, A-OP-01; both ops history/drafts preserved, no divergence |
+| V-MULTI-04 | Client B opens project missing media; asset request/transfer queue visible; large asset shows policy/confirmation fields; inspect transfer fields; pause/resume/cancel/prioritize/deprioritize/inspect/retry within permission (local vs server controls); unauthorized priority change creates durable request/denial | `creative.asset.requested/transfer_*`, `creative.asset.transfer_controlled`, hash verified, queue/dashboard events; request/denial | A-ASSET-01..07, A-NET-04/05, A-ASSET-06; no corruption verify/no unauthorized control/silent large download |
+| V-MULTI-05 | Clients independently navigate timelines/scrub/play (local views) while simultaneously editing independent props and same property FOV; observe authoritative final value/conflict UI with both drafts and choose reapply/discard/fork; raise/resolve a concern on an operation and acquire/let expire an advisory lock | `creative.operation.*` accepted/applied/replicated/ack/conflict; `collab.conflict.*`; `creative.concern.*`; `creative.lock.*`; convergence | A-ORDER-01..06, A-CANON-01, A-OP-01; both ops history/drafts preserved, no divergence, expired lock not blocking |
 | V-MULTI-06 | Show shared operation/project history with author IDs/timestamps/ticks/notes/decisions/fork/asset provenance; query/filter and reopen after restart | history/notes events/queries; `creative.project.saved/opened/restored` | A-CANON-05, A-HIST-01 requirements; server activity separate |
 | V-MULTI-07 | Friend creates music clip; another user requests deletion; creator receives aggregated notification ("3 new requests"/queue); approve/reject/clarify/alternative/fork each demonstrated; stale request revalidated; tombstone restore | `creative.request.created/resolved/revalidated/expired`, notification.shown/action, operation events | A-AUTH-02..04, A-REQ-01..04; no deletion without approval/no deadlock |
 | V-MULTI-08 | Prompt undo example: Admin creates camera, Friend adds music, Admin changes FOV, Friend adds marker; Admin Ctrl+Z twice, Friend Ctrl+Z; show exact reversal/preservation | `creative.operation.undone/redone`, applied/state events, history entries | A-UNDO-01..03; other author's work never undone/lost |
 | V-MULTI-09 | Disconnect a client during edits/transfers; reconnect; show missing ops replay/snapshot, convergence counters, recovered interrupted transfer; follow view optional | `creative.client.disconnected/reconnected`, `creative.project.synchronized`, asset transfer progress/complete events | A-DUR-02, A-CANON-02, A-ASSET-02, A-TEST-04; acknowledged durable ops not lost |
 | V-MULTI-10 | Show placeholder/proxy partial-sync project usable, explicit partial indicator; corrupt asset rejected and recovered; quota/bandwidth visible; dashboard queue/ops/bandwidth/latency accurate | placeholder_used, hash_rejected, transfer events, dashboard query assertions | A-ASSET-03/05, A-DASH/A-NET-04; partial not claimed complete |
-| V-MULTI-11 | Fork shared project, change it independently, verify shared canon unchanged; when implemented demonstrate host clean shutdown/crash migration, stale host rejoin rejection, partition read-only/fork behavior | `creative.project.forked`, `creative.host.authority_changed/stale_rejected`, client reconnect/sync events | A-CANON-04, A-DUR-03/04/05, A-TEST-04; no two authorities/parent mutation |
+| V-MULTI-11 | Fork shared project, change it independently, verify shared canon unchanged; when implemented/approved demonstrate branch compare/merge or show explicit deferral decision; demonstrate host clean shutdown/crash migration, stale host rejoin rejection, partition read-only/fork behavior; tamper/replay/unauthenticated packet attempts rejected | `creative.project.forked`, `creative.host.authority_changed/stale_rejected`, compare/merge or decision record, auth denial/audit events, client reconnect/sync events | A-CANON-04/06, A-DUR-03/04/05, A-TEST-04, A-NET-06/A-PERM-05; no two authorities/parent mutation/tamper acceptance |
 
 ### 21.3 Gate 1 requirements
 
@@ -1452,6 +1648,19 @@ exported montage does not prove the ultimate replacement goal.
 11. **Scale/performance targets:** "where practical" thresholds (scrub/keyframe/
     reload), idle CPU/memory baselines, sample sizes/percentiles for acceptance,
     1M participant topology open decision.
+12. **Network packet security (Stage 3):** threat model and owner decision for
+    authenticated/encrypted gameplay+creative packets/identity verification
+    (AEAD/key exchange/replay protection via app layer vs ICE/transport/room
+    policy), or explicit scope limitation; until implemented, do not claim
+    private/public sessions are encrypted.
+13. **Concerns/locks and branch merge:** whether locks advisory vs blocking and
+    who may expire/override; whether concerns share request queue/history;
+    whether branch compare/merge is in scope or explicitly deferred after
+    fork/sync.
+14. **Download policy/effects:** exact default thresholds/context/preferences
+    and confirmation UX; owner-approved unsupported/out-of-scope decisions for
+    any effect in the roster matrix; motion-blur/DOF temporal/depth inputs and
+    cost budgets.
 
 ### Risks and mitigations
 
@@ -1468,6 +1677,8 @@ exported montage does not prove the ultimate replacement goal.
 | Header/packet/build contention across parallel agents; hot-reload state loss | Ownership boundaries/central schema coordination, header fanout checks, Lua-first cycles, build notes/trains/dev-loop only, per-script validation/state policy |
 | Existing dirty work/concurrent agents overwritten | Read/preserve baseline, coordinate via agent-coord, edit only owned files, append-only issues/docs, no reverts of others' changes |
 | Missing/wrong media decode/format promises | Explicit decoder inventory/probe/fixtures/corrupt tests; no universal compatibility promise; relink/missing events |
+| Packet spoofing/tampering/plaintext or false encryption claims | Auth principal/encryption threat model decision, AEAD/identity tests, deny tamper/replay/spoof, explicit scope limitation; C10/C12 security |
+| Building parallel suite/fault harness or ignoring existing capability | Stage 3 mandates reuse/generalization of rl-regression.py suites and badconn presets; code review rejects duplicate runner/simulator |
 | Preview/export mismatch or invalid output marked valid | One compose/render path, full container+decode validation, output hash/streams/frame/audio assertions, mutation tests |
 | Test suites pass while behavior broken | State assertions independent of success events, negative detectors, mutation rejection for intended reason, visible Gate 1 correlation, human Gate 2 |
 | Historical evidence pruned (raw journals missing) | Persist reports via `measure-events.py`/issue evidence; cite raw path only when present; label VERIFIED caveats explicitly |
@@ -1481,9 +1692,9 @@ this package:
 
 - **What the product must do / why?** §1 vision, §2 36 requirements with prompt
   sections and provenance, DRAFT architecture spec rules.
-- **What already exists / which code to inspect?** §4 inventory, ledger 96
-  capabilities with `source_locations`/symbols/exposure/evidence, exact
-  `path:line` citations; §6 scope.
+- **What already exists / which code to inspect?** §4 inventory, ledger 102
+  capabilities with `source_locations`/symbols/exposure/evidence/repository_commit,
+  exact `path:line` citations; §6 scope.
 - **What to reuse / not duplicate?** §4 existing owners, §8 reuse map,
   §9 rejected alternatives, §12 ownership boundaries, §3.2 contradictions.
 - **What to implement / dependencies?** §5 missing inventory, 15 child issues
@@ -1494,17 +1705,19 @@ this package:
   worktrees/second loop, coordination tools, Lua-first cycles, header fanout).
 - **Which events must appear / must not appear?** §14 exact proposed and
   existing event contracts + §16 prohibited list with independent detectors.
-- **Which assertions/mutations/tests must pass/reject?** §15 124 positive
-  assertions with observed/expected/comparison/tolerance/time/failure, §17 52
-  regression test specifications, §18 47 mutation definitions (results marked
+- **Which assertions/mutations/tests must pass/reject?** §15 134 positive
+  assertions with observed/expected/comparison/tolerance/time/failure, §17 60
+  regression test specifications, §18 54 mutation definitions (results marked
   pending), §19 14 fault modes, §20 convergence/performance.
 - **Which runtime workflows visibly work / completion?** §21 12 single-user +
   11 multiplayer scenarios, Gate 1 and separate Gate 2 requirements, §24
   completion report and traceability, ledger validation, Stage 3 prompt.
 
-Self-check result: **sufficient** for a cold agent to start Stage 3 audit and
-then claim/plan child work without prior conversation, subject to the explicit
-unresolved decisions and pending proofs. Known weakness to audit: some
+Self-check result after Stage 3 corrections: **sufficient** for a cold agent
+to start implementation of ready child issues without prior conversation,
+subject to explicit unresolved decisions/pending proofs. Stage 3 review found
+and corrected stale verification/harness claims, added missing capabilities/
+assertions/events, and appended per-issue readiness pointers; see findings doc. Known weakness to audit: some
 requirements' detailed numeric tolerances/workloads are proposed and need owner/
 Stage 3 confirmation; existing dirty work/concurrent changes can alter cited
 lines; ledger entries inherit family-level verification IDs so a capability's
@@ -1529,17 +1742,24 @@ specific witness scenario must be selected when implementing.
   network trace), `docs/`, `external/`, `include/`, `tools/`, `replays/`,
   `logs/` (current run evidence), tests/fixtures; website/coordinator auth/API
   touch points; external upstream repos via web.
-- **Capabilities identified:** **96** (ledger `summary.capability_count`).
+- **Capabilities identified:** **102** after Stage 3 corrections + Stage 4
+  Agent 1 progress (ledger `summary.capability_count`).
   - **VERIFIED:** 2 (`CAP-VIDEO-PROJECT-STORE` historical pinned run report
     with raw journal absent now; `CAP-EVT-CANONICAL-JSONL` current journals).
-  - **IMPLEMENTED (unverified):** 24.
-  - **PARTIAL:** 30.
+  - **IMPLEMENTED (unverified):** 28 (Stage 4 promoted
+    `CAP-VERIFY-CONVERGENCE-CHECK` and `CAP-EXT-BASELINE`).
+  - **PARTIAL:** 32.
   - **NATIVE_ONLY:** 1.
   - **DUPLICATED:** 1.
   - **MISSING:** 38.
   - **UNKNOWN:** 0.
-  - (Counts match ledger `summary.status_counts`; no counts invented. All 94
-    non-VERIFIED capabilities are explicitly unverified/no runtime proof.)
+  - (Counts match ledger `summary.status_counts`; no counts invented. All 100
+    non-VERIFIED capabilities are explicitly unverified/no runtime proof.
+    Stage 3 added: CAP-NET-TRANSPORT-ENCRYPTION, CAP-REPLAY-FACTORY-BROWSER,
+    CAP-CREATOR-PROJECT-BROWSER, CAP-VIDEO-DISPLAY-SETTINGS,
+    CAP-ORDER-CONCERNS-LOCKS-MISSING, CAP-CANON-BRANCH-COMPARE-MERGE-OPTIONAL;
+    reclassified CAP-VERIFY-SUITE-RUNNER and CAP-VERIFY-FAULT-PARTIAL as PARTIAL
+    to match existing rl-regression.py/badconn evidence.)
 - **Requirements:** 36; orphaned requirements = 0; unknown requirement refs = 0;
   capabilities without requirement/evidence/test refs = 0.
 - **External projects investigated:** 16 candidates with pinned upstream
@@ -1547,35 +1767,53 @@ specific witness scenario must be selected when implementing.
   Olive, Godot, Dear ImGui, miniaudio, aubio, OpenFX, Git, Syncthing, Yjs,
   Automerge) plus local vendored/header dependency inventory; unknowns explicitly
   recorded (license wording, module dependencies, FFI paths, etc.).
-- **Existing tests found:** canonical scenario runner with 120+ scenario
-  definitions and unit tests (`devscripts/quality/test_dev_loop_scenario_contract.py`
-  and ~42 `test_*.py` quality scripts reported by inspection), perf-goal-gate
-  self-test (26 mutations), `check-json-contracts.py` runtimeTests, physics
-  oracle fault tests, network trace tests/scripts, existing Lua/creator/map/
-  animation/screenshot scenarios, replay JSONs/files, dev-loop multi-instance
-  run infrastructure. No creative video/audio/collab runtime suite exists.
+- **Existing tests found:** canonical scenario runner (current source already
+  persists assertion_id/tolerance/experiment_boundary/matched_event_refs and
+  supports ordered/causal/approx assertions) with **120 scenario JSONs + 4 suite
+  manifests** under `devscripts/scenarios/suites/`, 42 `devscripts/quality/test_*.py`
+  scripts, existing suite runner `devscripts/rl-regression.py`
+  (`--suite/--run/--compare/--record`, unit tests
+  `test_rl_regression_suite.py`/`test_rocketgpu_regressions.py`), existing
+  network impairment simulator `badconn` (latency/loss/reorder/blackout presets),
+  perf-goal-gate self-test (26 mutations), `check-json-contracts.py` runtimeTests,
+  physics oracle fault tests, network trace tests/scripts, existing Lua/creator/
+  map/animation/screenshot scenarios, replay JSONs/files, dev-loop multi-instance
+  run infrastructure. No creative video/audio/collab suite/baseline or runtime
+  proof exists; reuse existing tools rather than duplicating them.
 - **Missing verification contracts:** all proposed `creative.*` event families
   (no emitter yet), emitted/validated `video_editor.*`/`audio_editor.*` gaps,
   `collab.*` events (spec only), replay lifecycle/export canonical events,
-  `functions` discovery contracts, 94 non-verified capabilities lack runtime
-  proof; mutation harness/fault injection/convergence verifier/creative
-  performance harness/visible Gate 1 pack absent/pending.
-- **Highest-leverage implementation items:** C14 verification foundation; C15
-  license/notices/codec decision; C01 creative kernel (operation/project/
-  revision/journal/undo); C02 capability registry/discovery; C04 shared
-  property/keyframe/rational-time/timeline model; C05 recording completeness
-  + stable IDs. These unlock GUI/Lua/AI parity, video/audio/world editors,
-  undo/history/network/assets and proof across the platform.
-- **Critical path:** Stage 3 audit → C14/C15 → C01 → C04/C05 (+C03) → C09/C08/
-  C06 → C07 video vertical slice/Gate 1 single-user; collaboration path
-  C01/C02→C10→C11→C12→C13→multiplayer Gate 1/migration; Gate 2 owner acceptance
-  after visible Gate 1.
-- **Remaining blockers:** independent Stage 3 audit **not performed** (prepared
-  prompt only); §22 unresolved owner decisions (project format/visibility/undo/
-  deletion/scale/topology/partition guarantees/LGPL choices/security defaults/
-  UX/performance thresholds); missing third-party notices; no product
-  implementation/build/runtime/Gate 1/Gate 2 evidence; dependencies/approvals
-  required before any native change.
+  `functions` discovery contracts, 100 non-verified capabilities lack runtime
+  proof; creative scenarios/suites/fixtures, assertion-operator mutation coverage,
+  duplicate/bandwidth/crash/partition/migration fault orchestration (existing
+  badconn covers latency/loss/reorder/blackout), convergence verifier, creative
+  performance harness, visible Gate 1 pack remain pending.
+- **Highest-leverage implementation items:** C01 creative kernel, C02 capability
+  registry/discovery, C05 recording completeness + stable IDs, C14 incremental
+  verification extension (reusing existing runner/suite/badconn), C15 license/
+  notices/codec decision; then C04 shared property/keyframe/rational-time/
+  timeline model. C14/C15/C01/C02/C05 can execute simultaneously after Stage 3;
+  see readiness matrix in findings doc.
+- **Critical path:** Stage 3 audit (complete) → parallel C01/C02/C05 (+C14/C15
+  concurrent) → C04/C03 → C06/C08/C09/C10 → C07 video slice/Gate 1 single-user
+  and C11→C12/C13→multiplayer Gate 1/migration; Gate 2 owner acceptance after
+  visible Gate 1. C14 is no longer a hard gate for C01/C02/C05/C09 (extended
+  concurrently).
+- **Stage 3 independent review:** **completed** by
+  `opencode-creative-platform-stage3-review`; see
+  `docs/investigations/2026-12-15-creative-platform-stage3-review-findings.md`
+  (verdict APPROVE_WITH_CORRECTIONS; findings S3-001.. and verification log;
+  all corrections applied to docs/ledger/spec/issues/dependencies).
+- **Remaining blockers:** dependency-blocked child issues (see readiness
+  matrix: C03/C04 wait C01+C02; C06 waits C04+C05; C09 waits C04+C15; C08 waits
+  C03+C04+C15; C10 waits C01+C02; C11 waits C10; C12 waits C11+C03; C13 waits
+  C10+C11; C07 waits all listed prerequisites); §22 unresolved owner decisions
+  (project format/visibility/undo/deletion/scale/topology/partition guarantees/
+  LGPL choices/security defaults/UX/performance thresholds/**packet encryption
+  threat model**, branch merge scope, lock/concern policy, download/effects
+  decisions); missing third-party notices; no product implementation/build/
+  runtime/Gate 1/Gate 2 evidence; build approvals required before any native
+  change.
 - **Created issue IDs:** parent `issue-7fa82d2dcce5`; children:
   C14 `issue-f672e2f8db63`, C15 `issue-9e9f2c635018`, C01 `issue-7c09f9f8bea1`,
   C02 `issue-0e45626f7eda`, C03 `issue-85403918c14e`, C04 `issue-bb26b5394484`,
@@ -1589,33 +1827,41 @@ specific witness scenario must be selected when implementing.
   - `docs/investigations/2026-12-15-creative-platform-capability-matrix.json`
   - `docs/investigations/2026-12-15-creative-platform-stage3-review-prompt.md`
   - `docs/specs/creator-tools/creative-platform-architecture.md` (DRAFT proposed)
-  - final session changelog under `docs/changelog/2026-12-15/` (validated with
-    `devscripts/changelog.py --validate`, Decision record included).
-- **Stage 3 review prompt location:**
+  - `docs/investigations/2026-12-15-creative-platform-stage3-review-findings.md`
+    (Stage 3 independent review findings/corrections/readiness matrix)
+  - final session changelogs under `docs/changelog/2026-12-15/` (Stage 1-2 and
+    Stage 3; each validated with `devscripts/changelog.py --validate`, Decision
+    record included).
+- **Stage 3 review prompt/result location:**
   `docs/investigations/2026-12-15-creative-platform-stage3-review-prompt.md`
-  (status: PREPARED ONLY — independent review has NOT occurred).
+  (prepared prompt; executed by separate reviewer identity) and
+  `docs/investigations/2026-12-15-creative-platform-stage3-review-findings.md`
+  (findings, evidence, corrections, verdict, readiness matrix).
 - **Inaccessible/limited areas:** no runtime app/GUI/video/audio/collab testing
   or builds; raw old journals sometimes pruned; external repo some files/
   transitive licenses/interfaces unverified (recorded); concurrent uncommitted
   changes may alter line numbers after this report.
 - **Explicit non-claims:** no product implementation; no build performed; no
-  Gate 1; no Gate 2; no independent review; no human acceptance; no claim that
-  existing specs' targets are implemented.
+  product executable/runtime tests/scenarios; no Gate 1; no Gate 2; no human
+  acceptance; no claim that existing specs' targets are implemented. Stage 3
+  was an independent document/specification review only (not implementation
+  proof).
 
 ---
 
 ## 25. Traceability and ledger validation summary
 
-- **Requirement → capability:** all 36 requirements map to ≥1 of 96 capability
+- **Requirement → capability:** all 36 requirements map to ≥1 of 102 capability
   IDs (ledger `requirements[*].capability_ids`; 0 orphaned, 0 unknown refs).
 - **Capability → implementation workstream/issue:** every ledger entry has
   `implementation_dependencies` (parent or child issue ID) and `workstream`;
   every child issue maps to non-empty capability IDs (see `workstreams`).
 - **Capability → verification:** every entry has expected/prohibited events,
   assertion IDs, regression-test IDs, mutation IDs, visible scenario IDs and
-  performance requirements (family contracts in §14–§21). 94/96 capabilities are
-  explicitly unverified (`traceability.unverified_capabilities_count`), and none
-  is hidden.
+  performance requirements (family contracts in §14–§21). 100/102 capabilities
+  are explicitly unverified (`traceability.unverified_capabilities_count`), and
+  none is hidden. Every entry also carries `repository_commit` and
+  `existing_assertions` (empty list means none found/recorded for that capability).
 - **Existing owner issue links (non-duplication):** parent/child evidence links
   existing issues `issue-5534074d9309` (long-horizon creator umbrella),
   `issue-495b31431059` (Lua-first architecture), `issue-565902eed8a7` (creator
@@ -1630,20 +1876,23 @@ specific witness scenario must be selected when implementing.
   pair noted), `issue-72fedaa9334b` (My Creations/Lua disaster),
   `issue-22e043046cd0` (normalized creator input). New child issues summarize
   how they extend/replace gaps rather than duplicating owner work.
-- **Validation commands/results (Stage 1–2):** ledger generator asserts unique
-  CAP IDs/known workstreams/known requirements/orphans empty; JSON read-back
-  parse; 16 issues created via `agent-issue.py`; changelog validated via
-  `changelog.py --validate`; Stage 3 prompt exists; no build/test run.
+- **Validation commands/results (Stage 1–2 + Stage 3):** ledger generator asserts
+  unique CAP IDs/known workstreams/known requirements/orphans empty; JSON
+  read-back parse; 16 issues created via `agent-issue.py`; Stage 3 checked all
+  source/line/ID links, re-verified existing runner/suite/badconn/encryption/
+  Lua proof-event/camera citation claims, patched docs/ledger/spec/tracker
+  issues/dependencies, validated spec-lint (0 errors/0 warnings) and changelogs;
+  no product build or runtime/test execution performed.
 
 ---
 
 ## Appendix A — Ledger field mapping (prompt §45)
 
 Each capability in the JSON includes: `capability_id`, `requirement_ids`,
-`description`, `status`, `source_locations`, `existing_symbols`,
+`repository_commit`, `description`, `status`, `source_locations`, `existing_symbols`,
 `existing_callers`, `dependencies`, `native_exposure`, `lua_exposure`,
 `console_exposure`, `network_exposure`, `existing_tests`, `existing_events`,
-`runtime_evidence`, `missing_behavior`, `external_reuse_candidates`,
+`existing_assertions`, `runtime_evidence`, `missing_behavior`, `external_reuse_candidates`,
 `license_constraints`, `implementation_dependencies` (issue IDs), `workstream`,
 `expected_events`, `prohibited_events`, `assertions`, `regression_tests`,
 `mutation_tests`, `visible_runtime_scenarios`, `performance_requirements`,
@@ -1651,7 +1900,7 @@ Each capability in the JSON includes: `capability_id`, `requirement_ids`,
 `evidence_confidence`. Top-level includes `summary`, `requirements`,
 `external_reuse` (full candidate matrix), `workstreams` (issue mapping),
 `traceability`, `validation`, `classification_definitions`, `evidence_classes`,
-`durable_documents`, `issue_mapping`.
+`durable_documents`, `issue_mapping`, `stage3_review`.
 
 ## Appendix B — Investigation evidence log (representative; no build/run)
 
@@ -1694,3 +1943,86 @@ Each capability in the JSON includes: `capability_id`, `requirement_ids`,
 - Validation/artifacts: ledger JSON dumped/read-back by generator assertions;
   investigation/spec/review prompt written; final changelog validated; no
   `build.py`/compiler/dev-loop build/EXE/game run invoked.
+- Stage 3 independent verification (`opencode-creative-platform-stage3-review`):
+  re-read prompt/docs/ledger/issue docs; ran recursive searches and direct source
+  reads (`dev-loop.py` assertion/evaluator/journal code, `rl-regression.py`,
+  `scenarios/suites/*.json`, `src/network/badconn/*`, `tools/test-networking.py`,
+  `docs/specs/networking/networking.md` encryption TODOs, `src/luau` host/runtime/
+  code editor, `external/luau` submodule commit release/748, camera/config files,
+  `src/replay/replay-factory.h`/`replay-scene`/`video-project-store`, GUI My
+  Creations/Create/media, notifications, Lua proof events, license files/README);
+  found/corrected S3-001..S3-017; checked line/path references; added missing
+  capabilities/fields/assertions/events/tests/mutations; removed unnecessary
+  hard C14 dependencies for C01/C02/C05/C09 in tracker/ledger; appended
+  corrections/readiness notes to affected issues; wrote findings/readiness doc
+  and Stage 3 changelog. No product implementation/build/runtime/Gate claim.
+
+
+---
+
+## 26. Stage 4 coordinator progress (living; Agent 1)
+
+**Coordinator:** `opencode-creative-platform-agent1` (Agent 1 of 4), claimed C14
+`issue-f672e2f8db63` and C15 `issue-9e9f2c635018`; peers: C01
+`creative-kernel-agent2`, C02 `creative-c02-agent3`, C05
+`opencode-creative-platform-agent4`. Shared contract:
+`docs/investigations/2026-12-15-creative-platform-stage4-integration-contract.md`.
+
+### C14 verification foundation — implemented pure/self-test foundation
+
+- Added `devscripts/creative-verify.py` (fixtures, mutations, convergence, perf,
+  gate1-pack, fault-matrix, all) reusing existing `dev-loop.py` evaluator,
+  `measure-events.py` parsing/percentiles, `rl-regression.py` suites, badconn
+  presets and delegating 240 FPS/60 Hz gate to `perf-goal-gate.py`.
+- Extended `devscripts/dev-loop.py`: duplicate explicit assertion ID validation;
+  optional finite non-negative tolerance for `event_fields_equal` /
+  `event_causal_link` numeric comparisons; preserves existing assertion_id/
+  tolerance/experiment_boundary/matched_event_refs persistence.
+- Generalized `devscripts/rl-regression.py` docstring/help for arbitrary suite
+  manifests (existing RL/network/animation suites; no second suite runner).
+- Added `docs/investigations/2026-12-15-creative-verification-gate1-pack.json`
+  (23 visible scenarios, all 36 prompt-required steps, contract-only
+  `gate1_claimed:false`), `...-fault-matrix.json` (14 F-* modes; 4 existing
+  badconn reuse, 10 extension_needed; 10 presets cover latency/loss/reorder/
+  blackout), and persisted report
+  `docs/investigations/2026-12-15-creative-verification-report.json`.
+- Added `devscripts/quality/test_creative_verification.py`: 17 tests passed;
+  existing `test_dev_loop_scenario_contract.py` 20 tests and
+  `test_rl_regression_suite.py` 15 tests passed. `creative-verify.py all`
+  passed: 56 fixture cases + 9 validation, 10 mutations + guard, 10 convergence
+  cases, 4 perf cases, 23 gate1 scenarios/36 steps, 14 fault modes.
+- **Remaining C14 work (blocked on product features/peers):** live creative
+  scenario JSONs/suite baselines/baseline files, live Gate 1 execution and
+  pinned journals, duplicate/bandwidth-cap/crash/partition/migration fault hook
+  implementation + live fault runs, creative live workload/hardware
+  performance measurements. No Gate 1/Gate 2 claim.
+
+### C15 external reuse/licensing — decision, notices, checker implemented
+
+- Added `docs/third-party-licenses.md` (fixes missing README-linked notices;
+  external submodules/headers/GLFW/zlib/miniaudio/nlohmann/tinygltf/cgltf/stb/
+  qoi/nanosvg/micropather/ffmpeg.exe GPL external subprocess/RocketSim ref pin).
+- Added `docs/investigations/2026-12-15-creative-platform-license-decisions.json`
+  and `docs/specs/creator-tools/creative-platform-licensing.md` covering all 16
+  candidates + local inventory + input/output codec/decoder owner matrix + owner
+  gates; no new external library/codec integrated. Existing miniaudio retained;
+  GPL candidates rejected for linking/copying; FFmpeg external subprocess only
+  with redistribution owner gate; MLT/LGPL/OpenFX/OTIO/ImGui/Syncthing/Yjs/
+  Automerge deferred/gated; aubio excluded.
+- Added `devscripts/check-third-party-licenses.py` +
+  `devscripts/quality/test_creative_third_party_licenses.py` (13 tests passed)
+  and report `docs/investigations/2026-12-15-creative-platform-license-check.json`
+  (16 candidates, 26 local components, 4 owner gates, only existing miniaudio
+  approved).
+- **Remaining C15 owner items:** `C15-GATE-FFMPEG-BINARY-REDISTRIBUTION`,
+  `C15-GATE-LGPL-DYNAMIC`, `C15-GATE-OPENFX-TRUST`, exact MicroPather/GLAD/
+  raylib notice verification, and any future new dependency decision. No product
+  codec/library integration done by C15.
+
+### Peer/Wave 0 state at this report
+
+C01 (Agent2), C02 (Agent3), C05 (Agent4) are implementing concurrently under the
+shared contract; no dependency completion has been validated yet, so no new
+child issue is unlocked at this point. Agent 1 will validate peer evidence when
+reported, update ledger/parent, and publish newly unlocked C03/C04/C10 (after
+C01+C02), C06/C09/C08/C11/C12/C13/C07 as their prerequisites complete.

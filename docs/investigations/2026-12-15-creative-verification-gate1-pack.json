@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "pack_id": "creative_platform_gate1_v1",
+  "status": "contract_only_not_executed",
+  "gate1_claimed": false,
+  "created_utc": "2026-12-15T00:00:00Z",
+  "note": "Gate 1 visible runtime contract pack. This manifest maps the required visible demonstrations to events/assertions/prohibited checks but does NOT execute them and must not be used to claim Gate 1 or Gate 2. Live product scenarios require approved builds/runs and pinned journals.",
+  "prompt_required_steps": [
+    "open_app", "start_local_server", "record_gameplay", "navigate_creative_dashboard",
+    "create_video_project", "import_recording", "scrub", "play", "create_markers",
+    "import_music", "edit_keyframes", "create_cameras", "add_effects",
+    "modify_recorded_objects", "undo", "redo", "save", "reopen", "render",
+    "open_exported_video",
+    "join_private_server", "join_public_server", "view_shared_projects",
+    "obtain_missing_assets", "inspect_transfer_queues", "navigate_timelines_independently",
+    "follow_user_view", "simultaneous_edits", "shared_operation_history",
+    "destructive_operation_requests", "approval_and_rejection", "author_undo",
+    "disconnect_reconnect", "recover_interrupted_transfers", "fork_project",
+    "host_migration_when_implemented"
+  ],
+  "scenarios": [
+    {
+      "id": "V-SINGLE-01", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Open MiMITA client", "Start local/offline server without internet/account",
+        "Record gameplay with record_start/record_stop and show replay evidence",
+        "Navigate Creative dashboard/My Creations/Create",
+        "Open console and run functions list / functions describe / help"
+      ],
+      "prompt_steps": ["open_app", "start_local_server", "record_gameplay", "navigate_creative_dashboard"],
+      "required_events": ["logger.started", "replay.record.started", "replay.record.stopped", "creative.capability.described"],
+      "assertions": ["A-REG-01", "A-REG-03", "A-NET-01", "A-REC-01", "A-REC-05"],
+      "prohibited_events": ["offline registration attempt", "luau.api.denied during authorized query", "missing replay.record summary"],
+      "performance_requirements": ["functions discovery bounded response; no offline network dependency"]
+    },
+    {
+      "id": "V-SINGLE-02", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Main Menu -> Create -> Video -> New project",
+        "Show ISO-8601 default name, edit/cut/select-all, 1920x1080/60 defaults, one-click OK",
+        "Submit equivalent operation via console/Lua and compare state"
+      ],
+      "prompt_steps": ["create_video_project"],
+      "required_events": ["creative.project.created", "video_editor.project.saved", "creative.operation.applied"],
+      "assertions": ["A-VID-01", "A-OP-01", "A-REG-04"],
+      "prohibited_events": ["operation applied without creative.operation.applied", "missing explicit project/revision/hash"],
+      "performance_requirements": ["default create accepts in one action; no mandatory multi-step wizard"]
+    },
+    {
+      "id": "V-SINGLE-03", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Import gameplay replay recorded in V-SINGLE-01", "Scrub timeline with zoom",
+        "Play/pause and jump to recorded ticks", "Press M to create marker in selected context"
+      ],
+      "prompt_steps": ["import_recording", "scrub", "play", "create_markers"],
+      "required_events": ["video_editor.clip.added", "creative.timeline.seek_completed", "replay.playback.started", "creative.operation.applied"],
+      "assertions": ["A-VID-02", "A-VID-03", "A-LUA-02", "A-REC-05"],
+      "prohibited_events": ["source replay hash mutated", "silent media substitution", "wrong selection marker edit"],
+      "performance_requirements": ["input feedback <=1 displayed frame; cached scrub <=16.7 ms where practical"]
+    },
+    {
+      "id": "V-SINGLE-04", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Trim/split/move clips across multiple tracks", "Add media overlay, text title, transition, adjustment layer, camera/audio/world-object track",
+        "Trigger an invalid edit and show rejection without neighbor change"
+      ],
+      "prompt_steps": [],
+      "required_events": ["creative.operation.applied", "video_editor.edit.rejected", "creative.keyframe.created", "creative.operation.rejected"],
+      "assertions": ["A-VID-03", "A-OP-03", "A-OP-04", "A-FX-01"],
+      "prohibited_events": ["partial transaction state", "neighbor clip/track modified by rejected edit", "missing rejection reason"],
+      "performance_requirements": ["marker/keyframe/timeline edits <=16.7 ms where practical"]
+    },
+    {
+      "id": "V-SINGLE-05", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Import song; display waveform; set volume/fade", "Run BPM analysis; tap/edit BPM, beat markers, lyrics",
+        "Snap cut/FOV keyframe to beat; save annotations and reuse in second project"
+      ],
+      "prompt_steps": ["import_music"],
+      "required_events": ["audio_editor.media.imported", "creative.asset.registered", "creative.operation.applied", "creative.keyframe.created"],
+      "assertions": ["A-VID-04", "A-AUD-01", "A-AUD-02", "A-AUD-03"],
+      "prohibited_events": ["audio/video timing drift beyond tolerance", "annotation positions changed on reuse", "silent corrupt import accepted"],
+      "performance_requirements": ["waveform/BPM analysis off interactive thread; audio/video sync within one frame and audio buffer quantum over export"]
+    },
+    {
+      "id": "V-SINGLE-06", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Edit camera/FOV/speed/effect/text keyframes and open curve editor",
+        "Move/change interpolation, copy/paste keyframes, undo then redo",
+        "Show exact key values and custom Lua interpolation validation"
+      ],
+      "prompt_steps": ["edit_keyframes", "undo", "redo"],
+      "required_events": ["creative.keyframe.created", "creative.keyframe.updated", "creative.keyframe.evaluated", "creative.operation.undone", "creative.operation.redone"],
+      "assertions": ["A-KF-01", "A-KF-02", "A-KF-03", "A-KF-04", "A-KF-05", "A-KF-06", "A-KF-07", "A-TIME-03", "A-CAM-01", "A-CAM-02", "A-UNDO-01"],
+      "prohibited_events": ["wrong property/time/value/interp", "evaluation discontinuity at exact key", "other author's keyframe undone", "unsupported interpolation accepted"],
+      "performance_requirements": ["ordinary keyframe operations <=16.7 ms where practical; evaluation responsive at 60/144/240 updates"]
+    },
+    {
+      "id": "V-SINGLE-07", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Create independent cameras, fly controls, track rocket-jump/NPC target with offsets",
+        "Add effect stack and adjustment layer", "Modify recorded actor/effect/damage HUD and insert light/object",
+        "Show preview/export before-after and unchanged replay hash"
+      ],
+      "prompt_steps": ["create_cameras", "add_effects", "modify_recorded_objects"],
+      "required_events": ["creative.operation.applied", "creative.capability.called", "creative.render.progressed", "creative.keyframe.created"],
+      "assertions": ["A-CAM-01", "A-CAM-02", "A-CAM-03", "A-CAM-04", "A-FX-01", "A-FX-02", "A-FX-03", "A-FX-04", "A-RWE-01", "A-RWE-02", "A-RWE-03", "A-RWE-04", "A-REND-01", "A-REND-02"],
+      "prohibited_events": ["source replay mutated", "override applied to wrong entity ID", "preview/export mismatch", "axis singularity/spin artifact"],
+      "performance_requirements": ["preview/export pixel tolerance A-REND-01/02; source hash exact"]
+    },
+    {
+      "id": "V-SINGLE-08", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Open in-game Lua editor/app panel; edit Lua-authored panel/effect/workflow",
+        "Save externally (Ctrl+S) and inside game; show hot reload/last-good/invalid error",
+        "Show build id unchanged (no C++ rebuild)"
+      ],
+      "prompt_steps": [],
+      "required_events": ["luau.script.reloaded", "code_editor.live_reload.applied", "code_editor.live_reload.rejected", "creative.capability.called", "creative.capability.denied"],
+      "assertions": ["A-LUA-01", "A-LUA-02", "A-LUA-03", "A-LUA-04", "A-LUA-05", "A-LUA-06", "A-FX-02", "A-REG-04"],
+      "prohibited_events": ["sandbox escape", "callback after unload", "whole batch rejection hiding one invalid script", "empty capability list granting all"],
+      "performance_requirements": ["Lua hot reload <=1 s where practical; build id unchanged"]
+    },
+    {
+      "id": "V-SINGLE-09", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Save project, close/reopen MiMITA/project", "Show identical edits/assets/markers/keyframes/sync",
+        "Break a media path then relink", "Export portable project and reimport cleanly"
+      ],
+      "prompt_steps": ["save", "reopen"],
+      "required_events": ["creative.project.saved", "creative.project.opened", "creative.project.restored", "video_editor.media.missing", "creative.operation.applied"],
+      "assertions": ["A-VID-05", "A-EXP-05", "A-REC-05", "A-OP-05", "A-OP-06"],
+      "prohibited_events": ["edits lost on reopen", "silent media substitution", "missing media not reported"],
+      "performance_requirements": ["save/reopen atomic last-good; autosave non-interrupting"]
+    },
+    {
+      "id": "V-SINGLE-10", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Open Export tab, set in/out, resolution/fps/codec/bitrate/output location, Quick Export",
+        "Return to game/editor while rendering; show progress notification",
+        "Click success notification to open folder/file; fully decode and play exported MP4"
+      ],
+      "prompt_steps": ["render", "open_exported_video"],
+      "required_events": ["creative.render.started", "creative.render.progressed", "creative.render.validated", "creative.render.completed", "video_editor.export.validated", "notification.shown"],
+      "assertions": ["A-VID-06", "A-EXP-01", "A-EXP-02", "A-EXP-03", "A-EXP-04", "A-PERF-04"],
+      "prohibited_events": ["render.completed for invalid output", "validated without full decode", "GUI blocked during export", "wrong output path"],
+      "performance_requirements": ["background export non-blocking; integrated 4.167 ms frame / 16.667 ms tick budgets in named workload"]
+    },
+    {
+      "id": "V-SINGLE-11", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Create -> Audio workspace; create project with defaults",
+        "Place sample/pattern/note in playlist/piano roll; adjust volume/automation/effects",
+        "Preview and export WAV and approved MP3; listen separately"
+      ],
+      "prompt_steps": [],
+      "required_events": ["audio_editor.media.imported", "audio_editor.transport.started", "audio_editor.export.validated", "creative.operation.applied"],
+      "assertions": ["A-AUD-01", "A-AUD-02", "A-AUD-03", "A-AUD-04", "A-AUD-05", "A-ASSET-01"],
+      "prohibited_events": ["decoded audio silently substituted", "GPL audio library linked", "export validated before full decode"],
+      "performance_requirements": ["audio export validated; listening review recorded separately"]
+    },
+    {
+      "id": "V-SINGLE-12", "kind": "single", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Run background export/transfer/analysis while editing/playing with effects/layers",
+        "Show queue/performance counters and capture full distributions"
+      ],
+      "prompt_steps": [],
+      "required_events": ["creative.render.started", "creative.render.progressed", "creative.operation.applied", "performance.frame-slice", "performance.benchmark.summary", "server.tick.rate"],
+      "assertions": ["A-PERF-01", "A-PERF-02", "A-PERF-03", "A-PERF-04"],
+      "prohibited_events": ["frame budget violation hidden", "server stall hidden", "background job blocks interactive input"],
+      "performance_requirements": ["every client frame <=4.167 ms, >=99.99% server ticks <=16.667 ms, zero hard snapshot timeouts or stalls >100 ms in named workload"]
+    },
+    {
+      "id": "V-MULTI-01", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Host starts local/private server", "Second client joins with room code/authorized flow",
+        "Unauthorized third attempt/impersonation/tampered join denied", "Show identities/authority"
+      ],
+      "prompt_steps": ["join_private_server"],
+      "required_events": ["creative.client.joined", "network.room.registered", "creative.capability.denied", "creative.host.authority_changed"],
+      "assertions": ["A-NET-01", "A-NET-02", "A-AUTH-01", "A-NET-06", "A-PERM-05"],
+      "prohibited_events": ["unauthorized join accepted", "private project leaked", "spoofed/tampered packet accepted"],
+      "performance_requirements": ["authorization bounded; no gameplay tick regression"]
+    },
+    {
+      "id": "V-MULTI-02", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Public mode server with published project", "Discover/join from another client",
+        "Verify only permitted projects/history visible; unrelated local projects/files absent"
+      ],
+      "prompt_steps": ["join_public_server"],
+      "required_events": ["network.room.registered", "creative.client.joined", "creative.project.opened", "creative.capability.denied"],
+      "assertions": ["A-NET-03", "A-PERM-01", "A-PERM-02", "A-NET-06"],
+      "prohibited_events": ["unrelated local project/file exposed", "unauthorized history access", "plaintext/tamper accepted under encrypted policy"],
+      "performance_requirements": ["public visibility policy enforced; no unrelated data leak"]
+    },
+    {
+      "id": "V-MULTI-03", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Clients view shared projects/revisions/history/notes",
+        "Show opt-in editor presence", "Follow another user's view then stop"
+      ],
+      "prompt_steps": ["view_shared_projects", "navigate_timelines_independently", "follow_user_view"],
+      "required_events": ["creative.project.opened", "creative.project.synchronized", "collab.presence.changed", "collab.cursor.sampled", "collab.cursor.expired"],
+      "assertions": ["A-PRES-01", "A-PRES-02", "A-PRES-03", "A-CANON-01", "A-CANON-03"],
+      "prohibited_events": ["view/follow mutation of canon", "private data exposure", "stale cursor after expiry"],
+      "performance_requirements": ["presence event-driven; cursor 1-60 Hz configurable/interpolated"]
+    },
+    {
+      "id": "V-MULTI-04", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Client B opens project missing media", "Show large-asset policy/confirmation fields and transfer queue",
+        "Inspect/pause/resume/cancel/prioritize/deprioritize/retry with local vs server permission; unauthorized action creates request/denial"
+      ],
+      "prompt_steps": ["obtain_missing_assets", "inspect_transfer_queues"],
+      "required_events": ["creative.asset.requested", "creative.asset.transfer_queued", "creative.asset.transfer_started", "creative.asset.transfer_progressed", "creative.asset.transfer_completed", "creative.asset.transfer_controlled", "creative.asset.hash_verified"],
+      "assertions": ["A-ASSET-01", "A-ASSET-02", "A-ASSET-03", "A-ASSET-04", "A-ASSET-05", "A-ASSET-06", "A-ASSET-07", "A-NET-04", "A-NET-05"],
+      "prohibited_events": ["corrupted asset verified", "unauthorized transfer control applied", "silent large download", "local control overrides server authority"],
+      "performance_requirements": ["large transfers do not block interactive editing/60 Hz server"]
+    },
+    {
+      "id": "V-MULTI-05", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Clients navigate timelines/scrub/play independently",
+        "Simultaneous independent-property and same-property FOV edits; observe authoritative value/conflict UI",
+        "Resolve conflict reapply/discard/fork; raise/resolve concern; acquire/expire advisory lock"
+      ],
+      "prompt_steps": ["simultaneous_edits", "navigate_timelines_independently"],
+      "required_events": ["creative.operation.accepted", "creative.operation.applied", "creative.operation.replicated", "creative.operation.acknowledged", "creative.operation.conflict", "collab.conflict.opened", "collab.conflict.resolved", "creative.concern.created", "creative.concern.resolved", "creative.lock.acquired", "creative.lock.expired"],
+      "assertions": ["A-ORDER-01", "A-ORDER-02", "A-ORDER-03", "A-ORDER-04", "A-ORDER-05", "A-ORDER-06", "A-CANON-01", "A-OP-01"],
+      "prohibited_events": ["duplicate applied", "stale base silently overwrites", "conflict resolution deletes draft", "expired lock blocks operation"],
+      "performance_requirements": ["replication/conflict resolution bounded interactive latency; convergence after settle"]
+    },
+    {
+      "id": "V-MULTI-06", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Show shared project operation history with authors/timestamps/ticks/notes/decisions/fork/asset provenance",
+        "Query/filter and reopen after restart"
+      ],
+      "prompt_steps": ["shared_operation_history"],
+      "required_events": ["creative.operation.applied", "creative.project.saved", "creative.project.opened", "creative.project.restored"],
+      "assertions": ["A-CANON-05", "A-ORDER-01", "A-OP-05"],
+      "prohibited_events": ["history notes/comments/decisions lost", "server activity conflated with project history"],
+      "performance_requirements": ["history query/index/compaction within documented bounds"]
+    },
+    {
+      "id": "V-MULTI-07", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Friend creates music clip; another requests deletion",
+        "Creator receives aggregated notification/queue with full request fields",
+        "Demonstrate approve/reject/clarify/discuss/alternative/fork, stale revalidation, tombstone restore"
+      ],
+      "prompt_steps": ["destructive_operation_requests", "approval_and_rejection"],
+      "required_events": ["creative.request.created", "creative.request.resolved", "creative.request.revalidated", "creative.request.expired", "notification.shown", "creative.operation.applied"],
+      "assertions": ["A-AUTH-02", "A-AUTH-03", "A-AUTH-04", "A-REQ-01", "A-REQ-02", "A-REQ-03", "A-REQ-04"],
+      "prohibited_events": ["deletion applied before approval", "stale/expired request applied without revalidation", "abandoned request blocks maintenance forever", "intrusive per-action dialog"],
+      "performance_requirements": ["aggregated notification/queue; durable request across restart"]
+    },
+    {
+      "id": "V-MULTI-08", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Admin creates camera; Friend adds music; Admin changes FOV; Friend adds marker",
+        "Admin Ctrl+Z twice; Friend Ctrl+Z; show exact reversal/preservation"
+      ],
+      "prompt_steps": ["author_undo"],
+      "required_events": ["creative.operation.undone", "creative.operation.redone", "creative.operation.applied"],
+      "assertions": ["A-UNDO-01", "A-UNDO-02", "A-UNDO-03"],
+      "prohibited_events": ["undo of another author's operation", "history erased", "subsequent participant work destroyed"],
+      "performance_requirements": ["undo/redo observable integrity operations with history preserved"]
+    },
+    {
+      "id": "V-MULTI-09", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Disconnect client during edits/transfers", "Reconnect and show missing-op replay/snapshot convergence",
+        "Show interrupted transfer recovery and follow-view privacy"
+      ],
+      "prompt_steps": ["disconnect_reconnect", "recover_interrupted_transfers"],
+      "required_events": ["creative.client.disconnected", "creative.client.reconnected", "creative.project.synchronized", "creative.asset.transfer_completed", "creative.asset.transfer_progressed"],
+      "assertions": ["A-DUR-02", "A-CANON-02", "A-ASSET-02", "A-TEST-04", "A-CANON-01"],
+      "prohibited_events": ["acknowledged durable op lost", "silent divergence", "corrupted asset verified"],
+      "performance_requirements": ["reconnect/convergence within declared fault bounds"]
+    },
+    {
+      "id": "V-MULTI-10", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Show placeholder/proxy partial-sync project usable with explicit partial indicator",
+        "Corrupt asset rejected/recovered", "Show quota/bandwidth/GC/dashboard queue/ops/bandwidth/latency fields"
+      ],
+      "prompt_steps": [],
+      "required_events": ["creative.asset.placeholder_used", "creative.asset.hash_rejected", "creative.asset.transfer_controlled", "creative.asset.gc_completed", "creative.project.synchronized"],
+      "assertions": ["A-ASSET-03", "A-ASSET-05", "A-ASSET-07", "A-NET-04", "A-NET-05"],
+      "prohibited_events": ["partial project claimed complete", "corrupt asset marked verified", "GC deletes referenced/retained asset", "dashboard values stale/incorrect"],
+      "performance_requirements": ["partial-sync state distinct from full; transfers non-blocking"]
+    },
+    {
+      "id": "V-MULTI-11", "kind": "multi", "evidence_status": "not_executed",
+      "visible_steps": [
+        "Fork shared project and edit independently; verify parent canon unchanged",
+        "Show branch compare/merge if approved or explicit deferral decision",
+        "When implemented demonstrate host shutdown/crash migration, stale-host rejoin rejection, partition read-only/fork behavior; tamper/replay attempts rejected"
+      ],
+      "prompt_steps": ["fork_project", "host_migration_when_implemented"],
+      "required_events": ["creative.project.forked", "creative.host.authority_changed", "creative.host.stale_rejected", "creative.project.synchronized", "creative.capability.denied"],
+      "assertions": ["A-CANON-04", "A-CANON-06", "A-DUR-03", "A-DUR-04", "A-DUR-05", "A-TEST-04", "A-NET-06", "A-PERM-05"],
+      "prohibited_events": ["fork mutates parent canon", "two active canonical authorities", "stale host accepts authority", "unauthorized/tampered operation accepted"],
+      "performance_requirements": ["migration/partition guarantees explicit and tested; host migration marked not_implemented until proven"]
+    }
+  ]
+}

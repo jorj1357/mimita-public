@@ -1,4 +1,5 @@
 #include "replay.h"
+#include "replay/replay-capture.h"
 
 #include <cstdio>
 #include <algorithm>
@@ -57,6 +58,7 @@ void ReplayRecorder::recordSoundEvent(const ReplaySoundEvent& inputEvent)
     Perf::state().replayPerf.soundsRecorded++;
     ReplaySoundEvent event = inputEvent;
     event.tick = (int)mEventTick;
+    ReplayCapture::onSoundEvent(*this, event);
     {
         MIMITA_PERF_SCOPE("Replay::Event::SoundVectorPush");
         mSoundEvents.push_back(event);
@@ -81,6 +83,7 @@ void ReplayRecorder::recordKillfeedEvent(const ReplayKillfeedEvent& inputEvent)
     ReplayKillfeedEvent event = inputEvent;
     event.eventId = mNextEventId++;
     event.tick = (int)mEventTick;
+    ReplayCapture::onKillfeedEvent(*this, event);
     mKillfeedEvents.push_back(event);
     if (mMaxTicks > 0) {
         const int oldestTick = (int)mTick - (int)mMaxTicks;

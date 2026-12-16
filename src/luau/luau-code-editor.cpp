@@ -219,7 +219,10 @@ void runSource()
         return;
     }
     const unsigned int run = ++gRunSequence;
-    const LuauRuntime::RunResult result = LuauRuntime::execute(gSource);
+    // Scratchpad Run is default-deny: os/io/debug/require are stripped by the
+    // runtime and no creative.* capability is granted without a manifest.
+    const LuauRuntime::RunResult result = LuauRuntime::execute(
+        gSource, 8 * 1024 * 1024, 100000, "scratchpad", {});
     emit("code_editor.scratchpad.run",
          result.succeeded ? "executed" : "runtime_error",
          {{"buffer_id", gBufferId}, {"run_sequence", run},

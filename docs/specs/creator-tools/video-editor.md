@@ -108,6 +108,12 @@ the project settings own user-selectable values.
 
 ### Decision log — 2026-12-15
 
+- 2026-12-15 — Replay source material for the video editor uses the shared
+  schema-v2 incremental capture stream and canonical `replay.*` lifecycle
+  events defined in `../replay/replay.md` (`R-REPLAY-CAPTURE-01`,
+  `issue-09ac398deea2`). Sources are verified by SHA-256/config/map identity
+  before preview or export and are never modified by editor operations.
+
 Decision: start with a replay-to-music edit accessible from the shared Create
 dashboard. Keep the complete editor goals below.
 
@@ -198,6 +204,14 @@ data needed for faithful reconstruction, not a redundant full position dump
 for every rendered frame. It is lossless with respect to the recorded game and
 client-visible events. Compression or derived checkpoints may reduce storage
 without changing reconstructed tick state or visible effects.
+
+The capture format is the replay schema-v2 incremental stream
+(`.replaylog.jsonl`; see [`../replay/replay.md`](../replay/replay.md)
+`R-REPLAY-CAPTURE-01`) with a hashed footer/index, stable recorded entity IDs,
+per-category coverage, bounded live checkpoints and explicit unsupported
+classifications. Recording/verification emits canonical `replay.*` lifecycle
+events, and sources are hash/config/map verified before playback or export;
+missing/changed sources are rejected explicitly rather than substituted.
 
 ### Musical timeline and synchronization
 

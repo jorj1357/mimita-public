@@ -2,6 +2,7 @@
 #include "mapeditor/world-edit-commands.h"
 
 #include <cstdlib>
+#include <chrono>
 #include <exception>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "gamemode/map-edit-applier.h"
 #include "gamemode/map-config.h"
 #include "worldproject/world-edit-session.h"
+#include "creative/creative-kernel.h"
 
 namespace {
 
@@ -20,6 +22,34 @@ using namespace MimitaWorldProject;
 
 WorldEditSession gSession;
 uint64_t gNextOperationId = 1;
+std::string gKernelProjectId;
+bool gKernelActive = false;
+uint64_t gKernelOpCounter = 1;
+
+std::string nextKernelOpId(const char* prefix)
+{
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return std::string(prefix) + "-" + std::to_string(stamp) + "-" +
+           std::to_string(gKernelOpCounter++);
+}
+
+MimitaWorldProject::WorldEditValue worldValueFromJson(const nlohmann::json& value)
+{
+    using namespace MimitaWorldProject;
+    if (value.is_boolean()) return WorldEditValue::boolean(value.get<bool>());
+    if (value.is_number_unsigned())
+        return WorldEditValue::integer(static_cast<int64_t>(value.get<uint64_t>()));
+    if (value.is_number_integer()) return WorldEditValue::integer(value.get<int64_t>());
+    if (value.is_number_float()) return WorldEditValue::number(value.get<double>());
+    if (value.is_string()) return WorldEditValue::text(value.get<std::string>());
+    if (value.is_array() && value.size() == 3) {
+        return WorldEditValue::vector(value[0].get<double>(),
+                                      value[1].get<double>(),
+                                      value[2].get<double>());
+    }
+    return WorldEditValue::text(value.dump());
+}
 
 void log(const std::string& message)
 {
@@ -213,6 +243,23 @@ void registerWorldEditCommands()
                             return true;
                         }
                     });
+                {
+                    auto& kernel = MimitaCreative::CreativeKernel::instance();
+                    MimitaCreative::OperationResult kr;
+                    if (kernel.projectExists(args[1])) {
+                        kr = kernel.openProject(args[1], "main", "console", "local", "worldedit");
+                    } else {
+                        kr = kernel.createProject(args[1], "world", "local", args[2],
+                                                  "console", "local", "worldedit");
+                    }
+                    if (kr.accepted) {
+                        gKernelActive = true;
+                        gKernelProjectId = args[1];
+                    } else {
+                        log("[WORLDEDIT] pipeline project rejected: " +
+                            (kr.reason.empty() ? kr.reason_code : kr.reason));
+                    }
+                }
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::World, StructuredLevel::Important,
                     "world-edit.begin", args[1], "edit session began", 0,
@@ -296,8 +343,111 @@ void registerWorldEditCommands()
                 operation.hasPrevious = hasPrevious;
                 operation.previousValue = previousValue;
 
-                const WorldEditResult result = gSession.submit(args[1], operation);
-                logResult(result, "set", args[2], args[3], propertyId);
+                WorldEditResult result;
+                if (gKernelActive) {
+                    auto& kernel = MimitaCreative::CreativeKernel::instance();
+                    const std::string objectKey = args[2] + ":" + args[3];
+                    auto query = kernel.queryProject(gKernelProjectId, "main");
+                    if (!query.found) {
+                        log("[WORLDEDIT] pipeline project unavailable: " + query.error);
+                        return;
+                    }
+                    bool exists = false;
+                    try {
+                        const auto state = nlohmann::json::parse(query.state_json);
+                        const auto objectsIt = state.find("objects");
+                        if (objectsIt != state.end() && objectsIt->is_object()) {
+                            const auto objectIt = objectsIt->find(objectKey);
+                            exists = objectIt != objectsIt->end() && objectIt->is_object() &&
+                                     !objectIt->value("deleted", false);
+                        }
+                    } catch (...) {
+                        exists = false;
+                    }
+                    std::uint64_t base = query.revision;
+                    if (!exists) {
+                        MimitaCreative::OperationRequest createRequest;
+                        createRequest.operation_id = nextKernelOpId("worldedit-create");
+                        createRequest.project_id = gKernelProjectId;
+                        createRequest.branch_id = "main";
+                        createRequest.operation_type = "create";
+                        createRequest.author = args[1];
+                        createRequest.client_id = "console";
+                        createRequest.session_id = "worldedit";
+                        createRequest.interface_name = "worldedit";
+                        createRequest.base_revision = base;
+                        createRequest.target_object_id = objectKey;
+                        createRequest.args_json = nlohmann::json{
+                            {"object_type", "world_object"},
+                            {"properties", nlohmann::json::object()}}.dump();
+                        const auto created = kernel.submit(createRequest);
+                        if (!created.accepted) {
+                            log("[WORLDEDIT] pipeline create rejected: " +
+                                (created.reason.empty() ? created.reason_code : created.reason));
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::World,
+                                created.conflict ? StructuredLevel::Important : StructuredLevel::Errors,
+                                created.conflict ? "world-edit.conflict" : "world-edit.rejected",
+                                args[3], "pipeline create rejected", 0,
+                                {{"action", "set"}, {"reason", created.reason},
+                                 {"reason_code", created.reason_code},
+                                 {"conflict", created.conflict}, {"target", args[2]},
+                                 {"object_id", args[3]}, {"property_id", propertyId}},
+                                __FILE__, __LINE__, __func__);
+                            return;
+                        }
+                        base = created.revision;
+                    }
+                    MimitaCreative::OperationRequest request;
+                    request.operation_id = nextKernelOpId("worldedit-set");
+                    request.project_id = gKernelProjectId;
+                    request.branch_id = "main";
+                    request.operation_type = "set";
+                    request.author = args[1];
+                    request.client_id = "console";
+                    request.session_id = "worldedit";
+                    request.interface_name = "worldedit";
+                    request.base_revision = base;
+                    request.target_object_id = objectKey;
+                    request.target_property = "prop_" + std::to_string(propertyId);
+                    request.args_json = nlohmann::json{
+                        {"value", valueToJson(value)},
+                        {"world_target", args[2]},
+                        {"property_id", propertyId},
+                        {"world_value_type", args[5]}}.dump();
+                    const auto submitted = kernel.submit(request);
+                    if (!submitted.accepted) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World,
+                            submitted.conflict ? StructuredLevel::Important : StructuredLevel::Errors,
+                            submitted.conflict ? "world-edit.conflict" : "world-edit.rejected",
+                            args[3], "pipeline set rejected", 0,
+                            {{"action", "set"}, {"reason", submitted.reason},
+                             {"reason_code", submitted.reason_code},
+                             {"conflict", submitted.conflict},
+                             {"sequence", submitted.current_revision},
+                             {"revision", submitted.current_revision},
+                             {"target", args[2]}, {"object_id", args[3]},
+                             {"property_id", propertyId}},
+                            __FILE__, __LINE__, __func__);
+                        log("[WORLDEDIT] pipeline rejected: " +
+                            (submitted.reason.empty() ? submitted.reason_code : submitted.reason));
+                        return;
+                    }
+                    result.accepted = true;
+                    result.sequence = static_cast<uint32_t>(submitted.server_seq);
+                    result.revision = static_cast<uint32_t>(submitted.revision);
+                    result.currentPropertyRevision = gSession.propertyRevisionFor(
+                        target, operation.objectId, propertyId);
+                    operation.baseRevision = result.currentPropertyRevision;
+                    WorldEditResult mirrored = gSession.submit(args[1], operation);
+                    if (!mirrored.accepted)
+                        gSession.setCapabilities(args[1], WorldEditCapability::All);
+                    logResult(result, "set", args[2], args[3], propertyId);
+                } else {
+                    result = gSession.submit(args[1], operation);
+                    logResult(result, "set", args[2], args[3], propertyId);
+                }
                 if (!result.accepted) return;
 
                 std::string reason;
@@ -384,6 +534,103 @@ void registerWorldEditCommands()
                 try { sequence = static_cast<uint32_t>(std::stoul(args[2])); }
                 catch (const std::exception&) {
                     log("[WORLDEDIT] invalid sequence");
+                    return;
+                }
+                if (gKernelActive) {
+                    auto& kernel = MimitaCreative::CreativeKernel::instance();
+                    const auto undone = kernel.undo(gKernelProjectId, args[1], "main", "");
+                    if (!undone.accepted) {
+                        log("[WORLDEDIT] pipeline undo rejected: " +
+                            (undone.reason.empty() ? undone.reason_code : undone.reason));
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World, StructuredLevel::Errors,
+                            undone.conflict ? "world-edit.conflict" : "world-edit.rejected",
+                            "world-edit", "pipeline undo rejected", 0,
+                            {{"action", "undo"}, {"reason", undone.reason},
+                             {"reason_code", undone.reason_code},
+                             {"conflict", undone.conflict},
+                             {"revision", undone.current_revision}},
+                            __FILE__, __LINE__, __func__);
+                        return;
+                    }
+                    const auto historyQuery = kernel.queryProject(
+                        gKernelProjectId, "main", true);
+                    bool appliedMap = false;
+                    try {
+                        const auto history = nlohmann::json::parse(historyQuery.history_json);
+                        const auto state = nlohmann::json::parse(historyQuery.state_json);
+                        std::string targetOperationId;
+                        if (history.is_array()) {
+                            for (auto it = history.rbegin(); it != history.rend(); ++it) {
+                                if (it->is_object() &&
+                                    it->value("operation_type", std::string()) == "undo") {
+                                    targetOperationId = it->value("target_operation_id", std::string());
+                                    break;
+                                }
+                            }
+                        }
+                        nlohmann::json targetOp;
+                        if (history.is_array()) {
+                            for (const auto& item : history) {
+                                if (item.is_object() &&
+                                    item.value("operation_id", std::string()) == targetOperationId) {
+                                    targetOp = item;
+                                    break;
+                                }
+                            }
+                        }
+                        if (targetOp.is_object() && targetOp.contains("args")) {
+                            const auto& opArgs = targetOp["args"];
+                            const std::string worldTarget = opArgs.value("world_target", std::string());
+                            const std::uint16_t pid = static_cast<std::uint16_t>(
+                                opArgs.value("property_id", 0));
+                            std::string objectKey = targetOp.value("target_object_id", std::string());
+                            const std::size_t colon = objectKey.find(':');
+                            const std::string mapObjectId = colon == std::string::npos
+                                ? objectKey : objectKey.substr(colon + 1);
+                            WorldEditTargetKind mappedTarget;
+                            if (parseTarget(worldTarget, mappedTarget) &&
+                                state.contains("objects") && state["objects"].is_object() &&
+                                state["objects"].contains(objectKey)) {
+                                const auto& props = state["objects"][objectKey].value(
+                                    "properties", nlohmann::json::object());
+                                const std::string propKey = "prop_" + std::to_string(pid);
+                                if (props.contains(propKey)) {
+                                    WorldEditOperation inverse;
+                                    inverse.kind = WorldEditOpKind::Set;
+                                    inverse.target = mappedTarget;
+                                    inverse.objectId = mapObjectId;
+                                    inverse.propertyId = pid;
+                                    inverse.value = worldValueFromJson(props[propKey]);
+                                    std::string reason;
+                                    appliedMap = applyWorldEditOperation(inverse, &reason);
+                                    if (appliedMap) {
+                                        StructuredLogger::instance().writeEvent(
+                                            StructuredCategory::World,
+                                            StructuredLevel::Important,
+                                            "world-edit.applied", mapObjectId,
+                                            "host-accepted undo applied to map data", 0,
+                                            {{"action", "undo"},
+                                             {"sequence", undone.server_seq},
+                                             {"revision", undone.revision},
+                                             {"target", worldTarget},
+                                             {"object_id", mapObjectId},
+                                             {"property_id", pid},
+                                             {"after_type", valueTypeName(inverse.value.type)},
+                                             {"after", valueToJson(inverse.value)}},
+                                            __FILE__, __LINE__, __func__);
+                                    }
+                                }
+                            }
+                        }
+                    } catch (...) {
+                        appliedMap = false;
+                    }
+                    WorldEditResult result;
+                    result.accepted = true;
+                    result.sequence = static_cast<uint32_t>(undone.server_seq);
+                    result.revision = static_cast<uint32_t>(undone.revision);
+                    logResult(result, appliedMap ? "undo" : "undo-kernel-only", "", "", 0);
                     return;
                 }
                 const WorldEditResult result = gSession.submitUndo(args[1], sequence);

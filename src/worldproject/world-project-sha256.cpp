@@ -140,6 +140,79 @@ std::string sha256Hex(const std::string& bytes)
     return sha256Hex(bytes.data(), bytes.size());
 }
 
+Sha256Stream::Sha256Stream()
+{
+    const uint32_t initial[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u,
+    };
+    std::memcpy(mState, initial, sizeof(initial));
+    std::memset(mBuffer, 0, sizeof(mBuffer));
+}
+
+void Sha256Stream::transformBlock(const uint8_t* block)
+{
+    std::array<uint32_t, 8> state = {
+        mState[0], mState[1], mState[2], mState[3],
+        mState[4], mState[5], mState[6], mState[7],
+    };
+    transform(state, block);
+    for (int i = 0; i < 8; ++i) mState[i] = state[i];
+}
+
+void Sha256Stream::update(const void* data, size_t bytes)
+{
+    if (mFinalized || bytes == 0) return;
+    const uint8_t* input = static_cast<const uint8_t*>(data);
+    mTotalBytes += bytes;
+    if (mBufferSize > 0) {
+        const size_t need = 64 - mBufferSize;
+        const size_t take = bytes < need ? bytes : need;
+        std::memcpy(mBuffer + mBufferSize, input, take);
+        mBufferSize += take;
+        input += take;
+        bytes -= take;
+        if (mBufferSize == 64) {
+            transformBlock(mBuffer);
+            mBufferSize = 0;
+        }
+    }
+    while (bytes >= 64) {
+        transformBlock(input);
+        input += 64;
+        bytes -= 64;
+    }
+    if (bytes > 0) {
+        std::memcpy(mBuffer, input, bytes);
+        mBufferSize = bytes;
+    }
+}
+
+std::string Sha256Stream::finalHex()
+{
+    if (!mFinalized) {
+        mFinalized = true;
+        uint8_t tail[128] = {};
+        if (mBufferSize > 0)
+            std::memcpy(tail, mBuffer, mBufferSize);
+        tail[mBufferSize] = 0x80;
+        const size_t tailBlocks = (mBufferSize + 1 + 8 + 63) / 64;
+        const uint64_t bitLength = mTotalBytes * 8u;
+        for (int i = 0; i < 8; ++i)
+            tail[tailBlocks * 64 - 1 - i] = uint8_t(bitLength >> (i * 8));
+        for (size_t block = 0; block < tailBlocks; ++block)
+            transformBlock(tail + block * 64);
+    }
+    uint8_t digest[32] = {};
+    for (int i = 0; i < 8; ++i) {
+        digest[i * 4] = uint8_t(mState[i] >> 24);
+        digest[i * 4 + 1] = uint8_t(mState[i] >> 16);
+        digest[i * 4 + 2] = uint8_t(mState[i] >> 8);
+        digest[i * 4 + 3] = uint8_t(mState[i]);
+    }
+    return bytesToHex(digest, sizeof(digest));
+}
+
 std::string sha256File(const std::string& path, std::string* error)
 {
     std::ifstream file(path, std::ios::binary);
@@ -175,6 +248,20 @@ bool sha256SelfTest(std::string& report)
     check("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
           "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
           "nist-two-block");
+    {
+        Sha256Stream stream;
+        stream.update("abc");
+        const std::string actual = stream.finalHex();
+        const char* expected =
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        if (actual != expected) {
+            report += std::string("FAIL stream-abc expected=") + expected +
+                      " actual=" + actual + "\n";
+            ok = false;
+        } else {
+            report += "PASS stream-abc\n";
+        }
+    }
     return ok;
 }
 

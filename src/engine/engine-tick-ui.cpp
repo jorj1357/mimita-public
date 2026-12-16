@@ -47,6 +47,7 @@
 #include "devtools/dev-overlay.h"
 #include "perf/perf.h"
 #include "perf/perf-spike.h"
+#include "luau/luau-app-ui.h"
 #include "video/frame-pacer.h"
 #include "shadow/shadow-config.h"
 #include "shadow/shadow-render.h"
@@ -220,6 +221,9 @@ void engineTickUI(Engine& engine, float dt, bool worldPassRan, bool useOutputFra
     }
     MapEditor::instance().tick(dt);
     MapEditor::instance().renderUI(engine.window());
+    // C03 Lua-authored app windows/widgets rendered through the shared native
+    // ui-system primitives while inside the active UI pass.
+    LuauAppUi::render(engine.window());
 
     // Darkbang/HUD-layer camera volume overlay. Drawn after the HUD so the
     // requested `world_hud` mode darkens the GUI as well as the world.

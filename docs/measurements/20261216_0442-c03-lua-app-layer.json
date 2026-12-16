@@ -1,0 +1,34 @@
+{
+  "counts": {
+    "creative.capability.denied": 22,
+    "creative.operation.applied": 4,
+    "gui.button.clicked": 9,
+    "luau.api.denied": 21,
+    "luau.job.cancelled": 1,
+    "luau.script.reloaded": 3,
+    "luau.script.state.migrated": 1,
+    "luau.script.state.preserved": 2
+  },
+  "identity": [
+    "- run: `20261216_044230`",
+    "- game generation: `1321` (dll `57b60c72c684`)",
+    "- mode/map/profile: `RPG - Grasslands` / `grasslands` / `rpg-grasslands`",
+    "- run dir: `C:\\mimita-v9\\logs\\2026-12-16\\20261216_044230`",
+    "- journals:",
+    "  - `C:\\mimita-v9\\logs\\2026-12-16\\20261216_044230\\client-01\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-16\\20261216_044230\\dev-loop\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-16\\20261216_044230\\server-01\\events.jsonl`"
+  ],
+  "latency": null,
+  "values": {
+    "luau.script.reloaded:reload_latency_ms": {
+      "max": 17.0,
+      "mean": 13.666666666666666,
+      "min": 11.0,
+      "n": 3,
+      "p50": 13.0,
+      "p95": 16.6,
+      "sum": 41.0
+    }
+  }
+}

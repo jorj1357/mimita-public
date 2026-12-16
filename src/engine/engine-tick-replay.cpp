@@ -36,7 +36,16 @@
 #include "devtools/scenario-recorder.h"
 #include "input/scenario-input.h"
 #include "replay/replay.h"
+#include "replay/replay-capture.h"
 #include "replay/replay-editor.h"
+#include "render/dynamic-light.h"
+#include "vehicles/vehicle-system.h"
+#include "gamemode/arena-ball.h"
+#include "physics/physical-entity.h"
+#include "pobjects/persistent-physics.h"
+#include "combat/melee-client.h"
+#include "network/community-match-client.h"
+#include "gui/hud/match-timer.h"
 #include "replay/replay-export.h"
 #include "npc/npc-avatar.h"
 #include "replay/replay-factory.h"
@@ -1033,6 +1042,306 @@ void engineTickReplay(Engine& engine, float dt)
                 captureReplayEffect(gbRope);
             }
 
+            // ── Presentation-complete extension capture (schema v2) ──
+            {
+                MIMITA_PERF_SCOPE("Replay::CaptureExt");
+
+                // Actor animation / action / RNG state.
+                {
+                    ReplayCapture::ActorExtState ax;
+                    ax.actorId = 0;
+                    ax.animationName = player.currentAnimName;
+                    ax.actionId = MimitaMelee::currentActionActive() ? MimitaMelee::currentActionId() : player.weaponPoseActionState;
+                    ax.actionDefinitionId = MimitaMelee::currentActionDefinitionId();
+                    ax.actionStartTick = MimitaMelee::currentActionStartTick();
+                    ax.actionPhaseTick = MimitaMelee::currentActionPhaseTick();
+                    ax.spawnGeneration = player.spawnGeneration;
+                    ax.transformEpoch = player.networkTransformEpoch;
+                    ReplayCapture::recordActorExt(ax);
+                }
+                for (const Npc& npc : npcSystem.all()) {
+                    ReplayCapture::ActorExtState ax;
+                    ax.actorId = 1000u + npc.id;
+                    ax.animationName = npc.body.currentAnimName;
+                    ax.actionId = npc.body.weaponPoseActionState;
+                    ax.rngState = npc.rngState;
+                    ax.spawnGeneration = npc.body.spawnGeneration;
+                    ax.transformEpoch = npc.transformEpoch;
+                    ReplayCapture::recordActorExt(ax);
+                }
+                for (const auto& kv : mpContext.remotePlayers) {
+                    const Player& p = kv.second;
+                    ReplayCapture::ActorExtState ax;
+                    ax.actorId = 20000u + kv.first;
+                    ax.animationName = p.currentAnimName;
+                    ax.actionId = p.networkMeleeAudioDefinitionId.empty()
+                        ? p.weaponPoseActionState : p.networkMeleeAudioDefinitionId;
+                    ax.actionStartTick = p.networkMeleeAudioStartTick;
+                    ax.actionPhaseTick = (int)p.networkMeleeAudioLastElapsed;
+                    ax.spawnGeneration = p.spawnGeneration;
+                    ax.transformEpoch = p.networkTransformEpoch;
+                    ReplayCapture::recordActorExt(ax);
+                }
+                for (const auto& kv : mpContext.remoteNpcs) {
+                    const Player& p = kv.second;
+                    ReplayCapture::ActorExtState ax;
+                    ax.actorId = 30000u + kv.first;
+                    ax.animationName = p.currentAnimName;
+                    ax.actionId = p.networkMeleeAudioDefinitionId.empty()
+                        ? p.weaponPoseActionState : p.networkMeleeAudioDefinitionId;
+                    ax.actionStartTick = p.networkMeleeAudioStartTick;
+                    ax.actionPhaseTick = (int)p.networkMeleeAudioLastElapsed;
+                    ax.spawnGeneration = p.spawnGeneration;
+                    ax.transformEpoch = p.networkTransformEpoch;
+                    ReplayCapture::recordActorExt(ax);
+                }
+
+                // Vehicles (movement, orientation, boost/control state).
+                for (const VehicleState& v : VehicleSystem::instance().vehicles()) {
+                    ReplayCapture::EntityState e;
+                    e.entityId = "vehicle:" + std::to_string(v.id);
+                    e.kind = "vehicle";
+                    e.label = v.templateId;
+                    e.assetId = v.profileId;
+                    e.ownerId = v.driverActorId > 0 ? std::to_string(v.driverActorId) : std::string();
+                    e.position = v.origin;
+                    e.rotation = v.orientation;
+                    e.velocity = v.originVelocity;
+                    e.angularVelocity = v.originAngularVelocity;
+                    e.scale = glm::vec3(v.massKg > 0.0f ? 1.0f : 1.0f);
+                    e.radius = 0.0f;
+                    e.state = {
+                        {"chassis_network_id", v.chassisNetworkId},
+                        {"entity_id", v.entityId},
+                        {"boost_charge", v.boostCharge},
+                        {"engine_rpm", v.engineRpm},
+                        {"gear", v.gear},
+                        {"speed", v.speed},
+                        {"jump_count", v.jumpCount},
+                        {"dodge_available", v.dodgeAvailable},
+                        {"supersonic", v.isSupersonic},
+                        {"ball_contact", v.ballContact},
+                        {"car_contact", v.carContact},
+                        {"seat_occupants", v.seatOccupants},
+                        {"server_mirror", v.serverMirror},
+                        {"client_predicted", v.clientPredicted},
+                    };
+                    ReplayCapture::recordEntity(e);
+                }
+
+                // Arena ball.
+                if (PhysicalEntity* ball = ArenaBall::find()) {
+                    ReplayCapture::EntityState e;
+                    const uint32_t ballId = ball->networkId != 0 ? ball->networkId : ball->id;
+                    e.entityId = "ball:arena";
+                    e.kind = "ball";
+                    e.label = "arena_ball";
+                    e.ownerId = std::to_string(ballId);
+                    e.position = glm::vec3(ball->transform[3]);
+                    e.rotation = ball->orientation;
+                    e.velocity = ball->velocity;
+                    e.angularVelocity = ball->angularVelocity;
+                    e.scale = ball->halfExtents;
+                    e.radius = ball->halfExtents.x;
+                    e.state = {
+                        {"network_id", ball->networkId},
+                        {"mass", ball->mass},
+                        {"restitution", ball->restitution},
+                        {"friction", ball->friction},
+                        {"sleeping", ball->sleeping},
+                        {"server_driven", ball->serverDriven},
+                    };
+                    ReplayCapture::recordEntity(e);
+                }
+
+                // Generic physical world objects (destructible/props/payload).
+                if (PhysicalEntity* ball = ArenaBall::find()) {
+                    const uint32_t ballNetwork = ball->networkId;
+                    for (const PhysicalEntity& ent : PhysicalEntitySystem::instance().entities()) {
+                        if (ent.vehicleChassis) continue;
+                        if (&ent == ball || (ballNetwork != 0 && ent.networkId == ballNetwork)) continue;
+                        ReplayCapture::EntityState e;
+                        const uint32_t stableId = ent.networkId != 0 ? ent.networkId : ent.id;
+                        e.entityId = "world:" + std::to_string(stableId);
+                        e.kind = "world_object";
+                        e.label = ent.modelPath;
+                        e.assetId = ent.texturePath;
+                        e.position = glm::vec3(ent.transform[3]);
+                        e.rotation = ent.orientation;
+                        e.velocity = ent.velocity;
+                        e.angularVelocity = ent.angularVelocity;
+                        e.scale = ent.halfExtents;
+                        e.radius = ent.halfExtents.x;
+                        e.state = {
+                            {"network_id", ent.networkId},
+                            {"shape", (int)ent.shape},
+                            {"motion", (int)ent.motion},
+                            {"model_path", ent.modelPath},
+                            {"texture_path", ent.texturePath},
+                            {"server_driven", ent.serverDriven},
+                        };
+                        ReplayCapture::recordEntity(e);
+                    }
+                } else {
+                    for (const PhysicalEntity& ent : PhysicalEntitySystem::instance().entities()) {
+                        if (ent.vehicleChassis) continue;
+                        ReplayCapture::EntityState e;
+                        const uint32_t stableId = ent.networkId != 0 ? ent.networkId : ent.id;
+                        e.entityId = "world:" + std::to_string(stableId);
+                        e.kind = "world_object";
+                        e.label = ent.modelPath;
+                        e.assetId = ent.texturePath;
+                        e.position = glm::vec3(ent.transform[3]);
+                        e.rotation = ent.orientation;
+                        e.velocity = ent.velocity;
+                        e.angularVelocity = ent.angularVelocity;
+                        e.scale = ent.halfExtents;
+                        e.radius = ent.halfExtents.x;
+                        e.state = {
+                            {"network_id", ent.networkId},
+                            {"shape", (int)ent.shape},
+                            {"motion", (int)ent.motion},
+                            {"model_path", ent.modelPath},
+                            {"texture_path", ent.texturePath},
+                            {"server_driven", ent.serverDriven},
+                        };
+                        ReplayCapture::recordEntity(e);
+                    }
+                }
+
+                // Persistent physics projectiles / thrown objects.
+                for (const PersistentPhysicsObject& obj : PersistentPhysicsSystem::instance().objects()) {
+                    if (!obj.alive) continue;
+                    ReplayCapture::EntityState e;
+                    e.entityId = "persistent:" + std::to_string(obj.id);
+                    e.kind = obj.cfg.explodeOnContact ? "projectile" : "world_object";
+                    e.label = obj.weaponId;
+                    e.assetId = obj.weaponId;
+                    e.ownerId = obj.ownerName;
+                    e.position = obj.position;
+                    e.rotation = obj.rotation;
+                    e.velocity = obj.velocity;
+                    e.angularVelocity = obj.angularVelocity;
+                    e.radius = obj.cfg.radius;
+                    e.lifetime = obj.cfg.lifetime;
+                    e.age = obj.age;
+                    e.color = obj.cfg.renderColor;
+                    e.alpha = obj.cfg.renderColor.a;
+                    e.state = {
+                        {"owner_id", obj.ownerId},
+                        {"bounce_count", obj.bounceCount},
+                        {"sleeping", obj.sleeping},
+                        {"exploded", obj.exploded},
+                        {"shape", (int)obj.cfg.shape},
+                        {"height", obj.cfg.height},
+                    };
+                    ReplayCapture::recordEntity(e);
+                }
+
+                // Networked projectiles (authoritative/predicted client state).
+                for (const auto& kv : mpContext.networkProjectiles) {
+                    const auto& p = kv.second;
+                    if (p.exploded) continue;
+                    ReplayCapture::EntityState e;
+                    e.entityId = "projectile:" + std::to_string(p.projectileId);
+                    e.kind = "projectile";
+                    e.label = std::to_string(p.weaponType);
+                    e.ownerId = std::to_string(p.ownerPlayerId);
+                    e.position = p.position;
+                    e.rotation = p.rotation;
+                    e.velocity = p.velocity;
+                    e.angularVelocity = p.angularVelocity;
+                    e.radius = p.radius;
+                    e.lifetime = p.lifetime;
+                    e.age = p.age;
+                    e.state = {
+                        {"weapon_type", p.weaponType},
+                        {"weapon_def_network_id", p.weaponDefNetworkId},
+                        {"fire_serial", p.fireSerial},
+                        {"predicted", p.predicted},
+                        {"bounce_count", p.bounceCount},
+                        {"distance_traveled", p.distanceTraveled},
+                    };
+                    ReplayCapture::recordEntity(e);
+                }
+
+                // Dynamic lights (muzzle flashes, explosions, projectile lights).
+                for (const DynamicLight& light : DynamicLightManager::instance().lights()) {
+                    if (!light.active) continue;
+                    ReplayCapture::EntityState e;
+                    e.entityId = "light:" + std::to_string(light.id);
+                    e.kind = "dynamic_light";
+                    e.position = light.position;
+                    e.color = glm::vec4(light.color, 1.0f);
+                    e.radius = light.radius;
+                    e.intensity = light.intensity;
+                    e.lifetime = light.lifetime;
+                    e.age = light.age;
+                    e.ownerId = light.projectileVisualOwner ? ("projectile:" + std::to_string(light.projectileVisualOwner))
+                        : (light.playerVisualOwner ? ("actor:" + std::to_string(light.playerVisualOwner)) : std::string());
+                    ReplayCapture::recordEntity(e);
+                }
+
+                // Semantic HUD elements (stable IDs; changed-only on disk).
+                std::vector<ReplayCapture::HudElementState> hud;
+                auto pushHud = [&](const std::string& id, const std::string& kind,
+                                   const std::string& text, bool visible,
+                                   float value, float maxValue) {
+                    ReplayCapture::HudElementState h;
+                    h.elementId = id;
+                    h.kind = kind;
+                    h.text = text;
+                    h.visible = visible;
+                    h.value = value;
+                    h.maxValue = maxValue;
+                    hud.push_back(std::move(h));
+                };
+                const WeaponDefinition* wdef = weapons.getCurrentDef(player);
+                const std::string weaponId = wdef ? wdef->id : player.equippedWeaponId;
+                int curAmmo = 0, resAmmo = 0;
+                auto wit = player.weaponRuntimes.find(player.equippedWeaponId);
+                if (wit != player.weaponRuntimes.end()) {
+                    curAmmo = wit->second.currentAmmo;
+                    resAmmo = wit->second.reserveAmmo;
+                }
+                pushHud("hud.player.health", "bar", std::to_string(player.currentHp) + "/" + std::to_string(player.maxHp),
+                        true, (float)player.currentHp, (float)player.maxHp);
+                pushHud("hud.player.weapon", "text", weaponId, true, 0.0f, 0.0f);
+                pushHud("hud.player.ammo", "text", std::to_string(curAmmo) + "/" + std::to_string(resAmmo),
+                        true, (float)curAmmo, (float)resAmmo);
+                const char* crosshairState = "ready";
+                switch (weapons.crosshairState(player)) {
+                    case WeaponCrosshairState::Ready: crosshairState = "ready"; break;
+                    case WeaponCrosshairState::Delay: crosshairState = "delay"; break;
+                    case WeaponCrosshairState::Reloading: crosshairState = "reloading"; break;
+                }
+                pushHud("hud.player.crosshair", "state", crosshairState, !player.dead, 0.0f, 0.0f);
+                pushHud("hud.player.reloading", "state", weapons.isReloading(player) ? "reloading" : "ready",
+                        weapons.isReloading(player), 0.0f, 0.0f);
+                const auto& match = MimitaNet::CommunityMatchClient::instance();
+                pushHud("hud.match.active", "state", match.active() ? "active" : "inactive",
+                        match.active(), 0.0f, 0.0f);
+                if (match.active()) {
+                    pushHud("hud.match.mode", "text", match.mode(), true, 0.0f, 0.0f);
+                    pushHud("hud.match.phase", "state", std::to_string(match.phase()), true,
+                            (float)match.phase(), 0.0f);
+                    pushHud("hud.match.score", "text",
+                            std::to_string(match.arenaScoreA()) + ":" + std::to_string(match.arenaScoreB()) +
+                            "/" + std::to_string(match.redScore()) + ":" + std::to_string(match.blueScore()),
+                            true, (float)match.arenaScoreA(), (float)match.arenaScoreB());
+                    pushHud("hud.match.timer", "text", MatchTimer::instance().formatElapsed(),
+                            MatchTimer::instance().isActive(), match.phaseTimer(), (float)match.timeLimitSeconds());
+                    const auto& obj = match.objective();
+                    pushHud("hud.match.objective", "state",
+                            obj.active ? (std::string("state:") + std::to_string(obj.state)) : std::string("none"),
+                            obj.active, obj.progress, 1.0f);
+                }
+                const auto& payload = match.payloadHud();
+                pushHud("hud.match.payload", "state", payload.active ? "active" : "inactive",
+                        payload.active, payload.progress, 1.0f);
+                ReplayCapture::recordHud(hud);
+            }
+
             {
             MIMITA_PERF_SCOPE("Replay::StoreFrame");
             // Log what's being committed for the first few frames
@@ -1043,6 +1352,7 @@ void engineTickReplay(Engine& engine, float dt)
                     sceneFrame.camera.position.x, sceneFrame.camera.position.y, sceneFrame.camera.position.z);
             }
             gReplayRecorder.commitFrame();
+            ReplayCapture::onRecordingSceneCommit(gReplayRecorder, sceneFrame);
             replayPerf.sceneFramesCommitted++;
             }
 

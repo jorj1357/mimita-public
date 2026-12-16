@@ -1,0 +1,1016 @@
+{
+  "schema_version": 1,
+  "generation_expected": 1316,
+  "build_attempt": "game-dll-20261216T040047920310Z-4df7ca",
+  "results": {
+    "c01_console": {
+      "run_id": "20261216_040701",
+      "result_path": "logs/2026-12-16/20261216_040701/scenario-results/creative_kernel_console_v1-scenario-creative_kernel_console_v1-eea25bcb.json",
+      "test_id": "creative_kernel_console_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 25,
+      "assertions_total": 25,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null,
+      "persisted_event_count": 69,
+      "selftest_completed": {
+        "checks": 26,
+        "failed": 0,
+        "failures": [],
+        "mutations_detected": 7,
+        "passed": true,
+        "report": "checks=26 failed=0 mutations_detected=7 root=C:\\Users\\guita\\AppData\\Local\\Temp\\mimita-creative-selftest-24284-934100"
+      }
+    },
+    "c01_lua": {
+      "run_id": "20261216_040738",
+      "result_path": "logs/2026-12-16/20261216_040738/scenario-results/creative_kernel_lua_v1-scenario-creative_kernel_lua_v1-d55cf229.json",
+      "test_id": "creative_kernel_lua_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 24,
+      "assertions_total": 24,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null,
+      "persisted_event_count": 67,
+      "selftest_completed": {
+        "checks": 26,
+        "failed": 0,
+        "failures": [],
+        "mutations_detected": 7,
+        "passed": true,
+        "report": "checks=26 failed=0 mutations_detected=7 root=C:\\Users\\guita\\AppData\\Local\\Temp\\mimita-creative-selftest-8424-764600"
+      },
+      "parity_verified": [
+        {
+          "project_a": "c01_console_video",
+          "project_b": "c01_lua_video",
+          "equal": true,
+          "revision_a": 8,
+          "revision_b": 8,
+          "hash_a": "24922c48ebe9ac56c5e7802cfddb5cf8ced5ef8d73f71e7c3cf930535722a9c6",
+          "hash_b": "24922c48ebe9ac56c5e7802cfddb5cf8ced5ef8d73f71e7c3cf930535722a9c6"
+        },
+        {
+          "project_a": "c01_console_world",
+          "project_b": "c01_lua_world",
+          "equal": true,
+          "revision_a": 7,
+          "revision_b": 7,
+          "hash_a": "e547a154a923e99118a802cac5ce53d2bb8bb2b4d9aae41b95bd32709f8ee605",
+          "hash_b": "e547a154a923e99118a802cac5ce53d2bb8bb2b4d9aae41b95bd32709f8ee605"
+        }
+      ]
+    },
+    "c01_persist_write": {
+      "run_id": "20261216_040812",
+      "result_path": "logs/2026-12-16/20261216_040812/scenario-results/creative_kernel_persist_write_v1-scenario-creative_kernel_persist_write_v1-abbf9e68.json",
+      "test_id": "creative_kernel_persist_write_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 2,
+      "assertions_total": 2,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null,
+      "persisted_event_count": 3
+    },
+    "c01_persist_reopen": {
+      "run_id": "20261216_040830",
+      "result_path": "logs/2026-12-16/20261216_040830/scenario-results/creative_kernel_persist_reopen_v1-scenario-creative_kernel_persist_reopen_v1-01aecbe8.json",
+      "test_id": "creative_kernel_persist_reopen_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 5,
+      "assertions_total": 5,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null,
+      "persisted_event_count": 2
+    },
+    "c02_registry": {
+      "run_id": "20261216_040849",
+      "result_path": "logs/2026-12-16/20261216_040849/scenario-results/capability_registry_v1-scenario-capability_registry_v1-a34ffc64.json",
+      "test_id": "capability_registry_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 33,
+      "assertions_total": 33,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null
+    },
+    "c05_completeness": {
+      "run_id": "20261216_040913",
+      "result_path": "logs/2026-12-16/20261216_040913/scenario-results/replay_recording_completeness_v1-scenario-replay_recording_completeness_v1-54b046b7.json",
+      "test_id": "replay_recording_completeness_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 40,
+      "assertions_total": 40,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null
+    },
+    "c05_vehicle": {
+      "run_id": "20261216_041108",
+      "result_path": "logs/2026-12-16/20261216_041108/scenario-results/replay_recording_vehicle_v1-scenario-replay_recording_vehicle_v1-4b8f0da5.json",
+      "test_id": "replay_recording_vehicle_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 29,
+      "assertions_total": 29,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null
+    },
+    "c05_mutations": {
+      "run_id": "20261216_041313",
+      "result_path": "logs/2026-12-16/20261216_041313/scenario-results/replay_recording_mutations_v1-scenario-replay_recording_mutations_v1-39b8da55.json",
+      "test_id": "replay_recording_mutations_v1",
+      "verdict": "PASS",
+      "execution_complete": true,
+      "assertions_passed": 6,
+      "assertions_total": 6,
+      "step_failures": [],
+      "game_generation": 1316,
+      "game_loaded_generation": 1316,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1316\\game-g1316.dll",
+      "game_dll_sha256": "d8a61a9c6b3d7755f441f91f79fbd3d59d1f6b4282c05347f33be2a82917045a",
+      "first_detected_divergence": null
+    }
+  },
+  "queue_reader": {
+    "c01_console": {
+      "reader_opened_open_ms": [
+        0.0875
+      ],
+      "reader_stalled_count": 0,
+      "observed": 36,
+      "delivered": 36,
+      "terminal_received": 36,
+      "terminal_completed": 36
+    },
+    "c01_lua": {
+      "reader_opened_open_ms": [
+        0.2547
+      ],
+      "reader_stalled_count": 0,
+      "observed": 31,
+      "delivered": 31,
+      "terminal_received": 31,
+      "terminal_completed": 31
+    },
+    "c01_persist_write": {
+      "reader_opened_open_ms": [
+        0.1633
+      ],
+      "reader_stalled_count": 0,
+      "observed": 8,
+      "delivered": 8,
+      "terminal_received": 8,
+      "terminal_completed": 8
+    },
+    "c01_persist_reopen": {
+      "reader_opened_open_ms": [
+        0.1559
+      ],
+      "reader_stalled_count": 0,
+      "observed": 9,
+      "delivered": 9,
+      "terminal_received": 9,
+      "terminal_completed": 9
+    },
+    "c02_registry": {
+      "reader_opened_open_ms": [
+        0.2079
+      ],
+      "reader_stalled_count": 0,
+      "observed": 11,
+      "delivered": 11,
+      "terminal_received": 11,
+      "terminal_completed": 11
+    },
+    "c05_completeness": {
+      "reader_opened_open_ms": [
+        0.1013
+      ],
+      "reader_stalled_count": 0,
+      "observed": 30,
+      "delivered": 30,
+      "terminal_received": 42,
+      "terminal_completed": 42
+    },
+    "c05_vehicle": {
+      "reader_opened_open_ms": [
+        0.3689
+      ],
+      "reader_stalled_count": 0,
+      "observed": 8,
+      "delivered": 8,
+      "terminal_received": 8,
+      "terminal_completed": 8
+    },
+    "c05_mutations": {
+      "reader_opened_open_ms": [
+        0.1092
+      ],
+      "reader_stalled_count": 0,
+      "observed": 4,
+      "delivered": 4,
+      "terminal_received": 4,
+      "terminal_completed": 4
+    }
+  },
+  "c02_bounded": {
+    "client-01": {
+      "creative.capability.described": {
+        "events": 7,
+        "aggregated_true": 0,
+        "total_calls": 0,
+        "max_calls_per_event": null
+      },
+      "creative.capability.called": {
+        "events": 6,
+        "aggregated_true": 0,
+        "total_calls": 4,
+        "max_calls_per_event": 1
+      },
+      "luau.api.call": {
+        "events": 4,
+        "aggregated_true": 0,
+        "total_calls": 4,
+        "max_calls_per_event": 1
+      },
+      "creative.capability.denied": {
+        "events": 1,
+        "aggregated_true": 0,
+        "total_calls": 0,
+        "max_calls_per_event": null
+      },
+      "luau.api.denied": {
+        "events": 1,
+        "aggregated_true": 0,
+        "total_calls": 0,
+        "max_calls_per_event": null
+      }
+    },
+    "server-01": {
+      "creative.capability.called": {
+        "events": 29,
+        "aggregated_true": 8,
+        "total_calls": 501,
+        "max_calls_per_event": 60
+      },
+      "luau.api.call": {
+        "events": 30,
+        "aggregated_true": 0,
+        "total_calls": 501,
+        "max_calls_per_event": 60
+      },
+      "creative.capability.described": {
+        "events": 5,
+        "aggregated_true": 0,
+        "total_calls": 0,
+        "max_calls_per_event": null
+      },
+      "luau.api.denied": {
+        "events": 3,
+        "aggregated_true": 0,
+        "total_calls": 0,
+        "max_calls_per_event": null
+      },
+      "creative.capability.denied": {
+        "events": 3,
+        "aggregated_true": 0,
+        "total_calls": 0,
+        "max_calls_per_event": null
+      }
+    }
+  },
+  "c05": {
+    "c05_completeness": {
+      "stall_watchdogs": [
+        {
+          "wall_time": "2026-12-16T04:09:19.440Z",
+          "frame_heartbeat_age_ms": 1583,
+          "last_completed_frame": 0
+        },
+        {
+          "wall_time": "2026-12-16T04:09:20.494Z",
+          "frame_heartbeat_age_ms": 2637,
+          "last_completed_frame": 0
+        }
+      ],
+      "record_started": {
+        "record_id": "rpl-20261216_040932-30832-1",
+        "path": "replays/recordings/20261216_040932-rpl-20261216_040932-30832-1.replaylog.jsonl",
+        "schema_version": 2,
+        "tick_rate": 60,
+        "streaming": true,
+        "required_categories": [
+          "actors",
+          "cameras",
+          "weapons",
+          "projectiles",
+          "hitscan_tracers",
+          "damage_numbers",
+          "particles",
+          "decals",
+          "dynamic_lights",
+          "animations",
+          "skeletal_poses",
+          "vehicles",
+          "ball",
+          "ragdolls",
+          "world_objects",
+          "audio_events",
+          "hud",
+          "materials",
+          "assets",
+          "map_identity",
+          "rng_seeds",
+          "tick_order",
+          "creation_destruction",
+          "captions",
+          "voice_chat"
+        ]
+      },
+      "checkpoint_event_count": 9,
+      "record_stopped": {
+        "record_id": "rpl-20261216_040932-30832-1",
+        "schema_version": 2,
+        "source_kind": "gameplay",
+        "tick_rate": 60,
+        "total_ticks": 4675,
+        "stream_ok": true,
+        "bytes": 16552652,
+        "source_hash": "11018039a384728c4b42f7c0aab1403bfd4f346d8ebc31b345ea27d215092bc0",
+        "path": "replays/recordings/20261216_040932-rpl-20261216_040932-30832-1.replaylog.jsonl",
+        "categories_present": [
+          "actors",
+          "animations",
+          "assets",
+          "audio_events",
+          "cameras",
+          "creation_destruction",
+          "decals",
+          "dynamic_lights",
+          "hitscan_tracers",
+          "hud",
+          "map_identity",
+          "materials",
+          "particles",
+          "projectiles",
+          "rng_seeds",
+          "skeletal_poses",
+          "tick_order",
+          "weapons"
+        ],
+        "categories_absent": [
+          "ball",
+          "damage_numbers",
+          "ragdolls",
+          "vehicles",
+          "world_objects"
+        ],
+        "categories_unsupported": [
+          "captions",
+          "voice_chat"
+        ],
+        "categories_unsupported_details": [
+          {
+            "category": "captions",
+            "reason": "No caption/layout snapshot owner exists; chat bubbles and messages are captured as effect events and HUD elements.",
+            "reconstruction_plan": "Add a semantic HUD/caption snapshot element channel from the GUI layout owner; keep existing element IDs stable."
+          },
+          {
+            "category": "voice_chat",
+            "reason": "Microphone/voice-chat continuous audio is not enabled or captured in the current audio owner.",
+            "reconstruction_plan": "When capture configuration enables voice, add the voice track/bus events with source ticks alongside game audio events."
+          },
+          {
+            "category": "skeletal_full_rig",
+            "reason": "Replay capture records the existing 6-part body rig, not a full skinned skeleton or GLB clip.",
+            "reconstruction_plan": "Extend ReplayBodyPartPose to the skeleton node table in a later schema version while keeping the recorded entity ID contract."
+          },
+          {
+            "category": "ragdoll_joint_physics",
+            "reason": "Replay capture records corpse actor poses and death events, not full ragdoll joint/constraint state.",
+            "reconstruction_plan": "Capture ragdoll constraint/joint state from the ragdoll owner alongside the existing corpse pose."
+          }
+        ],
+        "coverage": {
+          "actors": {
+            "category": "actors",
+            "count": 9288,
+            "distinct_ids": 2,
+            "reason": "captured",
+            "status": "present"
+          },
+          "animations": {
+            "category": "animations",
+            "count": 495,
+            "distinct_ids": 2,
+            "reason": "captured",
+            "status": "present"
+          },
+          "assets": {
+            "category": "assets",
+            "count": 5,
+            "distinct_ids": 5,
+            "reason": "captured",
+            "status": "present"
+          },
+          "audio_events": {
+            "category": "audio_events",
+            "count": 608,
+            "distinct_ids": 21,
+            "reason": "captured",
+            "status": "present"
+          },
+          "ball": {
+            "category": "ball",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "cameras": {
+            "category": "cameras",
+            "count": 4675,
+            "distinct_ids": 4675,
+            "reason": "captured",
+            "status": "present"
+          },
+          "captions": {
+            "category": "captions",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "No caption/layout snapshot owner exists; chat bubbles and messages are captured as effect events and HUD elements.",
+            "reconstruction_plan": "Add a semantic HUD/caption snapshot element channel from the GUI layout owner; keep existing element IDs stable.",
+            "status": "unsupported"
+          },
+          "creation_destruction": {
+            "category": "creation_destruction",
+            "count": 64,
+            "distinct_ids": 63,
+            "reason": "captured",
+            "status": "present"
+          },
+          "damage_numbers": {
+            "category": "damage_numbers",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "decals": {
+            "category": "decals",
+            "count": 1976,
+            "distinct_ids": 1976,
+            "reason": "captured",
+            "status": "present"
+          },
+          "dynamic_lights": {
+            "category": "dynamic_lights",
+            "count": 1059,
+            "distinct_ids": 28,
+            "reason": "captured",
+            "status": "present"
+          },
+          "hitscan_tracers": {
+            "category": "hitscan_tracers",
+            "count": 22,
+            "distinct_ids": 22,
+            "reason": "captured",
+            "status": "present"
+          },
+          "hud": {
+            "category": "hud",
+            "count": 70,
+            "distinct_ids": 12,
+            "reason": "captured",
+            "status": "present"
+          },
+          "map_identity": {
+            "category": "map_identity",
+            "count": 1,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "materials": {
+            "category": "materials",
+            "count": 120,
+            "distinct_ids": 120,
+            "reason": "captured",
+            "status": "present"
+          },
+          "particles": {
+            "category": "particles",
+            "count": 1134,
+            "distinct_ids": 1134,
+            "reason": "captured",
+            "status": "present"
+          },
+          "projectiles": {
+            "category": "projectiles",
+            "count": 15,
+            "distinct_ids": 3,
+            "reason": "captured",
+            "status": "present"
+          },
+          "ragdolls": {
+            "category": "ragdolls",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "rng_seeds": {
+            "category": "rng_seeds",
+            "count": 1,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "skeletal_poses": {
+            "category": "skeletal_poses",
+            "count": 7298,
+            "distinct_ids": 2,
+            "reason": "captured",
+            "status": "present"
+          },
+          "tick_order": {
+            "category": "tick_order",
+            "count": 4675,
+            "distinct_ids": 4675,
+            "reason": "captured",
+            "status": "present"
+          },
+          "vehicles": {
+            "category": "vehicles",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "voice_chat": {
+            "category": "voice_chat",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "Microphone/voice-chat continuous audio is not enabled or captured in the current audio owner.",
+            "reconstruction_plan": "When capture configuration enables voice, add the voice track/bus events with source ticks alongside game audio events.",
+            "status": "unsupported"
+          },
+          "weapons": {
+            "category": "weapons",
+            "count": 4,
+            "distinct_ids": 2,
+            "reason": "captured",
+            "status": "present"
+          },
+          "world_objects": {
+            "category": "world_objects",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          }
+        }
+      },
+      "verify_completed": {
+        "record_id": "rpl-20261216_040932-30832-1",
+        "path": "replays/recordings/20261216_040932-rpl-20261216_040932-30832-1.replaylog.jsonl",
+        "source_hash": "11018039a384728c4b42f7c0aab1403bfd4f346d8ebc31b345ea27d215092bc0",
+        "total_ticks": 4675,
+        "ticks_verified": 4675,
+        "checkpoints_checked": 9,
+        "duration_ms": 3280.4484,
+        "source_hash_verified": true,
+        "tick_continuity": true,
+        "bounded_read": true
+      },
+      "inspect_sampled": {
+        "record_id": "rpl-20261216_040932-30832-1",
+        "tick": 600,
+        "tick_found": true,
+        "checkpoint_recorded": true,
+        "checkpoint_verified": true,
+        "tick_verified": true,
+        "actor_count": 2,
+        "actorId": null,
+        "entity_count": 0
+      }
+    },
+    "c05_vehicle": {
+      "stall_watchdogs": [
+        {
+          "wall_time": "2026-12-16T04:11:12.693Z",
+          "frame_heartbeat_age_ms": 1567,
+          "last_completed_frame": 0
+        },
+        {
+          "wall_time": "2026-12-16T04:11:13.755Z",
+          "frame_heartbeat_age_ms": 2629,
+          "last_completed_frame": 0
+        }
+      ],
+      "record_started": {
+        "record_id": "rpl-20261216_041117-28572-1",
+        "path": "replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "schema_version": 2,
+        "tick_rate": 60,
+        "streaming": true,
+        "required_categories": [
+          "actors",
+          "cameras",
+          "weapons",
+          "projectiles",
+          "hitscan_tracers",
+          "damage_numbers",
+          "particles",
+          "decals",
+          "dynamic_lights",
+          "animations",
+          "skeletal_poses",
+          "vehicles",
+          "ball",
+          "ragdolls",
+          "world_objects",
+          "audio_events",
+          "hud",
+          "materials",
+          "assets",
+          "map_identity",
+          "rng_seeds",
+          "tick_order",
+          "creation_destruction",
+          "captions",
+          "voice_chat"
+        ]
+      },
+      "checkpoint_event_count": 3,
+      "record_stopped": {
+        "record_id": "rpl-20261216_041117-28572-1",
+        "schema_version": 2,
+        "source_kind": "gameplay",
+        "tick_rate": 60,
+        "total_ticks": 705,
+        "stream_ok": true,
+        "bytes": 2538521,
+        "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b",
+        "path": "replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "categories_present": [
+          "actors",
+          "animations",
+          "assets",
+          "audio_events",
+          "ball",
+          "cameras",
+          "creation_destruction",
+          "hud",
+          "map_identity",
+          "materials",
+          "rng_seeds",
+          "skeletal_poses",
+          "tick_order",
+          "vehicles"
+        ],
+        "categories_absent": [
+          "damage_numbers",
+          "decals",
+          "dynamic_lights",
+          "hitscan_tracers",
+          "particles",
+          "projectiles",
+          "ragdolls",
+          "weapons",
+          "world_objects"
+        ],
+        "categories_unsupported": [
+          "captions",
+          "voice_chat"
+        ],
+        "categories_unsupported_details": [
+          {
+            "category": "captions",
+            "reason": "No caption/layout snapshot owner exists; chat bubbles and messages are captured as effect events and HUD elements.",
+            "reconstruction_plan": "Add a semantic HUD/caption snapshot element channel from the GUI layout owner; keep existing element IDs stable."
+          },
+          {
+            "category": "voice_chat",
+            "reason": "Microphone/voice-chat continuous audio is not enabled or captured in the current audio owner.",
+            "reconstruction_plan": "When capture configuration enables voice, add the voice track/bus events with source ticks alongside game audio events."
+          },
+          {
+            "category": "skeletal_full_rig",
+            "reason": "Replay capture records the existing 6-part body rig, not a full skinned skeleton or GLB clip.",
+            "reconstruction_plan": "Extend ReplayBodyPartPose to the skeleton node table in a later schema version while keeping the recorded entity ID contract."
+          },
+          {
+            "category": "ragdoll_joint_physics",
+            "reason": "Replay capture records corpse actor poses and death events, not full ragdoll joint/constraint state.",
+            "reconstruction_plan": "Capture ragdoll constraint/joint state from the ragdoll owner alongside the existing corpse pose."
+          }
+        ],
+        "coverage": {
+          "actors": {
+            "category": "actors",
+            "count": 705,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "animations": {
+            "category": "animations",
+            "count": 1,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "assets": {
+            "category": "assets",
+            "count": 5,
+            "distinct_ids": 5,
+            "reason": "captured",
+            "status": "present"
+          },
+          "audio_events": {
+            "category": "audio_events",
+            "count": 774,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "ball": {
+            "category": "ball",
+            "count": 1,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "cameras": {
+            "category": "cameras",
+            "count": 705,
+            "distinct_ids": 705,
+            "reason": "captured",
+            "status": "present"
+          },
+          "captions": {
+            "category": "captions",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "No caption/layout snapshot owner exists; chat bubbles and messages are captured as effect events and HUD elements.",
+            "reconstruction_plan": "Add a semantic HUD/caption snapshot element channel from the GUI layout owner; keep existing element IDs stable.",
+            "status": "unsupported"
+          },
+          "creation_destruction": {
+            "category": "creation_destruction",
+            "count": 4,
+            "distinct_ids": 4,
+            "reason": "captured",
+            "status": "present"
+          },
+          "damage_numbers": {
+            "category": "damage_numbers",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "decals": {
+            "category": "decals",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "dynamic_lights": {
+            "category": "dynamic_lights",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "hitscan_tracers": {
+            "category": "hitscan_tracers",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "hud": {
+            "category": "hud",
+            "count": 12,
+            "distinct_ids": 12,
+            "reason": "captured",
+            "status": "present"
+          },
+          "map_identity": {
+            "category": "map_identity",
+            "count": 1,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "materials": {
+            "category": "materials",
+            "count": 4,
+            "distinct_ids": 4,
+            "reason": "captured",
+            "status": "present"
+          },
+          "particles": {
+            "category": "particles",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "projectiles": {
+            "category": "projectiles",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "ragdolls": {
+            "category": "ragdolls",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "rng_seeds": {
+            "category": "rng_seeds",
+            "count": 1,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "skeletal_poses": {
+            "category": "skeletal_poses",
+            "count": 705,
+            "distinct_ids": 1,
+            "reason": "captured",
+            "status": "present"
+          },
+          "tick_order": {
+            "category": "tick_order",
+            "count": 705,
+            "distinct_ids": 705,
+            "reason": "captured",
+            "status": "present"
+          },
+          "vehicles": {
+            "category": "vehicles",
+            "count": 431,
+            "distinct_ids": 2,
+            "reason": "captured",
+            "status": "present"
+          },
+          "voice_chat": {
+            "category": "voice_chat",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "Microphone/voice-chat continuous audio is not enabled or captured in the current audio owner.",
+            "reconstruction_plan": "When capture configuration enables voice, add the voice track/bus events with source ticks alongside game audio events.",
+            "status": "unsupported"
+          },
+          "weapons": {
+            "category": "weapons",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          },
+          "world_objects": {
+            "category": "world_objects",
+            "count": 0,
+            "distinct_ids": 0,
+            "reason": "supported by capture architecture; no occurrence observed in this session",
+            "status": "absent_supported"
+          }
+        }
+      },
+      "verify_completed": {
+        "record_id": "rpl-20261216_041117-28572-1",
+        "path": "replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b",
+        "total_ticks": 705,
+        "ticks_verified": 705,
+        "checkpoints_checked": 3,
+        "duration_ms": 416.6171,
+        "source_hash_verified": true,
+        "tick_continuity": true,
+        "bounded_read": true
+      },
+      "inspect_sampled": {
+        "record_id": "rpl-20261216_041117-28572-1",
+        "tick": 60,
+        "tick_found": true,
+        "checkpoint_recorded": true,
+        "checkpoint_verified": true,
+        "tick_verified": true,
+        "actor_count": 1,
+        "actorId": null,
+        "entity_count": 3
+      }
+    },
+    "c05_mutations": {
+      "stall_watchdogs": [
+        {
+          "wall_time": "2026-12-16T04:13:17.069Z",
+          "frame_heartbeat_age_ms": 1574,
+          "last_completed_frame": 0
+        }
+      ],
+      "source_rejected": [
+        {
+          "path": "replays/capture-tests/hash_flip.replaylog.jsonl",
+          "reason": "source_hash_mismatch",
+          "actual_hash": "1f311f7a14bc630310315386abeb9862a9247a1744a9745fa8c25286dff3fe69",
+          "expected_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b",
+          "context": "verify"
+        },
+        {
+          "path": "replays/capture-tests/omit_category.replaylog.jsonl",
+          "reason": "category_missing:damage_numbers",
+          "actual_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b",
+          "expected_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b",
+          "context": "verify"
+        },
+        {
+          "path": "replays/capture-tests/actor_id_change.replaylog.jsonl",
+          "reason": "checkpoint_mismatch:actor_missing:RL TEST: replay_recording_vehic@tick=0",
+          "actual_hash": "",
+          "expected_hash": "",
+          "context": "verify"
+        },
+        {
+          "path": "replays/capture-tests/does-not-exist.replaylog.jsonl",
+          "reason": "source_missing",
+          "actual_hash": "",
+          "expected_hash": "",
+          "context": "verify"
+        }
+      ],
+      "verify_failed": [
+        {
+          "path": "replays/capture-tests/hash_flip.replaylog.jsonl",
+          "reason": "source_hash_mismatch",
+          "checkpoints_checked": 3,
+          "duration_ms": 412.1603,
+          "fail_tick": -1
+        },
+        {
+          "path": "replays/capture-tests/omit_category.replaylog.jsonl",
+          "reason": "category_missing:damage_numbers",
+          "checkpoints_checked": 3,
+          "duration_ms": 503.6598,
+          "fail_tick": -1
+        },
+        {
+          "path": "replays/capture-tests/actor_id_change.replaylog.jsonl",
+          "reason": "checkpoint_mismatch:actor_missing:RL TEST: replay_recording_vehic@tick=0",
+          "checkpoints_checked": 0,
+          "duration_ms": 12203.0676,
+          "fail_tick": 0
+        },
+        {
+          "path": "replays/capture-tests/does-not-exist.replaylog.jsonl",
+          "reason": "source_missing",
+          "checkpoints_checked": null,
+          "duration_ms": 0.5181,
+          "fail_tick": null
+        }
+      ]
+    }
+  }
+}

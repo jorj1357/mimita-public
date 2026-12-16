@@ -768,4 +768,137 @@ void rejectEdit(const std::string& projectId, const std::string& operation,
     reportRejected(projectId, operation, clipId, reason);
 }
 
+bool createProjectSync(const std::string& projectId,
+                       std::string& contentHash,
+                       std::uint64_t& revision,
+                       std::string& error)
+{
+    if (!validId(projectId)) {
+        error = "project ID must use 1-64 lowercase letters, digits, '_' or '-'";
+        return false;
+    }
+    const fs::path directory = projectDirectory(projectId);
+    std::error_code ec;
+    if (fs::exists(directory, ec) && !ec) {
+        error = "video project ID already exists";
+        return false;
+    }
+    json document = {
+        {"schema_version", 1}, {"project_id", projectId},
+        {"revision", 0}, {"timebase", {
+            {"unit", "microsecond"}, {"per_second", kProjectTimebase}}},
+        {"sources", json::array()}, {"tracks", json::array()},
+        {"clips", json::array()}};
+    if (!saveRevision(projectId, document, 1, newJobId(), contentHash, error))
+        return false;
+    revision = 1;
+    return true;
+}
+
+bool prepareReplayImportSync(const ReplayRange& range,
+                             std::string& sourceJson,
+                             std::string& clipJson,
+                             std::string& error)
+{
+    if (!validId(range.clipId) || !validId(range.sourceId) ||
+        !validId(range.trackId) || range.replayPath.empty() ||
+        range.sourceInTick >= range.sourceOutTick) {
+        error = "replay range contains an invalid ID or range";
+        return false;
+    }
+    json source;
+    if (!readReplayMetadata(range, source, error))
+        return false;
+    const std::uint64_t tickRate = source.value("source_tick_rate", 0ull);
+    const std::uint64_t tickSpan = range.sourceOutTick - range.sourceInTick;
+    if (tickRate == 0 ||
+        tickSpan > (std::numeric_limits<std::uint64_t>::max() - tickRate / 2) /
+                       kProjectTimebase) {
+        error = "replay clip duration overflows";
+        return false;
+    }
+    const std::uint64_t durationUs =
+        (tickSpan * kProjectTimebase + tickRate / 2) / tickRate;
+    if (durationUs == 0 ||
+        range.startUs > std::numeric_limits<std::uint64_t>::max() - durationUs) {
+        error = "replay clip timeline range overflows";
+        return false;
+    }
+    json clip = {
+        {"clip_id", range.clipId}, {"source_id", range.sourceId},
+        {"track_id", range.trackId}, {"source_in_tick", range.sourceInTick},
+        {"source_out_tick", range.sourceOutTick},
+        {"start_us", range.startUs}, {"duration_us", durationUs},
+        {"playback_speed", {{"numerator", 1}, {"denominator", 1}}},
+        {"camera_keyframes", json::array()}};
+    sourceJson = source.dump();
+    clipJson = clip.dump();
+    return true;
+}
+
+bool validateDocumentSync(const std::string& projectId,
+                          const std::string& documentJson,
+                          std::string& contentHash,
+                          std::string& error)
+{
+    json document;
+    try {
+        document = json::parse(documentJson);
+    } catch (const std::exception& exception) {
+        error = std::string("cannot parse video project document: ") +
+                exception.what();
+        return false;
+    }
+    if (!validateProject(document, projectId, error))
+        return false;
+    contentHash = document.value("content_hash", std::string());
+    return true;
+}
+
+bool saveDocumentSync(const std::string& projectId,
+                      const std::string& documentJson,
+                      std::uint64_t revision,
+                      std::string& contentHash,
+                      std::string& documentJsonOut,
+                      std::string& error)
+{
+    if (!validId(projectId) || revision == 0) {
+        error = "invalid video project ID or revision";
+        return false;
+    }
+    json document;
+    try {
+        document = json::parse(documentJson);
+    } catch (const std::exception& exception) {
+        error = std::string("cannot parse video project document: ") +
+                exception.what();
+        return false;
+    }
+    if (!saveRevision(projectId, document, revision, newJobId(),
+                      contentHash, error))
+        return false;
+    documentJsonOut = document.dump();
+    return true;
+}
+
+bool loadDocumentSync(const std::string& projectId,
+                      std::optional<std::uint64_t> revision,
+                      std::string& documentJson,
+                      std::uint64_t& revisionOut,
+                      std::string& contentHash,
+                      std::string& error)
+{
+    if (!validId(projectId) || (revision && *revision == 0)) {
+        error = "invalid video project ID or revision";
+        return false;
+    }
+    LoadedProject loaded;
+    if (!loadRevision(projectId, revision, loaded, error))
+        return false;
+    revisionOut = loaded.document.value("revision", 0ull);
+    contentHash = loaded.document.value("content_hash", std::string());
+    documentJson = loaded.document.dump();
+    return true;
+}
+
 } // namespace VideoProjectStore

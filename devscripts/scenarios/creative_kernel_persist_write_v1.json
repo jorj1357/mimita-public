@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "id": "creative_kernel_persist_write_v1",
+  "description": "C01 persistence write side: create project, apply durable operations, then append a simulated interrupted journal tail.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "cleanup_persist",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_persist"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "create_persist",
+      "command": "creative",
+      "args": [
+        "create",
+        "c01_persist",
+        "test",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "persist_create",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_persist",
+        "create",
+        "persist-create",
+        "local",
+        "current",
+        "target=obj",
+        "object_type=test_object",
+        "properties={\"value\":1}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "persist_set",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_persist",
+        "set",
+        "persist-set",
+        "local",
+        "current",
+        "target=obj",
+        "property=value",
+        "value=77"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "persist_kf",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_persist",
+        "keyframe",
+        "persist-kf",
+        "local",
+        "current",
+        "target=obj",
+        "property=value",
+        "action=insert",
+        "time_us=1000",
+        "value=77",
+        "interpolation=linear"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "persist_query",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "persist_inject_torn",
+      "command": "creative",
+      "args": [
+        "inject-torn",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-OP-05-PERSIST-WRITE",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "operation_id": "persist-kf"
+      }
+    },
+    {
+      "id": "A-DUR-01-TORN-INJECTED",
+      "type": "event_present",
+      "event": "creative.test.torn_write_injected",
+      "where": {
+        "project_id": "c01_persist"
+      }
+    }
+  ],
+  "timeout_seconds": 240,
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c01_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ]
+}

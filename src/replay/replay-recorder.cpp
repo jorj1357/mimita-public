@@ -1,5 +1,6 @@
 #include "replay.h"
 #include "replay-io.h"
+#include "replay/replay-capture.h"
 #include "perf/perf.h"
 #include "perf/perf-spike.h"
 
@@ -191,6 +192,7 @@ void ReplayRecorder::beginRecording(float randomSeed, const char* mapName) {
 
     printf("[REPLAY] Recording started  map=%s seed=%.1f\n",
            mHeader.mapName, mHeader.randomSeed);
+    ReplayCapture::onRecordingBegin(*this, randomSeed, mapName);
     Debug::log(Debug::Category::Replay,
         "[REPLAY][PERF] compact recording enabled — identity strings cached, store-if-dirty active");
 }
@@ -279,6 +281,7 @@ void ReplayRecorder::recordFrame(const InputFrame& frame) {
         mFrames.erase(mFrames.begin());
     mFrames.push_back(rf);
     mHeader.tickCount = (uint32_t)mFrames.size();
+    ReplayCapture::onRecordingFrame(*this, rf.tick, frame);
 }
 
 void ReplayRecorder::recordSceneFrame(ReplaySceneFrame inputFrame)
@@ -301,6 +304,7 @@ void ReplayRecorder::recordSceneFrame(ReplaySceneFrame inputFrame)
     if (mSceneFrameCount < REPLAY_RING_CAPACITY)
         mSceneFrameCount++;
     mEventTick = mTick;
+    ReplayCapture::onRecordingSceneFrame(*this, slot);
 }
 
 void ReplayRecorder::registerAsset(
@@ -311,6 +315,7 @@ void ReplayRecorder::registerAsset(
     const std::string& shaderName,
     const std::string& source)
 {
+    ReplayCapture::onRegisterAsset(*this, id, type, path, materials, shaderName, source);
     for (ReplayAsset& asset : mAssets)
     {
         if (asset.id == id) {
@@ -337,12 +342,14 @@ void ReplayRecorder::setWorldMetadata(const ReplayWorldMetadata& world)
 {
     std::lock_guard<std::mutex> lock(mRingMutex);
     mWorld = world;
+    ReplayCapture::onSetWorldMetadata(*this, world);
 }
 
 void ReplayRecorder::setLighting(const ReplayLightingState& lighting)
 {
     std::lock_guard<std::mutex> lock(mRingMutex);
     mLighting = lighting;
+    ReplayCapture::onSetLighting(*this, lighting);
 }
 
 bool ReplayRecorder::exportToJSON(const std::string& path) const {
@@ -565,6 +572,7 @@ bool ReplayRecorder::exportToJSON(const std::string& path) const {
     }
 
     j["sceneFrames"] = sceneFramesJson;
+    ReplayCapture::onExportJson(*this, j);
 
     std::error_code ec;
     const std::filesystem::path outputPath(path);

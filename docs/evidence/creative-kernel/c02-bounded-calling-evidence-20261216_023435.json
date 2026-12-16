@@ -1,0 +1,90 @@
+{
+  "client-01": {
+    "creative.capability.called": {
+      "events": 8,
+      "aggregated_true": 0,
+      "aggregated_false": 6,
+      "total_calls_from_calls_field": 6,
+      "max_calls_in_event": 1,
+      "by_name_calls": {
+        "ui.notify": 4,
+        "world.get_time": 4
+      },
+      "by_name_events": {
+        "ui.notify": 4,
+        "world.get_time": 4
+      }
+    },
+    "luau.api.call": {
+      "events": 6,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls_from_calls_field": 6,
+      "max_calls_in_event": 1,
+      "by_name_calls": {
+        "ui.notify": 4,
+        "world.get_time": 2
+      },
+      "by_name_events": {
+        "ui.notify": 4,
+        "world.get_time": 2
+      }
+    }
+  },
+  "server-01": {
+    "creative.capability.called": {
+      "events": 30,
+      "aggregated_true": 9,
+      "aggregated_false": 21,
+      "total_calls_from_calls_field": 561,
+      "max_calls_in_event": 60,
+      "by_name_calls": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 542,
+        "log.info": 6,
+        "world.find_actors": 5,
+        "entity.spawn_part": 1,
+        "actor.apply_damage": 4
+      },
+      "by_name_events": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 11,
+        "log.info": 6,
+        "world.find_actors": 5,
+        "entity.spawn_part": 1,
+        "actor.apply_damage": 4
+      }
+    },
+    "luau.api.call": {
+      "events": 31,
+      "aggregated_true": 0,
+      "aggregated_false": 0,
+      "total_calls_from_calls_field": 561,
+      "max_calls_in_event": 60,
+      "by_name_calls": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 542,
+        "log.info": 6,
+        "entity.spawn_part": 1,
+        "world.find_actors": 5,
+        "actor.apply_damage": 4
+      },
+      "by_name_events": {
+        "functions.list": 1,
+        "functions.describe": 1,
+        "functions.call": 1,
+        "world.get_time": 11,
+        "log.info": 6,
+        "entity.spawn_part": 2,
+        "world.find_actors": 5,
+        "actor.apply_damage": 4
+      }
+    }
+  }
+}

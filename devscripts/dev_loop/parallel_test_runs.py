@@ -710,6 +710,12 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
     launch_id = datetime.datetime.now(datetime.timezone.utc).isoformat(
         timespec="milliseconds").replace("+00:00", "Z")
     queue_path = DEV_ROOT / f"agent-command-{run_id}-client-01.jsonl"
+    # Precreate the command queue before any client process starts so the
+    # game-owned reader opens a stable file once instead of hitting an
+    # intermittent first-open stall when the first scenario command creates
+    # the file mid-run.
+    queue_path.parent.mkdir(parents=True, exist_ok=True)
+    queue_path.write_text("", encoding="utf-8")
     room_file = layout.run_dir / "room-code.txt"
     # Isolated runs get their own ready manifest so a controlled candidate can
     # be tested without publishing it to the shared runtime. The launch copy
@@ -911,6 +917,32 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         for event_name in ("module.host.started", "game.generation.first_tick"):
             if _wait_event(layout.client_journal, event_name, client.pid, 30.0) is None:
                 raise RuntimeError(f"test client did not report {event_name}")
+        # Wait for the game-owned reader to finish its one persistent open of
+        # the precreated queue file before accepting scenario commands. This
+        # keeps any OS open latency out of the per-command delivery deadline.
+        def _client_journal_has(event_name: str) -> bool:
+            try:
+                with layout.client_journal.open(encoding="utf-8", errors="ignore") as journal:
+                    for line in journal:
+                        try:
+                            if json.loads(line).get("event") == event_name:
+                                return True
+                        except ValueError:
+                            continue
+            except OSError:
+                pass
+            return False
+        if os.environ.get("MIMITA_SKIP_QUEUE_READER_READY") != "1":
+            # dev-loop.command.reader-opened was added in game generation 1314.
+            # Legacy pinned or fallback generations retain their original reader.
+            requested_generation = int(metadata.get("game_generation") or 0)
+            restored_fallback = _client_journal_has("game.generation.restored")
+            if (requested_generation >= 1314 and not restored_fallback and
+                    _wait_event(layout.client_journal, "dev-loop.command.reader-opened",
+                                client.pid, 45.0) is None and
+                    not _client_journal_has("game.generation.restored")):
+                raise RuntimeError(
+                    "test client game command reader did not open precreated queue")
         if _wait_event(layout.client_journal, "network.connection-state.changed",
                        client.pid, 45.0, field="to", value="Connected") is None:
             raise RuntimeError(f"test client {client.pid} did not connect to {port}")

@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "matrix_id": "creative_platform_fault_matrix_v1",
+  "created_utc": "2026-12-15T00:00:00Z",
+  "note": "Stage 4 C14 fault contract. Existing badconn presets are reused for latency/jitter/loss/reorder/blackout; extension_needed modes require minimal orchestration/hook work and are not claimed executed here. Live fault execution needs approved builds/isolated dev-loop runs and pinned journals.",
+  "modes": [
+    {
+      "id": "F-LOSS", "name": "Packet loss", "implementation": "existing_badconn",
+      "badconn_modes": ["loss"],
+      "injection": "per-client badconn loss preset (e.g. badconn 3 or preset 1/5/8/9)",
+      "expected_outcome": "Reliable ops/chunks retransmit/resume; convergence after loss stops; loss counters observed",
+      "required_events": ["creative.operation.requested", "creative.operation.applied", "creative.project.synchronized", "creative.asset.transfer_completed"],
+      "assertions": ["A-TEST-04", "A-CANON-01", "A-ASSET-02", "A-ORDER-03"],
+      "prohibited_events": ["acknowledged durable op lost", "unbounded stall", "false transfer completion"]
+    },
+    {
+      "id": "F-DUP", "name": "Packet/operation duplication", "implementation": "extension_needed",
+      "injection": "test-only duplicate hook/orchestration (no existing badconn duplicate mode found)",
+      "expected_outcome": "Duplicate IDs rejected/deduped; exact one apply/chunk offset",
+      "required_events": ["creative.operation.rejected", "creative.operation.applied"],
+      "assertions": ["A-OP-02", "A-ORDER-03", "A-ASSET-02"],
+      "prohibited_events": ["duplicate operation applied twice", "duplicate chunk corrupts asset"]
+    },
+    {
+      "id": "F-REORDER", "name": "Packet reordering", "implementation": "existing_badconn",
+      "badconn_modes": ["reorder"],
+      "injection": "per-client badconn reorder preset (e.g. badconn 4 or combined presets)",
+      "expected_outcome": "Authoritative server sequence/order preserved; presence interpolated/expired; chunks reassembled",
+      "required_events": ["creative.operation.accepted", "creative.operation.applied", "collab.cursor.sampled", "creative.asset.transfer_completed"],
+      "assertions": ["A-ORDER-01", "A-PRES-02", "A-ASSET-02"],
+      "prohibited_events": ["client wall-clock order divergence", "misordered durable state"]
+    },
+    {
+      "id": "F-LATENCY", "name": "Artificial latency", "implementation": "existing_badconn",
+      "badconn_modes": ["latency"],
+      "injection": "per-client badconn latency preset (e.g. badconn 2/1/5)",
+      "expected_outcome": "Optimistic allowed feedback reconciles on ack; UI responsive; dashboard latency reflects delay",
+      "required_events": ["creative.operation.accepted", "creative.operation.applied", "creative.capability.called"],
+      "assertions": ["A-ORDER-01", "A-NET-04", "A-PERF-04"],
+      "prohibited_events": ["blocked input/ping timeout without state", "hidden latency in dashboard"]
+    },
+    {
+      "id": "F-JITTER", "name": "Latency jitter", "implementation": "existing_badconn",
+      "badconn_modes": ["latency"],
+      "injection": "per-client badconn latency preset with jitter_ms > 0 (preset 1/5/8/9)",
+      "expected_outcome": "Interpolation/cursor expiry stable; convergence within bound",
+      "required_events": ["collab.cursor.sampled", "collab.cursor.expired", "creative.project.synchronized"],
+      "assertions": ["A-PRES-02", "A-CANON-01"],
+      "prohibited_events": ["oscillation/duplicate apply", "stale cursor after expiry"]
+    },
+    {
+      "id": "F-BANDWIDTH", "name": "Bandwidth cap", "implementation": "extension_needed",
+      "injection": "test-only bandwidth limiter/proxy config (not present in badconn)",
+      "expected_outcome": "Transfer rate respects cap/priority; interactive ops not starved; progress rate matches cap",
+      "required_events": ["creative.asset.transfer_progressed", "creative.asset.transfer_controlled", "creative.operation.applied"],
+      "assertions": ["A-ASSET-04", "A-NET-04", "A-NET-05", "A-PERF-04"],
+      "prohibited_events": ["60 Hz server/GUI stall", "quota/rate limit exceeded"]
+    },
+    {
+      "id": "F-DISCONNECT", "name": "Client connection interruption", "implementation": "extension_needed",
+      "badconn_modes": ["blackout"],
+      "injection": "reuse badconn blackout preset 10 for link silence plus dev-loop stop/restart/reconnect orchestration",
+      "expected_outcome": "client.disconnected/reconnected events; missing ops replay/snapshot; convergence; offline fork policy",
+      "required_events": ["creative.client.disconnected", "creative.client.reconnected", "creative.project.synchronized"],
+      "assertions": ["A-CANON-02", "A-DUR-02", "A-ASSET-02"],
+      "prohibited_events": ["lost acknowledged op", "silent divergence"]
+    },
+    {
+      "id": "F-TRANSFER-INTERRUPT", "name": "Interrupted file transfer", "implementation": "extension_needed",
+      "injection": "terminate/reset transfer connection or receiver mid-chunk",
+      "expected_outcome": "transfer_failed/queued/started resume from verified offset; final hash verified",
+      "required_events": ["creative.asset.transfer_failed", "creative.asset.transfer_queued", "creative.asset.transfer_started", "creative.asset.transfer_completed", "creative.asset.hash_verified"],
+      "assertions": ["A-ASSET-02", "A-ASSET-03"],
+      "prohibited_events": ["restart from zero where resumable required", "corrupt asset verified"]
+    },
+    {
+      "id": "F-HOST-SHUTDOWN", "name": "Host clean shutdown", "implementation": "extension_needed",
+      "injection": "graceful host stop via supported dev-loop/runtime control during idle/op",
+      "expected_outcome": "Durable canon/mirror persists; successor/restart resumes; authority epoch if migration; no corrupt revision",
+      "required_events": ["creative.operation.persisted", "creative.project.restored", "creative.host.authority_changed"],
+      "assertions": ["A-DUR-03", "A-OP-05"],
+      "prohibited_events": ["lost accepted ops", "corrupt save"]
+    },
+    {
+      "id": "F-HOST-CRASH", "name": "Host crash", "implementation": "extension_needed",
+      "injection": "force kill host mid-op/write/transfer (owned process only)",
+      "expected_outcome": "Last-good/recovery journal; acknowledged-op durability per stated guarantee; successor recovery; placeholder/repair",
+      "required_events": ["creative.project.restored", "creative.operation.persisted", "creative.host.authority_changed"],
+      "assertions": ["A-DUR-01", "A-DUR-03"],
+      "prohibited_events": ["corruption", "silent data loss"]
+    },
+    {
+      "id": "F-CLIENT-CRASH", "name": "Client crash", "implementation": "extension_needed",
+      "injection": "force kill client mid-edit/transfer (owned process only)",
+      "expected_outcome": "Restart recovers durable mirror/drafts; reconnect reconciles; transfer resumes",
+      "required_events": ["creative.project.restored", "creative.client.reconnected", "creative.asset.transfer_started", "creative.asset.transfer_completed"],
+      "assertions": ["A-DUR-01", "A-DUR-02", "A-ASSET-02"],
+      "prohibited_events": ["lost durable state", "corrupt project"]
+    },
+    {
+      "id": "F-PARTITION", "name": "Network partition", "implementation": "extension_needed",
+      "injection": "split client/host or two-host network; orchestrating proxy/preset",
+      "expected_outcome": "No two canonical authorities accept ops; writes restricted/explicit fork; heal reconciles",
+      "required_events": ["creative.project.diverged", "creative.host.stale_rejected", "creative.project.forked", "creative.project.synchronized"],
+      "assertions": ["A-DUR-05", "A-CANON-01", "A-ORDER-03"],
+      "prohibited_events": ["two active canonical authorities", "split-brain double accept", "silent merge"]
+    },
+    {
+      "id": "F-REJOIN-STALE", "name": "Stale host/session rejoin", "implementation": "extension_needed",
+      "injection": "old host/session reconnects after authority epoch migration",
+      "expected_outcome": "creative.host.stale_rejected; old authority relinquishes/syncs read-only; no canon mutation",
+      "required_events": ["creative.host.stale_rejected", "creative.client.reconnected"],
+      "assertions": ["A-DUR-04"],
+      "prohibited_events": ["stale op accepted", "stale host accepts authority"]
+    },
+    {
+      "id": "F-ASSET-CORRUPT", "name": "Corrupted asset bytes/cache", "implementation": "extension_needed",
+      "injection": "flip bytes in transit/cache or supply wrong source content",
+      "expected_outcome": "hash_rejected/quarantined; not available; retry/source fallback; project placeholder state",
+      "required_events": ["creative.asset.hash_rejected", "creative.asset.placeholder_used", "creative.asset.transfer_failed"],
+      "assertions": ["A-ASSET-03", "A-REC-05"],
+      "prohibited_events": ["corrupted asset verified", "corrupted asset consumed"]
+    }
+  ]
+}

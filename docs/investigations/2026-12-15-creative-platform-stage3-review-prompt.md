@@ -1,10 +1,17 @@
 # Stage 3 independent specification audit prompt
 
-**Status:** PREPARED ONLY — independent review has NOT occurred. Do not claim
-this review passed until a separate agent has executed it and recorded findings.
+**Status:** EXECUTED 2026-12-15 by reviewer identity
+`opencode-creative-platform-stage3-review`; findings/corrections/verdict and
+implementation readiness are recorded in
+[`2026-12-15-creative-platform-stage3-review-findings.md`](2026-12-15-creative-platform-stage3-review-findings.md)
+(APPROVE_WITH_CORRECTIONS; all recorded corrections applied; no product
+implementation/build/runtime/Gate 1/Gate 2 claim). The prompt text below remains
+the reproducible review contract.
 
 **Prepared:** 2026-12-15 by `opencode-creative-platform-audit` for the creative
 platform / video editor program.
+**Executed:** 2026-12-15 by `opencode-creative-platform-stage3-review`; see
+`docs/investigations/2026-12-15-creative-platform-stage3-review-findings.md`.
 
 ## You are the independent reviewer
 

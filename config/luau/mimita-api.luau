@@ -1,138 +1,200 @@
 -- Generated from config/luau/capabilities.json by
 -- devscripts/luau-api-docs.py. Completion/documentation stub only.
+-- Registry schema v2; remote_safe and permission metadata live in JSON.
 local mimita = {}
 mimita.log = mimita.log or {}
 function mimita.log.info(text) end
-mimita.log = mimita.log or {}
 function mimita.log.warn(text) end
-mimita.log = mimita.log or {}
 function mimita.log.error(text) end
 mimita.world = mimita.world or {}
 function mimita.world.get_time() end
-mimita.world = mimita.world or {}
 function mimita.world.find_actors(filter) end
 mimita.player = mimita.player or {}
 function mimita.player.input(player_id) end
 mimita.entity = mimita.entity or {}
 function mimita.entity.spawn_part(spec) end
-mimita.entity = mimita.entity or {}
 function mimita.entity.remove_part(part_id) end
 mimita.part = mimita.part or {}
 function mimita.part.set_physics(part_id, props) end
-mimita.part = mimita.part or {}
 function mimita.part.apply_force(part_id, fx, fy, fz) end
-mimita.part = mimita.part or {}
 function mimita.part.get_state(part_id) end
-mimita.part = mimita.part or {}
 function mimita.part.impulse(part_id, ix, iy, iz) end
-mimita.part = mimita.part or {}
 function mimita.part.find_nearest(player_id, radius) end
-mimita.part = mimita.part or {}
-function mimita.part.grab(player_id, part_id, options?) end
-mimita.part = mimita.part or {}
+function mimita.part.grab(player_id, part_id) end
 function mimita.part.set_grab_distance(player_id, distance_m) end
-mimita.part = mimita.part or {}
-function mimita.part.release(player_id, options?) end
-mimita.part = mimita.part or {}
+function mimita.part.release(player_id) end
 function mimita.part.throw(player_id, part_id, speed) end
 mimita.actor = mimita.actor or {}
 function mimita.actor.get_state(actor_id) end
-mimita.actor = mimita.actor or {}
-function mimita.actor.apply_damage(actor_id, amount, kx?, ky?, kz?) end
+function mimita.actor.apply_damage(actor_id, amount, kx, ky, kz) end
 mimita.ui = mimita.ui or {}
 function mimita.ui.notify(text) end
 mimita.sound = mimita.sound or {}
-function mimita.sound.broadcast(name, position, volume?) end
-mimita.sound = mimita.sound or {}
-function mimita.sound.play(name, volume?) end
+function mimita.sound.broadcast(name, position, volume) end
+function mimita.sound.play(name, volume) end
 mimita.game = mimita.game or {}
 function mimita.game.round() end
-mimita.game = mimita.game or {}
 function mimita.game.on_round_phase(fn) end
 function mimita.on_tick(fn) end
 function mimita.on_interact(fn) end
 function mimita.on_attack(fn) end
-mimita.world = mimita.world or {}
 function mimita.world.get_aim_point(player_id) end
-mimita.world = mimita.world or {}
-function mimita.world.raycast(player_id, max_distance_m?) end
+function mimita.world.raycast(player_id, max_distance_m) end
 mimita.npc = mimita.npc or {}
-function mimita.npc.request_goal(actor_id or array<actor_id>, goal) end
-mimita.npc = mimita.npc or {}
-function mimita.npc.clear_goal(actor_id or array<actor_id>) end
+function mimita.npc.request_goal(actor_id, goal) end
+function mimita.npc.clear_goal(actor_id) end
 mimita.profile = mimita.profile or {}
 function mimita.profile.get(player_id) end
-mimita.profile = mimita.profile or {}
 function mimita.profile.grant(player_id, gold, xp, reason, source_event_id) end
-mimita.profile = mimita.profile or {}
 function mimita.profile.save(player_id) end
-mimita.profile = mimita.profile or {}
 function mimita.profile.load(player_id) end
 mimita.reward = mimita.reward or {}
 function mimita.reward.on_kill(fn) end
-mimita.reward = mimita.reward or {}
 function mimita.reward.get_share(kill_id, player_id) end
 mimita.shop = mimita.shop or {}
 function mimita.shop.offers() end
-mimita.shop = mimita.shop or {}
 function mimita.shop.purchase(player_id, offer_id) end
 mimita.combat = mimita.combat or {}
 function mimita.combat.on_hit(fn) end
 mimita.effect = mimita.effect or {}
 function mimita.effect.spawn(spec) end
-mimita.ui = mimita.ui or {}
 function mimita.ui.damage_number(spec) end
 mimita.camera = mimita.camera or {}
 function mimita.camera.shake(pitch, yaw) end
-mimita.actor = mimita.actor or {}
 function mimita.actor.spawn(spec) end
-mimita.actor = mimita.actor or {}
 function mimita.actor.remove(actor) end
-mimita.actor = mimita.actor or {}
 function mimita.actor.heal(actor, amount) end
-mimita.npc = mimita.npc or {}
 function mimita.npc.set_behavior(npc, preset) end
-mimita.npc = mimita.npc or {}
 function mimita.npc.set_loadout(npc, weapon_ids, starting_weapon) end
 mimita.interaction = mimita.interaction or {}
 function mimita.interaction.add(spec) end
-mimita.interaction = mimita.interaction or {}
 function mimita.interaction.on_activate(fn) end
 mimita.trigger = mimita.trigger or {}
 function mimita.trigger.add(spec) end
-mimita.trigger = mimita.trigger or {}
 function mimita.trigger.on_touch(fn) end
-mimita.trigger = mimita.trigger or {}
 function mimita.trigger.on_leave(fn) end
 mimita.environment = mimita.environment or {}
 function mimita.environment.set(spec) end
-mimita.world = mimita.world or {}
 function mimita.world.set_spawn(position) end
-mimita.world = mimita.world or {}
 function mimita.world.return_to_spawn(player_id) end
-mimita.entity = mimita.entity or {}
 function mimita.entity.spawn_item(spec) end
-mimita.entity = mimita.entity or {}
 function mimita.entity.remove_item(instance_id) end
 mimita.item = mimita.item or {}
 function mimita.item.pickup(player_id, instance_id) end
-mimita.item = mimita.item or {}
-function mimita.item.drop(player_id, item_id, options?) end
-mimita.profile = mimita.profile or {}
+function mimita.item.drop(player_id, item_id) end
 function mimita.profile.has_item(player_id, item_id) end
-mimita.profile = mimita.profile or {}
 function mimita.profile.items(player_id) end
-mimita.player = mimita.player or {}
-function mimita.player.grant_weapon(player_id, weapon_id, options?) end
-mimita.player = mimita.player or {}
+function mimita.player.grant_weapon(player_id, weapon_id) end
 function mimita.player.equip_weapon(player_id, weapon_id) end
-mimita.player = mimita.player or {}
 function mimita.player.unequip_weapon(player_id) end
-mimita.player = mimita.player or {}
 function mimita.player.weapon_state(player_id) end
-mimita.actor = mimita.actor or {}
-function mimita.actor.grab(player_id, actor_id, options?) end
-mimita.actor = mimita.actor or {}
-function mimita.actor.release(player_id, options?) end
-mimita.actor = mimita.actor or {}
+function mimita.actor.grab(player_id, actor_id) end
+function mimita.actor.release(player_id) end
 function mimita.actor.throw(player_id, speed) end
+function wait(seconds) end
+mimita.functions = mimita.functions or {}
+function mimita.functions.list(filter) end
+function mimita.functions.describe(name) end
+function mimita.functions.call(name) end
+mimita.vehicle = mimita.vehicle or {}
+function mimita.vehicle.list() end
+function mimita.vehicle.observe(handle) end
+function mimita.vehicle.claim_controller(handle, owner) end
+function mimita.vehicle.release_controller(handle, owner) end
+function mimita.vehicle.set_controls(handle, controls) end
+function mimita.vehicle.set_input_gate(handle, frozen) end
+function mimita.vehicle.set_boost_policy(handle, policy) end
+function mimita.vehicle.reset(handle, pose) end
+function mimita.vehicle.spawn(spec) end
+function mimita.vehicle.despawn(handle) end
+function mimita.vehicle.pads() end
+mimita.ball = mimita.ball or {}
+function mimita.ball.observe() end
+function mimita.ball.reset(pose) end
+mimita.team = mimita.team or {}
+function mimita.team.set(target, team) end
+function mimita.team.roster() end
+mimita.score = mimita.score or {}
+function mimita.score.get() end
+function mimita.score.set(blue, orange) end
+mimita.mode = mimita.mode or {}
+function mimita.mode.commit(revision, state, events) end
+function mimita.mode.read() end
+mimita.ai = mimita.ai or {}
+function mimita.ai.load_model(manifest_id) end
+function mimita.ai.create_session(model, shape) end
+function mimita.ai.infer(session, tensor) end
+function mimita.ai.poll(job) end
+function mimita.ai.run_for_test(session, tensor) end
+function mimita.ai.destroy(session) end
+function mimita.ui.announce(text, seconds) end
+function mimita.vehicle.bot_config() end
+mimita.gui = mimita.gui or {}
+function mimita.gui.begin() end
+function mimita.gui.window() end
+function mimita.gui.panel() end
+function mimita.gui.label() end
+function mimita.gui.button() end
+function mimita.gui.checkbox() end
+function mimita.gui.slider() end
+function mimita.gui.text_input() end
+function mimita.gui.draw_rect() end
+function mimita.gui.draw_text() end
+function mimita.gui.scroll_begin() end
+function mimita.gui.scroll_end() end
+function mimita.gui.clip_begin() end
+function mimita.gui.clip_end() end
+function mimita.gui.drop_target() end
+function mimita.gui.set_focus() end
+function mimita.gui.screen_size() end
+function mimita.gui.on_drop() end
+mimita.app = mimita.app or {}
+function mimita.app.register() end
+function mimita.app.navigate() end
+function mimita.app.current() end
+function mimita.app.list() end
+function mimita.app.time() end
+mimita.state = mimita.state or {}
+function mimita.state.get() end
+function mimita.state.set() end
+function mimita.state.all() end
+function mimita.state.clear() end
+function mimita.state.schema() end
+mimita.input = mimita.input or {}
+function mimita.input.cursor() end
+function mimita.input.key_down() end
+function mimita.input.key_pressed() end
+function mimita.input.mouse_down() end
+mimita.window = mimita.window or {}
+function mimita.window.info() end
+function mimita.window.set_cursor_mode() end
+mimita.clipboard = mimita.clipboard or {}
+function mimita.clipboard.get() end
+function mimita.clipboard.set() end
+mimita.notification = mimita.notification or {}
+function mimita.notification.show() end
+mimita.project = mimita.project or {}
+function mimita.project.file_list() end
+function mimita.project.file_read() end
+function mimita.project.file_write() end
+mimita.file_dialog = mimita.file_dialog or {}
+function mimita.file_dialog.open() end
+function mimita.file_dialog.save() end
+mimita.job = mimita.job or {}
+function mimita.job.start() end
+function mimita.job.poll() end
+function mimita.job.cancel() end
+function mimita.job.on_complete() end
+mimita.video = mimita.video or {}
+function mimita.video.project_state() end
+function mimita.video.queue_open() end
+mimita.render = mimita.render or {}
+function mimita.render.postfx() end
+mimita.creative = mimita.creative or {}
+function mimita.creative.create_project() end
+function mimita.creative.open_project() end
+function mimita.creative.submit() end
+function mimita.creative.query() end
+function mimita.creative.undo() end
+function mimita.creative.redo() end
+function mimita.app.now_ms() end

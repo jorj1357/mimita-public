@@ -52,6 +52,19 @@ struct ConsoleCommand {
     std::string dateAdded;
     CommandCategory category = CommandCategory::Uncategorized;
     std::vector<std::string> aliases;
+    // Optional discoverable-capability metadata. Defaults are filled by the
+    // shared capability registry at registration time; a command may set
+    // explicit owner/source/permission/remote-safe/effect/event metadata.
+    std::string owner;
+    std::string sourceLocation;
+    std::string permission;
+    bool remoteSafe = false;
+    std::string sideEffects;
+    std::string reversibility;
+    bool persistentState = false;
+    std::vector<std::string> emittedEvents;
+    std::string example;
+    std::vector<std::string> contexts;
 };
 
 class Terminal {
@@ -75,6 +88,10 @@ public:
     void registerCommand(const ConsoleCommand& cmd, const std::string& dateAdded, CommandCategory category);
     void execute(const std::string& input);
     void executeWithRequestId(const std::string& input, const std::string& requestId);
+    // Capability-registry dispatch: invoke one already-registered command
+    // handler directly with explicit arguments (no string re-tokenization).
+    bool invokeRegisteredCommand(const std::string& name,
+                                 const std::vector<std::string>& args);
     // Expand the shared config/command-aliases.json table for any command
     // surface (chat/voice as well as the local terminal). One owner, no
     // duplicate alias list (2026-12-10 alias report).

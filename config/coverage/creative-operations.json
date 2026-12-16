@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "project_schema_version": 2,
+  "min_supported_schema_version": 1,
+  "max_operation_bytes": 65536,
+  "max_arguments_bytes": 65536,
+  "max_operation_id_length": 128,
+  "max_project_id_length": 64,
+  "max_history_entries": 100000,
+  "authority": "offline-in-process",
+  "operation_types": [
+    "create",
+    "set",
+    "delete",
+    "keyframe",
+    "import",
+    "render",
+    "transaction",
+    "undo",
+    "redo",
+    "fork"
+  ],
+  "capabilities": [
+    "read",
+    "write",
+    "create",
+    "delete",
+    "keyframe",
+    "import",
+    "render",
+    "fork",
+    "undo",
+    "redo",
+    "admin"
+  ],
+  "registered_object_types": [
+    "test_object",
+    "world_object",
+    "clip",
+    "track",
+    "camera",
+    "marker",
+    "music",
+    "render_job",
+    "asset"
+  ]
+}

@@ -613,12 +613,25 @@ above. It does not reduce the target.
   `object:<stable-id>`); the selector resolves to stable object identity, never
   to a folder position. The manifest kind stays the schema-valid world/editor
   pair so existing project revisions remain readable.
-- **Registry.** Every callable entry is declared once with `name`, `version`,
-  `context`, `capability`, `args`, `result`, `owner` (source path), `authority`,
-  `failure`, and `proof_event`. `config/luau/capabilities.json` is generated from
-  that declaration and is the source for editor completion and documentation.
-  The C++ dispatcher refuses any name absent from the declaration and emits
-  `luau.api.denied`.
+- **Registry.** Every callable entry is declared once. Schema v2
+  (`config/luau/capabilities.json`, `schema_version: 2`) carries `name`,
+  `namespace`, `kind` (`lua`/`console`/`native`), `version`, `context` and
+  `contexts`, `capability` and `permission`, structured `args`
+  (`name`/`type`/`required`/`default`/`description`), `result`/`returns`,
+  `source_location`, `owner`, `description`, `authority`, `failure`,
+  `side_effects`, `reversibility`, `persistent_state`, exact `emitted_events`,
+  `example`, `remote_safe`, and `proof_event` compatibility metadata. The
+  runtime registry loads this declaration, merges live `ConsoleCommand` and
+  native adapter registrations into the same discovery view, validates every
+  Lua entry against the installed bindings in both directions, and refuses any
+  unregistered or non-declared call with `luau.api.denied` and
+  `creative.capability.denied`. `devscripts/luau-api-docs.py` validates schema,
+  duplicate names, owner/source existence, source event literals, remote-safe
+  read-only policy, Lua binding coverage and generated reference/stub freshness;
+  `--check` is the CI entry point. The generated reference
+  (`docs/specs/mods/luau-api-reference.md`) and completion stub
+  (`config/luau/mimita-api.luau`) must be regenerated in the same change as any
+  registry edit.
 - **Lifecycle.** On authoritative session start the host reads the current
   project's working scripts, verifies hashes, compiles each candidate, and loads
   in manifest order. A failed candidate is skipped or, for a reload, leaves the
@@ -678,6 +691,58 @@ gives default-deny for authored files without changing the legacy manifest
 semantics where an empty list means unrestricted. Part ownership is tracked per
 script and leftovers are removed on stop/unregister/delete
 (`luau.script.cleanup`).
+
+### Discoverable capability registry (C02, issue-0e45626f7eda, 2026-12-15)
+
+- **One registry, one metadata contract.** Console commands, Lua bindings and
+  native adapter capabilities share `CapabilityRegistry` metadata and discovery.
+  `functions list [filter]` filters name/namespace/kind/source/description;
+  `functions describe <name>` prints source, owner, description, contexts,
+  permission, remote-safe, arguments with types/defaults, returns, side effects,
+  reversibility, persistent-state flag, exact emitted events and example.
+  `functions validate` prints PASS/FAIL with entry counts and issues.
+- **Execution.** `functions call <name> [args...]` dispatches a console command
+  or a registered Lua capability through the same sandbox/API dispatcher (server
+  authority checks still apply) and emits `creative.capability.called` or
+  `creative.capability.denied`. Lua scripts query the same registry with
+  `mimita.functions.list(filter?, options?)`,
+  `mimita.functions.describe(name, options?)` and
+  `mimita.functions.call(name, ...)`; options accept `remote`, `principal`,
+  `permissions` for remote-safe filtered discovery. `functions call` refuses a
+  Lua capability absent from the caller's declared manifest and never bypasses
+  the target binding's own capability/authority checks.
+- **Permissions and remote-safe discovery.** Local console uses `*`. Lua scripts
+  use their declared capability manifest. Remote discovery/calling
+  (`functions remote <principal> <permissions> [filter]` and
+  `functions remote_call <principal> <permissions> <name> [args...]`, or Lua
+  options with `remote=true`) returns only entries whose `remote_safe` flag is
+  true and whose permission is granted. Remote-safe entries must be read-only
+  and non-persistent; private console commands, mutating gameplay capabilities,
+  and native/OS/filesystem namespaces are never remote-safe. Attempts to call a
+  non-remote-safe or unpermitted capability emit both
+  `creative.capability.denied` and `luau.api.denied` with
+  `principal_id`/`capability`/`context`/`reason_code`/`required_capability`, and
+  cause no side effect.
+- **Events.** `creative.capability.described` is emitted on describe/list
+  queries with exact metadata fields and `registry_version`; remote list emits
+  one bounded descriptor per allowed entry so absence of a non-remote-safe entry
+  is independently observable. `creative.capability.called` carries
+  `capability`, `principal_id`, `context`, `args_digest`, `result=ok`,
+  `duration_ms`, `tick`, `call_id`; `luau.api.call` is emitted on first use and
+  aggregated at most once per second per script/capability with `api`, `calls`,
+  `denied` (fixing the previously declared-but-unemitted proof event).
+  `luau.api.denied` and `creative.capability.denied` fire on manifest,
+  context/authority, unknown-capability, permission and remote-safe denials.
+- **No native/OS/file escape.** The registry schema rejects forbidden native/OS/
+  filesystem namespaces/names, the sandbox still strips
+  `io/os/package/debug/require/dofile/loadfile`, and no unrestricted native
+  function or file primitive is registered.
+- **Runtime proof.** `devscripts/scenarios/capability_registry_v1.json` covers
+  console validate/list/describe/call/remote/remote_call and the
+  `capability-probe` demo Lua script (functions list/describe/call, remote
+  filtering, denied permission and denied remote-safe call with no
+  `luau.world.part_spawned` side effect). Offline regression/mutation checks:
+  `devscripts/quality/test_capability_registry.py`.
 
 ### Sandbox capabilities: items, weapons, grab, prompts, remote project (2026-12-10)
 
@@ -1283,3 +1348,73 @@ proven 1:1.
 
 Context: `issue-f671d8d149fd`; the capability map is
 [luau-rpg-capability-gap.md](luau-rpg-capability-gap.md).
+
+### 2026-12-15 — Discoverable capability registry v2 (C02)
+
+Decision: promote `config/luau/capabilities.json` from static metadata to the
+runtime-validated schema-v2 declaration behind one unified registry for Lua
+bindings, console commands and native adapters; expose console `functions
+list/describe/call/validate/remote/remote_call` and Lua
+`mimita.functions.list/describe/call`; enforce permission/context/remote-safe
+policy and emit `creative.capability.{described,called,denied}` plus the
+aggregated `luau.api.call` proof event. Rationale: issue-0e45626f7eda requires
+humans/AI agents to discover, understand and execute authorized capabilities
+without inspecting the repository, with drift proof and no raw native/OS/file
+exposure. Alternatives rejected: static docs-only metadata (drifts and cannot
+enforce permissions), separate console/Lua registries (two owners and duplicate
+metadata), exposing console commands remotely by default (private state), and
+emitting only per-call `luau.api.call` without aggregation (log volume at 60 Hz).
+Remote-safe entries are restricted to read-only, non-persistent entries and must
+be explicitly listed; forbidden native/OS/filesystem namespaces are rejected by
+both runtime and `devscripts/luau-api-docs.py --check`. Falsifiable check:
+`python devscripts/quality/test_capability_registry.py` passes current registry
+and intentional duplicate/missing-field/missing-event/renamed-binding/stale-doc/
+remote-leak mutations; runtime scenario `devscripts/scenarios/capability_registry_v1.json`
+passes with described/called/denied/luau.api.call/denied events and no
+`luau.world.part_spawned` side effect. Context: `issue-0e45626f7eda`,
+`ctx-2375c6142752`.
+
+### 2026-12-16 — C03 Lua-native application layer (editor context, default-deny, GUI bindings, hot reload state/jobs)
+
+Decision: extend the existing Luau host with an explicit `editor` script context
+(kind `editor_automation`, `@context editor`, optional `@state_schema N`) ticked
+with presentation runtimes and rendered through a bounded immediate-mode widget
+host (`src/luau/luau-app-ui.{h,cpp}`) that dispatches every draw/input/scroll/
+focus operation to the existing ui-system/gui-coord/ui-text-input owners. Add
+reviewed `mimita.gui.*`, `app.*`, `state.*`, `input.*`, `window.*`, `clipboard.*`,
+`notification.show`, `project.file_*`, `file_dialog.*`, `job.*`, `video.*`,
+`render.postfx`, and `creative.*` (same C01 operation envelope) bindings with
+schema-v2 registry entries. Empty capability manifests are default-deny in all
+contexts (`world`/server, `editor`, `client`, `luau_eval`, scratchpad/editor
+Run); unsafe libraries (`io/os/package/debug/require/dofile/loadfile/load/
+loadstring/getfenv/setfenv`) are stripped in both the host and `LuauRuntime`,
+and `LuauRuntime` gates C01 `creative.*` functions through its manifest (empty
+list denies; console `luau_eval` is an explicit reviewed `creative.*` grant so
+existing C01 scenarios remain valid). Hot reload compiles candidates per script;
+an invalid candidate emits `luau.script.failed` + `code_editor.live_reload.rejected`
+with file/line/active hash while peers and the previous valid VM for that id stay
+active. Script state lives in a host-owned `mimita.state` table; same-schema
+reloads preserve it (`luau.script.state.preserved`), schema changes call
+`migrateState(oldSchema, oldState)` or discard explicitly
+(`luau.script.state.migrated`/`discarded`). Background jobs capture the VM
+generation; completion/callbacks are delivered only at a host tick on the same
+live generation, and reload/unload cancels pending jobs
+(`luau.job.cancelled` `script_reloaded`/`generation_unloaded`). File access and
+file dialogs are confined to the active project working directory; remote-safe
+remains false for all new mutating/GUI bindings. Rationale: issue-85403918c14e
+requires Lua-authored windows/layouts/buttons/input/hover/drag-drop/focus/
+clip/scroll/resize/shared widgets/app navigation/state/capability-registry/
+operation-API integration and a minimal Lua-only reload demo without rebuilding
+C++. Alternatives rejected: a new Lua-only GUI toolkit (duplicates ui-system),
+keeping empty-manifest allow-all (sandbox escape), whole-batch reload rejection
+(hides valid peers and drops last-good), cross-thread Lua callbacks (UAF/VM
+generation risk), and unrestricted OS paths/dialogs (violates project scope).
+Falsifiable check: `devscripts/scenarios/lua_app_layer_v1.json` exercises the
+demo project across editor/client/server contexts and asserts operation applied
+from a button click, focus/typing/drop/scroll/resize target events, positive and
+denied window/input/file/dialog/job/notification/audio/video/PostFX/creative
+events, per-script reject with peer applied, state preserved + migrated,
+job cancelled with no post-unload completion, and reload latency <=1500 ms;
+offline `devscripts/quality/test_lua_app_layer.py` validates the static
+contract and 5 mutations; runtime PASS evidence is tracked on the issue. Context:
+`issue-85403918c14e`, `ctx-59a8f7e88486`.

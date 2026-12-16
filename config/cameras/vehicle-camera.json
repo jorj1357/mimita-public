@@ -4,16 +4,17 @@
   // Rocket League camera body. Distance/height are metres, angle is degrees
   // (negative looks down), fov is degrees. Presentation only.
   // "distanceM": 2.20,
-  "distanceM": 2.0,
-  // "distanceM": 1.7,
+  // "distanceM": 2.0,
+  "distanceM": 1.7,
   // "distanceM": 1.1,
   // "distanceM": 1.0,
-  // "heightM": 0.90,
-  "heightM": 0.70,
+  "heightM": 0.90,
+  // "heightM": 0.70,
   // "heightM": 0.50,
   // "heightM": 0.30,
   // "heightM": 1.30,
-  "pitchDeg": -7.0,
+  // "pitchDeg": -7.0,
+  "pitchDeg": -15.0,
   "fovDeg": 110.0,
   // Rocket League stiffness, 0.0-1.0. 1.0 = glued to the car with no
   // trailing lag and no sway. 0.5 = three car lengths of trailing at top
@@ -24,8 +25,9 @@
   // Independent rotation alignment. 1.0 removes rotational lag; use a lower
   // value only when deliberate yaw/pitch trailing is wanted.
   // "rotationalStiffness": 1.0,
+  "rotationalStiffness": 0.5,
   // "rotationalStiffness": 0.95,
-  "rotationalStiffness": 0.99,
+  // "rotationalStiffness": 0.99,
   // 0 follows the car nose; 1 restores the old velocity-blended look.
   // "velocityInfluence": 0.0,
   "velocityInfluence": 1.0,
@@ -99,11 +101,14 @@
   //   JZR           110 / 100 / -5 / 270, stiffness 0.50, swivel 5.00, transition 1.50
   //                  (community-reported; not on Liquipedia's player list)
   "ballCam": {
-    "distanceM": 2.60,
-    "heightM": 1.20,
+    // "distanceM": 2.60,
+    "distanceM": 1.7,
+    // "heightM": 1.20,
+    "heightM": 0.9,
+    // "pitchDeg": -7.0,
+    "pitchDeg": -15.0,
     // Creator-selected 2026-12-09: the -7 base must be respected while the
     // ball is visible. Live-edit any of these values.
-    "pitchDeg": -7.0,
     "fovDeg": 110.0,
     "stiffness": 1.0,
     "rotationalStiffness": 1.0,

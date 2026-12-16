@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "replay/replay-export.h"
+#include "replay/replay-capture.h"
 #include "replay/replay-factory.h"
 
 #include <GLFW/glfw3.h>
@@ -101,11 +102,10 @@ void registerReplayPlaybackCommands()
         "replay.stop", "Stop replay recording or playback", "replay.stop",
         [](const std::vector<std::string>&) {
             if (REPLAY_RECORDER.isRecording()) {
-                REPLAY_RECORDER.stopRecording();
-                const std::string path = generateReplayExportPath();
-                const bool exported = REPLAY_RECORDER.exportToJSON(path);
+                std::string error;
+                const std::string path = ReplayCapture::stopInteractiveRecording(REPLAY_RECORDER, true, &error);
                 Terminal::instance().addLog(
-                    exported
+                    (!path.empty() && error.empty())
                         ? "[REPLAY] Recording stopped and saved to " + path
                         : "[ERROR] Replay stopped but export failed: " + path
                 );

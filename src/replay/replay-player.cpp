@@ -1,4 +1,5 @@
 #include "replay.h"
+#include "replay/replay-capture.h"
 
 #include <cstdio>
 #include <algorithm>
@@ -177,6 +178,7 @@ void ReplayPlayer::beginPlayback() {
     KillfeedConfig::instance().load();
     KillfeedManager::instance().setMode(KillfeedConfig::instance().data().mode);
     rebuildInterpolatedFrameAtTick();
+    ReplayCapture::onPlayerPlaybackStarted(*this);
     printf("[REPLAY] Playback started ticks=%u currentTick=%u isPlaying=%d\n",
            mHeader.tickCount, mCurrentTick, (int)mPlaying);
 }

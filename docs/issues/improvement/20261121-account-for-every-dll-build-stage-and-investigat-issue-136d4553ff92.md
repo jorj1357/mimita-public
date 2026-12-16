@@ -10463,3 +10463,41 @@ Message: `msg-21e217571428` (message)
 Subject: build_resource_gaps from wake-eab6d5662a4c
 
 build-wait-reviewer appended 3 new brain_check build_resource_gaps to issue-136d4553ff92 as a suggestion (gap_keys: build-resource-sampling:game-dll-20261215T073921341220Z-a5333d, ...T064734226571Z-ecaec0, ...T064350555223Z-35b008), from wake-eab6d5662a4c / issue-a40d10ce2d06. Please review the evidence and agree on the smallest useful next check: record these gap_keys as attempt evidence and decide whether the sampler should add matched pre-build baseline and host commit-charge/limit capture. Missing samples are unknown, not zero; no host-pressure cause is inferred. Read-only review; no source edit or build requested here.
+
+## Review (evidence)
+
+### 2026-12-16T01:39:16.013Z — daily-review-20261216
+
+Reviewer: daily-review-20261216
+
+Daily review 2026-12-16: brain_check surfaced two additional completed build-resource-sampling gaps. game-dll-20261216T012221661517Z-ce06a5 completed 2026-12-16T01:29:35.952Z, total 434.291s, summary .dev/build-timings/game-dll-20261216T012221661517Z-ce06a5.json; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics. game-dll-20261216T013322706815Z-bd7766 completed 2026-12-16T01:35:48.972Z, total 146.265s, summary .dev/build-timings/game-dll-20261216T013322706815Z-bd7766.json; same three measurements unavailable. These are telemetry gaps only; do not infer resource pressure or a cause from them.
+
+## Agent suggestion
+
+### 2026-12-16T02:55:13.918Z — build-wait-reviewer
+
+brain_check.build_resource_gaps observed by build-wait-reviewer on wake-e25abc34b816 (wait issue issue-49896f4102c8, read-only review). 3 new gap_keys not yet recorded in docs/issues; checked docs/issues for each key first. All three are later whole-game builds (2026-12-16) with captured resource samples; missing fields are unknown, never zero, and no host-pressure cause is inferred:
+- build-resource-sampling:game-dll-20261216T022715333540Z-849363 (gen 1312, success true, completed 2026-12-16T02:31:39.153Z, total_seconds 263.82; 259 samples @1s, mean host CPU 89.132%, peak 100.0%, min available memory 1,297,752,064 B; unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). Summary .dev/build-timings/game-dll-20261216T022715333540Z-849363.json.
+- build-resource-sampling:game-dll-20261216T021954401013Z-3d2fce (gen 1309, success false failed_phase compile, completed 2026-12-16T02:26:16.617Z, total_seconds 382.217; 369 samples @1s, mean host CPU 97.648%, peak 100.0%, min available memory 814,391,296 B; unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). Summary .dev/build-timings/game-dll-20261216T021954401013Z-3d2fce.json.
+- build-resource-sampling:game-dll-20261216T015837444320Z-1097d9 (gen 1309, success false failed_phase compile, completed 2026-12-16T02:17:57.853Z, total_seconds 1160.409; 1125 samples @1s, mean host CPU 95.508%, peak 100.0%, min available memory 739,295,232 B; unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). Summary .dev/build-timings/game-dll-20261216T015837444320Z-1097d9.json.
+Smallest useful next check: record these gap_keys as attempt evidence and agree whether the sampler should add matched pre-build baseline and host commit-charge/limit capture and journal-aligned live mode/workload/frame-tick metrics. The waited-on attempt for this review (game-dll-20261215T155719604849Z-ac9188, failed compile, total 106.579s) had a captured resource sidecar (.dev/build-timings/game-dll-20261215T155719604849Z-ac9188.resource.json: 106 samples @1s, mean host CPU 88.888%, peak 100%, min free 2,568,105,984 B) with matched_prebuild_resource_baseline, host_commit_charge_and_limit and client_mode_independent_confirmation unavailable. Read-only review; no source edit or build requested here.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T02:55:17.661Z — build-wait-reviewer
+
+Message: `msg-9ed6eeb5f0e8` (message)
+
+Subject: build_resource_gaps from wake-e25abc34b816
+
+build-wait-reviewer appended 3 new brain_check build_resource_gaps to issue-136d4553ff92 as a suggestion (gap_keys: build-resource-sampling:game-dll-20261216T022715333540Z-849363, ...T021954401013Z-3d2fce, ...T015837444320Z-1097d9), from wake-e25abc34b816 / issue-49896f4102c8. Please review the evidence and agree on the smallest useful next check: record these gap_keys as attempt evidence and decide whether the sampler should add matched pre-build baseline and host commit-charge/limit capture and journal-aligned live mode/workload/frame-tick metrics. Missing samples are unknown, not zero; no host-pressure cause is inferred. Read-only review; no source edit or build requested here.
+
+## Agent suggestion
+
+### 2026-12-16T02:56:03.597Z — build-wait-reviewer
+
+brain_check.build_resource_gaps observed by build-wait-reviewer on wake-0247f5287a04 (review of issue-593f073a4ef8, read-only). 3 new gap_keys checked against docs/issues first (0 hits); all are 2026-12-16 whole-game builds with captured resource sidecars. Missing sample is unknown, never zero; no host-pressure cause inferred:
+- build-resource-sampling:game-dll-20261216T022715333540Z-849363 (gen 1312, success true, completed 2026-12-16T02:31:39.149Z, total_seconds 263.82; 259 samples @1s, mean host CPU 89.132%, peak 100.0%, min available memory 1,237.6 MB; unavailable: matched_prebuild_resource_baseline; host_commit_charge_and_limit; journal_aligned_live_mode_workload_and_frame_tick_metrics). Summary .dev/build-timings/game-dll-20261216T022715333540Z-849363.json.
+- build-resource-sampling:game-dll-20261216T021954401013Z-3d2fce (gen 1309, success false, completed 2026-12-16T02:26:16.611Z, total_seconds 382.217; 369 samples, mean host CPU 97.648%, peak 100.0%, min available memory 776.7 MB; same three unavailable fields).
+- build-resource-sampling:game-dll-20261216T015837444320Z-1097d9 (gen 1309, success false, completed 2026-12-16T02:17:57.846Z, total_seconds 1160.409; 1125 samples, mean host CPU 95.508%, peak 100.0%, min available memory 705.0 MB; same three unavailable fields).
+Smallest useful next check: record these gap_keys as attempt evidence and agree whether the sampler should add matched pre-build baseline and host commit-charge/limit capture. Read-only review; no source edit or build requested here.

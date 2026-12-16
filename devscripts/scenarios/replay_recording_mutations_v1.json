@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "id": "replay_recording_mutations_v1",
+  "description": "C05 mutation/regression rejection (M-REC-01/M-REC-02, A-REC-01/02/05): replay.verify must reject corrupted source hash, omitted capture category in footer summary, changed recorded actor ID (rehashed), and missing source; assert rejection events/reasons and prohibit verify.completed/source substitution. Run prepare-mutations first. Uses lightweight vehicle_freeplay isolated run as a command host; no recording is created here.",
+  "launch": {
+    "profile": "vehicle-freeplay",
+    "launch_mode": "60",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless"
+  },
+  "setup": [
+    {
+      "id": "seated",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 120
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2
+    }
+  ],
+  "steps": [
+    {
+      "id": "verify_hash_flip",
+      "command": "replay.verify",
+      "args": [
+        "replays/capture-tests/hash_flip.replaylog.jsonl"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_verify_hash_flip",
+      "wait_for_event": "replay.verify.failed",
+      "where": {
+        "path": "replays/capture-tests/hash_flip.replaylog.jsonl"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "verify_omit_category",
+      "command": "replay.verify",
+      "args": [
+        "replays/capture-tests/omit_category.replaylog.jsonl"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_verify_omit_category",
+      "wait_for_event": "replay.verify.failed",
+      "where": {
+        "path": "replays/capture-tests/omit_category.replaylog.jsonl"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "verify_actor_id_change",
+      "command": "replay.verify",
+      "args": [
+        "replays/capture-tests/actor_id_change.replaylog.jsonl"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_verify_actor_id_change",
+      "wait_for_event": "replay.verify.failed",
+      "where": {
+        "path": "replays/capture-tests/actor_id_change.replaylog.jsonl"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "verify_missing",
+      "command": "replay.verify",
+      "args": [
+        "replays/capture-tests/does-not-exist.replaylog.jsonl"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_verify_missing",
+      "wait_for_event": "replay.verify.failed",
+      "where": {
+        "path": "replays/capture-tests/does-not-exist.replaylog.jsonl"
+      },
+      "timeout_seconds": 90
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-REC-MUT-VERIFY-FAILED",
+      "type": "event_count_at_least",
+      "event": "replay.verify.failed",
+      "minimum": 4
+    },
+    {
+      "id": "A-REC-MUT-SOURCE-REJECTED",
+      "type": "event_count_at_least",
+      "event": "replay.source.rejected",
+      "minimum": 4
+    },
+    {
+      "id": "A-REC-MUT-HASH-REASON",
+      "type": "event_field_count_at_least",
+      "event": "replay.verify.failed",
+      "field": "reason",
+      "equals": "source_hash_mismatch",
+      "minimum": 1
+    },
+    {
+      "id": "A-REC-MUT-MISSING-REASON",
+      "type": "event_field_count_at_least",
+      "event": "replay.verify.failed",
+      "field": "reason",
+      "equals": "source_missing",
+      "minimum": 1
+    },
+    {
+      "id": "A-REC-MUT-NO-VERIFY-COMPLETED",
+      "type": "event_absent",
+      "event": "replay.verify.completed"
+    },
+    {
+      "id": "A-REC-MUT-NO-EXPORT-FAILED",
+      "type": "event_absent",
+      "event": "replay.export.failed"
+    }
+  ],
+  "timeout_seconds": 180
+}

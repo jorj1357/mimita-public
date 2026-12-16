@@ -1,11 +1,471 @@
 #include "devtools/terminal.h"
 #include "devtools/command-search.h"
+#include "debug/structured-log.h"
+#include "luau/capability-registry.h"
+#include "luau/luau-script-host.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
+#include <sstream>
 #include <string>
 #include <vector>
+
+namespace {
+
+double capabilityNowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(
+        steady_clock::now().time_since_epoch()).count();
+}
+
+std::string joinFrom(const std::vector<std::string>& args, size_t start,
+                     const char* separator = " ")
+{
+    std::string out;
+    for (size_t i = start; i < args.size(); ++i)
+    {
+        if (!out.empty())
+            out += separator;
+        out += args[i];
+    }
+    return out;
+}
+
+std::string formatCapabilityArgs(const CapabilityRegistry::Capability& cap)
+{
+    if (cap.args.empty())
+        return "(none)";
+    std::string out;
+    for (const auto& arg : cap.args)
+    {
+        if (!out.empty())
+            out += ", ";
+        out += arg.name + ": " + arg.type;
+        if (!arg.required)
+            out += "?=" + (arg.defaultValue.empty() ? "nil" : arg.defaultValue);
+    }
+    return out;
+}
+
+std::string formatCapabilityEvents(const CapabilityRegistry::Capability& cap)
+{
+    std::string out;
+    for (const std::string& event : cap.emittedEvents)
+    {
+        if (!out.empty())
+            out += ", ";
+        out += event;
+    }
+    return out;
+}
+
+std::string formatCapabilityContexts(const CapabilityRegistry::Capability& cap)
+{
+    std::string out;
+    for (const std::string& context : cap.contexts)
+    {
+        if (!out.empty())
+            out += ",";
+        out += context;
+    }
+    return out;
+}
+
+void printCapabilitySummary(const CapabilityRegistry::Capability& cap,
+                            Terminal& terminal)
+{
+    char line[1024];
+    snprintf(line, sizeof(line), "  %-34s %-7s %-14s remote_safe=%-5s %s",
+             cap.name.c_str(), cap.kind.c_str(),
+             cap.namespaceName.c_str(),
+             cap.remoteSafe ? "true" : "false",
+             cap.description.c_str());
+    terminal.addLog(line);
+}
+
+void printCapabilityDetails(const CapabilityRegistry::Capability& cap,
+                            Terminal& terminal)
+{
+    terminal.addLog("--- " + cap.name + " ---");
+    terminal.addLog("  Namespace: " + cap.namespaceName);
+    terminal.addLog("  Kind: " + cap.kind);
+    terminal.addLog("  Source: " + cap.sourceLocation);
+    terminal.addLog("  Owner: " + cap.owner);
+    terminal.addLog("  Description: " + cap.description);
+    terminal.addLog("  Context: " + formatCapabilityContexts(cap));
+    terminal.addLog("  Permission: " + cap.permission);
+    terminal.addLog(std::string("  Remote-safe: ") +
+                    (cap.remoteSafe ? "true" : "false"));
+    terminal.addLog("  Arguments: " + formatCapabilityArgs(cap));
+    for (const auto& arg : cap.args)
+    {
+        std::string text = "    - " + arg.name + ": " + arg.type;
+        if (!arg.required)
+            text += " default=" + (arg.defaultValue.empty() ? "nil" : arg.defaultValue);
+        else
+            text += " required";
+        if (!arg.description.empty())
+            text += " - " + arg.description;
+        terminal.addLog(text);
+    }
+    terminal.addLog("  Returns: " + cap.returnType);
+    terminal.addLog("  Side effects: " + cap.sideEffects);
+    terminal.addLog("  Reversibility: " + cap.reversibility);
+    terminal.addLog(std::string("  Persistent state: ") +
+                    (cap.persistentState ? "true" : "false"));
+    terminal.addLog("  Emitted events: " + formatCapabilityEvents(cap));
+    terminal.addLog("  Example: " + cap.example);
+}
+
+CapabilityRegistry::Principal parseRemotePrincipal(
+    const std::vector<std::string>& args, size_t principalIndex,
+    size_t permissionsIndex)
+{
+    CapabilityRegistry::Principal principal;
+    principal.remote = true;
+    principal.id = principalIndex < args.size() ? args[principalIndex]
+                                                : std::string("remote");
+    if (permissionsIndex < args.size())
+    {
+        std::string permissions = args[permissionsIndex];
+        for (char& c : permissions)
+            if (c == ',')
+                c = ' ';
+        std::istringstream stream(permissions);
+        std::string token;
+        while (stream >> token)
+            principal.permissions.insert(token);
+    }
+    if (principal.permissions.empty())
+        principal.permissions.insert("none");
+    return principal;
+}
+
+void emitLuauApiDenied(const std::string& capability,
+                       const CapabilityRegistry::Principal& principal,
+                       const std::string& context,
+                       const std::string& reasonCode,
+                       const std::string& requiredCapability)
+{
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "luau.api.denied", "capability-denied", reasonCode, 0,
+        nlohmann::json{{"api", capability},
+                       {"capability", capability},
+                       {"principal_id", principal.id},
+                       {"context", context},
+                       {"reason", reasonCode},
+                       {"reason_code", reasonCode},
+                       {"required_capability", requiredCapability},
+                       {"remote", principal.remote}},
+        __FILE__, __LINE__, __func__);
+}
+
+void registerFunctionsCommand(Terminal& term)
+{
+    ConsoleCommand command;
+    command.name = "functions";
+    command.description =
+        "Discover and execute callable capabilities from the unified registry";
+    command.usage =
+        "functions <list|describe|call|validate|remote|remote_call> [args]";
+    command.category = CommandCategory::Editor;
+    command.owner = "src/terminal/terminal-help-commands.cpp";
+    command.sourceLocation = "src/terminal/terminal-help-commands.cpp";
+    command.permission = "console.local";
+    command.remoteSafe = false;
+    command.sideEffects = "console output; call/remote_call invoke the selected capability";
+    command.reversibility = "nontransactional";
+    command.persistentState = false;
+    command.emittedEvents = {
+        "creative.capability.described", "creative.capability.called",
+        "creative.capability.denied", "luau.api.denied"
+    };
+    command.example = "functions describe world.get_time";
+    command.contexts = {"console"};
+    command.fn = [](const std::vector<std::string>& args) {
+        auto& t = Terminal::instance();
+        const std::string sub = args.empty() ? std::string("list") : args[0];
+        if (sub == "help" || sub == "--help")
+        {
+            t.addLog("Usage: functions list [filter] | functions describe <name> | "
+                     "functions call <name> [args] | functions validate | "
+                     "functions remote <principal> <permissions> [filter] | "
+                     "functions remote_call <principal> <permissions> <name> [args]");
+            return;
+        }
+        CapabilityRegistry::Principal local;
+        local.id = "local-console";
+        local.permissions.insert("*");
+        local.remote = false;
+
+        if (sub == "list")
+        {
+            const std::string filter = joinFrom(args, 1);
+            const auto entries = CapabilityRegistry::list(filter, local, false);
+            t.addLog("Capabilities (" + std::to_string(entries.size()) +
+                     " matching '" + filter + "'):");
+            for (const auto& entry : entries)
+                printCapabilitySummary(entry, t);
+            CapabilityRegistry::emitListEvents("list", filter, entries, local,
+                                               false, 0);
+            return;
+        }
+
+        if (sub == "describe")
+        {
+            if (args.size() < 2)
+            {
+                t.addLog("Usage: functions describe <name>");
+                return;
+            }
+            const std::string name = args[1];
+            CapabilityRegistry::Capability entry;
+            std::string reasonCode;
+            std::string requiredCapability;
+            if (!CapabilityRegistry::describe(name, local, false, entry,
+                                              reasonCode, requiredCapability))
+            {
+                t.addLog("[CAPABILITY] describe failed for '" + name + "': " +
+                         reasonCode);
+                return;
+            }
+            printCapabilityDetails(entry, t);
+            CapabilityRegistry::emitDescribed(entry, local, "describe", 0);
+            return;
+        }
+
+        if (sub == "validate")
+        {
+            const CapabilityRegistry::ValidationResult validation =
+                CapabilityRegistry::validate();
+            t.addLog("Capability registry validation: " +
+                     std::string(validation.ok ? "PASS" : "FAIL") +
+                     " entries=" + std::to_string(validation.entryCount) +
+                     " lua=" + std::to_string(validation.luaEntryCount) +
+                     " console=" + std::to_string(validation.consoleEntryCount) +
+                     " native=" + std::to_string(validation.nativeEntryCount));
+            for (const std::string& issue : validation.issues)
+                t.addLog("  ISSUE: " + issue);
+            CapabilityRegistry::emitListEvents(
+                validation.ok ? "validate_ok" : "validate_failed", "",
+                CapabilityRegistry::all(), local, false, 0);
+            return;
+        }
+
+        if (sub == "remote")
+        {
+            if (args.size() < 3)
+            {
+                t.addLog("Usage: functions remote <principal> <permissions> [filter]");
+                return;
+            }
+            const CapabilityRegistry::Principal principal =
+                parseRemotePrincipal(args, 1, 2);
+            const std::string filter = joinFrom(args, 3);
+            const auto entries =
+                CapabilityRegistry::list(filter, principal, true);
+            t.addLog("Remote capabilities for principal '" + principal.id +
+                     "' (" + std::to_string(entries.size()) + "):");
+            for (const auto& entry : entries)
+                printCapabilitySummary(entry, t);
+            CapabilityRegistry::emitListEvents("remote_list", filter, entries,
+                                               principal, true, 0);
+            return;
+        }
+
+        if (sub == "call")
+        {
+            if (args.size() < 2)
+            {
+                t.addLog("Usage: functions call <name> [args...]");
+                return;
+            }
+            const std::string name = args[1];
+            std::vector<std::string> callArgs(args.begin() + 2, args.end());
+            const std::string callArgsText = joinFrom(callArgs, 0);
+            const std::string callDigest =
+                CapabilityRegistry::argsDigest(callArgsText);
+            CapabilityRegistry::Capability entry;
+            std::string reasonCode;
+            std::string requiredCapability;
+            if (!CapabilityRegistry::authorizeCall(name, local, "console",
+                                                   false, entry, reasonCode,
+                                                   requiredCapability))
+            {
+                CapabilityRegistry::emitDenied(name, local, "console",
+                                               reasonCode, requiredCapability,
+                                               callDigest, 0);
+                emitLuauApiDenied(name, local, "console", reasonCode,
+                                  requiredCapability);
+                t.addLog("[CAPABILITY] denied '" + name + "': " + reasonCode);
+                return;
+            }
+            const double start = capabilityNowMs();
+            if (entry.kind == "console")
+            {
+                if (name == "functions")
+                {
+                    CapabilityRegistry::emitDenied(name, local, "console",
+                                                   "recursive-console-command",
+                                                   entry.permission, callDigest, 0);
+                    t.addLog("[CAPABILITY] recursive console dispatch denied");
+                    return;
+                }
+                try
+                {
+                    if (!t.invokeRegisteredCommand(name, callArgs))
+                    {
+                        CapabilityRegistry::emitDenied(name, local, "console",
+                                                       "binding-missing",
+                                                       entry.permission,
+                                                       callDigest, 0);
+                        t.addLog("[CAPABILITY] binding missing for '" + name + "'");
+                        return;
+                    }
+                    CapabilityRegistry::emitCalled(name, local, "console",
+                                                   callDigest,
+                                                   capabilityNowMs() - start, 0);
+                }
+                catch (const std::exception& error)
+                {
+                    CapabilityRegistry::emitDenied(name, local, "console",
+                                                   "execution-error",
+                                                   entry.permission, callDigest, 0);
+                    t.addLog(std::string("[CAPABILITY] call failed: ") + error.what());
+                }
+                return;
+            }
+            if (entry.kind == "native")
+            {
+                std::string error;
+                if (!CapabilityRegistry::invokeNativeCapability(name, callArgs,
+                                                                 error))
+                {
+                    CapabilityRegistry::emitDenied(name, local, "console",
+                                                   "execution-error",
+                                                   entry.permission, callDigest, 0);
+                    t.addLog("[CAPABILITY] native call failed for '" + name +
+                             "': " + error);
+                    return;
+                }
+                CapabilityRegistry::emitCalled(name, local, "console",
+                                               callDigest,
+                                               capabilityNowMs() - start, 0);
+                t.addLog("[CAPABILITY] " + name + " -> ok");
+                return;
+            }
+            if (entry.kind == "lua")
+            {
+                const std::string rawArgs = joinFrom(args, 2);
+                std::string result;
+                std::string error;
+                const bool ok = LuauScriptHost::invokeFromConsole(
+                    name, rawArgs, result, error);
+                if (!ok)
+                {
+                    CapabilityRegistry::emitDenied(name, local, "console",
+                                                   "execution-error",
+                                                   entry.permission, callDigest, 0);
+                    t.addLog("[CAPABILITY] Lua call failed for '" + name + "': " +
+                             error);
+                    return;
+                }
+                CapabilityRegistry::emitCalled(name, local, "console",
+                                               callDigest,
+                                               capabilityNowMs() - start, 0,
+                                               {{"result_preview",
+                                                 result.substr(0, 128)}});
+                t.addLog("[CAPABILITY] " + name + " -> " +
+                         (result.empty() ? "ok" : result));
+                return;
+            }
+            t.addLog("[CAPABILITY] unsupported kind for '" + name + "'");
+            return;
+        }
+
+        if (sub == "remote_call")
+        {
+            if (args.size() < 4)
+            {
+                t.addLog("Usage: functions remote_call <principal> <permissions> "
+                         "<name> [args...]");
+                return;
+            }
+            const CapabilityRegistry::Principal principal =
+                parseRemotePrincipal(args, 1, 2);
+            const std::string name = args[3];
+            std::vector<std::string> callArgs(args.begin() + 4, args.end());
+            const std::string callDigest = CapabilityRegistry::argsDigest(
+                joinFrom(callArgs, 0));
+            CapabilityRegistry::Capability entry;
+            std::string reasonCode;
+            std::string requiredCapability;
+            if (!CapabilityRegistry::authorizeCall(name, principal, "remote",
+                                                   true, entry, reasonCode,
+                                                   requiredCapability))
+            {
+                CapabilityRegistry::emitDenied(name, principal, "remote",
+                                               reasonCode, requiredCapability,
+                                               callDigest, 0);
+                emitLuauApiDenied(name, principal, "remote", reasonCode,
+                                  requiredCapability);
+                t.addLog("[CAPABILITY] remote denied '" + name + "': " +
+                         reasonCode);
+                return;
+            }
+            const double start = capabilityNowMs();
+            if (entry.kind == "lua")
+            {
+                std::string result;
+                std::string error;
+                const bool ok = LuauScriptHost::invokeFromConsole(
+                    name, joinFrom(args, 4), result, error);
+                if (!ok)
+                {
+                    CapabilityRegistry::emitDenied(name, principal, "remote",
+                                                   "execution-error",
+                                                   requiredCapability,
+                                                   callDigest, 0);
+                    t.addLog("[CAPABILITY] remote Lua call failed: " + error);
+                    return;
+                }
+                CapabilityRegistry::emitCalled(name, principal, "remote",
+                                               callDigest,
+                                               capabilityNowMs() - start, 0);
+                t.addLog("[CAPABILITY] remote " + name + " -> " +
+                         (result.empty() ? "ok" : result));
+                return;
+            }
+            if (entry.kind == "console")
+            {
+                if (name == "functions" ||
+                    !t.invokeRegisteredCommand(name, callArgs))
+                {
+                    CapabilityRegistry::emitDenied(name, principal, "remote",
+                                                   "binding-missing",
+                                                   requiredCapability,
+                                                   callDigest, 0);
+                    return;
+                }
+                CapabilityRegistry::emitCalled(name, principal, "remote",
+                                               callDigest,
+                                               capabilityNowMs() - start, 0);
+                return;
+            }
+            return;
+        }
+
+        t.addLog("Unknown functions subcommand '" + sub +
+                 "'. Try 'functions help'.");
+    };
+    term.registerCommand(command);
+}
+
+} // namespace
 
 void registerHelpCommands()
 {
@@ -242,4 +702,6 @@ void registerHelpCommands()
             }
         }
     });
+
+    registerFunctionsCommand(term);
 }

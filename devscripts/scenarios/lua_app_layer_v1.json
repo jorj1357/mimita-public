@@ -1,0 +1,1189 @@
+{
+  "schema_version": 1,
+  "id": "lua_app_layer_v1",
+  "description": "C03 Lua-native application layer proof: Lua-authored editor panel (editor context) registers/navigates apps, renders native UI widgets, edits a real C01 creative project object through a button action, handles focus/typing/hover/drop/scroll/resize, notifications/clipboard/file-dialog/jobs/PostFX/sound/video bindings, preserves state across hot reload, rejects one invalid script individually while peers/last-good remain, migrates state schema, cancels a deferred job on generation unload, and enforces default-deny capability manifests in editor/client/server/scratchpad contexts.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Lua-authored editor panel and client badge render and respond to input in the running game pair while hot reload changes layout/style/behavior without C++ rebuild",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    }
+  ],
+  "steps": [
+    {
+      "id": "cleanup_demo",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "luau-app-demo-project"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "create_app_demo",
+      "command": "luau_app_demo",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_editor_panel",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "await_client_badge",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "client-badge"
+      }
+    },
+    {
+      "id": "await_denied_probe",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe"
+      }
+    },
+    {
+      "id": "await_creative_create_called",
+      "wait_for_event": "creative.capability.called",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "editor-panel",
+        "capability": "creative.create_project"
+      }
+    },
+    {
+      "id": "await_denied_gui_window",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "gui.window"
+      }
+    },
+    {
+      "id": "await_denied_input_cursor",
+      "wait_for_event": "luau.api.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "input.cursor"
+      }
+    },
+    {
+      "id": "await_denied_window_info",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "window.info"
+      }
+    },
+    {
+      "id": "await_denied_video",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "video.project_state"
+      }
+    },
+    {
+      "id": "await_denied_job",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "job.start"
+      }
+    },
+    {
+      "id": "await_denied_file_dialog",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "file_dialog.open"
+      }
+    },
+    {
+      "id": "await_denied_sound",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "sound.play"
+      }
+    },
+    {
+      "id": "await_denied_postfx",
+      "wait_for_event": "luau.api.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "render.postfx"
+      }
+    },
+    {
+      "id": "await_denied_creative_submit",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "creative.submit"
+      }
+    },
+    {
+      "id": "hover_bump",
+      "command": "luau_gui_pointer",
+      "args": [
+        "181",
+        "225"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "press_bump",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "await_bump_clicked",
+      "wait_for_event": "gui.button.clicked",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "bump"
+      }
+    },
+    {
+      "id": "await_creative_submit_called",
+      "wait_for_event": "creative.capability.called",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "capability": "creative.submit"
+      }
+    },
+    {
+      "id": "await_notification_shown",
+      "wait_for_event": "notification.shown",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "release_bump",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "hover_note",
+      "command": "luau_gui_pointer",
+      "args": [
+        "350",
+        "225"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_note",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_note_focus",
+      "wait_for_event": "gui.widget.focus",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "note"
+      }
+    },
+    {
+      "id": "release_note",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "type_note_char",
+      "command": "luau_gui_char",
+      "args": [
+        "65"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_note_changed",
+      "wait_for_event": "gui.text_input.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "note"
+      }
+    },
+    {
+      "id": "hover_drop",
+      "command": "luau_gui_pointer",
+      "args": [
+        "200",
+        "393"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "drop_file",
+      "command": "luau_gui_drop",
+      "args": [
+        "docs/evidence/dropped.txt"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "await_drop_accepted",
+      "wait_for_event": "gui.drop.accepted",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "target": "drop"
+      }
+    },
+    {
+      "id": "hover_scroll",
+      "command": "luau_gui_pointer",
+      "args": [
+        "200",
+        "460"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "scroll_list",
+      "command": "luau_gui_scroll",
+      "args": [
+        "-2"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "await_scroll_changed",
+      "wait_for_event": "gui.scroll.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "list"
+      }
+    },
+    {
+      "id": "hover_copy",
+      "command": "luau_gui_pointer",
+      "args": [
+        "445",
+        "297"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_copy",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "await_clipboard_set",
+      "wait_for_event": "gui.clipboard.set",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "release_copy",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hover_job",
+      "command": "luau_gui_pointer",
+      "args": [
+        "585",
+        "297"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_job",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_job_started",
+      "wait_for_event": "luau.job.started",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "hash"
+      }
+    },
+    {
+      "id": "await_job_completed",
+      "wait_for_event": "luau.job.completed",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "hash"
+      }
+    },
+    {
+      "id": "release_job",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hover_file",
+      "command": "luau_gui_pointer",
+      "args": [
+        "305",
+        "347"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_file",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "await_file_selected",
+      "wait_for_event": "file_dialog.selected",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "release_file",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hover_fx",
+      "command": "luau_gui_pointer",
+      "args": [
+        "161",
+        "347"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_fx",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "await_postfx",
+      "wait_for_event": "luau.client.presentation",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "render.postfx"
+      }
+    },
+    {
+      "id": "release_fx",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hover_ping",
+      "command": "luau_gui_pointer",
+      "args": [
+        "850",
+        "225"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_ping",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "await_client_sound",
+      "wait_for_event": "luau.client.presentation",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "client-badge",
+        "kind": "sound.play"
+      }
+    },
+    {
+      "id": "await_client_notify",
+      "wait_for_event": "luau.client.presentation",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "client-badge",
+        "kind": "ui.notify"
+      }
+    },
+    {
+      "id": "await_sound_called",
+      "wait_for_event": "creative.capability.called",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "client-badge",
+        "capability": "sound.play"
+      }
+    },
+    {
+      "id": "release_ping",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "hover_corner",
+      "command": "luau_gui_pointer",
+      "args": [
+        "704",
+        "544"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_corner",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "drag_corner",
+      "command": "luau_gui_pointer",
+      "args": [
+        "760",
+        "600"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "release_corner",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "await_window_resized",
+      "wait_for_event": "gui.window.resized",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "main"
+      }
+    },
+    {
+      "id": "hover_slow",
+      "command": "luau_gui_pointer",
+      "args": [
+        "519",
+        "347"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "press_slow",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_slow_started",
+      "wait_for_event": "luau.job.started",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "defer"
+      }
+    },
+    {
+      "id": "release_slow",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "hot_reload_variant",
+      "command": "luau_app_hot_reload_variant",
+      "args": [],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "await_variant_reloaded",
+      "wait_for_event": "luau.script.reloaded",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "await_state_preserved",
+      "wait_for_event": "luau.script.state.preserved",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "await_slow_cancelled",
+      "wait_for_event": "luau.job.cancelled",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "reason": "script_reloaded"
+      }
+    },
+    {
+      "id": "hover_bump_v2",
+      "command": "luau_gui_pointer",
+      "args": [
+        "221",
+        "255"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "press_bump_v2",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "await_bump_v2_clicked",
+      "wait_for_event": "gui.button.clicked",
+      "timeout_seconds": 10,
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "bump",
+        "text": "Bump Value v2"
+      }
+    },
+    {
+      "id": "release_bump_v2",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "hot_reload_batch_invalid",
+      "command": "luau_app_hot_reload_batch",
+      "args": [],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "await_rejected_editor_panel",
+      "wait_for_event": "code_editor.live_reload.rejected",
+      "timeout_seconds": 15,
+      "where": {
+        "script_id": "editor-panel",
+        "reason": "compile_error"
+      }
+    },
+    {
+      "id": "await_peer_reloaded",
+      "wait_for_event": "luau.script.reloaded",
+      "timeout_seconds": 15,
+      "where": {
+        "script_id": "client-badge"
+      }
+    },
+    {
+      "id": "hover_bump_lastgood",
+      "command": "luau_gui_pointer",
+      "args": [
+        "221",
+        "255"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "press_bump_lastgood",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "release_bump_lastgood",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "hot_reload_migrate",
+      "command": "luau_app_hot_reload_migrate",
+      "args": [],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "await_state_migrated",
+      "wait_for_event": "luau.script.state.migrated",
+      "timeout_seconds": 15,
+      "where": {
+        "script_id": "editor-panel",
+        "old_schema": 1,
+        "schema": 2
+      }
+    },
+    {
+      "id": "wait_post_unload",
+      "wait_seconds": 6
+    },
+    {
+      "id": "pin_project_server",
+      "command": "luau_project",
+      "args": [
+        "luau-editor-demo"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_empty_manifest_probe",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 20,
+      "where": {
+        "script_id": "empty-manifest-probe"
+      }
+    },
+    {
+      "id": "await_empty_manifest_denied",
+      "wait_for_event": "creative.capability.denied",
+      "timeout_seconds": 20,
+      "where": {
+        "script_id": "empty-manifest-probe",
+        "capability": "log.info",
+        "reason_code": "capability-not-declared"
+      }
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "lua_app_layer_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-LUA-01-app-registered",
+      "type": "event_present",
+      "event": "luau.app.registered",
+      "where": {
+        "script_id": "editor-panel",
+        "app_id": "editor-panel"
+      }
+    },
+    {
+      "id": "A-LUA-01-app-navigated",
+      "type": "event_present",
+      "event": "luau.app.navigated",
+      "where": {
+        "script_id": "editor-panel",
+        "app_id": "editor-help"
+      }
+    },
+    {
+      "id": "A-LUA-01-project-object-edited",
+      "type": "event_present",
+      "event": "creative.operation.applied",
+      "where": {
+        "project_id": "luau-app-demo-project"
+      }
+    },
+    {
+      "id": "A-LUA-01-gui-invokes-operation",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "script_id": "editor-panel",
+        "capability": "creative.submit"
+      }
+    },
+    {
+      "id": "A-LUA-01-gui-operation-count",
+      "type": "event_count_at_least",
+      "event": "creative.operation.applied",
+      "where": {
+        "project_id": "luau-app-demo-project"
+      },
+      "minimum": 3
+    },
+    {
+      "id": "A-LUA-01-gui-button-target",
+      "type": "event_present",
+      "event": "gui.button.clicked",
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "bump",
+        "text": "Bump Value"
+      }
+    },
+    {
+      "id": "A-LUA-01-notification",
+      "type": "event_present",
+      "event": "notification.shown",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "A-LUA-01-project-persisted",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "project_id": "luau-app-demo-project"
+      }
+    },
+    {
+      "id": "A-LUA-02-hover-focus",
+      "type": "event_present",
+      "event": "gui.widget.focus",
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "note"
+      }
+    },
+    {
+      "id": "A-LUA-02-text-input",
+      "type": "event_present",
+      "event": "gui.text_input.changed",
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "note"
+      }
+    },
+    {
+      "id": "A-LUA-02-drop",
+      "type": "event_present",
+      "event": "gui.drop.accepted",
+      "where": {
+        "script_id": "editor-panel",
+        "target": "drop"
+      }
+    },
+    {
+      "id": "A-LUA-02-scroll",
+      "type": "event_present",
+      "event": "gui.scroll.changed",
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "list"
+      }
+    },
+    {
+      "id": "A-LUA-02-window-resize",
+      "type": "event_present",
+      "event": "gui.window.resized",
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "main"
+      }
+    },
+    {
+      "id": "A-LUA-02-clipboard",
+      "type": "event_present",
+      "event": "gui.clipboard.set",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-gui",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "gui.window"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-input",
+      "type": "event_present",
+      "event": "luau.api.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "input.cursor"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-window",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "window.info"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-drop",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "gui.drop_target"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-file-dialog",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "file_dialog.open"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-job",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "job.start"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-notification",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "notification.show"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-audio",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "sound.play"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-video",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "video.project_state"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-postfx",
+      "type": "event_present",
+      "event": "luau.api.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "render.postfx"
+      }
+    },
+    {
+      "id": "A-LUA-03-denied-creative",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "denied-probe",
+        "capability": "creative.submit"
+      }
+    },
+    {
+      "id": "A-LUA-03-empty-manifest-denied",
+      "type": "event_present",
+      "event": "creative.capability.denied",
+      "where": {
+        "script_id": "empty-manifest-probe",
+        "capability": "log.info",
+        "reason_code": "capability-not-declared"
+      }
+    },
+    {
+      "id": "A-LUA-03-no-denied-probe-failure",
+      "type": "event_absent",
+      "event": "luau.script.failed",
+      "where": {
+        "script_id": "denied-probe"
+      }
+    },
+    {
+      "id": "A-LUA-04-invalid-rejected-individually",
+      "type": "event_present",
+      "event": "code_editor.live_reload.rejected",
+      "where": {
+        "script_id": "editor-panel",
+        "reason": "compile_error"
+      }
+    },
+    {
+      "id": "A-LUA-04-peer-applied",
+      "type": "event_present",
+      "event": "luau.script.reloaded",
+      "where": {
+        "script_id": "client-badge"
+      }
+    },
+    {
+      "id": "A-LUA-05-state-preserved",
+      "type": "event_present",
+      "event": "luau.script.state.preserved",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "A-LUA-05-state-migrated",
+      "type": "event_present",
+      "event": "luau.script.state.migrated",
+      "where": {
+        "script_id": "editor-panel",
+        "old_schema": 1,
+        "schema": 2
+      }
+    },
+    {
+      "id": "A-LUA-05-job-completed",
+      "type": "event_present",
+      "event": "luau.job.completed",
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "hash"
+      }
+    },
+    {
+      "id": "A-LUA-05-job-cancelled-on-reload",
+      "type": "event_present",
+      "event": "luau.job.cancelled",
+      "where": {
+        "script_id": "editor-panel",
+        "reason": "script_reloaded"
+      }
+    },
+    {
+      "id": "A-LUA-05-no-callback-after-unload",
+      "type": "event_absent",
+      "event": "luau.job.completed",
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "defer"
+      }
+    },
+    {
+      "id": "A-LUA-06-lua-reload-changed-widget",
+      "type": "event_present",
+      "event": "gui.button.clicked",
+      "where": {
+        "script_id": "editor-panel",
+        "widget_id": "bump",
+        "text": "Bump Value v2"
+      }
+    },
+    {
+      "id": "A-LUA-06-reload-latency-bounded",
+      "type": "event_field_any_at_most",
+      "event": "luau.script.reloaded",
+      "field": "reload_latency_ms",
+      "value": 1500,
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "A-LUA-06-no-process-crash",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "P-BIND-window-positive",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "script_id": "client-badge",
+        "capability": "window.info"
+      }
+    },
+    {
+      "id": "P-BIND-input-positive",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "script_id": "client-badge",
+        "capability": "input.cursor"
+      }
+    },
+    {
+      "id": "P-BIND-drop-positive",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "script_id": "editor-panel",
+        "capability": "gui.on_drop"
+      }
+    },
+    {
+      "id": "P-BIND-file-dialog-positive",
+      "type": "event_present",
+      "event": "file_dialog.selected",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "P-BIND-job-positive",
+      "type": "event_present",
+      "event": "luau.job.completed",
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "hash"
+      }
+    },
+    {
+      "id": "P-BIND-notification-positive",
+      "type": "event_present",
+      "event": "notification.shown",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "P-BIND-audio-positive",
+      "type": "event_present",
+      "event": "luau.client.presentation",
+      "where": {
+        "script_id": "client-badge",
+        "kind": "sound.play"
+      }
+    },
+    {
+      "id": "P-BIND-client-notify-positive",
+      "type": "event_present",
+      "event": "luau.client.presentation",
+      "where": {
+        "script_id": "client-badge",
+        "kind": "ui.notify"
+      }
+    },
+    {
+      "id": "P-BIND-video-positive",
+      "type": "event_present",
+      "event": "luau.video.project_state",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    },
+    {
+      "id": "P-BIND-postfx-positive",
+      "type": "event_present",
+      "event": "luau.client.presentation",
+      "where": {
+        "script_id": "editor-panel",
+        "kind": "render.postfx"
+      }
+    },
+    {
+      "id": "P-BIND-project-file-positive",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "script_id": "editor-panel",
+        "capability": "project.file_read"
+      }
+    },
+    {
+      "id": "P-BIND-clipboard-positive",
+      "type": "event_present",
+      "event": "gui.clipboard.set",
+      "where": {
+        "script_id": "editor-panel"
+      }
+    }
+  ],
+  "timeout_seconds": 300
+}

@@ -650,3 +650,9 @@ Non-recurrence evidence for missing dev-loop wait journal events (issue-207ff3ff
 ### 2026-12-15T09:57:11.209Z — build-wait-reviewer
 
 Non-recurrence evidence (build-wait-reviewer wake-4387cc2ca064, issue-6477930842b8, wait game-dll-build:2026-12-15T07:39:21.059Z): both dev-loop.wait events exist at logs/2026-12-15/20261215_073410/dev-loop/events.jsonl lines 131-132: dev-loop.wait.reviewer-wake 07:40:24.019Z (wait_id/issue match, queued=true, adapter codex, launch deferred) and dev-loop.wait.over_budget 07:40:24.019Z (created=true, exact wait record). Journal half of proof_expectation present for this occurrence.
+
+## Agent suggestion
+
+### 2026-12-16T02:54:09.579Z — build-wait-reviewer
+
+Non-recurrence evidence (build-wait-reviewer wake-e25abc34b816, issue-49896f4102c8, wait game-dll-build:2026-12-15T15:57:19.166Z): both wait journal records exist in logs/2026-12-15/20261215_154921/dev-loop/events.jsonl: line 185 dev-loop.wait.reviewer-wake 2026-12-15T15:58:21.248Z (wait_id/issue match, queued=true, adapter codex, launch deferred) and line 186 dev-loop.wait.over_budget 2026-12-15T15:58:21.248Z (same wait_id, issue, created=true, exact wait record). The run and dev-loop journal cover the wait window, so the missing-journal defect tracked here did not recur for this occurrence.

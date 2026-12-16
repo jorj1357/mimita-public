@@ -70,6 +70,14 @@ struct AgentCommandReaderState {
     std::filesystem::file_time_type writeTime{};
     bool initialized = false;
     bool started = false;
+    // Worker-thread phase/counters for bounded stall diagnostics. The frame
+    // thread watchdog reads these without taking the queue mutex.
+    std::atomic<int> readerPhase{0}; // 0 idle, 1 stat, 2 open, 3 read
+    std::atomic<std::uint64_t> readerPhaseStartedNs{0};
+    std::atomic<std::uint64_t> readerPolls{0};
+    std::atomic<std::uint64_t> readerQueuedLines{0};
+    std::atomic<bool> readerOpened{false};
+    std::uint64_t lastStallReportNs = 0; // frame thread only
 };
 
 AgentCommandReaderState& agentCommandReader() {
@@ -77,59 +85,166 @@ AgentCommandReaderState& agentCommandReader() {
     return state;
 }
 
+std::uint64_t steadyNowNs() {
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+const char* commandReaderPhaseName(int phase) {
+    switch (phase) {
+        case 1: return "stat";
+        case 2: return "open";
+        case 3: return "read";
+        default: return "idle";
+    }
+}
+
 void agentCommandReaderLoop(std::string path) {
     AgentCommandReaderState& state = agentCommandReader();
+    auto lastDiagnostic = std::chrono::steady_clock::time_point{};
+    auto shouldLogDiagnostic = [&lastDiagnostic]() {
+        const auto now = std::chrono::steady_clock::now();
+        if (lastDiagnostic.time_since_epoch().count() != 0 &&
+            std::chrono::duration_cast<std::chrono::seconds>(now - lastDiagnostic).count() < 1)
+            return false;
+        lastDiagnostic = now;
+        return true;
+    };
+    auto beginPhase = [&state](int phase) {
+        state.readerPhaseStartedNs.store(steadyNowNs(), std::memory_order_relaxed);
+        state.readerPhase.store(phase, std::memory_order_release);
+    };
+    auto endPhase = [&state]() {
+        state.readerPhase.store(0, std::memory_order_release);
+    };
+    // Open the precreated queue file once and keep the handle for the run:
+    // repeated CreateFile/ifstream::open calls on this file intermittently
+    // block for seconds (gen1158 stack 3.7-4.7s; gen1312 run 20261216_024309
+    // lost the first command after the reader thread stopped making progress).
+    std::ifstream persistentFile;
+    bool opened = false;
     while (!state.stop.load(std::memory_order_relaxed)) {
-        std::error_code error;
-        const std::uintmax_t size = std::filesystem::file_size(path, error);
-        if (!error) {
-            const auto writeTime =
-                std::filesystem::last_write_time(path, error);
-            if (!error) {
-                bool changed = false;
-                std::streamoff readOffset = 0;
-                {
-                    std::lock_guard<std::mutex> lock(state.mutex);
-                    if (!state.initialized || state.size != size ||
-                        state.writeTime != writeTime) {
-                        state.size = size;
-                        state.writeTime = writeTime;
-                        state.initialized = true;
-                        changed = true;
-                        if (state.offset > static_cast<std::streamoff>(size))
-                            state.offset = 0;
-                        readOffset = state.offset;
-                    }
-                }
-                if (changed) {
-                    std::ifstream file(path, std::ios::binary);
-                    if (file.is_open()) {
-                        std::lock_guard<std::mutex> lock(state.mutex);
-                        file.seekg(readOffset);
-                        std::streamoff lineStart = readOffset;
-                        std::string line;
-                        while (std::getline(file, line)) {
-                            const std::streampos next = file.tellg();
-                            if (next < 0) {
-                                // The dev-loop is still writing this trailing
-                                // line. Leave the offset at its start so the
-                                // next poll re-reads the complete line; never
-                                // consume or execute a partial command.
-                                state.offset = lineStart;
-                                break;
-                            }
-                            state.offset =
-                                static_cast<std::streamoff>(next);
-                            lineStart = state.offset;
-                            if (!line.empty())
-                                state.pendingLines.push_back(std::move(line));
-                        }
-                    }
-                }
-            }
-        }
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        if (!opened) {
+            beginPhase(1);
+            std::error_code error;
+            const std::uintmax_t size = std::filesystem::file_size(path, error);
+            endPhase();
+            if (error) {
+                if (shouldLogDiagnostic()) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::General, StructuredLevel::Important,
+                        "dev-loop.command.reader-stat-failed", "agent-command-queue",
+                        "reader could not stat queue file", 0,
+                        {{"path", path}, {"error", error.message()}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                continue;
+            }
+            (void)size;
+            beginPhase(2);
+            const std::uint64_t openStartNs = steadyNowNs();
+            persistentFile.open(path, std::ios::binary);
+            const double openMs =
+                static_cast<double>(steadyNowNs() - openStartNs) / 1000000.0;
+            endPhase();
+            if (!persistentFile.is_open()) {
+                if (shouldLogDiagnostic()) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::General, StructuredLevel::Important,
+                        "dev-loop.command.reader-open-failed", "agent-command-queue",
+                        "reader could not open queue file", 0,
+                        {{"path", path}, {"open_ms", openMs}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                continue;
+            }
+            opened = true;
+            state.readerOpened.store(true, std::memory_order_release);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "dev-loop.command.reader-opened", "agent-command-queue",
+                "game-owned reader opened persistent queue handle", 0,
+                {{"path", path}, {"open_ms", openMs},
+                 {"slow_open", openMs > 250.0}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        beginPhase(3);
+        persistentFile.clear();
+        persistentFile.seekg(state.offset, std::ios::beg);
+        if (!persistentFile.good()) {
+            endPhase();
+            persistentFile.close();
+            opened = false;
+            state.readerOpened.store(false, std::memory_order_release);
+            continue;
+        }
+        std::string data;
+        char chunk[4096];
+        while (persistentFile.read(chunk, sizeof(chunk)) ||
+               persistentFile.gcount() > 0) {
+            data.append(chunk, static_cast<std::size_t>(persistentFile.gcount()));
+        }
+        const bool readBad = persistentFile.bad();
+        endPhase();
+        if (readBad) {
+            persistentFile.close();
+            opened = false;
+            state.readerOpened.store(false, std::memory_order_release);
+            continue;
+        }
+        state.readerPolls.fetch_add(1, std::memory_order_relaxed);
+        if (data.empty()) continue;
+        // Consume only complete LF-terminated records and leave any partial
+        // trailing record at the previous offset for the next poll.
+        std::size_t queuedCount = 0;
+        std::vector<std::string> queuedIds;
+        const std::size_t bytesRead = data.size();
+        std::uint64_t offsetAfter = 0;
+        const std::uint64_t cursorBefore = static_cast<std::uint64_t>(state.offset);
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            std::size_t consumed = 0;
+            while (consumed < data.size()) {
+                const std::size_t newline = data.find('\n', consumed);
+                if (newline == std::string::npos) break;
+                std::string line = data.substr(consumed, newline - consumed);
+                consumed = newline + 1;
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty()) continue;
+                const std::string marker = "\"request_id\":\"";
+                const std::size_t markerPos = line.find(marker);
+                if (markerPos != std::string::npos) {
+                    const std::size_t start = markerPos + marker.size();
+                    const std::size_t end = line.find('"', start);
+                    if (end != std::string::npos && queuedIds.size() < 8)
+                        queuedIds.push_back(line.substr(start, end - start));
+                }
+                state.pendingLines.push_back(std::move(line));
+                ++queuedCount;
+            }
+            state.offset += static_cast<std::streamoff>(consumed);
+            offsetAfter = static_cast<std::uint64_t>(state.offset);
+        }
+        if (queuedCount > 0) {
+            state.readerQueuedLines.fetch_add(queuedCount, std::memory_order_relaxed);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "dev-loop.command.reader-observed",
+                queuedIds.empty() ? "agent-command-queue" : queuedIds[0],
+                "game-owned reader consumed complete queued command records", 0,
+                {{"path", path}, {"count", queuedCount}, {"request_ids", queuedIds},
+                 {"bytes_read", bytesRead}, {"offset_before", cursorBefore},
+                 {"offset_after", offsetAfter}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
     }
+    if (persistentFile.is_open())
+        persistentFile.close();
+    state.readerPhase.store(0, std::memory_order_release);
+    state.readerPhaseStartedNs.store(0, std::memory_order_relaxed);
+    state.readerOpened.store(false, std::memory_order_release);
 }
 
 void shutdownAgentCommandReader() {
@@ -137,6 +252,13 @@ void shutdownAgentCommandReader() {
     state.stop.store(true, std::memory_order_relaxed);
     if (state.thread.joinable())
         state.thread.join();
+    // Allow a same-module re-initialization to start a worker again while
+    // preserving the queue offset so already-consumed commands are not replayed.
+    state.started = false;
+    state.stop.store(false, std::memory_order_relaxed);
+    state.readerPhase.store(0, std::memory_order_release);
+    state.readerPhaseStartedNs.store(0, std::memory_order_relaxed);
+    state.readerOpened.store(false, std::memory_order_release);
 }
 
 void executeAgentCommandFile() {
@@ -146,8 +268,38 @@ void executeAgentCommandFile() {
     AgentCommandReaderState& state = agentCommandReader();
     if (!state.started) {
         state.started = true;
-        state.path = path;
+        if (state.path != path) {
+            state.path = path;
+            state.offset = 0;
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.pendingLines.clear();
+        }
         state.thread = std::thread(agentCommandReaderLoop, state.path);
+    }
+    {
+        const int phase = state.readerPhase.load(std::memory_order_acquire);
+        const std::uint64_t phaseStart =
+            state.readerPhaseStartedNs.load(std::memory_order_relaxed);
+        const std::uint64_t nowNs = steadyNowNs();
+        if (phase != 0 && phaseStart != 0 && nowNs > phaseStart) {
+            const std::uint64_t stalledNs = nowNs - phaseStart;
+            if (stalledNs >= 1000000000ULL &&
+                (state.lastStallReportNs == 0 ||
+                 nowNs - state.lastStallReportNs >= 1000000000ULL)) {
+                state.lastStallReportNs = nowNs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Important,
+                    "dev-loop.command.reader-stalled", "agent-command-queue",
+                    "game-owned reader thread is blocked in file operation", 0,
+                    {{"path", path}, {"phase", commandReaderPhaseName(phase)},
+                     {"stalled_ms", static_cast<double>(stalledNs) / 1000000.0},
+                     {"opened", state.readerOpened.load(std::memory_order_acquire)},
+                     {"polls", state.readerPolls.load(std::memory_order_relaxed)},
+                     {"queued_lines",
+                      state.readerQueuedLines.load(std::memory_order_relaxed)}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
     }
     std::deque<std::string> lines;
     {

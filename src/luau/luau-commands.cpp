@@ -53,7 +53,11 @@ void registerLuauCommands()
                 Terminal::instance().addLog("Usage: luau_eval <source>");
                 return;
             }
-            const LuauRuntime::RunResult result = LuauRuntime::execute(source);
+            // Console `luau_eval` is an explicit reviewed grant for the C01
+            // creative.* kernel surface; the scratchpad context stays empty.
+            const LuauRuntime::RunResult result = LuauRuntime::execute(
+                source, 8 * 1024 * 1024, 100000, "luau_eval",
+                {"creative.*"});
             Terminal::instance().addLog(result.succeeded
                 ? "Luau script completed."
                 : "Luau script failed: " + result.message);

@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "luau/capability-registry.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
 
@@ -761,6 +762,16 @@ void Terminal::execute(const std::string& input)
     executeWithRequestId(input, requestId);
 }
 
+bool Terminal::invokeRegisteredCommand(const std::string& name,
+                                       const std::vector<std::string>& args)
+{
+    auto it = mCommands.find(name);
+    if (it == mCommands.end())
+        return false;
+    it->second.fn(args);
+    return true;
+}
+
 void Terminal::executeWithRequestId(const std::string& input, const std::string& requestId)
 {
     const std::string previousRequestId = mCurrentRequestId;
@@ -971,6 +982,102 @@ void Terminal::executeInternal(const std::string& input, int aliasDepth) {
     }
 }
 
+namespace {
+std::string defaultConsoleCapabilityPermission(const std::string&)
+{
+    // Discovery subcommands declare explicit metadata; every other console
+    // command is local-console-only unless it opts in.
+    return "console.local";
+}
+
+std::vector<std::string> parseConsoleUsageArgs(const std::string& usage)
+{
+    std::vector<std::string> out;
+    std::istringstream stream(usage);
+    std::string token;
+    bool first = true;
+    while (stream >> token)
+    {
+        if (first)
+        {
+            first = false;
+            continue;
+        }
+        while (!token.empty() && (token.front() == '<' || token.front() == '[' ||
+                                  token.front() == '(' || token.front() == '{'))
+            token.erase(token.begin());
+        while (!token.empty() && (token.back() == '>' || token.back() == ']' ||
+                                  token.back() == ')' || token.back() == '}'))
+            token.pop_back();
+        if (!token.empty())
+            out.push_back(token);
+    }
+    return out;
+}
+
+void notifyCapabilityRegistry(const ConsoleCommand& cmd)
+{
+    CapabilityRegistry::Capability capability;
+    capability.name = cmd.name;
+    const std::size_t dot = cmd.name.find('.');
+    capability.namespaceName = "console";
+    if (dot != std::string::npos && dot > 0)
+        capability.namespaceName = cmd.name.substr(0, dot);
+    capability.kind = "console";
+    capability.sourceLocation = cmd.sourceLocation.empty()
+        ? std::string("src/devtools/terminal.cpp") : cmd.sourceLocation;
+    capability.owner = cmd.owner.empty()
+        ? std::string("Terminal::registerCommand -> ") + categoryName(cmd.category)
+        : cmd.owner;
+    capability.description = cmd.description.empty()
+        ? std::string("Console command ") + cmd.name : cmd.description;
+    for (const std::string& arg : parseConsoleUsageArgs(cmd.usage))
+    {
+        CapabilityRegistry::ArgumentInfo info;
+        info.name = arg;
+        info.type = "string";
+        info.required = true;
+        info.defaultValue.clear();
+        capability.args.push_back(info);
+    }
+    capability.returnType = "console output (void)";
+    capability.permission = cmd.permission.empty()
+        ? defaultConsoleCapabilityPermission(cmd.name) : cmd.permission;
+    capability.sideEffects = cmd.sideEffects.empty()
+        ? std::string("local console output/state") : cmd.sideEffects;
+    capability.reversibility = cmd.reversibility.empty()
+        ? std::string("nontransactional") : cmd.reversibility;
+    capability.persistentState = cmd.persistentState;
+    capability.emittedEvents = cmd.emittedEvents.empty()
+        ? std::vector<std::string>{"terminal.command.received",
+                                   "terminal.command.resolved",
+                                   "terminal.command.completed"}
+        : cmd.emittedEvents;
+    capability.example = cmd.example.empty()
+        ? (cmd.usage.empty() ? cmd.name : cmd.usage) : cmd.example;
+    capability.contexts = cmd.contexts.empty()
+        ? std::vector<std::string>{cmd.remoteSafe ? "console" : "console"}
+        : cmd.contexts;
+    if (cmd.remoteSafe &&
+        std::find(capability.contexts.begin(), capability.contexts.end(), "remote") ==
+            capability.contexts.end())
+        capability.contexts.push_back("remote");
+    capability.contextLabel.clear();
+    for (const std::string& context : capability.contexts)
+    {
+        if (!capability.contextLabel.empty())
+            capability.contextLabel += "+";
+        capability.contextLabel += context;
+    }
+    capability.remoteSafe = cmd.remoteSafe;
+    capability.usage = cmd.usage;
+    capability.category = categoryName(cmd.category);
+    capability.aliases = cmd.aliases;
+    capability.dateAdded = cmd.dateAdded;
+    CapabilityRegistry::registerConsoleCapability(capability);
+}
+} // namespace
+
 void Terminal::registerCommand(const ConsoleCommand& cmd) {
     if (mCommands.find(cmd.name) != mCommands.end()) {
         std::string msg = "[DUPLICATE COMMAND] " + cmd.name;
@@ -981,6 +1088,7 @@ void Terminal::registerCommand(const ConsoleCommand& cmd) {
     mCommands[cmd.name] = cmd;
     mRegistrationOrder.push_back(cmd.name);
     mCacheDirty = true;
+    notifyCapabilityRegistry(mCommands[cmd.name]);
     for (const std::string& alias : cmd.aliases)
     {
         ConsoleCommand a = cmd;
@@ -1000,6 +1108,7 @@ void Terminal::registerCommand(const ConsoleCommand& cmd, const std::string& dat
     mCommands[cmd.name].dateAdded = dateAdded;
     mRegistrationOrder.push_back(cmd.name);
     mCacheDirty = true;
+    notifyCapabilityRegistry(mCommands[cmd.name]);
     for (const std::string& alias : cmd.aliases)
     {
         ConsoleCommand a = cmd;
@@ -1020,6 +1129,7 @@ void Terminal::registerCommand(const ConsoleCommand& cmd, CommandCategory catego
     mCommands[cmd.name].category = category;
     mRegistrationOrder.push_back(cmd.name);
     mCacheDirty = true;
+    notifyCapabilityRegistry(mCommands[cmd.name]);
     for (const std::string& alias : cmd.aliases)
     {
         ConsoleCommand a = cmd;
@@ -1044,6 +1154,7 @@ void Terminal::registerCommand(const ConsoleCommand& cmd, const std::string& dat
     mCommands[cmd.name].category = category;
     mRegistrationOrder.push_back(cmd.name);
     mCacheDirty = true;
+    notifyCapabilityRegistry(mCommands[cmd.name]);
     for (const std::string& alias : cmd.aliases)
     {
         ConsoleCommand a = cmd;

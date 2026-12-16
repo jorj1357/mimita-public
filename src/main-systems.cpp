@@ -27,6 +27,7 @@
 #include <fstream>
 #include <limits>
 #include <windows.h>
+#include "creative/creative-commands.h"
 #include "engine/engine.h"
 #include "host/host-runtime.h"
 #include "host/abi/state-capability.h"
@@ -1502,6 +1503,7 @@ void gameInitSubsystems(Engine& engine)
     registerRlLabCommands();
     registerLuauCommands();
     registerLuauScriptCommands();
+    MimitaCreative::registerCreativeCommands();
     registerMapEntityCommands();
     registerCrateCommands();
     registerObjectCommands();

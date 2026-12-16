@@ -1,0 +1,492 @@
+{
+  "schema_version": 1,
+  "id": "creative_kernel_lua_v1",
+  "description": "C01 creative kernel Lua proof: same operation sequence through Lua global creative.* and verify canonical hash/revision parity with a console-created reference project; plus selftest and persistence evidence.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "c01_lua_cleanup_v",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_lua_video"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_lua_cleanup_vf",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_lua_video_fork"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_lua_cleanup_w",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_lua_world"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_lua_cleanup_wf",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_lua_world_fork"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_lua_l_create_v",
+      "command": "luau_eval",
+      "args": [
+        "creative.create_project({project_id='c01_lua_video',kind='video',owner='local',name='lua'})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_imp",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='import',operation_id='c01_lua-imp1',author='local',args={clip_id='clip1',source_id='src1',track_id='track1',path='docs/evidence/creative-kernel/c01_fixture_replay.json',source_in_tick=0,source_out_tick=30,start_us=0}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_create_marker",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='create',operation_id='c01_lua-create1',author='local',target_object_id='marker1',args={object_type='test_object',properties={value=1}}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_set",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='set',operation_id='c01_lua-set1',author='local',target_object_id='marker1',target_property='value',args={value=42.5}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_kf",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='keyframe',operation_id='c01_lua-kf1',author='local',target_object_id='marker1',target_property='value',args={action='insert',time_us=1000,value=42.5,interpolation='linear'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_set_clip",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='set',operation_id='c01_lua-set-clip',author='local',target_object_id='clip1',target_property='start_us',args={value=500}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_render",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='render',operation_id='c01_lua-render1',author='local',args={job_id='render1'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_delete",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='delete',operation_id='c01_lua-del1',author='local',target_object_id='marker1'})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_fork",
+      "command": "luau_eval",
+      "args": [
+        "creative.fork({source_project_id='c01_lua_video',new_project_id='c01_lua_video_fork',author='local'})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_stale",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='set',operation_id='c01_lua-stale',author='local',base_revision=1,target_object_id='clip1',target_property='start_us',args={value=999}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_dup",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='set',operation_id='c01_lua-set-clip',author='local',target_object_id='clip1',target_property='title',args={value='dup'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_unauth",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_video',operation_type='set',operation_id='c01_lua-unauth',author='intruder',target_object_id='clip1',target_property='title',args={value='x'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_view",
+      "command": "luau_eval",
+      "args": [
+        "creative.set_view('c01_lua_video','client1','camera',{yaw=45})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_create_w",
+      "command": "luau_eval",
+      "args": [
+        "creative.create_project({project_id='c01_lua_world',kind='world',owner='local',name='lua'})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_create",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_world',operation_type='create',operation_id='c01_lua-w-create',author='local',target_object_id='wobj',args={object_type='world_object',properties={position={1,2,3},name='crate'}}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_set",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_world',operation_type='set',operation_id='c01_lua-w-set',author='local',target_object_id='wobj',target_property='yaw',args={value=45.5}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_kf",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_world',operation_type='keyframe',operation_id='c01_lua-w-kf',author='local',target_object_id='wobj',target_property='yaw',args={action='insert',time_us=1000,value=45.5,interpolation='linear'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_imp",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_world',operation_type='import',operation_id='c01_lua-w-imp',author='local',args={asset_id='wa',path='docs/evidence/creative-kernel/c01_fixture_replay.json'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_render",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_world',operation_type='render',operation_id='c01_lua-w-render',author='local',args={job_id='wr1'}})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_delete",
+      "command": "luau_eval",
+      "args": [
+        "creative.submit({project_id='c01_lua_world',operation_type='delete',operation_id='c01_lua-w-del',author='local',target_object_id='wobj'})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c01_lua_l_w_fork",
+      "command": "luau_eval",
+      "args": [
+        "creative.fork({source_project_id='c01_lua_world',new_project_id='c01_lua_world_fork',author='local'})"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "creative_selftest_lua",
+      "command": "creative",
+      "args": [
+        "selftest"
+      ],
+      "delay_ms_after": 4000
+    },
+    {
+      "id": "creative_query_lua_video",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_lua_video"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "creative_query_lua_world",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_lua_world"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "parity_video",
+      "command": "creative",
+      "args": [
+        "verify-parity",
+        "c01_console_video",
+        "c01_lua_video"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "parity_world",
+      "command": "creative",
+      "args": [
+        "verify-parity",
+        "c01_console_world",
+        "c01_lua_world"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-OP-01-PROJECT-CREATED",
+      "type": "event_present",
+      "event": "creative.project.created",
+      "where": {
+        "project_id": "c01_lua_video"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-REQUESTED",
+      "type": "event_present",
+      "event": "creative.operation.requested",
+      "where": {
+        "operation_id": "c01_lua-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-VALIDATED",
+      "type": "event_present",
+      "event": "creative.operation.validated",
+      "where": {
+        "operation_id": "c01_lua-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-AUTHORIZED",
+      "type": "event_present",
+      "event": "creative.operation.authorized",
+      "where": {
+        "operation_id": "c01_lua-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-ACCEPTED",
+      "type": "event_present",
+      "event": "creative.operation.accepted",
+      "where": {
+        "operation_id": "c01_lua-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-APPLIED",
+      "type": "event_present",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_lua-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-PERSISTED",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "operation_id": "c01_lua-imp1"
+      }
+    },
+    {
+      "id": "A-KF-01-VIDEO",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "operation_id": "c01_lua-kf1"
+      }
+    },
+    {
+      "id": "A-EXP-RENDER-VIDEO",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "job_id": "render1"
+      }
+    },
+    {
+      "id": "A-CANON-04-FORK-VIDEO",
+      "type": "event_present",
+      "event": "creative.project.forked",
+      "where": {
+        "new_project_id": "c01_lua_video_fork"
+      }
+    },
+    {
+      "id": "A-KF-01-WORLD",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "operation_id": "c01_lua-w-kf"
+      }
+    },
+    {
+      "id": "A-EXP-RENDER-WORLD",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "job_id": "wr1"
+      }
+    },
+    {
+      "id": "A-CANON-04-FORK-WORLD",
+      "type": "event_present",
+      "event": "creative.project.forked",
+      "where": {
+        "new_project_id": "c01_lua_world_fork"
+      }
+    },
+    {
+      "id": "A-OP-03-STALE-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "operation_id": "c01_lua-stale",
+        "reason_code": "stale-base-revision"
+      }
+    },
+    {
+      "id": "A-OP-03-STALE-NO-APPLY",
+      "type": "event_absent",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_lua-stale"
+      }
+    },
+    {
+      "id": "A-OP-02-DUP-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "operation_id": "c01_lua-set-clip",
+        "reason_code": "duplicate-operation-id"
+      }
+    },
+    {
+      "id": "A-OP-02-DUP-ONE-APPLY",
+      "type": "event_count_at_most",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_lua-set-clip"
+      },
+      "maximum": 1
+    },
+    {
+      "id": "A-AUTH-01-UNAUTH-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "operation_id": "c01_lua-unauth",
+        "reason_code": "capability-denied"
+      }
+    },
+    {
+      "id": "A-AUTH-01-UNAUTH-NO-APPLY",
+      "type": "event_absent",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_lua-unauth"
+      }
+    },
+    {
+      "id": "A-OP-05-PERSISTED-EVENT",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "project_id": "c01_lua_video"
+      }
+    },
+    {
+      "id": "A-SELFTEST-PASSED-LUA",
+      "type": "event_present",
+      "event": "creative.selftest.completed",
+      "where": {
+        "passed": true
+      }
+    },
+    {
+      "id": "A-OP-05-PERSISTED-LUA",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "project_id": "c01_lua_world"
+      }
+    },
+    {
+      "id": "A-OP-01-PARITY-VIDEO",
+      "type": "event_present",
+      "event": "creative.parity.verified",
+      "where": {
+        "project_a": "c01_console_video",
+        "project_b": "c01_lua_video",
+        "equal": true
+      }
+    },
+    {
+      "id": "A-OP-01-PARITY-WORLD",
+      "type": "event_present",
+      "event": "creative.parity.verified",
+      "where": {
+        "project_a": "c01_console_world",
+        "project_b": "c01_lua_world",
+        "equal": true
+      }
+    }
+  ],
+  "timeout_seconds": 240,
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c01_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ]
+}

@@ -145,6 +145,118 @@ subprocess output, and live journal before assigning an owner.
    contested ball contacts and their confirmed outcomes, goals, resets, score,
    phase, and timer align at the same simulation ticks.
 
+## Capture schema, coverage and incremental I/O — 2026-12-15
+
+**Rule R-REPLAY-CAPTURE-01 (draft, issue-09ac398deea2):** a recording is a
+versioned, append-only, compact lossless description of observed gameplay and
+presentation. It identifies every visible element with a stable recorded ID and
+records source ticks, cameras, actors/body poses, weapons, effects/tracers/
+damage numbers/particles/decals, vehicles, ball, projectiles, dynamic lights,
+world objects, animation/action and RNG state, audio and killfeed events, HUD
+state, creation/destruction, and map/asset/material identities. Every required
+category is either present with counts/IDs or explicitly listed as unsupported
+with a reason and reconstruction plan (no silent omission). Testing/scenario
+capture and creative/gameplay capture reuse the same capture manifest
+vocabulary and event envelope; creative edits never rewrite a source recording.
+
+**Stream format (schema version 2, `.replaylog.jsonl`):** line 1 is a `header`
+record (record_id, source_kind `gameplay|test|creative`, schema_version,
+tick_rate, start_tick, UTC start time, map/asset/config/build identity, RNG
+seed); each following record is one `tick` record (tick, time, input, camera,
+actors — first full snapshot then lossless `delta:true` field deltas — effects,
+changed entities/HUD/actor-ext, sounds, killfeeds, lifecycle);
+the final line is a `footer` record (total/duration ticks, stop time,
+categories present/absent/unsupported, coverage counts, bounded index of
+tick→byte offset, write/flush/RSS stats, and `source_hash` = SHA-256 of every
+byte before the footer). Long recordings are appended and flushed incrementally
+with bounded recorder/ring state; readers verify the hash and reconstruct by
+streaming with bounded working state, and seek through the footer index.
+Legacy JSON recordings carry the same `manifest`/coverage/entity/HUD fields and
+a canonical schema-2 `source_hash` computed with the hash field absent. A
+missing/corrupt/hash/schema-incompatible source is rejected explicitly
+(`replay.source.rejected`), never silently substituted.
+
+**Recording-time expected checkpoints:** at a bounded cadence (first tick, 1 s,
+then every 10 s, at most 32 per recording) the recorder emits
+`replay.record.checkpoint` with live camera, sampled actor/entity/HUD state,
+audio/effect counts and stable IDs. Verification reconstructs the same tick
+from the written file and compares within 1e-4 world units/radians (floats),
+exact IDs and exact audio event ticks; mismatches fail the verification.
+
+**Explicit unsupported categories (with reconstruction plan):** full skeletal
+rig/skinning beyond the existing 6-part rig (plan: extend pose table to full
+skeleton without changing the ID contract); microphone/voice-chat continuous
+audio (plan: capture the existing audio bus/mic track when enabled by config);
+HUD captions/layout geometry beyond captured semantic HUD elements (plan:
+capture layout/caption owner snapshots); full ragdoll joint physics (plan:
+capture ragdoll constraint state from the ragdoll owner). These are listed in
+every recording summary as unsupported rather than silently missing.
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `replay.record.started` / `replay.record.stopped` | Recording lifecycle | `record_id`, `source_kind`, `schema_version`, `tick_rate`; stopped adds `path`, `source_hash`, `duration_ticks`, `total_ticks`, `categories_present`, `categories_absent`, `categories_unsupported` (with reasons/plans), `coverage`, `bytes`, `perf` | Capture started and produced a complete, hashed, category-summarized recording |
+| `replay.record.checkpoint` | Bounded sampling while recording | `record_id`, `tick`, camera, sampled actors/entities/HUD, audio/effect counts/ticks, stable IDs | Live expected state exists independently for reconstruction comparison |
+| `replay.verify.completed` / `replay.verify.failed` | Incremental verification of a source | `path`, `source_hash`, `total_ticks`, `bytes_read`, `duration_ms`, `checkpoints_checked`, `coverage` / `reason` | Source hash, tick continuity, coverage and reconstructed state verified or explicitly rejected |
+| `replay.source.rejected` | Load/play/export/verify rejects source | `path`, `reason`, `expected_hash`, `actual_hash`, `context` | Missing/mutated/incompatible source is not silently substituted |
+| `replay.inspect.sampled` | Explicit tick inspection | `path`, `tick`, reconstructed camera/actors/entities/HUD/audio summary | Recorded state can be reconstructed and inspected at a source tick |
+| `replay.playback.started` | Playback begins | `replay_id`, `source_hash`, `path`, `start_tick`, `timebase`, `output_fps`, `instance_id` | Playback started without mutating the source |
+| `replay.export.started` / `.progressed` / `.completed` / `.failed` / `.validated` | Replay export lifecycle | job/source id+hash, output path, settings, bounded progress, validation fields; `.validated` only after full decode | Export lifecycle is observable and validated |
+
+Bad/prohibited: source hash mismatch or missing source accepted; source replay
+mutated by creative edits; category omitted without summary/unsupported entry;
+recording memory grows with duration; validation reported without decode;
+reconstruction mismatch beyond tolerance; per-tick unbounded event emission.
+
+Commands: `record_start [source_kind]`, `record_stop`, `replay.verify
+<path>`, `replay.verify_latest`, `replay.inspect <path> <tick>`,
+`replay.inspect_latest <tick>`; existing `replay.record`/`replay.stop` remain
+and share the same capture architecture. Scenario/test capture keeps its
+existing `scenario.record.*` roundtrip and shares manifest/coverage vocabulary.
+
+### Decision log — presentation capture
+
+- 2026-12-15 — Presentation-complete capture uses schema v2 incremental
+  `.replaylog.jsonl` plus enriched legacy JSON, a stable ID/category manifest,
+  bounded live checkpoints and explicit unsupported classifications; test and
+  creative capture share the manifest/event vocabulary. Decision context:
+  `issue-09ac398deea2`, user context `ctx-081eb86c30e2`. Falsifier: a listed
+  category is missing from a recording without an unsupported entry, a source
+  mutation is accepted, or a >ring recording fails continuity/hash/bounded-read
+  verification.
+- 2026-12-16 — Stream actor records after each actor's first full snapshot are
+  lossless deltas (`delta:true`, `id`, only changed fields); readers merge them
+  into bounded live actor state before checkpoint/coverage comparison. Why:
+  the 2026-12-16 01:11 UTC jugger_horde run wrote 193 MB for ~70 s because 100
+  moving actors repeated identity strings and unchanged 6-part pose tables every
+  tick, and `replay.verify_latest` then performed a full hash-validation pass
+  and a second JSON/reconstruction pass on the main thread, exceeding the 15 s
+  command delivery window. Verification now hashes, parses, reconstructs and
+  compares checkpoints in one streaming pass for schema v2 streams; inspection
+  reports `tick_found`/`checkpoint_recorded`/`checkpoint_verified` and sets
+  `tick_verified` only after an actual checkpoint comparison; checkpoint
+  loading falls back to `MIMITA_EVENTS_FILE` because the game-DLL logging
+  bridge does not own `eventsPath()`. Runtime rehearsal now uses the lighter
+  vs_jason Dust2 match (`launch_mode 46`) rather than jugger_horde's 100-actor
+  roster. Playback/export end-to-end lifecycle acceptance remains owned by
+  C09/C07; this recording scenario proves record/verify/inspect only.
+- 2026-12-16 (final gen1316 proof) — Checkpoints are also persisted beside each
+  stream in a bounded `<recording>.checkpoints.jsonl` sidecar (rewritten per
+  session, copied by mutation fixture preparation) and `loadCheckpoints`
+  prefers the current journal then the source sidecar, so verifying copied or
+  mutated fixtures in a later run still performs checkpoint comparison. The
+  unsupported coverage entries for `captions` and `voice_chat` are stored in
+  the coverage object before the unsupported-branch `continue`. Verify and
+  inspect commands enqueue their file work through the resident host Jobs
+  capability (`runDetached`) behind a serialization mutex; the frame thread
+  returns `terminal.command.completed` immediately and scenarios wait for
+  `replay.verify.completed`/`replay.inspect.sampled` or path-filtered
+  `replay.verify.failed` events. Gen1316 runtime proof: completeness run
+  `20261216_040913` PASS 40/40 (4675 ticks, 9 checkpoints, verify 3280 ms),
+  vehicle run `20261216_041108` PASS 29/29 (705 ticks, 3 checkpoints, verify
+  417 ms), mutations run `20261216_041313` PASS 6/6 (four rejected reasons:
+  source_hash_mismatch, category_missing:damage_numbers,
+  checkpoint_mismatch:actor_missing, source_missing).
+
 ## Related specifications
 
 - [Video Editor](../creator-tools/video-editor.md)

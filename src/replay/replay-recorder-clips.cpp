@@ -1,4 +1,5 @@
 #include "replay.h"
+#include "replay/replay-capture.h"
 
 #include <cstdio>
 #include <algorithm>
@@ -110,5 +111,6 @@ void ReplayRecorder::stopRecording() {
     if (gActiveReplayRecorder == this)
         setActiveReplayRecorder(nullptr);
     mHeader.tickCount = (uint32_t)mFrames.size();
+    ReplayCapture::onRecordingStop(*this);
     printf("[REPLAY] Recording stopped  ticks=%u\n", mHeader.tickCount);
 }

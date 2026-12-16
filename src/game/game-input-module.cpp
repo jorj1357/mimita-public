@@ -3,6 +3,7 @@
 // Host-dispatched input handlers for the active game generation.
 
 #include "game/game-input-module.h"
+#include "luau/luau-app-ui.h"
 #include "input/input-commands.h"
 #include "input/input-router.h"
 #include "renderer/renderer.h"
@@ -10,6 +11,7 @@ extern Renderer* gRenderer;
 #include "debug/structured-log.h"
 
 #include <string>
+#include <vector>
 #include <cstdio>
 #include <nlohmann/json.hpp>
 #include <chrono>
@@ -111,6 +113,8 @@ void handleGameInputKey(int key, int scancode, int action, int mods) {
     // still win when they are open.
     if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
         GuiTextFocus::instance().handleKey(key, action, mods)) return;
+    if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
+        LuauAppUi::handleKey(key, action, mods)) return;
 
     // Route host-dispatched keyboard events through the same editor owners as
     // the resident callback. A focused field gets text editing priority;
@@ -135,6 +139,7 @@ void handleGameInputChar(unsigned int codepoint) {
     onlineMenuHandleChar(codepoint);
     handleChatWindowChar(gChatWindowState, codepoint);
     if (MapEditor::instance().handleChar(codepoint)) return;
+    if (LuauAppUi::handleChar(codepoint)) return;
     // R-UI-TEXT-FOCUS-01: typed characters reach only the focused gameplay
     // window field and never gameplay. Terminal and chat keep priority.
     if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
@@ -160,6 +165,12 @@ void handleGameInputScroll(double xOffset, double yOffset) {
 }
 
 void handleGameInputDrop(int count, const char** paths) {
+    std::vector<std::string> luaPaths;
+    luaPaths.reserve(static_cast<std::size_t>(std::max(0, count)));
+    for (int i = 0; i < count; ++i)
+        if (paths && paths[i]) luaPaths.emplace_back(paths[i]);
+    if (!luaPaths.empty())
+        LuauAppUi::queueDrop(luaPaths);
     avatarEditorHandleDrop(count, paths);
 }
 

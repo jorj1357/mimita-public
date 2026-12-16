@@ -28,6 +28,7 @@ import filecmp
 from collections import deque
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -7141,6 +7142,7 @@ def _scenario_validate(value: dict, path: Path) -> None:
     assertions = value.get("assertions")
     if not isinstance(assertions, list) or not assertions:
         raise ValueError(f"{scenario_id}: assertions must be a non-empty list")
+    seen_assertion_ids: set[str] = set()
     for index, assertion in enumerate(assertions):
         if not isinstance(assertion, dict):
             raise ValueError(f"{scenario_id}: assertion {index} must be an object")
@@ -7164,6 +7166,12 @@ def _scenario_validate(value: dict, path: Path) -> None:
         assertion_id = assertion.get("id")
         if assertion_id is not None and (not isinstance(assertion_id, str) or not assertion_id.strip()):
             raise ValueError(f"{scenario_id}: assertion {index} id must be a non-empty string")
+        if assertion_id is not None:
+            if assertion_id in seen_assertion_ids:
+                raise ValueError(
+                    f"{scenario_id}: assertion {index} duplicates assertion id "
+                    f"{assertion_id!r}")
+            seen_assertion_ids.add(assertion_id)
         if value.get("proof_grade") is True and assertion_id is None:
             raise ValueError(
                 f"{scenario_id}: proof-grade assertion {index} requires an explicit id")
@@ -7180,6 +7188,13 @@ def _scenario_validate(value: dict, path: Path) -> None:
                 selector = assertion.get(side)
                 if not isinstance(selector, dict) or not selector.get("event") or not selector.get("field"):
                     raise ValueError(f"{scenario_id}: assertion {index} {side} needs event and field")
+            tolerance = assertion.get("tolerance")
+            if tolerance is not None and (
+                    not isinstance(tolerance, (int, float)) or isinstance(tolerance, bool)
+                    or not math.isfinite(float(tolerance)) or tolerance < 0):
+                raise ValueError(
+                    f"{scenario_id}: assertion {index} tolerance must be a finite "
+                    "non-negative number")
         if a_type == "event_field_approx_equals":
             tolerance = assertion.get("tolerance")
             if (not isinstance(tolerance, (int, float)) or isinstance(tolerance, bool)
@@ -7584,8 +7599,17 @@ def _record_request_id(record: dict) -> str:
 
 def _field_path(record: dict, dotted: str):
     parts = dotted.split(".")
-    value = record if parts[0] in record else (
-        record.get("fields", {}) if isinstance(record.get("fields"), dict) else {})
+    fields = record.get("fields") if isinstance(record.get("fields"), dict) else {}
+    # Event payloads live under `fields`; journal metadata also has top-level
+    # names such as reason/result/event. Prefer the payload when it owns the
+    # requested first path segment so assertions read fields.reason rather than
+    # the human journal-level reason string.
+    if parts[0] in fields:
+        value = fields
+    elif parts[0] in record:
+        value = record
+    else:
+        value = fields
     for part in parts:
         if isinstance(value, dict) and part in value:
             value = value[part]
@@ -7878,10 +7902,30 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                 rrecord = right_matches[0] if right_matches else None
                 lval = _field_path(lrecord, left.get("field", "")) if lrecord else None
                 rval = _field_path(rrecord, right.get("field", "")) if rrecord else None
-                ok = lrecord is not None and rrecord is not None and lval is not None and lval == rval
-                actual = {"left_value": lval, "right_value": rval,
-                          "matched_event_refs": [_scenario_event_ref(r) for r in
-                                                 (lrecord, rrecord) if r is not None]}
+                tolerance = assertion.get("tolerance")
+                if (tolerance is not None and lval is not None and rval is not None
+                        and isinstance(lval, (int, float)) and not isinstance(lval, bool)
+                        and isinstance(rval, (int, float)) and not isinstance(rval, bool)):
+                    try:
+                        difference = abs(Decimal(str(lval)) - Decimal(str(rval)))
+                        tolerance_decimal = Decimal(str(tolerance))
+                        ok = difference <= tolerance_decimal
+                        actual = {"left_value": lval, "right_value": rval,
+                                  "difference": float(difference),
+                                  "tolerance": float(tolerance),
+                                  "matched_event_refs": [_scenario_event_ref(r) for r in
+                                                         (lrecord, rrecord) if r is not None]}
+                    except (InvalidOperation, ValueError):
+                        ok = False
+                        actual = {"left_value": lval, "right_value": rval,
+                                  "error": "invalid numeric comparison",
+                                  "matched_event_refs": [_scenario_event_ref(r) for r in
+                                                         (lrecord, rrecord) if r is not None]}
+                else:
+                    ok = lrecord is not None and rrecord is not None and lval is not None and lval == rval
+                    actual = {"left_value": lval, "right_value": rval,
+                              "matched_event_refs": [_scenario_event_ref(r) for r in
+                                                     (lrecord, rrecord) if r is not None]}
             else:
                 name, field = str(assertion.get("event", "")), str(assertion.get("field", ""))
                 value = assertion.get("value")

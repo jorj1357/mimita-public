@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "id": "creative_c04_reload_v1",
+  "description": "C04 separate-process reload: open persisted c04_demo project and verify canonical property/timeline state and exact keyframe/remap values after restart.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "C04 visible demonstration: console/Lua timeline, track, clip, markers, keyframes, interpolation modes, evaluation, remap seek, undo/redo, save/reload and C02 discovery in running application",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c04_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c04_reload_open",
+      "command": "creative",
+      "args": [
+        "open",
+        "c04_demo"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c04_reload_query",
+      "command": "creative",
+      "args": [
+        "query",
+        "c04_demo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_reload_eval_start",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "0"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c04_reload_eval_end",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "2000000"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c04_reload_eval_linear_after_undo",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "1000000"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c04_reload_seek_ramp",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "4500000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c04_reload_seek_freeze",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "5000000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c04_reload_seek_reverse",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "7500000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c04_reload_end",
+      "command": "agent.snapshot",
+      "args": [
+        "creative_c04_reload_end"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-C04-RELOAD-OPENED",
+      "type": "event_present",
+      "event": "creative.project.opened",
+      "where": {
+        "project_id": "c04_demo"
+      }
+    },
+    {
+      "id": "A-C04-RELOAD-STATE-EVAL",
+      "type": "event_present",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 2000000,
+        "value_0": 20.0
+      }
+    },
+    {
+      "id": "A-C04-RELOAD-SEEK-RAMP",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip1",
+        "timeline_us": 4500000,
+        "source_time": "17/4",
+        "source_us": 4250000
+      }
+    },
+    {
+      "id": "A-C04-RELOAD-SEEK-FREEZE",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip1",
+        "timeline_us": 5000000,
+        "source_time": "17/4",
+        "source_us": 4250000
+      }
+    },
+    {
+      "id": "A-C04-RELOAD-SEEK-REVERSE",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip2",
+        "timeline_us": 7500000,
+        "source_time": "19/2",
+        "source_us": 9500000
+      }
+    },
+    {
+      "id": "A-C04-RELOAD-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

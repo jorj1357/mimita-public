@@ -89,6 +89,8 @@ public:
     std::vector<VehicleState>& vehiclesMutable() { return mVehicles; }
 
     void setInput(uint32_t vehicleId, const VehicleInput& input);
+    // Internal owner-checked writer shared by the human/server and bot paths.
+    void applyInput(uint32_t vehicleId, const VehicleInput& input);
     // Stage 1 generic controller ownership. Existing human/direct setInput
     // remains unchanged; bots and scripts use the gated path below.
     VehicleControlTicket controlTicket(uint32_t vehicleId) const;
@@ -99,6 +101,7 @@ public:
     bool setVehicleInputGate(uint32_t vehicleId, bool frozen);
     bool releaseVehicleInputGateAll(const std::vector<uint32_t>& vehicleIds);
     bool vehicleInputFrozen(uint32_t vehicleId) const;
+    VehicleControlOwner controlOwnerForScript(uint32_t vehicleId) const;
     bool enterLocalDriver(uint32_t vehicleId, int seat,
                           uint32_t actorId = 1);
     void exitLocalDriver();

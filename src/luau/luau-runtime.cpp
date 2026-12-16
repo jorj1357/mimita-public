@@ -1,5 +1,6 @@
 #include "luau/luau-runtime.h"
 
+#include "creative/creative-lua.h"
 #include "debug/structured-log.h"
 
 #include "Luau/Compiler.h"
@@ -10,6 +11,7 @@
 #include <cstdlib>
 #include <exception>
 #include <new>
+#include <string>
 
 namespace {
 
@@ -18,6 +20,8 @@ struct RuntimeLimits {
     std::size_t maximumBytes = 0;
     std::uint64_t safepoints = 0;
     std::uint64_t maximumSafepoints = 0;
+    std::string context = "luau_eval";
+    std::vector<std::string> capabilities;
 };
 
 void* boundedAllocator(void* userdata, void* pointer, std::size_t oldSize,
@@ -35,9 +39,11 @@ void* boundedAllocator(void* userdata, void* pointer, std::size_t oldSize,
     if (newSize > limits.maximumBytes - std::min(limits.maximumBytes, retained))
         return nullptr;
     void* replacement = std::realloc(pointer, newSize);
-    if (replacement)
+    if (replacement) {
         limits.usedBytes = retained + newSize;
-    return replacement;
+        return replacement;
+    }
+    return nullptr;
 }
 
 void enforceSafepointLimit(lua_State* state, int)
@@ -51,12 +57,13 @@ void emit(const char* event, const char* reason, const std::string& message,
           std::size_t sourceBytes, const RuntimeLimits& limits)
 {
     StructuredLogger::instance().writeEvent(
-        StructuredCategory::General, StructuredLevel::Important, event, "",
-        reason, 0,
+        StructuredCategory::General, StructuredLevel::Important, event, "", reason,
+        0,
         {{"source_bytes", sourceBytes}, {"memory_bytes", limits.usedBytes},
          {"memory_limit_bytes", limits.maximumBytes},
          {"safepoints", limits.safepoints},
-         {"safepoint_limit", limits.maximumSafepoints}, {"message", message}},
+         {"safepoint_limit", limits.maximumSafepoints},
+         {"context", limits.context}, {"message", message}},
         __FILE__, __LINE__, __func__);
 }
 
@@ -67,16 +74,116 @@ std::string stackMessage(lua_State* state)
     return value ? std::string(value, length) : std::string("Luau runtime error");
 }
 
+void stripUnsafeLibraries(lua_State* state)
+{
+    const char* names[] = {"io", "os", "package", "debug", "require",
+                           "dofile", "loadfile", "load", "loadstring",
+                           "getfenv", "setfenv"};
+    for (const char* name : names) {
+        lua_pushnil(state);
+        lua_setglobal(state, name);
+    }
+}
+
+bool capabilityAllowed(const RuntimeLimits& limits, const std::string& name)
+{
+    for (const std::string& granted : limits.capabilities) {
+        if (granted == "*" || granted == name)
+            return true;
+        if (granted.size() >= 3 &&
+            granted.compare(granted.size() - 2, 2, ".*") == 0) {
+            const std::string prefix = granted.substr(0, granted.size() - 1);
+            if (name.rfind(prefix, 0) == 0)
+                return true;
+        }
+    }
+    return false;
+}
+
+// Wraps one C01 creative.* binding with the runtime capability manifest.
+// Empty capability list is default-deny, not allow-all. Upvalue 1 is the
+// capability name, upvalue 2 is the original C function.
+int gatedCreativeCall(lua_State* state)
+{
+    auto* limits = static_cast<RuntimeLimits*>(lua_callbacks(state)->userdata);
+    std::size_t length = 0;
+    const char* nameValue = lua_tolstring(state, lua_upvalueindex(1), &length);
+    const std::string name = nameValue
+        ? std::string(nameValue, length) : std::string("creative.unknown");
+    if (!limits || !capabilityAllowed(*limits, name)) {
+        const std::string context = limits ? limits->context : "luau_eval";
+        nlohmann::json fields = {
+            {"capability", name}, {"api", name},
+            {"principal_id", context}, {"context", context},
+            {"reason_code", "capability-not-declared"}, {"script_id", context}};
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "luau.api.denied", name, "capability-not-declared", 0, fields,
+            __FILE__, __LINE__, __func__);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "creative.capability.denied", name, "capability-not-declared", 0,
+            fields, __FILE__, __LINE__, __func__);
+        lua_pushnil(state);
+        lua_pushstring(state, "capability not declared by this execution context");
+        return 2;
+    }
+    const int args = lua_gettop(state);
+    lua_pushvalue(state, lua_upvalueindex(2));
+    for (int i = 1; i <= args; ++i)
+        lua_pushvalue(state, i);
+    lua_call(state, args, LUA_MULTRET);
+    const int results = lua_gettop(state) - args;
+    for (int i = 0; i < results; ++i) {
+        lua_pushvalue(state, args + 1 + i);
+        lua_replace(state, 1 + i);
+    }
+    lua_settop(state, results);
+    return results;
+}
+
+void wrapCreativeBindings(lua_State* state)
+{
+    lua_getglobal(state, "creative");
+    if (!lua_istable(state, -1)) {
+        lua_pop(state, 1);
+        return;
+    }
+    const int table = lua_gettop(state);
+    lua_pushnil(state);
+    while (lua_next(state, table) != 0) {
+        if (lua_type(state, -2) == LUA_TSTRING &&
+            lua_type(state, -1) == LUA_TFUNCTION) {
+            std::size_t length = 0;
+            const char* key = lua_tolstring(state, -2, &length);
+            const std::string fieldName = key ? std::string(key, length)
+                                              : std::string("unknown");
+            // Capability names are registry-qualified (creative.submit), while
+            // the C01 table keys are bare (submit). Prefix the capability name so
+            // an explicit `creative.*` grant matches and empty manifests deny.
+            const std::string capability = "creative." + fieldName;
+            lua_pushstring(state, capability.c_str());
+            lua_pushvalue(state, table + 2);
+            lua_pushcclosure(state, gatedCreativeCall, capability.c_str(), 2);
+            lua_setfield(state, table, fieldName.c_str());
+        }
+        lua_pop(state, 1);
+    }
+    lua_pop(state, 1);
+}
+
 } // namespace
 
 namespace LuauRuntime {
 
 RunResult execute(const std::string& source, std::size_t memoryLimitBytes,
-                  std::uint64_t safepointLimit)
+                  std::uint64_t safepointLimit, const std::string& context,
+                  const std::vector<std::string>& capabilities)
 {
     RunResult result;
     RuntimeLimits limits{0, std::max<std::size_t>(memoryLimitBytes, 64 * 1024),
-                         0, std::max<std::uint64_t>(safepointLimit, 1)};
+                         0, std::max<std::uint64_t>(safepointLimit, 1),
+                         context, capabilities};
     if (source.size() > 256 * 1024) {
         result.message = "script source exceeds 256 KiB";
         emit("luau.runtime.compile.failed", "source_limit", result.message,
@@ -104,6 +211,9 @@ RunResult execute(const std::string& source, std::size_t memoryLimitBytes,
     lua_callbacks(state)->userdata = &limits;
     lua_callbacks(state)->interrupt = enforceSafepointLimit;
     luaL_openlibs(state);
+    stripUnsafeLibraries(state);
+    MimitaCreative::installLuauBindings(state);
+    wrapCreativeBindings(state);
     luaL_sandbox(state);
 
     const int loadStatus = luau_load(state, "=mimita-script", bytecode.data(),

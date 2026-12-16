@@ -977,3 +977,15 @@ Occurrence append for raw-truncated wait-issue reason defect (issue-10d99cd131f0
 Observed issue evidence.reason (240 chars): `se":"TOTAL","raw":"TOTAL                              :   5.12          262M","wall_seconds":5.12,"wall_percent":null,"ggc":{"value":262.0,"unit":"M","percent":null}}],"truncated":false},"progress_write_ms":5.209,"record_overhead_ms":6.145}`
 
 It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T063420319743Z-801fa5.jsonl line 132 (event translation_unit.completed, path src/vehicles/rl-input-probe.cpp, status compiled, seconds 5.485, generation 1280, wall_time 2026-12-15T06:34:48.002Z) and starts mid-key. Captured 32.367 s before the trigger 06:35:20.369Z, so it is neither current progress nor readable detail. Cause: devscripts/dev-loop.py _record_game_build_output sets detail = line.rstrip()[-240:], and check_wait_budget reads self.game_build_detail as reason. Same defect as issue-6e08d89b55e3; request_ids [build-request-efe9e02ba1f5] and wait_id fields are otherwise valid.
+
+## Agent suggestion
+
+### 2026-12-16T02:54:10.387Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer wake-e25abc34b816, issue-49896f4102c8, wait game-dll-build:2026-12-15T15:57:19.166Z): wait issue evidence.reason is the raw 240-char mid-JSON tail (captured 2026-12-15T15:58:19.490Z; dev-loop journal logs/2026-12-15/20261215_154921/dev-loop/events.jsonl line 186 carries the same value). It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T155719604849Z-ac9188.jsonl line 923 (event translation_unit.completed path src/audio/audio.cpp status compiled seconds 17.011), 2.8s before the trigger. Same raw-tail producer as prior reports (issue-6e08d89b55e3); reason is not readable stage detail. Waited-on attempt ac9188 failed compile after 106.579s.
+
+## Agent suggestion
+
+### 2026-12-16T02:56:01.358Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, wake-0247f5287a04, issue-593f073a4ef8, wait game-dll-build:2026-12-15T15:42:55.776Z): wait issue evidence.reason is the raw 240-char mid-JSON tail `9.316,"build_attempt_id":"game-dll-20261215T154256088612Z-83c101","source_generation":16,"generation":1285,"revision":"3cd66cfb6918adde4933ddbd18ec0a2acadfc5f1a69e07b4ffec109d7892a7ad","progress_write_ms":16.438,"record_overhead_ms":17.572}` captured at trigger 2026-12-15T15:43:56.569Z during attempt game-dll-20261215T154256088612Z-83c101. It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T154256088612Z-83c101.jsonl line 958 (translation_unit.completed build/game/generation-1285/module-identity-provider.cpp, compiled 2.651 s, wall_time 2026-12-15T15:43:29.876Z), produced by devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] and read at check_wait_budget reason=self.game_build_detail. Reason is not a readable stage summary. Same producer as prior reports; build succeeded as generation 1285 in 283.915 s. Dev-loop journal wait event logs/2026-12-15/20261215_154124/dev-loop/events.jsonl line 78 carries the same value.

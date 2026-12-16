@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "id": "creative_kernel_persist_reopen_v1",
+  "description": "C01 persistence reopen side (new process): reopen the durable project, recover past the interrupted journal tail, restore revision/state/hash, and verify undo eligibility survives.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "reopen_persist",
+      "command": "creative",
+      "args": [
+        "open",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "query_persist",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_persist",
+      "command": "creative",
+      "args": [
+        "state",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "history_persist",
+      "command": "creative",
+      "args": [
+        "history",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "undo_persist",
+      "command": "creative",
+      "args": [
+        "undo",
+        "c01_persist",
+        "local"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "query_persist_after_undo",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "redo_persist",
+      "command": "creative",
+      "args": [
+        "redo",
+        "c01_persist",
+        "local"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "query_persist_after_redo",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_persist"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-DUR-01-RESTORED",
+      "type": "event_present",
+      "event": "creative.project.restored",
+      "where": {
+        "project_id": "c01_persist"
+      }
+    },
+    {
+      "id": "A-DUR-01-OPENED",
+      "type": "event_present",
+      "event": "creative.project.opened",
+      "where": {
+        "project_id": "c01_persist"
+      }
+    },
+    {
+      "id": "A-OP-06-UNDO",
+      "type": "event_present",
+      "event": "creative.operation.undone",
+      "where": {
+        "project_id": "c01_persist"
+      }
+    },
+    {
+      "id": "A-OP-06-REDO",
+      "type": "event_present",
+      "event": "creative.operation.redone",
+      "where": {
+        "project_id": "c01_persist"
+      }
+    },
+    {
+      "id": "A-DUR-01-NO-TORN-REVISION",
+      "type": "event_absent",
+      "event": "creative.operation.persisted",
+      "where": {
+        "revision": 999999
+      }
+    }
+  ],
+  "timeout_seconds": 240,
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c01_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ]
+}

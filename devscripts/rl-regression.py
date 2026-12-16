@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Run, record, and compare the Rocket League scenario regression suite.
+"""Run, record, and compare scenario regression suites (RL and other suites).
 
 Usage:
   python devscripts/rl-regression.py                      # latest verdicts
   python devscripts/rl-regression.py --run                # run the whole suite
+  python devscripts/rl-regression.py --suite <manifest>   # select any suite manifest
   python devscripts/rl-regression.py --run --record .dev/rl-gold-baseline.json
   python devscripts/rl-regression.py --compare .dev/rl-gold-baseline.json
   python devscripts/rl-regression.py --only rocket_airroll_dir_v1,rocket_ball_hit_v1
 
-The suite is a JSON manifest under `devscripts/scenarios/suites/`. Every entry
-must be an existing `rocket_*` scenario; the dev-loop already enforces
-`rl_arena` and the RL assertion contract for those.
+The suite is a JSON manifest under `devscripts/scenarios/suites/`. The script
+is named for its original RL suite but is manifest-driven and reuses existing
+RL/network/animation manifests; `rocket_*` scenarios still receive the
+dev-loop's RL arena/assertion-contract validation. Creative suites use the same
+manifest/verdict/baseline contract (C14 must not add a parallel suite runner).
 
 `--run` invokes the root dev-loop once per scenario (`--scenario-file`), which
 runs each scenario in an isolated test run and writes a compact result under

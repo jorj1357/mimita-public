@@ -135,8 +135,8 @@
 
   "disagreement_visuals": {
     "comment": "Server-disagree effects (correction indicators, HIT REJECTED pops). Keep off when prediction is trusted; disagreements should be rare and shrinking.",
-    // "enabled": true
-    "enabled": false
+    "enabled": true
+    // "enabled": false
   },
 
   "prediction": {

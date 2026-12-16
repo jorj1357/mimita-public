@@ -16,11 +16,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <string>
 #include <thread>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -29,6 +32,7 @@
 
 
 #include "replay/replay.h"
+#include "replay/replay-capture.h"
 #include "replay/replay-editor.h"
 #include "replay/replay-export.h"
 #include "replay/replay-export-target.h"
@@ -45,6 +49,38 @@ namespace r = mimita::game::render;
 #include "gui/hud/chat-bubble.h"
 
 void encodeReplayToMp4();
+
+static bool validateReplayExportVideo(const std::string& outputPath,
+                                      nlohmann::json& validationFields,
+                                      std::string& error) {
+    validationFields = nlohmann::json::object();
+    validationFields["container"] = "mp4";
+    validationFields["codec"] = gExportConfig.encoder;
+    std::error_code ec;
+    if (outputPath.empty() || !std::filesystem::exists(outputPath, ec) ||
+        std::filesystem::file_size(outputPath, ec) == 0) {
+        error = "Export output missing or empty";
+        validationFields["full_decode"] = false;
+        return false;
+    }
+    const std::string ffmpeg = defaultFfmpegPath();
+    if (ffmpeg.empty() || !std::filesystem::exists(ffmpeg, ec)) {
+        validationFields["full_decode"] = false;
+        validationFields["validation_skipped"] = "ffmpeg_missing";
+        return true; // output exists; caller will not emit validated
+    }
+    const std::string cmd = "\"" + ffmpeg + "\" -nostdin -v error -i \"" + outputPath +
+                            "\" -f null - >NUL 2>&1";
+    const int rc = std::system(cmd.c_str());
+    validationFields["full_decode"] = (rc == 0);
+    validationFields["decoder"] = "ffmpeg";
+    validationFields["exit_code"] = rc;
+    if (rc != 0) {
+        error = "Export full-decode validation failed (ffmpeg exit " + std::to_string(rc) + ")";
+        return false;
+    }
+    return true;
+}
 
 ReplayExportJob gJob;
 static std::string gLastSuccessfulExportPath;
@@ -483,6 +519,11 @@ void updateReplayExport()
         gJob.capturedTicks++;
         gJob.frameWriteCount = gJob.capturedTicks;
     }
+    if (!ReplayCapture::activeExportJobId().empty()) {
+        ReplayCapture::onExportProgress(ReplayCapture::activeExportJobId(), gJob.jsonPath,
+                                        gJob.capturedTicks, gJob.totalTicks,
+                                        gJob.progress(), "");
+    }
 
     // Advance export tick (captureSpeed computed above, clamped to never be 0).
     if (gReplayExportVerbose)
@@ -641,6 +682,12 @@ void finishReplayExport(bool success, const std::string& error)
         gJob.state = ReplayExportJob::Failed;
         gJob.errorMsg = error.empty() ? "MP4 export failed." : error;
         Debug::warn(Debug::Category::Replay, "[REPLAY EXPORT] FAILED: %s\n", gJob.errorMsg.c_str());
+        if (!ReplayCapture::activeExportJobId().empty()) {
+            ReplayCapture::onExportFinished(ReplayCapture::activeExportJobId(), gJob.jsonPath,
+                                            gJob.outputPath, false, gJob.errorMsg,
+                                            gJob.capturedTicks, gJob.totalTicks, "",
+                                            false, nlohmann::json::object());
+        }
         if (gJob.clipExport)
             NotificationSystem::instance().pushCritical("CLIP EXPORT FAILED",
                 gJob.errorMsg, 800);
@@ -659,11 +706,43 @@ void finishReplayExport(bool success, const std::string& error)
             std::filesystem::exists(gJob.outputPath)
                 ? (unsigned long long)std::filesystem::file_size(gJob.outputPath) : 0ULL,
             ec.value());
+        if (!ReplayCapture::activeExportJobId().empty()) {
+            ReplayCapture::onExportFinished(ReplayCapture::activeExportJobId(), gJob.jsonPath,
+                                            gJob.outputPath, false, gJob.errorMsg,
+                                            gJob.capturedTicks, gJob.totalTicks, "",
+                                            false, nlohmann::json::object());
+        }
         if (gJob.clipExport)
             NotificationSystem::instance().pushCritical("CLIP EXPORT FAILED",
                 "Encoder completed but MP4 is missing or empty.", 600);
         replayExportTimingLogSummary();
         return;
+    }
+    nlohmann::json validationFields;
+    std::string validationError;
+    const bool outputValid = validateReplayExportVideo(gJob.outputPath, validationFields, validationError);
+    if (!outputValid) {
+        gJob.state = ReplayExportJob::Failed;
+        gJob.errorMsg = validationError;
+        Debug::warn(Debug::Category::Replay, "[REPLAY EXPORT] FAILED validation: %s\n", validationError.c_str());
+        if (!ReplayCapture::activeExportJobId().empty()) {
+            ReplayCapture::onExportFinished(ReplayCapture::activeExportJobId(), gJob.jsonPath,
+                                            gJob.outputPath, false, gJob.errorMsg,
+                                            gJob.capturedTicks, gJob.totalTicks, "",
+                                            false, validationFields);
+        }
+        replayExportTimingLogSummary();
+        return;
+    }
+    const bool fullDecodeValidated = validationFields.value("full_decode", false);
+    validationFields["duration_ms"] = (double)gJob.totalTicks / 60.0 * 1000.0;
+    validationFields["video_frames"] = gJob.capturedTicks;
+    validationFields["total_ticks"] = gJob.totalTicks;
+    if (!ReplayCapture::activeExportJobId().empty()) {
+        ReplayCapture::onExportFinished(ReplayCapture::activeExportJobId(), gJob.jsonPath,
+                                        gJob.outputPath, true, "", gJob.capturedTicks,
+                                        gJob.totalTicks, "", fullDecodeValidated,
+                                        validationFields);
     }
     gLastSuccessfulExportPath = std::filesystem::absolute(gJob.outputPath).make_preferred().string();
     gJob.state = ReplayExportJob::Done;

@@ -1,0 +1,1048 @@
+{
+  "schema_version": 1,
+  "id": "creative_c04_demo_v1",
+  "description": "C04 visible demonstration: create timeline, add track/clip, create/move/delete markers, create/modify keyframes, switch interpolation modes (linear, cubic bezier, quaternion slerp/nlerp), evaluate properties with exact numeric values, demonstrate slow motion/freeze/reverse/catch-up via rational remap and seeks, undo/redo, save/reopen and C02 discoverable capability describe/list/call; no prohibited rejections/crash.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "C04 visible demonstration: console/Lua timeline, track, clip, markers, keyframes, interpolation modes, evaluation, remap seek, undo/redo, save/reload and C02 discovery in running application",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c04_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c04_demo_cleanup",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c04_demo"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_demo_create",
+      "command": "creative",
+      "args": [
+        "create",
+        "c04_demo",
+        "test",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_timeline_create",
+      "command": "creative",
+      "args": [
+        "timeline-create",
+        "c04_demo",
+        "c04-tl1",
+        "local",
+        "tl1"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_track_add",
+      "command": "creative",
+      "args": [
+        "track-add",
+        "c04_demo",
+        "c04-tr1",
+        "local",
+        "tl1",
+        "video",
+        "video"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_clip1_add",
+      "command": "creative",
+      "args": [
+        "clip-add",
+        "c04_demo",
+        "c04-clip1",
+        "local",
+        "tl1",
+        "video",
+        "clip1",
+        "0",
+        "6000000",
+        "0",
+        "6000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_clip2_add",
+      "command": "creative",
+      "args": [
+        "clip-add",
+        "c04_demo",
+        "c04-clip2",
+        "local",
+        "tl1",
+        "video",
+        "clip2",
+        "8000000",
+        "10000000",
+        "7000000",
+        "9000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_marker1_create",
+      "command": "creative",
+      "args": [
+        "marker-create",
+        "c04_demo",
+        "c04-m1c",
+        "local",
+        "tl1",
+        "m1",
+        "1000000",
+        "intro"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_marker1_move",
+      "command": "creative",
+      "args": [
+        "marker-move",
+        "c04_demo",
+        "c04-m1m",
+        "local",
+        "tl1",
+        "m1",
+        "1500000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_marker2_create",
+      "command": "creative",
+      "args": [
+        "marker-create",
+        "c04_demo",
+        "c04-m2c",
+        "local",
+        "tl1",
+        "m2",
+        "2000000",
+        "temp"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_marker2_delete",
+      "command": "creative",
+      "args": [
+        "marker-delete",
+        "c04_demo",
+        "c04-m2d",
+        "local",
+        "tl1",
+        "m2"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_prop_pos_define",
+      "command": "creative",
+      "args": [
+        "property-define",
+        "c04_demo",
+        "c04-p1",
+        "local",
+        "camera",
+        "transform.position",
+        "position"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_prop_rot_define",
+      "command": "creative",
+      "args": [
+        "property-define",
+        "c04_demo",
+        "c04-p2",
+        "local",
+        "camera",
+        "transform.rotation",
+        "rotation"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_kf_pos0",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c04_demo",
+        "c04-k0",
+        "local",
+        "camera",
+        "transform.position",
+        "insert",
+        "keyframe_id=k0",
+        "time_us=0",
+        "value=[0,0,0]",
+        "interpolation=linear"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_kf_pos1",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c04_demo",
+        "c04-k1",
+        "local",
+        "camera",
+        "transform.position",
+        "insert",
+        "keyframe_id=k1",
+        "time_us=2000000",
+        "value=[20,0,0]",
+        "interpolation=linear"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_pos_start",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_pos_mid_linear",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "1000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_pos_end",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "2000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_kf_rot0",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c04_demo",
+        "c04-r0",
+        "local",
+        "camera",
+        "transform.rotation",
+        "insert",
+        "keyframe_id=r0",
+        "time_us=0",
+        "value=[0,0,0,1]",
+        "interpolation=quaternion_slerp"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_kf_rot1",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c04_demo",
+        "c04-r1",
+        "local",
+        "camera",
+        "transform.rotation",
+        "insert",
+        "keyframe_id=r1",
+        "time_us=1000000",
+        "value=[0,0.7071067811865476,0,0.7071067811865476]",
+        "interpolation=constant"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_rot_slerp",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.rotation",
+        "250000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_rot_to_nlerp",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c04_demo",
+        "c04-rot-nlerp",
+        "local",
+        "camera",
+        "transform.rotation",
+        "update",
+        "keyframe_id=r0",
+        "interpolation=quaternion_nlerp"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_rot_nlerp",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.rotation",
+        "250000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_remap_clip1",
+      "command": "creative",
+      "args": [
+        "remap",
+        "c04_demo",
+        "c04-remap1",
+        "local",
+        "tl1",
+        "clip1",
+        "segments=[{\"timeline_start\":\"0\",\"timeline_end\":\"4\",\"source_start\":\"0\",\"speed_start\":\"1\",\"speed_end\":\"1\"},{\"timeline_start\":\"4\",\"timeline_end\":\"9/2\",\"source_start\":\"4\",\"speed_start\":\"1\",\"speed_end\":\"0\"},{\"timeline_start\":\"9/2\",\"timeline_end\":\"11/2\",\"source_start\":\"17/4\",\"speed_start\":\"0\",\"speed_end\":\"0\",\"freeze\":true},{\"timeline_start\":\"11/2\",\"timeline_end\":\"6\",\"source_start\":\"17/4\",\"speed_start\":\"7/2\",\"speed_end\":\"7/2\"}]"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_remap_clip2",
+      "command": "creative",
+      "args": [
+        "remap",
+        "c04_demo",
+        "c04-remap2",
+        "local",
+        "tl1",
+        "clip2",
+        "segments=[{\"timeline_start\":\"7\",\"timeline_end\":\"9\",\"source_start\":\"10\",\"speed_start\":\"-1\",\"speed_end\":\"-1\"}]"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_seek_4s",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "4000000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_seek_ramp_end",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "4500000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_seek_freeze",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "5000000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_seek_catchup",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "6000000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_seek_reverse",
+      "command": "creative",
+      "args": [
+        "seek",
+        "c04_demo",
+        "tl1",
+        "7500000",
+        "video",
+        "24"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_c02_validate",
+      "command": "functions",
+      "args": [
+        "validate"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_c02_describe_submit",
+      "command": "functions",
+      "args": [
+        "describe",
+        "creative.submit"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_c02_describe_eval",
+      "command": "functions",
+      "args": [
+        "describe",
+        "creative.evaluate_property"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_c02_describe_clip",
+      "command": "functions",
+      "args": [
+        "describe",
+        "creative.timeline_clip"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_c02_list_creative",
+      "command": "functions",
+      "args": [
+        "list",
+        "creative"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_c02_call_eval",
+      "command": "functions",
+      "args": [
+        "call",
+        "creative.evaluate_property",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "2000000"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c04_pos_to_cubic",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c04_demo",
+        "c04-k0-cubic",
+        "local",
+        "camera",
+        "transform.position",
+        "update",
+        "keyframe_id=k0",
+        "interpolation=cubic_bezier",
+        "bezier={\"x1\":0.42,\"y1\":0,\"x2\":1,\"y2\":1}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_pos_cubic",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "1000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_undo_cubic",
+      "command": "creative",
+      "args": [
+        "undo",
+        "c04_demo",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_pos_after_undo",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "1000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_redo_cubic",
+      "command": "creative",
+      "args": [
+        "redo",
+        "c04_demo",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_eval_pos_after_redo",
+      "command": "creative",
+      "args": [
+        "evaluate",
+        "c04_demo",
+        "camera",
+        "transform.position",
+        "1000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_query_final",
+      "command": "creative",
+      "args": [
+        "query",
+        "c04_demo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c04_open_saved",
+      "command": "creative",
+      "args": [
+        "open",
+        "c04_demo"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c04_end",
+      "command": "agent.snapshot",
+      "args": [
+        "creative_c04_demo_end"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-C04-PROJECT-CREATED",
+      "type": "event_present",
+      "event": "creative.project.created",
+      "where": {
+        "project_id": "c04_demo"
+      }
+    },
+    {
+      "id": "A-C04-TIMELINE-CREATED",
+      "type": "event_present",
+      "event": "creative.timeline.created",
+      "where": {
+        "project_id": "c04_demo",
+        "timeline_id": "tl1"
+      }
+    },
+    {
+      "id": "A-C04-TRACK-ADDED",
+      "type": "event_present",
+      "event": "creative.timeline.track.added",
+      "where": {
+        "project_id": "c04_demo",
+        "timeline_id": "tl1",
+        "track_id": "video",
+        "kind": "video"
+      }
+    },
+    {
+      "id": "A-C04-CLIP1-ADDED",
+      "type": "event_present",
+      "event": "creative.timeline.clip.added",
+      "where": {
+        "clip_id": "clip1",
+        "timeline_start_us": 0,
+        "timeline_end_us": 6000000
+      }
+    },
+    {
+      "id": "A-C04-CLIP2-ADDED",
+      "type": "event_present",
+      "event": "creative.timeline.clip.added",
+      "where": {
+        "clip_id": "clip2",
+        "timeline_start_us": 7000000,
+        "timeline_end_us": 9000000
+      }
+    },
+    {
+      "id": "A-C04-MARKER1-CREATED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.created",
+      "where": {
+        "marker_id": "m1",
+        "time_us": 1000000,
+        "label": "intro"
+      }
+    },
+    {
+      "id": "A-C04-MARKER1-MOVED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.updated",
+      "where": {
+        "marker_id": "m1",
+        "time_us": 1500000,
+        "action": "move"
+      }
+    },
+    {
+      "id": "A-C04-MARKER2-CREATED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.created",
+      "where": {
+        "marker_id": "m2",
+        "time_us": 2000000
+      }
+    },
+    {
+      "id": "A-C04-MARKER2-DELETED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.deleted",
+      "where": {
+        "marker_id": "m2"
+      }
+    },
+    {
+      "id": "A-C04-PROP-POS-DEFINED",
+      "type": "event_present",
+      "event": "creative.property.defined",
+      "where": {
+        "target_id": "camera",
+        "property": "transform.position",
+        "type": "position"
+      }
+    },
+    {
+      "id": "A-C04-PROP-ROT-DEFINED",
+      "type": "event_present",
+      "event": "creative.property.defined",
+      "where": {
+        "target_id": "camera",
+        "property": "transform.rotation",
+        "type": "rotation"
+      }
+    },
+    {
+      "id": "A-KF-01-POS-CREATED",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "keyframe_id": "k0",
+        "property": "transform.position",
+        "time_us": 0,
+        "interpolation": "linear"
+      }
+    },
+    {
+      "id": "A-KF-01-ROT-CREATED",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "keyframe_id": "r0",
+        "property": "transform.rotation",
+        "interpolation": "quaternion_slerp"
+      }
+    },
+    {
+      "id": "A-KF-05-ROT-MODE-SWITCH",
+      "type": "event_present",
+      "event": "creative.keyframe.updated",
+      "where": {
+        "keyframe_id": "r0",
+        "property": "transform.rotation",
+        "interpolation": "quaternion_nlerp"
+      }
+    },
+    {
+      "id": "A-KF-05-POS-MODE-SWITCH",
+      "type": "event_present",
+      "event": "creative.keyframe.updated",
+      "where": {
+        "keyframe_id": "k0",
+        "property": "transform.position",
+        "interpolation": "cubic_bezier"
+      }
+    },
+    {
+      "id": "A-KF-02-EVAL-START",
+      "type": "event_present",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 0,
+        "value_0": 0.0
+      }
+    },
+    {
+      "id": "A-KF-02-EVAL-END",
+      "type": "event_present",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 2000000,
+        "value_0": 20.0
+      }
+    },
+    {
+      "id": "A-KF-02-EVAL-LINEAR-MID",
+      "type": "event_count_at_least",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 1000000,
+        "interpolation": "linear",
+        "value_0": 10.0
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-KF-02-EVAL-CUBIC-MID",
+      "type": "event_count_at_least",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 1000000,
+        "interpolation": "cubic_bezier"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-KF-04-CUBIC-NUMERIC",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "value_0",
+      "value": 6.307136251450789,
+      "tolerance": 1e-05,
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 1000000,
+        "interpolation": "cubic_bezier"
+      }
+    },
+    {
+      "id": "A-CAM-02-SLERP-NUMERIC",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "value_1",
+      "value": 0.19509032201612825,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.rotation",
+        "time_us": 250000,
+        "interpolation": "quaternion_slerp"
+      }
+    },
+    {
+      "id": "A-CAM-02-NLERP-NUMERIC",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "value_1",
+      "value": 0.18736555,
+      "tolerance": 1e-05,
+      "where": {
+        "project_id": "c04_demo",
+        "target_id": "camera",
+        "property": "transform.rotation",
+        "time_us": 250000,
+        "interpolation": "quaternion_nlerp"
+      }
+    },
+    {
+      "id": "A-TIME-REMAP-CLIP1",
+      "type": "event_present",
+      "event": "creative.timeline.remap.updated",
+      "where": {
+        "clip_id": "clip1",
+        "action": "set",
+        "segment_count": 4
+      }
+    },
+    {
+      "id": "A-TIME-REMAP-CLIP2",
+      "type": "event_present",
+      "event": "creative.timeline.remap.updated",
+      "where": {
+        "clip_id": "clip2",
+        "action": "set",
+        "segment_count": 1
+      }
+    },
+    {
+      "id": "A-TIME-01-SEEK-4S",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip1",
+        "timeline_us": 4000000,
+        "source_time": "4/1",
+        "source_us": 4000000,
+        "output_frame": 96,
+        "has_remap": true
+      }
+    },
+    {
+      "id": "A-TIME-02-RAMP-END",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip1",
+        "timeline_us": 4500000,
+        "timeline_time": "9/2",
+        "source_time": "17/4",
+        "source_us": 4250000,
+        "output_frame": 108
+      }
+    },
+    {
+      "id": "A-TIME-03-FREEZE",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip1",
+        "timeline_us": 5000000,
+        "source_time": "17/4",
+        "source_us": 4250000
+      }
+    },
+    {
+      "id": "A-TIME-04-CATCHUP",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip1",
+        "timeline_us": 6000000,
+        "source_time": "6/1",
+        "source_us": 6000000
+      }
+    },
+    {
+      "id": "A-TIME-05-REVERSE",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_demo",
+        "clip_id": "clip2",
+        "timeline_us": 7500000,
+        "timeline_time": "15/2",
+        "source_time": "19/2",
+        "source_us": 9500000,
+        "output_frame": 180
+      }
+    },
+    {
+      "id": "A-OP-06-UNDONE",
+      "type": "event_present",
+      "event": "creative.operation.undone",
+      "where": {
+        "project_id": "c04_demo",
+        "target_operation_id": "c04-k0-cubic",
+        "author_user_id": "local"
+      }
+    },
+    {
+      "id": "A-OP-06-REDONE",
+      "type": "event_present",
+      "event": "creative.operation.redone",
+      "where": {
+        "project_id": "c04_demo",
+        "target_operation_id": "c04-k0-cubic",
+        "author_user_id": "local"
+      }
+    },
+    {
+      "id": "A-C02-VALIDATE-OK",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "validate_ok"
+      }
+    },
+    {
+      "id": "A-C02-VALIDATE-NO-FAIL",
+      "type": "event_absent",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "validate_failed"
+      }
+    },
+    {
+      "id": "A-C02-DESCRIBE-SUBMIT",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "describe",
+        "name": "creative.submit",
+        "kind": "lua",
+        "namespace": "creative",
+        "permission": "creative.submit",
+        "persistent_state": true,
+        "remote_safe": false
+      }
+    },
+    {
+      "id": "A-C02-DESCRIBE-EVAL",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "describe",
+        "name": "creative.evaluate_property",
+        "kind": "native",
+        "namespace": "creative"
+      }
+    },
+    {
+      "id": "A-C02-DESCRIBE-CLIP",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "describe",
+        "name": "creative.timeline_clip",
+        "kind": "native",
+        "namespace": "creative"
+      }
+    },
+    {
+      "id": "A-C02-LIST-CREATIVE",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "list",
+        "filter": "creative"
+      }
+    },
+    {
+      "id": "A-C02-CALL-EVAL",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "capability": "creative.evaluate_property",
+        "principal_id": "local-console",
+        "context": "console"
+      }
+    },
+    {
+      "id": "A-OP-05-OPENED",
+      "type": "event_present",
+      "event": "creative.project.opened",
+      "where": {
+        "project_id": "c04_demo"
+      }
+    },
+    {
+      "id": "A-C04-NO-REJECTED",
+      "type": "event_absent",
+      "event": "creative.operation.rejected",
+      "where": {
+        "project_id": "c04_demo"
+      }
+    },
+    {
+      "id": "A-C04-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "tool": "check-third-party-licenses.py",
+  "passed": true,
+  "failure_count": 0,
+  "failures": [],
+  "decisions_path": "C:\\mimita-v9\\docs\\investigations\\2026-12-15-creative-platform-license-decisions.json",
+  "notices_path": "C:\\mimita-v9\\docs\\third-party-licenses.md",
+  "candidate_count": 16,
+  "ledger_candidate_count": 16,
+  "local_component_count": 26,
+  "approved_candidates": [
+    "miniaudio"
+  ],
+  "owner_gates": [
+    "C15-GATE-FFMPEG-BINARY-REDISTRIBUTION",
+    "C15-GATE-LGPL-DYNAMIC",
+    "C15-GATE-NEW-LIBRARY-NOTICE",
+    "C15-GATE-OPENFX-TRUST"
+  ],
+  "status": "recorded_no_new_library_integrated; gated items require owner decision"
+}

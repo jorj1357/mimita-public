@@ -83,6 +83,13 @@
       ]
     },
     {
+      "owner": "tool",
+      "reason": "standalone devscripts C++ quality/test helper; not linked into the game generation",
+      "include": [
+        "devscripts/**/*.cpp"
+      ]
+    },
+    {
       "owner": "game",
       "reason": "ordinary game implementation default; replaceable in one game.dll",
       "include": [

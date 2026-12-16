@@ -1,0 +1,695 @@
+{
+  "schema_version": 1,
+  "id": "creative_kernel_console_v1",
+  "description": "C01 creative kernel console proof: video and world editors create/set/delete/keyframe/import/render/fork through one pipeline; duplicate/stale/unauthorized rejected; selftest covers persistence/migration/undo/redo/mutation.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "c01_console_cleanup_v",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_console_video"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_cleanup_vf",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_console_video_fork"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_cleanup_w",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_console_world"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_cleanup_wf",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_console_world_fork"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_create_v",
+      "command": "creative",
+      "args": [
+        "create",
+        "c01_console_video",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_imp",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "import",
+        "c01_console-imp1",
+        "local",
+        "current",
+        "args={\"clip_id\":\"clip1\",\"source_id\":\"src1\",\"track_id\":\"track1\",\"path\":\"docs/evidence/creative-kernel/c01_fixture_replay.json\",\"source_in_tick\":0,\"source_out_tick\":30,\"start_us\":0}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_create_marker",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "create",
+        "c01_console-create1",
+        "local",
+        "current",
+        "target=marker1",
+        "object_type=test_object",
+        "properties={\"value\":1}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_set",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "set",
+        "c01_console-set1",
+        "local",
+        "current",
+        "target=marker1",
+        "property=value",
+        "value=42.5"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_kf",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "keyframe",
+        "c01_console-kf1",
+        "local",
+        "current",
+        "target=marker1",
+        "property=value",
+        "action=insert",
+        "time_us=1000",
+        "value=42.5",
+        "interpolation=linear"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_set_clip",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "set",
+        "c01_console-set-clip",
+        "local",
+        "current",
+        "target=clip1",
+        "property=start_us",
+        "value=500"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_render",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "render",
+        "c01_console-render1",
+        "local",
+        "current",
+        "job_id=render1"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_delete",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "delete",
+        "c01_console-del1",
+        "local",
+        "current",
+        "target=marker1"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_fork",
+      "command": "creative",
+      "args": [
+        "fork",
+        "c01_console_video",
+        "c01_console_video_fork",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_stale",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "set",
+        "c01_console-stale",
+        "local",
+        "1",
+        "target=clip1",
+        "property=start_us",
+        "value=999"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_dup",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "set",
+        "c01_console-set-clip",
+        "local",
+        "current",
+        "target=clip1",
+        "property=title",
+        "value=\"dup\""
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_unauth",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_video",
+        "set",
+        "c01_console-unauth",
+        "intruder",
+        "current",
+        "target=clip1",
+        "property=title",
+        "value=\"x\""
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_v_view",
+      "command": "creative",
+      "args": [
+        "view",
+        "c01_console_video",
+        "client1",
+        "camera",
+        "{\"yaw\":45}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_create_w",
+      "command": "creative",
+      "args": [
+        "create",
+        "c01_console_world",
+        "world",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_create",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_world",
+        "create",
+        "c01_console-w-create",
+        "local",
+        "current",
+        "target=wobj",
+        "object_type=world_object",
+        "properties={\"position\":[1,2,3],\"name\":\"crate\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_set",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_world",
+        "set",
+        "c01_console-w-set",
+        "local",
+        "current",
+        "target=wobj",
+        "property=yaw",
+        "value=45.5"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_kf",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_world",
+        "keyframe",
+        "c01_console-w-kf",
+        "local",
+        "current",
+        "target=wobj",
+        "property=yaw",
+        "action=insert",
+        "time_us=1000",
+        "value=45.5",
+        "interpolation=linear"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_imp",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_world",
+        "import",
+        "c01_console-w-imp",
+        "local",
+        "current",
+        "asset_id=wa",
+        "path=docs/evidence/creative-kernel/c01_fixture_replay.json"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_render",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_world",
+        "render",
+        "c01_console-w-render",
+        "local",
+        "current",
+        "job_id=wr1"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_delete",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_world",
+        "delete",
+        "c01_console-w-del",
+        "local",
+        "current",
+        "target=wobj"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_console_w_fork",
+      "command": "creative",
+      "args": [
+        "fork",
+        "c01_console_world",
+        "c01_console_world_fork",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_mig_cleanup",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c01_console_migrate"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "c01_mig_create",
+      "command": "creative",
+      "args": [
+        "create",
+        "c01_console_migrate",
+        "test",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_mig_obj",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_migrate",
+        "create",
+        "c01_console_mig-create",
+        "local",
+        "current",
+        "target=mobj",
+        "object_type=test_object",
+        "properties={\"label\":\"migrate\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c01_mig_set",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c01_console_migrate",
+        "set",
+        "c01_console_mig-set",
+        "local",
+        "current",
+        "target=mobj",
+        "property=value",
+        "value=9"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "creative_selftest",
+      "command": "creative",
+      "args": [
+        "selftest"
+      ],
+      "delay_ms_after": 4000
+    },
+    {
+      "id": "creative_query_video",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_console_video"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "creative_query_world",
+      "command": "creative",
+      "args": [
+        "query",
+        "c01_console_world"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "creative_open_video",
+      "command": "creative",
+      "args": [
+        "open",
+        "c01_console_video"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "creative_migrate_roundtrip",
+      "command": "creative",
+      "args": [
+        "migrate",
+        "c01_console_migrate",
+        "1"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "creative_migrate_roundtrip2",
+      "command": "creative",
+      "args": [
+        "migrate",
+        "c01_console_migrate",
+        "2"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-OP-01-PROJECT-CREATED",
+      "type": "event_present",
+      "event": "creative.project.created",
+      "where": {
+        "project_id": "c01_console_video"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-REQUESTED",
+      "type": "event_present",
+      "event": "creative.operation.requested",
+      "where": {
+        "operation_id": "c01_console-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-VALIDATED",
+      "type": "event_present",
+      "event": "creative.operation.validated",
+      "where": {
+        "operation_id": "c01_console-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-AUTHORIZED",
+      "type": "event_present",
+      "event": "creative.operation.authorized",
+      "where": {
+        "operation_id": "c01_console-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-ACCEPTED",
+      "type": "event_present",
+      "event": "creative.operation.accepted",
+      "where": {
+        "operation_id": "c01_console-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-APPLIED",
+      "type": "event_present",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_console-imp1"
+      }
+    },
+    {
+      "id": "A-OP-01-LIFECYCLE-PERSISTED",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "operation_id": "c01_console-imp1"
+      }
+    },
+    {
+      "id": "A-KF-01-VIDEO",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "operation_id": "c01_console-kf1"
+      }
+    },
+    {
+      "id": "A-EXP-RENDER-VIDEO",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "job_id": "render1"
+      }
+    },
+    {
+      "id": "A-CANON-04-FORK-VIDEO",
+      "type": "event_present",
+      "event": "creative.project.forked",
+      "where": {
+        "new_project_id": "c01_console_video_fork"
+      }
+    },
+    {
+      "id": "A-KF-01-WORLD",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "operation_id": "c01_console-w-kf"
+      }
+    },
+    {
+      "id": "A-EXP-RENDER-WORLD",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "job_id": "wr1"
+      }
+    },
+    {
+      "id": "A-CANON-04-FORK-WORLD",
+      "type": "event_present",
+      "event": "creative.project.forked",
+      "where": {
+        "new_project_id": "c01_console_world_fork"
+      }
+    },
+    {
+      "id": "A-OP-03-STALE-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "operation_id": "c01_console-stale",
+        "reason_code": "stale-base-revision"
+      }
+    },
+    {
+      "id": "A-OP-03-STALE-NO-APPLY",
+      "type": "event_absent",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_console-stale"
+      }
+    },
+    {
+      "id": "A-OP-02-DUP-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "operation_id": "c01_console-set-clip",
+        "reason_code": "duplicate-operation-id"
+      }
+    },
+    {
+      "id": "A-OP-02-DUP-ONE-APPLY",
+      "type": "event_count_at_most",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_console-set-clip"
+      },
+      "maximum": 1
+    },
+    {
+      "id": "A-AUTH-01-UNAUTH-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "operation_id": "c01_console-unauth",
+        "reason_code": "capability-denied"
+      }
+    },
+    {
+      "id": "A-AUTH-01-UNAUTH-NO-APPLY",
+      "type": "event_absent",
+      "event": "creative.operation.applied",
+      "where": {
+        "operation_id": "c01_console-unauth"
+      }
+    },
+    {
+      "id": "A-OP-05-PERSISTED-EVENT",
+      "type": "event_present",
+      "event": "creative.operation.persisted",
+      "where": {
+        "project_id": "c01_console_video"
+      }
+    },
+    {
+      "id": "A-CANON-03-MIGRATED",
+      "type": "event_present",
+      "event": "creative.project.migrated",
+      "where": {
+        "project_id": "c01_console_migrate"
+      }
+    },
+    {
+      "id": "A-OP-05-OPENED-VIDEO",
+      "type": "event_present",
+      "event": "creative.project.opened",
+      "where": {
+        "project_id": "c01_console_video"
+      }
+    },
+    {
+      "id": "A-VID-01-OWNER-EVENT",
+      "type": "event_present",
+      "event": "video_editor.project.saved",
+      "where": {
+        "project_id": "c01_console_video"
+      }
+    },
+    {
+      "id": "A-SELFTEST-PASSED",
+      "type": "event_present",
+      "event": "creative.selftest.completed",
+      "where": {
+        "passed": true
+      }
+    },
+    {
+      "id": "A-SELFTEST-MUTATIONS",
+      "type": "event_field_equals",
+      "event": "creative.selftest.completed",
+      "field": "mutations_detected",
+      "equals": 7
+    }
+  ],
+  "timeout_seconds": 240,
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c01_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ]
+}

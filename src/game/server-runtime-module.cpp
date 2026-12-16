@@ -536,6 +536,8 @@ int serverRuntimeSimulateWorld(void* rawFrame) {
     scriptContext.npcSystem = &npcSystem;
     scriptContext.world = &worldOf(frame);
     scriptContext.npcWorld = &npcWorld;
+    scriptContext.vehicleState = frame.vehicleState;
+    scriptContext.nextEntityId = frame.nextEntityId;
     scriptContext.socket = static_cast<std::uintptr_t>(sock);
     scriptContext.packetsOut = &packetsOut;
     scriptContext.tick = frame.tick;

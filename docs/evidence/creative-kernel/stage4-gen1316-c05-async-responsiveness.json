@@ -1,0 +1,249 @@
+{
+  "c05_completeness": {
+    "commands": [
+      {
+        "command": "replay.verify_latest",
+        "request_id": "parallel-0814f012b0de475e",
+        "received": "2026-12-16T04:10:51.656Z",
+        "args": [],
+        "terminal_completed": "2026-12-16T04:10:51.656Z",
+        "success": true
+      }
+    ],
+    "outcomes": {
+      "completed": [
+        {
+          "wall_time": "2026-12-16T04:10:56.700Z",
+          "record_id": "rpl-20261216_040932-30832-1",
+          "duration_ms": 3280.4484,
+          "checkpoints_checked": 9
+        }
+      ]
+    },
+    "windows": [
+      {
+        "command": "replay.verify_latest",
+        "args": [],
+        "command_received": "2026-12-16T04:10:51.656Z",
+        "terminal_completed": "2026-12-16T04:10:51.656Z",
+        "outcome_at": "2026-12-16T04:10:56.700Z",
+        "outcome": {
+          "wall_time": "2026-12-16T04:10:56.700Z",
+          "record_id": "rpl-20261216_040932-30832-1",
+          "duration_ms": 3280.4484,
+          "checkpoints_checked": 9
+        },
+        "render_path_events_during_worker": 10,
+        "client_frame_hitches_during_worker": 24,
+        "stall_watchdogs_during_worker": 0,
+        "max_frame_heartbeat_age_ms_during_worker": 0
+      }
+    ]
+  },
+  "c05_vehicle": {
+    "commands": [
+      {
+        "command": "replay.verify_latest",
+        "request_id": "parallel-be5ee744ffac4952",
+        "received": "2026-12-16T04:11:31.161Z",
+        "args": [],
+        "terminal_completed": "2026-12-16T04:11:31.162Z",
+        "success": true
+      }
+    ],
+    "outcomes": {
+      "completed": [
+        {
+          "wall_time": "2026-12-16T04:11:34.089Z",
+          "record_id": "rpl-20261216_041117-28572-1",
+          "duration_ms": 416.6171,
+          "checkpoints_checked": 3
+        }
+      ]
+    },
+    "windows": [
+      {
+        "command": "replay.verify_latest",
+        "args": [],
+        "command_received": "2026-12-16T04:11:31.161Z",
+        "terminal_completed": "2026-12-16T04:11:31.162Z",
+        "outcome_at": "2026-12-16T04:11:34.089Z",
+        "outcome": {
+          "wall_time": "2026-12-16T04:11:34.089Z",
+          "record_id": "rpl-20261216_041117-28572-1",
+          "duration_ms": 416.6171,
+          "checkpoints_checked": 3
+        },
+        "render_path_events_during_worker": 6,
+        "client_frame_hitches_during_worker": 15,
+        "stall_watchdogs_during_worker": 0,
+        "max_frame_heartbeat_age_ms_during_worker": 0
+      }
+    ]
+  },
+  "c05_mutations": {
+    "commands": [
+      {
+        "command": "replay.verify",
+        "request_id": "parallel-6dab56dd039f4299",
+        "received": "2026-12-16T04:13:20.833Z",
+        "args": [
+          "replays/capture-tests/hash_flip.replaylog.jsonl"
+        ],
+        "terminal_completed": "2026-12-16T04:13:20.833Z",
+        "success": true
+      },
+      {
+        "command": "replay.verify",
+        "request_id": "parallel-d01c636ca27747dd",
+        "received": "2026-12-16T04:13:21.461Z",
+        "args": [
+          "replays/capture-tests/omit_category.replaylog.jsonl"
+        ],
+        "terminal_completed": "2026-12-16T04:13:21.462Z",
+        "success": true
+      },
+      {
+        "command": "replay.verify",
+        "request_id": "parallel-a02d9b9c8ba6424d",
+        "received": "2026-12-16T04:13:22.077Z",
+        "args": [
+          "replays/capture-tests/actor_id_change.replaylog.jsonl"
+        ],
+        "terminal_completed": "2026-12-16T04:13:22.077Z",
+        "success": true
+      },
+      {
+        "command": "replay.verify",
+        "request_id": "parallel-ecad86e1c633429d",
+        "received": "2026-12-16T04:13:36.869Z",
+        "args": [
+          "replays/capture-tests/does-not-exist.replaylog.jsonl"
+        ],
+        "terminal_completed": "2026-12-16T04:13:36.869Z",
+        "success": true
+      }
+    ],
+    "outcomes": {
+      "failed": [
+        {
+          "wall_time": "2026-12-16T04:13:21.375Z",
+          "path": "replays/capture-tests/hash_flip.replaylog.jsonl",
+          "reason": "source_hash_mismatch",
+          "duration_ms": 412.1603,
+          "checkpoints_checked": 3
+        },
+        {
+          "wall_time": "2026-12-16T04:13:21.966Z",
+          "path": "replays/capture-tests/omit_category.replaylog.jsonl",
+          "reason": "category_missing:damage_numbers",
+          "duration_ms": 503.6598,
+          "checkpoints_checked": 3
+        },
+        {
+          "wall_time": "2026-12-16T04:13:36.656Z",
+          "path": "replays/capture-tests/actor_id_change.replaylog.jsonl",
+          "reason": "checkpoint_mismatch:actor_missing:RL TEST: replay_recording_vehic@tick=0",
+          "duration_ms": 12203.0676,
+          "checkpoints_checked": 0
+        },
+        {
+          "wall_time": "2026-12-16T04:13:39.129Z",
+          "path": "replays/capture-tests/does-not-exist.replaylog.jsonl",
+          "reason": "source_missing",
+          "duration_ms": 0.5181,
+          "checkpoints_checked": null
+        }
+      ]
+    },
+    "windows": [
+      {
+        "command": "replay.verify",
+        "args": [
+          "replays/capture-tests/hash_flip.replaylog.jsonl"
+        ],
+        "command_received": "2026-12-16T04:13:20.833Z",
+        "terminal_completed": "2026-12-16T04:13:20.833Z",
+        "outcome_at": "2026-12-16T04:13:21.375Z",
+        "outcome": {
+          "wall_time": "2026-12-16T04:13:21.375Z",
+          "path": "replays/capture-tests/hash_flip.replaylog.jsonl",
+          "reason": "source_hash_mismatch",
+          "duration_ms": 412.1603,
+          "checkpoints_checked": 3
+        },
+        "render_path_events_during_worker": 0,
+        "client_frame_hitches_during_worker": 3,
+        "stall_watchdogs_during_worker": 0,
+        "max_frame_heartbeat_age_ms_during_worker": 0
+      },
+      {
+        "command": "replay.verify",
+        "args": [
+          "replays/capture-tests/omit_category.replaylog.jsonl"
+        ],
+        "command_received": "2026-12-16T04:13:21.461Z",
+        "terminal_completed": "2026-12-16T04:13:21.462Z",
+        "outcome_at": "2026-12-16T04:13:21.966Z",
+        "outcome": {
+          "wall_time": "2026-12-16T04:13:21.966Z",
+          "path": "replays/capture-tests/omit_category.replaylog.jsonl",
+          "reason": "category_missing:damage_numbers",
+          "duration_ms": 503.6598,
+          "checkpoints_checked": 3
+        },
+        "render_path_events_during_worker": 2,
+        "client_frame_hitches_during_worker": 4,
+        "stall_watchdogs_during_worker": 0,
+        "max_frame_heartbeat_age_ms_during_worker": 0
+      },
+      {
+        "command": "replay.verify",
+        "args": [
+          "replays/capture-tests/actor_id_change.replaylog.jsonl"
+        ],
+        "command_received": "2026-12-16T04:13:22.077Z",
+        "terminal_completed": "2026-12-16T04:13:22.077Z",
+        "outcome_at": "2026-12-16T04:13:36.656Z",
+        "outcome": {
+          "wall_time": "2026-12-16T04:13:36.656Z",
+          "path": "replays/capture-tests/actor_id_change.replaylog.jsonl",
+          "reason": "checkpoint_mismatch:actor_missing:RL TEST: replay_recording_vehic@tick=0",
+          "duration_ms": 12203.0676,
+          "checkpoints_checked": 0
+        },
+        "render_path_events_during_worker": 28,
+        "client_frame_hitches_during_worker": 87,
+        "stall_watchdogs_during_worker": 0,
+        "max_frame_heartbeat_age_ms_during_worker": 0
+      },
+      {
+        "command": "replay.verify",
+        "args": [
+          "replays/capture-tests/does-not-exist.replaylog.jsonl"
+        ],
+        "command_received": "2026-12-16T04:13:36.869Z",
+        "terminal_completed": "2026-12-16T04:13:36.869Z",
+        "outcome_at": "2026-12-16T04:13:39.129Z",
+        "outcome": {
+          "wall_time": "2026-12-16T04:13:39.129Z",
+          "path": "replays/capture-tests/does-not-exist.replaylog.jsonl",
+          "reason": "source_missing",
+          "duration_ms": 0.5181,
+          "checkpoints_checked": null
+        },
+        "render_path_events_during_worker": 4,
+        "client_frame_hitches_during_worker": 4,
+        "stall_watchdogs_during_worker": 0,
+        "max_frame_heartbeat_age_ms_during_worker": 0
+      }
+    ]
+  },
+  "checkpoint_sidecars": {
+    "20261216_040932-rpl-20261216_040932-30832-1.replaylog.jsonl.checkpoints.jsonl": 39047,
+    "20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl.checkpoints.jsonl": 14408,
+    "actor_id_change.replaylog.jsonl.checkpoints.jsonl": 14408,
+    "hash_flip.replaylog.jsonl.checkpoints.jsonl": 14408,
+    "omit_category.replaylog.jsonl.checkpoints.jsonl": 14408
+  }
+}

@@ -21,6 +21,8 @@ struct ServerTickContext
     void* npcSystem = nullptr; // NpcSystem*
     void* world = nullptr;     // MimitaNet::HeadlessWorld*
     void* npcWorld = nullptr;  // World*
+    void* vehicleState = nullptr; // MimitaNet::ServerVehicleState*
+    std::uint32_t* nextEntityId = nullptr;
     std::uintptr_t socket = 0;
     std::uint64_t* packetsOut = nullptr;
     std::uint32_t tick = 0;
@@ -100,6 +102,13 @@ bool applyRemoteClientProject(const std::string& projectId,
 
 // One-line status for the terminal/editor.
 std::string status();
+
+// Console bridge for the discoverable capability registry: runs one reviewed
+// Lua capability through the same sandbox/API dispatcher using a temporary
+// single-capability script. Used by `functions call <name> ...`.
+bool invokeFromConsole(const std::string& capabilityName,
+                       const std::string& argsText,
+                       std::string& resultOut, std::string& errorOut);
 
 } // namespace LuauScriptHost
 

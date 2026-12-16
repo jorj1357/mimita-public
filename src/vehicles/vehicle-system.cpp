@@ -1857,6 +1857,7 @@ uint32_t VehicleSystem::spawnInternal(const std::string& templateId,
     mVehicles.push_back(std::move(state));
 
     VehicleState& created = mVehicles.back();
+    mControlArbiter.registerVehicle(created.id);
     if (!authoritative)
     {
         InteractionTarget target;
@@ -2096,7 +2097,7 @@ VehicleState* VehicleSystem::findByChassisNetworkId(uint32_t chassisNetworkId)
     return nullptr;
 }
 
-void VehicleSystem::setInput(uint32_t vehicleId, const VehicleInput& input)
+void VehicleSystem::applyInput(uint32_t vehicleId, const VehicleInput& input)
 {
     if (VehicleState* state = find(vehicleId))
     {
@@ -2105,6 +2106,18 @@ void VehicleSystem::setInput(uint32_t vehicleId, const VehicleInput& input)
         // ~2 s of life. An injection is a poke, not a takeover.
         state->inputOverrideTicks = 120;
     }
+}
+
+void VehicleSystem::setInput(uint32_t vehicleId, const VehicleInput& input)
+{
+    if (!find(vehicleId))
+        return;
+    // A bot-owned vehicle accepts input only from the owner-checked bot path.
+    const VehicleControlOwner owner =
+        mControlArbiter.owner(controlTicket(vehicleId));
+    if (owner.kind == VehicleOwnerKind::Bot)
+        return;
+    applyInput(vehicleId, input);
 }
 
 VehicleControlTicket VehicleSystem::controlTicket(uint32_t vehicleId) const
@@ -2141,15 +2154,32 @@ bool VehicleSystem::submitVehicleControllerInput(uint32_t vehicleId,
     const VehicleControlTicket ticket = controlTicket(vehicleId);
     if (!mControlArbiter.submit(ticket, owner))
         return false;
-    setInput(vehicleId, input);
+    applyInput(vehicleId, input);
     return true;
 }
 
 bool VehicleSystem::setVehicleInputGate(uint32_t vehicleId, bool frozen)
 {
-    if (!find(vehicleId))
+    VehicleState* state = find(vehicleId);
+    if (!state)
         return false;
-    return mControlArbiter.setGate(controlTicket(vehicleId), frozen);
+    const bool ok = mControlArbiter.setGate(controlTicket(vehicleId), frozen);
+    if (ok && frozen)
+    {
+        // Closing the gate discards the held action and edge latches so a
+        // release can never replay a pre-freeze press.
+        state->pendingInput = VehicleInput{};
+        state->inputOverride = false;
+        state->inputOverrideTicks = 0;
+    }
+    return ok;
+}
+
+VehicleControlOwner VehicleSystem::controlOwnerForScript(uint32_t vehicleId) const
+{
+    if (!find(vehicleId))
+        return VehicleControlOwner{};
+    return mControlArbiter.owner(controlTicket(vehicleId));
 }
 
 bool VehicleSystem::releaseVehicleInputGateAll(
@@ -2180,6 +2210,14 @@ bool VehicleSystem::enterLocalDriver(uint32_t vehicleId, int seat,
 {
     VehicleState* state = find(vehicleId);
     if (!state)
+        return false;
+    const VehicleControlOwner existing =
+        mControlArbiter.owner(controlTicket(vehicleId));
+    const VehicleControlOwner human{VehicleOwnerKind::Human, actorId};
+    if (existing.kind == VehicleOwnerKind::Bot)
+        return false;
+    if (!(existing == human) &&
+        !mControlArbiter.claim(controlTicket(vehicleId), human))
         return false;
     state->localDriver = true;
     state->driverSeat = seat;
@@ -2292,6 +2330,11 @@ void VehicleSystem::exitLocalDriver()
     const uint32_t vehicleId = mLocalVehicleId;
     if (VehicleState* state = find(mLocalVehicleId))
     {
+        const uint32_t actorId =
+            static_cast<uint32_t>(std::max(0, state->driverActorId));
+        if (actorId != 0)
+            mControlArbiter.release(controlTicket(vehicleId),
+                VehicleControlOwner{VehicleOwnerKind::Human, actorId});
         state->localDriver = false;
         state->driverSeat = -1;
         state->driverActorId = 0;
@@ -2359,6 +2402,18 @@ bool VehicleSystem::enterSeat(uint32_t vehicleId, int seat, uint32_t actorId)
     if (seat >= 0 && state->seatOccupants[seat] != 0 &&
         state->seatOccupants[seat] != static_cast<int>(actorId))
         return false;
+    if (seat == 0) {
+        // Human/server input ownership: a bot-owned vehicle cannot be taken by
+        // a human until the bot releases it.
+        const VehicleControlOwner existing =
+            mControlArbiter.owner(controlTicket(vehicleId));
+        const VehicleControlOwner human{VehicleOwnerKind::Human, actorId};
+        if (existing.kind == VehicleOwnerKind::Bot)
+            return false;
+        if (!(existing == human) &&
+            !mControlArbiter.claim(controlTicket(vehicleId), human))
+            return false;
+    }
 
     // One vehicle per actor. A driver cannot occupy two cars.
     exitSeatByActor(actorId);
@@ -2401,6 +2456,8 @@ bool VehicleSystem::exitSeat(uint32_t vehicleId, int seat, uint32_t actorId)
     state->seatOccupants[seat] = 0;
     if (seat == 0)
     {
+        mControlArbiter.release(controlTicket(vehicleId),
+                                VehicleControlOwner{VehicleOwnerKind::Human, actorId});
         state->driverActorId = 0;
         state->driverSeat = -1;
     }
@@ -2426,6 +2483,9 @@ uint32_t VehicleSystem::exitSeatByActor(uint32_t actorId)
             state.seatOccupants[seat] = 0;
             if (seat == 0)
             {
+                mControlArbiter.release(
+                    controlTicket(state.id),
+                    VehicleControlOwner{VehicleOwnerKind::Human, actorId});
                 state.driverActorId = 0;
                 state.driverSeat = -1;
             }
@@ -8036,6 +8096,11 @@ void VehicleSystem::update(float dt, const World& world)
             }
             VehicleInput input = (state.localDriver && !state.inputOverride)
                 ? readLocalInput(state) : state.pendingInput;
+            {
+                const VehicleControlTicket ct = mControlArbiter.ticket(state.id);
+                if (ct.generation != 0 && mControlArbiter.frozen(ct))
+                    input = VehicleInput{};
+            }
             state.throttle = input.throttle;
             state.brake = input.brake;
             state.steer = input.steer;
@@ -8894,6 +8959,11 @@ void VehicleSystem::update(float dt, const World& world)
         VehicleInput input = (state.localDriver && !state.inputOverride)
                                  ? readLocalInput(state)
                                  : state.pendingInput;
+        {
+            const VehicleControlTicket ct = mControlArbiter.ticket(state.id);
+            if (ct.generation != 0 && mControlArbiter.frozen(ct))
+                input = VehicleInput{};
+        }
         if (!state.localDriver && input.engineToggle)
             state.engineOn = !state.engineOn;
         if (!state.localDriver && input.modeToggle)

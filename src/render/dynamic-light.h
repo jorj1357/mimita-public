@@ -66,6 +66,7 @@ public:
 
     int activeCount() const;
     int submittedCount() const { return mSubmittedCount; }
+    const std::array<DynamicLight, MAX_LIGHTS>& lights() const { return mLights; }
 
     void enableDebugOverlay(bool on) { mDebugOverlay = on; }
     bool debugOverlay() const { return mDebugOverlay; }

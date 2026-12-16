@@ -1,0 +1,351 @@
+{
+  "schema_version": 1,
+  "id": "creative_c04_lua_v1",
+  "description": "C04 Lua parity and custom interpolation proof: luau_eval uses creative.create_project/property/timeline/keyframe/remap/evaluate/seek/undo/redo with exact numeric asserts, custom Lua interpolator determinism/sandbox rejection, canonical hash/revision parity with console c04_demo, and C02 capability called events.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "C04 Lua parity and custom interpolation determinism/sandbox proof through luau_eval in running application",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c04_lua_use_replays_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c04_lua_cleanup",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c04_lua"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_lua_custom_cleanup",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c04_lua_custom"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c04_lua_script_a",
+      "command": "luau_eval",
+      "args": [
+        "local P='c04_lua'  local function ok(r) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))  return r end  ok(creative.create_project({project_id=P,kind='test',owner='local',name=P}))  ok(creative.timeline_create({project_id=P,operation_id='lua-tl1',author='local',timeline_id='tl1'}))  ok(creative.timeline_track({project_id=P,operation_id='lua-tr1',author='local',timeline_id='tl1',track_id='video',kind='video'}))  ok(creative.timeline_clip({project_id=P,operation_id='lua-clip1',author='local',timeline_id='tl1',track_id='video',clip_id='clip1',action='add',source_start_us=0,source_end_us=6000000,timeline_start_us=0,timeline_end_us=6000000}))  ok(creative.timeline_clip({project_id=P,operation_id='lua-clip2',author='local',timeline_id='tl1',track_id='video',clip_id='clip2',action='add',source_start_us=8000000,source_end_us=10000000,timeline_start_us=7000000,timeline_end_us=9000000}))  ok(creative.timeline_marker({project_id=P,operation_id='lua-m1c',author='local',timeline_id='tl1',marker_id='m1',action='create',time_us=1000000,label='intro'}))  ok(creative.timeline_marker({project_id=P,operation_id='lua-m1m',author='local',timeline_id='tl1',marker_id='m1',action='move',time_us=1500000}))  ok(creative.timeline_marker({project_id=P,operation_id='lua-m2c',author='local',timeline_id='tl1',marker_id='m2',action='create',time_us=2000000,label='temp'}))  ok(creative.timeline_marker({project_id=P,operation_id='lua-m2d',author='local',timeline_id='tl1',marker_id='m2',action='delete'}))  ok(creative.property_define({project_id=P,operation_id='lua-p1',author='local',target_id='camera',target_property='transform.position',type='position'}))  ok(creative.property_define({project_id=P,operation_id='lua-p2',author='local',target_id='camera',target_property='transform.rotation',type='rotation'}))  ok(creative.property_keyframe({project_id=P,operation_id='lua-k0',author='local',target_id='camera',target_property='transform.position',action='insert',keyframe_id='k0',time_us=0,value={0,0,0},interpolation='linear'}))  ok(creative.property_keyframe({project_id=P,operation_id='lua-k1',author='local',target_id='camera',target_property='transform.position',action='insert',keyframe_id='k1',time_us=2000000,value={20,0,0},interpolation='linear'}))  ok(creative.property_keyframe({project_id=P,operation_id='lua-r0',author='local',target_id='camera',target_property='transform.rotation',action='insert',keyframe_id='r0',time_us=0,value={0,0,0,1},interpolation='quaternion_slerp'}))  ok(creative.property_keyframe({project_id=P,operation_id='lua-r1',author='local',target_id='camera',target_property='transform.rotation',action='insert',keyframe_id='r1',time_us=1000000,value={0,0.7071067811865476,0,0.7071067811865476},interpolation='constant'}))  local rs=creative.evaluate_property({project_id=P,target_id='camera',property='transform.rotation',time_us=250000})  assert(rs.ok and math.abs(rs.value[2]-0.19509032201612825)<1e-6)  ok(creative.property_keyframe({project_id=P,operation_id='lua-r0-nlerp',author='local',target_id='camera',target_property='transform.rotation',action='update',keyframe_id='r0',interpolation='quaternion_nlerp'}))  local rn=creative.evaluate_property({project_id=P,target_id='camera',property='transform.rotation',time_us=250000})  assert(rn.ok and math.abs(rn.value[2]-0.18736555)<1e-4)  local p0=creative.evaluate_property({project_id=P,target_id='camera',property='transform.position',time_us=1000000})  assert(p0.ok and math.abs(p0.value[1]-10)<1e-9)  ok(creative.timeline_remap({project_id=P,operation_id='lua-remap1',author='local',timeline_id='tl1',clip_id='clip1',action='set',segments={{timeline_start='0',timeline_end='4',source_start='0',speed_start='1',speed_end='1'},{timeline_start='4',timeline_end='9/2',source_start='4',speed_start='1',speed_end='0'},{timeline_start='9/2',timeline_end='11/2',source_start='17/4',speed_start='0',speed_end='0',freeze=true},{timeline_start='11/2',timeline_end='6',source_start='17/4',speed_start='7/2',speed_end='7/2'}}}))  ok(creative.timeline_remap({project_id=P,operation_id='lua-remap2',author='local',timeline_id='tl1',clip_id='clip2',action='set',segments={{timeline_start='7',timeline_end='9',source_start='10',speed_start='-1',speed_end='-1'}}}))  local s4=creative.timeline_seek({project_id=P,timeline_id='tl1',timeline_us=4000000,track_id='video',fps='24'})  assert(s4.ok and s4.source_time=='4/1' and s4.source_us==4000000 and s4.output_frame==96)  local s45=creative.timeline_seek({project_id=P,timeline_id='tl1',timeline_us=4500000,track_id='video',fps='24'})  assert(s45.ok and s45.source_time=='17/4' and s45.source_us==4250000 and s45.output_frame==108)  local s5=creative.timeline_seek({project_id=P,timeline_id='tl1',timeline_us=5000000,track_id='video',fps='24'})  assert(s5.ok and s5.source_time=='17/4' and s5.source_us==4250000)  local s6=creative.timeline_seek({project_id=P,timeline_id='tl1',timeline_us=6000000,track_id='video',fps='24'})  assert(s6.ok and s6.source_time=='6/1' and s6.source_us==6000000)  local sr=creative.timeline_seek({project_id=P,timeline_id='tl1',timeline_us=7500000,track_id='video',fps='24'})  assert(sr.ok and sr.clip_id=='clip2' and sr.source_time=='19/2' and sr.source_us==9500000 and sr.output_frame==180)  ok(creative.property_keyframe({project_id=P,operation_id='lua-k0-cubic',author='local',target_id='camera',target_property='transform.position',action='update',keyframe_id='k0',interpolation='cubic_bezier',bezier={x1=0.42,y1=0,x2=1,y2=1}}))  local pc=creative.evaluate_property({project_id=P,target_id='camera',property='transform.position',time_us=1000000})  assert(pc.ok and math.abs(pc.value[1]-6.307136251450789)<1e-5)  ok(creative.undo(P,'local'))  local pu=creative.evaluate_property({project_id=P,target_id='camera',property='transform.position',time_us=1000000})  assert(pu.ok and math.abs(pu.value[1]-10)<1e-9)  ok(creative.redo(P,'local'))  local pr=creative.evaluate_property({project_id=P,target_id='camera',property='transform.position',time_us=1000000})  assert(pr.ok and math.abs(pr.value[1]-6.307136251450789)<1e-5) "
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "c04_lua_script_b",
+      "command": "luau_eval",
+      "args": [
+        "local C='c04_lua_custom'  local function ok(r) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))  return r end  ok(creative.create_project({project_id=C,kind='test',owner='local',name=C}))  ok(creative.property_define({project_id=C,operation_id='custom-p1',author='local',target_id='camera',target_property='opacity',type='scalar'}))  ok(creative.property_keyframe({project_id=C,operation_id='custom-k0',author='local',target_id='camera',target_property='opacity',action='insert',keyframe_id='x0',time_us=0,value=0,interpolation='custom_lua',custom_interpolator='lua_quad'}))  ok(creative.property_keyframe({project_id=C,operation_id='custom-k1',author='local',target_id='camera',target_property='opacity',action='insert',keyframe_id='x1',time_us=1000000,value=100,interpolation='constant'}))  ok(creative.property_define({project_id=C,operation_id='sandbox-p1',author='local',target_id='sandbox_target',target_property='value',type='scalar'}))  ok(creative.property_keyframe({project_id=C,operation_id='sandbox-k0',author='local',target_id='sandbox_target',target_property='value',action='insert',keyframe_id='s0',time_us=0,value=0,interpolation='custom_lua',custom_interpolator='sandbox_fn'}))  ok(creative.property_keyframe({project_id=C,operation_id='sandbox-k1',author='local',target_id='sandbox_target',target_property='value',action='insert',keyframe_id='s1',time_us=1000000,value=10,interpolation='constant'}))  local good=creative.evaluate_property({project_id=C,target_id='camera',property='opacity',time_us=500000},function(from,to,t,id) return from+(to-from)*t*t end)  assert(good.ok and math.abs(good.value-25)<1e-9)  local n=0  local bad=creative.evaluate_property({project_id=C,target_id='camera',property='opacity',time_us=500000},function(from,to,t,id) n=n+1  return from+(to-from)*t+(n%2)*0.5 end)  assert(not bad.ok)  assert(string.find(bad.error,'deterministic',1,true)~=nil)  assert(os==nil and io==nil and debug==nil and require==nil and package==nil and load==nil and loadstring==nil and dofile==nil)  local sb=creative.evaluate_property({project_id=C,target_id='sandbox_target',property='value',time_us=500000},function(from,to,t,id) return os.time() end)  assert(not sb.ok) "
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "c04_lua_parity",
+      "command": "creative",
+      "args": [
+        "verify-parity",
+        "c04_demo",
+        "c04_lua"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c04_lua_end",
+      "command": "agent.snapshot",
+      "args": [
+        "creative_c04_lua_end"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-C04-LUA-TIMELINE",
+      "type": "event_present",
+      "event": "creative.timeline.created",
+      "where": {
+        "project_id": "c04_lua",
+        "timeline_id": "tl1"
+      }
+    },
+    {
+      "id": "A-C04-LUA-MARKER-MOVED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.updated",
+      "where": {
+        "project_id": "c04_lua",
+        "marker_id": "m1",
+        "time_us": 1500000
+      }
+    },
+    {
+      "id": "A-C04-LUA-MARKER-DELETED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.deleted",
+      "where": {
+        "project_id": "c04_lua",
+        "marker_id": "m2"
+      }
+    },
+    {
+      "id": "A-KF-02-LUA-EVAL-SLERP",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "value_1",
+      "value": 0.19509032201612825,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c04_lua",
+        "target_id": "camera",
+        "property": "transform.rotation",
+        "time_us": 250000,
+        "interpolation": "quaternion_slerp"
+      }
+    },
+    {
+      "id": "A-KF-02-LUA-EVAL-NLERP",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "value_1",
+      "value": 0.18736555,
+      "tolerance": 0.0001,
+      "where": {
+        "project_id": "c04_lua",
+        "target_id": "camera",
+        "property": "transform.rotation",
+        "time_us": 250000,
+        "interpolation": "quaternion_nlerp"
+      }
+    },
+    {
+      "id": "A-KF-02-LUA-EVAL-LINEAR-COUNT",
+      "type": "event_count_at_least",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_lua",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 1000000,
+        "interpolation": "linear",
+        "value_0": 10.0
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-KF-02-LUA-EVAL-CUBIC-COUNT",
+      "type": "event_count_at_least",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_lua",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 1000000,
+        "interpolation": "cubic_bezier"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-KF-04-LUA-CUBIC-NUMERIC",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "value_0",
+      "value": 6.307136251450789,
+      "tolerance": 1e-05,
+      "where": {
+        "project_id": "c04_lua",
+        "target_id": "camera",
+        "property": "transform.position",
+        "time_us": 1000000,
+        "interpolation": "cubic_bezier"
+      }
+    },
+    {
+      "id": "A-TIME-02-LUA-RAMP",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_lua",
+        "clip_id": "clip1",
+        "timeline_us": 4500000,
+        "source_time": "17/4",
+        "source_us": 4250000,
+        "output_frame": 108
+      }
+    },
+    {
+      "id": "A-TIME-03-LUA-FREEZE",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_lua",
+        "clip_id": "clip1",
+        "timeline_us": 5000000,
+        "source_time": "17/4",
+        "source_us": 4250000
+      }
+    },
+    {
+      "id": "A-TIME-04-LUA-CATCHUP",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_lua",
+        "clip_id": "clip1",
+        "timeline_us": 6000000,
+        "source_time": "6/1",
+        "source_us": 6000000
+      }
+    },
+    {
+      "id": "A-TIME-05-LUA-REVERSE",
+      "type": "event_present",
+      "event": "creative.timeline.seek_completed",
+      "where": {
+        "project_id": "c04_lua",
+        "clip_id": "clip2",
+        "timeline_us": 7500000,
+        "source_time": "19/2",
+        "source_us": 9500000
+      }
+    },
+    {
+      "id": "A-OP-06-LUA-UNDONE",
+      "type": "event_present",
+      "event": "creative.operation.undone",
+      "where": {
+        "project_id": "c04_lua",
+        "target_operation_id": "lua-k0-cubic",
+        "author_user_id": "local"
+      }
+    },
+    {
+      "id": "A-OP-06-LUA-REDONE",
+      "type": "event_present",
+      "event": "creative.operation.redone",
+      "where": {
+        "project_id": "c04_lua",
+        "target_operation_id": "lua-k0-cubic",
+        "author_user_id": "local"
+      }
+    },
+    {
+      "id": "A-KF-07-CUSTOM-DETERMINISTIC",
+      "type": "event_present",
+      "event": "creative.keyframe.evaluated",
+      "where": {
+        "project_id": "c04_lua_custom",
+        "target_id": "camera",
+        "property": "opacity",
+        "time_us": 500000,
+        "interpolation": "custom_lua",
+        "custom_interpolator": "lua_quad",
+        "numeric_value": 25.0
+      }
+    },
+    {
+      "id": "A-KF-07-CUSTOM-NONDET-REJECTED",
+      "type": "event_present",
+      "event": "creative.keyframe.evaluation_failed",
+      "where": {
+        "project_id": "c04_lua_custom",
+        "target_id": "camera",
+        "property": "opacity",
+        "reason": "custom Lua interpolator is not deterministic"
+      }
+    },
+    {
+      "id": "A-KF-07-CUSTOM-SANDBOX-REJECTED",
+      "type": "event_present",
+      "event": "creative.keyframe.evaluation_failed",
+      "where": {
+        "project_id": "c04_lua_custom",
+        "target_id": "sandbox_target",
+        "property": "value"
+      }
+    },
+    {
+      "id": "A-C04-LUA-NO-SCRIPT-FAIL",
+      "type": "event_absent",
+      "event": "luau.runtime.execution.failed",
+      "where": {
+        "context": "luau_eval"
+      }
+    },
+    {
+      "id": "A-C04-LUA-NO-REJECTED",
+      "type": "event_absent",
+      "event": "creative.operation.rejected",
+      "where": {
+        "project_id": "c04_lua"
+      }
+    },
+    {
+      "id": "A-C04-PARITY",
+      "type": "event_present",
+      "event": "creative.parity.verified",
+      "where": {
+        "project_a": "c04_demo",
+        "project_b": "c04_lua",
+        "equal": true
+      }
+    },
+    {
+      "id": "A-C04-LUA-CAP-CALLED",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "capability": "creative.timeline_seek",
+        "principal_id": "lua-local",
+        "context": "lua"
+      }
+    },
+    {
+      "id": "A-C04-LUA-CAP-EVAL-CALLED",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "capability": "creative.evaluate_property",
+        "principal_id": "lua-local",
+        "context": "lua"
+      }
+    },
+    {
+      "id": "A-C04-LUA-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}
