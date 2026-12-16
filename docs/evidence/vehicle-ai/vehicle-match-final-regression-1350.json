@@ -1,0 +1,243 @@
+{
+ "schema": "mimita.vehicle_ai.final_regression.v1",
+ "recorded_utc": "2026-12-16T18:59:27.466104+00:00",
+ "issue_id": "issue-e861af9f7a13",
+ "note": "Final preserved-scenario reruns for Vehicle Match closeout. Runs executed on generation 1348 (closeout code build, DLL sha256 0afd8346c25438dfbcef216e0d6f5f8ffff853a1fbcf1e5d3ee25c0706c3e1ca) or 1350 (later concurrent input-router build, unrelated to Vehicle AI; DLL sha256 1cb348d9f731983c0c77f93716d583010e6ab98111fbb671946fb1b75b83adc3). Team_behavior and perf scenarios on 1350 were part of the matched perf suite. The byte-preserved full_match scenario was not rerun in this closeout; prior gen1334 PASS run 20261216_083532 is recorded in docs/changelog/2026-12-16/20261216_0845-vehicle-match-playable.md and handoff.",
+ "dll_sha256": {
+  "1348": "0afd8346c25438dfbcef216e0d6f5f8ffff853a1fbcf1e5d3ee25c0706c3e1ca",
+  "1350": "1cb348d9f731983c0c77f93716d583010e6ab98111fbb671946fb1b75b83adc3"
+ },
+ "scenarios": [
+  {
+   "scenario": "vehicle_ai_normal_play_v1",
+   "run_id": "20261216_184540",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 29,
+   "assertions_total": 29,
+   "result_path": "logs/2026-12-16/20261216_184540/scenario-results/vehicle_ai_normal_play_v1-scenario-vehicle_ai_normal_play_v1-7471670e.json"
+  },
+  {
+   "scenario": "vehicle_ai_teams_v1",
+   "run_id": "20261216_185421",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 26,
+   "assertions_total": 26,
+   "result_path": "logs/2026-12-16/20261216_185421/scenario-results/vehicle_ai_teams_v1-scenario-vehicle_ai_teams_v1-57ca313b.json"
+  },
+  {
+   "scenario": "vehicle_ai_whiskers_v1",
+   "run_id": "20261216_185830",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 9,
+   "assertions_total": 9,
+   "result_path": "logs/2026-12-16/20261216_185830/scenario-results/vehicle_ai_whiskers_v1-scenario-vehicle_ai_whiskers_v1-6157a36b.json"
+  },
+  {
+   "scenario": "vehicle_match_playable_v1",
+   "run_id": "20261216_183525",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 48,
+   "assertions_total": 48,
+   "result_path": "logs/2026-12-16/20261216_183525/scenario-results/vehicle_match_playable_v1-scenario-vehicle_match_playable_v1-524d44db.json"
+  },
+  {
+   "scenario": "vehicle_match_state_v1",
+   "run_id": "20261216_183627",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 21,
+   "assertions_total": 21,
+   "result_path": "logs/2026-12-16/20261216_183627/scenario-results/vehicle_match_state_v1-scenario-vehicle_match_state_v1-31738600.json"
+  },
+  {
+   "scenario": "vehicle_match_soak_v1",
+   "run_id": "20261216_183700",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 12,
+   "assertions_total": 12,
+   "result_path": "logs/2026-12-16/20261216_183700/scenario-results/vehicle_match_soak_v1-scenario-vehicle_match_soak_v1-8b23ce42.json"
+  },
+  {
+   "scenario": "vehicle_match_score_1v1_v1",
+   "run_id": "20261216_183448",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 7,
+   "assertions_total": 7,
+   "result_path": "logs/2026-12-16/20261216_183448/scenario-results/vehicle_match_score_1v1_v1-scenario-vehicle_match_score_1v1_v1-7ea2b13d.json"
+  },
+  {
+   "scenario": "vehicle_match_score_2v2_v1",
+   "run_id": "20261216_185357",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 7,
+   "assertions_total": 7,
+   "result_path": "logs/2026-12-16/20261216_185357/scenario-results/vehicle_match_score_2v2_v1-scenario-vehicle_match_score_2v2_v1-cef34bab.json"
+  },
+  {
+   "scenario": "vehicle_match_score_3v3_v1",
+   "run_id": "20261216_183909",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 7,
+   "assertions_total": 7,
+   "result_path": "logs/2026-12-16/20261216_183909/scenario-results/vehicle_match_score_3v3_v1-scenario-vehicle_match_score_3v3_v1-062e3831.json"
+  },
+  {
+   "scenario": "vehicle_match_save_1v1_v1",
+   "run_id": "20261216_183940",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 7,
+   "assertions_total": 7,
+   "result_path": "logs/2026-12-16/20261216_183940/scenario-results/vehicle_match_save_1v1_v1-scenario-vehicle_match_save_1v1_v1-2e3e02fe.json"
+  },
+  {
+   "scenario": "vehicle_match_save_2v2_v1",
+   "run_id": "20261216_184011",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 7,
+   "assertions_total": 7,
+   "result_path": "logs/2026-12-16/20261216_184011/scenario-results/vehicle_match_save_2v2_v1-scenario-vehicle_match_save_2v2_v1-449e8230.json"
+  },
+  {
+   "scenario": "vehicle_match_save_3v3_v1",
+   "run_id": "20261216_184042",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 7,
+   "assertions_total": 7,
+   "result_path": "logs/2026-12-16/20261216_184042/scenario-results/vehicle_match_save_3v3_v1-scenario-vehicle_match_save_3v3_v1-9a458b51.json"
+  },
+  {
+   "scenario": "vehicle_match_save_counterfactual_1v1_v1",
+   "run_id": "20261216_184112",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 5,
+   "assertions_total": 5,
+   "result_path": "logs/2026-12-16/20261216_184112/scenario-results/vehicle_match_save_counterfactual_1v1_v1-scenario-vehicle_match_save_counterfactual_1v1_v1-98a8975b.json"
+  },
+  {
+   "scenario": "vehicle_match_save_counterfactual_2v2_v1",
+   "run_id": "20261216_184140",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 5,
+   "assertions_total": 5,
+   "result_path": "logs/2026-12-16/20261216_184140/scenario-results/vehicle_match_save_counterfactual_2v2_v1-scenario-vehicle_match_save_counterfactual_2v2_v1-5e792f41.json"
+  },
+  {
+   "scenario": "vehicle_match_save_counterfactual_3v3_v1",
+   "run_id": "20261216_184205",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 5,
+   "assertions_total": 5,
+   "result_path": "logs/2026-12-16/20261216_184205/scenario-results/vehicle_match_save_counterfactual_3v3_v1-scenario-vehicle_match_save_counterfactual_3v3_v1-b2251223.json"
+  },
+  {
+   "scenario": "vehicle_match_adapt_a_v1",
+   "run_id": "20261216_184229",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 6,
+   "assertions_total": 6,
+   "result_path": "logs/2026-12-16/20261216_184229/scenario-results/vehicle_match_adapt_a_v1-scenario-vehicle_match_adapt_a_v1-8968c459.json"
+  },
+  {
+   "scenario": "vehicle_match_adapt_b_v1",
+   "run_id": "20261216_184256",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 6,
+   "assertions_total": 6,
+   "result_path": "logs/2026-12-16/20261216_184256/scenario-results/vehicle_match_adapt_b_v1-scenario-vehicle_match_adapt_b_v1-059bc8c8.json"
+  },
+  {
+   "scenario": "vehicle_match_team_behavior_2v2_v1",
+   "run_id": "20261216_185654",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 12,
+   "assertions_total": 12,
+   "result_path": "logs/2026-12-16/20261216_185654/scenario-results/vehicle_match_team_behavior_2v2_v1-scenario-vehicle_match_team_behavior_2v2_v1-3de1fbd1.json"
+  },
+  {
+   "scenario": "vehicle_match_team_behavior_3v3_v1",
+   "run_id": "20261216_185737",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 16,
+   "assertions_total": 16,
+   "result_path": "logs/2026-12-16/20261216_185737/scenario-results/vehicle_match_team_behavior_3v3_v1-scenario-vehicle_match_team_behavior_3v3_v1-0a97e7ae.json"
+  },
+  {
+   "scenario": "vehicle_match_spectator_v1",
+   "run_id": "20261216_184450",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 5,
+   "assertions_total": 5,
+   "result_path": "logs/2026-12-16/20261216_184450/scenario-results/vehicle_match_spectator_v1-scenario-vehicle_match_spectator_v1-22f2a5af.json"
+  },
+  {
+   "scenario": "vehicle_match_inference_failure_v1",
+   "run_id": "20261216_184517",
+   "verdict": "PASS",
+   "generation": 1348,
+   "assertions_passed": 10,
+   "assertions_total": 10,
+   "result_path": "logs/2026-12-16/20261216_184517/scenario-results/vehicle_match_inference_failure_v1-scenario-vehicle_match_inference_failure_v1-d6a7f9f7.json"
+  },
+  {
+   "scenario": "vehicle_match_perf_0bot_v1",
+   "run_id": "20261216_185528",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 5,
+   "assertions_total": 5,
+   "result_path": "logs/2026-12-16/20261216_185528/scenario-results/vehicle_match_perf_0bot_v1-scenario-vehicle_match_perf_0bot_v1-d6ff61a8.json"
+  },
+  {
+   "scenario": "vehicle_match_perf_1v1_v1",
+   "run_id": "20261216_185611",
+   "verdict": "PASS",
+   "generation": 1350,
+   "assertions_passed": 4,
+   "assertions_total": 4,
+   "result_path": "logs/2026-12-16/20261216_185611/scenario-results/vehicle_match_perf_1v1_v1-scenario-vehicle_match_perf_1v1_v1-75dcf9f9.json"
+  }
+ ],
+ "prior_full_match": {
+  "scenario": "vehicle_match_full_match_v1",
+  "run_id": "20261216_083532",
+  "generation": 1334,
+  "verdict": "PASS",
+  "note": "not rerun in closeout (real-time 5 minute scenario); preserved unchanged and verified present by clean-checkout check"
+ },
+ "batch_anomalies": [
+  {
+   "scenario": "vehicle_match_score_2v2_v1",
+   "run_id": "20261216_183811",
+   "generation": 1348,
+   "verdict": "INCONCLUSIVE",
+   "cause": "ran during concurrent edit of scripts/modes/vehicle_match/init.luau; 835 world.labels.rejected hot-reload storm; rerun 20261216_185357 on gen1350 PASS 7/7"
+  },
+  {
+   "scenario": "vehicle_ai_teams_v1",
+   "run_id": "20261216_184626",
+   "generation": 1348,
+   "verdict": "INCONCLUSIVE",
+   "cause": "process.crash uncaught C++ exception during entity-add after seventh bot spawn (crash report logs/2026-12-16/20261216_184626/crashes/crash-2026-12-16_13-46-56-10420.txt); rerun 20261216_185421 on gen1350 PASS 26/26"
+  }
+ ],
+ "passed": true
+}

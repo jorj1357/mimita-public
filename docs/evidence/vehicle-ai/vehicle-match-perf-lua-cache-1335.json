@@ -1,0 +1,301 @@
+{
+  "scenarios": [
+    {
+      "label": "3v3",
+      "scenario": "devscripts/scenarios/vehicle_match_team_behavior_3v3_v1.json",
+      "run_id": "20261216_160829",
+      "verdict": "PASS",
+      "elapsed_seconds": 45.3,
+      "journal_paths": {
+        "dev_loop": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_160829\\dev-loop\\events.jsonl",
+        "client": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_160829\\client-01\\events.jsonl",
+        "server": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_160829\\server-01\\events.jsonl"
+      },
+      "processes": {
+        "server": {
+          "samples": 83,
+          "max_rss_mb": 189.29,
+          "max_working_set_mb": 189.29,
+          "avg_cpu_pct_one_core": 63.81,
+          "max_cpu_pct_one_core": 122.04,
+          "avg_cpu_pct_logical_cpu": 5.32,
+          "avg_cpu_pct_whole_machine": 5.32,
+          "logical_cpu_count": 12
+        },
+        "client": {
+          "samples": 81,
+          "max_rss_mb": 633.34,
+          "max_working_set_mb": 633.34,
+          "avg_cpu_pct_one_core": 85.91,
+          "max_cpu_pct_one_core": 93.37,
+          "avg_cpu_pct_logical_cpu": 7.16,
+          "avg_cpu_pct_whole_machine": 7.16,
+          "logical_cpu_count": 12
+        }
+      },
+      "metrics": {
+        "server_tick": {
+          "windows": 41,
+          "samples": 2321,
+          "total_avg_ms": 10.376,
+          "total_p50_ms": 8.1744,
+          "total_p95_ms": 21.5737,
+          "total_p99_ms": 44.0969,
+          "total_max_ms": 567.721,
+          "gamemode_avg_ms": 1.1117,
+          "players_avg_ms": 0.0334,
+          "snapshot_avg_ms": 4.5736,
+          "over_16667ms_count": 254
+        },
+        "server_tick_active": {
+          "active_start_tick": 1041,
+          "windows": 22,
+          "samples": 1280,
+          "total_avg_ms": 9.8591,
+          "total_p50_ms": 7.99,
+          "total_p95_ms": 20.213,
+          "total_p99_ms": 30.566,
+          "total_max_ms": 89.297,
+          "over_16667ms_count": 127,
+          "gamemode_avg_ms": 1.0977,
+          "players_avg_ms": 0.0354,
+          "npc_avg_ms": 4.2948,
+          "snapshot_avg_ms": 4.3859
+        },
+        "breakdown_active": {
+          "gamemode": {
+            "avg_ms": 1.1036,
+            "p95_window_avg_ms": 2.1793,
+            "max_ms": 10.885
+          },
+          "hud_commit": {
+            "avg_ms": 0.0673,
+            "p95_window_avg_ms": 0.1084,
+            "max_ms": 3.872
+          },
+          "inference_schedule": {
+            "avg_ms": 0.0674,
+            "p95_window_avg_ms": 0.1506,
+            "max_ms": 9.9081
+          },
+          "lua_execution": {
+            "avg_ms": 3.923,
+            "p95_window_avg_ms": 12.2093,
+            "max_ms": 35.0549
+          },
+          "native_config_query": {
+            "avg_ms": 0.0584,
+            "p95_window_avg_ms": 0.0958,
+            "max_ms": 14.0289
+          },
+          "observation_native": {
+            "avg_ms": 0.7712,
+            "p95_window_avg_ms": 1.9472,
+            "max_ms": 15.1999
+          },
+          "physics_advance_kinematics": {
+            "avg_ms": 3.3374,
+            "p95_window_avg_ms": 6.3839,
+            "max_ms": 31.4939
+          },
+          "physics_entity_loop": {
+            "avg_ms": 0.0,
+            "p95_window_avg_ms": 0.0,
+            "max_ms": 0.0
+          },
+          "players": {
+            "avg_ms": 0.0301,
+            "p95_window_avg_ms": 0.0362,
+            "max_ms": 4.247
+          },
+          "presentation": {
+            "avg_ms": 0.0022,
+            "p95_window_avg_ms": 0.0037,
+            "max_ms": 0.0693
+          },
+          "publish_network_replication": {
+            "avg_ms": 0.0501,
+            "p95_window_avg_ms": 0.1052,
+            "max_ms": 8.309
+          },
+          "publish_other": {
+            "avg_ms": 0.011,
+            "p95_window_avg_ms": 0.0122,
+            "max_ms": 0.998
+          },
+          "publish_snapshot_build_send": {
+            "avg_ms": 0.3851,
+            "p95_window_avg_ms": 0.7712,
+            "max_ms": 65.592
+          },
+          "publish_total": {
+            "avg_ms": 4.4076,
+            "p95_window_avg_ms": 8.545,
+            "max_ms": 79.838
+          },
+          "publish_vehicle_tick": {
+            "avg_ms": 3.9613,
+            "p95_window_avg_ms": 7.6714,
+            "max_ms": 31.861
+          },
+          "rocketgpu_arena_step": {
+            "avg_ms": 0.2568,
+            "p95_window_avg_ms": 0.5031,
+            "max_ms": 7.4799
+          },
+          "rocketgpu_get_diagnostics": {
+            "avg_ms": 0.0445,
+            "p95_window_avg_ms": 0.0575,
+            "max_ms": 14.0129
+          },
+          "rocketgpu_get_state": {
+            "avg_ms": 0.0167,
+            "p95_window_avg_ms": 0.0271,
+            "max_ms": 1.1375
+          },
+          "rocketgpu_infinite_boost": {
+            "avg_ms": 0.0,
+            "p95_window_avg_ms": 0.0,
+            "max_ms": 0.0
+          },
+          "rocketgpu_set_controls": {
+            "avg_ms": 0.0071,
+            "p95_window_avg_ms": 0.0057,
+            "max_ms": 2.2181
+          },
+          "structured_logging": {
+            "avg_ms": 0.0,
+            "p95_window_avg_ms": 0.0,
+            "max_ms": 0.0
+          },
+          "structured_logging_events": {
+            "avg_ms": 0.0,
+            "p95_window_avg_ms": 0.0,
+            "max_ms": 0.0
+          },
+          "total_measured": {
+            "avg_ms": 9.8541,
+            "p95_window_avg_ms": 20.4089,
+            "max_ms": 89.27
+          },
+          "trace_json_build": {
+            "avg_ms": 2.2058,
+            "p95_window_avg_ms": 4.2119,
+            "max_ms": 23.554
+          },
+          "vehicle_physics": {
+            "avg_ms": 3.1788,
+            "p95_window_avg_ms": 6.1508,
+            "max_ms": 31.2504
+          },
+          "vehicle_post_sync": {
+            "avg_ms": 2.7771,
+            "p95_window_avg_ms": 5.5071,
+            "max_ms": 24.987
+          },
+          "vehicle_prepare": {
+            "avg_ms": 0.0445,
+            "p95_window_avg_ms": 0.0877,
+            "max_ms": 2.3574
+          },
+          "vehicle_step_sync": {
+            "avg_ms": 0.3017,
+            "p95_window_avg_ms": 0.5923,
+            "max_ms": 8.646
+          },
+          "wheel_raycast": {
+            "avg_ms": 0.1329,
+            "p95_window_avg_ms": 0.2486,
+            "max_ms": 7.6423
+          },
+          "world_lua": {
+            "avg_ms": 3.923,
+            "p95_window_avg_ms": 12.2093,
+            "max_ms": 35.0549
+          },
+          "world_other": {
+            "avg_ms": 0.3261,
+            "p95_window_avg_ms": 0.9689,
+            "max_ms": 21.3498
+          },
+          "world_total": {
+            "avg_ms": 4.3129,
+            "p95_window_avg_ms": 12.5496,
+            "max_ms": 35.494
+          },
+          "memory_rss_max_mb": {
+            "avg_ms": 189.2695
+          },
+          "memory_private_max_mb": {
+            "avg_ms": 148.8438
+          },
+          "memory_working_set_max_mb": {
+            "avg_ms": 189.2695
+          },
+          "memory_page_faults_max": {
+            "avg_ms": 67908.0
+          },
+          "memory_private_alloc_delta_mb": {
+            "avg_ms": 0.0391
+          }
+        },
+        "server_loop": {
+          "windows": 41,
+          "actual_hz_avg": 55.8671,
+          "tick_avg_ms": 10.6825,
+          "loop_avg_ms": 11.8681,
+          "loop_p95_ms_avg": 21.5492,
+          "loop_max_ms": 808.849,
+          "overruns": 277,
+          "tick_count": 2321
+        },
+        "vehicle_physics": {
+          "samples": 0,
+          "update_ms_avg": null,
+          "update_ms_max": null,
+          "max_vehicles": 0,
+          "max_physics_entities": 0,
+          "max_awake_vehicles": 0,
+          "max_match_participants": 6
+        },
+        "inference": {
+          "total": 2607,
+          "ready": 2607,
+          "failed": 0,
+          "duration_ms_avg": 1.5663,
+          "duration_ms_p95": 2.2854,
+          "duration_ms_max": 5.507,
+          "queue_age_ms_avg": 2.9896,
+          "queue_age_ms_p95": 6.9296,
+          "queue_age_ms_max": 11.967,
+          "loaded_models": [
+            "whiskers_v5"
+          ],
+          "model_instances_loaded": 1,
+          "session_creations": 2,
+          "telemetry": {
+            "observation_samples_windows": 38,
+            "observation_construction_avg_ms": 0.6036,
+            "observation_construction_max_ms": 10.0,
+            "decode_avg_ms": 0.0133,
+            "stale_inference_results": 0,
+            "inference_jobs_submitted": 2542
+          }
+        },
+        "client": {
+          "resource_windows": 63,
+          "frame_avg_ms": 10.3431,
+          "frame_p95_ms_avg_of_windows": 15.6843,
+          "frame_p95_ms_max": 45.9532,
+          "frame_max_ms": 3952.9941,
+          "frames_over_budget_percent_avg": 99.2063,
+          "working_set_max_mb": 633.34,
+          "private_bytes_max_mb": 378.03,
+          "slice_frames": 3768,
+          "hud_events": 36
+        }
+      },
+      "assertion_failures": []
+    }
+  ]
+}
