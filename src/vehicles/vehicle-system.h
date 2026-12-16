@@ -13,6 +13,7 @@
 
 #include <glm/glm.hpp>
 
+#include "vehicles/vehicle-control-arbiter.h"
 #include "vehicles/vehicle-profile.h"
 #include "vehicles/vehicle-types.h"
 
@@ -88,6 +89,16 @@ public:
     std::vector<VehicleState>& vehiclesMutable() { return mVehicles; }
 
     void setInput(uint32_t vehicleId, const VehicleInput& input);
+    // Stage 1 generic controller ownership. Existing human/direct setInput
+    // remains unchanged; bots and scripts use the gated path below.
+    VehicleControlTicket controlTicket(uint32_t vehicleId) const;
+    bool claimVehicleController(uint32_t vehicleId, VehicleControlOwner owner);
+    bool releaseVehicleController(uint32_t vehicleId, VehicleControlOwner owner);
+    bool submitVehicleControllerInput(uint32_t vehicleId, VehicleControlOwner owner,
+                                      const VehicleInput& input);
+    bool setVehicleInputGate(uint32_t vehicleId, bool frozen);
+    bool releaseVehicleInputGateAll(const std::vector<uint32_t>& vehicleIds);
+    bool vehicleInputFrozen(uint32_t vehicleId) const;
     bool enterLocalDriver(uint32_t vehicleId, int seat,
                           uint32_t actorId = 1);
     void exitLocalDriver();
@@ -204,6 +215,7 @@ private:
                               PhysicalEntity& entity, float dt);
 
     std::vector<VehicleState> mVehicles;
+    VehicleControlArbiter mControlArbiter;
     uint32_t mNextId = 1;
     uint32_t mLocalVehicleId = 0;
     bool mServerProcess = false;

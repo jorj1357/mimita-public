@@ -1,4 +1,10 @@
 {
+  "whiskers_actions": {
+    "sources": ["src/ai/whiskers-actions.cpp", "devscripts/quality/whiskers_actions_test.cpp"],
+    "headers": ["src/ai/whiskers-actions.h"],
+    "compiler": "C:/important/msys64/mingw64/bin/g++.exe",
+    "flags": ["-std=c++20", "-O2", "-Wall", "-Wextra"]
+  },
   "vehicle_control_arbiter": {
     "sources": ["src/vehicles/vehicle-control-arbiter.cpp", "devscripts/quality/vehicle_control_arbiter_test.cpp"],
     "headers": ["src/vehicles/vehicle-control-arbiter.h"],

@@ -13,6 +13,14 @@ VehicleControlTicket VehicleControlArbiter::registerVehicle(uint32_t vehicleId)
     return {vehicleId, entry.generation};
 }
 
+VehicleControlTicket VehicleControlArbiter::ticket(uint32_t vehicleId) const
+{
+    auto it = mEntries.find(vehicleId);
+    if (it == mEntries.end())
+        return {};
+    return {vehicleId, it->second.generation};
+}
+
 void VehicleControlArbiter::unregisterVehicle(uint32_t vehicleId)
 {
     mEntries.erase(vehicleId);

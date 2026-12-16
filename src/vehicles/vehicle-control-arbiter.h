@@ -24,6 +24,7 @@ struct VehicleControlOwner {
 class VehicleControlArbiter {
 public:
     VehicleControlTicket registerVehicle(uint32_t vehicleId);
+    VehicleControlTicket ticket(uint32_t vehicleId) const;
     void unregisterVehicle(uint32_t vehicleId);
 
     bool claim(VehicleControlTicket ticket, VehicleControlOwner owner);

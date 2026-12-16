@@ -2042,6 +2042,7 @@ bool VehicleSystem::despawn(uint32_t vehicleId)
             CamConfig::instance().clearProximityFadeOverride();
         }
         InteractionSystem::instance().setStickyTarget(0);
+        mControlArbiter.unregisterVehicle(vehicleId);
         mVehicles.erase(it);
         return true;
     }
@@ -2104,6 +2105,74 @@ void VehicleSystem::setInput(uint32_t vehicleId, const VehicleInput& input)
         // ~2 s of life. An injection is a poke, not a takeover.
         state->inputOverrideTicks = 120;
     }
+}
+
+VehicleControlTicket VehicleSystem::controlTicket(uint32_t vehicleId) const
+{
+    if (!find(vehicleId))
+        return {};
+    VehicleControlArbiter& arbiter = const_cast<VehicleControlArbiter&>(mControlArbiter);
+    VehicleControlTicket existing = arbiter.ticket(vehicleId);
+    return existing.generation ? existing : arbiter.registerVehicle(vehicleId);
+}
+
+bool VehicleSystem::claimVehicleController(uint32_t vehicleId,
+                                           VehicleControlOwner owner)
+{
+    if (!find(vehicleId))
+        return false;
+    return mControlArbiter.claim(controlTicket(vehicleId), owner);
+}
+
+bool VehicleSystem::releaseVehicleController(uint32_t vehicleId,
+                                             VehicleControlOwner owner)
+{
+    if (!find(vehicleId))
+        return false;
+    return mControlArbiter.release(controlTicket(vehicleId), owner);
+}
+
+bool VehicleSystem::submitVehicleControllerInput(uint32_t vehicleId,
+                                                  VehicleControlOwner owner,
+                                                  const VehicleInput& input)
+{
+    if (!find(vehicleId))
+        return false;
+    const VehicleControlTicket ticket = controlTicket(vehicleId);
+    if (!mControlArbiter.submit(ticket, owner))
+        return false;
+    setInput(vehicleId, input);
+    return true;
+}
+
+bool VehicleSystem::setVehicleInputGate(uint32_t vehicleId, bool frozen)
+{
+    if (!find(vehicleId))
+        return false;
+    return mControlArbiter.setGate(controlTicket(vehicleId), frozen);
+}
+
+bool VehicleSystem::releaseVehicleInputGateAll(
+    const std::vector<uint32_t>& vehicleIds)
+{
+    if (vehicleIds.empty())
+        return true;
+    std::vector<VehicleControlTicket> tickets;
+    tickets.reserve(vehicleIds.size());
+    for (uint32_t id : vehicleIds) {
+        if (!find(id))
+            return false;
+        tickets.push_back(controlTicket(id));
+    }
+    return mControlArbiter.releaseAll(tickets.data(),
+                                      static_cast<uint32_t>(tickets.size())) > 0;
+}
+
+bool VehicleSystem::vehicleInputFrozen(uint32_t vehicleId) const
+{
+    if (!find(vehicleId))
+        return true;
+    return mControlArbiter.frozen(controlTicket(vehicleId));
 }
 
 bool VehicleSystem::enterLocalDriver(uint32_t vehicleId, int seat,
