@@ -990,6 +990,26 @@ bool RocketSimBackend::stepAndSyncRocketGpu(
         syncSnapshotBodyToMiMita(*ball, ballState.position,
                                  ballState.orientation, ballState.velocity,
                                  ballState.angularVelocity);
+        // RocketGPU owns car/ball collision inside the solver, so the MiMITA
+        // collision pass that records PhysicalEntity ball touches does not
+        // run for these bodies. Propagate the solver contact attribution here
+        // so touch observations, goal scorer/own-goal attribution and save
+        // detection use the same authoritative contact as the physics step.
+        const uint64_t touchTick =
+            PhysicalEntitySystem::instance().simulationTick();
+        if (touchTick != 0) {
+            for (const auto& entry : cars) {
+                if (!entry.second) continue;
+                const auto found = mRocketGpu->latestCars.find(entry.first);
+                if (found == mRocketGpu->latestCars.end() ||
+                    !found->second.ballContact) {
+                    continue;
+                }
+                ball->lastTouchedVehicleNetworkId = entry.second->networkId;
+                ball->lastTouchedHeightM = ball->transform[3].z;
+                ball->lastTouchedTick = touchTick;
+            }
+        }
     }
     return true;
 }
