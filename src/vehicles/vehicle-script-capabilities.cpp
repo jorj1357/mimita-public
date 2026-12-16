@@ -23,6 +23,7 @@ namespace VehicleScriptCapabilities {
 namespace {
 
 using json = nlohmann::json;
+using MimitaNet::ServerGamemodeState;
 
 std::mutex gStateMutex;
 uint32_t* gNextEntityId = nullptr;
