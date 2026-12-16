@@ -5523,11 +5523,8 @@ class CoordStore:
                 ask_targets.append({"agent": conflict["agent"],
                                     "reason": "path_lease",
                                     "path": conflict["path"]})
-        else:
-            for peer in working:
-                ask_targets.append({"agent": peer["agent"],
-                                    "reason": "peer_active",
-                                    "phase": peer.get("phase", "")})
+        # An active peer without an overlapping edit lease is not a conflict:
+        # builds compile immutable snapshots, so unrelated work must not block.
 
         evidence = {
             "request": request_id,
@@ -5561,8 +5558,6 @@ class CoordStore:
             pass
         if conflicts:
             return decision("ask", "path_lease")
-        if working:
-            return decision("ask", "peer_active")
         if peers:
             return decision("approve", "peers_idle")
         return decision("approve", "no_peers")

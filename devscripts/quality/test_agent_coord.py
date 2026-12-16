@@ -1125,12 +1125,9 @@ class AgentCoordTests(unittest.TestCase):
         policy = self.store.build_policy(
             "solo", request["request"], ttl_minutes=5,
             max_cpu=100.0, min_ram_mb=0.0)
-        self.assertEqual(policy["decision"], "ask")
-        self.assertEqual(policy["reason"], "peer_active")
-        with self.assertRaises(CoordError):
-            self.store.build_approve("solo", request["request"])
-        approved = self.store.build_approve(
-            "worker", request["request"], reason="ok")
+        self.assertEqual(policy["decision"], "approve")
+        self.assertEqual(policy["reason"], "peers_idle")
+        approved = self.store.build_approve("worker", request["request"], reason="ok")
         self.assertEqual(approved["status"], "approved")
 
     def test_build_path_lease_asks_holder(self) -> None:
