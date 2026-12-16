@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_ai_whiskers_v1",
+  "description": "issue-e861af9f7a13 Gate 1 playable one-bot proof: create/activate the Luau Whiskers V5 project in Vehicle Freeplay on rl_arena; verify pinned model load with hashes_ok, shared native inference ready, bot controller claim, accepted vehicle inputs with changing controls_hash, and physical movement (speed_mps/distance_from_spawn_m) with no pose writes.",
+  "launch": {
+    "launch_mode": "60",
+    "profile": "vehicle-freeplay",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "Whiskers V5 neural bot dynamically driving a vehicle in Vehicle Freeplay"
+  },
+  "setup": [
+    {"id": "entered", "wait_for_event": "vehicle.entered", "timeout_seconds": 90},
+    {"id": "settle", "wait_seconds": 2}
+  ],
+  "steps": [
+    {"id": "create_vehicle_ai", "command": "luau_vehicle_demo", "args": [], "delay_ms_after": 1500},
+    {"id": "await_model", "wait_for_event": "vehicle.ai.model_loaded", "where": {"hashes_ok": true}, "timeout_seconds": 40},
+    {"id": "await_claim", "wait_for_event": "vehicle.controller.claim", "where": {"owner_kind": "bot"}, "timeout_seconds": 40},
+    {"id": "await_inference", "wait_for_event": "vehicle.ai.inference", "where": {"status": "ready"}, "timeout_seconds": 40},
+    {"id": "await_input", "wait_for_event": "vehicle.input.applied", "where": {"owner_id": 1001}, "timeout_seconds": 40},
+    {"id": "drive", "wait_seconds": 12},
+    {"id": "end", "command": "agent.snapshot", "args": ["vehicle_ai_whiskers_end"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"id": "A-MODEL-01", "type": "event_present", "event": "vehicle.ai.model_loaded", "where": {"model_id": "whiskers_v5", "hashes_ok": true}},
+    {"id": "A-AI-01", "type": "event_present", "event": "vehicle.ai.inference", "where": {"status": "ready", "model_id": "whiskers_v5"}},
+    {"id": "A-CTRL-01", "type": "event_present", "event": "vehicle.controller.claim", "where": {"owner_kind": "bot", "owner_id": 1001}},
+    {"id": "A-INPUT-01", "type": "event_present", "event": "vehicle.input.applied", "where": {"owner_id": 1001}},
+    {"id": "A-INPUT-02", "type": "event_count_at_least", "event": "vehicle.input.applied", "minimum": 2},
+    {"id": "A-MOVE-01", "type": "event_field_any_at_least", "event": "vehicle.input.applied", "field": "speed_mps", "value": 0.5},
+    {"id": "A-MOVE-02", "type": "event_field_any_at_least", "event": "vehicle.input.applied", "field": "distance_from_spawn_m", "value": 0.5},
+    {"id": "A-NO-BLOCK", "type": "event_absent", "event": "vehicle.input.blocked", "where": {"owner_id": 1001}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

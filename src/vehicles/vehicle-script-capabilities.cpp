@@ -30,6 +30,7 @@ uint32_t* gNextEntityId = nullptr;
 MimitaNet::ServerVehicleState* gServerVehicleState = nullptr;
 std::unordered_map<uint32_t, int> gVehicleTeamOverride;
 std::unordered_map<uint32_t, uint64_t> gLastAppliedHash;
+std::unordered_map<uint32_t, uint32_t> gLastAppliedTick;
 std::unordered_map<uint32_t, bool> gLastSubmitBlocked;
 
 struct ModeState {
@@ -431,17 +432,27 @@ bool setControls(const json& handleArg, const json& controlsArg, uint32_t tick,
     }
     const uint64_t hash = controlsHash(input);
     bool changed = false;
+    bool telemetryDue = false;
     {
         std::lock_guard<std::mutex> lock(gStateMutex);
         auto it = gLastAppliedHash.find(handle.id);
         changed = it == gLastAppliedHash.end() || it->second != hash;
         gLastAppliedHash[handle.id] = hash;
         gLastSubmitBlocked[handle.id] = false;
+        auto tickIt = gLastAppliedTick.find(handle.id);
+        telemetryDue = tickIt == gLastAppliedTick.end() ||
+                       tick >= tickIt->second + 30u;
+        if (telemetryDue)
+            gLastAppliedTick[handle.id] = tick;
     }
-    if (changed) {
+    if (changed || telemetryDue) {
+        const float speed = glm::length(state->originVelocity);
+        const float distance = glm::length(state->origin - state->spawnOrigin);
         emit("vehicle.input.applied", "input", "bot-input-applied", tick,
              json{{"tick", tick}, {"vehicle_id", handle.id}, {"owner_id", owner.id},
-                  {"frozen", false}, {"controls_hash", std::to_string(hash)}});
+                  {"frozen", false}, {"controls_hash", std::to_string(hash)},
+                  {"position", json::array({state->origin.x, state->origin.y, state->origin.z})},
+                  {"speed_mps", speed}, {"distance_from_spawn_m", distance}});
     }
     return true;
 }
@@ -612,6 +623,7 @@ bool despawnVehicle(const json& handleArg, uint32_t tick, std::string* error)
         std::lock_guard<std::mutex> lock(gStateMutex);
         gVehicleTeamOverride.erase(handle.id);
         gLastAppliedHash.erase(handle.id);
+        gLastAppliedTick.erase(handle.id);
         gLastSubmitBlocked.erase(handle.id);
         emit("vehicle.despawned", std::to_string(handle.id), "script despawned vehicle",
              tick, json{{"vehicle_id", handle.id}});
