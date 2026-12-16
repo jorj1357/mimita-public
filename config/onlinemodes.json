@@ -221,6 +221,15 @@
       "teams": 0,
       "score_limit": 0,
       "max_players": 100
+    },
+    {
+      // Appended, never inserted (see the note above): Lua-owned Vehicle Match.
+      "id": "vehicle_match",
+      "gamemode_id": "vehicle_match",
+      "name": "Vehicle Match",
+      "description": "Blue vs Orange rocket vehicle match with Whiskers V5 AI, five-minute regulation, overtime and repeating rounds.",
+      "teams": 2,
+      "score_limit": 0
     }
   ]
 }

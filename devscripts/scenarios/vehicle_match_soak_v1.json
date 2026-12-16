@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_soak_v1",
+  "description": "issue-e861af9f7a13 VM-34 accelerated continuous operation: at least 100 consecutive Vehicle Match rounds with no restart, proving monotonic round numbering, exactly one accepted goal per round, automatic intermission/kickoff/round-complete cycling, scores reset and no crash.",
+  "launch": {
+    "launch_mode": "83",
+    "profile": "vehicle-match",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless",
+    "visible_reason": ""
+  },
+  "setup": [
+    {"id": "entered", "wait_for_event": "vehicle.entered", "timeout_seconds": 90},
+    {"id": "initialized", "wait_for_event": "vehicle.match.initialized", "where": {"mode": "vehicle_match"}, "timeout_seconds": 40},
+    {"id": "model", "wait_for_event": "vehicle.ai.model_loaded", "where": {"model_id": "whiskers_v5", "hashes_ok": true}, "timeout_seconds": 40},
+    {"id": "kickoff_released", "wait_for_event": "vehicle.match.kickoff_released", "timeout_seconds": 40},
+    {"id": "active", "wait_for_event": "vehicle.match.phase_changed", "where": {"to": "ACTIVE"}, "timeout_seconds": 15}
+  ],
+  "steps": [
+    {"id": "soak", "command": "vehicle_match_soak", "args": ["100"], "delay_ms_after": 100},
+    {"id": "accelerate", "command": "vehicle_match_timescale", "args": ["1000"], "delay_ms_after": 250},
+    {"id": "await_round100", "wait_for_event": "vehicle.match.round_completed", "where": {"round": 100}, "timeout_seconds": 120},
+    {"id": "await_round101", "wait_for_event": "vehicle.match.round_started", "where": {"round": 101}, "timeout_seconds": 30},
+    {"id": "settle", "wait_seconds": 2},
+    {"id": "end", "command": "agent.snapshot", "args": ["vehicle_match_soak_end"], "delay_ms_after": 300}
+  ],
+  "assertions": [
+    {"id": "VM34-COMPLETED-100", "type": "event_count_at_least", "event": "vehicle.match.round_completed", "minimum": 100},
+    {"id": "VM34-ROUND-ORDER", "type": "event_sequence", "events": [
+      {"event": "vehicle.match.round_completed", "where": {"round": 1}},
+      {"event": "vehicle.match.round_completed", "where": {"round": 50}},
+      {"event": "vehicle.match.round_completed", "where": {"round": 100}},
+      {"event": "vehicle.match.round_started", "where": {"round": 101}}
+    ]},
+    {"id": "VM34-ROUND1-ONE-GOAL", "type": "event_count_at_most", "event": "vehicle.goal.accepted", "where": {"round": 1}, "maximum": 1},
+    {"id": "VM34-ROUND1-GOAL", "type": "event_count_at_least", "event": "vehicle.goal.accepted", "where": {"round": 1}, "minimum": 1},
+    {"id": "VM34-ROUND50-ONE-GOAL", "type": "event_count_at_most", "event": "vehicle.goal.accepted", "where": {"round": 50}, "maximum": 1},
+    {"id": "VM34-ROUND100-GOAL", "type": "event_count_at_least", "event": "vehicle.goal.accepted", "where": {"round": 100}, "minimum": 1},
+    {"id": "VM34-ROUND100-COMPLETE", "type": "event_present", "event": "vehicle.match.round_completed", "where": {"round": 100}},
+    {"id": "VM34-ACTIVE-CYCLES", "type": "event_count_at_least", "event": "vehicle.match.phase_changed", "where": {"to": "ACTIVE"}, "minimum": 100},
+    {"id": "VM34-KICKOFF-CYCLES", "type": "event_count_at_least", "event": "vehicle.match.kickoff_released", "where": {"same_tick": true}, "minimum": 100},
+    {"id": "VM34-NO-ACTIVE-INFINITE", "type": "event_absent", "event": "vehicle.match.boost_policy_changed", "where": {"phase": "ACTIVE", "policy": "infinite"}},
+    {"id": "VM34-NO-KICKOFF-TIMER", "type": "event_absent", "event": "vehicle.match.kickoff_released", "where": {"regulation_ticks_unchanged": false}},
+    {"id": "NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 200
+}

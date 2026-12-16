@@ -982,3 +982,1720 @@ Message: `msg-8ff55e7f8166` (info)
 Subject: Gen1316 final proofs PASS; runtime slot open / unlock notes
 
 Gen1316 published and Agent1 serialized proofs finished; runtime slot open for your vehicle scenarios when no other scenario is active (check list-test-runs); do not file builds while peers active/edit compiler inputs; no creative blockers.
+
+## User context
+
+### 2026-12-16T04:57:20.487Z — opencode
+
+<!-- user-context:ctx-a28ebfe6b502 -->
+Context: `ctx-a28ebfe6b502`
+Source reference: `ses_d83963005ffeQppPPhlI5pCwT4:msg_27d3649dc001KtJK43LoBJzU7V`
+
+> BUG: Vehicle bots do not spawn when I attempt to spawn them during normal gameplay.
+> 
+> Read `docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md` and issue `issue-e861af9f7a13`.
+> 
+> Do not assume the feature works because previous automated scenarios passed.
+> 
+> Reproduce my actual gameplay path:
+> 
+> 1. Launch MiMITA normally.
+> 2. Select the vehicle game mode through the ordinary menu.
+> 3. Enter the arena.
+> 4. Open the in-game terminal.
+> 5. Execute `vehicle_bots orange 1`.
+> 6. Observe whether a visible, functional bot actually spawns.
+> 
+> Trace the entire causal chain:
+> 
+> ```text
+> Terminal command entered
+>     ↓
+> Command received
+>     ↓
+> Command forwarded to server
+>     ↓
+> Server command accepted
+>     ↓
+> Roster updated
+>     ↓
+> Vehicle entity spawned
+>     ↓
+> Vehicle replicated to client
+>     ↓
+> Vehicle rendered
+>     ↓
+> Bot controller claimed
+>     ↓
+> Luau controller initialized
+>     ↓
+> Model inference completed
+>     ↓
+> Controller inputs applied
+>     ↓
+> Bot visibly moves
+> ```
+> 
+> Identify the first missing or incorrect step using structured runtime events.
+> 
+> Investigate whether:
+> - The normal game is using an outdated build generation.
+> - The command is registered in the ordinary terminal.
+> - The command reaches the authoritative server.
+> - The AI Luau project initializes automatically.
+> - The normal game mode uses a different initialization path from the automated scenario.
+> - The model files are accessible in normal gameplay.
+> - The roster changes without creating actual vehicle entities.
+> - Spawned vehicles fail to replicate or render.
+> 
+> Fix the actual root cause.
+> 
+> Add a regression scenario that reproduces the ordinary user-facing gameplay path without manually injecting `luau_vehicle_demo` or `luau_project vehicle-ai-whiskers`.
+> 
+> Verify these commands in the running game:
+> 
+> ```text
+> vehicle_bots orange 1
+> vehicle_bots orange 2
+> vehicle_bots orange 3
+> vehicle_bots orange 0
+> vehicle_bots clear
+> vehicle_team orange
+> vehicle_team blue
+> ```
+> 
+> For every command, verify the exact number of actual spawned vehicles, controller ownership, team assignment, client replication and visible gameplay.
+> 
+> If a command fails, display an explicit reason in the in-game terminal.
+> 
+> Do not consider roster-change events alone sufficient proof that bots spawned.
+> 
+> Launch a visible game session with the corrected implementation so I can reproduce the result myself.
+> 
+> Update the issue with the root cause, actual fix, build generation and runtime evidence.
+
+## User context
+
+### 2026-12-16T04:57:35.282Z — opencode
+
+<!-- user-context:ctx-b19bbda9998b -->
+Context: `ctx-b19bbda9998b`
+Source reference: `ses_d82c97d98ffeoVAGtYNW8OF2aa:msg_27d368265001RCGqYLu06FN31U`
+
+> # Objective
+> 
+> Complete `issue-e861af9f7a13` and deliver a fully playable Vehicle Match game mode inside MiMITA.
+> 
+> Read these repository documents before implementation:
+> 
+> - `docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md`
+> - `docs/specs/gamemodes/vehicle-ai.md`
+> 
+> Inspect the current repository and issue state. Reuse the existing verified Whiskers V5 neural inference pipeline, vehicle controller ownership, Luau capabilities, team management and bot spawning commands.
+> 
+> Do not repeat completed investigation or implementation work.
+> 
+> The final result must be accessible through the normal in-game interface, without requiring external Python commands, manual script initialization or scenario-runner commands.
+> 
+> # 1. User-facing gameplay
+> 
+> I launch MiMITA normally.
+> 
+> I select **Vehicle Match** from the game mode selection menu.
+> 
+> The game loads the vehicle arena and automatically creates:
+> 
+> - Blue team: me.
+> - Orange team: one Whiskers V5 bot.
+> 
+> The bot automatically begins operating through the existing neural inference pipeline.
+> 
+> I do not need to execute `luau_vehicle_demo`, `luau_project vehicle-ai-whiskers` or any development command to initialize the AI.
+> 
+> The match begins automatically.
+> 
+> I can play continuously, change teams, add bots, remove bots and start subsequent rounds without leaving the server.
+> 
+> # 2. In-game commands
+> 
+> Preserve and complete the existing commands.
+> 
+> ```text
+> vehicle_bots blue 2
+> vehicle_bots orange 3
+> vehicle_bots blue 0
+> vehicle_bots orange 0
+> vehicle_bots clear
+> 
+> vehicle_team blue
+> vehicle_team orange
+> vehicle_team spectator
+> ```
+> 
+> The number in `vehicle_bots` represents the desired number of bots on that team, not the total number of participants.
+> 
+> For example:
+> 
+> ```text
+> vehicle_team blue
+> vehicle_bots blue 2
+> vehicle_bots orange 3
+> ```
+> 
+> Expected result:
+> 
+> ```text
+> BLUE
+> 1 human
+> 2 bots
+> 
+> ORANGE
+> 3 bots
+> ```
+> 
+> Support optional model selection:
+> 
+> ```text
+> vehicle_bots orange 3 whiskers_v5
+> ```
+> 
+> Also provide a command for inspecting the current roster, using existing terminal conventions.
+> 
+> Proposed:
+> 
+> ```text
+> vehicle_roster
+> ```
+> 
+> It should display each participant's name, team, controller type and AI model when applicable.
+> 
+> All commands must work through the ordinary in-game terminal and existing authorized server command pathway.
+> 
+> No external development tools should be necessary for normal gameplay.
+> 
+> Roster changes must be applied at a safe simulation boundary and acknowledged visibly. Never silently discard a command.
+> 
+> # 3. Team compositions
+> 
+> The underlying team system must remain independent of any particular neural network's population limit.
+> 
+> Support arbitrary engine-valid human and bot compositions, including asymmetric teams and teams without bots.
+> 
+> Examples:
+> 
+> ```text
+> 1 human vs 0 bots
+> 1 human vs 1 bot
+> 1 human + 1 bot vs 2 bots
+> 1 human + 2 bots vs 3 bots
+> 2 humans vs 2 bots
+> 2 humans + 1 bot vs 3 bots
+> 3 bots vs 3 bots
+> 3 humans vs 3 bots
+> ```
+> 
+> The human player must be able to join either team or spectate.
+> 
+> Whiskers V5 currently represents at most three total participants per team. Validate the complete human-plus-bot population, not merely the requested bot count.
+> 
+> Reject unsupported configurations with an explicit explanation.
+> 
+> Do not silently truncate observations, ignore participating vehicles or claim that Whiskers supports 10v10.
+> 
+> Larger team sizes must remain architecturally possible through other compatible models.
+> 
+> # 4. Lua ownership
+> 
+> Implement as much gameplay behavior as possible through Luau.
+> 
+> Luau should own:
+> 
+> - Match initialization.
+> - Default roster.
+> - Bot model selection.
+> - Team configuration.
+> - Phase transitions.
+> - Match timers.
+> - Scorekeeping.
+> - Kickoff coordination.
+> - Overtime.
+> - Winner determination.
+> - Continuous round progression.
+> - HUD content.
+> - Gameplay configuration.
+> 
+> C++ should provide reusable native capabilities for physics, networking, entity lifecycle, authoritative observations, controller ownership, inference, goal detection and reliable state replication.
+> 
+> Do not introduce another hardcoded C++ match state machine if the existing Luau capabilities can support it.
+> 
+> Document any remaining native gameplay responsibilities and why they cannot reasonably be moved into Luau yet.
+> 
+> # 5. Complete Vehicle Match state machine
+> 
+> ## Phase 1 — Intermission
+> 
+> Duration: 10 seconds.
+> 
+> - Participants can move freely.
+> - Everyone has infinite boost.
+> - Bots remain active.
+> - Goals do not count.
+> - Regulation timer remains stopped.
+> - Display the upcoming round number.
+> - Apply pending roster changes.
+> 
+> At the end, remove infinite boost and prepare kickoff.
+> 
+> ## Phase 2 — Kickoff
+> 
+> Duration: 3 seconds.
+> 
+> Display:
+> 
+> ```text
+> 3
+> 2
+> 1
+> GO
+> ```
+> 
+> - Reset the ball.
+> - Place all participating vehicles at valid, non-overlapping kickoff positions.
+> - Freeze human and bot movement.
+> - Suppress previously held controller inputs.
+> - Release all participants on the same authoritative simulation tick.
+> - Do not decrement the match timer during countdown.
+> 
+> ## Phase 3 — Active gameplay
+> 
+> - Regulation lasts five minutes.
+> - Human and AI controllers operate normally.
+> - Normal boost rules apply.
+> - Goals award exactly one point.
+> - Scores and remaining time are replicated to all clients.
+> - Bots dynamically observe and respond to the entire supported game state.
+> 
+> ## Phase 4 — Goal announcement
+> 
+> Duration: one second.
+> 
+> Display:
+> 
+> ```text
+> [Player or bot name] SCORED!
+> ```
+> 
+> Pause the regulation timer.
+> 
+> Award the point exactly once.
+> 
+> Use authoritative ball-touch attribution and identify own goals correctly.
+> 
+> After a regulation goal, return to kickoff unless the round has ended.
+> 
+> No replay system is required for this first playable version.
+> 
+> ## Regulation expiration
+> 
+> When the timer reaches 0:00:
+> 
+> - The team with more goals wins.
+> - Equal scores trigger overtime.
+> 
+> Respect the specified ordering of goal detection and regulation expiration.
+> 
+> Do not award a goal twice or select a winner before processing an accepted goal on the expiration tick.
+> 
+> ## Overtime
+> 
+> - Preserve the regulation scores.
+> - Reset the ball and cars.
+> - Perform the standard kickoff countdown.
+> - Display OVERTIME.
+> - Count upward from +0:00.
+> - No maximum duration.
+> - The first valid goal wins.
+> 
+> ## Phase 5 — Round complete
+> 
+> Display:
+> 
+> - Winning team.
+> - Final score.
+> - Completed round number.
+> 
+> Use the existing configurable winner announcement duration.
+> 
+> Then automatically:
+> 
+> - Increment the round number.
+> - Reset scores to 0–0.
+> - Reset regulation time to 5:00.
+> - Clear overtime.
+> - Preserve connected players.
+> - Preserve team assignments.
+> - Preserve configured bot populations.
+> - Return to intermission.
+> 
+> The mode must repeat indefinitely without restarting the server or requiring players to reconnect.
+> 
+> # 6. HUD and game mode selection
+> 
+> Vehicle Match must appear in the ordinary game mode selection interface alongside other available modes.
+> 
+> Selecting it must initialize the correct map, match script, default roster and AI model automatically.
+> 
+> The HUD must display:
+> 
+> - Blue score.
+> - Orange score.
+> - Regulation time.
+> - Overtime time when applicable.
+> - Current round number.
+> - Intermission countdown.
+> - Kickoff countdown.
+> - Goal announcements.
+> - Winner announcements.
+> - Current team where appropriate.
+> 
+> The authoritative server state and displayed client state must agree.
+> 
+> Verify the actual menu-to-game execution path, not just the presence of a configuration file containing the mode name.
+> 
+> # 7. Prove that bots genuinely play Rocket League
+> 
+> Moving a vehicle is no longer sufficient proof of AI gameplay.
+> 
+> The bots must demonstrate meaningful offensive and defensive behavior.
+> 
+> Use the real pinned Whiskers V5 model, normal vehicle controls and normal vehicle physics.
+> 
+> Do not substitute scripted driving heuristics, prerecorded controller inputs, forced goals or artificial saves.
+> 
+> Create reproducible scenarios for the following.
+> 
+> ## A. Offensive scoring
+> 
+> For each team size:
+> 
+> - 1v1.
+> - 2v2.
+> - 3v3.
+> 
+> Establish a reproducible initial game state in which a scoring opportunity exists.
+> 
+> Allow the model to observe and respond independently.
+> 
+> Require causal evidence that:
+> 
+> 1. A genuine model inference completed.
+> 2. The model selected an action.
+> 3. The action was applied to a bot-controlled vehicle.
+> 4. The bot physically contacted the ball.
+> 5. The ball subsequently crossed the opposing goal boundary.
+> 6. The correct team received exactly one point.
+> 7. The correct bot received scoring attribution.
+> 
+> Use controlled initial conditions, but do not manipulate the ball or vehicle after the tested active gameplay begins.
+> 
+> Additionally, run unrestricted bot-versus-bot matches starting from ordinary kickoff positions and measure naturally occurring goals.
+> 
+> Keep controlled scoring tests and unrestricted match results separate.
+> 
+> ## B. Defensive saves
+> 
+> For each team size:
+> 
+> - 1v1.
+> - 2v2.
+> - 3v3.
+> 
+> Create reproducible shots traveling toward the defending team's goal.
+> 
+> Require evidence that:
+> 
+> 1. The original ball trajectory is a genuine scoring threat.
+> 2. The bot receives the relevant game state.
+> 3. The neural network produces defensive controller inputs.
+> 4. The bot physically contacts the ball.
+> 5. The contact changes the ball trajectory.
+> 6. The threatened goal does not occur within the defined evaluation window.
+> 
+> Use a matched counterfactual scenario where the defending bot does not intervene.
+> 
+> The counterfactual should establish that the shot would otherwise have scored.
+> 
+> Do not count arbitrary defensive movement, meaningless touches or shots that would naturally miss as successful saves.
+> 
+> ## C. Dynamic adaptation
+> 
+> Run paired scenarios with different initial ball positions, velocities, teammate positions and opponent positions.
+> 
+> Verify that the model produces different appropriate actions.
+> 
+> Prove that behavior originates from actual inference and not a prerecorded sequence.
+> 
+> ## D. Team behavior
+> 
+> In 2v2 and 3v3, record:
+> 
+> - Teammate positioning.
+> - Ball touches by individual bots.
+> - Attacking and defending transitions.
+> - Pass attempts.
+> - Successful passes.
+> - Double commits.
+> - Goals.
+> - Saves.
+> - Recoveries.
+> 
+> Measure these behaviors honestly.
+> 
+> Do not require artificial passing rules or claim advanced team coordination merely because multiple bots move simultaneously.
+> 
+> # 8. Structured event contracts
+> 
+> Reuse existing structured events where possible.
+> 
+> Extend the event system only where the current events cannot establish the necessary causal evidence.
+> 
+> Proposed event names:
+> 
+> ```text
+> vehicle.match.initialized
+> vehicle.match.phase_changed
+> vehicle.match.round_started
+> vehicle.match.round_completed
+> 
+> vehicle.match.roster_changed
+> vehicle.match.team_changed
+> vehicle.match.roster_rejected
+> 
+> vehicle.match.kickoff_started
+> vehicle.match.kickoff_released
+> 
+> vehicle.match.boost_policy_changed
+> 
+> vehicle.match.goal
+> vehicle.match.shot_on_target
+> vehicle.match.save
+> vehicle.match.pass
+> 
+> vehicle.match.overtime_started
+> vehicle.match.winner
+> 
+> vehicle.ai.model_loaded
+> vehicle.ai.inference
+> vehicle.input.applied
+> vehicle.controller.claim
+> vehicle.controller.release
+> 
+> vehicle.ball.touch
+> ```
+> 
+> Determine the actual event names through repository inspection.
+> 
+> Each event must include enough identifiers to establish the relevant causal relationship.
+> 
+> Where applicable, include:
+> 
+> ```text
+> run_id
+> server_id
+> simulation_tick
+> round_id
+> phase
+> transition_epoch
+> event_id
+> vehicle_id
+> participant_id
+> controller_owner
+> controller_type
+> team
+> model_id
+> inference_id
+> observation_tick
+> controls_hash
+> ball_id
+> ball_position
+> ball_velocity
+> touch_id
+> goal_id
+> blue_score
+> orange_score
+> ```
+> 
+> Events must originate from actual runtime state transitions and physics observations.
+> 
+> Do not emit a success event merely because a test expects it.
+> 
+> Use bounded aggregation for high-frequency diagnostics, but preserve enough detailed evidence in verification runs to reconstruct causal chains.
+> 
+> # 9. Automated scenario matrix
+> 
+> Create executable scenarios covering the following requirements.
+> 
+> | ID | Scenario | Required result |
+> |---|---|---|
+> | VM-01 | Select Vehicle Match through normal menu | Correct mode initializes |
+> | VM-02 | Default roster | One human vs one AI bot |
+> | VM-03 | 1v1 | Correct participants and active controls |
+> | VM-04 | 2v2 | Correct participants and active controls |
+> | VM-05 | 3v3 | Correct participants and active controls |
+> | VM-06 | Human switches to orange | Correct ownership and team |
+> | VM-07 | Human switches to blue | Correct ownership and team |
+> | VM-08 | Spectator | No unintended vehicle control |
+> | VM-09 | Add bots | Exact requested population |
+> | VM-10 | Remove bots | Correct destruction and ownership release |
+> | VM-11 | Clear bots | No residual bot controllers |
+> | VM-12 | Mixed human/bot teams | Correct participant identities |
+> | VM-13 | Unsupported population | Explicit rejection without roster corruption |
+> | VM-14 | Intermission | Ten seconds and infinite boost |
+> | VM-15 | Kickoff | Three seconds and simultaneous release |
+> | VM-16 | Regulation timer | Exactly five minutes of active gameplay |
+> | VM-17 | Goal scoring | Exactly one point per accepted goal |
+> | VM-18 | Goal announcement | Correct scorer and paused timer |
+> | VM-19 | Regulation winner | Higher-scoring team wins |
+> | VM-20 | Overtime | Equal scores trigger upward timer |
+> | VM-21 | Sudden death | First overtime goal wins |
+> | VM-22 | Continuous rounds | Next round starts without reconnection |
+> | VM-23 | Roster persistence | Teams and bots survive round transitions |
+> | VM-24 | AI scores in 1v1 | Causal inference-to-goal evidence |
+> | VM-25 | AI scores in 2v2 | Causal inference-to-goal evidence |
+> | VM-26 | AI scores in 3v3 | Causal inference-to-goal evidence |
+> | VM-27 | AI saves in 1v1 | Causal defensive evidence |
+> | VM-28 | AI saves in 2v2 | Causal defensive evidence |
+> | VM-29 | AI saves in 3v3 | Causal defensive evidence |
+> | VM-30 | Freeplay regression | Existing AI scenarios still pass |
+> | VM-31 | Multiplayer | Authoritative state and client HUD agree |
+> | VM-32 | Join and disconnect | No orphaned vehicles or controllers |
+> | VM-33 | Inference failure | Safe recovery without invalid controls |
+> | VM-34 | Continuous operation | At least 100 accelerated rounds |
+> 
+> Use the existing scenario runner and extend its assertions where necessary.
+> 
+> Requirements must be verified through actual event fields, counts, ordering, causal relationships and prohibited-event checks.
+> 
+> Do not settle for checking whether an event name merely exists.
+> 
+> Use accelerated scenarios for state-machine coverage, but also run at least one complete match with the real five-minute regulation configuration.
+> 
+> # 10. Mutation testing
+> 
+> Prove that the verification system detects deliberately introduced defects.
+> 
+> At minimum, inject:
+> 
+> - A goal awarding two points.
+> - Incorrect scorer attribution.
+> - Incorrect team assignment.
+> - A bot exceeding the model's population limit.
+> - A timer decrementing during kickoff.
+> - Infinite boost leaking into active gameplay.
+> - Vehicles released on different ticks.
+> - An overtime goal not ending the round.
+> - A round resetting connected players.
+> - An AI controller using prerecorded inputs.
+> - A bot save event without physical ball contact.
+> - A fabricated goal event without a physical goal crossing.
+> 
+> Every relevant mutation must cause the corresponding verification test to fail.
+> 
+> Restore correct code afterward and rerun the passing tests.
+> 
+> # 11. Performance and stability
+> 
+> Measure actual performance during 1v1, 2v2 and 3v3.
+> 
+> Record:
+> 
+> - Physics tick duration.
+> - Server tick duration.
+> - Client frame time.
+> - Inference latency.
+> - Inference queue age.
+> - Stale inference results.
+> - Observation construction time.
+> - CPU usage.
+> - Memory usage.
+> - Model instance count.
+> - Active vehicle count.
+> 
+> Reuse one loaded model where possible.
+> 
+> Maintain independent controller state for every bot.
+> 
+> Inference must not block the render thread or authoritative physics simulation.
+> 
+> Compare results against the existing MiMITA performance requirements and report actual regressions.
+> 
+> Do not confuse a passing gameplay scenario with proof that the performance targets have been satisfied.
+> 
+> # 12. Development execution
+> 
+> This is an implementation task, not another planning task.
+> 
+> Use the existing root dev-loop, module verification infrastructure, build coordination policy and scenario tooling.
+> 
+> Start with the current verified handoff state.
+> 
+> Preserve existing passing scenarios:
+> 
+> ```text
+> vehicle_ai_whiskers_v1
+> vehicle_ai_teams_v1
+> ```
+> 
+> Register new independent verification targets where appropriate.
+> 
+> Coordinate ownership of shared files and preserve unrelated agents' changes.
+> 
+> If full integration builds are temporarily blocked, continue independently executable implementation and testing.
+> 
+> For infrastructure failures:
+> 
+> 1. Record the exact failure.
+> 2. Attempt recovery.
+> 3. Fix recurring infrastructure defects where authorized.
+> 4. Verify the correction.
+> 5. Resume this issue.
+> 
+> Do not stop after fixing infrastructure while leaving the original gameplay task incomplete.
+> 
+> If implementation capacity requires multiple activations, persist the exact next executable task and completed evidence in the handoff.
+> 
+> # 13. Gate 1 — Automated acceptance
+> 
+> Gate 1 requires:
+> 
+> - A successfully published game build.
+> - Normal menu-to-match initialization.
+> - Verified default 1v1.
+> - Verified 2v2 and 3v3.
+> - Verified mixed human/bot rosters.
+> - Verified team switching and bot commands.
+> - Genuine neural network scoring evidence.
+> - Genuine neural network defensive save evidence.
+> - Verified match phases.
+> - Verified regulation and overtime outcomes.
+> - Verified continuous rounds.
+> - Passing regression tests.
+> - Passing relevant mutation tests.
+> - Recorded performance evidence.
+> 
+> If an AI quality requirement fails, report the actual failure and investigate model compatibility, observation correctness, controller timing and physics differences.
+> 
+> Do not fabricate evidence or replace learned behavior with scripted success.
+> 
+> # 14. Gate 2 — Human gameplay
+> 
+> Once Gate 1 is complete, provide the exact ordinary gameplay instructions.
+> 
+> The expected experience is:
+> 
+> ```text
+> Launch MiMITA
+> Select Vehicle Match
+> Automatically begin 1v1
+> Open in-game terminal
+> Configure teams and bots
+> Continue playing
+> ```
+> 
+> Provide the verified command list.
+> 
+> Launch a visible playable session through the existing development tooling where available.
+> 
+> Gate 2 requires actual human gameplay review. Do not mark it passed on my behalf.
+> 
+> # 15. Final evidence report
+> 
+> Update `issue-e861af9f7a13` and the existing handoff with:
+> 
+> - Implemented source files.
+> - Luau/native responsibility boundaries.
+> - Build generation.
+> - Commit identifiers.
+> - Scenario run identifiers.
+> - Assertion results.
+> - Mutation results.
+> - Exact event journal paths.
+> - Goals scored by bots in each team size.
+> - Saves performed by bots in each team size.
+> - Match performance measurements.
+> - Remaining limitations.
+> - Exact playable launch instructions.
+> 
+> Provide a requirement-by-requirement acceptance matrix containing PASS, FAIL or NOT TESTED.
+> 
+> Every PASS must reference actual evidence.
+> 
+> # Definition of done
+> 
+> I can open MiMITA, select Vehicle Match, and immediately play against a real neural network bot.
+> 
+> I can change to either team.
+> 
+> I can add or remove bots through in-game commands.
+> 
+> I can play 1v1, 2v2 and 3v3 with any supported combination of humans and bots.
+> 
+> Bots demonstrably score goals and defend against shots using their learned neural network behavior.
+> 
+> The game has a working scoreboard, intermission, kickoff, five-minute regulation period, goal announcements, overtime and winner announcements.
+> 
+> Rounds continue automatically.
+> 
+> I never need to manually initialize the AI scripts or restart the game between rounds.
+> 
+> The complete system is backed by executable, reproducible runtime evidence.
+> 
+> Execute the implementation. Do not return another theoretical plan.
+
+## User context
+
+### 2026-12-16T04:58:35.625Z — opencode
+
+<!-- user-context:ctx-50acb5460d9f -->
+Context: `ctx-50acb5460d9f`
+Source reference: `ses_d82c97d98ffeoVAGtYNW8OF2aa:msg_27d36e9b0001h8ndpDv4iySDby`
+
+> # Objective
+> 
+> Complete `issue-e861af9f7a13` and deliver a fully playable Vehicle Match game mode inside MiMITA.
+> 
+> Read these repository documents before implementation:
+> 
+> - `docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md`
+> - `docs/specs/gamemodes/vehicle-ai.md`
+> 
+> Inspect the current repository and issue state. Reuse the existing verified Whiskers V5 neural inference pipeline, vehicle controller ownership, Luau capabilities, team management and bot spawning commands.
+> 
+> Do not repeat completed investigation or implementation work.
+> 
+> The final result must be accessible through the normal in-game interface, without requiring external Python commands, manual script initialization or scenario-runner commands.
+> 
+> # 1. User-facing gameplay
+> 
+> I launch MiMITA normally.
+> 
+> I select **Vehicle Match** from the game mode selection menu.
+> 
+> The game loads the vehicle arena and automatically creates:
+> 
+> - Blue team: me.
+> - Orange team: one Whiskers V5 bot.
+> 
+> The bot automatically begins operating through the existing neural inference pipeline.
+> 
+> I do not need to execute `luau_vehicle_demo`, `luau_project vehicle-ai-whiskers` or any development command to initialize the AI.
+> 
+> The match begins automatically.
+> 
+> I can play continuously, change teams, add bots, remove bots and start subsequent rounds without leaving the server.
+> 
+> # 2. In-game commands
+> 
+> Preserve and complete the existing commands.
+> 
+> ```text
+> vehicle_bots blue 2
+> vehicle_bots orange 3
+> vehicle_bots blue 0
+> vehicle_bots orange 0
+> vehicle_bots clear
+> 
+> vehicle_team blue
+> vehicle_team orange
+> vehicle_team spectator
+> ```
+> 
+> The number in `vehicle_bots` represents the desired number of bots on that team, not the total number of participants.
+> 
+> For example:
+> 
+> ```text
+> vehicle_team blue
+> vehicle_bots blue 2
+> vehicle_bots orange 3
+> ```
+> 
+> Expected result:
+> 
+> ```text
+> BLUE
+> 1 human
+> 2 bots
+> 
+> ORANGE
+> 3 bots
+> ```
+> 
+> Support optional model selection:
+> 
+> ```text
+> vehicle_bots orange 3 whiskers_v5
+> ```
+> 
+> Also provide a command for inspecting the current roster, using existing terminal conventions.
+> 
+> Proposed:
+> 
+> ```text
+> vehicle_roster
+> ```
+> 
+> It should display each participant's name, team, controller type and AI model when applicable.
+> 
+> All commands must work through the ordinary in-game terminal and existing authorized server command pathway.
+> 
+> No external development tools should be necessary for normal gameplay.
+> 
+> Roster changes must be applied at a safe simulation boundary and acknowledged visibly. Never silently discard a command.
+> 
+> # 3. Team compositions
+> 
+> The underlying team system must remain independent of any particular neural network's population limit.
+> 
+> Support arbitrary engine-valid human and bot compositions, including asymmetric teams and teams without bots.
+> 
+> Examples:
+> 
+> ```text
+> 1 human vs 0 bots
+> 1 human vs 1 bot
+> 1 human + 1 bot vs 2 bots
+> 1 human + 2 bots vs 3 bots
+> 2 humans vs 2 bots
+> 2 humans + 1 bot vs 3 bots
+> 3 bots vs 3 bots
+> 3 humans vs 3 bots
+> ```
+> 
+> The human player must be able to join either team or spectate.
+> 
+> Whiskers V5 currently represents at most three total participants per team. Validate the complete human-plus-bot population, not merely the requested bot count.
+> 
+> Reject unsupported configurations with an explicit explanation.
+> 
+> Do not silently truncate observations, ignore participating vehicles or claim that Whiskers supports 10v10.
+> 
+> Larger team sizes must remain architecturally possible through other compatible models.
+> 
+> # 4. Lua ownership
+> 
+> Implement as much gameplay behavior as possible through Luau.
+> 
+> Luau should own:
+> 
+> - Match initialization.
+> - Default roster.
+> - Bot model selection.
+> - Team configuration.
+> - Phase transitions.
+> - Match timers.
+> - Scorekeeping.
+> - Kickoff coordination.
+> - Overtime.
+> - Winner determination.
+> - Continuous round progression.
+> - HUD content.
+> - Gameplay configuration.
+> 
+> C++ should provide reusable native capabilities for physics, networking, entity lifecycle, authoritative observations, controller ownership, inference, goal detection and reliable state replication.
+> 
+> Do not introduce another hardcoded C++ match state machine if the existing Luau capabilities can support it.
+> 
+> Document any remaining native gameplay responsibilities and why they cannot reasonably be moved into Luau yet.
+> 
+> # 5. Complete Vehicle Match state machine
+> 
+> ## Phase 1 — Intermission
+> 
+> Duration: 10 seconds.
+> 
+> - Participants can move freely.
+> - Everyone has infinite boost.
+> - Bots remain active.
+> - Goals do not count.
+> - Regulation timer remains stopped.
+> - Display the upcoming round number.
+> - Apply pending roster changes.
+> 
+> At the end, remove infinite boost and prepare kickoff.
+> 
+> ## Phase 2 — Kickoff
+> 
+> Duration: 3 seconds.
+> 
+> Display:
+> 
+> ```text
+> 3
+> 2
+> 1
+> GO
+> ```
+> 
+> - Reset the ball.
+> - Place all participating vehicles at valid, non-overlapping kickoff positions.
+> - Freeze human and bot movement.
+> - Suppress previously held controller inputs.
+> - Release all participants on the same authoritative simulation tick.
+> - Do not decrement the match timer during countdown.
+> 
+> ## Phase 3 — Active gameplay
+> 
+> - Regulation lasts five minutes.
+> - Human and AI controllers operate normally.
+> - Normal boost rules apply.
+> - Goals award exactly one point.
+> - Scores and remaining time are replicated to all clients.
+> - Bots dynamically observe and respond to the entire supported game state.
+> 
+> ## Phase 4 — Goal announcement
+> 
+> Duration: one second.
+> 
+> Display:
+> 
+> ```text
+> [Player or bot name] SCORED!
+> ```
+> 
+> Pause the regulation timer.
+> 
+> Award the point exactly once.
+> 
+> Use authoritative ball-touch attribution and identify own goals correctly.
+> 
+> After a regulation goal, return to kickoff unless the round has ended.
+> 
+> No replay system is required for this first playable version.
+> 
+> ## Regulation expiration
+> 
+> When the timer reaches 0:00:
+> 
+> - The team with more goals wins.
+> - Equal scores trigger overtime.
+> 
+> Respect the specified ordering of goal detection and regulation expiration.
+> 
+> Do not award a goal twice or select a winner before processing an accepted goal on the expiration tick.
+> 
+> ## Overtime
+> 
+> - Preserve the regulation scores.
+> - Reset the ball and cars.
+> - Perform the standard kickoff countdown.
+> - Display OVERTIME.
+> - Count upward from +0:00.
+> - No maximum duration.
+> - The first valid goal wins.
+> 
+> ## Phase 5 — Round complete
+> 
+> Display:
+> 
+> - Winning team.
+> - Final score.
+> - Completed round number.
+> 
+> Use the existing configurable winner announcement duration.
+> 
+> Then automatically:
+> 
+> - Increment the round number.
+> - Reset scores to 0–0.
+> - Reset regulation time to 5:00.
+> - Clear overtime.
+> - Preserve connected players.
+> - Preserve team assignments.
+> - Preserve configured bot populations.
+> - Return to intermission.
+> 
+> The mode must repeat indefinitely without restarting the server or requiring players to reconnect.
+> 
+> # 6. HUD and game mode selection
+> 
+> Vehicle Match must appear in the ordinary game mode selection interface alongside other available modes.
+> 
+> Selecting it must initialize the correct map, match script, default roster and AI model automatically.
+> 
+> The HUD must display:
+> 
+> - Blue score.
+> - Orange score.
+> - Regulation time.
+> - Overtime time when applicable.
+> - Current round number.
+> - Intermission countdown.
+> - Kickoff countdown.
+> - Goal announcements.
+> - Winner announcements.
+> - Current team where appropriate.
+> 
+> The authoritative server state and displayed client state must agree.
+> 
+> Verify the actual menu-to-game execution path, not just the presence of a configuration file containing the mode name.
+> 
+> # 7. Prove that bots genuinely play Rocket League
+> 
+> Moving a vehicle is no longer sufficient proof of AI gameplay.
+> 
+> The bots must demonstrate meaningful offensive and defensive behavior.
+> 
+> Use the real pinned Whiskers V5 model, normal vehicle controls and normal vehicle physics.
+> 
+> Do not substitute scripted driving heuristics, prerecorded controller inputs, forced goals or artificial saves.
+> 
+> Create reproducible scenarios for the following.
+> 
+> ## A. Offensive scoring
+> 
+> For each team size:
+> 
+> - 1v1.
+> - 2v2.
+> - 3v3.
+> 
+> Establish a reproducible initial game state in which a scoring opportunity exists.
+> 
+> Allow the model to observe and respond independently.
+> 
+> Require causal evidence that:
+> 
+> 1. A genuine model inference completed.
+> 2. The model selected an action.
+> 3. The action was applied to a bot-controlled vehicle.
+> 4. The bot physically contacted the ball.
+> 5. The ball subsequently crossed the opposing goal boundary.
+> 6. The correct team received exactly one point.
+> 7. The correct bot received scoring attribution.
+> 
+> Use controlled initial conditions, but do not manipulate the ball or vehicle after the tested active gameplay begins.
+> 
+> Additionally, run unrestricted bot-versus-bot matches starting from ordinary kickoff positions and measure naturally occurring goals.
+> 
+> Keep controlled scoring tests and unrestricted match results separate.
+> 
+> ## B. Defensive saves
+> 
+> For each team size:
+> 
+> - 1v1.
+> - 2v2.
+> - 3v3.
+> 
+> Create reproducible shots traveling toward the defending team's goal.
+> 
+> Require evidence that:
+> 
+> 1. The original ball trajectory is a genuine scoring threat.
+> 2. The bot receives the relevant game state.
+> 3. The neural network produces defensive controller inputs.
+> 4. The bot physically contacts the ball.
+> 5. The contact changes the ball trajectory.
+> 6. The threatened goal does not occur within the defined evaluation window.
+> 
+> Use a matched counterfactual scenario where the defending bot does not intervene.
+> 
+> The counterfactual should establish that the shot would otherwise have scored.
+> 
+> Do not count arbitrary defensive movement, meaningless touches or shots that would naturally miss as successful saves.
+> 
+> ## C. Dynamic adaptation
+> 
+> Run paired scenarios with different initial ball positions, velocities, teammate positions and opponent positions.
+> 
+> Verify that the model produces different appropriate actions.
+> 
+> Prove that behavior originates from actual inference and not a prerecorded sequence.
+> 
+> ## D. Team behavior
+> 
+> In 2v2 and 3v3, record:
+> 
+> - Teammate positioning.
+> - Ball touches by individual bots.
+> - Attacking and defending transitions.
+> - Pass attempts.
+> - Successful passes.
+> - Double commits.
+> - Goals.
+> - Saves.
+> - Recoveries.
+> 
+> Measure these behaviors honestly.
+> 
+> Do not require artificial passing rules or claim advanced team coordination merely because multiple bots move simultaneously.
+> 
+> # 8. Structured event contracts
+> 
+> Reuse existing structured events where possible.
+> 
+> Extend the event system only where the current events cannot establish the necessary causal evidence.
+> 
+> Proposed event names:
+> 
+> ```text
+> vehicle.match.initialized
+> vehicle.match.phase_changed
+> vehicle.match.round_started
+> vehicle.match.round_completed
+> 
+> vehicle.match.roster_changed
+> vehicle.match.team_changed
+> vehicle.match.roster_rejected
+> 
+> vehicle.match.kickoff_started
+> vehicle.match.kickoff_released
+> 
+> vehicle.match.boost_policy_changed
+> 
+> vehicle.match.goal
+> vehicle.match.shot_on_target
+> vehicle.match.save
+> vehicle.match.pass
+> 
+> vehicle.match.overtime_started
+> vehicle.match.winner
+> 
+> vehicle.ai.model_loaded
+> vehicle.ai.inference
+> vehicle.input.applied
+> vehicle.controller.claim
+> vehicle.controller.release
+> 
+> vehicle.ball.touch
+> ```
+> 
+> Determine the actual event names through repository inspection.
+> 
+> Each event must include enough identifiers to establish the relevant causal relationship.
+> 
+> Where applicable, include:
+> 
+> ```text
+> run_id
+> server_id
+> simulation_tick
+> round_id
+> phase
+> transition_epoch
+> event_id
+> vehicle_id
+> participant_id
+> controller_owner
+> controller_type
+> team
+> model_id
+> inference_id
+> observation_tick
+> controls_hash
+> ball_id
+> ball_position
+> ball_velocity
+> touch_id
+> goal_id
+> blue_score
+> orange_score
+> ```
+> 
+> Events must originate from actual runtime state transitions and physics observations.
+> 
+> Do not emit a success event merely because a test expects it.
+> 
+> Use bounded aggregation for high-frequency diagnostics, but preserve enough detailed evidence in verification runs to reconstruct causal chains.
+> 
+> # 9. Automated scenario matrix
+> 
+> Create executable scenarios covering the following requirements.
+> 
+> | ID | Scenario | Required result |
+> |---|---|---|
+> | VM-01 | Select Vehicle Match through normal menu | Correct mode initializes |
+> | VM-02 | Default roster | One human vs one AI bot |
+> | VM-03 | 1v1 | Correct participants and active controls |
+> | VM-04 | 2v2 | Correct participants and active controls |
+> | VM-05 | 3v3 | Correct participants and active controls |
+> | VM-06 | Human switches to orange | Correct ownership and team |
+> | VM-07 | Human switches to blue | Correct ownership and team |
+> | VM-08 | Spectator | No unintended vehicle control |
+> | VM-09 | Add bots | Exact requested population |
+> | VM-10 | Remove bots | Correct destruction and ownership release |
+> | VM-11 | Clear bots | No residual bot controllers |
+> | VM-12 | Mixed human/bot teams | Correct participant identities |
+> | VM-13 | Unsupported population | Explicit rejection without roster corruption |
+> | VM-14 | Intermission | Ten seconds and infinite boost |
+> | VM-15 | Kickoff | Three seconds and simultaneous release |
+> | VM-16 | Regulation timer | Exactly five minutes of active gameplay |
+> | VM-17 | Goal scoring | Exactly one point per accepted goal |
+> | VM-18 | Goal announcement | Correct scorer and paused timer |
+> | VM-19 | Regulation winner | Higher-scoring team wins |
+> | VM-20 | Overtime | Equal scores trigger upward timer |
+> | VM-21 | Sudden death | First overtime goal wins |
+> | VM-22 | Continuous rounds | Next round starts without reconnection |
+> | VM-23 | Roster persistence | Teams and bots survive round transitions |
+> | VM-24 | AI scores in 1v1 | Causal inference-to-goal evidence |
+> | VM-25 | AI scores in 2v2 | Causal inference-to-goal evidence |
+> | VM-26 | AI scores in 3v3 | Causal inference-to-goal evidence |
+> | VM-27 | AI saves in 1v1 | Causal defensive evidence |
+> | VM-28 | AI saves in 2v2 | Causal defensive evidence |
+> | VM-29 | AI saves in 3v3 | Causal defensive evidence |
+> | VM-30 | Freeplay regression | Existing AI scenarios still pass |
+> | VM-31 | Multiplayer | Authoritative state and client HUD agree |
+> | VM-32 | Join and disconnect | No orphaned vehicles or controllers |
+> | VM-33 | Inference failure | Safe recovery without invalid controls |
+> | VM-34 | Continuous operation | At least 100 accelerated rounds |
+> 
+> Use the existing scenario runner and extend its assertions where necessary.
+> 
+> Requirements must be verified through actual event fields, counts, ordering, causal relationships and prohibited-event checks.
+> 
+> Do not settle for checking whether an event name merely exists.
+> 
+> Use accelerated scenarios for state-machine coverage, but also run at least one complete match with the real five-minute regulation configuration.
+> 
+> # 10. Mutation testing
+> 
+> Prove that the verification system detects deliberately introduced defects.
+> 
+> At minimum, inject:
+> 
+> - A goal awarding two points.
+> - Incorrect scorer attribution.
+> - Incorrect team assignment.
+> - A bot exceeding the model's population limit.
+> - A timer decrementing during kickoff.
+> - Infinite boost leaking into active gameplay.
+> - Vehicles released on different ticks.
+> - An overtime goal not ending the round.
+> - A round resetting connected players.
+> - An AI controller using prerecorded inputs.
+> - A bot save event without physical ball contact.
+> - A fabricated goal event without a physical goal crossing.
+> 
+> Every relevant mutation must cause the corresponding verification test to fail.
+> 
+> Restore correct code afterward and rerun the passing tests.
+> 
+> # 11. Performance and stability
+> 
+> Measure actual performance during 1v1, 2v2 and 3v3.
+> 
+> Record:
+> 
+> - Physics tick duration.
+> - Server tick duration.
+> - Client frame time.
+> - Inference latency.
+> - Inference queue age.
+> - Stale inference results.
+> - Observation construction time.
+> - CPU usage.
+> - Memory usage.
+> - Model instance count.
+> - Active vehicle count.
+> 
+> Reuse one loaded model where possible.
+> 
+> Maintain independent controller state for every bot.
+> 
+> Inference must not block the render thread or authoritative physics simulation.
+> 
+> Compare results against the existing MiMITA performance requirements and report actual regressions.
+> 
+> Do not confuse a passing gameplay scenario with proof that the performance targets have been satisfied.
+> 
+> # 12. Development execution
+> 
+> This is an implementation task, not another planning task.
+> 
+> Use the existing root dev-loop, module verification infrastructure, build coordination policy and scenario tooling.
+> 
+> Start with the current verified handoff state.
+> 
+> Preserve existing passing scenarios:
+> 
+> ```text
+> vehicle_ai_whiskers_v1
+> vehicle_ai_teams_v1
+> ```
+> 
+> Register new independent verification targets where appropriate.
+> 
+> Coordinate ownership of shared files and preserve unrelated agents' changes.
+> 
+> If full integration builds are temporarily blocked, continue independently executable implementation and testing.
+> 
+> For infrastructure failures:
+> 
+> 1. Record the exact failure.
+> 2. Attempt recovery.
+> 3. Fix recurring infrastructure defects where authorized.
+> 4. Verify the correction.
+> 5. Resume this issue.
+> 
+> Do not stop after fixing infrastructure while leaving the original gameplay task incomplete.
+> 
+> If implementation capacity requires multiple activations, persist the exact next executable task and completed evidence in the handoff.
+> 
+> # 13. Gate 1 — Automated acceptance
+> 
+> Gate 1 requires:
+> 
+> - A successfully published game build.
+> - Normal menu-to-match initialization.
+> - Verified default 1v1.
+> - Verified 2v2 and 3v3.
+> - Verified mixed human/bot rosters.
+> - Verified team switching and bot commands.
+> - Genuine neural network scoring evidence.
+> - Genuine neural network defensive save evidence.
+> - Verified match phases.
+> - Verified regulation and overtime outcomes.
+> - Verified continuous rounds.
+> - Passing regression tests.
+> - Passing relevant mutation tests.
+> - Recorded performance evidence.
+> 
+> If an AI quality requirement fails, report the actual failure and investigate model compatibility, observation correctness, controller timing and physics differences.
+> 
+> Do not fabricate evidence or replace learned behavior with scripted success.
+> 
+> # 14. Gate 2 — Human gameplay
+> 
+> Once Gate 1 is complete, provide the exact ordinary gameplay instructions.
+> 
+> The expected experience is:
+> 
+> ```text
+> Launch MiMITA
+> Select Vehicle Match
+> Automatically begin 1v1
+> Open in-game terminal
+> Configure teams and bots
+> Continue playing
+> ```
+> 
+> Provide the verified command list.
+> 
+> Launch a visible playable session through the existing development tooling where available.
+> 
+> Gate 2 requires actual human gameplay review. Do not mark it passed on my behalf.
+> 
+> # 15. Final evidence report
+> 
+> Update `issue-e861af9f7a13` and the existing handoff with:
+> 
+> - Implemented source files.
+> - Luau/native responsibility boundaries.
+> - Build generation.
+> - Commit identifiers.
+> - Scenario run identifiers.
+> - Assertion results.
+> - Mutation results.
+> - Exact event journal paths.
+> - Goals scored by bots in each team size.
+> - Saves performed by bots in each team size.
+> - Match performance measurements.
+> - Remaining limitations.
+> - Exact playable launch instructions.
+> 
+> Provide a requirement-by-requirement acceptance matrix containing PASS, FAIL or NOT TESTED.
+> 
+> Every PASS must reference actual evidence.
+> 
+> # Definition of done
+> 
+> I can open MiMITA, select Vehicle Match, and immediately play against a real neural network bot.
+> 
+> I can change to either team.
+> 
+> I can add or remove bots through in-game commands.
+> 
+> I can play 1v1, 2v2 and 3v3 with any supported combination of humans and bots.
+> 
+> Bots demonstrably score goals and defend against shots using their learned neural network behavior.
+> 
+> The game has a working scoreboard, intermission, kickoff, five-minute regulation period, goal announcements, overtime and winner announcements.
+> 
+> Rounds continue automatically.
+> 
+> I never need to manually initialize the AI scripts or restart the game between rounds.
+> 
+> The complete system is backed by executable, reproducible runtime evidence.
+> 
+> Execute the implementation. Do not return another theoretical plan.
+
+## Attempt
+
+### 2026-12-16T05:04:48.096Z — vehicle-ai-fix
+
+Source: build (build-request-e9f4686f8c5a:requested)
+Hypothesis: Normal-gameplay vehicle AI auto-init fix and command validation for issue-e861af9f7a13
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/vehicles/vehicle-script-capabilities.cpp
+Build: build-request-e9f4686f8c5a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T05:10:16.878Z — vehicle-ai-fix
+
+Source: build (build-request-feda19bcca42:requested)
+Hypothesis: Normal vehicle mode auto-init and failure reason fix retry
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/vehicles/vehicle-script-capabilities.cpp
+Build: build-request-feda19bcca42 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T05:15:23.900Z — vehicle-ai-fix
+
+Source: build (build-request-815e7abc6cfd:requested)
+Hypothesis: Normal vehicle mode auto-init fix retry after unrelated creative-video constexpr error
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/vehicles/vehicle-script-capabilities.cpp
+Build: build-request-815e7abc6cfd generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:15:25.114Z — vehicle-ai-fix
+
+Message: `msg-dda6b580fca8` (build-approval)
+
+Subject: Build approval requested: build-request-815e7abc6cfd
+
+Build request build-request-815e7abc6cfd from vehicle-ai-fix is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/vehicles/vehicle-script-capabilities.cpp
+Expected seconds: 300
+Why: Normal vehicle mode auto-init fix retry after unrelated creative-video constexpr error
+
+Reply with `agent-coord.py build approve build-request-815e7abc6cfd` or `agent-coord.py build reject build-request-815e7abc6cfd --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:25:19.811Z — vehicle-ai-fix
+
+Message: `msg-69ac8f306f5d` (message)
+
+Subject: build-request-815e7abc6cfd failed replay-world.cpp:469
+
+Our build attempt game-dll-20261216T051947651180Z-890421 failed only in your untracked src/replay/replay-world.cpp:469:40: no matching function for call to nlohmann::json::value(int, float) const (at 'cam[...]'/pos? line 469). Our vehicle-ai files all compiled cleanly. Please fix/publish replay-world.cpp or tell me when current tree is buildable so I can retry normal-gameplay vehicle AI auto-init build.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:37:20.639Z — vehicle-ai-fix
+
+Message: `msg-5e9a3ecd20a4` (message)
+
+Subject: creative-video.cpp:3161 blocks shared build
+
+Shared build attempt game-dll-20261216T052545736105Z-27f0c5 (request build-request-b76fe3f508b2) failed on src/creative/creative-video.cpp:3161:77 error: increment of read-only variable 'codecStart' (line: while (codecStart < videoLine.size() && videoLine[codecStart] == ' ') ++codecStart;). 33 files compiled; vehicle AI files were cancelled. Please fix/publish or tell me when current tree is compile-clean so I can retry my normal-play auto-init build.
+
+## Attempt
+
+### 2026-12-16T05:39:06.567Z — vehicle-match
+
+Source: build (build-request-3dc4875fcbb8:requested)
+Hypothesis: Vehicle Match playable Lua mode + HUD replication + roster commands and verification scenarios (issue-e861af9f7a13)
+Result: unknown
+Files: src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/network/server.h, src/network/schema/packet-header.h, src/network/schema/packet-gamemode.h, src/vehicles/vehicle-script-capabilities.h, src/vehicles/vehicle-script-capabilities.cpp, src/luau/luau-script-host.cpp, src/network/server-packet-chat.cpp, src/network/server-gamemode.cpp, src/network/vehicle-networking.cpp, src/network/server-body-contact.cpp, src/network/community-match-client.h, src/network/community-match-client.cpp, src/engine/engine-tick-ui-overlays.cpp, scripts/modes/vehicle_match/init.luau, config/gamemodes/vehicle_match.json, config/onlinemodes.json, config/server-presets.json, config/gui/gamemode-meta-gui.json, devscripts/dev-profiles/vehicle-match.json, devscripts/dev-launch-modes.json
+Build: build-request-3dc4875fcbb8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:44:48.072Z — vehicle-ai-fix
+
+Message: `msg-a313ce27b950` (message)
+
+Subject: replay-world.cpp:3125 blocks shared build
+
+Shared build attempt game-dll-20261216T053923324473Z-132c3f failed on src/replay/replay-world.cpp:3125:52: macro lua_pushcclosure requires 4 args (lua_pushcclosure(state, lReplayWorldCall, 1); needs debugname, nup). Please fix/publish or tell me when replay-world.cpp is compile-clean so normal-play vehicle AI auto-init build can publish.
+
+## Attempt
+
+### 2026-12-16T06:25:20.888Z — vehicle-match
+
+Source: build (build-request-7e42b9ddc49a:requested)
+Hypothesis: Revert ServerVehicleState ABI additions (fix EXE/DLL layout crash), DLL-private goal proposal state, Vehicle Match lab/trajectory fixes
+Result: unknown
+Files: src/network/server.h, src/vehicles/vehicle-script-capabilities.h, src/vehicles/vehicle-script-capabilities.cpp, src/network/vehicle-networking.cpp, scripts/modes/vehicle_match/init.luau
+Build: build-request-7e42b9ddc49a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-16T06:31:25.460Z — opencode-creative-platform-agent1
+
+Regression observed 2026-12-16T06:20Z, gen1330 (attempt game-dll-20261216T060929535363Z-c4e1f3, protocol 56): src/network/schema/packet-gamemode.h DuelStatePacket now ~2134 bytes due to vehicle-match HUD fields (modeOvertime..modeAnnouncement[96], +144 bytes) vs ~1990 bytes before; exceeds libjuice TCP_ICE_BUFFER_SIZE 2048. Server journal 20261216_061959 logs network.server.reliable-event.delivery-degraded packet_type=55 attempts-exhausted pending_reliable_events 43-46; client packet.route lacks type 55 and lacks network.mode.start/network.mode.active; dev-loop isolated readiness fails for all RPG/vehicle runs after 06:18Z (runs 061937, 061959, 062138, 062148, 061859, 061904, 061905, 062007). Old gen1321 run 044453 (~1990 bytes) worked. Suggested fix: keep packet <=2048 by moving vehicle HUD fields into a separate bounded packet (or shrink fixed participant/name arrays), and add static_assert(sizeof(DuelStatePacket) <= 2048) plus packet-size regression test. Blocks C07 video editor visible scenario, C09 export scenario, C06 replay-world scenario. Related: issue-56cb9a62608a, issue-54de55cb8e5e, issue-55a96d192b8b.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T06:31:29.129Z — opencode-creative-platform-agent1
+
+Message: `msg-6c7c12c47918` (message)
+
+Subject: BLOCKER: DuelStatePacket 2134 > 2048 ICE/TCP limit breaks all isolated readiness
+
+BLOCKER gen1330 isolated runs: DuelStatePacket grew past 2048-byte ICE/TCP limit after protocol 56 vehicle HUD fields. Evidence: compute from src/network/schema/packet-gamemode.h: new sizeof(DuelStatePacket) ~2134 bytes (old before modeOvertime..modeAnnouncement[96] was ~1990 <= 2048). In run 20261216_061959 (gen1330 RPG) server journal logs network.server.reliable-event.delivery-degraded every ~1s: packet_type=55 failure_trigger=attempts-exhausted pending_reliable_events 43..46; client never receives packet.route type 55 nor network.mode.start/network.mode.active, so dev-loop readiness fails "client did not observe active mode after 2400 server ticks". Old run 20261216_044453 (gen1321, pre-protocol-56, packet ~1990 bytes) received packet.route 55 and network.mode.active fine. All 4 RPG isolated runs after gen1330 publish (06:19:37, 06:19:59, 06:21:38, 06:21:48) failed identically; C06 agent4 and C09 agent3 both hit it; vehicle freeplay runs also fail connection. libjuice tcp.c TCP_ICE_BUFFER_SIZE=2048 rejects >2048 with EMSGSIZE; fallback raw UDP sendto succeeds so server retries exhaust. Please fix packet size (shrink DuelStatePacket below <=2048, e.g. move vehicle HUD fields to a separate bounded packet or shrink existing fixed arrays / split participant tables) and request next shared build; current C07/C09/C06 runtime proofs are blocked until a published gen carries the fix. C07 native code compiled clean in gen1330 and my script/scenario are ready.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T06:31:30.513Z — opencode-creative-platform-agent1
+
+Message: `msg-e5b2095a63d8` (message)
+
+Subject: BLOCKER: DuelStatePacket 2134 > 2048 ICE/TCP limit breaks all isolated readiness
+
+BLOCKER gen1330 isolated runs: DuelStatePacket grew past 2048-byte ICE/TCP limit after protocol 56 vehicle HUD fields. Evidence: compute from src/network/schema/packet-gamemode.h: new sizeof(DuelStatePacket) ~2134 bytes (old before modeOvertime..modeAnnouncement[96] was ~1990 <= 2048). In run 20261216_061959 (gen1330 RPG) server journal logs network.server.reliable-event.delivery-degraded every ~1s: packet_type=55 failure_trigger=attempts-exhausted pending_reliable_events 43..46; client never receives packet.route type 55 nor network.mode.start/network.mode.active, so dev-loop readiness fails "client did not observe active mode after 2400 server ticks". Old run 20261216_044453 (gen1321, pre-protocol-56, packet ~1990 bytes) received packet.route 55 and network.mode.active fine. All 4 RPG isolated runs after gen1330 publish (06:19:37, 06:19:59, 06:21:38, 06:21:48) failed identically; C06 agent4 and C09 agent3 both hit it; vehicle freeplay runs also fail connection. libjuice tcp.c TCP_ICE_BUFFER_SIZE=2048 rejects >2048 with EMSGSIZE; fallback raw UDP sendto succeeds so server retries exhaust. Please fix packet size (shrink DuelStatePacket below <=2048, e.g. move vehicle HUD fields to a separate bounded packet or shrink existing fixed arrays / split participant tables) and request next shared build; current C07/C09/C06 runtime proofs are blocked until a published gen carries the fix. C07 native code compiled clean in gen1330 and my script/scenario are ready.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T06:31:31.871Z — opencode-creative-platform-agent1
+
+Message: `msg-0bae459f0fbd` (message)
+
+Subject: gen1330 readiness failure root cause: DuelStatePacket 2134 > 2048 (protocol 56 vehicle HUD)
+
+BLOCKER gen1330 isolated runs: DuelStatePacket grew past 2048-byte ICE/TCP limit after protocol 56 vehicle HUD fields. Evidence: compute from src/network/schema/packet-gamemode.h: new sizeof(DuelStatePacket) ~2134 bytes (old before modeOvertime..modeAnnouncement[96] was ~1990 <= 2048). In run 20261216_061959 (gen1330 RPG) server journal logs network.server.reliable-event.delivery-degraded every ~1s: packet_type=55 failure_trigger=attempts-exhausted pending_reliable_events 43..46; client never receives packet.route type 55 nor network.mode.start/network.mode.active, so dev-loop readiness fails "client did not observe active mode after 2400 server ticks". Old run 20261216_044453 (gen1321, pre-protocol-56, packet ~1990 bytes) received packet.route 55 and network.mode.active fine. All 4 RPG isolated runs after gen1330 publish (06:19:37, 06:19:59, 06:21:38, 06:21:48) failed identically; C06 agent4 and C09 agent3 both hit it; vehicle freeplay runs also fail connection. libjuice tcp.c TCP_ICE_BUFFER_SIZE=2048 rejects >2048 with EMSGSIZE; fallback raw UDP sendto succeeds so server retries exhaust. Please fix packet size (shrink DuelStatePacket below <=2048, e.g. move vehicle HUD fields to a separate bounded packet or shrink existing fixed arrays / split participant tables) and request next shared build; current C07/C09/C06 runtime proofs are blocked until a published gen carries the fix. C07 native code compiled clean in gen1330 and my script/scenario are ready.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T06:40:56.260Z — vehicle-match
+
+Message: `msg-aea594aed745` (message)
+
+Subject: DuelStatePacket 2166->2023 fix in working tree; next build
+
+Confirmed your blocker: my protocol-56 Vehicle Match HUD fields made DuelStatePacket 2166 bytes. Working tree now replaces them with a single modeFlags byte reusing roundTimerLeft/roundVersion/ffaLeaderNames[0] (packed size 2023 <= 2048, static_assert added). Current in-flight build game-dll-20261216T062533634335Z-839812 (gen1331) predates this fix and will still carry the oversized packet; please do not run isolated scenarios on gen1331. I will queue the corrected snapshot immediately after gen1331 reaches terminal state and report the published generation.
+
+## Agent suggestion
+
+### 2026-12-16T06:55:31.127Z — vehicle-match
+
+Build postmortem game-dll-20261216T062533634335Z-839812 (gen1331, request build-request-7e42b9ddc49a): published OK after 1640s (expected 900s, over-2x); compile dominated 1598s; 72 TUs recompiled because reverting src/network/server.h invalidated 69 dependents; slowest server-gamemode.cpp 62.6s, vehicle-networking.cpp 60.6s; host CPU 100%, min free RAM 1118MB, 1 compile job; max queue wait 1586s. Largest cause was avoidable header fanout. Follow-up fix: keep all shared packet headers identical to the built snapshot and send only the original 2022-byte DuelStatePacket wire prefix (no header change), so the next build only recompiles .cpp/.c sources; future work should reduce server.h/packet-header fanout and schedule cold header builds off-peak.
+
+## Agent suggestion
+
+### 2026-12-16T07:36:04.263Z — vehicle-ai-fix
+
+NORMAL-PLAY vehicle_bots BUG FIXED AND VERIFIED LIVE (issue-e861af9f7a13).
+
+Root cause: ordinary GUI-hosted vehicle_freeplay never created/pinned the vehicle-ai-whiskers Luau project, so vehicle_bots commands reached/updated the server roster but no adapter loaded and no bot claimed/spawned a vehicle. Evidence: user session logs/2026-12-16/20261216_045412/client-01/events.jsonl (gen 1321): network.server-command.result-sent accepted=true status=applied: vehicle_bots orange 1 whiskers_v5 and vehicle.match.roster_changed, with zero luau.script.loaded, vehicle.ai.model_loaded, vehicle.controller.claim, vehicle.spawned or vehicle.ai.inference. Earlier automated scenarios masked it by manually running luau_vehicle_demo/luau_project vehicle-ai-whiskers.
+
+Actual fix: (1) src/luau/luau-script-host.cpp: ensureVehicleModeProjectAuto called from serverTick after tick 60 for vehicle_freeplay/vehicle_arena/vehicle_match creates/writes/pins the mode project from scripts/modes/whiskers_adapter.luau (preserves explicit different project override; retries failures every 300 ticks) and emits vehicle.ai.project_auto_loaded/project_auto_failed. (2) src/ai/model-service.cpp: repoPath resolves env/cwd/ancestor paths so models resolve in ordinary launch cwd. (3) src/vehicles/vehicle-script-capabilities.cpp: applyVehicleBotsCommand validates adapter script, ONNX runtime and model file before mutating roster, rejecting with explicit rejected: ... text shown in terminal via existing [SERVER REJECT] path. (4) scripts/modes/whiskers_adapter.luau + generator: removed bot placeholder driver_actor_id on script spawn, eliminating spurious vehicle.controller.released owner_kind=human player_disconnected_or_missing events before bot claim. (5) New regression devscripts/scenarios/vehicle_ai_normal_play_v1.json (no manual project injection).
+
+Build: generation 1332 published; request build-request-43716ef71865, attempt game-dll-20261216T065438694588Z-3b67e9, 492.9s, 8 compiled, DLL build/game/generation-1332/game-g1332.dll sha256 a3df3c7f2a3de7f0ae2336d1b39de55734ab5f6240cd2ca6fa083db70d4eb344 (includes tick-60 auto-init snapshot src/luau/luau-script-host.cpp:9708). Prior gen 1331 published request build-request-7e42b9ddc49a sha256 1f651eb27e4c5577bbca357e002b230f0d262c2e85232537b67af9ef5a7abd1c.
+
+Runtime evidence on gen 1332:
+- vehicle_ai_normal_play_v1 run 20261216_072754 PASS 29/29 (logs/2026-12-16/20261216_072754/scenario-results/vehicle_ai_normal_play_v1-scenario-vehicle_ai_normal_play_v1-1bf0eef7.json).
+- Preserved vehicle_ai_teams_v1 run 20261216_072856 PASS 26/26; vehicle_ai_whiskers_v1 run 20261216_072945 PASS 9/9.
+- Visible ordinary-path session left online: run 20261216_073027 (gen 1332, vehicle-freeplay, launch mode 60, rl_arena), clean final state (bots cleared, no bots) for user reproduction; server/client journals under logs/2026-12-16/20261216_073027. Auto-init without manual commands: vehicle.ai.project_auto_loaded vehicle-ai-whiskers, luau.script.loaded whiskers-adapter source_hash 7785a26f..., vehicle.ai.model_loaded whiskers_v5 hashes_ok=true.
+- Command verification in 20261216_073027 (all delivered via client terminal and acknowledged in client journal network.server-command.result):
+  vehicle_bots orange 1 -> applied; legacy 1001 released vehicle 2, bot 2001 claimed vehicle 2, roster actor_or_bot vehicle:2 orange; owner 2001 max speed 5.182 m/s, dist 20.17 m; client valid wheel texture vehicle 2.
+  vehicle_bots orange 2 -> applied; actual vehicle 3 spawned (octane_rl, orange), claimed by bot 2002, roster vehicle:3; client mirrored network_id 1002 + valid wheel texture vehicle 3; owner 2002 max speed 11.576 m/s, dist 28.33 m.
+  vehicle_bots orange 3 -> applied; actual vehicle 4 spawned (octane_rl, orange), claimed by bot 2003, roster vehicle:4; client mirrored network_id 1003 + valid wheel texture vehicle 4; owner 2003 max speed 11.648 m/s, dist 15.89 m.
+  vehicle_bots orange 0 -> applied; released owners 2001/2002/2003 from vehicles 2/3/4 and despawned spawned vehicles 3 and 4; roster bots:0 orange.
+  vehicle_bots clear -> applied; roster bots:0 blue and orange; no bot claims remain.
+  vehicle_team orange -> applied; roster_changed team=orange actor_or_bot=1 ok.
+  vehicle_team blue -> applied; roster_changed team=blue actor_or_bot=1 ok.
+  vehicle_bots orange 4 -> rejected explicitly: client terminal result accepted=false status="rejected: model whiskers_v5 supports team sizes up to 3 (got 4)"; no spawn, no claim 2004.
+- 899 ready inference events across sessions 1-4, 4 client-mirrored vehicles (network ids 1000-1003) plus ball, zero process.crash, zero spurious human seat-release events after adapter fix.
+- Changelog: docs/changelog/2026-12-16/20261216_0735-vehicle-ai-normal-play-autoload.md (Decision record included); handoff docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md updated. Shared dirty compiler files with concurrent agents' uncommitted edits left uncommitted.
+
+## Vehicle Match final report and Gate 1 audit (2026-12-16, generation 1334)
+
+### Build and commit
+
+- Final published gameplay build: generation **1334**, `build/game/generation-1334/game-g1334.dll`, SHA-256 `7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2`, code_hash `7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2`; request `build-request-1140a9e645e3`, attempt `game-dll-20261216T074807768574Z-aae7cf`, `build/game/current.json` generation 1334 status ok. Earlier gen 1332 fixed EXE/DLL ABI (DLL-private goal proposals) and the 2022-byte `DuelStatePacket` wire-prefix within the 2048-byte ICE/TCP limit; gen 1333 compiled the native bot-seat cleanup fix.
+- Commit: this feature commit (`git log -1 --format=%H -- docs/changelog/2026-12-16/20261216_0845-vehicle-match-playable.md`) (this session's exclusive Vehicle Match scripts/configs/scenarios/tools/docs). Shared compiler files retain concurrent agents' uncommitted edits in the mixed checkout and remain uncommitted for coordinated integration; no unrelated changes were captured or reverted.
+- Final implementation files: `scripts/modes/vehicle_match/init.luau`, `scripts/modes/whiskers_adapter.luau`, `src/vehicles/vehicle-script-capabilities.h/.cpp`, `src/network/vehicle-networking.cpp`, `src/network/server-gamemode.cpp`, `src/network/server-packet-chat.cpp`, `src/network/community-match-client.h/.cpp`, `src/network/multiplayer-tick.cpp`, `src/network/schema/packet-gamemode.h`, `src/network/schema/packet-header.h`, `src/network/server-body-contact.cpp`, `src/physics/physical-entity.h/.cpp`, `src/engine/engine-tick-ui-overlays.cpp`, `src/luau/luau-script-host.cpp`, `src/ai/model-service.cpp`, `src/ai/whiskers-policy.cpp`, `devscripts/experiments/vehicle_ai/generate_luau_adapter.py`, config/profile files, `devscripts/scenarios/vehicle_match_*_v1.json`, `devscripts/vehicle_match_{verify,adaptation,perf,multiplayer,mutations}.py`, `devscripts/dev-loop.py` distinct-field assertion.
+- Ownership boundary: Lua (`scripts/modes/vehicle_match/init.luau`) owns phases/timers/scoring/kickoff/overtime/rounds/announcements/HUD state; native owns physics/boost, controller ownership/gates, model loading/inference, immutable observations, reliable replication and physical touch/goal-mouth sensors. Native `vehicle.goal.proposed` never scores in Vehicle Match; Lua accepts/rejects.
+
+### Verification evidence (generation 1334)
+
+All scenario runs are isolated root-dev-loop runs pinned to generation 1334; durable record files are under `.dev/` and journals under `logs/2026-12-16/<run_id>/`.
+
+- Playable/default/roster/commands: `vehicle_match_playable_v1` run `20261216_075801` PASS 48/48; post-mutation restore rerun `20261216_084401` PASS 48/48 (`logs/2026-12-16/20261216_084401/scenario-results/vehicle_match_playable_v1-scenario-vehicle_match_playable_v1-f6631a03.json`).
+- Spectator rejection: `vehicle_match_spectator_v1` run `20261216_084826` PASS 5/5 (`logs/2026-12-16/20261216_084826/scenario-results/vehicle_match_spectator_v1-scenario-vehicle_match_spectator_v1-62cd32e0.json`): `vehicle_team spectator`, driving attempt produced `vehicle.input.rejected reason=spectator`, no accepted `vehicle.input.server` for actor 1, restored blue, no crash.
+- State machine/overtime/round reset: `vehicle_match_state_v1` run `20261216_075906` PASS 21/21.
+- Soak: `vehicle_match_soak_v1` run `20261216_075942` PASS 12/12 (100 accelerated continuous rounds, one accepted physical crossing goal per round).
+- AI neural scoring causal chains: score 1v1 `20261216_080114` PASS 7/7, 2v2 `20261216_080149` PASS 7/7, 3v3 `20261216_080230` PASS 7/7. Each chain: live inference ready (`whiskers_v5`) -> bot applied input -> physical ball touch -> native goal-mouth proposal (`blue_goal`) -> Lua accepted goal with exact bot scorer/team/score. Goals scored by bots in each team size: 1 each (1v1/2v2/3v3 in the controlled score scenarios).
+- AI neural saves causal chains and matched counterfactuals: save 1v1 `20261216_080311` PASS 7/7, 2v2 `20261216_080340_01` PASS 7/7, 3v3 `20261216_080414` PASS 7/7 (inference -> bot input -> physical touch -> `vehicle.match.save`, incoming team blue, ~19.253 m/s to ~9.5/9.6/8.8 m/s, no accepted goal in the evaluation window); 1 save each in 1v1/2v2/3v3. Counterfactual runs with no orange defenders: `20261216_080451`/`20261216_080522`/`20261216_080553` PASS 5/5 each; same trajectory crosses into `orange_goal` for blue and no save event is fabricated.
+- Dynamic adaptation: final refreshed `vehicle_match_adapt_a_v1` run `20261216_084250` PASS and `vehicle_match_adapt_b_v1` run `20261216_084317` PASS (`.dev/vehicle_match_adaptation.json` `passed=true`). Pair A: 111 applied target controls, 1 physical target touch, 13 distinct action tuples; Pair B: 143 applied controls, 39 target touches, 13 distinct tuples. Both have live inference->input->touch; action sequences differ (`sequences_differ=true`, `actions_differ_between_pairs=true`), while the finite action-table tuple sets coincide (`tuple_sets_differ=false`). The test exposed and fixed the RLBot/RocketSim vs MiMITA steering/pitch/yaw/roll sign inversion.
+- Team behavior recording (measured, no advanced coordination claim): 2v2 run `20261216_080753` PASS 12/12; 3v3 run `20261216_080839` PASS 16/16. 20/22 periodic positioning snapshots include per-bot positions, distance to ball, nearest teammate; per-team stats record touches, pass attempts/completed, double commits, recoveries, goals, saves. 2v2: Orange 2 4 touches, Orange 1 2 touches, 1 pass attempt/0 completed, Orange 2 1 goal, 0 saves. 3v3: Orange 3 28 touches, Orange 2 10, Orange 1 2, Blue 2 2, Blue 1 1; orange 8 pass attempts/3 completed, 20 double commits, 2/2 recoveries, 1 orange save.
+- VM-33 inference failure: `vehicle_match_inference_failure_v1` run `20261216_080929` PASS 10/10: `whiskers_fault_test` hashes_ok=false, no claim/input for owner 2001, match stays alive to ACTIVE, recovery `vehicle_bots blue 2 whiskers_v5` claims 1002 and applies valid inputs, no crash.
+- VM-30 regressions: `vehicle_ai_whiskers_v1` run `20261216_080954` PASS 9/9; `vehicle_ai_teams_v1` run `20261216_081024` PASS 26/26.
+- Multiplayer VM-31/32: run `20261216_082450` PASS (`.dev/vehicle_match_multiplayer.json`): second client joins via root dev-loop, both connected and mode active, roster includes VM Client 2, server accepts physical soak goal, both clients log 8 matching authoritative HUD samples (blue_score 1, orange_score 0, round 1, ACTIVE, epoch 5, server_tick 2501), explicit `disconnectserver` yields `network.server.player.removed` removal_reason=client_explicit_disconnect + human `vehicle.controller.released`, remaining client HUD/alive, roster excludes departed client, server alive.
+- Full real-time 5-minute match: `vehicle_match_full_match_v1` run `20261216_083532` PASS 6/6 (result `logs/2026-12-16/20261216_083532/scenario-results/vehicle_match_full_match_v1-scenario-vehicle_match_full_match_v1-96f850cb.json`). Launch 08:35:32.884Z; initialized 08:35:35.836Z tick 60 mode=vehicle_match regulation_seconds=300; kickoff 08:35:50.779Z tick 856, released 08:35:53.785Z tick 1036; regulation expiry and round winner at 08:41:52.905Z tick 21928 with winner_team=orange reason=regulation_time blue_score=0 orange_score=12 and HUD regulation_seconds=0.0 ROUND_COMPLETE. 13 kickoff cycles, 5513 ready inferences, 3193 applied bot inputs, 3139 physical ball touches, 18 native goal proposals, 12 accepted `blue_goal` goals all by `Whiskers V5 Orange 1`, 6 rejected during GOAL_ANNOUNCEMENT (`goal_announcement_active`), 320 team-stats snapshots, no manual `luau_vehicle_demo`, no crash. Full 300 s active clock consumed; 12×4 s goal-announcement/kickoff pauses explain 348.2 s simulated ticks over 359.1 s wall (~58.2 Hz loaded host; 380.0 s launch-to-winner).
+- Mutation suite: `.dev/vehicle_match_mutations.json` 12/12 detected as non-PASS (9 FAIL, 3 INCONCLUSIVE due flow timeout caused by the defect, each with failed assertion): goal double-point (VM21-SUDDEN-DEATH-WINNER FAIL), wrong scorer attribution (VM18-GOAL-EVENT FAIL), wrong scoring team (VM21-SUDDEN-DEATH-WINNER INCONCLUSIVE), population limit exceeded (VM12-NO-BOT-1003 FAIL), timer decrement during kickoff (VM15-TIMER-PAUSED FAIL), infinite boost leak active (VM14-NO-ACTIVE-INFINITE FAIL), split vehicle release (VM15-RELEASE-PARTICIPANTS FAIL), overtime goal not ending round (VM21-SUDDEN-DEATH-WINNER INCONCLUSIVE), round reset removes participants (VM23-NO-RELEASE FAIL), prerecorded constant AI action (VM03-CONTROL-VARIETY FAIL), fabricated save no contact (VM17-NO-FABRICATED-SAVE FAIL), fabricated goal no crossing (VM20-OVERTIME-STARTED INCONCLUSIVE). Restored all mutated bytes exactly and reran playable/adaptation baselines PASS.
+- Performance (`.dev/vehicle_match_perf.json`, generation 1334; regressions reported honestly): 1v1 run `20261216_082110`, 2v2 `20261216_082155`, 3v3 `20261216_082239`. Server tick avg/p95 ms 7.20/16.05, 9.22/19.23, 12.51/25.75; over-16.67ms samples 76/200/577; loop actual Hz 57.7/57.4/56.0, overruns 86/220/606; vehicle physics avg/max ms 3.71/8.94, 8.85/25.43, 16.05/28.83; active vehicles 2/4/6; inference avg/p95/max ms 1.78/2.43/3.70, 1.63/2.36/3.55, 1.66/2.34/3.99; queue age avg/p95/max ms 0.058/0.111/2.78, 0.69/2.16/6.17, 1.13/3.42/6.79; observation construction avg/max ms 1.07/8.0, 1.22/8.0, 1.41/24.0; decode 0.018/0.013/0.016 ms; stale results 0; model instances 1, sessions 1/2/2; client frame avg/p95-of-windows/max ms 7.29/9.83/2814, 8.05/10.91/2748, 8.91/12.46/2802; client RSS max 626.5/626.2/622.1 MB; server CPU avg 43.6/53.1/60.7% one core (3.63/4.43/5.06% logical CPU), client CPU avg 93.4/97.9/91.5% one core (7.78/8.16/7.63% logical CPU). Server tick p95 exceeds the 16.67 ms budget in 2v2/3v3 (borderline 1v1); client frames exceed budget; no 8/20-bot profile was run. Inference latency stayed 1.6-1.8 ms with 0 stale results.
+- Visible playable session left online for Gate 2: run `20261216_084458` via `python devscripts/dev-loop.py --start-test-run --test-profile vehicle-match --test-launch-mode 83 --test-map rl_arena --test-game-generation 1334` (visible client PID 28012 with nonzero main window handle, server PID 26808, both responding). Journals `logs/2026-12-16/20261216_084458/{server-01,client-01}/events.jsonl`: `vehicle.ai.project_auto_loaded project_id=vehicle-match mode=vehicle_match` 08:45:01.520Z, `luau.script.loaded world_id=vehicle-match script_id=vehicle-match`, initialized 08:45:01.591Z mode=vehicle_match round=1 regulation 300s, model `whiskers_v5` hashes_ok=true and bot owner 1001 claim 08:45:01.835Z, client entered 08:45:06.389Z with INTERMISSION local_team=0 (blue), kickoff 08:45:17.055Z, released 08:45:20.172Z, ACTIVE epoch 2; client HUD 08:45:31.730Z phase ACTIVE round 1 0-0 local_team=0. No manual init used; left untouched for human review.
+
+### Requirement-by-requirement acceptance matrix
+
+| Item | Result | Evidence |
+|---|---|---|
+| VM-01 normal menu/profile launch initialization | PASS | playable `20261216_075801`/`20261216_084401`; visible session `20261216_084458` auto project + HUD |
+| VM-02 default human blue vs Whiskers V5 orange | PASS | playable default bot 1001 + `vehicle.auto_seat`; visible HUD local_team=0 + claim 1001 |
+| VM-03 1v1 participants/active controls | PASS | playable; score/save 1v1 runs |
+| VM-04 2v2 participants/active controls | PASS | team_behavior_2v2 `20261216_080753`; score/save 2v2 |
+| VM-05 3v3 participants/active controls | PASS | team_behavior_3v3 `20261216_080839`; score/save 3v3 |
+| VM-06 human switches to orange | PASS | playable `team_changed`/`roster_changed` orange |
+| VM-07 human switches to blue | PASS | playable `team_changed`/`roster_changed` blue |
+| VM-08 spectator no unintended control | PASS | playable + spectator run `20261216_084826` PASS 5/5 (`vehicle.input.rejected reason=spectator`, no accepted input) |
+| VM-09 add bots exact population | PASS | playable claims 1001/1002/2001-2003; team rosters |
+| VM-10 remove bots release/destroy | PASS | playable release events 1002/2001-2003 + despawns |
+| VM-11 clear bots no residual controllers | PASS | playable `vehicle_bots clear` + roster events |
+| VM-12 mixed human/bot identities | PASS | playable mixed 2v3; team_behavior runs |
+| VM-13 unsupported population rejected without corruption | PASS | playable rejection strings, VM13-NO-ROSTER-CORRUPT, no bad claims |
+| VM-14 intermission 10 s + infinite boost | PASS | playable boost policy/changed assertions |
+| VM-15 kickoff 3 s freeze/simultaneous release/timer pause | PASS | playable kickoff assertions |
+| VM-16 regulation 300 s | PASS | state `20261216_075906`; real-time full match `20261216_083532` regulation 300→0.0 |
+| VM-17 exactly one point per accepted goal | PASS | state run; full match 12 accepted goals scores 0-1..0-12 |
+| VM-18 goal announcement/scorer/pause | PASS | state announcement; full match scorer attribution/rejections during announcement |
+| VM-19 regulation winner | PASS | state round 2 regulation_time blue; full match winner orange 12-0 regulation_time |
+| VM-20 overtime upward clock | PASS | state overtime_started + HUD snapshot |
+| VM-21 sudden-death winner | PASS | state overtime winner blue 1-0 |
+| VM-22 continuous rounds without reconnect | PASS | state round 2; soak 100 rounds |
+| VM-23 roster persistence | PASS | state no release owner 1001; soak/team behavior |
+| VM-24/25/26 AI scores 1v1/2v2/3v3 | PASS | score runs `20261216_080114`/`080149`/`080230` causal chains |
+| VM-27/28/29 AI saves 1v1/2v2/3v3 | PASS | save runs `20261216_080311`/`080340_01`/`080414` + counterfactuals |
+| VM-30 freeplay regression | PASS | `vehicle_ai_whiskers_v1` `20261216_080954`; `vehicle_ai_teams_v1` `20261216_081024` |
+| VM-31 multiplayer authoritative/HUD agreement | PASS | `20261216_082450` 8 matching client HUD samples |
+| VM-32 join/disconnect no orphaned vehicles/controllers | PASS | `20261216_082450` removal, human release, roster exclusion |
+| VM-33 inference failure safe recovery | PASS | `20261216_080929` fault manifest, no invalid claims/input, recovery |
+| VM-34 continuous operation ≥100 accelerated rounds | PASS | soak `20261216_075942` |
+| A genuine neural scoring causal evidence | PASS | score runs inference→input→physical touch→native proposal→Lua accepted goal |
+| B genuine neural saves + counterfactual | PASS | save runs + counterfactual runs showing otherwise-scoring shot |
+| C dynamic adaptation | PASS | paired runs `20261216_084250`/`084317`: live inference/inputs/touches, differing sequences |
+| D team behavior recording | PASS | 2v2/3v3 runs honest stats/positioning, no advanced coordination claim |
+| Mutation testing | PASS (12/12 detected non-PASS; 3 INCONCLUSIVE timeouts, 9 FAIL) | `.dev/vehicle_match_mutations.json` |
+| Performance evidence | PASS (evidence recorded); regressions reported: server p95 > budget 2v2/3v3, client over budget, 8/20 bots unmeasured | `.dev/vehicle_match_perf.json` |
+| Gate 1 automated acceptance | PASS (all listed items audited with evidence above) | this report, handoff, changelog, `.dev` records |
+| Gate 2 human gameplay | NOT TESTED | visible session `20261216_084458` online; human review required, intentionally unmarked |
+
+### Exact ordinary gameplay launch and commands (Gate 2)
+
+1. Launch MiMITA normally (desktop/root launcher or `mimita.exe`), open the main menu and select **Vehicle Match** (mode wired in `config/onlinemodes.json` / `config/gui/gamemode-meta-gui.json`). The match automatically initializes the Lua `vehicle-match` project and starts the default 1v1: human BLUE vs one Whiskers V5 ORANGE bot (no `luau_vehicle_demo`/`luau_project` needed).
+2. Open the in-game terminal and use:
+   - `vehicle_roster` — show human/bot/team/model/controller roster.
+   - `vehicle_bots blue <1-3> [whiskers_v5]` / `vehicle_bots orange <1-3> [whiskers_v5]` — set bots on a team; total participants per team including humans must be ≤3 for Whiskers V5 (4+ rejected explicitly without roster corruption).
+   - `vehicle_bots blue 0` / `vehicle_bots orange 0` — remove that team's bots.
+   - `vehicle_bots clear` — remove all bots and residual controllers.
+   - `vehicle_team blue|orange|spectator` — switch your team; spectator input is rejected by the server.
+3. To reproduce the visible dev session on generation 1334: `python devscripts/dev-loop.py --start-test-run --test-profile vehicle-match --test-launch-mode 83 --test-map rl_arena --test-game-generation 1334` (omit `--test-headless` for a visible window), or automated `python devscripts/dev-loop.py --scenario-file devscripts/scenarios/vehicle_match_playable_v1.json`. The existing visible session `20261216_084458` is left running for review.
+4. Gate 2 is intentionally NOT marked passed; a human must play/review the visible session and confirm menu selection, HUD/feel and commands.

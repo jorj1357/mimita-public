@@ -146,7 +146,20 @@
       "discord_notification": false,
       "map_rotation": false,
       "join_host": true
+    },
+    "vehicle_match_1": {
+      "display_name": "Vehicle Match",
+      "category": "Competitive",
+      "server_name": "Vehicle Match 1",
+      "map": "rl_arena",
+      "mode": "vehicle_match",
+      "weapon_set_policy": "auto",
+      "max_players": 8,
+      "startup_npcs": false,
+      "npc_count": 0,
+      "discord_notification": false,
+      "map_rotation": false,
+      "join_host": true
     }
-
   }
 }

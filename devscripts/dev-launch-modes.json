@@ -1217,6 +1217,31 @@
       "expect_gamemode": "rpg",
       "require_client_connection": true,
       "require_mode_start": true
+    },
+    "83": {
+      "name": "Vehicle Match",
+      "server_args": [
+        "--mode",
+        "vehicle_match",
+        "--gamemode",
+        "vehicle_match",
+        "--no-npcs"
+      ],
+      "client_args": [
+        "--map",
+        "rl_arena"
+      ],
+      "env": {
+        "MIMITA_INPUT_CAPTURE": "always",
+        "MIMITA_NPC_NAV_PREWARM": "0"
+      },
+      "map": "rl_arena",
+      "expect_map": "rl_arena",
+      "expect_mode": "vehicle_match",
+      "expect_gamemode": "vehicle_match",
+      "expect_npcs": 0,
+      "require_client_connection": true,
+      "require_mode_start": false
     }
   }
 }

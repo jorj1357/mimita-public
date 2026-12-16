@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_spectator_v1",
+  "description": "VM-08 runtime proof: a human switched to spectator in Vehicle Match who attempts to drive gets a server vehicle.input.rejected reason=spectator and no accepted vehicle.input.server driver input; switching back to blue succeeds without crash.",
+  "launch": {
+    "launch_mode": "83",
+    "profile": "vehicle-match",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless",
+    "visible_reason": ""
+  },
+  "setup": [
+    {
+      "id": "entered",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "initialized",
+      "wait_for_event": "vehicle.match.initialized",
+      "timeout_seconds": 40,
+      "where": {
+        "mode": "vehicle_match"
+      }
+    },
+    {
+      "id": "active",
+      "wait_for_event": "vehicle.match.phase_changed",
+      "timeout_seconds": 50,
+      "where": {
+        "to": "ACTIVE"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "spectator",
+      "command": "vehicle_team spectator",
+      "delay_ms_after": 800
+    },
+    {
+      "id": "drive_attempt",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "clear_input",
+      "command": "vehicle_input",
+      "args": [
+        "local",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "restore_blue",
+      "command": "vehicle_team blue",
+      "delay_ms_after": 600
+    }
+  ],
+  "assertions": [
+    {
+      "id": "VM08-SPECTATOR-CHANGED",
+      "type": "event_present",
+      "event": "vehicle.match.team_changed",
+      "where": {
+        "to": "spectator",
+        "controller_type": "human"
+      }
+    },
+    {
+      "id": "VM08-INPUT-REJECTED",
+      "type": "event_present",
+      "event": "vehicle.input.rejected",
+      "where": {
+        "reason": "spectator"
+      }
+    },
+    {
+      "id": "VM08-NO-APPLIED-INPUT",
+      "type": "event_absent",
+      "event": "vehicle.input.server",
+      "where": {
+        "actor_id": 1
+      }
+    },
+    {
+      "id": "VM08-RESTORED-BLUE",
+      "type": "event_present",
+      "event": "vehicle.match.team_changed",
+      "where": {
+        "to": "blue",
+        "controller_type": "human"
+      }
+    },
+    {
+      "id": "VM08-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

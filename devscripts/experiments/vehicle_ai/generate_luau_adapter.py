@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 TEMPLATE = r'''-- @bind world
--- @capabilities vehicle.list, vehicle.observe, vehicle.claim_controller, vehicle.release_controller, vehicle.set_controls, vehicle.set_input_gate, vehicle.pads, vehicle.bot_config, vehicle.spawn, vehicle.despawn, ball.observe, team.set, ai.load_model, ai.create_session, ai.infer, ai.poll, ai.destroy, log.info, world.get_time
+-- @capabilities vehicle.list, vehicle.observe, vehicle.claim_controller, vehicle.release_controller, vehicle.set_controls, vehicle.set_input_gate, vehicle.pads, vehicle.bot_config, vehicle.spawn, vehicle.despawn, ball.observe, team.set, ai.load_model, ai.create_session, ai.infer, ai.poll, ai.destroy, log.info, log.warn, world.get_time, app.now_ms
 -- Whiskers V5 Luau model adapter and one-bot scheduler (issue-e861af9f7a13).
 -- Generated from action-table.json by generate_luau_adapter.py; encoder is a
 -- port of upstream whiskers/obs.py (ball_pred=true, opp_inputs=false).
@@ -260,6 +260,18 @@ local MAX_STALE_TICKS = 8
 local models = {}
 local bots = {}
 local failedUntil = {}
+local telemetry = {
+    obsSamples = 0, obsTotalMs = 0.0, obsMaxMs = 0.0,
+    decodeSamples = 0, decodeTotalMs = 0.0, decodeMaxMs = 0.0,
+    stale = 0, submitted = 0, lastLogTick = 0,
+}
+local function nowMs()
+    if mimita and mimita.app and mimita.app.now_ms then
+        local v = tonumber(mimita.app.now_ms())
+        if v and v > 0 then return v end
+    end
+    return 0.0
+end
 
 local function currentTick()
     return math.floor(mimita.world.get_time() * 60.0 + 0.5)
@@ -292,6 +304,10 @@ local function spawnPose(team, slot)
 end
 
 local function spawnBot(key, team, slot, ownerId, modelId)
+    -- Load/verify the model before choosing or claiming any vehicle: a
+    -- model-load error must never transfer controller ownership or spawn a car.
+    local model = getModel(modelId)
+    if not model then return nil end
     local owner = {kind = "bot", id = ownerId}
     local handles = mimita.vehicle.list() or {}
     local used = {}
@@ -325,7 +341,7 @@ local function spawnBot(key, team, slot, ownerId, modelId)
         local yaw = (team == "orange") and 180.0 or 0.0
         chosen = mimita.vehicle.spawn({
             template = "octane_rl", position = pos, yaw = yaw,
-            team = team, driver_actor_id = ownerId,
+            team = team,
         })
         spawned = chosen ~= nil
         chosenObs = nil
@@ -341,11 +357,6 @@ local function spawnBot(key, team, slot, ownerId, modelId)
         assignedTeam = (obs and obs.team == "orange") and "orange" or "blue"
     else
         mimita.team.set(chosen, team)
-    end
-    local model = getModel(modelId)
-    if not model then
-        releaseBot(key, {vehicle = chosen, owner = owner, spawned = spawned})
-        return nil
     end
     local session = mimita.ai.create_session(model, {1, 462})
     if not session then
@@ -441,10 +452,14 @@ local function decodeAction(logits)
     return {
         throttle = math.max(0.0, clamp(row[1], -1.0, 1.0)),
         brake = math.max(0.0, -clamp(row[1], -1.0, 1.0)),
-        steer = clamp(row[2], -1.0, 1.0),
-        pitch = clamp(row[3], -1.0, 1.0),
-        yaw = clamp(row[4], -1.0, 1.0),
-        roll = clamp(row[5], -1.0, 1.0),
+        -- The Whiskers/RLBot/RocketSim action table uses the opposite sign
+        -- convention for steering and attitude channels from MiMITA's
+        -- VehicleInput (RocketSim maps MiMITA steer +1/right to -1). Negate
+        -- the channels so the bot steers toward the observed target.
+        steer = -clamp(row[2], -1.0, 1.0),
+        pitch = -clamp(row[3], -1.0, 1.0),
+        yaw = -clamp(row[4], -1.0, 1.0),
+        roll = -clamp(row[5], -1.0, 1.0),
         jump = row[6] > 0.5,
         boost = row[7],
         handbrake = row[8],
@@ -468,8 +483,14 @@ mimita.on_tick(function()
                 if status.status == "ready" and status.tensor then
                     local observationTick = tonumber(status.observation_tick) or rec.pendingTick or tick
                     if tick - observationTick <= MAX_STALE_TICKS then
+                        local decodeStart = nowMs()
                         rec.controls = decodeAction(status.tensor)
+                        local decodeMs = nowMs() - decodeStart
+                        telemetry.decodeSamples = telemetry.decodeSamples + 1
+                        telemetry.decodeTotalMs = telemetry.decodeTotalMs + decodeMs
+                        if decodeMs > telemetry.decodeMaxMs then telemetry.decodeMaxMs = decodeMs end
                     else
+                        telemetry.stale = telemetry.stale + 1
                         mimita.log.warn("whiskers discarded stale inference key=" .. key ..
                             " tick=" .. tostring(observationTick))
                     end
@@ -486,10 +507,16 @@ mimita.on_tick(function()
             for _, key in ipairs(keys) do
                 local rec = bots[key]
                 if rec and rec.pendingJob == nil then
+                    local obsStart = nowMs()
                     local tensor = buildObservationTensor(handles, rec.vehicle)
+                    local obsMs = nowMs() - obsStart
+                    telemetry.obsSamples = telemetry.obsSamples + 1
+                    telemetry.obsTotalMs = telemetry.obsTotalMs + obsMs
+                    if obsMs > telemetry.obsMaxMs then telemetry.obsMaxMs = obsMs end
                     if tensor then
                         local job = mimita.ai.infer(rec.session, tensor)
                         if job then
+                            telemetry.submitted = telemetry.submitted + 1
                             rec.pendingJob = job
                             rec.pendingTick = tick
                         end
@@ -504,6 +531,24 @@ mimita.on_tick(function()
         if rec and rec.controls then
             mimita.vehicle.set_controls(rec.vehicle, rec.controls)
         end
+    end
+    if tick - telemetry.lastLogTick >= 60 and telemetry.obsSamples > 0 then
+        local obsAvg = telemetry.obsTotalMs / telemetry.obsSamples
+        local decAvg = telemetry.decodeSamples > 0
+            and telemetry.decodeTotalMs / telemetry.decodeSamples or 0.0
+        mimita.log.warn(string.format(
+            "whiskers telemetry window=60t obs_samples=%d obs_avg_ms=%.4f obs_max_ms=%.4f decode_samples=%d decode_avg_ms=%.4f stale=%d submitted=%d",
+            telemetry.obsSamples, obsAvg, telemetry.obsMaxMs,
+            telemetry.decodeSamples, decAvg, telemetry.stale, telemetry.submitted))
+        telemetry.lastLogTick = tick
+        telemetry.obsSamples = 0
+        telemetry.obsTotalMs = 0.0
+        telemetry.obsMaxMs = 0.0
+        telemetry.decodeSamples = 0
+        telemetry.decodeTotalMs = 0.0
+        telemetry.decodeMaxMs = 0.0
+        telemetry.stale = 0
+        telemetry.submitted = 0
     end
 end)
 '''

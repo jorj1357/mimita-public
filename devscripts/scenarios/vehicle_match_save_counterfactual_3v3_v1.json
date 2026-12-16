@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_save_counterfactual_3v3_v1",
+  "description": "issue-e861af9f7a13 matched counterfactual for VM-29: identical orange-goal threat trajectory with no orange defender; the ball physically crosses orange_goal and blue is awarded exactly one point, establishing the shot would otherwise have scored.",
+  "launch": {
+    "launch_mode": "83",
+    "profile": "vehicle-match",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless",
+    "visible_reason": ""
+  },
+  "setup": [
+    {
+      "id": "entered",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "initialized",
+      "wait_for_event": "vehicle.match.initialized",
+      "where": {
+        "mode": "vehicle_match"
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "model",
+      "wait_for_event": "vehicle.ai.model_loaded",
+      "where": {
+        "model_id": "whiskers_v5",
+        "hashes_ok": true
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "roster_blue",
+      "command": "vehicle_bots",
+      "args": [
+        "blue",
+        "2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "claim_b1",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1001
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "claim_b2",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1002
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "lab",
+      "command": "vehicle_match_lab",
+      "args": [
+        "save_counter_3v3"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "kicked",
+      "wait_for_event": "vehicle.match.kickoff_released",
+      "where": {
+        "same_tick": true
+      },
+      "timeout_seconds": 45
+    },
+    {
+      "id": "active",
+      "wait_for_event": "vehicle.match.phase_changed",
+      "where": {
+        "to": "ACTIVE"
+      },
+      "timeout_seconds": 15
+    }
+  ],
+  "steps": [
+    {
+      "id": "await_goal",
+      "wait_for_event": "vehicle.goal.accepted",
+      "where": {
+        "goal_id": "orange_goal",
+        "scoring_team": "blue"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "vm_save_counter_3v3_end"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "id": "CF3-LAB",
+      "type": "event_present",
+      "event": "vehicle.match.lab_applied",
+      "where": {
+        "preset": "save_counter_3v3"
+      }
+    },
+    {
+      "id": "CF3-BALL-PROPOSED",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "vehicle.goal.proposed",
+          "where": {
+            "goal_id": "orange_goal"
+          }
+        },
+        {
+          "event": "vehicle.goal.accepted",
+          "where": {
+            "goal_id": "orange_goal",
+            "scoring_team": "blue",
+            "blue_score": 1,
+            "orange_score": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "CF3-NO-ORANGE-BOT",
+      "type": "event_absent",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2001
+      }
+    },
+    {
+      "id": "CF3-NO-SAVE",
+      "type": "event_absent",
+      "event": "vehicle.match.save",
+      "where": {
+        "team": "orange"
+      }
+    },
+    {
+      "id": "CF3-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

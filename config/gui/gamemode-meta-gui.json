@@ -243,6 +243,23 @@
         "ztBossBarFill": { "type": "panel", "x": 662, "y": 162, "w": 596, "h": 10, "color": [0.8, 0.15, 0.1, 1] },
         "ztDownedText": { "type": "text", "text": "DOWNED - HOLD F NEAR A TEAMMATE", "x": 960, "y": 300, "fontSize": 0.52, "textColor": [1, 0.35, 0.3, 1] }
       }
+    },
+    "vehicle_match": {
+      "format": "mimita-gui-layout",
+      "version": 3,
+      "elements": {
+        "modeTitle": { "type": "text", "text": "VEHICLE MATCH", "x": 960, "y": 8, "fontSize": 0.26, "textColor": [0.75, 0.8, 0.85, 0.7] },
+        "scoreText": { "type": "text", "text": "BLUE {red_score}   {blue_score} ORANGE", "x": 960, "y": 30, "fontSize": 0.55, "textColor": [1, 1, 1, 1] },
+        "matchTime": { "type": "text", "text": "{minutes}:{seconds}", "x": 960, "y": 64, "fontSize": 0.46, "textColor": [1, 1, 1, 0.95] },
+        "roundText": { "type": "text", "text": "ROUND {round}", "x": 960, "y": 94, "fontSize": 0.28, "textColor": [0.8, 0.88, 1, 0.9] },
+        "phaseText": { "type": "text", "text": "{phase}", "x": 960, "y": 116, "fontSize": 0.30, "textColor": [1, 0.85, 0.35, 0.9] },
+        "overtimeText": { "type": "text", "text": "OVERTIME +{overtime}", "x": 960, "y": 140, "fontSize": 0.34, "textColor": [1, 0.55, 0.2, 1] },
+        "goalText": { "type": "text", "text": "{goal}", "x": 960, "y": 176, "fontSize": 0.8, "textColor": [1, 0.85, 0.25, 1] },
+        "winnerText": { "type": "text", "text": "{winner}", "x": 960, "y": 210, "fontSize": 0.6, "textColor": [1, 0.85, 0.25, 1] },
+        "intermissionText": { "type": "text", "text": "INTERMISSION {seconds}", "x": 960, "y": 400, "fontSize": 0.6, "textColor": [1, 1, 1, 0.9] },
+        "countdownText": { "type": "text", "text": "{countdown}", "goText": "GO", "x": 960, "y": 110, "fontSize": 2.2, "textColor": [1, 1, 1, 1] },
+        "yourTeamText": { "type": "text", "text": "TEAM {team}", "x": 60, "y": 30, "fontSize": 0.3, "textColor": [0.8, 0.9, 1, 0.9] }
+      }
     }
   }
 }

@@ -1,0 +1,34 @@
+{
+  "id": "whiskers_fault_test",
+  "display_name": "Whiskers Fault Test Fixture",
+  "version": "fault-test-1",
+  "attribution": "Test fixture only; deliberately invalid model for VM-33 inference-failure verification",
+  "source_repository": "local-test-fixture",
+  "source_commit": "fault-test-1",
+  "license": {
+    "spdx": "MIT"
+  },
+  "model": {
+    "file": "models/whiskers_fault_test/fault/model.onnx",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "runtime": "onnxruntime_cpu",
+    "runtime_version": "1.24.3",
+    "input_name": "observation",
+    "output_name": "logits",
+    "input_shape": ["batch", 462],
+    "output_shape": ["batch", 90],
+    "input_dtype": "float32",
+    "output_dtype": "float32"
+  },
+  "inference": {
+    "decision_interval_rlbot_ticks": 8,
+    "decision_hz_at_120hz": 15,
+    "operating_system": "CPU",
+    "intra_op_threads": 1
+  },
+  "declared_team_sizes": [1, 2, 3],
+  "dependencies": {
+    "python_runtime": false,
+    "onnxruntime": "1.24.3"
+  }
+}

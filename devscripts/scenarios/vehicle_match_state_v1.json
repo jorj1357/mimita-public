@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_state_v1",
+  "description": "issue-e861af9f7a13 VM-16/17/18/19/20/21/22/23: accelerated Vehicle Match state-machine coverage. Proves 5-minute regulation configuration, regulation expiration into overtime when tied, overtime upward clock kickoff, first overtime goal wins through a real native goal crossing, round complete/winner, automatic next round with scores reset, preserved team/bot ownership and no reconnection or manual script init.",
+  "launch": {
+    "launch_mode": "83",
+    "profile": "vehicle-match",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless",
+    "visible_reason": ""
+  },
+  "setup": [
+    {"id": "entered", "wait_for_event": "vehicle.entered", "timeout_seconds": 90},
+    {"id": "initialized", "wait_for_event": "vehicle.match.initialized", "where": {"mode": "vehicle_match"}, "timeout_seconds": 40},
+    {"id": "model", "wait_for_event": "vehicle.ai.model_loaded", "where": {"model_id": "whiskers_v5", "hashes_ok": true}, "timeout_seconds": 40},
+    {"id": "claim", "wait_for_event": "vehicle.controller.claim", "where": {"owner_kind": "bot", "owner_id": 1001}, "timeout_seconds": 30},
+    {"id": "kickoff_released", "wait_for_event": "vehicle.match.kickoff_released", "timeout_seconds": 40},
+    {"id": "active", "wait_for_event": "vehicle.match.phase_changed", "where": {"to": "ACTIVE"}, "timeout_seconds": 15}
+  ],
+  "steps": [
+    {"id": "accelerate", "command": "vehicle_match_timescale", "args": ["300"], "delay_ms_after": 300},
+    {"id": "await_overtime", "wait_for_event": "vehicle.match.overtime_started", "where": {"round": 1, "blue_score": 0, "orange_score": 0}, "timeout_seconds": 15},
+    {"id": "soak_overtime", "command": "vehicle_match_soak", "args": ["1"], "delay_ms_after": 250},
+    {"id": "await_ot_winner", "wait_for_event": "vehicle.match.winner", "where": {"round": 1, "reason": "overtime_goal", "winner_team": "blue", "overtime": true}, "timeout_seconds": 20},
+    {"id": "await_round_completed", "wait_for_event": "vehicle.match.round_completed", "where": {"round": 1, "winner_team": "blue"}, "timeout_seconds": 20},
+    {"id": "await_round2", "wait_for_event": "vehicle.match.round_started", "where": {"round": 2}, "timeout_seconds": 20},
+    {"id": "soak_round2", "command": "vehicle_match_soak", "args": ["1"], "delay_ms_after": 200},
+    {"id": "await_reg_winner", "wait_for_event": "vehicle.match.winner", "where": {"round": 2, "reason": "regulation_time", "winner_team": "blue"}, "timeout_seconds": 25},
+    {"id": "await_round2_completed", "wait_for_event": "vehicle.match.round_completed", "where": {"round": 2}, "timeout_seconds": 20},
+    {"id": "observe", "wait_seconds": 2},
+    {"id": "end", "command": "agent.snapshot", "args": ["vehicle_match_state_end"], "delay_ms_after": 300}
+  ],
+  "assertions": [
+    {"id": "VM16-INIT-300", "type": "event_present", "event": "vehicle.match.initialized", "where": {"regulation_seconds": 300.0}},
+    {"id": "VM16-KICKOFF-300", "type": "event_present", "event": "vehicle.match.kickoff_started", "where": {"regulation_seconds": 300.0}},
+    {"id": "VM20-OVERTIME-STARTED", "type": "event_present", "event": "vehicle.match.overtime_started", "where": {"round": 1, "blue_score": 0, "orange_score": 0}},
+    {"id": "VM20-OVERTIME-PROPOSED", "type": "event_present", "event": "vehicle.goal.proposed", "where": {"goal_id": "orange_goal", "scoring_team": 0}},
+    {"id": "VM20-OVERTIME-UPWARD", "type": "event_count_at_least", "event": "vehicle.match.hud_snapshot", "where": {"overtime": true, "round": 1}, "minimum": 1},
+    {"id": "VM21-SUDDEN-DEATH-WINNER", "type": "event_present", "event": "vehicle.match.winner", "where": {"round": 1, "reason": "overtime_goal", "winner_team": "blue", "blue_score": 1, "orange_score": 0, "overtime": true}},
+    {"id": "VM17-ONE-POINT", "type": "event_present", "event": "vehicle.goal.accepted", "where": {"round": 1, "scoring_team": "blue", "blue_score": 1, "orange_score": 0}},
+    {"id": "VM17-NO-DOUBLE-ROUND1", "type": "event_count_at_most", "event": "vehicle.goal.accepted", "where": {"round": 1}, "maximum": 1},
+    {"id": "VM18-GOAL-EVENT", "type": "event_present", "event": "vehicle.goal.accepted", "where": {"round": 1, "scorer_name": "Unknown", "scorer_vehicle_id": 0, "scoring_team": "blue"}},
+    {"id": "VM17-NO-FABRICATED-GOAL", "type": "event_absent", "event": "vehicle.goal.accepted", "where": {"goal_id": ""}},
+    {"id": "VM17-NO-FABRICATED-SAVE", "type": "event_absent", "event": "vehicle.match.save", "where": {"touch_id": 0}},
+    {"id": "VM17-CAUSAL-ACCEPTANCE", "type": "event_sequence", "events": [
+      {"event": "vehicle.goal.proposed", "bind": {"proposed_goal_id": "goal_id"}, "where": {"goal_id": "orange_goal"}},
+      {"event": "vehicle.goal.accepted", "where": {"goal_id": {"capture": "proposed_goal_id"}, "round": 1}}
+    ]},
+    {"id": "VM18-ANNOUNCE", "type": "event_present", "event": "vehicle.match.announcement", "where": {"round": 1, "kind": "goal"}},
+    {"id": "VM18-PAUSED", "type": "event_present", "event": "vehicle.match.kickoff_released", "where": {"round": 1, "regulation_ticks_unchanged": true}},
+    {"id": "VM22-ROUND2-START", "type": "event_present", "event": "vehicle.match.round_started", "where": {"round": 2}},
+    {"id": "VM22-SCORES-RESET", "type": "event_present", "event": "vehicle.match.round_reset", "where": {"round": 2, "blue_score": 0, "orange_score": 0}},
+    {"id": "VM19-REG-WINNER", "type": "event_present", "event": "vehicle.match.winner", "where": {"round": 2, "reason": "regulation_time", "winner_team": "blue", "blue_score": 1, "orange_score": 0}},
+    {"id": "VM19-REG-GOAL", "type": "event_present", "event": "vehicle.goal.accepted", "where": {"round": 2, "scoring_team": "blue", "blue_score": 1}},
+    {"id": "VM23-NO-RELEASE", "type": "event_absent", "event": "vehicle.controller.released", "where": {"owner_kind": "bot", "owner_id": 1001}},
+    {"id": "VM22-NO-MANUAL-INIT", "type": "event_absent", "event": "network.server-command.result-sent", "where": {"command": "luau_vehicle_demo"}},
+    {"id": "NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

@@ -7088,7 +7088,7 @@ _SCENARIO_ASSERTION_TYPES = {
     "event_field_last_at_least", "event_field_last_at_most",
     "event_field_last_between",
     "event_sequence", "event_fields_equal", "event_causal_link",
-    "event_field_approx_equals",
+    "event_field_approx_equals", "event_field_distinct_at_least",
     # Kept for non-RL scenarios until they are migrated.
     "event_field_at_least", "event_field_at_most",
 }
@@ -7772,7 +7772,9 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                 ok = count <= maximum
                 actual = {"count": count, "maximum": maximum,
                           "field": field, "equals": want}
-        elif a_type.startswith("event_field_") and a_type != "event_field_approx_equals":
+        elif (a_type.startswith("event_field_")
+              and a_type not in ("event_field_approx_equals",
+                                 "event_field_distinct_at_least")):
             name = str(assertion.get("event", ""))
             field = str(assertion.get("field", ""))
             legacy = a_type in ("event_field_at_least", "event_field_at_most")
@@ -7854,6 +7856,19 @@ def _evaluate_assertions(assertions: list[dict], records: list[dict],
                         actual["maximum"] = high
                     else:
                         actual["value"] = want
+        elif a_type == "event_field_distinct_at_least":
+            name = str(assertion.get("event", ""))
+            field = str(assertion.get("field", ""))
+            minimum = int(assertion.get("minimum", 1))
+            values = set()
+            for record in candidates:
+                if record.get("event") == name and _record_matches_where(record, where):
+                    value = _field_path(record, field)
+                    if value is not None:
+                        values.add(str(value))
+            ok = len(values) >= minimum
+            actual = {"distinct": len(values), "minimum": minimum,
+                      "sample_values": sorted(values)[:10]}
         elif a_type in ("event_sequence", "event_fields_equal", "event_causal_link",
                         "event_field_approx_equals"):
             ordered = sorted(candidates, key=_scenario_record_order)

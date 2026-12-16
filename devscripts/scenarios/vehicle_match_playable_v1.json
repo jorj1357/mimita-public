@@ -1,0 +1,742 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_playable_v1",
+  "description": "issue-e861af9f7a13 VM-01/02/03/06/07/08/09/10/11/12/13/14/15: launch Vehicle Match through the ordinary launch-mode/profile path (no luau_vehicle_demo or luau_project), prove default human blue vs one Whiskers V5 orange bot, automatic Luau match/project/model init, intermission boost policy, kickoff freeze/simultaneous release/timer pause, terminal roster commands, mixed human/bot rosters 1v0/1v1/2v3, rejection of human+bot over population limit, bot removal/release and clear.",
+  "launch": {
+    "launch_mode": "83",
+    "profile": "vehicle-match",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "Normal menu/profile launch of Vehicle Match default 1v1 with in-game terminal roster commands"
+  },
+  "setup": [
+    {
+      "id": "entered",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "initialized",
+      "wait_for_event": "vehicle.match.initialized",
+      "where": {
+        "mode": "vehicle_match",
+        "default_blue": "human",
+        "default_orange_bot": "whiskers_v5"
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "intermission",
+      "wait_for_event": "vehicle.match.phase_changed",
+      "where": {
+        "to": "INTERMISSION"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "model",
+      "wait_for_event": "vehicle.ai.model_loaded",
+      "where": {
+        "model_id": "whiskers_v5",
+        "hashes_ok": true
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "default_bot_claim",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1001
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "human_seat",
+      "wait_for_event": "vehicle.auto_seat",
+      "where": {
+        "mode": "vehicle_match"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "kickoff_started",
+      "wait_for_event": "vehicle.match.kickoff_started",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "kickoff_released",
+      "wait_for_event": "vehicle.match.kickoff_released",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "active",
+      "wait_for_event": "vehicle.match.phase_changed",
+      "where": {
+        "to": "ACTIVE"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "inference",
+      "wait_for_event": "vehicle.ai.inference",
+      "where": {
+        "status": "ready",
+        "model_id": "whiskers_v5"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "bot_input",
+      "wait_for_event": "vehicle.input.applied",
+      "where": {
+        "owner_id": 1001,
+        "frozen": false
+      },
+      "timeout_seconds": 20
+    }
+  ],
+  "steps": [
+    {
+      "id": "roster_default",
+      "command": "vehicle_roster",
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "observe_default",
+      "wait_seconds": 2
+    },
+    {
+      "id": "team_orange",
+      "command": "vehicle_team",
+      "args": [
+        "orange"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "team_blue",
+      "command": "vehicle_team",
+      "args": [
+        "blue"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "team_spectator",
+      "command": "vehicle_team",
+      "args": [
+        "spectator"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "team_back_blue",
+      "command": "vehicle_team",
+      "args": [
+        "blue"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "blue_2",
+      "command": "vehicle_bots",
+      "args": [
+        "blue",
+        "2"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "orange_3",
+      "command": "vehicle_bots",
+      "args": [
+        "orange",
+        "3",
+        "whiskers_v5"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "roster_mixed",
+      "command": "vehicle_roster",
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "reject_blue_3",
+      "command": "vehicle_bots",
+      "args": [
+        "blue",
+        "3"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "reject_orange_4",
+      "command": "vehicle_bots",
+      "args": [
+        "orange",
+        "4",
+        "whiskers_v5"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_blue_2",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1002
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_orange_1",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2001
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_orange_2",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2002
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "await_orange_3",
+      "wait_for_event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2003
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "observe_mixed",
+      "wait_seconds": 3
+    },
+    {
+      "id": "blue_0",
+      "command": "vehicle_bots",
+      "args": [
+        "blue",
+        "0"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "orange_0",
+      "command": "vehicle_bots",
+      "args": [
+        "orange",
+        "0"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "clear",
+      "command": "vehicle_bots",
+      "args": [
+        "clear"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "team_final_blue",
+      "command": "vehicle_team",
+      "args": [
+        "blue"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "observe_empty",
+      "wait_seconds": 2
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "vehicle_match_playable_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "VM01-INIT",
+      "type": "event_present",
+      "event": "vehicle.match.initialized",
+      "where": {
+        "mode": "vehicle_match",
+        "default_blue": "human",
+        "default_orange_bot": "whiskers_v5"
+      }
+    },
+    {
+      "id": "VM01-AUTO-PROJECT",
+      "type": "event_present",
+      "event": "vehicle.ai.project_auto_loaded",
+      "where": {
+        "mode": "vehicle_match",
+        "project_id": "vehicle-match",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM01-AUTO-SCRIPT",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "world_id": "vehicle-match",
+        "script_id": "vehicle-match"
+      }
+    },
+    {
+      "id": "VM02-DEFAULT-BOT",
+      "type": "event_present",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1001
+      }
+    },
+    {
+      "id": "VM02-HUMAN-SEAT",
+      "type": "event_present",
+      "event": "vehicle.auto_seat",
+      "where": {
+        "mode": "vehicle_match"
+      }
+    },
+    {
+      "id": "VM03-MODEL",
+      "type": "event_present",
+      "event": "vehicle.ai.model_loaded",
+      "where": {
+        "model_id": "whiskers_v5",
+        "hashes_ok": true
+      }
+    },
+    {
+      "id": "VM03-INFERENCE",
+      "type": "event_count_at_least",
+      "event": "vehicle.ai.inference",
+      "where": {
+        "status": "ready",
+        "model_id": "whiskers_v5"
+      },
+      "minimum": 4
+    },
+    {
+      "id": "VM03-INPUT",
+      "type": "event_count_at_least",
+      "event": "vehicle.input.applied",
+      "where": {
+        "owner_id": 1001,
+        "frozen": false
+      },
+      "minimum": 2
+    },
+    {
+      "id": "VM03-CONTROL-VARIETY",
+      "type": "event_field_distinct_at_least",
+      "event": "vehicle.input.applied",
+      "where": {
+        "owner_id": 1001,
+        "frozen": false
+      },
+      "field": "controls_hash",
+      "minimum": 2
+    },
+    {
+      "id": "VM15-RELEASE-PARTICIPANTS",
+      "type": "event_field_any_at_least",
+      "event": "vehicle.match.kickoff_released",
+      "where": {
+        "same_tick": true
+      },
+      "field": "participants",
+      "value": 2
+    },
+    {
+      "id": "NO-FABRICATED-SAVE",
+      "type": "event_absent",
+      "event": "vehicle.match.save",
+      "where": {
+        "touch_id": 0
+      }
+    },
+    {
+      "id": "NO-FABRICATED-GOAL",
+      "type": "event_absent",
+      "event": "vehicle.goal.accepted",
+      "where": {
+        "goal_id": ""
+      }
+    },
+    {
+      "id": "VM14-BOOST-INFINITE",
+      "type": "event_present",
+      "event": "vehicle.match.boost_policy_changed",
+      "where": {
+        "phase": "INTERMISSION",
+        "policy": "infinite"
+      }
+    },
+    {
+      "id": "VM14-BOOST-NORMAL",
+      "type": "event_present",
+      "event": "vehicle.match.boost_policy_changed",
+      "where": {
+        "phase": "KICKOFF",
+        "policy": "normal"
+      }
+    },
+    {
+      "id": "VM14-NO-ACTIVE-INFINITE",
+      "type": "event_absent",
+      "event": "vehicle.match.boost_policy_changed",
+      "where": {
+        "phase": "ACTIVE",
+        "policy": "infinite"
+      }
+    },
+    {
+      "id": "VM15-KICKOFF-START",
+      "type": "event_present",
+      "event": "vehicle.match.kickoff_started",
+      "where": {
+        "frozen": true,
+        "phase_timer_seconds": 3.0
+      }
+    },
+    {
+      "id": "VM15-RELEASE-ONE-TICK",
+      "type": "event_present",
+      "event": "vehicle.match.kickoff_released",
+      "where": {
+        "same_tick": true
+      }
+    },
+    {
+      "id": "VM15-TIMER-PAUSED",
+      "type": "event_present",
+      "event": "vehicle.match.kickoff_released",
+      "where": {
+        "regulation_ticks_unchanged": true,
+        "overtime_ticks_unchanged": true
+      }
+    },
+    {
+      "id": "VM01-PHASE-SEQUENCE",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "vehicle.match.phase_changed",
+          "where": {
+            "from": "",
+            "to": "INTERMISSION"
+          }
+        },
+        {
+          "event": "vehicle.match.phase_changed",
+          "where": {
+            "from": "INTERMISSION",
+            "to": "KICKOFF"
+          }
+        },
+        {
+          "event": "vehicle.match.kickoff_started"
+        },
+        {
+          "event": "vehicle.match.kickoff_released",
+          "where": {
+            "same_tick": true
+          }
+        },
+        {
+          "event": "vehicle.match.phase_changed",
+          "where": {
+            "from": "KICKOFF",
+            "to": "ACTIVE"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VM06-TEAM-ORANGE",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "orange",
+        "actor_or_bot": "1",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM07-TEAM-BLUE",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "blue",
+        "actor_or_bot": "1",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM08-SPECTATOR",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "spectator",
+        "actor_or_bot": "1",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM09-ROSTER-COMMAND",
+      "type": "event_present",
+      "event": "network.server-command.result-sent",
+      "where": {
+        "command": "vehicle_roster",
+        "accepted": true
+      }
+    },
+    {
+      "id": "VM09-REPORT",
+      "type": "event_present",
+      "event": "vehicle.match.roster_report",
+      "where": {
+        "requester_id": 1
+      }
+    },
+    {
+      "id": "VM09-BLUE2",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "blue",
+        "actor_or_bot": "bots:2:whiskers_v5",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM09-ORANGE3",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "orange",
+        "actor_or_bot": "bots:3:whiskers_v5",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM12-CLAIM-1002",
+      "type": "event_present",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1002
+      }
+    },
+    {
+      "id": "VM12-CLAIM-2001",
+      "type": "event_present",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2001
+      }
+    },
+    {
+      "id": "VM12-CLAIM-2002",
+      "type": "event_present",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2002
+      }
+    },
+    {
+      "id": "VM12-CLAIM-2003",
+      "type": "event_present",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2003
+      }
+    },
+    {
+      "id": "VM12-NO-BOT-1003",
+      "type": "event_absent",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1003
+      }
+    },
+    {
+      "id": "VM12-NO-BOT-2004",
+      "type": "event_absent",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2004
+      }
+    },
+    {
+      "id": "VM13-REJECT-HUMAN-PLUS-BOTS",
+      "type": "event_present",
+      "event": "network.server-command.result-sent",
+      "where": {
+        "command": "vehicle_bots blue 3",
+        "accepted": false,
+        "status": "rejected: model whiskers_v5 supports at most 3 total participants per team (1 human + 3 bots = 4)"
+      }
+    },
+    {
+      "id": "VM13-REJECT-MODEL-LIMIT",
+      "type": "event_present",
+      "event": "network.server-command.result-sent",
+      "where": {
+        "command": "vehicle_bots orange 4 whiskers_v5",
+        "accepted": false,
+        "status": "rejected: model whiskers_v5 supports team sizes up to 3 (got 4)"
+      }
+    },
+    {
+      "id": "VM10-BLUE0",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "blue",
+        "actor_or_bot": "bots:0",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM10-ORANGE0",
+      "type": "event_present",
+      "event": "vehicle.match.roster_changed",
+      "where": {
+        "team": "orange",
+        "actor_or_bot": "bots:0",
+        "result": "ok"
+      }
+    },
+    {
+      "id": "VM11-CLEAR",
+      "type": "event_present",
+      "event": "network.server-command.result-sent",
+      "where": {
+        "command": "vehicle_bots clear",
+        "accepted": true
+      }
+    },
+    {
+      "id": "VM10-RELEASE-2001",
+      "type": "event_present",
+      "event": "vehicle.controller.released",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2001
+      }
+    },
+    {
+      "id": "VM10-RELEASE-2002",
+      "type": "event_present",
+      "event": "vehicle.controller.released",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2002
+      }
+    },
+    {
+      "id": "VM10-RELEASE-2003",
+      "type": "event_present",
+      "event": "vehicle.controller.released",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 2003
+      }
+    },
+    {
+      "id": "VM10-RELEASE-1002",
+      "type": "event_present",
+      "event": "vehicle.controller.released",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1002
+      }
+    },
+    {
+      "id": "VM13-REJECT-NO-ROSTER-CORRUPT",
+      "type": "event_count_at_most",
+      "event": "vehicle.controller.claim",
+      "where": {
+        "owner_kind": "bot",
+        "owner_id": 1003
+      },
+      "maximum": 0
+    },
+    {
+      "id": "VM16-REGULATION-300",
+      "type": "event_present",
+      "event": "vehicle.match.kickoff_started",
+      "where": {
+        "regulation_seconds": 300.0
+      }
+    },
+    {
+      "id": "NO-PHASE-SKIP",
+      "type": "event_absent",
+      "event": "vehicle.match.phase_changed",
+      "where": {
+        "from": "INTERMISSION",
+        "to": "ACTIVE"
+      }
+    },
+    {
+      "id": "NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "VM06-TEAM-ORANGE-CHANGED",
+      "type": "event_present",
+      "event": "vehicle.match.team_changed",
+      "where": {
+        "to": "orange",
+        "controller_type": "human"
+      }
+    },
+    {
+      "id": "VM07-TEAM-BLUE-CHANGED",
+      "type": "event_present",
+      "event": "vehicle.match.team_changed",
+      "where": {
+        "to": "blue",
+        "controller_type": "human"
+      }
+    },
+    {
+      "id": "VM08-SPECTATOR-CHANGED",
+      "type": "event_present",
+      "event": "vehicle.match.team_changed",
+      "where": {
+        "to": "spectator",
+        "controller_type": "human"
+      }
+    }
+  ],
+  "timeout_seconds": 240
+}
