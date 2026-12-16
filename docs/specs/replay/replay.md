@@ -297,13 +297,17 @@ Addresses survive actor spawn/death/lifetime changes because the address is
 derived only from the recorded identity, not from list position or tick.
 
 **Reconstruction and overrides.** `replay.world.state.reconstructed` reports
-`source_tick`, `fractional_tick`, `time_us`, `source_hash`, `state_hash`,
-camera fields (mode/source/camera id/position/yaw/pitch/roll/fov/front/
-quaternion/keyframed/tracking), per-actor stable id/address/type/position/
+a bounded summary of `source_tick`, `fractional_tick`, `time_us`, `source_hash`,
+`state_hash`, camera fields (mode/source/camera id/position/yaw/pitch/roll/fov/front/
+quaternion/keyframed/tracking), actor/effect/entity/HUD/inserted counts and
+primary actor fields, override count, revision/content hash, `immutable_source`,
+`live_session_mutated`, and explicit `unsupported_categories`/`unsupported_details`;
+the full reconstructed state (per-actor stable id/address/type/position/
 rotation/opacity/scale/visible/health/dead, per-effect event_id/type/address/
-visible/position, inserted objects/lights, override counts, revision/content
-hash, and explicit `unsupported_categories`/`unsupported_details`. Fractional
-times sample the source frame with linear position/rotation/velocity and
+visible/position, inserted objects/lights, entities/HUD/animations/assets) is
+returned by the capability, console and Lua API result so the event stays below
+the host log payload limit and is never replaced by a truncation notice.
+Fractional times sample the source frame with linear position/rotation/velocity and
 quaternion slerp for pose parts, plus time-evaluated C04 properties; integer
 times return exact recorded values. Persistent edits submit C01 operations
 (`create`, `set`, `property.define`, `property.keyframe`) and evaluate through
@@ -380,19 +384,76 @@ pretended.
 |---|---|---|---|
 | `replay.world.opened` | Verified C05 source loaded into C01 project | project_id, replay_path, source_hash, record_id, source_kind, schema_version, map_name, tick_rate, total_ticks, stable_actor_ids, identity_count, revision/content_hash, unsupported_categories/details, immutable_source | Source verified; non-destructive session opened with stable identities and unsupported disclosure |
 | `replay.world.seeked` | Seek/scrub command | project_id, replay_path, source_hash, action, from_tick, to_tick, source_tick, fractional_tick, time_us, delta_ticks, direction, camera fields | Random-access forward/backward scrub evaluated at exact source/fractional time |
-| `replay.world.state.reconstructed` | Reconstruct/compare/seek/scrub | full reconstructed state fields plus source_tick/fractional_tick/time_us/source_hash/state_hash | Expected versus actual reconstructed world state is observable |
+| `replay.world.state.reconstructed` | Reconstruct/compare/seek/scrub | bounded state summary plus source_tick/fractional_tick/time_us/source_hash/state_hash/offline/live_session_mutated; full state returned by API/capability/Lua | Expected versus actual reconstructed world state is observable |
 | `replay.world.state.compared` | Compare command | project_id, source_hash, source_tick, fractional_tick, time_us, compared_count, mismatch_count, match, expected, actual, mismatches | Positive match and deliberate wrong expectation mutation fail visibly |
 | `replay.world.camera.created` / `.updated` / `.keyframed` / `.activated` / `.tracked` / `.evaluated` | Independent camera lifecycle | project_id, source_hash, camera_id, property, time_us/value/interpolation (as applicable), mode/target/offset/tracking, revision/content_hash | Independent camera edits/keyframes/tracking persist via C01/C04 and evaluate at source time |
 | `replay.world.override.set` / `replay.world.effects.updated` / `replay.world.object.inserted` | Non-destructive override/effect visibility/insert | project_id, source_hash, target_id/address, property/value, revision/content_hash, source_immutable; inserted kind/position/radius/color/intensity | Edits persist through C01/C04 without rewriting source |
 | `replay.world.fly.updated` | Fly-camera input/state update | project_id, source_hash, action, camera_mode, position, yaw, pitch, roll, fov | Map-editor-style fly controls mutate view state without touching source |
 | `replay.source.rejected` | Source validation fails on open | path, reason, context, expected/actual hash | Missing/mutated/incompatible source is rejected |
 
-Commands: `replayworld open|status|objects|seek|scrub|reconstruct|compare|
-override|effect-visibility|insert|camera-create|camera-set|camera-keyframe|
-camera-activate|camera-track|camera-evaluate|fly|close`; Lua:
-`creative.replayworld_open/status/objects/seek/scrub/reconstruct/compare/
-override/effect_visibility/insert/camera_create/camera_set/camera_keyframe/
-camera_activate/camera_track/camera_evaluate/fly/close/reconstruct_source`.
+Commands: `replayworld describe|status|presentation|open|objects|seek|scrub|
+reconstruct|reconstruct-source|compare|override|effect-visibility|insert|
+camera-create|camera-set|camera-keyframe|camera-activate|camera-track|
+camera-evaluate|fly|close`; Lua:
+`creative.replayworld_describe/status/presentation/open/objects/seek/scrub/
+reconstruct/compare/override/effect_visibility/insert/camera_create/camera_set/
+camera_keyframe/camera_activate/camera_track/camera_evaluate/fly/close/
+reconstruct_source`.
+
+### R-REPLAY-WORLD-02 — Generalized worker-safe presentation reconstruction
+
+C06 exposes `ReplayWorld::reconstructPresentation(replayPath,
+fractionalTick, projectId, cameraId, projectStateOverride, PresentationFrame&,
+error, trackTimeUs)` and `presentationToJson`, plus direct schema-v2
+`describeRecording`/`replayworld describe` (`replay.world.describe`) and
+`replay.world.presentation`/`creative.replayworld_presentation`. Input is a
+hash-verified C05 schema-v2 stream, optional immutable project state override,
+active camera id and fractional source tick. The result is pure data
+(`PresentationFrame`) with no GL/rendering or live-session mutation so C09
+background workers, C07 preview/editor and Lua consumers evaluate the same
+state.
+
+Supported presentation fields: direct schema-v2 import/validation with
+`source_hash`, `record_id`, schema/tick rate/total ticks; immutable source flag;
+map references (`map_name`, `map_path`, `map_identity`, `map_ref`), asset
+references/materials, lighting and world metadata; stable actor addresses,
+model/outfit/avatar/character/weapon references, transforms, velocities,
+quaternions, health/ammo/dead/shooting/reloading/grounded flags and recorded
+6-part body animation poses plus actorExt animation/action state; weapons;
+projectile-classified effects and projectile entities; full recorded effect
+fields (direction/from/to/rotation/scale/color/velocity/normal/lifetime/
+gravity/asset/material/sound/source-target ids/beam/burst/dash) and visibility;
+schema-v2 entities (ball/vehicles/projectiles/dynamic lights/world objects)
+with stable `entity:<id>` addresses; semantic HUD elements (`hud:<id>`);
+creation/destruction lifecycle events at the source tick; inserted lights,
+images and objects with evaluated C04 transforms/color/intensity; recorded player
+camera plus every independent C01 camera evaluated through C04
+`transform.position`/`transform.rotation` quaternion/`roll`/`fov` and tracking;
+and non-destructive C01/C04 overrides applied at evaluation time. Hidden actors,
+effects and disabled entities remain visible in state (`visible=false`) with
+hidden-id lists while `scene` carries the render-ready non-hidden state.
+
+Time contract: source sampling interpolates requested fractional tick; C04
+override/camera tracks evaluate at `trackTimeUs` when provided (project timeline
+time for C07/C09) or source time otherwise, with both values reported
+(`time_us`, `track_time_us`). Source cache rechecks file size, mtime and SHA-256
+on every call; changed/missing/corrupt/hash-mismatched sources reject explicitly
+(no silent substitution). Independent camera ids must name a C01 `camera` object
+or fail `camera_not_found`; `recorded`/empty selects recorded camera and `fly`
+requires live fly state.
+
+Good events: `replay.world.recording.described` (source_hash, record_id, tick_rate,
+total_ticks, map_name, map_path, asset_count, direct_import, immutable_source);
+`replay.world.presentation.reconstructed` (source_hash, state_hash, fractional
+tick/time/track time, camera id/mode/pose/quaternion/fov, actor/entity/inserted/
+weapon/projectile/hud/asset counts, immutable_source); `replay.world.status.read`
+(non-empty emittedEvents for C02 validation). Bad/prohibited: accepting invalid
+or mutated source, evaluating at wrong time/camera, mutating the live session
+or recording during offline reconstruction, silently dropping schema-v2
+entities/hud/animations, or advertising unsupported capture categories as
+implemented. Unsupported categories remain explicit: `skeletal_full_rig`
+(beyond 6-part rig), `ragdoll_joint_physics`, `captions` (beyond semantic HUD
+elements), `voice_chat`.
 
 ### Decision log — non-destructive replay-world editing
 
@@ -434,3 +495,37 @@ camera_activate/camera_track/camera_evaluate/fly/close/reconstruct_source`.
   metadata and explicitly listed in open/status/reconstruct events; no visual
   edit surface is claimed for full skeleton, ragdoll joints, captions or voice
   chat. Why: honest capability tracking per human rule.
+- 2026-12-16 — Generalized C06 presentation reconstruction is pure data (C++
+  `PresentationFrame` + JSON state) with a worker-safe `projectStateOverride`
+  and explicit `cameraId`/`trackTimeUs`, rather than performing GL rendering or
+  reading the live session inside replay-world. Why: C09 owns GL/readback and
+  background export, C07 owns editor UI; one C06 reconstruction feeds both and
+  avoids duplicating evaluation or touching the live session (Agent3/Agent1
+  C06→C07/C09 contract, `issue-55a96d192b8b`). C05 `loadStreamClip` does not
+  expose schema-v2 entities/hud/actorExt/lifecycle, so C06 parses those sparse
+  extension channels into its own presentation supplement instead of widening
+  high-fanout `replay-scene.h`. Falsifier: source/entity/actor fields at
+  fractional tick and independent camera pose must match between JSON state,
+  `PresentationFrame`, and C07/C09 consumers; mutation/corruption rejects.
+- 2026-12-16 — Direct schema-v2 `.replaylog.jsonl` import metadata is added to
+  the existing C04 video-project-store import path using C05
+  `validateSourceBeforeLoad` + footer/header manifest rather than converting the
+  stream to a baked legacy JSON replay. Why: the editor/compositor must import
+  verified recordings directly while preserving the immutable source and using
+  the C06 provider at render time; falsifier: legacy JSON import and
+  schema-v2 import both produce valid C04 sources with the same range/timing
+  rules and unchanged source bytes.
+- 2026-12-16 — `replay.world.status` now emits `replay.world.status.read` and
+  the capability declares that real event; `describe`/`presentation` expose
+  manifest and full presentation reconstruction to console/Lua. Why: C02
+  registry validation requires non-empty emitted events and Lua/editor
+  consumers need discoverable validation/state operations.
+- 2026-12-16 — `replay.world.state.reconstructed` emits a bounded summary
+  (camera/source/time/counts/primary actor/offline + state_hash) rather than
+  the entire generalized state object, while the API/capability/Lua result
+  remains full. Why: the game-DLL host log bridge replaces payloads over
+  `kMaxLogPayloadBytes` with a truncation notice; after schema-v2 entities/HUD/
+  assets were added the old full-state event exceeded the limit and broke the
+  gen1334 runtime assertions. Falsifier: both C06 visible scenarios report all
+  camera/offline/actor summary assertions on a freshly published generation
+  while `creative.replayworld_presentation` still returns full state.

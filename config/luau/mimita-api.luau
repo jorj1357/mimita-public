@@ -147,6 +147,7 @@ function mimita.gui.clip_end() end
 function mimita.gui.drop_target() end
 function mimita.gui.set_focus() end
 function mimita.gui.screen_size() end
+function mimita.gui.image() end
 function mimita.gui.on_drop() end
 mimita.app = mimita.app or {}
 function mimita.app.register() end
@@ -189,6 +190,7 @@ mimita.video = mimita.video or {}
 function mimita.video.project_state() end
 function mimita.video.queue_open() end
 function mimita.video.preview() end
+function mimita.video.media() end
 function mimita.video.editor() end
 function mimita.video.export() end
 mimita.render = mimita.render or {}
@@ -201,3 +203,4 @@ function mimita.creative.query() end
 function mimita.creative.undo() end
 function mimita.creative.redo() end
 function mimita.app.now_ms() end
+function mimita.world.set_labels(labels) end

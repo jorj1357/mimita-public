@@ -18,6 +18,7 @@
 
 #include "debug/structured-log.h"
 #include "game/job-bridge-module.h"
+#include "replay/replay-capture.h"
 #include "worldproject/world-project-sha256.h"
 
 namespace {
@@ -407,6 +408,78 @@ bool readReplayMetadata(const VideoProjectStore::ReplayRange& range,
         error = "replay source is missing or unreadable";
         return false;
     }
+    std::string firstLine;
+    std::getline(input, firstLine);
+    bool isStream = false;
+    if (!firstLine.empty()) {
+        const json probe = json::parse(firstLine, nullptr, false);
+        if (probe.is_object() && probe.value("r", probe.value("record", std::string())) == "header" &&
+            probe.value("format", std::string()) == ReplayCapture::kStreamFormat)
+            isStream = true;
+    }
+    if (isStream) {
+        std::string reason;
+        std::string hash;
+        if (!ReplayCapture::validateSourceBeforeLoad(sourcePath.string(), nullptr,
+                                                     &reason, &hash)) {
+            error = "replay source validation failed: " + reason;
+            return false;
+        }
+        input.clear();
+        input.seekg(0, std::ios::end);
+        const std::streamoff endPos = input.tellg();
+        if (endPos <= 0) {
+            error = "replay source is empty";
+            return false;
+        }
+        const std::streamoff chunk = std::min<std::streamoff>(1024 * 1024, endPos);
+        input.seekg(endPos - chunk, std::ios::beg);
+        std::string tail(static_cast<std::size_t>(chunk), '\0');
+        input.read(tail.data(), chunk);
+        const std::size_t tailEnd = tail.find_last_not_of("\r\n");
+        if (tailEnd == std::string::npos) {
+            error = "replay source footer is missing";
+            return false;
+        }
+        const std::size_t previous = tail.rfind('\n', tailEnd);
+        const std::size_t start = previous == std::string::npos ? 0 : previous + 1;
+        json header = json::parse(firstLine, nullptr, false);
+        json footer = json::parse(tail.substr(start, tailEnd - start + 1), nullptr, false);
+        if (!header.is_object() || header.is_discarded() ||
+            !footer.is_object() || footer.is_discarded()) {
+            error = "replay source header/footer is invalid";
+            return false;
+        }
+        const std::uint64_t tickRate = header.value("tick_rate", 0ull);
+        const std::uint64_t totalTicks = footer.value("total_ticks", 0ull);
+        if (tickRate == 0 || totalTicks == 0 ||
+            tickRate > std::numeric_limits<std::uint32_t>::max() ||
+            totalTicks > std::numeric_limits<std::uint32_t>::max() ||
+            range.sourceInTick >= range.sourceOutTick ||
+            range.sourceOutTick > totalTicks) {
+            error = "replay source tick range is empty or outside its header";
+            return false;
+        }
+        const auto finalSize = fs::file_size(sourcePath, ec);
+        const auto finalWriteTime = fs::last_write_time(sourcePath, ec);
+        if (ec || finalSize != initialSize || finalWriteTime != initialWriteTime) {
+            error = "replay source changed while being validated";
+            return false;
+        }
+        source = {
+            {"source_id", range.sourceId}, {"source_kind", "replay"},
+            {"path", sourcePath.string()}, {"source_hash", hash},
+            {"source_tick_rate", tickRate}, {"source_total_ticks", totalTicks},
+            {"source_format", "c05-schema-v2"},
+            {"replay_schema_version", header.value("schema_version", 0)},
+            {"record_id", header.value("record_id", footer.value("record_id", std::string()))},
+            {"map_name", header.value("map_name", std::string())},
+            {"map_path", header.value("map_path", std::string())},
+            {"direct_import", true}};
+        return true;
+    }
+    input.clear();
+    input.seekg(0, std::ios::beg);
     json replay;
     try {
         const json::parser_callback_t keepHeaderOnly =

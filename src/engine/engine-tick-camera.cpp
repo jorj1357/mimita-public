@@ -9,6 +9,7 @@
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
 #include "replay/replay-world.h"
+#include "replay/replay-frame-provider.h"
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -1428,6 +1429,9 @@ void engineTickCamera(Engine& engine, float dt)
             }
         }
     }
+    // C09 real 3D provider child: apply exact C06 camera quaternion/roll/FOV
+    // after the engine camera pass so recorded/C04 tracks own every frame.
+    ReplayFrameProvider::applySyntheticCamera(camera);
 
     if (anyFreecam) {
         // WASD + QE movement

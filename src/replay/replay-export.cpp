@@ -9,6 +9,7 @@
 * Does NOT append branded outros for the Windows backend.
 */
 #include "replay/replay-export.h"
+#include "replay/replay-frame-provider.h"
 #include "game/file-bridge-module.h"
 #include "game/job-bridge-module.h"
 
@@ -595,6 +596,12 @@ void updateReplayExport()
             std::error_code ec;
             gJob.rawFileBytes = std::filesystem::file_size(gJob.rawTempPath, ec);
             EXPORTLOG("[EXPORT DEBUG] raw file after close: bytes=%llu", (unsigned long long)gJob.rawFileBytes);
+        }
+
+        if (ReplayFrameProvider::syntheticCaptureActive()) {
+            ReplayFrameProvider::completeSyntheticCapture(gJob.rawTempPath, gJob.outputPath);
+            replayExportTimingFrameEnd();
+            return;
         }
 
         EXPORTLOG("STAGE 8/8: encoding MP4 from raw frames");

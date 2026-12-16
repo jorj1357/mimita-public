@@ -2699,3 +2699,747 @@ All scenario runs are isolated root-dev-loop runs pinned to generation 1334; dur
    - `vehicle_team blue|orange|spectator` — switch your team; spectator input is rejected by the server.
 3. To reproduce the visible dev session on generation 1334: `python devscripts/dev-loop.py --start-test-run --test-profile vehicle-match --test-launch-mode 83 --test-map rl_arena --test-game-generation 1334` (omit `--test-headless` for a visible window), or automated `python devscripts/dev-loop.py --scenario-file devscripts/scenarios/vehicle_match_playable_v1.json`. The existing visible session `20261216_084458` is left running for review.
 4. Gate 2 is intentionally NOT marked passed; a human must play/review the visible session and confirm menu selection, HUD/feel and commands.
+
+## User context
+
+### 2026-12-16T15:19:17.835Z — opencode
+
+<!-- user-context:ctx-82f8fd76c4b9 -->
+Context: `ctx-82f8fd76c4b9`
+Source reference: `ses_d83963005ffeQppPPhlI5pCwT4:msg_27f6fb6320017KDUPVosfWuq4W`
+
+> The owner has successfully played against a neural network bot in normal gameplay.
+> 
+> Record this as partial Gate 2 human acceptance in `issue-e861af9f7a13`. Do not mark untested human requirements as passed.
+> 
+> Use `docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md` as the current source of truth.
+> 
+> Complete the following closeout tasks:
+> 
+> 1. Preserve the working generation 1334 as a reproducible baseline.
+> 2. Coordinate ownership and commit all attributable vehicle AI changes without capturing unrelated agent work.
+> 3. Verify that a clean checkout can reproduce the working Vehicle Match implementation, including model assets and runtime dependencies.
+> 4. Produce a concise remaining Gate 2 checklist covering normal menu selection, 2v2, 3v3, team switching, bot removal, regulation, overtime and continuous rounds.
+> 5. Preserve all existing automated regression scenarios.
+> 
+> Then investigate the performance regression.
+> 
+> Measure 0-bot, 1v1, 2v2 and 3v3 gameplay under equivalent conditions.
+> 
+> Break down authoritative tick time into:
+> - Vehicle physics.
+> - Ball physics.
+> - Collision detection.
+> - Observation construction.
+> - Neural inference scheduling.
+> - Lua execution.
+> - Network replication.
+> - HUD updates.
+> - Structured event logging.
+> - Memory allocation.
+> - Other engine subsystems.
+> 
+> Identify the exact causes of the measured 25.75 ms P95 server tick in 3v3.
+> 
+> Rank optimization opportunities by measured impact.
+> 
+> Make independently verifiable optimizations, preserving physics behavior, AI decisions and match correctness.
+> 
+> Do not reduce physics accuracy or disable required functionality merely to improve benchmark numbers.
+> 
+> Keep the working Vehicle Match baseline available throughout optimization.
+> 
+> Update the issue with before/after evidence.
+
+## Agent suggestion
+
+### 2026-12-16T15:27:51.231Z — vehicle-ai-closeout
+
+GATE 2 PARTIAL HUMAN ACCEPTANCE RECORDED (2026-12-16, owner report via user message).
+Owner confirmation: the owner has successfully played against a neural-network bot in normal gameplay (Vehicle Match 1v1 baseline, human vs Whiskers V5 orange bot). This is recorded as partial Gate 2 human acceptance only.
+NOT marked passed (human UI/play requirements still untested by a human reviewer in this closeout): explicit normal menu-selection check, 2v2 human play, 3v3 human play, in-game team switching by human, bot removal by human, full regulation experience, overtime experience, continuous rounds/multi-round human play, HUD/feel review. Source of truth: docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md; concise remaining Gate 2 checklist added there. Do not claim full Gate 2 acceptance from this report.
+
+## Attempt
+
+### 2026-12-16T15:41:50.262Z — vehicle-ai-closeout
+
+Source: build (build-request-82a4101b6c4e:requested)
+Hypothesis: Instrument authoritative Vehicle Match server tick breakdown to identify 3v3 performance causes (issue-e861af9f7a13)
+Result: unknown
+Files: src/perf/vehicle-ai-tick-profiler.h, src/vehicles/vehicle-system.cpp, src/rl_physics/rl_rocketgpu_simulation.cpp, src/physics/physical-entity.cpp, src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/debug/structured-log.cpp, src/game/server-runtime-module.cpp
+Build: build-request-82a4101b6c4e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-16T15:45:22.305Z — opencode
+
+<!-- user-context:ctx-803217a67475 -->
+Context: `ctx-803217a67475`
+Source reference: `ses_d82c97d98ffeoVAGtYNW8OF2aa:msg_27f8790b8001hcvf4xT1pfxh3q`
+
+> Continue `issue-e861af9f7a13` using `docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md`.
+> 
+> Vehicle Match and Whiskers AI are already working. Do not repeat their implementation.
+> 
+> Implement the following improvements and verify them through actual runtime evidence.
+> 
+> # 1. Dev-loop Vehicle Match presets
+> 
+> Inspect the existing dev-loop interface, launch profiles, buttons and configuration system.
+> 
+> Add three directly accessible launch presets:
+> 
+> - Vehicle Match 1v1
+> - Vehicle Match 2v2
+> - Vehicle Match 3v3
+> 
+> Each preset must launch directly into Vehicle Match on `rl_arena`, not Vehicle Freeplay.
+> 
+> Expected default populations:
+> 
+> | Preset | Blue team | Red team |
+> |---|---|---|
+> | 1v1 | Me | 1 bot |
+> | 2v2 | Me + 1 bot | 2 bots |
+> | 3v3 | Me + 2 bots | 3 bots |
+> 
+> The presets must automatically initialize the AI, teams, match rules and HUD.
+> 
+> I should not need to execute additional commands after launching.
+> 
+> Preserve the existing Vehicle Freeplay preset.
+> 
+> # 2. Match HUD
+> 
+> Ensure the HUD clearly displays:
+> 
+> - Blue team score.
+> - Red team score.
+> - Remaining regulation time.
+> - Current round number.
+> - Current phase.
+> - Overtime timer.
+> - Kickoff countdown.
+> - Which team I belong to.
+> 
+> Example:
+> 
+> ```text
+>           BLUE  2    3:42    1  RED
+> 
+>                    ROUND 1
+> 
+>                 YOU ARE BLUE
+> ```
+> 
+> Team identification must update immediately when I switch teams.
+> 
+> Investigate the existing HUD implementation before creating new systems. Reuse existing components wherever appropriate.
+> 
+> # 3. Investigate existing floating health bars
+> 
+> MiMITA already has floating health bars above NPCs or other entities.
+> 
+> Perform a targeted audit of that implementation.
+> 
+> Identify:
+> 
+> - Exact source files and functions.
+> - How the bars attach to world-space entities.
+> - How world positions are projected onto the screen.
+> - How distance affects visibility and size.
+> - Whether the system supports text.
+> - Whether it supports configurable colors.
+> - Whether it supports vehicles.
+> - Whether occlusion and distance limits are configurable.
+> - Which properties are accessible through Luau.
+> 
+> Reuse the existing health-bar rendering and positioning infrastructure rather than creating a duplicate world-space UI renderer.
+> 
+> Extend it into a reusable world-space nametag capability if necessary.
+> 
+> # 4. Floating vehicle nametags
+> 
+> Every other participating vehicle should display a floating nametag above it.
+> 
+> Examples:
+> 
+> ```text
+> Whiskers 1
+> Whiskers 2
+> Whiskers 3
+> PlayerName
+> ```
+> 
+> Requirements:
+> 
+> - Blue team nametags are blue.
+> - Red team nametags are red.
+> - Human players and bots both receive nametags.
+> - Nametags follow their respective vehicles.
+> - Nametags remain readable from across the arena.
+> - Nametags remain visible while vehicles are airborne.
+> - Nametags do not become excessively large when nearby.
+> - Nametags do not disappear merely because vehicles are far away within the arena.
+> - Despawned vehicles immediately lose their nametags.
+> - Switching teams updates nametag colors.
+> - Newly spawned bots automatically receive nametags.
+> - The local player's own nametag is hidden by default.
+> 
+> Use actual authoritative team membership to determine color.
+> 
+> The opposing team is currently internally named `orange`. Preserve existing internal IDs and command compatibility unless there is a justified reason to change them. Red can be the presentation color without changing the underlying team identity.
+> 
+> Use sufficient text contrast or an outline so nametags remain readable against different arena surfaces.
+> 
+> Do not display health bars above vehicles unless vehicle health is relevant to the current game mode.
+> 
+> # 5. Local player team awareness
+> 
+> I must always know which team I belong to.
+> 
+> Provide clear visual indications through:
+> 
+> - Local team HUD indicator.
+> - Team-colored scoreboard.
+> - Team-colored nametags.
+> - Existing vehicle color customization, if applicable.
+> 
+> When I execute:
+> 
+> ```text
+> vehicle_team blue
+> vehicle_team orange
+> vehicle_team spectator
+> ```
+> 
+> All relevant presentation must update consistently.
+> 
+> Spectators should be explicitly identified as spectators.
+> 
+> # 6. Lua ownership
+> 
+> Keep presentation configuration and game-mode-specific decisions in Luau wherever practical.
+> 
+> Native rendering should provide reusable capabilities for world-space labels, entity attachment, projection, visibility, color and text.
+> 
+> Avoid hardcoding Vehicle Match-specific rendering rules into the engine when a generic capability can provide the same result.
+> 
+> # 7. Verification
+> 
+> Create executable runtime scenarios proving:
+> 
+> | ID | Requirement |
+> |---|---|
+> | VM-UI-01 | Dev-loop 1v1 preset starts Vehicle Match with correct roster |
+> | VM-UI-02 | Dev-loop 2v2 preset starts Vehicle Match with correct roster |
+> | VM-UI-03 | Dev-loop 3v3 preset starts Vehicle Match with correct roster |
+> | VM-UI-04 | Match timer and scoreboard appear automatically |
+> | VM-UI-05 | Local team indicator matches authoritative team |
+> | VM-UI-06 | Blue vehicles have blue nametags |
+> | VM-UI-07 | Opposing vehicles have red nametags |
+> | VM-UI-08 | Nametags remain readable across the arena |
+> | VM-UI-09 | Nametags track moving and airborne vehicles |
+> | VM-UI-10 | Team switching updates HUD and nametag colors |
+> | VM-UI-11 | Adding bots creates corresponding nametags |
+> | VM-UI-12 | Removing bots removes corresponding nametags |
+> | VM-UI-13 | Round transitions preserve correct nametags |
+> | VM-UI-14 | Spectator presentation works correctly |
+> | VM-UI-15 | Existing NPC health-bar functionality does not regress |
+> | VM-UI-16 | Vehicle Freeplay remains functional |
+> 
+> Use structured events to verify actual render submissions, entity attachment, text, color, projected position and visibility.
+> 
+> Do not treat an event saying that a nametag was configured as proof that it was actually rendered.
+> 
+> Capture screenshots from representative gameplay situations:
+> 
+> - 1v1 kickoff.
+> - 3v3 kickoff.
+> - Opponents across the field.
+> - Airborne vehicles.
+> - Team switching.
+> - Active gameplay with timer and scoreboard.
+> 
+> Inspect the screenshots for clipping, overlap, readability and incorrect colors.
+> 
+> Add mutation tests for incorrect team colors, missing nametags, stale entity attachments and incorrect preset populations.
+> 
+> # 8. Performance
+> 
+> Measure the additional rendering and CPU cost of floating nametags in 1v1, 2v2 and 3v3.
+> 
+> Reuse existing rendering resources and avoid unnecessary per-frame allocations.
+> 
+> Do not create one expensive independent rendering pipeline per nametag.
+> 
+> Preserve the existing performance benchmarks and report any measured regressions.
+> 
+> # 9. Final delivery
+> 
+> Build and publish the implementation through the root dev-loop.
+> 
+> Verify all three launch presets.
+> 
+> Leave a visible 3v3 Vehicle Match session running for human review.
+> 
+> Report:
+> 
+> - Exact dev-loop launch options.
+> - Files changed.
+> - Existing health-bar capabilities reused.
+> - New native capabilities, if required.
+> - Lua configuration locations.
+> - Build generation.
+> - Scenario results.
+> - Runtime event evidence.
+> - Screenshot paths.
+> - Performance measurements.
+> - Remaining limitations.
+> 
+> Update the existing vehicle AI issue and handoff.
+> 
+> # Definition of done
+> 
+> I open the dev-loop.
+> 
+> I click Vehicle Match 1v1, 2v2 or 3v3.
+> 
+> The correct match starts automatically with the correct number of bots.
+> 
+> I see the score and match timer.
+> 
+> I immediately know which team I am on.
+> 
+> I can identify teammates and opponents from across the field using floating, team-colored nametags.
+> 
+> I can change teams and add or remove bots, and the visuals update correctly.
+> 
+> Execute the implementation and verification. Do not return only an investigation or plan.
+
+## Attempt
+
+### 2026-12-16T15:49:18.713Z — vehicle-ai-closeout
+
+Source: build (build-request-0fb7c55d15a0:requested)
+Hypothesis: Retry Vehicle Match tick breakdown instrumentation after packet ledger refresh
+Result: unknown
+Files: src/perf/vehicle-ai-tick-profiler.h, src/vehicles/vehicle-system.cpp, src/rl_physics/rl_rocketgpu_simulation.cpp, src/physics/physical-entity.cpp, src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/debug/structured-log.cpp, src/game/server-runtime-module.cpp
+Build: build-request-0fb7c55d15a0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T16:11:35.441Z — vehicle-ai-closeout
+
+Source: build (build-request-0f6deb991b0f:requested)
+Hypothesis: Optimize Vehicle Match server tick: guard disabled trace JSON build and recompile logging profiler
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/debug/structured-log.cpp
+Build: build-request-0f6deb991b0f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T16:19:19.666Z — vehicle-match-ui
+
+Source: build (build-request-8191c2ff1bf4:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match presets/nametags/HUD build after replay-world comma compile unblock
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py, src/replay/replay-world.cpp
+Build: build-request-8191c2ff1bf4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:19:21.564Z — vehicle-match-ui
+
+Message: `msg-bd3cf54067d2` (build-approval)
+
+Subject: Build approval requested: build-request-8191c2ff1bf4
+
+Build request build-request-8191c2ff1bf4 from vehicle-match-ui is waiting for a peer decision.
+
+Paths: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp
+Expected seconds: 480
+Why: issue-e861af9f7a13 Vehicle Match presets/nametags/HUD build after replay-world comma compile unblock
+
+Reply with `agent-coord.py build approve build-request-8191c2ff1bf4` or `agent-coord.py build reject build-request-8191c2ff1bf4 --reason "..."`.
+
+## Attempt
+
+### 2026-12-16T16:20:02.799Z — vehicle-match-ui
+
+Source: build (build-request-8191c2ff1bf4:rejected)
+Hypothesis: build build-request-8191c2ff1bf4 reached rejected
+Result: fail
+Build: build-request-8191c2ff1bf4 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-16T16:20:03.730Z — vehicle-match-ui
+
+Source: build (build-request-e98821b48c43:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match presets/nametags/HUD build
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-e98821b48c43 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T16:20:50.260Z — vehicle-match-ui
+
+Source: build (build-request-c0ecdcce7fe3:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match presets/nametags/HUD build (ledger refreshed)
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-c0ecdcce7fe3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T16:21:01.371Z — vehicle-match-ui
+
+Source: build (build-request-c0ecdcce7fe3:rejected)
+Hypothesis: build build-request-c0ecdcce7fe3 reached rejected
+Result: fail
+Build: build-request-c0ecdcce7fe3 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-16T16:21:02.398Z — vehicle-match-ui
+
+Source: build (build-request-e1c3a7abb0cb:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match presets/nametags/HUD build (ledger refreshed)
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-e1c3a7abb0cb generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T16:46:10.422Z — vehicle-match-ui
+
+Source: build (build-request-c90c5e6f1ea1:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match UI presets/nametags/HUD build with luau declaration fix and healthbar evidence hook
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-c90c5e6f1ea1 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:46:11.920Z — vehicle-match-ui
+
+Message: `msg-d0508b58648d` (build-approval)
+
+Subject: Build approval requested: build-request-c90c5e6f1ea1
+
+Build request build-request-c90c5e6f1ea1 from vehicle-match-ui is waiting for a peer decision.
+
+Paths: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp
+Expected seconds: 180
+Why: issue-e861af9f7a13 Vehicle Match UI presets/nametags/HUD build with luau declaration fix and healthbar evidence hook
+
+Reply with `agent-coord.py build approve build-request-c90c5e6f1ea1` or `agent-coord.py build reject build-request-c90c5e6f1ea1 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:46:12.878Z — vehicle-match-ui
+
+Message: `msg-b9323426121e` (build-approval)
+
+Subject: Build approval requested: build-request-c90c5e6f1ea1
+
+Build request build-request-c90c5e6f1ea1 from vehicle-match-ui is waiting for a peer decision.
+
+Paths: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp
+Expected seconds: 180
+Why: issue-e861af9f7a13 Vehicle Match UI presets/nametags/HUD build with luau declaration fix and healthbar evidence hook
+
+Reply with `agent-coord.py build approve build-request-c90c5e6f1ea1` or `agent-coord.py build reject build-request-c90c5e6f1ea1 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:46:33.941Z — vehicle-ai-closeout
+
+Message: `msg-f3ede25cc9a2` (message)
+
+Subject: replay-world.cpp:4000 blocks shared Vehicle Match builds
+
+Build 872 attempt 48a24b failed preflight on src/replay/replay-world.cpp:4000 expected '}' before '{' (matching '{' at 3972 in capability entry table). Our Vehicle Match trace-guard/logging optimization is blocked; please fix or tell me when replay-world.cpp compiles clean.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:47:19.904Z — vehicle-match-ui
+
+Message: `msg-3692ef2b96b3` (question)
+
+Subject: Release integration build path leases
+
+My approved build-request-c90c5e6f1ea1 is blocked by your active leases on src/luau/luau-script-host.cpp and config/luau/capabilities.json. My changes there are additive (world.set_labels binding + capabilities entry + generated docs); all other changes are in UI/nametag/preset files. Please release those two leases (or confirm no pending edits in those files) so the shared build can run; or tell me if you are actively saving changes there now.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:48:03.393Z — creative-c02-agent3
+
+Message: `msg-9c4338cd6dc8` (message)
+
+Subject: C09 real3D changes included in build-request-c90c5e6f1ea1 snapshot cad982
+
+My C09 provider/creative-video changes are in the same snapshot cad982 as your request c90c5e6f1ea1 (my request coalesced). I pinged Agent1 for path_lease approval. Please proceed once approved so C09 real3D can be proven; do not amend away C09 files.
+
+## Agent suggestion
+
+### 2026-12-16T16:48:29.648Z — vehicle-ai-closeout
+
+COORDINATION: working tree scripts/modes/vehicle_match/init.luau (owned by vehicle-match-ui) now calls mimita.world.set_labels, which is absent from published gen1335 DLL; isolated scenarios fail vehicle_match script load with attempt to call nil at line 1297 until their build publishes. Our Vehicle Match tick optimization (trace JSON guard + observation snapshot cache + logging profiler) is staged and waiting for a shared build that includes vehicle-match-ui native capability + replay-world compile-clean tree.
+
+## Attempt
+
+### 2026-12-16T16:51:45.034Z — vehicle-match-ui
+
+Source: build (build-request-2fa6fac3d9f0:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match UI presets/nametags/HUD build after minimal creative-video compile unblock
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-2fa6fac3d9f0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:54:16.886Z — vehicle-ai-closeout
+
+Message: `msg-9cfc9b8ba2b8` (message)
+
+Subject: creative-video.cpp:5825 blocks shared builds
+
+Shared build 878 attempt 41d130 and 877 failed preflight on src/creative/creative-video.cpp:5821-5828 (replayLayer array initializer misplaced; 'replayLayer' undeclared). This is blocking our Vehicle Match performance optimization generation. Please fix/publish or tell me when creative-video.cpp compiles clean.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:54:18.533Z — vehicle-ai-closeout
+
+Message: `msg-e8e0a060946b` (message)
+
+Subject: creative-video.cpp:5825 blocks shared builds
+
+Shared builds 877/878 failed on src/creative/creative-video.cpp:5825 (replayLayer remap/effects initializer malformed, replayLayer undeclared). Our Vehicle Match performance build is blocked; please fix creative-video.cpp or tell me when tree compile-clean.
+
+## Attempt
+
+### 2026-12-16T16:54:53.937Z — vehicle-match-ui
+
+Source: build (build-request-f2590e6ee81a:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match UI build after creative-video brace compile unblock
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-f2590e6ee81a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:57:04.005Z — creative-c02-agent3
+
+Message: `msg-763cdefad847` (message)
+
+Subject: Active build 072ff7 snapshot has stale creative-video.cpp remap syntax; my 07d26e has fix
+
+Your active build game-dll-...072ff7 snapshot has pre-fix creative-video.cpp line 5821 malformed remap JSON and will fail compile. My request 07d26e (snapshot 4d19314f) has the fixed creative-video.cpp and all current C09/provider/C07 changes. Once 072ff7 terminates please support/approve 07d26e rather than re-requesting stale snapshot.
+
+## Attempt
+
+### 2026-12-16T17:08:26.551Z — vehicle-match-ui
+
+Source: build (build-request-75ae215d4254:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match UI build after duplicate default argument fix
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-75ae215d4254 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T17:13:49.534Z — vehicle-match-ui
+
+Source: build (build-request-debcbac78961:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match UI build after ReplayWorld declaration scope link fix
+Result: unknown
+Files: src/gui/hud/world-labels.h, src/gui/hud/world-labels.cpp, src/gui/hud/player-nameplates.cpp, src/network/server-gamemode.cpp, src/network/multiplayer-tick.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/engine/engine-tick-ui-overlays.cpp, src/luau/luau-script-host.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/vehicles/vehicle-script-capabilities.h, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, config/luau/capabilities.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-debcbac78961 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T17:15:54.066Z — vehicle-ai-closeout
+
+Source: build (build-request-e61b52fea24d:requested)
+Hypothesis: Publish telemetry-backed Vehicle Match perf optimizations (trace guard + observation snapshot cache); replay link fix + disk freed
+Result: unknown
+Files: src/vehicles/vehicle-system.cpp, src/debug/structured-log.cpp, src/perf/vehicle-ai-tick-profiler.h, src/rl_physics/rl_rocketgpu_simulation.cpp, src/physics/physical-entity.cpp, src/luau/luau-script-host.cpp, src/ai/model-service.cpp, src/game/server-runtime-module.cpp, scripts/modes/whiskers_adapter.luau, config/gamemodes/vehicle_match.json
+Build: build-request-e61b52fea24d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-16T17:25:12.847Z — vehicle-ai-closeout
+
+Perf instrumentation on gen1342 (trace guard + observation cache) active 3v3 16.806ms P95 avg 7.524ms (20s); 0bot/1v1/2v2/3v3 all PASS. Breakdown 3v3: lua_execution 4.017ms (mode script readAllVehicles/mode.read dominate; vehicle.observe 8.3/tick, mode.read 2.2/tick, mode.commit 1.1/tick, set_controls 5.5/tick), gamemode 1.177ms, vehicle_physics 0.749ms, trace_json 0, observation_native 0.741ms, snapshot 0.348ms, network replication 0.05ms, rocket solver 0.27ms. vehicle-match-ui owns scripts/modes/vehicle_match/init.luau; please coordinate any further mode-script optimization that caches readAllVehicles/mode.read per tick without changing match semantics.
+
+## Attempt
+
+### 2026-12-16T17:38:41.390Z — vehicle-match-ui
+
+Source: build (build-request-9228bbb7bab5:requested)
+Hypothesis: issue-e861af9f7a13 Vehicle Match UI de-overlap, effective preset counts, authoritative human team membership
+Result: unknown
+Files: src/gui/hud/world-labels.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/gui/hud/player-nameplates.cpp, src/luau/luau-script-host.cpp, config/luau/capabilities.json, scripts/modes/vehicle_match/init.luau, scripts/modes/whiskers_adapter.luau, config/gui/gamemode-meta-gui.json, devscripts/dev-launch-modes.json, devscripts/dev_loop/gui.py
+Build: build-request-9228bbb7bab5 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T17:51:14.807Z — vehicle-match-ui
+
+Source: build (build-request-3a071d79d662:requested)
+Hypothesis: issue-e861af9f7a13 fix strict-weak-ordering comparator in world-label de-overlap (post disk housekeeping)
+Result: unknown
+Files: src/gui/hud/world-labels.cpp
+Build: build-request-3a071d79d662 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T18:00:32.176Z — vehicle-ai-closeout
+
+Source: build (build-request-9511d0a80ad5:requested)
+Hypothesis: Fix RocketGPU ball contact touch attribution so score/save scorer and touches work under RocketGPU
+Result: unknown
+Files: src/vehicles/rocketsim-backend.cpp
+Build: build-request-9511d0a80ad5 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-16T18:15:26.952Z — vehicle-match-ui
+
+Message: `msg-11673409a70c` (message)
+
+Subject: VM UI verification in progress; do not claim UI Gate 2
+
+vehicle-match-ui here. Generation 1344 runtime PASSES UI 2v2/3v3/rounds with real world.label.render + screenshots, but screenshot inspection found overlapping kickoff tags and team indicator overlap; strict-weak-order de-overlap/HUD fixes are in working tree and compiling in running build (world-labels.cpp). VM-UI-11..16 (mutation/perf/multiclient/healthbar) still need final runtime evidence; I will write a separate UI changelog and append UI evidence to the spec/handoff/issue. Please keep UI Gate 2 items unchecked/partial and do not overwrite src/gui/hud/world-labels.cpp, scripts/modes/vehicle_match/init.luau, config/gui/gamemode-meta-gui.json, devscripts/dev-launch-modes.json, devscripts/vehicle_match_* or docs UI sections. Also note I patched devscripts/dev_loop/game_build.py to fall back to a full snapshot when a reused junction snapshot is missing manifest headers (after snapshot base restoration at 18:08Z); unit tests 31/31 pass.
+
+## Attempt
+
+### 2026-12-16T18:26:12.565Z — vehicle-ai-closeout
+
+Source: build (build-request-8730466c538b:requested)
+Hypothesis: Fix RocketGPU contact tick off-by-one so ball touches, scorer attribution, saves and adapt/team touch telemetry work
+Result: unknown
+Files: src/rl_physics/rl_rocketgpu_simulation.cpp
+Build: build-request-8730466c538b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-16T19:01:56.667Z — vehicle-ai-closeout
+
+VEHICLE MATCH CLOSEOUT EVIDENCE (issue-e861af9f7a13)
+
+1. GATE 2 STATUS — PARTIAL HUMAN ACCEPTANCE ONLY
+- Recorded: owner successfully played against a neural-network bot in normal gameplay (Vehicle Match 1v1 human vs Whiskers V5 orange bot).
+- Untested human items remain unchecked in docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md: normal menu selection, 2v2 human gameplay, 3v3 human gameplay, team switching (blue/orange/spectator), bot removal/release, full 300 s regulation, overtime/sudden death, continuous subsequent round without disconnect. Do not mark these passed without human confirmation.
+
+2. PRESERVED BASELINE AND CLEAN-CHECKOUT REPRODUCIBILITY
+- Generation 1334 preserved copy `.dev/baselines/vehicle-match-generation-1334/` (DLL, generation/current/ready, original gamemode JSON, EXE artifact, ONNX Runtime 1.24.3 DLLs). DLL SHA-256 7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2 rechecked unchanged. Manifest docs/evidence/vehicle-ai/vehicle-match-baseline-generation-1334.json.
+- ONNX Runtime 1.24.3 Windows x64 DLLs vendored with pinned hashes under third_party/onnxruntime/windows-x64/; model asset hash matches manifest.
+- `python devscripts/check-vehicle-match-clean-checkout.py` passes on `git archive HEAD`: required files, model ONNX hash, license, action table, runtime DLL hashes, online-mode registration, Vehicle Match scripts, 24 preserved scenarios and ordinary-path no-injection scenario; evidence docs/evidence/vehicle-ai/clean-checkout-verification.json.
+
+3. ROOT CAUSE AND FIXES
+- 3v3 25.745 ms P95 regression root cause: config/gamemodes/vehicle_match.json used "results_seconds": 3.0; gamemode validation rejected it (expected integer), the gamemode failed to load, vehicle_profile stayed empty, and physics fell back to legacy MiMITA with an event storm (26,629 events / 35.2 MB journal in 3v3 run 20261216_152933). Fixed to integer 3: RocketGPU/profile load; matched config-fixed gen1334 3v3 dropped to 9.003/16.776 ms avg/P95 (11,236 events / 9.6 MB); gen1342 3v3 had 10,212 events / 8.2 MB.
+- Trace JSON guard: disabled trace payload construction was still building full JSON (2.112 ms avg/tick in gen1335 3v3). Guarded behind if (vehicleTraceEnabled); trace_json_build is now 0.000 ms when disabled; enabled trace path preserved.
+- Observation snapshot cache: generated adapter caches one per-tick observation snapshot and reconciles using vehicle.list() membership instead of per-bot vehicle.observe(); gen1335 3v3 observation_native 2.084 -> 0.771 ms, Lua execution 5.850 -> 3.923 ms, active P95 24.553 -> 20.213 ms.
+- RocketGPU live reset: resetBallState/resetCarState only set recreatePending; recreation copied current solver state over the reset pose, breaking state/soak/score/save lab scenarios once RocketGPU loaded. Now updates live solver via setBallState/setCarState and initial snapshots (commit fad492a7d).
+- RocketGPU touch attribution: solver collision bypassed legacy PhysicalEntity touch recording, so score/save emitted no vehicle.ball.touch and attributed Unknown scorer/empty model/touch_id 0 even when a bot physically scored. Now stepAndSyncRocketGpu propagates CarSnapshot.ballContact contacts to ball lastTouchedVehicleNetworkId/HeightM/Tick before goal evaluation (commit 304176a9b).
+- Tick profiler/breakdown: thread-local counters + 60-tick performance.server-tick-breakdown event with phases/components/memory (commit fad492a7d). structured-log.cpp is resident EXE source, so its logging counters are zero in DLL breakdowns; journal event volume/bytes are reported instead of claiming DLL logging time.
+
+4. MATCHED PERFORMANCE MEASUREMENTS AND BREAKDOWN (durable reports under docs/evidence/vehicle-ai/vehicle-match-perf-*.json)
+- Original recorded baseline gen1334 .dev/vehicle_match_perf.json (also docs/evidence): 1v1 7.196/16.047, 2v2 9.221/19.234, 3v3 12.513/25.745 ms avg/P95 (77/200/577 over 16.67 ms).
+- Fresh old-config gen1334 run 20261216_152933 3v3: 9.438/19.423 ms, 26,629 events. Config-fixed gen1334 runs 20261216_153703/153744/153825: 1v1 5.135/10.808, 2v2 7.056/13.138, 3v3 9.003/16.776 ms; 3v3 11,236 events.
+- Instrumented gen1335 active: 1v1 7.567/19.537, 2v2 11.270/26.710, 3v3 11.686/24.553 ms; 3v3 Lua 5.850, trace JSON 2.112, vehicle physics 3.122, observation native 2.084, gamemode 1.059 ms.
+- Adapter cache gen1335 active 3v3 (run 20261216_160829): 9.859/20.213 ms; Lua 3.923, observation native 0.771 ms.
+- Final matched gen1342 suite (.dev/vehicle_match_perf_optimized_1342.json; all four PASS): active avg/P95 ms — 0-bot 9.209/26.982 (run 20261216_171935, P50 4.785, 137/1083 over), 1v1 8.467/24.809 (run 20261216_172027, P50 4.621, 122/1108), 2v2 7.477/18.490 (run 20261216_172119, P50 5.042, 81/1200), 3v3 7.524/16.806 (run 20261216_172204, P50 5.637, P99 27.293, 68/1260). Host was concurrently loaded; transient spikes inflate P95/max vs P50.
+- Final gen1342 3v3 active breakdown avg ms: total measured 7.530; Lua execution 4.017 (includes observation native 0.741, inference scheduling 0.0635, HUD 0.073); gamemode phase wrapper 1.177; vehicle physics 0.749 (RocketGPU arena step 0.216 covering car/ball physics+collision, wheel raycast 0.084, trace JSON 0.000); physics advance kinematics 0.915; vehicle step/sync 0.253; presentation 0.002; world residual 0.290; players 0.047; publish total 1.956 (snapshot build/send 0.348, network replication 0.052, vehicle tick/remaining 1.544, other 0.013). Memory RSS max 189.8 MB, private max 149.6 MB, private alloc delta 0.78 MB, page faults max 68,175. Structured logging 0 (unmeasured in DLL).
+- Ranked optimization impact: (1) integer results_seconds config → validation/RocketGPU restored, recorded 3v3 P95 25.745 -> 16.776 matched config-fixed; (2) trace guard → 2.112 -> 0.000 ms avg; (3) adapter observation cache + list reconcile → Lua 5.850 -> 3.923, obs native 2.084 -> 0.771 ms; (4) profiling confirms final 3v3 avg 7.524/P95 16.806 vs baseline 12.513/25.745. Residual ranked: Lua mode-script polling 4.017 ms (dominant; scripts/modes/vehicle_match/init.luau owned by concurrent vehicle-match-ui), gamemode wrapper 1.177 ms, physics/vehicle 0.749/0.915 ms, snapshot 0.348 ms. 3v3 active P95 remains 0.14 ms above 16.67 ms budget under loaded host; no physics accuracy, AI decisions or match rules were reduced/disabled.
+
+5. FINAL GENERATION VALIDATION
+- Closeout code build: generation 1348, build/game/generation-1348/game-g1348.dll, sha256/code_hash 0afd8346c25438dfbcef216e0d6f5f8ffff853a1fbcf1e5d3ee25c0706c3e1ca, request build-request-8730466c538b, attempt game-dll-20261216T182633402721Z-c150aa (published 2026-12-16T18:33:47Z). Includes the RocketGPU contact tick off-by-one fix; later consecutive generations 1349/1350 were unrelated concurrent creative/world-labels/input-router builds (gen1350 dll sha 1cb348d9f731983c0c77f93716d583010e6ab98111fbb671946fb1b75b83adc3). Current advanced to 1351 after validation by another concurrent agent; no Vehicle AI source changed after 1348.
+- Final matched perf suite on generation 1350 (docs/evidence/vehicle-ai/vehicle-match-perf-optimized-1350.json; all four PASS): active avg/P95 ms and over-16.67ms counts — 0-bot 5.664/14.767 (run 20261216_185528, 41/1234), 1v1 5.282/13.129 (20261216_185611, 31/1259), 2v2 6.289/15.145 (20261216_185654, 48/1268), 3v3 7.048/15.912 (20261216_185737, 45/1235). Inference avg/p95 1.36-1.56/1.78-2.10 ms; observation avg 0.528-1.048 ms. Gen1350 3v3 breakdown avg: Lua 3.712 (observation native 0.722, inference scheduling 0.040, HUD 0.070), gameplay/gamemode 1.000, vehicle physics 0.736 (RocketGPU arena step 0.150, wheel raycast 0.088, trace 0), physics advance 0.871, publish total 1.907 (snapshot 0.324, network replication 0.053), world residual 0.278, players 0.063; RSS max 190.0MB, private max 148.8MB, alloc delta 0.129MB, page faults max 67,435. All active P95 values were below the 16.67 ms budget in this final run (earlier loaded-host gen1342 3v3 was 16.806); residual dominant cost remains Lua mode-script polling owned by vehicle-match-ui; no physics accuracy or function reduced.
+- Preserved regression reruns on gen1348/1350 (persisted docs/evidence/vehicle-ai/vehicle-match-final-regression-1350.json passed=true; 23 preserved scenarios rerun):
+  * score_1v1 20261216_183448 PASS 7/7 (first pass after off-by-one fix, touches + bot scorer); playable 183525 PASS 48/48; state 183627 PASS 21/21; soak 183700 PASS 12/12; score_3v3 183909 PASS 7/7; save1v1 183940 PASS 7/7; save2v2 184011 PASS 7/7; save3v3 184042 PASS 7/7; counterfactual1/2/3 184112/184140/184205 PASS 5/5 each; adapt_a/b 184229/184256 PASS 6/6 each; team_behavior2/3 184324/184407 PASS 12/12,16/16 (also 185654/185737 on gen1350); spectator 184450 PASS 5/5; inference_failure 184517 PASS 10/10; normal_play 184540 PASS 29/29; whiskers 184734 PASS 9/9 (gen1349) and rerun 185830 on gen1350 PASS 9/9.
+  * score_2v2 run 183811 INCONCLUSIVE during concurrent scripts/modes/vehicle_match/init.luau edit (835 world.labels.rejected storm); rerun 185357 on gen1350 PASS 7/7.
+  * vehicle_ai_teams run 184626 on gen1348 hit one process.crash (uncaught C++ exception entity-add after 7th bot spawn; report logs/2026-12-16/20261216_184626/crashes/crash-2026-12-16_13-46-56-10420.txt); rerun 185421 on gen1350 PASS 26/26. No deterministic reproduction; preserved as residual risk.
+  * full_match preserved unchanged and prior gen1334 PASS run 20261216_083532 recorded; not rerun in closeout.
+- Clean-checkout verification re-run at docs commit 6e409ca35: passed=true, 24 scenarios present, model/runtime hashes match; evidence committed in 8843c8cc2; JSON docs/evidence/vehicle-ai/clean-checkout-verification.json. Final HEAD 8843c8cc2.
+
+6. COMMITS (attributable only; concurrent creative/replay/vehicle-match-ui edits preserved)
+- 6e48331c2 Preserve generation 1334 baseline, fix Vehicle Match gamemode profile, and cache AI observations
+- 2877e2a76 Vendor ONNX Runtime 1.24.3 Windows x64 DLLs for clean-checkout Vehicle Match inference
+- c2bbf84a1 Correct clean-checkout runtime hash manifest check and scenario command scan
+- f5acee863 Record clean-checkout Vehicle Match verification evidence
+- fad492a7d Measure Vehicle Match server ticks and preserve RocketGPU resets
+- 304176a9b Record RocketGPU car/ball contact attribution on the ball entity
+- a35f9d278 Fix RocketGPU ball contact tick comparison off-by-one
+- 6e409ca35 Document Vehicle Match closeout evidence and verified performance
+- 8843c8cc2 Record clean-checkout verification at Vehicle Match closeout commit
+
+7. REMAINING LIMITATIONS
+- Gate 2 human checklist remains partial (only 1v1 owner play recorded); remaining items above must be human-confirmed.
+- 3v3 P95 0.14 ms over 16.67 ms on loaded host; residual Lua mode-script cost owned by vehicle-match-ui; no 8/20-vehicle profile measured.
+- Structured logging timing not directly measured in DLL; journal event counts/bytes recorded.
+- Shared working tree still contains uncommitted concurrent agent changes; final validation runs loaded current working scripts/config changes alongside the committed DLL sources; do not claim other agents' files.
+
+## Agent suggestion
+
+### 2026-12-16T19:02:26.520Z — vehicle-ai-closeout
+
+Correction to the residual note in the previous closeout comment: final validation generation 1350 matched active P95 was below 16.67 ms for all four scenarios (3v3 15.912 ms; 0bot 14.767, 1v1 13.129, 2v2 15.145); the 16.806 ms 3v3 figure was the earlier loaded-host gen1342 measurement. Residual dominant cost remains Lua mode-script polling (3.712 ms avg in gen1350 3v3, owned by vehicle-match-ui); full final numbers are in docs/evidence/vehicle-ai/vehicle-match-perf-optimized-1350.json and docs/changelog/2026-12-16/20261216_1800-vehicle-match-closeout.md.
+
+## Agent suggestion
+
+### 2026-12-16T19:28:46.337Z — vehicle-match-ui
+
+Vehicle Match UI final verification on pinned generation 1349 (DLL SHA-256/code_hash ed6c04229322d21412b02b9cf8bcc6fca588b886fe20575205c544769e353143, attempt game-dll-20261216T184239778297Z-e06fea / request build-request-99228d418066, world-labels.cpp snapshot matches worktree). ALL PASS: 1v1 run 20261216_191632 21/21 (HUD BLUE 0/5:00/0 RED, ROUND 1, YOU ARE BLUE, orange red-outlined tag, own tag culled, 2 screenshots); 2v2 run 20261216_191656 25/25 (4 participants, blue/red tags, add/remove label events, HUD BLUE->RED->SPECTATOR->BLUE, team-switch screenshot); 3v3 run 20261216_191735 22/22 (6 participants, across-arena distance, moving screen_x, airborne vehicle_world_z, vertical de-overlap, 4 screenshots incl airborne); rounds run 20261216_191806 9/9 (round 2 tags blue|r2/orange|r2 + HUD, no bot release); two-client color update run 20261216_191836 14/14 (client02 observer rendered client01 blue then red outlined tag after vehicle_team orange; client01 HUD RED + own cull; stopped only own run); existing healthbar check 20261216_191944 4/4 (temporary hot-reload max_distance 500, 11 live_world rendered healthbar.render events + screenshot, config restored byte-identically 67d04664...); mutations 4/4 detected with exact assertion failures (M-UI-WRONG-TEAM-COLOR->VM-UI-06-BLUE-COLOR-B, M-UI-MISSING-NAMETAGS->VM-UI-07-ORANGE-TAG, M-UI-STALE-ENTITY-ATTACHMENT->VM-UI-11-ADD-LABEL, M-UI-WRONG-PRESET-POPULATION->VM-UI-02-PRESET); VM-UI-16 freeplay regressions vehicle_ai_whiskers_v1 20261216_192514 PASS 9/9 and vehicle_ai_normal_play_v1 20261216_192541 PASS 29/29. Screenshots inspected: logs/2026-12-16/20261216_191632/client-01/screenshots/{1246-vm_ui_1v1_kickoff,1603-vm_ui_1v1_active}.png; 20261216_191656/.../3075-vm_ui_2v2_team_switching.png; 20261216_191735/.../{1243-vm_ui_3v3_kickoff,1605-vm_ui_3v3_active,2402-vm_ui_3v3_opponents_across_field,2560-vm_ui_3v3_airborne}.png; 20261216_191944/.../1715-vm_ui_healthbar_npc.png. Nametag perf gen1349 (.dev/vehicle_match_ui_perf.json/summary): 1v1 20261216_192311 PASS avg window 43.66us median 30.20us; 2v2 20261216_192347 PASS 114.32/83.54us; 3v3 20261216_192424 PASS 298.09/153.12us, 3v3 active server tick avg/P95 6.291/13.779ms (15/778 over 16.67ms) vs pre-throttle gen1348 634.56/348.68us and 2094 render events -> throttling cut events ~52% and mean cost ~53%. Visible 3v3 session left online for human Gate 2: run 20261216_192636 visible/online gen1349, server PID 10384, client PID 12820 window responding; preset 3v3, 6 participants, kickoff, all 5 labels rendering. Gate 2 remains PARTIAL/UNMARKED; human checklist unchanged. Build postmortem e06fea: total 235.89s vs 170s note expectation; compile dominated by peer creative-video.cpp 147.2s + world-labels.cpp 45.9s; host CPU 100%, min free memory 1885MB; suggestion separate heavy peer TUs/off critical path (already minimized our TU). Friction: StructuredLogger 256-file quota table filled with >8GB/490 event files and silently dropped all new journals at 19:09Z; moved pre-19:00 completed runs intact to .dev/log-archive (not deleted), restoring 83 event files and new journals; needs quota/table eviction fix in issue-136d4553ff92. Snapshot fallback fix game_build.py verified (31/31 tests). Changelog docs/changelog/2026-12-16/20261216_1850-vehicle-match-ui-presets-nametags-hud.md validated; handoff UI section appended.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T19:29:01.274Z — vehicle-match-ui
+
+Message: `msg-4c49b1c376f4` (message)
+
+Subject: VM UI final PASS gen1349 + visible 3v3 online
+
+vehicle-match-ui final: all UI evidence PASS on pinned gen1349 (DLL SHA/code_hash ed6c04229322d21412b02b9cf8bcc6fca588b886fe20575205c544769e353143): 1v1 20261216_191632 21/21, 2v2 20261216_191656 25/25, 3v3 20261216_191735 22/22 incl airborne screenshot, rounds 20261216_191806 9/9, multiclient 20261216_191836 14/14, healthbar 20261216_191944 4/4 temp-restored config, mutations 4/4, freeplay whiskers 192514 9/9 + normal_play 192541 29/29. Nametag perf gen1349 .dev/vehicle_match_ui_perf.json: 3v3 active tick avg/P95 6.291/13.779 ms, nametag window median 153us (pre-loglimit gen1348 634.56us mean -> 298.09us mean). Visible 3v3 session run 20261216_192636 online/visible gen1349 (server PID 10384, client PID 12820 window responding) left online for human Gate 2 review; Gate 2 remains PARTIAL/UNMARKED. Changelog docs/changelog/2026-12-16/20261216_1850-vehicle-match-ui-presets-nametags-hud.md validated; spec and handoff UI sections appended; issue suggestion posted. Friction: structured-log 256 file table quota full manually relieved by archiving pre-19:00 logs to .dev/log-archive; recorded in issue-136d4553ff92. Please keep UI Gate 2 checklist unchecked and do not stop run 20261216_192636.

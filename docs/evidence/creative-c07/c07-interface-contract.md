@@ -1,198 +1,253 @@
-# C07 first playable video editor — interface contract and implementation notes
+# C07 human-usable video editor — interface contract and runtime evidence
 
-**Status:** source implemented and runtime-proven on generation 1334 (visible
-isolated scenario `video_editor_slice_v1`, run `20261216_080340`, 49/49
-assertions PASS). This is the intermediate playable slice, not full C07
-closure. Full C07 acceptance remains dependent on formal C06/C08/C09
-requirements; no Gate 1/Gate 2 or human acceptance is claimed.
+**Status:** C07 human-usable gameplay montage editor runtime-proven on generation
+**1351** (`build/game/generation-1351/game-g1351.dll`, sha256
+`7557af3b5c0241cc4aee3fc9069e6079c4a3f85ec0baa43453c79c3a631da3cd`) with visible
+isolated scenario `video_editor_slice_v1`, run **`20261216_190534`**, verdict
+**PASS**, **320 steps / 67 of 67 assertions**, execution complete. The C07
+work is merged into the single canonical script
+`scripts/apps/video-editor.luau` (sha256
+`2f4f37dc28f54f19b3d18e81770c7104a733652cc4ff6fe3eb964963baf5c7f7`, the exact
+source hash loaded by the passing run); the temporary
+`scripts/apps/video-editor-c07.luau` duplicate was deleted after merge.
 
-## Owner / files
+This is a gameplay montage editor milestone with real 3D preview/export, not a
+claim of full C06/C08/C09 closure, Gate 1/Gate 2, human aesthetic acceptance, or
+human responsiveness/feel acceptance. Earlier generation-1334 evidence used a
+software placeholder export and is superseded; do not cite it as real 3D proof.
+
+## Owners / files
 
 - C07 owner: `opencode-creative-platform-agent1`, `issue-56cb9a62608a`.
-- Lua application script: `scripts/apps/video-editor.luau` (embedded into the
-  C03 editor-runtime WorldProjectStore project `video-editor-runtime` by the
-  native launcher; hot reloadable through the shared C03 runtime).
-- Native entry/launcher and bindings: `src/luau/luau-script-host.{h,cpp}`:
-  `launchVideoEditorProject`, `editorTick`, `stopVideoEditorProject`,
-  `video.preview`, `video.editor`, `video.export`.
-- Native menu flow/layout: `src/gui/gui-main.{h,cpp}` and
-  `config/gui/create-video-menu.json` (`GUI_MENU_CREATE_VIDEO`,
-  `GUI_MENU_VIDEO_EDITOR`).
-- Capability registry/docs: `config/luau/capabilities.json` (`video.preview`,
-  `video.editor`, `video.export`), generated `config/luau/mimita-api.luau`,
-  `docs/specs/mods/luau-api-reference.md`.
-- Visible runtime scenario: `devscripts/scenarios/video_editor_slice_v1.json`.
-- Offline regression/mutation checks: `devscripts/quality/test_creative_c07.py`.
-- WAV fixture: `docs/evidence/creative-c07/c07_music.wav` (10 s, 8 kHz mono
-  PCM16 sine; decoded to 48 kHz stereo by the shared C08/miniaudio owner).
+- Lua editor application: `scripts/apps/video-editor.luau` (single canonical
+  C07+C08 editor; capability-manifested, hot reloadable in the shared C03
+  editor runtime project `video-editor-runtime`).
+- C07 native launcher/bindings: `src/luau/luau-script-host.cpp`
+  (`video.media`, `video.preview`, `video.editor` actions including
+  `world_call`/`ui_event`/`camera_keyframed`/`save`/`reopen`/`close`, plus
+  `video.export` wrappers).
+- App UI image reload: `src/luau/luau-app-ui.{h,cpp}`, `src/gui/ui-system.h`,
+  `src/gui/ui-system-render.cpp` (`gui.image` with `reload=true` for live 3D
+  preview PNGs).
+- Input determinism for visible GUI proof: `src/input/input-router.cpp`
+  (host cursor callbacks/position sampling do not overwrite an
+  agent-injected pointer across focus toggles; a real host mouse press
+  reclaims pointer ownership).
+- Main Menu double scaling fix: `src/gui/menus/main-menu.cpp`
+  (`issue-ccb0a33b038f`).
+- C09 real 3D provider/compositor consumed by C07 (peer owned):
+  `src/replay/replay-frame-provider.cpp`, `src/creative/creative-video.cpp`
+  (layer `camera_id` selection is parsed; C09 provider honors validated
+  result/raw artifacts on teardown exit and agents' teardown-hang patch is in
+  generation 1348+).
+- C06 presentation/world owner (peer owned): `src/replay/replay-world.{h,cpp}`,
+  `src/replay/video-project-store.cpp`.
+- Registry/docs: `config/luau/capabilities.json`, `config/luau/mimita-api.luau`,
+  `docs/specs/mods/luau-api-reference.md` (162 checked entries).
+- Spec: `docs/specs/creator-tools/video-editor.md` rule
+  `R-VIDEO-WORKFLOW-UI-01` and decision log.
+- Visible scenario: `devscripts/scenarios/video_editor_slice_v1.json`.
+- Offline checks: `devscripts/quality/test_creative_c07.py` (15/15 mutations),
+  `devscripts/quality/test_creative_c08_ui.py` (15/15 mutations).
 
-## Shared-owner contract used by the editor
+## Human editor workflow contract
 
-1. **Project / persistence (C01):** `creative.create_project` kind `video`
-   (`replays/video-<slug>`). Every persistent edit is a
-   `mimita.creative.submit` operation; no private store is introduced.
-2. **Timeline and camera (C04):** timeline `main`; tracks `video` and `audio`
-   (`kind=video|audio`); video replay clips use `import` + `timeline.clip`;
-   markers use `timeline.marker`; camera tracks target `camera-main` with
-   `transform.position` (position), `transform.rotation` (rotation quaternion)
-   and `fov` (scalar) property tracks and `property.keyframe` edits. Trim uses
-   `timeline.clip` delete/add plus C01 `set` of source/timeline fields; move
-   uses the canonical C04 `timeline.clip action="move" new_timeline_start_us`.
-   Preview seek uses `MimitaCreative::seekTimeline` with fps `"60"`, giving
-   exact rational source time/frame mapping.
-3. **Composition (C09):** the editor owns the `c09_composition` C01 object
-   (properties `width=1920`, `height=1080`, `fps="60"`, `duration_us`,
-   `background`, `layers`, `audio`). It is written through C01 `create`/`set`
-   (Agent2 permissive object validation for `c09_composition`). The primary
-   replay layer uses id `camera-main` so C09's existing
-   `state.properties[layer.id + "/fov"]` evaluation consumes the shared C04
-   camera FOV keyframes in both preview and export. Additional clips use their
-   clip id. Export uses `MimitaCreative::startVideoExport` (background,
-   full-decode validation), `videoExportStatus`, `renderVideoPreview` and
-   `openVideoExportOutput` with MP4/H.264/AAC.
-4. **Audio (C08):** `audio.import` (`{asset_id, path}`) and `audio.clip`
-   (`timeline_id="main"`, `clip_id`, `asset_id`, `track_id="audio"`,
-   `source_start_us/source_end_us`, `timeline_start_us`, `volume`, fades)
-   populate `state.audio.assets/clips` and mirror the timeline clip; WAV
-   preview transport uses `MimitaCreative::audioTransportPlay/Seek/Stop`.
-   WAV first; MP3 deferred.
-5. **Replay-world / independent cameras (C06):** camera contract is
-   `camera-main/transform.position`, `camera-main/transform.rotation`,
-   `camera-main/fov`; C06 may evaluate the same C04 tracks. The slice does not
-   claim C06 world-override editing or fractional replay-world reconstruction.
-6. **C03 app layer:** the editor is an editor-context Luau script rendered via
-   `LuauAppUi` widgets inside `GUI_MENU_VIDEO_EDITOR`; `editorTick` polls/runs
-   the shared editor runtime while in the menu. Native Create -> Video calls
-   `launchVideoEditorProject(projectId, title, error)`; the session file
-   `video-editor-session.txt` supplies project id/title and up to eight recent
-   saved replay JSONs (`listReplayClips`). The session writer joins fields
-   with a literal tab (`"\t"`) and the Luau parser splits with `string.find`
-   plain search (Lua patterns have no `%t`). The 1024x768 isolated window
-   renders legacy Main Menu buttons double-scaled; the visible scenario keeps
-   the design-coordinate click and also clicks the actually rendered CREATE
-   button at design `(509,406)`, a harmless fallback when the first click
-   succeeds. Tech-debt issue `issue-ccb0a33b038f` records the
-   `src/gui/menus/main-menu.cpp` layout pre-scale plus `uiButton` design
-   transform defect.
+### Media browser / direct schema-v2 import
 
-## Lua capability contract added
+- Native **Open Replay...** / **Import Music** pickers (`video.media` actions
+  `pick_replay`, `pick_music`, `pick_export_path`), drag/drop, and **Refresh**
+  list schema-v2 `.replaylog.jsonl` recordings through
+  `video.media action="list_recordings"`.
+- Browser rows display filename, duration in seconds, creation timestamp, size
+  and supported/incomplete/unsupported category; clicking a row imports the
+  schema-v2 stream directly through C01 `import` and C04 `timeline.clip
+  action="add"` with no legacy `replay.save` JSON intermediate.
+- Unsupported audio formats are rejected/displayed explicitly (WAV-first C08
+  contract remains).
 
-- `video.preview`: `{action="seek"|"play"|"pause"|"stop", project_id,
-  timeline_us, fps, track_id}`. Emits `video_editor.preview.scrubbed`,
-  `.played`, `.paused`, `.stopped`, `.failed` plus C04
-  `creative.keyframe.evaluated` for `camera-main/fov` when present and C08
-  `audio_editor.transport.*` when audio preview is active.
-- `video.editor`: `{action="save"|"reopen"|"close"|"camera_keyframed"|
-  "edit_rejected", project_id, ...}`. Save emits
-  `video_editor.project.saved` (`source="editor_explicit_save"`); reopen uses
-  `CreativeKernel::clearCache()` + `openProject` to reload durable state and
-  emits `video_editor.project.opened`; camera keyframes emit
-  `video_editor.camera.keyframed`; rejected edits emit
-  `video_editor.edit.rejected`; close requests menu exit.
-- `video.export`: `{action="start"|"status"|"cancel"|"preview"|
-  "open_output", project_id, ...}` wrapping C09 APIs and surfacing C09 events
-  (`creative.render.*`, `video_editor.export.*`).
+### Real 3D inline preview (C06/C09 provider)
 
-## Visible workflow exercised by `video_editor_slice_v1.json`
+- `video.preview action="frame"` runs the asynchronous C09 replay provider
+  (`requestReplayPreviewFrame` / `pollReplayPreviewFrame`) and displays the
+  returned PNG in the editor with `gui.image` (`reload=true`).
+- Preview requests 640x360 frames; Lua clamps the requested timeline to the
+  last valid frame (`duration - 16.667 ms`), polls while pending, retries after
+  a failure cooldown, refreshes on scrub/play/edit/camera changes, and pauses
+  inline preview refresh while export is active.
+- Returned metadata is displayed and asserted: `camera_id`, `source_tick`,
+  `non_black_pixels`, `distinct_colors`, `mean_luma`, `frame_sha256`, path.
+  Failures emit `video_editor.preview.frame_failed`; no placeholder image is
+  substituted.
 
-1. `record_start gameplay`; wait 10 s; `replay.save` (JSON clip for the video
-   project); `record_stop`.
-2. `mainmenu` leaves gameplay to Main Menu.
-3. Synthetic pointer/mouse clicks on native Main Menu `CREATE` ->
-   Create `VIDEO` -> prefilled ISO-8601 `project_suffix` default `"video"` ->
-   `CREATE PROJECT`; the app window opens automatically.
-4. Project defaults 1920x1080/60 fps are shown/created.
-5. Click `replayBtn1` imports the newest saved replay through C01 import +
-   C04 timeline clip.
-6. Timeline displays video/music/markers; play/pause and scrub to 4.0 s exercise
-   `video.preview` + C04 seek.
-7. Create camera, scrub 4.0 s, `+FOV` inserts 75-degree keyframe after the
-   70-degree key at 0.
-8. Drop WAV fixture on media drop target; C08 audio import + audio clip.
-9. Trim Out at 4.0 s, move clip +1 s/-1 s, scrub to 2.0 s.
-10. Add marker at 2.0 s.
-11. Render C09 preview PNG at 2.0 s (midpoint of 4 s export).
-12. Save and Reopen; revisions match.
-13. Click Export -> C09 background MP4 (1920x1080, 60 fps, 240 frames,
-    H.264/AAC) with full-decode validation and preview alignment.
-14. Open Output requests folder reveal; Menu closes editor to Main Menu.
+### Timeline arrangement, shortcuts and persistence
 
-The scenario also asserts prohibited events are absent: script failure/API
-denial, export failure/invalid and rejected C01 operations.
+- Shared timeline view with video, music/audio, marker tracks and playhead;
+  zoom (+) / (-) / Fit (1.0x–8.0x), horizontal scroll buttons and scroll
+  slider, clamp to project duration; clip body/edge drag and explicit Trim
+  In/Trim Out / Clip ±1 s controls using atomic C04 `timeline.clip` `trim` /
+  `move`; Split Video at playhead creates a copied clip (`clip1` -> `clip2`)
+  and emits `video_editor.timeline.split`; split/delete/duplicate covers
+  multiple clips.
+- Keyboard shortcuts: **M** adds a marker at the playhead; **Ctrl+S**
+  explicitly saves/reopens the C01 project; Save/Reopen controls mirror them.
+- Play/Pause/scrub drives C04 timeline seek at 60 fps rational timing and makes
+  inline preview real 3D.
 
-## Runtime evidence (generation 1334, run 20261216_080340)
+### C06 world controls and camera switching
 
-- Scenario: `python devscripts/dev-loop.py --scenario
-  devscripts/scenarios/video_editor_slice_v1.json`, pinned isolated visible
-  run `20261216_080340`, verdict PASS, 49/49 assertions, execution complete.
-  Game DLL: `build/game/generation-1334/game-g1334.dll`, sha256
-  `7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2`
-  (host-load verified for both `client-01` and `server-01`). Build request
-  `build-request-1140a9e645e3` (Agent3 C09 FFmpeg validation fix, note
-  `273777f1c604`); C07 source compiled into this generation and C07 build note
-  `8f425ae4da6a` was attached earlier.
-- Persisted result: `docs/evidence/creative-c07/video_editor_slice_v1-result.json`;
-  client journal `logs/2026-12-16/20261216_080340/client-01/events.jsonl`;
-  dev-loop journal `logs/2026-12-16/20261216_080340/dev-loop/events.jsonl`.
-  Measurement report: `docs/evidence/creative-c07/measure-events-20261216_080340.json`
-  (`python devscripts/measure-events.py 20261216_080340 --instance client ...`).
-- Editor app launched through native Main Menu -> Create -> Video: project
-  `video-video` title `2026-12-16T08:04:10Z-video`, C03 runtime project
-  `video-editor-runtime`, script `scripts/video-editor.luau` source hash
-  `a8ba9586b0e3aa4226c9822757c996c1b0b64288aa49f1c43ea6473ca1c563c1`.
-- Editing proof: replay clip import, play/pause/seek to 4.0 s (exact
-  rational times e.g. `269/250` s), camera `camera-main` FOV keyframes 70 at
-  0 s and 75 at 4.0 s with C04 evaluated 72.5 at 2.0 s and 73.75 at 3.0 s;
-  WAV `music1` imported (48 kHz stereo, 10 s, 480000 frames, waveform hash
-  recorded); audio clip `audio1` mirrored on timeline `main`; trim to
-  `0..4000000` us source/timeline and two `creative.timeline.clip.moved`
-  events (+1 s then 0); marker at 2.0 s; save revision 32 reopened revision
-  32 with 1 clip/1 track and 0 missing sources.
-- Preview: `creative.render.preview` id `preview-61656443075`, 1920x1080 PNG,
-  frame 120 at 2.0 s, pixel sha256
-  `18c1d6281be5ce6814178ed36af623488eb417f525871fc42b2260dad8b0d6b5`.
-  Copied to `docs/evidence/creative-c07/c07_preview_2s_1920x1080.png`
-  (file sha256
-  `934697a27155840e999179b8cc8cdc6c28d0fb237c1639a8ac0366a3365a1821`,
-  independent `ffprobe` decode 1920x1080 rgb24 PNG).
-- Export: job `video-export-61663643412` reached validate and completed in
-  background (`worker_ms` ~93.2 s, main-thread max poll ~0.51 ms).
-  `video_editor.export.validated` reports mp4/H.264 High 1920x1080 60 fps,
-  240 frames / 4000 ms, AAC 48 kHz stereo 384000 decoded samples, audio sync
-  error 0 ms, full decode true, preview/export aligned mean diff 0.0,
-  decoded-video comparison unavailable via MFCreateSourceReaderFromURL
-  (`decoded_mean_diff=255` sentinel, `decoded_frame_compared=false`).
-  MP4 output:
-  `replays/exports/video-video-video-export-61663643412.mp4`, 356421 bytes,
-  sha256 `11e0d64a3920462571d066a9fe8544ccd231549187282ab535b06a80fd1955b3`
-  (copied to `docs/evidence/creative-c07/c07_export_1920x1080_60fps_4s.mp4`).
-- Independent verification with system ffprobe/ffmpeg (not bundled tool):
-  `ffprobe -show_format -show_streams -count_frames` confirms H.264 High
-  1920x1080 yuv420p 60/1 fps and AAC LC 48000 Hz stereo; `ffmpeg -v error -i
-  ... -f null -` exits 0; `volumedetect` mean -17.9 dB / max -14.6 dB across
-  4.00 s duration (non-silent audio present).
-- Notification/open/close: `video_editor.export.notification.shown` with
-  `shown=true`, `video_editor.export.open_requested`
-  (`dry_run=false`, `launched=true`, folder mode on `replays/exports`), and
-  `video_editor.app.close_requested` action `close`.
-- Prohibited events (script failure, API denial, export failed/invalid,
-  rejected edit) absent. C09 notes: bundled `tools/ffmpeg.exe` is file-protocol
-  only, so C09 validation now decodes via libx264 to null and writes
-  `-progress` to a file; earlier C07 attempts failed validation on `-progress
-  pipe:1` (run `20261216_075431`) or low disk at render (freed C07 failed
-  workdir; Agent3 retried build).
+- Camera `camera-main` is a C01 camera object with C04 property tracks:
+  `transform.position` (type `position`, linear), `transform.rotation` (type
+  `rotation`, quaternion `[x,y,z,w]`, `quaternion_slerp`) and `fov` (scalar).
+  Pos/Rot/FOV buttons keyframe at the playhead; yaw/pitch/roll/FOV adjustments
+  and **Use Recorded** copy the C06 recorded camera pose at the source tick
+  into keyframes before switching to independent camera mode.
+- **Cam Rec** / **Cam Main** buttons explicitly switch the replay layer
+  `camera_id` (`"recorded"` vs `"camera-main"`) and call
+  `replay.world.camera_activate`; the composition layer carries matching
+  `camera_id` so C09 preview and export use the selected camera.
+- Native `video.editor action="world_call"` forwards bounded
+  `replay.world.*` calls to `ReplayWorld::capabilityCall` with `project_id`
+  injected. Lua controls provide **Open World**, **Objects** (stable object
+  list/selection), object **Track**, position nudge overrides, **Hide/Show**
+  visibility override, and **Fly** mode (WASD/QE movement plus preview drag
+  mouse-look driving both `camera-main` keyframes and `replay.world.fly
+  action="input"`). Source recording/state remains immutable through C04/C06
+  overrides.
+
+### Export settings, cancellation, validation, open output
+
+- **Export** opens a settings overlay: 1080p60 (1920x1080/60), 720p30
+  (1280x720/30), 480p30 (854x480/30), container MP4/MOV toggle, CRF slider
+  12–30 (default 18), audio include toggle, optional explicit output path
+  chooser/default path, Start Export, Cancel Export and Close.
+- Cancel Export sends `video.export action="cancel"` and emits
+  `video_editor.export.cancel_requested`; C09 reports cancelled render failure.
+- Final export calls `video.export action="start"` with configured
+  width/height/fps/container/crf/audio/output_path, reaches
+  `video_editor.export.validated` with full decode and preview/export
+  alignment, shows a notification, and **Open Output** requests folder reveal
+  (`dry_run=false`).
+
+## Visible evidence — run `20261216_190534`
+
+- Build: generation **1351** (`build-request-aceffd31f060`, attempt
+  `game-dll-20261216T185642407195Z-c62b07`, postmortem
+  `.dev/build-timings/game-dll-20261216T185642407195Z-c62b07.json`; input-router
+  agent-pointer ownership guard). Earlier generations on the path:
+  1346 (attempt `0ee3dd`, C07 world bridge + C09 camera_id parse + provider
+  teardown acceptance), 1347/1348 (C09 provider normal teardown + early
+  terminate), 1349/1350 (input-router unfocused host cursor guard), 1351
+  (agent cursor preserved across focus toggles).
+- Scenario command: `python devscripts/dev-loop.py --scenario-file
+  devscripts/scenarios/video_editor_slice_v1.json --json`.
+- Result: verdict **PASS**, `execution_complete=true`, step failures none,
+  **67/67 assertions passed**. Scenario result persisted at
+  `logs/2026-12-16/20261216_190534/scenario-results/video_editor_slice_v1-scenario-video_editor_slice_v1-7c8d3f25.json`
+  and copied to `docs/evidence/creative-c07/video_editor_slice_v1-result.json`.
+- Journals: `logs/2026-12-16/20261216_190534/client-01/events.jsonl`,
+  `logs/2026-12-16/20261216_190534/dev-loop/events.jsonl`.
+- Loaded script: `scripts/video-editor.luau` (logical script path; actual file
+  `scripts/apps/video-editor.luau`) source hash
+  `2f4f37dc28f54f19b3d18e81770c7104a733652cc4ff6fe3eb964963baf5c7f7`; after
+  merge the canonical file has the same sha256 byte-for-byte.
+
+### Runtime event facts
+
+- **Direct media import:** `video_editor.media.recordings.listed` with
+  `action=list_recordings`; recording row click imported schema-v2 recording
+  (`source_hash` `3f048f...`) and created `clip1` duration 10.6 s; no
+  `replay.save` legacy intermediate.
+- **Real 3D preview metrics:**
+  - recorded camera, timeline 0 us/source tick 0: `non_black_pixels=97664`,
+    `distinct_colors=10355`, `mean_luma=38.48`, `frame_sha256=d9f51b97...`.
+  - recorded camera, timeline 4.0 s/source tick 240: `non_black_pixels=97914`,
+    `distinct_colors=10266`, `mean_luma=38.95`, `frame_sha256=c4506b49...`.
+  - independent `camera-main` at 2.0 s after keyframe/track/override/fly edits:
+    `non_black_pixels=58241`, `distinct_colors=9043`, `mean_luma=20.98`,
+    `frame_sha256=5378441a...` (camera selection/motion clearly changes
+    rendered pixels; recorded -> camera-main switch emits
+    `replay.world.camera.activated` and preview `camera_id` changes).
+  - 1920x1080 `creative.render.preview` at 2.0 s:
+    `non_black_pixels=523597`, `distinct_colors=23980`, `mean_luma=20.9878`,
+    `frame_sha256=1abb7866...`; copied to
+    `docs/evidence/creative-c07/c07_preview_2s_1920x1080.png`.
+- **Timeline/camera/C06:** trim OUT at 4.0 s (`creative.timeline.clip.trimmed`
+  end 4000000 us), clip +1 s then back, camera position/FOV/rotation
+  keyframes (`video_editor.camera.keyframed` target `camera-main`), Use
+  Recorded, split `clip1 -> clip2` at 2,000,000 us, zoom in and fit
+  (`video_editor.timeline.zoom`, 2 events), scroll, marker `marker1` at 2.0 s
+  via M shortcut, explicit save via Ctrl+S. C06 world: `replay.world.opened`
+  (`project_id=video-video`), `replay.world.objects.listed` (27 objects),
+  `replay.world.camera.tracked` (`camera-main` -> actor), position and
+  visibility `replay.world.override.set` (position + visible false/true),
+  `replay.world.fly.updated`, `replay.world.camera.activated` for `recorded`
+  and `camera-main`.
+- **Audio:** WAV drop imported `music1`, created `audio1` (0–10,000,000 us)
+  through C08.
+- **Save/reopen:** `video_editor.project.saved` explicit save revision 56,
+  `video_editor.project.opened` revision 56, clip_count 2, missing_sources 0.
+- **Export cancel + final:** export settings overlay changed preset
+  720p30/1080p60, MOV/MP4, audio off/on; first export job
+  `video-export-101437933681` cancelled (`video_editor.export.cancel_requested`
+  requested=true + `creative.render.failed reason_code=cancelled`); final
+  export job produced
+  `replays/exports/video-video-video-export-101441503683.mp4` and emitted
+  `video_editor.export.validated` width 1920, height 1080, fps 60,
+  video_frames 240, `full_decode=true`, `preview_export_aligned=true`,
+  `audio_present=true`; `creative.render.completed` followed;
+  `video_editor.export.open_requested` mode=folder, dry_run=false,
+  launched=true; `video_editor.app.close_requested`.
+- **Prohibited events absent:** no `luau.script.failed`,
+  `luau.api.denied`, `video_editor.export.invalid`,
+  `creative.operation.rejected`, `process.crash`, or
+  `video_editor.preview.frame_failed`.
+
+### Independent export verification
+
+Durable copies in `docs/evidence/creative-c07/`:
+
+- `c07_real3d_export_20261216_190534.mp4` (sha256 matches source export;
+  7,486,969 bytes, H.264 1920x1080 60/1 fps 240 frames + AAC 48 kHz stereo
+  4.000 s, ~14.97 Mb/s; system `ffprobe`).
+- `frames_20261216_190534/frame_{0_1,1_0,2_0,3_0,3_9}.png` extracted by system
+  `ffmpeg`.
+- `c07_preview_2s_1920x1080.png` (C09 1920x1080 preview at 2.0 s).
+
+Pixel inspection with Python/PIL (full 1920x1080 frames):
+
+| frame | nonblack px | distinct colors | mean luma | luma std |
+|---|---:|---:|---:|---:|
+| 0.1 s | 546814 | 137187 | 21.97 | 43.39 |
+| 1.0 s | 533516 | 126071 | 21.04 | 41.50 |
+| 2.0 s | 518632 | 82967 | 20.75 | 42.02 |
+| 3.0 s | 513410 | 82182 | 19.99 | 40.59 |
+| 3.9 s | 520829 | 85729 | 19.05 | 39.61 |
+
+The frames contain non-uniform reconstructed 3D geometry, ground surface,
+actors/objects and particles (visual inspection of extracted frame 2.0 s);
+frames change over time as camera/animation state changes. Preview vs export
+alignment at 2.0 s: RGB mean absolute error **3.153** (H.264 compression)
+with 75.22% of pixels exact. Audio is non-silent (`volumedetect` mean
+-17.9 dB, max -14.6 dB). System `ffmpeg -v error -i ... -map 0:a:0` / stream
+decode exits cleanly.
 
 ## Verification runbook
 
-- Offline: `python devscripts/luau-api-docs.py --check`,
+- Offline: `python devscripts/quality/test_creative_c07.py` (15/15),
+  `python devscripts/quality/test_creative_c08_ui.py` (15/15),
+  `python devscripts/luau-api-docs.py --check`,
   `python devscripts/quality/test_capability_registry.py`,
-  `python devscripts/quality/test_creative_c07.py`,
   `python devscripts/quality/test_lua_app_layer.py`.
-- Build: root dev-loop only, after `build-note.py` and approved build request.
-  C07 notes: `fb3601b21fbc` (initial) and `8f425ae4da6a` (follow-up).
-  Generation 1334 was published by `build-request-1140a9e645e3`.
-- Runtime: `python devscripts/dev-loop.py --scenario
-  devscripts/scenarios/video_editor_slice_v1.json` (pinned isolated visible
-  run; record run id/generation/journal and inspect the exported MP4).
-- Human acceptance of responsiveness/CapCut-like feel and full C06/C08/C09
-  capabilities remain separate and open.
+- Runtime: `python devscripts/dev-loop.py --scenario-file
+  devscripts/scenarios/video_editor_slice_v1.json --json` on a published
+  generation containing the C07/C09/C06 sources. Note provider previews take
+  ~7–9 s each in this environment, so the full scenario takes ~3.5–4 min.
+- Known non-C07 environment notes: preview render can fail transiently if an
+  in-flight request becomes out of duration after an edit shortens the
+  composition; the human workflow waits for the 4 s preview before trimming
+  (scenario step `wait_preview_frame_4s`), and Lua retries after a cooldown.
+  The C09 provider teardown crash root cause remains owned by C09; parent-side
+  acceptance/termination handles it.
+- Remaining open scope: full C06 gizmo/object-transform breadth, C08 advanced
+  audio/effects/microphone/human listening, C09 full effect set and human
+  aesthetic/performance acceptance; no Gate 1/Gate 2/human acceptance claimed.

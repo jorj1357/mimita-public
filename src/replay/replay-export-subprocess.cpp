@@ -11,6 +11,7 @@
 #include "game/resident-state-module.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <filesystem>
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include "replay/replay-export.h"
 #include "game/file-bridge-module.h"
 #include "replay/replay-export-target.h"
+#include "replay/replay-frame-provider.h"
 #include "replay/replay-editor.h"
 #include "debug/debug-log.h"
 #include "video/outro.h"
@@ -90,6 +92,15 @@ void runExportSubprocess(Engine& engine, const char* clipPath, const char* outpu
                          int width, int height)
 {
     namespace fs = std::filesystem;
+
+    if (clipPath && ReplayFrameProvider::isManifestPath(clipPath)) {
+        Debug::warn(Debug::Category::Replay,
+            "[C09-PROVIDER] manifest mode manifest=%s result=%s %dx%d\n",
+            clipPath, outputPath ? outputPath : "", width, height);
+        ReplayFrameProvider::runManifestSubprocess(
+            engine, clipPath, outputPath ? outputPath : "", width, height);
+        return;
+    }
 
     Debug::warn(Debug::Category::Replay,
         "[EXPORT-SUBPROCESS] ========== SUBPROCESS START ==========\n");

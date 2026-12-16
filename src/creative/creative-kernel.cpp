@@ -2145,6 +2145,21 @@ public:
                         reason = "clip move requires non-negative new_timeline_start_us";
                         return false;
                     }
+                } else if (action == "trim") {
+                    if (!validIdentifier(args.value("clip_id", std::string()), 64)) {
+                        code = "invalid-clip";
+                        reason = "clip trim requires clip_id";
+                        return false;
+                    }
+                    std::int64_t v = 0;
+                    for (const char* keyName : {"source_start_us", "source_end_us",
+                                                "timeline_start_us", "timeline_end_us"}) {
+                        if (!parseI64Arg(args, keyName, v) || v < 0) {
+                            code = "invalid-clip";
+                            reason = std::string("clip trim requires non-negative integer ") + keyName;
+                            return false;
+                        }
+                    }
                 } else if (action == "delete") {
                     if (!validIdentifier(args.value("clip_id", std::string()), 64)) {
                         code = "invalid-clip";
@@ -2153,7 +2168,7 @@ public:
                     }
                 } else {
                     code = "invalid-clip-action";
-                    reason = "timeline.clip action must be add, move or delete";
+                    reason = "timeline.clip action must be add, move, trim or delete";
                     return false;
                 }
                 return true;
@@ -2228,9 +2243,9 @@ public:
             if (type == "audio.clip") {
                 const std::string action = lowerCopy(args.value("action", std::string("add")));
                 if (action != "add" && action != "update" && action != "trim" &&
-                    action != "move" && action != "delete") {
+                    action != "move" && action != "delete" && action != "split") {
                     code = "invalid-audio-clip";
-                    reason = "audio.clip action must be add, update, trim, move or delete";
+                    reason = "audio.clip action must be add, update, trim, move, delete or split";
                     return false;
                 }
                 if (!validIdentifier(args.value("clip_id", std::string()), 64)) {
@@ -2249,6 +2264,19 @@ public:
                     code = "invalid-audio-clip";
                     reason = "audio.clip add requires asset_id";
                     return false;
+                }
+                if (action == "split") {
+                    if (!validIdentifier(args.value("new_clip_id", std::string()), 64)) {
+                        code = "invalid-audio-clip";
+                        reason = "audio.clip split requires new_clip_id";
+                        return false;
+                    }
+                    std::int64_t splitUs = 0;
+                    if (!parseI64Arg(args, "split_us", splitUs) || splitUs < 0) {
+                        code = "invalid-split";
+                        reason = "audio.clip split requires non-negative integer split_us";
+                        return false;
+                    }
                 }
                 return true;
             }
@@ -2979,6 +3007,68 @@ public:
                              {"operation_id", request.operation_id}});
                     return out;
                 }
+                if (action == "trim") {
+                    std::int64_t sourceStart = 0, sourceEnd = 0, timelineStart = 0, timelineEnd = 0;
+                    if (!parseI64Arg(args, "source_start_us", sourceStart) ||
+                        !parseI64Arg(args, "source_end_us", sourceEnd) ||
+                        !parseI64Arg(args, "timeline_start_us", timelineStart) ||
+                        !parseI64Arg(args, "timeline_end_us", timelineEnd) ||
+                        sourceStart < 0 || sourceEnd <= sourceStart ||
+                        timelineStart < 0 || timelineEnd <= timelineStart) {
+                        out.ok = false; out.reason_code = "invalid-clip";
+                        out.reason = "clip trim requires valid source/timeline ranges";
+                        return out;
+                    }
+                    TimelineClip* existing = doc.findClip(clipId);
+                    if (!existing) {
+                        out.ok = false; out.reason_code = "clip-missing";
+                        out.reason = "clip not found: " + clipId;
+                        return out;
+                    }
+                    const std::string trackId = args.value("track_id", existing->track_id);
+                    const std::int64_t oldSourceStart = existing->source_start_us;
+                    const std::int64_t oldSourceEnd = existing->source_end_us;
+                    const std::int64_t oldTimelineStart = existing->timeline_start_us;
+                    const std::int64_t oldTimelineEnd = existing->timeline_end_us;
+                    TimelineDocument candidate = doc;
+                    if (!deleteTimelineClip(candidate, clipId, RippleMode::None, &error)) {
+                        out.ok = false; out.reason_code = "clip-missing";
+                        out.reason = error; return out;
+                    }
+                    TimelineClip trimmed;
+                    trimmed.id = clipId;
+                    trimmed.track_id = trackId;
+                    trimmed.source_start_us = sourceStart;
+                    trimmed.source_end_us = sourceEnd;
+                    trimmed.timeline_start_us = timelineStart;
+                    trimmed.timeline_end_us = timelineEnd;
+                    if (!insertTimelineClip(candidate, trackId, trimmed, &error) ||
+                        !candidate.validate(&error)) {
+                        out.ok = false;
+                        out.reason_code = error.find("overlap") != std::string::npos
+                            ? "clip-overlap" : "invalid-clip";
+                        out.reason = error.empty() ? "trim timeline validation failed" : error;
+                        return out;
+                    }
+                    doc = std::move(candidate);
+                    storeDoc();
+                    out.domain_events.emplace_back("creative.timeline.clip.trimmed",
+                        json{{"project_id", project.project_id},
+                             {"timeline_id", timelineId},
+                             {"track_id", trackId},
+                             {"clip_id", clipId},
+                             {"source_start_us", sourceStart},
+                             {"source_end_us", sourceEnd},
+                             {"timeline_start_us", timelineStart},
+                             {"timeline_end_us", timelineEnd},
+                             {"old_source_start_us", oldSourceStart},
+                             {"old_source_end_us", oldSourceEnd},
+                             {"old_timeline_start_us", oldTimelineStart},
+                             {"old_timeline_end_us", oldTimelineEnd},
+                             {"revision", 0},
+                             {"operation_id", request.operation_id}});
+                    return out;
+                }
                 const std::string rippleText = lowerCopy(args.value("ripple", std::string("none")));
                 const RippleMode ripple = rippleText == "close_gap"
                     ? RippleMode::CloseGap : RippleMode::None;
@@ -3196,6 +3286,133 @@ public:
             const json current = clips.contains(clipId) ? clips[clipId] : json::object();
             const std::string timelineId = args.value("timeline_id",
                 current.value("timeline_id", std::string()));
+            if (action == "split") {
+                std::int64_t splitUs = 0;
+                if (!parseI64Arg(args, "split_us", splitUs)) {
+                    out.ok = false;
+                    out.reason_code = "invalid-split";
+                    out.reason = "audio.clip split requires integer split_us";
+                    return out;
+                }
+                const std::string newClipId = args.value("new_clip_id", std::string());
+                if (newClipId.empty() || newClipId == clipId || clips.contains(newClipId)) {
+                    out.ok = false;
+                    out.reason_code = "clip-exists";
+                    out.reason = "audio.clip split requires a new unique new_clip_id";
+                    return out;
+                }
+                const std::int64_t oldTimelineStart =
+                    current.value("timeline_start_us", std::int64_t(0));
+                const std::int64_t oldTimelineEnd =
+                    current.value("timeline_end_us", std::int64_t(0));
+                const std::int64_t oldSourceStart =
+                    current.value("source_start_us", std::int64_t(0));
+                const std::int64_t oldSourceEnd =
+                    current.value("source_end_us", std::int64_t(0));
+                if (splitUs <= oldTimelineStart || splitUs >= oldTimelineEnd) {
+                    out.ok = false;
+                    out.reason_code = "invalid-split";
+                    out.reason = "split_us must be strictly inside the clip timeline range";
+                    return out;
+                }
+                const std::int64_t localUs = splitUs - oldTimelineStart;
+                const std::int64_t sourceSplitUs = oldSourceStart + localUs;
+                if (sourceSplitUs <= oldSourceStart || sourceSplitUs >= oldSourceEnd) {
+                    out.ok = false;
+                    out.reason_code = "invalid-split";
+                    out.reason = "split source position is outside the clip source range";
+                    return out;
+                }
+                TimelineDocument doc;
+                json raw;
+                std::string error;
+                if (!loadTimelineState(staged.state, timelineId, doc, &raw, error)) {
+                    out.ok = false;
+                    out.reason_code = "timeline-missing";
+                    out.reason = error;
+                    return out;
+                }
+                TimelineDocument candidate = doc;
+                if (!deleteTimelineClip(candidate, clipId, RippleMode::None, &error)) {
+                    out.ok = false;
+                    out.reason_code = "clip-missing";
+                    out.reason = error;
+                    return out;
+                }
+                const std::string trackId =
+                    current.value("track_id", std::string("audio"));
+                TimelineClip leftClip;
+                leftClip.id = clipId;
+                leftClip.track_id = trackId;
+                leftClip.source_start_us = oldSourceStart;
+                leftClip.source_end_us = sourceSplitUs;
+                leftClip.timeline_start_us = oldTimelineStart;
+                leftClip.timeline_end_us = splitUs;
+                TimelineClip rightClip;
+                rightClip.id = newClipId;
+                rightClip.track_id = trackId;
+                rightClip.source_start_us = sourceSplitUs;
+                rightClip.source_end_us = oldSourceEnd;
+                rightClip.timeline_start_us = splitUs;
+                rightClip.timeline_end_us = oldTimelineEnd;
+                if (!insertTimelineClip(candidate, trackId, leftClip, &error) ||
+                    !insertTimelineClip(candidate, trackId, rightClip, &error) ||
+                    !candidate.validate(&error)) {
+                    out.ok = false;
+                    out.reason_code = error.find("overlap") != std::string::npos
+                        ? "clip-overlap" : "invalid-audio-clip";
+                    out.reason = error.empty() ? "split timeline validation failed" : error;
+                    return out;
+                }
+                json serialized = candidate.toJson();
+                serialized["remaps"] = raw.value("remaps", json::object());
+                staged.state["timelines"][timelineId] = serialized;
+                const double volume = current.value("volume", 1.0);
+                const std::int64_t oldFadeIn = current.value("fade_in_us", std::int64_t(0));
+                const std::int64_t oldFadeOut = current.value("fade_out_us", std::int64_t(0));
+                const std::int64_t leftDuration = splitUs - oldTimelineStart;
+                const std::int64_t rightDuration = oldTimelineEnd - splitUs;
+                const std::int64_t leftFadeIn = std::min(oldFadeIn, leftDuration);
+                const std::int64_t rightFadeOut = std::min(oldFadeOut, rightDuration);
+                json leftMeta = current;
+                leftMeta["source_end_us"] = sourceSplitUs;
+                leftMeta["timeline_end_us"] = splitUs;
+                leftMeta["duration_us"] = leftDuration;
+                leftMeta["fade_in_us"] = leftFadeIn;
+                leftMeta["fade_out_us"] = 0;
+                json rightMeta = current;
+                rightMeta["clip_id"] = newClipId;
+                rightMeta["source_start_us"] = sourceSplitUs;
+                rightMeta["timeline_start_us"] = splitUs;
+                rightMeta["duration_us"] = rightDuration;
+                rightMeta["fade_in_us"] = 0;
+                rightMeta["fade_out_us"] = rightFadeOut;
+                clips[clipId] = leftMeta;
+                clips[newClipId] = rightMeta;
+                out.domain_events.emplace_back("creative.audio.clip.split",
+                    json{{"project_id", project.project_id},
+                         {"timeline_id", timelineId},
+                         {"track_id", trackId},
+                         {"clip_id", clipId},
+                         {"new_clip_id", newClipId},
+                         {"asset_id", current.value("asset_id", std::string())},
+                         {"split_us", splitUs},
+                         {"source_split_us", sourceSplitUs},
+                         {"left_source_start_us", oldSourceStart},
+                         {"left_source_end_us", sourceSplitUs},
+                         {"left_timeline_start_us", oldTimelineStart},
+                         {"left_timeline_end_us", splitUs},
+                         {"right_source_start_us", sourceSplitUs},
+                         {"right_source_end_us", oldSourceEnd},
+                         {"right_timeline_start_us", splitUs},
+                         {"right_timeline_end_us", oldTimelineEnd},
+                         {"duration_us", oldTimelineEnd - oldTimelineStart},
+                         {"volume", volume},
+                         {"revision", 0},
+                         {"operation_id", request.operation_id},
+                         {"action", "split"}});
+                return out;
+            }
             TimelineDocument doc;
             json raw;
             std::string error;

@@ -913,3 +913,284 @@ replay-to-music first slice with independently decodable MP4/MOV output and
 validated notification/package flow without touching C07 UI or C08 audio
 owners. Open decisions: imported video decode and GL/PostFX shader path remain
 follow-ups; MP4/MOV only.
+
+## Shared timeline and audio editing controls (C07/C08 first-slice UI)
+
+Status: target contract for the human-facing Lua editor controls in
+`scripts/apps/video-editor.luau`, implemented over the existing C08 audio
+backend, C04 timeline/property/keyframe/time owners, and C01 operation/history
+pipeline. Video and audio clips share one timeline interaction model so future
+C06/C07/C08/C09 clips behave consistently. No Gate 1/Gate 2 or human listening
+acceptance claim.
+
+### R-VIDEO-AUDIO-UI-01 — Visible Lua timeline and audio controls
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft-verified | C07/C08 first-slice editor UI | C07/C08 Lua editor owners | - | 2026-12-16 |
+
+**Numbers:** timeline view spans `max(10s, project duration)` across the
+shared 1510 px track area; snap targets are timeline markers and C08
+annotation beat markers (exact rational beat times resolved to microseconds);
+waveform display uses 64 buckets per imported asset (or returned bucket count);
+drag/trim/split commits one C01 operation with `elapsed_ms` measured from
+pointer-down to accepted submit; waveform generation reports `generation_ms`
+and `display_ms`; scrubbing reports exact C04 output frame/source microseconds
+and C08 transport sample position with `sync_error` 0.
+
+**Interaction contract (shared by video and audio clips):** every rendered
+timeline clip has a body drag region and 8 px edge trim handles. Pointer down
+on a clip selects it; body drag moves it with optional snapping to markers and
+musical beats; edge drag trims its in/out point with the same snapping; release
+commits exactly one C01 operation (`timeline.clip move`/trim or `audio.clip
+move`/trim) so undo/redo restores the previous clip geometry. Empty timeline
+clicks seek the playhead. Audio clips additionally draw waveform bars, fade
+curves, volume automation curve and volume keyframe markers; audio split at the
+snapped playhead commits one C01 `audio.clip split` operation producing two
+non-overlapping clips. Multiple audio clips are supported on sequential slots
+or additional audio tracks (`audio`, `audio2`); C01 overlap rejection remains
+the authority. Volume, fade-in/out, keyframe insert/move/delete, BPM, lyric
+markers, snap toggle and audition state are edited through visible controls and
+persist only through C01 operations; undo/redo uses existing C01 author-scoped
+history. Import supports a visible file-picker overlay/path field (with native
+audio-file selection when available) and drag-and-drop WAV import.
+
+**Input formats:** WAV remains the first-slice import format. Investigation of
+existing decoder owners shows miniaudio v0.11.23 is built with built-in WAV,
+FLAC and MP3 decoders; OGG/Opus/AAC/M4A are handled by the existing music
+manager's FFmpeg predecode cache, not by the direct C08 decoder path. No new
+decoder or external dependency is approved in this slice; non-WAV files remain
+explicitly rejected by the WAV-first C08 operation until content probes,
+fixtures and license review are added. See
+`docs/evidence/creative-c08/c08-input-format-investigation.md`.
+
+**Good events:** existing C01/C04/C08 events (`creative.timeline.*`,
+`creative.audio.clip.*`, `creative.keyframe.*`, `creative.property.*`,
+`creative.operation.undone/redone`, `audio_editor.media.imported`,
+`audio_editor.waveform.generated`, `audio_editor.transport.*`,
+`audio_editor.sync.verified`) plus bounded UI events emitted through the
+`video.editor` action `audio_ui`:
+`video_editor.audio.waveform.rendered` (`asset_id`, `clip_id`, `bucket_count`,
+`peaks_rendered`, `generation_ms`, `display_ms`),
+`video_editor.audio.drag.committed` (`clip_id`, `from_us`, `to_us`, `snap_us`,
+`snap_kind`, `elapsed_ms`),
+`video_editor.audio.trim.committed` (`clip_id`, `edge`, `old_us`, `new_us`,
+`snap_us`, `snap_kind`, `elapsed_ms`),
+`video_editor.audio.split.committed` (`clip_id`, `new_clip_id`, `split_us`,
+`snap_us`, `snap_kind`, `elapsed_ms`),
+`video_editor.audio.volume.changed` (`clip_id`, `value`, `elapsed_ms`),
+`video_editor.audio.fade.changed` (`clip_id`, `fade_in_us`, `fade_out_us`,
+`elapsed_ms`),
+`video_editor.audio.keyframe.changed` (`clip_id`, `action`, `keyframe_id`,
+`time_us`, `value`, `elapsed_ms`),
+`video_editor.audio.tempo.changed` (`annotation_id`, `asset_id`, `bpm`,
+`beat_count`, `lyric_count`, `elapsed_ms`),
+`video_editor.audio.lyric.added` (`annotation_id`, `lyric_id`, `time_us`,
+`text`, `lyric_count`),
+`video_editor.audio.snap.changed` (`enabled`),
+`video_editor.audio.audition` (`clip_id`, `timeline_us`, `source_us`,
+`output_frame`, `sync_error`, `playing`, `elapsed_ms`),
+`video_editor.audio.picker.opened` (`candidate_count`, `recent_count`) and
+`video_editor.audio.file.imported` (`path`, `source`, `asset_id`, `clip_id`,
+`duration_us`, `elapsed_ms`).
+
+**Bad events:** `video_editor.edit.rejected` (overlap, empty trim/split,
+invalid keyframe/BPM, unsupported drop format), `audio_editor.media.import.failed`
+with no asset state, `audio_editor.tempo.rejected`, and no accepted
+waveform/drag/trim/split/audition/file event for rejected input.
+
+**Falsifier:** a visible scenario that launches through Main Menu -> Create ->
+Video must show waveform bars on audio clips, commit mouse drag/trim/split,
+multiple audio clips, volume/fade changes, keyframe insert/move/delete, BPM and
+beat/lyric markers, snap to marker/beat, scrub audition with transport events,
+picker/drop imports, and undo/redo with canonical C01 events and no
+`luau.api.denied`, `luau.script.failed`, `video_editor.export.failed`, or
+unexpected `process.crash`. Existing C07 camera/save/export assertions remain
+green.
+
+### Decision log — 2026-12-16 (C08 human-facing video-editor controls)
+
+- **Context:** user context `ctx-05bdd05c89b0`; continuation of
+  `issue-5bff685c4248` coordinated with C07 `issue-56cb9a62608a`.
+- **Decision:** implement reusable Lua-authored shared timeline interaction
+  helpers inside `scripts/apps/video-editor.luau` (single loaded Lua app) for
+  video and audio clip hit regions, drag/trim/select/snap; expose C08 audio
+  waveform peaks, bounded `video_editor.audio.*` UI events, audio-file picker
+  and scrub-audition support through small C07 `video.editor`/`video.preview`
+  binding extensions; add atomic C01 `audio.clip` action `split`; keep WAV-first
+  and document existing miniaudio formats without adding dependencies.
+- **Rejected alternatives:** a native hard-coded timeline widget was rejected
+  because the user prioritized reusable Lua-authored controls and the C03
+  runtime already owns immediate-mode Lua widgets; bypassing C01 for split or
+  keyframes was rejected because undo/redo and persistence must use the shared
+  operation pipeline; enabling FLAC/MP3/OGG by adding decoders was rejected
+  because no dependency/licensing approval exists and WAV-first is the current
+  slice contract.
+- **Why chosen:** preserves one C04/C08/C01 data owner, works with the existing
+  hot-reloadable Lua editor and C03 widget runtime, keeps C07 camera/export
+  behavior intact, and gives deterministic mouse-driven runtime proof.
+- **Falsifiable checks:** offline static+mutation checker detects removal of
+  waveform/drag/trim/split/keyframe/BPM/snap/audition/picker/undo hooks; visible
+  `video_editor_audio_controls_v1` scenario passes exact assertions plus existing
+  `video_editor_slice_v1` remains green; measured interaction/waveform/sync
+  fields are bounded and reported separately from human feel acceptance.
+
+## C07 human-usable gameplay montage editor (direct schema-v2 import, real 3D preview/export, timeline, camera and export controls)
+
+Status: implemented in canonical `scripts/apps/video-editor.luau` (C07 Lua
+work merged back from the temporary `video-editor-c07.luau` copy after runtime
+proof; duplicate removed), `src/luau/luau-script-host.{h,cpp}`,
+`src/luau/luau-app-ui.{h,cpp}`, `config/luau/capabilities.json`, and generated
+Lua API docs. Runtime proof is recorded in
+`docs/evidence/creative-c07/c07-interface-contract.md`; no Gate 1/Gate 2 or
+human aesthetic acceptance claim.
+
+### R-VIDEO-WORKFLOW-UI-01 — Human workflow from recorded gameplay to real 3D MP4
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft-verified | C07 human editor UI | C07 owner | - | 2026-12-16 |
+
+**Numbers:** media browser lists schema-v2 `.replaylog.jsonl` recordings with
+duration_ms / created_utc / size_bytes / categories_present / absent /
+unsupported and supported/incomplete state (four visible rows plus Open Replay
+dialog); inline preview requests 640x360 frames asynchronously, refreshes at
+least every 120 ms while playing and immediately on scrub/camera/edit changes,
+with a 2 s failure retry cooldown; inline preview/export frames must come from
+the C09 real 3D provider (no placeholder fallback), report non_black_pixels,
+distinct_colors, mean_luma, frame_sha256, source_tick, camera_id and render
+metadata; timeline base span is `max(10 s, project duration)` with 1.0x–8.0x
+zoom and horizontal scroll; export presets are 1080p60 (1920x1080, 60 fps),
+720p30 (1280x720, 30 fps), 480p30 (854x480, 30 fps), MOV/MP4 container, CRF
+12–30 (default 18), audio include toggle, optional explicit output path, and
+in-flight cancellation.
+
+**Import/preview contract:** Media → Refresh calls `video.media
+action="list_recordings"`; row click or `.replaylog.jsonl` drag/drop calls
+`video.media action="inspect"` then C01 `import` + C04 `timeline.clip action="add"`
+with no legacy `replay.save` intermediate. Inline preview uses `video.preview
+action="frame"` (C09 non-blocking `requestReplayPreviewFrame` /
+`pollReplayPreviewFrame` around the C06/C09 offscreen frame provider) and
+renders the returned PNG through `gui.image` (`reload=true`). Provider failures
+emit `video_editor.preview.frame_failed` and surface visibly; no placeholder
+image is substituted.
+
+**Timeline/camera/world contract:** timeline supports pointer clip drag/trim,
+split at the playhead (`timeline.clip` trim/add with copied clip object `clipN`
+ids), multiple video/audio clips, marker M shortcut and Ctrl+S save shortcut,
+plus zoom/scroll buttons and scroll slider. Camera `camera-main` is a C01
+camera object with C04 `transform.position`, `transform.rotation` quaternion
+(`quaternion_slerp`), and `fov` tracks; Use Recorded copies the C06 recorded
+camera pose at the source tick into keyframes; Pos/Rot/FOV buttons keyframe at
+the playhead; Cam Rec/Cam Main switch the replay layer `camera_id` between
+recorded and independent camera modes. C06 interactive controls use
+`video.editor action="world_call"` forwarding bounded `replay.world.*`
+operations to `ReplayWorld::capabilityCall`: Open World opens the live C06
+session against the same `PROJECT_ID` and selected recording, Objects lists
+stable objects, Track calls `replay.world.camera_track` on the selected object,
+nudge/hide call `replay.world.override` position/visible, and Fly uses WASD/QE
+plus preview drag mouse-look to move/rotate `camera-main` while forwarding
+`replay.world.fly` input when a C06 session is open. C09 provider evaluates the
+same C04 camera tracks/overrides; recorded and independent camera modes must
+produce different frame metadata (`camera_id` recorded vs camera-main).
+
+**Export contract:** Export opens a settings overlay; Start Export calls
+`video.export action="start"` with configured width/height/fps/container/crf/
+audio/output_path; Cancel Export calls `video.export action="cancel"` and
+emits `video_editor.export.cancel_requested`. Final export must reach
+`video_editor.export.validated` with full_decode and preview_export_aligned
+and produce an independently decodable MP4 with real 3D frames.
+
+**Good events:** media list/import (`video_editor.media.recordings.listed`,
+`video_editor.clip.added`, `creative.timeline.clip.added`), real preview
+(`video_editor.preview.frame_requested`, `.frame_ready`,
+`.recorded_camera`), timeline/camera/UI (`video_editor.camera.keyframed`,
+`.timeline.split`, `.timeline.zoom`, `.timeline.scroll`, `.marker.shortcut`,
+`.save.shortcut`, `.export.settings.changed`, `.export.cancel_requested`), C06
+(`replay.world.opened`, `.objects.listed`, `.camera.tracked`,
+`.camera.activated`, `.override.set`, `.fly.updated`), and C09 export
+(`creative.render.started`, `.failed reason_code=cancelled` for the deliberate
+cancel, `.preview`, `video_editor.export.validated`, `.notification.shown`,
+`.open_requested`).
+
+**Bad events:** `video_editor.preview.frame_failed`, `luau.script.failed`,
+`luau.api.denied`, `video_editor.edit.rejected`, `creative.operation.rejected`,
+`video_editor.export.invalid`, or `process.crash`; no placeholder frame may be
+accepted as `frame_ready`.
+
+**Falsifier:** visible isolated `video_editor_slice_v1` run records 10 s RPG
+gameplay to schema-v2 `.replaylog.jsonl` without `replay.save`, imports by
+browser row click, gets real non-black/color-rich preview frames, plays/pauses,
+scrubs, trims, copies/keys camera pose/FOV/rotation, splits to two video clips,
+opens C06 world, selects/tracks/overrides/fly-moves an object, switches Cam
+Rec/Cam Main and observes preview `camera_id` switch, zooms/scrolls timeline,
+drops WAV, adds marker with M, saves with Ctrl+S, reopens, renders sync preview,
+configures export settings, cancels an in-flight export, then completes a real
+3D 1920x1080 60 fps 4 s MP4 validated and opened from output; exported frames
+must decode to non-uniform reconstructed 3D imagery.
+
+### Decision log — 2026-12-16 (C07 human-usable editor and real 3D path)
+
+- **Context:** user request `ctx-209b63d6f493` (14-step human video-editor
+  workflow) and C06 integration context `ctx-c65eb5f0e3e8`; coordinated with
+  `issue-56cb9a62608a`, C06 `issue-55a96d192b8b`, C09 `issue-54de55cb8e5e`.
+- **Decision:** keep the editor Lua-authored and use shared owners: host
+  `video.media`/`video.preview frame`/`video.editor world_call`/`video.export`
+  bindings; `gui.image` reload for inline real 3D PNG frames; C06 worker-safe
+  `reconstructPresentation` as the offline camera/world source for both preview
+  and export; C09 provider child process for GL rendering; C04 camera object +
+  property tracks and C01 import/timeline operations for persistence; layer
+  `camera_id` selects recorded vs independent camera; overlay-based export
+  settings with in-flight cancel. During shared-lease coordination the C07 Lua
+  lived in `scripts/apps/video-editor-c07.luau` (all C08 controls preserved);
+  after the passing visible run it was merged byte-for-byte into canonical
+  `scripts/apps/video-editor.luau` (sha256
+  `2f4f37dc28f54f19b3d18e81770c7104a733652cc4ff6fe3eb964963baf5c7f7`) and the
+  duplicate was removed. Visible GUI pointer automation is shielded from
+  host cursor callbacks/sampling while an agent pointer is active
+  (`InputRouter`); a real host mouse press reclaims pointer ownership.
+- **Rejected alternatives:** keeping legacy `replay.save` JSON import was
+  rejected because recordings are schema-v2 streams and legacy imports had no
+  actors/camera; C09 placeholder software `drawReplayLayer` was rejected as
+  fake visual output; synchronous main-thread GL rendering was rejected because
+  it would stall the editor; an independent Lua timeline/keyframe store was
+  rejected in favor of C01/C04/C06/C08/C09 shared owners; duplicating camera
+  transforms into a private camera state instead of C04 tracks was rejected
+  because preview/export must share the same edited camera.
+- **Why chosen:** proves the complete human task through real GUI controls,
+  keeps one owner per concept, preserves C08/C09 parallel work, and makes
+  preview/export share the exact C06/C04 state.
+- **Falsifiable checks:** `test_creative_c07.py` static + 15 mutations;
+  `luau-api-docs.py --check`; `test_capability_registry.py`;
+  `test_lua_app_layer.py`; visible `video_editor_slice_v1` runtime assertions
+  plus independent decode/metric inspection of exported frames.
+
+### Decision log — 2026-12-16 runtime hardening for human editor proof
+
+- **Context:** visible `video_editor_slice_v1` runs on generations 1346–1350
+  exposed three integration issues outside the first C07 contract: C09
+  provider teardown crash/hang after complete preview artifacts, an unfocused
+  GLFW host cursor callback clobbering the agent-injected GUI pointer, and an
+  in-flight 4 s preview becoming out-of-duration after Trim Out shortened the
+  composition.
+- **Decision:** keep C09 parent acceptance of validated provider result/raw
+  artifacts on nonzero child exit with early termination after artifact
+  validation; make `InputRouter` ignore host cursor callbacks/sampling while
+  an agent pointer owns the cursor (preserving it across focus toggles) until
+  a real host mouse press; clamp preview requests to the last valid frame,
+  retry failures after a short cooldown, and have the human workflow wait for
+  the displayed 4 s preview before trimming at 4 s.
+- **Rejected alternatives:** waiting indefinitely on provider child exit was
+  rejected because engine teardown sometimes hung/crashed after END OF RUN;
+  ignoring GUI input failures or treating `preview.frame_failed` as success
+  was rejected because the editor must show real frames; allowing the desktop
+  cursor to overwrite agent pointer state made visible scenarios
+  non-deterministic; suppressing the preview failure race only by asserting
+  away `frame_failed` was rejected in favor of the human-like wait.
+- **Why chosen:** keeps real 3D rendering and GUI automation truthful and
+  reproducible while preserving normal focused human mouse behavior.
+- **Falsifiable checks:** generation 1351 visible run `20261216_190534`
+  PASS 320 steps/67 assertions with zero prohibited events; independent
+  ffprobe/ffmpeg/PIL inspection shows 240 real 3D frames (82k–137k distinct
+  colors, luma std ~40), preview/export MAE 3.15 RGB, non-silent audio; offline
+  C07/C08 checks 15/15 each.

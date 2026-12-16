@@ -712,11 +712,41 @@ void render(GLFWwindow* window)
             }
             if (w.type == "panel")
             {
+                // Panels are also interactive hit targets so Lua-authored
+                // timelines can implement drag/click with cursor input while
+                // reusing the same widget list/order as native controls.
+                const bool hovered = pointerX >= w.x && pointerX <= w.x + w.w &&
+                    pointerY >= w.y && pointerY <= w.y + w.h;
+                rslot.hovered = hovered;
+                rslot.pressed = hovered && down;
+                rslot.clicked = hovered && downEdge;
+                rslot.x = w.x;
+                rslot.y = w.y;
+                rslot.w = w.w;
+                rslot.h = w.h;
                 UIRect fb{};
                 configureRect(cs, w, fb);
                 uiDrawRect(fb, colorOf(w, false), "luau-app-panel");
                 uiDrawRectOutline(fb, {0.35f, 0.42f, 0.55f, 0.85f},
                                   "luau-app-panel-border");
+                resultSlot(script, w.id) = rslot;
+                continue;
+            }
+            if (w.type == "image")
+            {
+                UIRect fb{};
+                configureRect(cs, w, fb);
+                if (!w.imagePath.empty())
+                {
+                    if (w.reloadImage)
+                        uiDrawImageReload(w.imagePath.c_str(), fb, colorOf(w, true));
+                    else
+                        uiDrawImage(w.imagePath.c_str(), fb, colorOf(w, true));
+                }
+                else
+                {
+                    uiDrawRect(fb, colorOf(w, false), "luau-app-image-empty");
+                }
                 resultSlot(script, w.id) = rslot;
                 continue;
             }

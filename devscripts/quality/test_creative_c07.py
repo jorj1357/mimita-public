@@ -106,13 +106,57 @@ def check_lua_capabilities(root: Path = ROOT) -> list[str]:
         "mimita.video.preview",
         "mimita.video.editor",
         "mimita.video.export",
+        "mimita.video.media",
+        "gui.image",
         "video-editor-session.txt",
         "1920x1080",
         "splitTabs",
         'string.find(text, "\\t", start, true)',
+        'action = "list_recordings"',
+        'action = "recorded_camera"',
+        'action = "frame"',
+        'action = "pick_replay"',
+        'action = "pick_export_path"',
+        "splitSelectedVideoClip",
+        "timelineViewSpanUs",
+        "timelineZoom",
+        "timelineScrollUs",
+        "useRecordedCamera",
+        "adjustCameraPosition",
+        "adjustCameraRotation",
+        "keyframeCameraPose",
+        "recorded_camera",
+        'kind = "timeline_split"',
+        'kind = "timeline_zoom"',
+        'kind = "timeline_scroll"',
+        'kind = "marker_shortcut"',
+        'kind = "save_shortcut"',
+        'kind = "export_settings_changed"',
+        'kind = "export_cancel_requested"',
+        "exportCancelRequested",
+        "worldCall",
+        "openWorldSession",
+        "refreshWorldObjects",
+        "trackSelectedWorldObject",
+        "nudgeWorldObject",
+        "toggleWorldVisibility",
+        "toggleFlyMode",
+        "updateFlyCamera",
+        "replay.world.override",
+        "replay.world.camera_track",
+        "replay.world.camera_activate",
+        "replay.world.fly",
+        "activateCameraMode",
+        "cameraMode",
+        'camera_id = c07.cameraMode',
+        'input.key_pressed',
+        "@capabilities",
     ):
         if required not in script:
             issues.append(f"video editor script missing required workflow token: {required}")
+    for forbidden in ('"replay.save"', 'replay.save('):
+        if forbidden in script:
+            issues.append(f"video editor script requires a legacy replay.save intermediate: {forbidden}")
     return issues
 
 
@@ -160,10 +204,26 @@ def check_create_video_wiring(root: Path = ROOT) -> list[str]:
         "video_editor.app.launched",
         "video_editor-session.txt" if False else "video-editor-session.txt",
         "kVideoEditorRuntimeProject",
-        "listReplayClips",
+        "listVideoRecordings",
         "api_video_preview",
         "api_video_editor",
         "api_video_export",
+        "api_video_media",
+        "api_gui_image",
+        "requestReplayPreviewFrame",
+        "pollReplayPreviewFrame",
+        "stopReplayPreviewProvider",
+        "recorded_camera",
+        'action == "ui_event"',
+        'action == "world_call"',
+        "ReplayWorld::capabilityCall",
+        "replay.world.",
+        "video_editor.preview.frame_ready",
+        "video_editor.preview.frame_requested",
+        "video_editor.preview.recorded_camera",
+        "audio_waveform",
+        "audio_ui",
+        "audio_sync",
     ):
         if token not in host:
             issues.append(f"luau-script-host.cpp missing C07 native surface: {token}")
@@ -175,9 +235,11 @@ def check_registry_and_docs(root: Path = ROOT) -> list[str]:
     data = _registry(root)
     entries = {e["name"]: e for e in data["entries"]}
     for name, emitted in (
-        ("video.preview", ["video_editor.preview.scrubbed", "video_editor.preview.played", "video_editor.preview.paused"]),
-        ("video.editor", ["video_editor.project.saved", "video_editor.edit.rejected", "video_editor.camera.keyframed"]),
+        ("video.preview", ["video_editor.preview.scrubbed", "video_editor.preview.played", "video_editor.preview.paused", "video_editor.preview.frame_requested", "video_editor.preview.frame_ready", "video_editor.preview.frame_failed", "video_editor.preview.recorded_camera"]),
+        ("video.editor", ["video_editor.project.saved", "video_editor.edit.rejected", "video_editor.camera.keyframed", "video_editor.audio.waveform.rendered", "video_editor.audio.split.committed", "video_editor.timeline.split", "video_editor.timeline.zoom", "video_editor.timeline.scroll", "video_editor.marker.shortcut", "video_editor.save.shortcut", "video_editor.export.settings.changed", "video_editor.export.cancel_requested"]),
         ("video.export", ["video_editor.export.validated", "video_editor.export.open_requested", "creative.render.preview"]),
+        ("video.media", ["video_editor.media.recordings.listed", "video_editor.media.picked"]),
+        ("gui.image", ["creative.capability.called"]),
     ):
         entry = entries.get(name)
         if not entry:
@@ -215,16 +277,39 @@ def check_scenario(root: Path = ROOT) -> list[str]:
     joined = "\n".join(commands)
     for required in (
         "record_start",
-        "replay.save",
         "record_stop",
         "mainmenu",
         "luau_gui_pointer",
         "luau_gui_mouse",
+        "luau_gui_key",
         "luau_gui_drop docs/evidence/creative-c07/c07_music.wav",
         "agent.snapshot",
     ):
         if required not in joined:
             issues.append(f"scenario missing command: {required}")
+    if "replay.save" in joined or any(s.get("id") == "replay_save_json" for s in steps):
+        issues.append("scenario still requires legacy replay.save intermediate instead of direct schema-v2 stream import")
+    step_ids = {str(s.get("id") or "") for s in steps}
+    for required_id in (
+        "media_refresh", "import_recording_row1", "use_recorded_camera",
+        "split_video", "zoom_in", "scroll_right", "shortcut_m_down",
+        "shortcut_ctrl_down", "shortcut_s_down", "world_open",
+        "world_track", "world_nudge_x", "world_hide", "fly_toggle_on",
+        "fly_w_down", "cam_rec", "cam_main", "export_video",
+        "export_preset_720", "export_cancel",
+        "export_start_final", "wait_export_validated",
+        "main_create_fallback_hover",
+    ):
+        if not any(sid == required_id or sid.startswith(required_id + "_") for sid in step_ids):
+            issues.append(f"scenario missing required visible step: {required_id}")
+    scenario_text = json.dumps(scenario, indent=2)
+    for coordinate in (
+        '"232",\n        "203"', '"1654",\n        "175"', '"119",\n        "682"',
+        '"294",\n        "682"', '"517",\n        "682"', '"772",\n        "271"',
+        '"761",\n        "508"', '"599",\n        "508"',
+    ):
+        if coordinate not in scenario_text:
+            issues.append(f"scenario missing exact visible control coordinate: {coordinate!r}")
     event_waits = [s.get("wait_for_event", "") for s in setup + steps if s.get("wait_for_event")]
     for required_event in (
         "replay.record.stopped",
@@ -232,19 +317,37 @@ def check_scenario(root: Path = ROOT) -> list[str]:
         "video_editor.app.launched",
         "luau.script.loaded",
         "luau.app.registered",
-        "creative.timeline.track.added",
+        "video_editor.media.recordings.listed",
+        "video_editor.clip.added",
         "creative.timeline.clip.added",
+        "video_editor.preview.frame_requested",
+        "video_editor.preview.frame_ready",
         "video_editor.preview.played",
         "video_editor.preview.paused",
         "video_editor.preview.scrubbed",
+        "video_editor.preview.recorded_camera",
         "video_editor.camera.keyframed",
+        "video_editor.timeline.zoom",
+        "video_editor.timeline.scroll",
+        "video_editor.timeline.split",
+        "replay.world.opened",
+        "replay.world.objects.listed",
+        "replay.world.camera.tracked",
+        "replay.world.override.set",
+        "replay.world.fly.updated",
+        "replay.world.camera.activated",
         "audio_editor.media.imported",
         "creative.audio.clip.added",
+        "video_editor.marker.shortcut",
         "creative.timeline.marker.created",
-        "creative.render.preview",
+        "video_editor.save.shortcut",
         "video_editor.project.saved",
         "video_editor.project.opened",
+        "creative.render.preview",
+        "video_editor.export.settings.changed",
         "creative.render.started",
+        "video_editor.export.cancel_requested",
+        "creative.render.failed",
         "video_editor.export.validated",
         "video_editor.export.notification.shown",
         "video_editor.export.open_requested",
@@ -253,31 +356,48 @@ def check_scenario(root: Path = ROOT) -> list[str]:
         if required_event not in event_waits:
             issues.append(f"scenario never waits for required event: {required_event}")
     assertions = scenario.get("assertions", [])
-    by_name = {a.get("event"): a for a in assertions}
+    by_name = {a.get("id"): a for a in assertions}
+    assertion_events = {a.get("event") for a in assertions}
     for required_event in (
         "video_editor.app.launched",
+        "video_editor.media.recordings.listed",
+        "video_editor.clip.added",
         "creative.timeline.clip.added",
+        "video_editor.preview.frame_ready",
         "video_editor.preview.scrubbed",
+        "video_editor.preview.recorded_camera",
         "creative.keyframe.created",
         "video_editor.camera.keyframed",
-        "creative.keyframe.evaluated",
+        "creative.timeline.clip.trimmed",
+        "video_editor.timeline.zoom",
+        "video_editor.timeline.scroll",
+        "video_editor.timeline.split",
+        "replay.world.opened",
+        "replay.world.objects.listed",
+        "replay.world.camera.tracked",
+        "replay.world.override.set",
+        "replay.world.fly.updated",
+        "replay.world.camera.activated",
         "audio_editor.media.imported",
         "creative.audio.clip.added",
-        "creative.timeline.clip.moved",
+        "video_editor.marker.shortcut",
+        "video_editor.save.shortcut",
         "creative.timeline.marker.created",
         "creative.render.preview",
         "video_editor.project.saved",
         "video_editor.project.opened",
-        "creative.render.started",
+        "video_editor.export.settings.changed",
+        "video_editor.export.cancel_requested",
         "video_editor.export.validated",
         "creative.render.completed",
         "video_editor.export.open_requested",
         "video_editor.app.close_requested",
     ):
-        if required_event not in by_name:
+        if required_event not in assertion_events:
             issues.append(f"scenario missing positive assertion for {required_event}")
-    for absent in ("luau.script.failed", "luau.api.denied", "video_editor.export.failed",
-                   "video_editor.export.invalid", "creative.operation.rejected"):
+    for absent in ("luau.script.failed", "luau.api.denied", "video_editor.export.invalid",
+                   "creative.operation.rejected", "process.crash",
+                   "video_editor.preview.frame_failed"):
         matching = [a for a in assertions if a.get("type") == "event_absent" and a.get("event") == absent]
         if not matching:
             issues.append(f"scenario missing prohibited-event assertion for {absent}")
@@ -286,20 +406,40 @@ def check_scenario(root: Path = ROOT) -> list[str]:
                a.get("right", {}).get("event") == "video_editor.project.opened"
                for a in assertions):
         issues.append("scenario missing save/reopen revision equality assertion")
-    validated = by_name.get("video_editor.export.validated", {})
+    for assertion_id, field, minimum in (
+        ("A-V07-PREVIEW-FRAME-READY", "non_black_pixels", 1000),
+        ("A-V07-PREVIEW-FRAME-COLORS", "distinct_colors", 50),
+        ("A-V07-PREVIEW-FRAME-LUMA", "mean_luma", 0.02),
+    ):
+        a = by_name.get(assertion_id, {})
+        if a.get("field") != field or (a.get("value") or 0) < minimum:
+            issues.append(f"scenario missing real 3D frame metric assertion {assertion_id} ({field} >= {minimum})")
+    validated = next((a for a in assertions if a.get("event") == "video_editor.export.validated"), {})
     where = validated.get("where", {})
     if where.get("video_frames") != 240 or where.get("width") != 1920 or where.get("fps") != "60":
         issues.append("scenario export assertion does not pin 1920x1080/60 240 frames")
     if where.get("full_decode") is not True or where.get("preview_export_aligned") is not True:
         issues.append("scenario export assertion missing full_decode/preview alignment")
+    if not any(a.get("event") == "video_editor.export.cancel_requested" and
+               a.get("where", {}).get("requested") is True for a in assertions):
+        issues.append("scenario missing export cancel requested=true assertion")
+    for assertion_id, cam in (
+        ("A-V07-CAMERA-RECORDED-ACTIVE", "recorded"),
+        ("A-V07-PREVIEW-RECORDED-CAMERA", "recorded"),
+        ("A-V07-CAMERA-MAIN-ACTIVE", "camera-main"),
+        ("A-V07-PREVIEW-MAIN-CAMERA", "camera-main"),
+    ):
+        a = by_name.get(assertion_id, {})
+        if a.get("where", {}).get("camera_id") != cam:
+            issues.append(f"scenario missing camera mode assertion {assertion_id} camera_id={cam}")
+    cancelled = [a for a in assertions if a.get("event") == "creative.render.failed"]
+    if not any(a.get("where", {}).get("reason_code") == "cancelled" for a in cancelled):
+        issues.append("scenario missing cancelled export outcome assertion")
     for required_id in ("createButton", "videoButton"):
-        if required_id not in json.dumps(scenario):
+        if required_id not in scenario_text:
             issues.append(f"scenario missing native navigation button {required_id}")
-    if "CREATE PROJECT" not in json.dumps(scenario):
+    if "CREATE PROJECT" not in scenario_text:
         issues.append("scenario missing CREATE PROJECT click")
-    step_ids = {s.get("id") for s in steps}
-    if "main_create_fallback_hover" not in step_ids:
-        issues.append("scenario missing 1024x768 legacy main-menu CREATE fallback click")
     return issues
 
 
@@ -369,7 +509,7 @@ def main() -> int:
         replace_file(tmp, SCRIPT, 'layerId = "camera-main"', 'layerId = "__mutated_layer"')
 
     def m8(tmp: Path):
-        replace_file(tmp, SCRIPT, "mimita.video.export({", "mimita.__mutated_export({")
+        replace_file(tmp, SCRIPT, "mimita.video.export(", "mimita.__mutated_export(")
 
     def m9(tmp: Path):
         replace_file(tmp, SCRIPT, 'string.find(text, "\\t", start, true)',
@@ -380,6 +520,32 @@ def main() -> int:
         data = json.loads(p.read_text(encoding="utf-8"))
         data["steps"] = [s for s in data["steps"]
                          if not str(s.get("id", "")).startswith("main_create_fallback")]
+        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    def m11(tmp: Path):
+        replace_file(tmp, SCRIPT, 'kind = "marker_shortcut"', 'kind = "__mutated_marker_shortcut"')
+
+    def m12(tmp: Path):
+        replace_file(tmp, SCRIPT, 'action = "frame"', 'action = "__mutated_frame"')
+
+    def m13(tmp: Path):
+        p = tmp / SCENARIO
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["assertions"] = [a for a in data["assertions"] if a.get("id") != "A-V07-EXPORT-CANCELLED"]
+        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    def m14(tmp: Path):
+        p = tmp / SCENARIO
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["steps"] = [s for s in data["steps"]
+                         if not str(s.get("id", "")).startswith("split_video")]
+        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    def m15(tmp: Path):
+        p = tmp / SCENARIO
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["assertions"] = [a for a in data["assertions"]
+                              if a.get("id") != "A-V07-PREVIEW-FRAME-READY"]
         p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     detectors = [
@@ -393,6 +559,11 @@ def main() -> int:
         ("M-C07-08 export binding replaced", m8, check_lua_capabilities),
         ("M-C07-09 session tab parser regressed to %t", m9, check_lua_capabilities),
         ("M-C07-10 main-menu fallback click removed", m10, check_scenario),
+        ("M-C07-11 marker shortcut removed", m11, check_lua_capabilities),
+        ("M-C07-12 real preview frame request removed", m12, check_lua_capabilities),
+        ("M-C07-13 export cancel outcome assertion removed", m13, check_scenario),
+        ("M-C07-14 split video step removed", m14, check_scenario),
+        ("M-C07-15 real 3D frame metric assertion removed", m15, check_scenario),
     ]
     missed = []
     for name, mutator, checker in detectors:

@@ -1106,3 +1106,20 @@ mix/fade/automation/trim/sync numeric values, tempo 10000 rejection,
 reusable annotation equal hash (72d4c6f0...), miniaudio transport, separate
 process reopen, and WAV export full decode with equal export/render SHA
 (a5eccde6...) pass with prohibited events absent.
+
+### 2026-12-16 — C08 human-facing audio controls in the Lua video editor
+- Context: user context `ctx-05bdd05c89b0`, issue `issue-5bff685c4248`,
+  coordinated with C07 `issue-56cb9a62608a`.
+- Decision: expose C08 audio operations in the existing Lua-authored
+  `scripts/apps/video-editor.luau` via reusable timeline hit-testing/snapping
+  helpers, visible controls, `video.editor audio_waveform/audio_ui/audio_sync`
+  bindings, `video.preview seek audition=true`, and atomic `audio.clip split`
+  plus shared `timeline.clip trim` operations. Keep WAV-first; document
+  existing miniaudio/FFmpeg format owners without adding dependencies.
+- Rejected: native hard-coded audio timeline (duplicates C03 Lua widget owner
+  and closes hot reload); client-side waveform/state (breaks C04/C08 single
+  source of truth); new decoder dependency (unapproved and not needed for
+  first-slice WAV proof).
+- Falsifier/evidence: visible `video_editor_audio_controls_v1` scenario with
+  measured waveform/sync/interaction fields and canonical C01/C04/C08 events,
+  `test_creative_c08_ui.py` 14 mutations, C07 slice regression preserved.

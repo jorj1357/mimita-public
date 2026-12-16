@@ -104,7 +104,7 @@ void applyPointerClip(bool clip) {
         }
     } else {
         ClipCursor(nullptr);
-        gHasCursor = false;
+        if (!gAgentCursorActive) gHasCursor = false;
     }
 }
 
@@ -147,11 +147,14 @@ void beginFrame(std::uint64_t clientTick, std::uint64_t serverTick) {
             {{"focused", focusedNow}});
     }
     if (focusedNow && !gFocused) {
-        gHasCursor = false;
-        gAgentCursorActive = false;
-        gPendingLookX = 0.0f;
-        gPendingLookY = 0.0f;
-        gLookSource = Source::Unknown;
+        // Never clear an agent-injected absolute pointer on focus changes;
+        // only discard stale relative deltas and relative host cursor state.
+        if (!gAgentCursorActive) {
+            gHasCursor = false;
+            gPendingLookX = 0.0f;
+            gPendingLookY = 0.0f;
+            gLookSource = Source::Unknown;
+        }
     }
     gFocused = focusedNow;
     if (!focusedNow && gPointerLocked)
@@ -176,7 +179,7 @@ void beginFrame(std::uint64_t clientTick, std::uint64_t serverTick) {
     // Once the resident cursor callback is delivering events, it is the only
     // look source. Sampling Win32 absolute position here would overwrite the
     // callback baseline and cause the cursor-inside-window snap/jitter.
-    if (gHostCursorActive) return;
+    if (gHostCursorActive || gAgentCursorActive) return;
 
     double x = 0.0;
     double y = 0.0;
@@ -220,6 +223,8 @@ void ingestKey(int key, int, int action, int, Source source) {
 void ingestMouseButton(int button, int action, Source source) {
     if (button < 0 || button >= kMouseCount) return;
     gMouseDown[button] = action == GLFW_PRESS;
+    if (source == Source::Host && action == GLFW_PRESS)
+        gAgentCursorActive = false;  // a real host click reclaims pointer control
     if (source == Source::Agent) {
         gAgentMouseControlled[button] = action != GLFW_RELEASE;
         gAgentClickFramesRemaining[button] = 0;
@@ -240,6 +245,10 @@ void queueAgentMouseClick(int button) {
 }
 
 void ingestCursor(double x, double y, Source source) {
+    // Host cursor callbacks arrive from GLFW even when the test window is
+    // unfocused and the real desktop pointer merely crosses it. Ignore those
+    // while unfocused so they cannot overwrite an agent-injected pointer.
+    if (source == Source::Host && (!focused() || gAgentCursorActive)) return;
     const double dx = gHasCursor ? x - gLastCursorX : 0.0;
     const double dy = gHasCursor ? y - gLastCursorY : 0.0;
     gLastCursorX = x;

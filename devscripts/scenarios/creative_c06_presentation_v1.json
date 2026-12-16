@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "id": "creative_c06_presentation_v1",
+  "description": "C06 generalized presentation runtime proof (R-REPLAY-WORLD-02, issue-55a96d192b8b): direct schema-v2 recording describe/import, worker-safe reconstructPresentation/presentation capability and Lua parity returning complete supported state (map/assets/lighting, actors+body animation/weapons, entities/hud/animations/lifecycle, effects/projectiles, inserted objects, recorded and independent cameras, non-destructive overrides) at integer/fractional source times and project track time, forward/backward random-access equality, direct C04 schema-v2 import metadata, strict camera/source/mutation rejection, source recording bytes unchanged.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "visible_reason": "C06 visible runtime demonstration of generalized schema-v2 presentation reconstruction feeding C07/C09 through verified C06 state/capabilities"
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {"stage": "active"},
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c06p_use_replays_root",
+      "command": "creative",
+      "args": ["root", "replays/creative-projects"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_cleanup",
+      "command": "creative",
+      "args": ["cleanup", "c06_presentation"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_direct_cleanup",
+      "command": "creative",
+      "args": ["cleanup", "c06_direct_import"],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c06p_cap_describe",
+      "command": "functions",
+      "args": ["describe", "replay.world.presentation"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_cap_describe_manifest",
+      "command": "functions",
+      "args": ["describe", "replay.world.describe"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_cap_list",
+      "command": "functions",
+      "args": ["list", "replay.world"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_cap_call_status",
+      "command": "functions",
+      "args": ["call", "replay.world.status"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06p_describe_rich",
+      "command": "replayworld",
+      "args": [
+        "describe",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c06p_describe_video",
+      "command": "replayworld",
+      "args": [
+        "describe",
+        "replay_path=replays/recordings/20261216_080350-rpl-20261216_080350-30540-1.replaylog.jsonl"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c06p_presentation_recorded",
+      "command": "replayworld",
+      "args": [
+        "presentation",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "tick=60.5",
+        "project_id=c06_presentation",
+        "camera_id=recorded",
+        "track_time_us=1008333"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "c06p_open",
+      "command": "replayworld",
+      "args": [
+        "open",
+        "project_id=c06_presentation",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "create=1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "c06p_camera_create",
+      "command": "replayworld",
+      "args": ["camera-create", "camera_id=camera-main", "name=MainShot"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_camera_pos",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=transform.position", "time_us=0", "value=[-42,0,4]", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_camera_rot",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=transform.rotation", "time_us=0", "value=[0,0,0,1]", "interpolation=quaternion_slerp"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_camera_roll",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=roll", "time_us=0", "value=12", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_camera_fov",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=fov", "time_us=0", "value=75", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_override_actor_scale",
+      "command": "replayworld",
+      "args": ["override", "target_id=actor:RL_20TEST_3A_20replay_recording_vehic", "property=scale", "value=1.5"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_override_actor_opacity",
+      "command": "replayworld",
+      "args": ["override", "target_id=actor:RL_20TEST_3A_20replay_recording_vehic", "property=opacity", "value=0.75"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_override_actor_position",
+      "command": "replayworld",
+      "args": ["override", "target_id=actor:RL_20TEST_3A_20replay_recording_vehic", "property=position", "value=[-39,0.5,1]"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_override_entity_visible",
+      "command": "replayworld",
+      "args": ["override", "target_id=entity:ball_3Aarena", "property=visible", "value=false"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_override_entity_position",
+      "command": "replayworld",
+      "args": ["override", "target_id=entity:ball_3Aarena", "property=position", "value=[1,2,3]"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_hide_effect_type",
+      "command": "replayworld",
+      "args": ["effect-visibility", "target=effect_type:presentation_flip_indicator", "visible=0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_insert_light",
+      "command": "replayworld",
+      "args": ["insert", "object_id=pres_light", "kind=light", "position=[-40,0,3]", "color=[1,0.8,0.2,1]", "intensity=4", "radius=6", "name=PresLight"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_insert_object",
+      "command": "replayworld",
+      "args": ["insert", "object_id=pres_marker", "kind=object", "position=[-39,0,2]", "radius=1", "name=PresMarker"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_presentation_independent",
+      "command": "replayworld",
+      "args": [
+        "presentation",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "tick=60.5",
+        "project_id=c06_presentation",
+        "camera_id=camera-main",
+        "track_time_us=1008333"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "c06p_presentation_effect_tick",
+      "command": "replayworld",
+      "args": [
+        "presentation",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "tick=2.5",
+        "project_id=c06_presentation",
+        "camera_id=camera-main",
+        "track_time_us=25000"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "c06p_compare_wrong_value",
+      "command": "replayworld",
+      "args": ["compare", "tick=60", "expected={\"camera_fov\":999}"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_compare_wrong_time",
+      "command": "replayworld",
+      "args": ["compare", "tick=61", "expected={\"fractional_tick\":60}"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06p_presentation_lua",
+      "command": "luau_eval",
+      "args": [
+        "local p='replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl'  local h='56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b'  local d=creative.replayworld_describe({replay_path=p})  assert(d and d.direct_import==true and d.source_hash==h and d.total_ticks==705 and d.tick_rate==60 and d.schema_version==2 and d.map_ref.name=='mimita' and d.map_ref.path=='assets/maps/rl_arena.glb' and d.asset_count==5 and d.immutable_source==true)  local function pres(tick,track,cam) return creative.replayworld_presentation({replay_path=p,tick=tick,project_id='c06_presentation',camera_id=cam or 'recorded',track_time_us=track}) end  local q=pres(60.5,1008333,'camera-main')  assert(q and q.ok==true and q.offline==true and q.direct_import==true and q.live_session_mutated==false and q.source_hash==h)  assert(q.source_tick==60 and math.abs(q.fractional_tick-60.5)<1e-9 and q.time_us==1008333 and q.track_time_us==1008333)  assert(q.map_ref.path=='assets/maps/rl_arena.glb' and q.asset_count==5 and #q.assets==5 and q.lighting and q.world)  assert(q.actors[1].address=='actor:RL_20TEST_3A_20replay_recording_vehic' and #q.actors[1].body_parts==6 and #q.actors[1].quaternion==4 and q.actors[1].animation_supported==true)  assert(q.actors[1].scale==1.5 and q.actors[1].opacity==0.75 and q.actors[1].position[1]==-39 and q.actors[1].position[2]==0.5 and q.actors[1].position[3]==1)  assert(q.entity_count>=1 and q.entities[1].address:sub(1,7)=='entity:' and q.hud_count>=10 and q.hud[1].address:sub(1,4)=='hud:')  assert(q.animation_count>=1 and q.animations[1].animation_name~='')  assert(q.inserted_count==2 and (#q.inserted==2))  assert(q.camera_mode=='independent' and q.active_camera_id=='camera-main' and q.camera.keyframed==true)  assert(math.abs(q.camera_pos_x-(-42))<1e-5 and math.abs(q.camera_pos_y)<1e-5 and math.abs(q.camera_pos_z-4)<1e-5)  assert(math.abs(q.camera_fov-75)<1e-5 and math.abs(q.camera_roll-12)<1e-5)  local q2=pres(60.5,1008333,'camera-main')  assert(q2.state_hash==q.state_hash)  local q0=pres(0,0,'camera-main')  local q300=pres(300,5000000,'camera-main')  local q3=pres(60.5,1008333,'camera-main')  assert(q3.state_hash==q.state_hash and q0.state_hash~=q.state_hash and q300.state_hash~=q.state_hash)  local qe=pres(2.5,25000,'camera-main')  assert(qe.source_tick==2 and qe.effect_count==1 and qe.visible_effect_count==0 and qe.hidden_effect_count==1)  local found=false  for _,e in ipairs(qe.entities) do if e.address=='entity:ball_3Aarena' then found=true assert(e.visible==false and e.position[1]==1 and e.position[2]==2 and e.position[3]==3) end end  assert(found)"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "c06p_direct_import_lua",
+      "command": "luau_eval",
+      "args": [
+        "local P='c06_direct_import'  local h='3a813c6b2d8c194bf9a28faf2c7f80b461bed3c59aff107f16dcf24899619198'  local r=creative.create_project({project_id=P,kind='video',owner='local',name=P})  assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))  local imp=creative.submit({project_id=P,operation_type='import',operation_id='imp-schema2',author='local',target_object_id='clip1',args={clip_id='clip1',source_id='src1',track_id='video',path='replays/recordings/20261216_080350-rpl-20261216_080350-30540-1.replaylog.jsonl',source_in_tick=0,source_out_tick=300,start_us=0}})  assert(imp and imp.accepted, tostring(imp and imp.reason_code)..':'..tostring(imp and imp.reason))  local st=creative.state(P)  assert(type(st)=='string' and #st>0)  assert(string.find(st,'\"source_hash\":\"'..h..'\"',1,true)~=nil)  assert(string.find(st,'\"source_format\":\"c05-schema-v2\"',1,true)~=nil)  assert(string.find(st,'\"direct_import\":true',1,true)~=nil)  assert(string.find(st,'\"source_tick_rate\":60',1,true)~=nil)  assert(string.find(st,'\"source_total_ticks\":731',1,true)~=nil)  assert(string.find(st,'\"map_name\":\"mimita\"',1,true)~=nil)  assert(string.find(st,'\"duration_us\":5000000',1,true)~=nil)  assert(string.find(st,'\"source_out_tick\":300',1,true)~=nil)"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "c06p_presentation_missing_camera",
+      "command": "replayworld",
+      "args": [
+        "presentation",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "tick=1",
+        "project_id=c06_presentation",
+        "camera_id=camera-missing"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_presentation_hash_flip",
+      "command": "replayworld",
+      "args": [
+        "presentation",
+        "replay_path=replays/capture-tests/c06_hash_flip.replaylog.jsonl",
+        "tick=1",
+        "project_id=c06_presentation"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c06p_presentation_missing_source",
+      "command": "replayworld",
+      "args": [
+        "presentation",
+        "replay_path=replays/capture-tests/c06p-does-not-exist.replaylog.jsonl",
+        "tick=1",
+        "project_id=c06_presentation"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c06p_close",
+      "command": "replayworld",
+      "args": ["close"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06p_end",
+      "command": "agent.snapshot",
+      "args": ["creative_c06_presentation_end"],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {"id": "A-C06P-CAP-DESCRIBE", "type": "event_present", "event": "creative.capability.described", "where": {"query": "describe", "name": "replay.world.presentation", "kind": "native", "namespace": "replay.world"}},
+    {"id": "A-C06P-CAP-DESCRIBE-MANIFEST", "type": "event_present", "event": "creative.capability.described", "where": {"query": "describe", "name": "replay.world.describe", "kind": "native", "namespace": "replay.world"}},
+    {"id": "A-C06P-CAP-LIST", "type": "event_present", "event": "creative.capability.described", "where": {"query": "list", "filter": "replay.world"}},
+    {"id": "A-C06P-STATUS-READ-EVENT", "type": "event_present", "event": "replay.world.status.read", "where": {"project_id": "", "loaded": false, "immutable_source": true}},
+    {"id": "A-C06P-DESCRIBE-RICH", "type": "event_present", "event": "replay.world.recording.described", "where": {"replay_path": "replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "record_id": "rpl-20261216_041117-28572-1", "source_kind": "gameplay", "schema_version": 2, "tick_rate": 60, "total_ticks": 705, "map_name": "mimita", "map_path": "assets/maps/rl_arena.glb", "asset_count": 5, "direct_import": true, "immutable_source": true}},
+    {"id": "A-C06P-DESCRIBE-VIDEO", "type": "event_present", "event": "replay.world.recording.described", "where": {"replay_path": "replays/recordings/20261216_080350-rpl-20261216_080350-30540-1.replaylog.jsonl", "source_hash": "3a813c6b2d8c194bf9a28faf2c7f80b461bed3c59aff107f16dcf24899619198", "record_id": "rpl-20261216_080350-30540-1", "tick_rate": 60, "total_ticks": 731, "map_name": "mimita", "map_path": "assets/maps/grasslands.glb", "direct_import": true, "immutable_source": true}},
+    {"id": "A-C06P-PRESENTATION-RECORDED", "type": "event_present", "event": "replay.world.presentation.reconstructed", "where": {"project_id": "c06_presentation", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "source_tick": 60, "fractional_tick": 60.5, "time_us": 1008333, "track_time_us": 1008333, "camera_id": "recorded", "camera_mode": "recorded", "direct_import": true, "immutable_source": true}},
+    {"id": "A-C06P-PRESENTATION-INDEPENDENT", "type": "event_present", "event": "replay.world.presentation.reconstructed", "where": {"project_id": "c06_presentation", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "source_tick": 60, "fractional_tick": 60.5, "time_us": 1008333, "track_time_us": 1008333, "camera_id": "camera-main", "camera_mode": "independent", "camera_pos_x": -42, "camera_pos_y": 0, "camera_pos_z": 4, "camera_fov": 75, "camera_roll": 12, "inserted_count": 2, "direct_import": true, "immutable_source": true}},
+    {"id": "A-C06P-PRESENTATION-ENTITY-COUNT", "type": "event_present", "event": "replay.world.presentation.reconstructed", "where": {"camera_id": "camera-main", "source_tick": 60, "entity_count": 3, "visible_entity_count": 2, "asset_count": 5, "hud_count": 12}},
+    {"id": "A-C06P-PRESENTATION-EFFECT-TICK", "type": "event_present", "event": "replay.world.presentation.reconstructed", "where": {"project_id": "c06_presentation", "source_tick": 2, "fractional_tick": 2.5, "track_time_us": 25000, "camera_id": "camera-main", "effect_count": 1, "visible_effect_count": 0, "hidden_effect_count": 1, "entity_count": 3, "visible_entity_count": 2}},
+    {"id": "A-C06P-LUA-SUCCEEDED", "type": "event_count_at_least", "event": "luau.runtime.execution.succeeded", "minimum": 2},
+    {"id": "A-C06P-DIRECT-IMPORT-ACCEPTED", "type": "event_present", "event": "creative.operation.accepted", "where": {"project_id": "c06_direct_import", "operation_type": "import", "operation_id": "imp-schema2", "principal_id": "local"}},
+    {"id": "A-C06P-DIRECT-CLIP-ADDED", "type": "event_present", "event": "video_editor.clip.added", "where": {"project_id": "c06_direct_import", "clip_id": "clip1", "source_hash": "3a813c6b2d8c194bf9a28faf2c7f80b461bed3c59aff107f16dcf24899619198"}},
+    {"id": "A-C06P-COMPARE-WRONG-VALUE", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_presentation", "source_tick": 60, "match": false, "mismatch_count": 1}},
+    {"id": "A-C06P-COMPARE-WRONG-TIME", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_presentation", "source_tick": 61, "match": false, "mismatch_count": 1}},
+    {"id": "A-C06P-DIRECT-IMPORT-NO-REJECT", "type": "event_absent", "event": "creative.operation.rejected", "where": {"project_id": "c06_direct_import"}},
+    {"id": "A-C06P-LUA-NO-FAIL", "type": "event_absent", "event": "luau.runtime.execution.failed", "where": {"context": "luau_eval"}},
+    {"id": "A-C06P-MUTATION-CAMERA-REJECTED", "type": "event_present", "event": "replay.world.presentation.rejected", "where": {"project_id": "c06_presentation", "camera_id": "camera-missing", "reason": "camera_not_found:camera-missing"}},
+    {"id": "A-C06P-MUTATION-HASH-REJECTED", "type": "event_present", "event": "replay.source.rejected", "where": {"path": "replays/capture-tests/c06_hash_flip.replaylog.jsonl", "reason": "source_hash_mismatch", "context": "replay-world"}},
+    {"id": "A-C06P-MUTATION-MISSING-REJECTED", "type": "event_present", "event": "replay.source.rejected", "where": {"path": "replays/capture-tests/c06p-does-not-exist.replaylog.jsonl", "reason": "source_missing", "context": "replay-world"}},
+    {"id": "A-C06P-PRESENTATION-REJECTIONS", "type": "event_count_at_least", "event": "replay.world.presentation.rejected", "where": {"project_id": "c06_presentation"}, "minimum": 3},
+    {"id": "A-C06P-NO-BAD-PRESENTATION-EVENT", "type": "event_absent", "event": "replay.world.presentation.reconstructed", "where": {"source_hash": "0000000000000000000000000000000000000000000000000000000000000000"}},
+    {"id": "A-C06P-CLOSED", "type": "event_present", "event": "replay.world.closed", "where": {"source_immutable": true}}
+  ],
+  "timeout_seconds": 180
+}

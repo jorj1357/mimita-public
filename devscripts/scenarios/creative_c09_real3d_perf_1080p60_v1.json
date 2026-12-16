@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "id": "creative_c09_real3d_perf_1080p60_v1",
+  "description": "C09 real 3D replay provider performance benchmark: 4 seconds 1920x1080@60fps (240 frames) export from verified C05 schema-v2 fixture with C04 half-speed source-time remap and C06 reconstructed actors/camera through the process-isolated engine renderer, CPU composition, audio mix, FFmpeg H.264/AAC encode and full-decode validation; compares measured breakdown against the 93.2s placeholder export baseline.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "C09 real 3D 1080p60 4s export performance run: in-game terminal renders provider frames offscreen and exports validated MP4 while measuring provider reconstruct/render/readback/write, composite, encode, validation and background responsiveness",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    }
+  ],
+  "steps": [
+    {
+      "id": "perf_cleanup_project",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c09_perf_real3d"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "perf_demo_cleanup",
+      "command": "video_c09_demo_cleanup",
+      "args": [],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "perf_demo_assets",
+      "command": "video_c09_demo_assets",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "perf_project_create",
+      "command": "video_c09_perf_project",
+      "args": [
+        "c09_perf_real3d"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "perf_export",
+      "command": "video_export",
+      "args": [
+        "c09_perf_real3d",
+        "--out",
+        "replays/exports/c09-perf/c09_real3d_1080p60.mp4",
+        "--width",
+        "1920",
+        "--height",
+        "1080",
+        "--fps",
+        "60"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "await_perf_started",
+      "wait_for_event": "creative.render.started",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "c09_perf_real3d"
+      }
+    },
+    {
+      "id": "await_perf_progressed",
+      "wait_for_event": "creative.render.progressed",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "c09_perf_real3d"
+      }
+    },
+    {
+      "id": "await_perf_validated",
+      "wait_for_event": "video_editor.export.validated",
+      "timeout_seconds": 360,
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "container": "mp4",
+        "width": 1920,
+        "height": 1080,
+        "fps": "60",
+        "video_frames": 240,
+        "full_decode": true,
+        "audio_present": true,
+        "preview_export_aligned": true
+      }
+    },
+    {
+      "id": "await_perf_notification",
+      "wait_for_event": "video_editor.export.notification.shown",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "action": "open_folder",
+        "shown": true
+      }
+    },
+    {
+      "id": "await_perf_completed",
+      "wait_for_event": "video_editor.export.completed",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "c09_perf_real3d"
+      }
+    },
+    {
+      "id": "perf_end",
+      "type": "agent.snapshot",
+      "args": [
+        "creative_c09_perf_end"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-C09-PERF-STARTED",
+      "type": "event_present",
+      "event": "creative.render.started",
+      "where": {
+        "project_id": "c09_perf_real3d"
+      }
+    },
+    {
+      "id": "A-C09-PERF-PROGRESS",
+      "type": "event_present",
+      "event": "creative.render.progressed",
+      "where": {
+        "project_id": "c09_perf_real3d"
+      }
+    },
+    {
+      "id": "A-C09-PERF-VALIDATED-1080P60",
+      "type": "event_present",
+      "event": "video_editor.export.validated",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "container": "mp4",
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "fps": "60",
+        "video_frames": 240,
+        "full_decode": true,
+        "audio_present": true,
+        "preview_export_aligned": true
+      }
+    },
+    {
+      "id": "A-C09-PERF-FULL-DECODE",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "container": "mp4",
+        "full_decode": true
+      }
+    },
+    {
+      "id": "A-C09-PERF-COMPLETED",
+      "type": "event_present",
+      "event": "video_editor.export.completed",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "container": "mp4",
+        "video_frames": 240,
+        "background": true
+      }
+    },
+    {
+      "id": "A-C09-PERF-NOTIFICATION",
+      "type": "event_present",
+      "event": "video_editor.export.notification.shown",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "action": "open_folder",
+        "shown": true
+      }
+    },
+    {
+      "id": "A-C09-PERF-PROVIDER-FIRST",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "timeline_us": 0,
+        "source_time_us": 0,
+        "source_tick": 0,
+        "provider": "replay-3d-offscreen",
+        "camera_id": "camera-main",
+        "camera_mode": "independent",
+        "map_path": "assets/maps/grasslands.glb",
+        "visible_actor_count": 2
+      }
+    },
+    {
+      "id": "A-C09-PERF-PROVIDER-MID-REMAP",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "timeline_us": 2000000,
+        "source_time_us": 1000000,
+        "source_tick": 60,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-PERF-PROVIDER-LAST-REMAP",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_perf_real3d",
+        "timeline_us": 3983333,
+        "source_time_us": 1991667,
+        "source_tick": 119,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-PERF-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-C09-PERF-NO-FAILED",
+      "type": "event_absent",
+      "event": "video_editor.export.failed",
+      "where": {
+        "project_id": "c09_perf_real3d"
+      }
+    }
+  ],
+  "timeout_seconds": 600
+}

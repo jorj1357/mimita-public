@@ -1,0 +1,350 @@
+{
+  "export_dir": "C:\\mimita-v9\\replays\\exports\\c09-demo",
+  "ffmpeg": "C:\\mimita-v9\\tools\\ffmpeg.exe",
+  "checks": {
+    "mp4": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.mp4",
+      "exists": true,
+      "ok": true,
+      "errors": [],
+      "byte_size": 118171,
+      "sha256": "532da803afb76ef371854eb72c6baea92d4d817af4be479ca5487b237c7b8103",
+      "full_decode_exit": 0,
+      "full_decode_stderr": "",
+      "probe_exit": 0,
+      "codec": "h264",
+      "width": 320,
+      "height": 180,
+      "fps": 30.0,
+      "audio_codec": "aac",
+      "audio_present": true,
+      "audio_48000": true,
+      "audio_stereo": true,
+      "container_duration_ms": 2000.0,
+      "decoded_frames": 60,
+      "audio_decode_exit": 0,
+      "audio_rate": 48000,
+      "audio_channels": 2,
+      "audio_frames": 96000,
+      "audio_duration_ms": 2000.0,
+      "audio_expected_frames": 96000,
+      "audio_sync_error_samples": 0,
+      "audio_sync_tolerance_samples": 2624.0
+    },
+    "mov": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.mov",
+      "exists": true,
+      "ok": true,
+      "errors": [],
+      "byte_size": 73761,
+      "sha256": "2bd9cab7b7dfaa2feffe6fc15abc380a9763451451570025d98525edbee3d3ad",
+      "full_decode_exit": 0,
+      "full_decode_stderr": "",
+      "probe_exit": 0,
+      "codec": "h264",
+      "width": 160,
+      "height": 90,
+      "fps": 24.0,
+      "audio_codec": "aac",
+      "audio_present": true,
+      "audio_48000": true,
+      "audio_stereo": true,
+      "container_duration_ms": 2000.0,
+      "decoded_frames": 48,
+      "audio_decode_exit": 0,
+      "audio_rate": 48000,
+      "audio_channels": 2,
+      "audio_frames": 96000,
+      "audio_duration_ms": 2000.0,
+      "audio_expected_frames": 96000,
+      "audio_sync_error_samples": 0,
+      "audio_sync_tolerance_samples": 3024.0
+    },
+    "preview_png": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\preview_1000ms.png",
+      "ok": true,
+      "errors": [],
+      "width": 320,
+      "height": 180,
+      "bit_depth": 8,
+      "color_type": 2
+    },
+    "package": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.mimita-video.json",
+      "ok": true,
+      "errors": [],
+      "package_hash_present": true,
+      "canonical_python_hash_note": false,
+      "asset_count": 3,
+      "composition_hash": "2d781e63b455c371b3705511f91c036aceb729b32984fbdfed172d5a2b246bed",
+      "effect_count": 1,
+      "object_count": 3
+    },
+    "real3d_visual": {
+      "ok": true,
+      "errors": [],
+      "images": {
+        "baseline_1000ms": {
+          "width": 320,
+          "height": 180,
+          "non_black_pixels": 57600,
+          "non_black_ratio": 1.0,
+          "distinct_colors": 6993,
+          "mean_luma": 226.501500118054,
+          "mean_abs_horizontal_diff": 2.083594566353187,
+          "mean_abs_vertical_diff": 2.675855446927374,
+          "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\preview_1000ms.png"
+        },
+        "camera_0ms": {
+          "width": 320,
+          "height": 180,
+          "non_black_pixels": 34030,
+          "non_black_ratio": 0.5907986111111111,
+          "distinct_colors": 204,
+          "mean_luma": 61.552515930555515,
+          "mean_abs_horizontal_diff": 5.281284105422037,
+          "mean_abs_vertical_diff": 7.193371741154563,
+          "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\verify_cam_0ms.png"
+        },
+        "camera_1500ms": {
+          "width": 320,
+          "height": 180,
+          "non_black_pixels": 57600,
+          "non_black_ratio": 1.0,
+          "distinct_colors": 7478,
+          "mean_luma": 224.35673721526783,
+          "mean_abs_horizontal_diff": 2.0586148844769534,
+          "mean_abs_vertical_diff": 2.669710195530726,
+          "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\verify_cam_1500ms.png"
+        },
+        "hide_actor_1000ms": {
+          "width": 320,
+          "height": 180,
+          "non_black_pixels": 57600,
+          "non_black_ratio": 1.0,
+          "distinct_colors": 7095,
+          "mean_luma": 226.22138631943037,
+          "mean_abs_horizontal_diff": 2.729745733194009,
+          "mean_abs_vertical_diff": 3.2326641061452515,
+          "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\verify_hide_actor_1000ms.png"
+        },
+        "move_actor_1000ms": {
+          "width": 320,
+          "height": 180,
+          "non_black_pixels": 57600,
+          "non_black_ratio": 1.0,
+          "distinct_colors": 6597,
+          "mean_luma": 226.3867618854158,
+          "mean_abs_horizontal_diff": 2.1791303843027983,
+          "mean_abs_vertical_diff": 2.7824080540037244,
+          "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\verify_move_actor_1000ms.png"
+        },
+        "remap_1000ms": {
+          "width": 320,
+          "height": 180,
+          "non_black_pixels": 57600,
+          "non_black_ratio": 1.0,
+          "distinct_colors": 6166,
+          "mean_luma": 226.4162316666362,
+          "mean_abs_horizontal_diff": 2.1075989782886335,
+          "mean_abs_vertical_diff": 2.790787942271881,
+          "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\verify_remap_1000ms.png"
+        }
+      },
+      "comparisons": {
+        "camera_movement_0_vs_baseline": {
+          "mean_abs_diff_rgb": 165.24832175925926,
+          "min_expected": 3.0
+        },
+        "camera_movement_1500_vs_0": {
+          "mean_abs_diff_rgb": 4.140358796296296,
+          "min_expected": 3.0
+        },
+        "camera_movement_1500_vs_baseline": {
+          "mean_abs_diff_rgb": 4.140358796296296,
+          "min_expected": 3.0
+        },
+        "hide_actor_changes_render": {
+          "mean_abs_diff_rgb": 4.486597222222223,
+          "min_expected": 0.05
+        },
+        "move_actor_changes_render": {
+          "mean_abs_diff_rgb": 0.8646238425925926,
+          "min_expected": 0.05
+        },
+        "source_time_remap_changes_render": {
+          "mean_abs_diff_rgb": 4.885497685185185,
+          "min_expected": 0.05
+        },
+        "exported_mp4_mid_vs_real3d_preview": {
+          "mean_abs_diff_rgb": 5.605567129629629,
+          "tolerance": 15.0,
+          "decoded_metrics": {
+            "width": 320,
+            "height": 180,
+            "non_black_pixels": 57600,
+            "non_black_ratio": 1.0,
+            "distinct_colors": 5389,
+            "mean_luma": 223.65198955553564,
+            "mean_abs_horizontal_diff": 1.9838906304423545,
+            "mean_abs_vertical_diff": 2.7522928305400374
+          }
+        }
+      }
+    },
+    "real3d_provider_events": {
+      "ok": true,
+      "errors": [],
+      "checks": {
+        "baseline_replay_frame_present": {
+          "ok": true,
+          "detail": ""
+        },
+        "baseline_map_path": {
+          "ok": true,
+          "detail": "assets/maps/grasslands.glb"
+        },
+        "baseline_source_hash": {
+          "ok": true,
+          "detail": "a787cf0c48d018eede4dca0c303ade2e30d58412d5c0083f3b2bb4a0ed2ccaf8"
+        },
+        "baseline_provider": {
+          "ok": true,
+          "detail": ""
+        },
+        "baseline_source_time": {
+          "ok": true,
+          "detail": "source_us=1000000 tick=60"
+        },
+        "baseline_camera_id_mode": {
+          "ok": true,
+          "detail": "id=camera-main mode=independent"
+        },
+        "baseline_camera_position": {
+          "ok": true,
+          "detail": "[-3.0999999046325684, -57.0, 3.825000047683716]"
+        },
+        "baseline_camera_quaternion_unit": {
+          "ok": true,
+          "detail": "quat=[-0.025348171591758728, 0.6456264853477478, 0.7631669044494629, 0.010012314654886723] norm=1.000000"
+        },
+        "baseline_camera_fov_roll": {
+          "ok": true,
+          "detail": "fov=79.0 roll=3.0"
+        },
+        "baseline_visible_actors": {
+          "ok": true,
+          "detail": "visible=['npc_1', 'player'] hidden=[]"
+        },
+        "baseline_scene_object_positions": {
+          "ok": true,
+          "detail": "actor_ids=['npc_1', 'player']"
+        },
+        "baseline_effect_present": {
+          "ok": true,
+          "detail": "effects=[102]"
+        },
+        "baseline_split_timings": {
+          "ok": true,
+          "detail": ""
+        },
+        "camera_track_0_present": {
+          "ok": true,
+          "detail": ""
+        },
+        "camera_track_1500_present": {
+          "ok": true,
+          "detail": ""
+        },
+        "camera_track_0_values": {
+          "ok": true,
+          "detail": "fov=72.0 roll=0.0 pos=[-3.799999952316284, -56.79999923706055, 3.6500000953674316]"
+        },
+        "camera_track_1500_values": {
+          "ok": true,
+          "detail": "fov=82.5 roll=4.5 pos=[-2.75, -57.099998474121094, 3.9124999046325684]"
+        },
+        "camera_track_quaternion_changed": {
+          "ok": true,
+          "detail": "q0=[1.4338626286303224e-08, 0.6560590863227844, 0.7547095417976379, 1.6494698940050512e-08] q1=[-0.03772838041186333, 0.6400033235549927, 0.7672970294952393, 0.015085219405591488]"
+        },
+        "hide_actor_frame_present": {
+          "ok": true,
+          "detail": ""
+        },
+        "hidden_actor_removed_from_scene": {
+          "ok": true,
+          "detail": "actors=['player'] hidden=['npc_1']"
+        },
+        "move_actor_frame_present": {
+          "ok": true,
+          "detail": ""
+        },
+        "moved_actor_position_changed": {
+          "ok": true,
+          "detail": "moved=[1.9500000476837158, -60.25, 3.200000047683716] baseline=[-0.5500000715255737, -60.25, 2.299999952316284]"
+        },
+        "remap_frame_present": {
+          "ok": true,
+          "detail": ""
+        },
+        "remap_source_time_matches_half_speed": {
+          "ok": true,
+          "detail": "source_us=500000 tick=30"
+        },
+        "remap_source_tick_effect_matches": {
+          "ok": true,
+          "detail": "effects=[101]"
+        },
+        "remap_actor_pose_matches_source_tick": {
+          "ok": true,
+          "detail": "[-1.0, -60.5, 2.299999952316284]"
+        },
+        "remap_camera_still_timeline_track": {
+          "ok": true,
+          "detail": "fov=79.0 roll=3.0"
+        },
+        "bad_provider_has_no_render_frame": {
+          "ok": true,
+          "detail": ""
+        },
+        "bad_provider_explicit_failure": {
+          "ok": true,
+          "detail": ""
+        },
+        "export_result_has_provider_timing": {
+          "ok": true,
+          "detail": "validated_events=1"
+        },
+        "export_provider_layers_recorded": {
+          "ok": true,
+          "detail": "[('replay_main', 60)]"
+        },
+        "async_preview_ready_event": {
+          "ok": true,
+          "detail": ""
+        },
+        "async_preview_polled_event": {
+          "ok": true,
+          "detail": ""
+        },
+        "async_preview_png_real3d_metrics": {
+          "ok": true,
+          "detail": "{\"width\": 320, \"height\": 180, \"non_black_pixels\": 57600, \"non_black_ratio\": 1.0, \"distinct_colors\": 6993, \"mean_luma\": 226.501500118054, \"mean_abs_horizontal_diff\": 2.083594566353187, \"mean_abs_vertical_diff\": 2.675855446927374}"
+        }
+      },
+      "event_count": 13164,
+      "replay_frame_event_count": 13
+    },
+    "avi_absent": {
+      "ok": true,
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.avi"
+    },
+    "missing_absent": {
+      "ok": true,
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\missing.mp4"
+    }
+  },
+  "events_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_192435\\client-01\\events.jsonl",
+  "ok": true
+}

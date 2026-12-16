@@ -1,0 +1,14 @@
+{
+  "created_at_utc": "2026-12-16T19:22:06.032Z",
+  "envelope_schema_version": 2,
+  "kind": "video",
+  "name": "c09_perf_real3d",
+  "owner_principal": "local",
+  "principals": {
+    "local": [
+      "*"
+    ]
+  },
+  "project_id": "c09_perf_real3d",
+  "schema_version": 2
+}

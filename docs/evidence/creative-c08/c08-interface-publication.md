@@ -72,7 +72,7 @@ project id/version/reused_from so reuse compares equal.
 
 `creative audio import <project> <op-id> <author> <asset-id> <path>`,
 `clip-add <project> <op-id> <author> <timeline> <clip> <asset> [key=value...]`,
-`clip-update`, `clip-trim`, `clip-move`, `clip-delete`, `annotation`,
+`clip-update`, `clip-trim`, `clip-move`, `clip-split`, `clip-delete`, `annotation`,
 `annotation-delete`, `waveform <project> <asset> [buckets]`,
 `mix <project> [timeline] [start_us] [end_us]`,
 `seek <project> <clip> <timeline_us> [fps]`,
@@ -107,3 +107,24 @@ contracts, deferred scope and runtime scenario assertion matrix are in
 are `devscripts/scenarios/creative_c08_demo_v1.json` (main visible demo) and
 `creative_c08_reload_v1.json` (separate-process reload: reopened persisted
 projects, exact mix/export hashes, reusable annotation version increment).
+
+
+## Human-facing Lua editor controls (C08 UI slice)
+
+The C07/C08 Lua editor (`scripts/apps/video-editor.luau`) now exposes audio
+editing visibly: waveform bars on timeline audio clips (`audio_waveform`),
+picker overlay + native Browse + drop import, BPM/beat/lyric markers, volume
+and fade sliders, volume keyframe insert/drag/delete, snap toggle, split at the
+snapped playhead, shared body-drag/8px-edge-trim on audio and video clips,
+scrub audition through `video.preview seek audition=true` with `audio_sync`
+reporting, and shared C01 undo/redo. UI events are emitted through
+`video.editor action="audio_ui"` and listed in the C08 contract. Regression
+vectors: `devscripts/quality/test_creative_c08_ui.py` (static + 14 mutations)
+and `devscripts/scenarios/video_editor_audio_controls_v1.json`.
+
+
+Runtime proof for the human-facing Lua controls: `video_editor_audio_controls_v1`
+run `20261216_173458` on generation 1342 PASS 62/62; evidence record
+`evidence-2767789af967` is proven; see
+`docs/evidence/creative-c08/c08-ui-runtime-evidence.md` and persisted metrics
+`docs/evidence/creative-c08/c08-ui-runtime-metrics-20261216_173458.md`.

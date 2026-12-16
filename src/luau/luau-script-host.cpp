@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -33,6 +34,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -96,6 +98,12 @@
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 using MimitaWorldProject::WorldProjectStore;
+
+namespace ReplayWorld {
+bool capabilityCall(const std::string& operation,
+                    const nlohmann::json& options,
+                    nlohmann::json& result, std::string& error);
+}
 
 namespace {
 
@@ -609,6 +617,25 @@ bool gVideoEditorCloseRequested = false;
 bool gVideoEditorAudioLoaded = false;
 std::string gVideoEditorProjectId;
 std::atomic<std::uint64_t> gNextJobId{1};
+
+// Non-blocking inline preview client. The C09 provider owns the actual frame
+// rendering/child process; this state only tracks one in-flight request and the
+// latest PNG path returned to the Lua editor.
+struct VideoPreviewFrameClientState {
+    bool pending = false;
+    std::uint64_t requestId = 0;
+    std::string projectId;
+    std::int64_t requestTimelineUs = -1;
+    int requestWidth = 0;
+    int requestHeight = 0;
+    bool hasFrame = false;
+    std::int64_t frameTimelineUs = -1;
+    int frameWidth = 0;
+    int frameHeight = 0;
+    std::string framePath;
+    nlohmann::json frameMeta = nlohmann::json::object();
+};
+VideoPreviewFrameClientState gVideoPreviewFrame;
 
 void* boundedAllocator(void* userdata, void* pointer, std::size_t oldSize,
                        std::size_t newSize)
@@ -1462,6 +1489,24 @@ int api_world_get_time(lua_State* L)
         ? static_cast<double>(t_runtime->clock) / kSecondsToTicks : 0.0;
     lua_pushnumber(L, seconds);
     return 1;
+}
+
+json luaValueToJson(lua_State* L, int index, int depth = 0);
+
+int api_world_set_labels(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "world.set_labels") ||
+        !requireCapability(*script, "world.set_labels"))
+        return 0;
+    const nlohmann::json labels = luaValueToJson(L, 1);
+    std::string error;
+    const bool ok = VehicleScriptCapabilities::setWorldLabels(
+        labels, activeTick(), &error);
+    lua_pushboolean(L, ok ? 1 : 0);
+    if (!ok) lua_pushstring(L, error.c_str());
+    else lua_pushnil(L);
+    return 2;
 }
 
 // ── RPG profile capability ─────────────────────────────────────────────
@@ -4429,7 +4474,7 @@ int api_functions_call(lua_State* L)
 
 // ── Vehicle AI capabilities (docs/specs/gamemodes/vehicle-ai.md) ───────
 
-json luaValueToJson(lua_State* L, int index, int depth = 0)
+json luaValueToJson(lua_State* L, int index, int depth)
 {
     if (depth > 8)
         return nullptr;
@@ -4968,6 +5013,11 @@ bool parseWidgetSpec(lua_State* L, int index, const char* type,
     out.title = fieldString(L, index, "title", "");
     out.text = fieldString(L, index, "text", "");
     out.placeholder = fieldString(L, index, "placeholder", "");
+    out.imagePath = fieldString(L, index, "path",
+        fieldString(L, index, "image",
+            fieldString(L, index, "image_path",
+                fieldString(L, index, "source", ""))));
+    out.reloadImage = fieldBool(L, index, "reload", false);
     out.fontSize = static_cast<float>(fieldNumber(L, index, "font_size",
         fieldNumber(L, index, "fontSize", 0.36)));
     out.value = static_cast<float>(fieldNumber(L, index, "value", 0.0));
@@ -5131,6 +5181,20 @@ int api_gui_text_input(lua_State* L)
         return 0;
     LuauAppUi::Widget widget;
     if (!parseWidgetSpec(L, 1, "text_input", widget))
+        return 0;
+    LuauAppUi::ensureScript(script->id);
+    LuauAppUi::submitWidget(script->id, widget);
+    pushWidgetResultTable(L, *script, widget);
+    return 1;
+}
+
+int api_gui_image(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "gui.image"))
+        return 0;
+    LuauAppUi::Widget widget;
+    if (!parseWidgetSpec(L, 1, "image", widget))
         return 0;
     LuauAppUi::ensureScript(script->id);
     LuauAppUi::submitWidget(script->id, widget);
@@ -5685,7 +5749,9 @@ bool resolveProjectRelative(const std::string& relative, fs::path& out,
 }
 
 bool nativeFileDialog(bool save, const std::string& title,
-                      const std::string& initialDir, std::string& outPath)
+                      const std::string& initialDir, std::string& outPath,
+                      const char* filter = nullptr,
+                      const char* defaultExt = nullptr)
 {
     outPath.clear();
 #ifdef _WIN32
@@ -5703,7 +5769,10 @@ bool nativeFileDialog(bool save, const std::string& title,
     char fileBuffer[1024] = {};
     OPENFILENAMEA ofn{};
     ofn.lStructSize = sizeof(ofn);
-    ofn.lpstrFilter = "Luau Scripts (*.luau)\0*.luau\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = filter
+        ? filter
+        : "Luau Scripts (*.luau)\0*.luau\0All Files (*.*)\0*.*\0";
+    ofn.lpstrDefExt = defaultExt;
     ofn.lpstrFile = fileBuffer;
     ofn.nMaxFile = sizeof(fileBuffer);
     ofn.lpstrTitle = title.c_str();
@@ -5717,7 +5786,7 @@ bool nativeFileDialog(bool save, const std::string& title,
     outPath = fileBuffer;
     return true;
 #else
-    (void)save; (void)title; (void)initialDir;
+    (void)save; (void)title; (void)initialDir; (void)filter; (void)defaultExt;
     return false;
 #endif
 }
@@ -6253,6 +6322,280 @@ int api_video_preview(lua_State* L)
     out["camera_keyframes"] = cameraKeyframes;
     if (hasCameraFov) out["camera_fov"] = cameraFov;
 
+    const std::string replayPath = fieldString(
+        L, 1, "replay_path", fieldString(L, 1, "path", ""));
+    if (action == "recorded_camera")
+    {
+        if (replayPath.empty())
+        {
+            out["ok"] = false;
+            out["error"] = "replay_path-required";
+            pushJson(L, out);
+            return 1;
+        }
+        const double tick = fieldNumber(L, 1, "tick",
+                                        fieldNumber(L, 1, "source_tick", 0.0));
+        const json options = {
+            {"replay_path", replayPath},
+            {"tick", tick},
+            {"project_id", ""},
+            {"camera_id", "recorded"}
+        };
+        json presentation = json::object();
+        std::string error;
+        if (!ReplayWorld::capabilityCall("replay.world.presentation", options,
+                                         presentation, error))
+        {
+            out["ok"] = false;
+            out["error"] = error.empty() ? "recorded-camera-unavailable" : error;
+            out["replay_path"] = replayPath;
+            out["tick"] = tick;
+            pushJson(L, out);
+            return 1;
+        }
+        const auto pickNumber = [&](const char* key, double fallback) {
+            return presentation.contains(key) &&
+                   presentation[key].is_number()
+                ? presentation[key].get<double>() : fallback;
+        };
+        const double px = pickNumber("camera_pos_x", 0.0);
+        const double py = pickNumber("camera_pos_y", 2.0);
+        const double pz = pickNumber("camera_pos_z", 6.0);
+        const double qx = pickNumber("camera_quat_x", 0.0);
+        const double qy = pickNumber("camera_quat_y", 0.0);
+        const double qz = pickNumber("camera_quat_z", 0.0);
+        const double qw = pickNumber("camera_quat_w", 1.0);
+        const double fov = pickNumber("camera_fov", 70.0);
+        const double pitch = pickNumber("camera_pitch", 0.0);
+        const double roll = pickNumber("camera_roll", 0.0);
+        const double yaw = pickNumber("camera_yaw", 0.0);
+        out["ok"] = true;
+        out["action"] = "recorded_camera";
+        out["replay_path"] = replayPath;
+        out["source_hash"] =
+            presentation.value("source_hash", std::string());
+        out["source_tick"] = presentation.contains("source_tick")
+            ? presentation["source_tick"] : json(tick);
+        out["tick_rate"] = presentation.value("tick_rate", 60);
+        out["position"] = json::array({px, py, pz});
+        out["quaternion"] = json::array({qx, qy, qz, qw});
+        out["camera_pos_x"] = px;
+        out["camera_pos_y"] = py;
+        out["camera_pos_z"] = pz;
+        out["camera_quat_x"] = qx;
+        out["camera_quat_y"] = qy;
+        out["camera_quat_z"] = qz;
+        out["camera_quat_w"] = qw;
+        out["camera_pitch"] = pitch;
+        out["camera_roll"] = roll;
+        out["camera_yaw"] = yaw;
+        out["camera_fov"] = fov;
+        out["actor_count"] = presentation.value("actor_count", 0);
+        out["visible_actor_count"] = presentation.value("visible_actor_count", 0);
+        out["map_path"] = presentation.value("map_path", std::string());
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["action"] = "recorded_camera";
+        fields["replay_path"] = replayPath;
+        fields["source_tick"] = out["source_tick"];
+        fields["camera_pos_x"] = px;
+        fields["camera_pos_y"] = py;
+        fields["camera_pos_z"] = pz;
+        fields["camera_quat_x"] = qx;
+        fields["camera_quat_y"] = qy;
+        fields["camera_quat_z"] = qz;
+        fields["camera_quat_w"] = qw;
+        fields["camera_fov"] = fov;
+        fields["actor_count"] = out["actor_count"];
+        emitEvent("video_editor.preview.recorded_camera", "recorded_camera",
+                  {}, fields);
+        pushJson(L, out);
+        return 1;
+    }
+
+    if (action == "frame")
+    {
+        const int width = std::clamp(static_cast<int>(std::llround(
+            fieldNumber(L, 1, "width", 640.0))), 64, 1920);
+        const int height = std::clamp(static_cast<int>(std::llround(
+            fieldNumber(L, 1, "height", 360.0))), 36, 1080);
+        out["width"] = width;
+        out["height"] = height;
+        const auto emitFrameEvent = [&](const char* name, const char* reason,
+                                        const json& fields) {
+            json all = scriptFields(*script);
+            all["project_id"] = projectId;
+            for (auto it = fields.begin(); it != fields.end(); ++it)
+                all[it.key()] = it.value();
+            emitEvent(name, reason, {}, all);
+        };
+        const auto publishReady = [&](const json& result,
+                                      std::int64_t frameTimelineUs,
+                                      int frameWidth, int frameHeight)
+        {
+            gVideoPreviewFrame.hasFrame = true;
+            gVideoPreviewFrame.frameTimelineUs = frameTimelineUs;
+            gVideoPreviewFrame.frameWidth = frameWidth;
+            gVideoPreviewFrame.frameHeight = frameHeight;
+            gVideoPreviewFrame.framePath =
+                result.value("path", std::string());
+            gVideoPreviewFrame.frameMeta = result;
+            json ready = result;
+            ready["ok"] = true;
+            ready["ready"] = true;
+            ready["pending"] = false;
+            ready["timeline_us"] = frameTimelineUs;
+            json fields = ready;
+            fields.erase("project_id");
+            emitFrameEvent("video_editor.preview.frame_ready", "frame_ready",
+                           fields);
+            return ready;
+        };
+        if (gVideoPreviewFrame.pending &&
+            (gVideoPreviewFrame.projectId != projectId ||
+             gVideoPreviewFrame.requestWidth != width ||
+             gVideoPreviewFrame.requestHeight != height))
+        {
+            // Size/project changed while a request was in flight; drop the old
+            // result when it arrives and issue a fresh request next tick.
+            gVideoPreviewFrame.pending = false;
+            gVideoPreviewFrame.requestId = 0;
+        }
+        if (gVideoPreviewFrame.pending &&
+            gVideoPreviewFrame.projectId == projectId &&
+            gVideoPreviewFrame.requestWidth == width &&
+            gVideoPreviewFrame.requestHeight == height)
+        {
+            json result = json::object();
+            std::string error;
+            const bool polled = MimitaCreative::pollReplayPreviewFrame(
+                gVideoPreviewFrame.requestId, result, error);
+            if (!polled)
+            {
+                gVideoPreviewFrame.pending = false;
+                gVideoPreviewFrame.requestId = 0;
+                out["ok"] = false;
+                out["error"] = error.empty() ? "preview-frame-failed" : error;
+                emitFrameEvent("video_editor.preview.frame_failed",
+                               "poll_failed",
+                               {{"timeline_us", timelineUs},
+                                {"error", out["error"]}});
+                pushJson(L, out);
+                return 1;
+            }
+            if (result.value("ready", false) && result.value("ok", true) &&
+                result.contains("path") && result["path"].is_string() &&
+                !result.value("path", std::string()).empty())
+            {
+                const std::int64_t readyTimeline =
+                    gVideoPreviewFrame.requestTimelineUs;
+                gVideoPreviewFrame.pending = false;
+                gVideoPreviewFrame.requestId = 0;
+                json ready = publishReady(result, readyTimeline, width, height);
+                for (auto it = ready.begin(); it != ready.end(); ++it)
+                    out[it.key()] = it.value();
+                out["stale"] = readyTimeline != timelineUs;
+                pushJson(L, out);
+                return 1;
+            }
+            if (result.contains("error") && !result.value("pending", false))
+            {
+                gVideoPreviewFrame.pending = false;
+                gVideoPreviewFrame.requestId = 0;
+                out["ok"] = false;
+                out["error"] = result.value("error", std::string("preview-frame-failed"));
+                emitFrameEvent("video_editor.preview.frame_failed",
+                               "provider_failed",
+                               {{"timeline_us", timelineUs},
+                                {"error", out["error"]}});
+                pushJson(L, out);
+                return 1;
+            }
+            out["ok"] = true;
+            out["ready"] = false;
+            out["pending"] = true;
+            out["request_id"] = gVideoPreviewFrame.requestId;
+            out["timeline_us"] = timelineUs;
+            pushJson(L, out);
+            return 1;
+        }
+        if (gVideoPreviewFrame.pending)
+        {
+            // A request for another project or preview size is still in
+            // flight. Drop our reference and let the provider coalesce; the
+            // next tick can issue the current request.
+            gVideoPreviewFrame.pending = false;
+            gVideoPreviewFrame.requestId = 0;
+        }
+        if (gVideoPreviewFrame.hasFrame &&
+            !fieldBool(L, 1, "force", false) &&
+            gVideoPreviewFrame.projectId == projectId &&
+            gVideoPreviewFrame.frameTimelineUs == timelineUs &&
+            gVideoPreviewFrame.frameWidth == width &&
+            gVideoPreviewFrame.frameHeight == height &&
+            !gVideoPreviewFrame.framePath.empty())
+        {
+            json cached = gVideoPreviewFrame.frameMeta;
+            cached["ok"] = true;
+            cached["ready"] = true;
+            cached["pending"] = false;
+            cached["cached"] = true;
+            cached["timeline_us"] = timelineUs;
+            for (auto it = cached.begin(); it != cached.end(); ++it)
+                out[it.key()] = it.value();
+            pushJson(L, out);
+            return 1;
+        }
+        gVideoPreviewFrame.projectId = projectId;
+        gVideoPreviewFrame.requestTimelineUs = timelineUs;
+        gVideoPreviewFrame.requestWidth = width;
+        gVideoPreviewFrame.requestHeight = height;
+        std::uint64_t requestId = 0;
+        std::string queuedPngPath;
+        json queuedMeta = json::object();
+        std::string error;
+        const bool requested = MimitaCreative::requestReplayPreviewFrame(
+            projectId, timelineUs, width, height, requestId, queuedPngPath,
+            &queuedMeta, error);
+        if (!requested)
+        {
+            gVideoPreviewFrame.pending = false;
+            out["ok"] = false;
+            out["error"] = error.empty() ? "preview-frame-unavailable" : error;
+            emitFrameEvent("video_editor.preview.frame_failed", "request_failed",
+                           {{"timeline_us", timelineUs},
+                            {"error", out["error"]}});
+            pushJson(L, out);
+            return 1;
+        }
+        if (queuedMeta.value("ready", false) && queuedMeta.contains("path") &&
+            queuedMeta["path"].is_string() &&
+            !queuedMeta.value("path", std::string()).empty())
+        {
+            gVideoPreviewFrame.pending = false;
+            gVideoPreviewFrame.requestId = 0;
+            json ready = publishReady(queuedMeta, timelineUs, width, height);
+            for (auto it = ready.begin(); it != ready.end(); ++it)
+                out[it.key()] = it.value();
+            pushJson(L, out);
+            return 1;
+        }
+        gVideoPreviewFrame.pending = true;
+        gVideoPreviewFrame.requestId = requestId;
+        out["ok"] = true;
+        out["ready"] = false;
+        out["pending"] = true;
+        out["request_id"] = requestId;
+        out["timeline_us"] = timelineUs;
+        emitFrameEvent("video_editor.preview.frame_requested", "frame_requested",
+                       {{"timeline_us", timelineUs},
+                        {"request_id", requestId},
+                        {"width", width},
+                        {"height", height}});
+        pushJson(L, out);
+        return 1;
+    }
+
     if (action == "seek")
     {
         const MimitaCreative::TimelineSeekResult seek =
@@ -6296,18 +6639,43 @@ int api_video_preview(lua_State* L)
             fields["reason"] = seek.error;
             emitEvent("video_editor.preview.scrubbed", "empty", {}, fields);
         }
-        if (gVideoEditorAudioLoaded)
+        if (gVideoEditorAudioLoaded || fieldBool(L, 1, "audition", false))
         {
             const std::string audioClipId =
                 audioClipAtTimelineTime(state, timelineUs);
+            const bool audition = fieldBool(L, 1, "audition", false);
+            if (audition) {
+                out["audition"] = true;
+                fields["audition"] = true;
+            }
             if (!audioClipId.empty())
             {
-                const MimitaCreative::AudioTransportResult audio =
-                    MimitaCreative::audioTransportSeek(
+                MimitaCreative::AudioTransportResult audio;
+                if (audition && !gVideoEditorAudioLoaded)
+                {
+                    audio = MimitaCreative::audioTransportPlay(
                         projectId, audioClipId, timelineUs, "main");
+                    if (audio.ok) gVideoEditorAudioLoaded = true;
+                }
+                else
+                {
+                    audio = MimitaCreative::audioTransportSeek(
+                        projectId, audioClipId, timelineUs, "main");
+                }
                 out["audio_clip_id"] = audioClipId;
                 out["audio_ok"] = audio.ok;
-                if (!audio.ok) out["audio_error"] = audio.error;
+                fields["audio_clip_id"] = audioClipId;
+                fields["audio_ok"] = audio.ok;
+                if (!audio.ok)
+                {
+                    out["audio_error"] = audio.error;
+                    fields["audio_error"] = audio.error;
+                }
+            }
+            else if (audition)
+            {
+                out["audio_ok"] = false;
+                fields["audio_ok"] = false;
             }
         }
         pushJson(L, out);
@@ -6485,6 +6853,160 @@ int api_video_editor(lua_State* L)
         pushJson(L, out);
         return 1;
     }
+    if (action == "audio_waveform")
+    {
+        const std::string assetId = fieldString(L, 1, "asset_id", "");
+        const int requested = static_cast<int>(std::llround(
+            fieldNumber(L, 1, "buckets", 64.0)));
+        const std::uint32_t buckets = static_cast<std::uint32_t>(
+            std::clamp(requested, 8, 1024));
+        if (assetId.empty())
+        {
+            out["error"] = "asset_id-required";
+            pushJson(L, out);
+            return 1;
+        }
+        const MimitaCreative::AudioWaveformResult result =
+            MimitaCreative::generateWaveformForAsset(
+                projectId, assetId, buckets, "main");
+        out["ok"] = result.ok;
+        out["asset_id"] = assetId;
+        out["waveform"] = result.waveform;
+        out["generation_ms"] = result.generation_ms;
+        if (!result.ok) out["error"] = result.error;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "audio_ui")
+    {
+        const std::string kind = fieldString(L, 1, "kind", "");
+        static const std::pair<const char*, const char*> kAllowed[] = {
+            {"waveform.rendered", "video_editor.audio.waveform.rendered"},
+            {"drag.committed", "video_editor.audio.drag.committed"},
+            {"trim.committed", "video_editor.audio.trim.committed"},
+            {"split.committed", "video_editor.audio.split.committed"},
+            {"volume.changed", "video_editor.audio.volume.changed"},
+            {"fade.changed", "video_editor.audio.fade.changed"},
+            {"keyframe.changed", "video_editor.audio.keyframe.changed"},
+            {"tempo.changed", "video_editor.audio.tempo.changed"},
+            {"lyric.added", "video_editor.audio.lyric.added"},
+            {"snap.changed", "video_editor.audio.snap.changed"},
+            {"audition", "video_editor.audio.audition"},
+            {"picker.opened", "video_editor.audio.picker.opened"},
+            {"file.imported", "video_editor.audio.file.imported"}
+        };
+        const char* eventName = nullptr;
+        for (const auto& candidate : kAllowed)
+            if (kind == candidate.first) { eventName = candidate.second; break; }
+        if (!eventName)
+        {
+            out["error"] = "unsupported-audio-ui-kind";
+            pushJson(L, out);
+            return 1;
+        }
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        const MimitaCreative::ProjectQuery query =
+            kernel.queryProject(projectId, "main");
+        fields["revision"] = query.found ? query.revision : 0;
+        const json extra = scriptTableFieldJson(L, 1, "fields");
+        if (extra.is_object())
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                fields[it.key()] = it.value();
+        emitEvent(eventName, kind.c_str(), {}, fields);
+        out["ok"] = true;
+        out["event"] = eventName;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "world_call")
+    {
+        const std::string operation = fieldString(L, 1, "operation", "");
+        if (operation.rfind("replay.world.", 0) != 0)
+        {
+            out["error"] = "unsupported-world-operation";
+            pushJson(L, out);
+            return 1;
+        }
+        json options = scriptTableFieldJson(L, 1, "options");
+        if (!options.is_object()) options = json::object();
+        if (!options.contains("project_id") && !projectId.empty())
+            options["project_id"] = projectId;
+        json result = json::object();
+        std::string error;
+        const bool ok = ReplayWorld::capabilityCall(operation, options,
+                                                    result, error);
+        out["ok"] = ok;
+        out["operation"] = operation;
+        if (result.is_object())
+        {
+            for (auto it = result.begin(); it != result.end(); ++it)
+                out[it.key()] = it.value();
+        }
+        if (!ok)
+            out["error"] = error.empty() ? "replay-world-call-failed" : error;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "ui_event")
+    {
+        const std::string kind = fieldString(L, 1, "kind", "");
+        static const std::pair<const char*, const char*> kAllowed[] = {
+            {"timeline_split", "video_editor.timeline.split"},
+            {"timeline_zoom", "video_editor.timeline.zoom"},
+            {"timeline_scroll", "video_editor.timeline.scroll"},
+            {"marker_shortcut", "video_editor.marker.shortcut"},
+            {"save_shortcut", "video_editor.save.shortcut"},
+            {"export_settings_changed", "video_editor.export.settings.changed"},
+            {"export_cancel_requested", "video_editor.export.cancel_requested"}
+        };
+        const char* eventName = nullptr;
+        for (const auto& candidate : kAllowed)
+            if (kind == candidate.first) { eventName = candidate.second; break; }
+        if (!eventName)
+        {
+            out["error"] = "unsupported-ui-event-kind";
+            pushJson(L, out);
+            return 1;
+        }
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        const MimitaCreative::ProjectQuery query =
+            kernel.queryProject(projectId, "main");
+        fields["revision"] = query.found ? query.revision : 0;
+        const json extra = scriptTableFieldJson(L, 1, "fields");
+        if (extra.is_object())
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                fields[it.key()] = it.value();
+        emitEvent(eventName, kind.c_str(), {}, fields);
+        out["ok"] = true;
+        out["event"] = eventName;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "audio_sync")
+    {
+        const std::string clipId = fieldString(L, 1, "clip_id", "");
+        if (clipId.empty())
+        {
+            out["error"] = "clip_id-required";
+            pushJson(L, out);
+            return 1;
+        }
+        const std::int64_t timelineUs = static_cast<std::int64_t>(std::llround(
+            fieldNumber(L, 1, "timeline_us", 0.0)));
+        const std::string fpsText = fieldString(L, 1, "fps", "60");
+        const MimitaCreative::AudioSyncResult result =
+            MimitaCreative::audioProjectSync(
+                projectId, clipId, timelineUs, fpsText, "main");
+        if (result.fields.is_object())
+            for (auto it = result.fields.begin(); it != result.fields.end(); ++it)
+                out[it.key()] = it.value();
+        out["ok"] = result.ok;
+        if (!result.ok) out["error"] = result.error;
+        pushJson(L, out);
+        return 1;
+    }
     out["error"] = "unknown-editor-action";
     pushJson(L, out);
     return 1;
@@ -6596,6 +7118,308 @@ int api_video_export(lua_State* L)
         return 1;
     }
     out["error"] = "unknown-export-action";
+    pushJson(L, out);
+    return 1;
+}
+
+namespace {
+
+std::string utcIsoFromFileTime(const fs::file_time_type& ft)
+{
+    using namespace std::chrono;
+    const auto sctp = time_point_cast<system_clock::duration>(
+        ft - fs::file_time_type::clock::now() + system_clock::now());
+    std::time_t tt = system_clock::to_time_t(sctp);
+    std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &tt);
+#else
+    gmtime_r(&tt, &tm);
+#endif
+    char buf[40];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm);
+    return buf;
+}
+
+bool readFileFirstLine(const fs::path& path, std::string& out)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    std::getline(in, out);
+    if (!out.empty() && out.back() == '\r') out.pop_back();
+    return !out.empty();
+}
+
+bool readFileLastNonEmptyLine(const fs::path& path, std::string& out)
+{
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return false;
+    const std::streamoff size = in.tellg();
+    if (size <= 0) return false;
+    const std::streamoff chunk = std::min<std::streamoff>(size, 256 * 1024);
+    in.seekg(size - chunk);
+    std::string tail(static_cast<std::size_t>(chunk), '\0');
+    in.read(tail.data(), chunk);
+    while (!tail.empty() &&
+           (tail.back() == '\n' || tail.back() == '\r' || tail.back() == ' '))
+        tail.pop_back();
+    if (tail.empty()) return false;
+    const std::size_t pos = tail.find_last_of('\n');
+    out = pos == std::string::npos ? tail : tail.substr(pos + 1);
+    if (!out.empty() && out.back() == '\r') out.pop_back();
+    return !out.empty();
+}
+
+bool isReplayStreamPath(const fs::path& path)
+{
+    const std::string name = path.filename().string();
+    const std::string suffix = ".replaylog.jsonl";
+    return name.size() >= suffix.size() &&
+        name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+json videoRecordingMetadata(const fs::path& path, std::string& error)
+{
+    error.clear();
+    json out = json::object();
+    std::error_code ec;
+    const auto size = fs::file_size(path, ec);
+    if (ec)
+    {
+        error = "file-missing";
+        return out;
+    }
+    const auto writeTime = fs::last_write_time(path, ec);
+    const std::string modifiedUtc = ec ? std::string() : utcIsoFromFileTime(writeTime);
+    std::string firstLine;
+    if (!readFileFirstLine(path, firstLine))
+    {
+        error = "empty-file";
+        return out;
+    }
+    json header = json::parse(firstLine, nullptr, false);
+    if (header.is_discarded() || !header.is_object() ||
+        header.value("format", std::string()) != "mimita-replay-stream")
+    {
+        error = "not-replay-stream";
+        return out;
+    }
+    const std::string record = header.value("r", header.value("record", std::string()));
+    if (record != "header")
+    {
+        error = "missing-stream-header";
+        return out;
+    }
+    const std::string created = header.value("start_at_utc", std::string());
+    const int tickRate = header.value("tick_rate", 60);
+    const int schema = header.value("schema_version", 0);
+    const std::string formula = header.value("capture_schema", std::string());
+    std::string footerLine;
+    json footer = json::object();
+    bool complete = false;
+    if (readFileLastNonEmptyLine(path, footerLine))
+    {
+        json parsed = json::parse(footerLine, nullptr, false);
+        if (parsed.is_object() &&
+            parsed.value("r", parsed.value("record", std::string())) == "footer")
+        {
+            footer = std::move(parsed);
+            complete = true;
+        }
+    }
+    int totalTicks = footer.value("total_ticks", 0);
+    const int rate = footer.value("tick_rate", tickRate > 0 ? tickRate : 60);
+    const double durationMs = rate > 0 ? (1000.0 * totalTicks / rate) : 0.0;
+    out = {
+        {"path", path.generic_string()},
+        {"filename", path.filename().string()},
+        {"name", path.filename().string()},
+        {"created_utc", created.empty() ? modifiedUtc : created},
+        {"modified_utc", modifiedUtc},
+        {"size_bytes", static_cast<std::uint64_t>(size)},
+        {"duration_ms", durationMs},
+        {"tick_rate", rate},
+        {"total_ticks", totalTicks},
+        {"schema_version", schema},
+        {"capture_schema", formula},
+        {"record_id", header.value("record_id", std::string())},
+        {"source_kind", header.value("source_kind", std::string())},
+        {"map_name", header.value("map_name", std::string())},
+        {"map_path", header.value("map_path", std::string())},
+        {"source_hash", footer.value("source_hash", std::string())},
+        {"stop_at_utc", footer.value("stop_at_utc", std::string())},
+        {"complete", complete},
+        {"categories_present", footer.value("categories_present", json::array())},
+        {"categories_absent", footer.value("categories_absent", json::array())},
+        {"categories_unsupported", footer.value("categories_unsupported", json::array())}
+    };
+    return out;
+}
+
+json listVideoRecordings()
+{
+    json list = json::array();
+    const fs::path dir = fs::path("replays") / "recordings";
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec))
+        return list;
+    struct Entry { fs::file_time_type writeTime; fs::path path; };
+    std::vector<Entry> entries;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+    {
+        if (!it->is_regular_file(ec)) continue;
+        if (!isReplayStreamPath(it->path())) continue;
+        const auto wt = it->last_write_time(ec);
+        if (!ec) entries.push_back({wt, it->path()});
+    }
+    std::sort(entries.begin(), entries.end(),
+        [](const Entry& a, const Entry& b) { return a.writeTime > b.writeTime; });
+    for (const auto& entry : entries)
+    {
+        std::string metaError;
+        json meta = videoRecordingMetadata(entry.path, metaError);
+        if (!metaError.empty())
+        {
+            list.push_back({
+                {"path", entry.path.generic_string()},
+                {"filename", entry.path.filename().string()},
+                {"name", entry.path.filename().string()},
+                {"error", metaError},
+                {"size_bytes", static_cast<std::uint64_t>(fs::file_size(entry.path, ec))}
+            });
+            continue;
+        }
+        meta["supported"] = meta.value("schema_version", 0) >= 2 &&
+                            meta.value("complete", false) &&
+                            meta.value("total_ticks", 0) > 0;
+        meta["media_type"] = "replay_stream";
+        list.push_back(std::move(meta));
+    }
+    return list;
+}
+
+} // namespace
+
+int api_video_media(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "video.media"))
+        return 0;
+    const std::string action = lua_istable(L, 1)
+        ? fieldString(L, 1, "action", "list_recordings") : std::string("list_recordings");
+    const std::string requestedPath = lua_istable(L, 1)
+        ? fieldString(L, 1, "path", "") : std::string();
+    json out = {{"ok", false}, {"action", action}};
+    if (action == "list_recordings")
+    {
+        json recordings = listVideoRecordings();
+        out["ok"] = true;
+        out["count"] = recordings.size();
+        out["recordings"] = std::move(recordings);
+        json fields = scriptFields(*script);
+        fields["action"] = action;
+        fields["count"] = out["count"];
+        emitEvent("video_editor.media.recordings.listed", "listed", {}, fields);
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "inspect")
+    {
+        if (requestedPath.empty())
+        {
+            out["error"] = "path-required";
+            pushJson(L, out);
+            return 1;
+        }
+        const fs::path path = fs::path(requestedPath);
+        std::error_code ec;
+        if (!fs::is_regular_file(path, ec))
+        {
+            out["error"] = "file-missing";
+            pushJson(L, out);
+            return 1;
+        }
+        std::string lower = path.extension().string();
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (isReplayStreamPath(path))
+        {
+            std::string metaError;
+            json meta = videoRecordingMetadata(path, metaError);
+            if (!metaError.empty())
+            {
+                out["error"] = metaError;
+                pushJson(L, out);
+                return 1;
+            }
+            out = meta;
+            out["ok"] = true;
+            out["action"] = "inspect";
+            out["media_type"] = "replay_stream";
+            out["supported"] = out.value("schema_version", 0) >= 2 &&
+                                out.value("complete", false) &&
+                                out.value("total_ticks", 0) > 0;
+            pushJson(L, out);
+            return 1;
+        }
+        out["ok"] = true;
+        out["path"] = path.generic_string();
+        out["filename"] = path.filename().string();
+        out["size_bytes"] = static_cast<std::uint64_t>(fs::file_size(path, ec));
+        out["media_type"] = (lower == ".wav") ? "audio_wav" :
+            (lower == ".png" || lower == ".jpg" || lower == ".jpeg") ? "image" : "file";
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "pick_replay" || action == "pick_music" || action == "pick_export_path")
+    {
+        const bool save = action == "pick_export_path";
+        std::string initialDir;
+        const char* title = "Open Replay Recording";
+        const char* filter = "MiMITA Replay Recordings (*.replaylog.jsonl)\0*.replaylog.jsonl\0All Files (*.*)\0*.*\0";
+        const char* defaultExt = nullptr;
+        if (action == "pick_replay")
+        {
+            initialDir = fs::absolute(fs::path("replays") / "recordings").string();
+        }
+        else if (action == "pick_music")
+        {
+            title = "Import WAV Music";
+            filter = "WAV Audio (*.wav)\0*.wav\0All Files (*.*)\0*.*\0";
+            initialDir = fs::absolute(fs::path("replays")).string();
+            std::error_code ec;
+            fs::create_directories(initialDir, ec);
+        }
+        else
+        {
+            title = "Export Video As";
+            filter = "MP4 Video (*.mp4)\0*.mp4\0MOV Video (*.mov)\0*.mov\0";
+            defaultExt = "mp4";
+            initialDir = fs::absolute(fs::path("replays") / "exports").string();
+            std::error_code ec;
+            fs::create_directories(initialDir, ec);
+        }
+        std::string selected;
+        const bool picked = nativeFileDialog(save, title, initialDir, selected,
+                                             filter, defaultExt);
+        if (!picked || selected.empty())
+        {
+            out["ok"] = false;
+            out["cancelled"] = true;
+            pushJson(L, out);
+            return 1;
+        }
+        out["ok"] = true;
+        out["path"] = fs::path(selected).generic_string();
+        out["filename"] = fs::path(selected).filename().string();
+        json fields = scriptFields(*script);
+        fields["action"] = action;
+        fields["path"] = out["path"];
+        emitEvent("video_editor.media.picked", "picked", {}, fields);
+        pushJson(L, out);
+        return 1;
+    }
+    out["error"] = "unknown-media-action";
     pushJson(L, out);
     return 1;
 }
@@ -6944,6 +7768,7 @@ struct ApiFunctionDef
 
 const ApiFunctionDef kApiFunctions[] = {
     {"world", "get_time", api_world_get_time},
+    {"world", "set_labels", api_world_set_labels},
     {"world", "find_actors", api_world_find_actors},
     {"world", "get_aim_point", api_world_get_aim_point},
     {"world", "raycast", api_world_raycast},
@@ -7048,6 +7873,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"gui", "slider", api_gui_slider},
     {"gui", "text_input", api_gui_text_input},
     {"gui", "draw_rect", api_gui_draw_rect},
+    {"gui", "image", api_gui_image},
     {"gui", "draw_text", api_gui_draw_text},
     {"gui", "scroll_begin", api_gui_scroll_begin},
     {"gui", "scroll_end", api_gui_scroll_end},
@@ -7089,6 +7915,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"video", "project_state", api_video_project_state},
     {"video", "queue_open", api_video_queue_open},
     {"video", "preview", api_video_preview},
+    {"video", "media", api_video_media},
     {"video", "editor", api_video_editor},
     {"video", "export", api_video_export},
     {"render", "postfx", api_render_postfx},
@@ -8999,6 +9826,8 @@ void stopVideoEditorProject(const char* reason)
         (void)MimitaCreative::audioTransportStop();
         gVideoEditorAudioLoaded = false;
     }
+    MimitaCreative::stopReplayPreviewProvider();
+    gVideoPreviewFrame = VideoPreviewFrameClientState{};
     if (gEditorRuntime.hasLoaded || !gEditorRuntime.scripts.empty())
     {
         ScriptRuntime* previousRuntime = t_runtime;
@@ -10139,25 +10968,31 @@ void createLuaAppDemoProject()
 
 bool findVideoEditorScriptSource(std::string& outPath)
 {
-    const fs::path relative("scripts/apps/video-editor.luau");
+    const fs::path candidates[] = {
+        fs::path("scripts/apps/video-editor-c07.luau"),
+        fs::path("scripts/apps/video-editor.luau")
+    };
     std::error_code ec;
-    if (fs::exists(relative, ec))
+    for (const fs::path& relative : candidates)
     {
-        outPath = relative.string();
-        return true;
-    }
-    fs::path dir = fs::current_path(ec);
-    for (int i = 0; i < 8 && !dir.empty(); ++i)
-    {
-        const fs::path candidate = dir / relative;
-        if (fs::exists(candidate, ec))
+        if (fs::exists(relative, ec))
         {
-            outPath = candidate.string();
+            outPath = relative.string();
             return true;
         }
-        const fs::path parent = dir.parent_path();
-        if (parent == dir) break;
-        dir = parent;
+        fs::path dir = fs::current_path(ec);
+        for (int i = 0; i < 8 && !dir.empty(); ++i)
+        {
+            const fs::path candidate = dir / relative;
+            if (fs::exists(candidate, ec))
+            {
+                outPath = candidate.string();
+                return true;
+            }
+            const fs::path parent = dir.parent_path();
+            if (parent == dir) break;
+            dir = parent;
+        }
     }
     return false;
 }
@@ -10269,41 +11104,38 @@ bool openVideoEditorProjectSession(const std::string& projectId,
     session << "title\t" << sanitizeSessionField(
         title.empty() ? projectId : title) << "\n";
     int replayCount = 0;
-    for (const std::string& path : listReplayClips())
+    const json recordings = listVideoRecordings();
+    for (const auto& recording : recordings)
     {
         if (replayCount >= 8) break;
-        std::ifstream input(path, std::ios::binary);
-        if (!input) continue;
-        json replay;
-        try
-        {
-            const json::parser_callback_t keepHeaderOnly =
-                [](int depth, json::parse_event_t event, json& parsed) {
-                    if (depth == 1 && event == json::parse_event_t::key)
-                        return parsed == "header";
-                    return true;
-                };
-            replay = json::parse(input, keepHeaderOnly);
-        }
-        catch (...)
-        {
-            continue;
-        }
-        if (!replay.is_object() || !replay.contains("header") ||
-            !replay["header"].is_object())
-            continue;
-        const std::uint64_t tickRate =
-            replay["header"].value("tickRate", 0ull);
-        const std::uint64_t totalTicks =
-            replay["header"].value("tickCount", 0ull);
-        if (tickRate == 0 || totalTicks == 0) continue;
+        if (!recording.is_object()) continue;
         const std::string replayPath =
-            fs::path(path).generic_string();
+            recording.value("path", std::string());
+        if (replayPath.empty()) continue;
         const std::string replayName =
-            fs::path(path).filename().string();
+            recording.value("filename", fs::path(replayPath).filename().string());
+        const std::uint64_t totalTicks =
+            recording.value("total_ticks", 0ull);
+        const std::uint64_t tickRate =
+            recording.value("tick_rate", 60ull);
+        if (tickRate == 0) continue;
+        std::string categories;
+        if (recording.contains("categories_present") &&
+            recording["categories_present"].is_array())
+        {
+            for (const auto& category : recording["categories_present"])
+            {
+                if (!category.is_string()) continue;
+                if (!categories.empty()) categories += ",";
+                categories += category.get<std::string>();
+            }
+        }
         session << "replay\t" << sanitizeSessionField(replayPath) << "\t"
                 << sanitizeSessionField(replayName) << "\t"
-                << totalTicks << "\t" << tickRate << "\n";
+                << totalTicks << "\t" << tickRate << "\t"
+                << sanitizeSessionField(recording.value("created_utc", std::string())) << "\t"
+                << recording.value("size_bytes", static_cast<std::uint64_t>(0)) << "\t"
+                << sanitizeSessionField(categories) << "\n";
         ++replayCount;
     }
     session.flush();

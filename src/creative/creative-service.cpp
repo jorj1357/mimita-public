@@ -652,10 +652,10 @@ void registerCreativeCapabilities()
         "reversible by undo", true, {"creative.timeline.track.added"},
         "creative.timeline_track({...})", opHandler("timeline.track"));
     registerOneCapability("creative.timeline_clip",
-        "Add/move/delete a timeline clip (optional ripple close-gap).",
+        "Add/move/trim/delete a timeline clip (optional ripple close-gap).",
         "operation_result", optionsArg, "mutates durable timeline clips",
         "reversible by undo", true,
-        {"creative.timeline.clip.added", "creative.timeline.clip.moved", "creative.timeline.clip.removed"},
+        {"creative.timeline.clip.added", "creative.timeline.clip.moved", "creative.timeline.clip.trimmed", "creative.timeline.clip.removed"},
         "creative.timeline_clip({...})", opHandler("timeline.clip"));
     registerOneCapability("creative.timeline_marker",
         "Create/move/delete a timeline marker.",
@@ -730,11 +730,11 @@ void registerCreativeCapabilities()
         "creative.audio_import({project_id='p',operation_id='a1',author='local',asset_id='tone',path='docs/evidence/creative-c08/tone.wav'})",
         opHandler("audio.import"));
     registerOneCapability("creative.audio_clip",
-        "Add/update/trim/move/delete a timeline audio clip with volume/fade settings.",
+        "Add/update/trim/move/split/delete a timeline audio clip with volume/fade settings.",
         "operation_result", optionsArg, "mutates durable audio clip and C04 timeline clip",
         "reversible by undo", true,
         {"creative.audio.clip.added", "creative.audio.clip.updated", "creative.audio.clip.trimmed",
-         "creative.audio.clip.moved", "creative.audio.clip.deleted"},
+         "creative.audio.clip.moved", "creative.audio.clip.split", "creative.audio.clip.deleted"},
         "creative.audio_clip({project_id='p',operation_id='c1',author='local',timeline_id='tl1',clip_id='clip1',asset_id='tone',action='add',timeline_start_us=0})",
         opHandler("audio.clip"));
     registerOneCapability("creative.audio_annotation",

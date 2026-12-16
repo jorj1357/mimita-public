@@ -27,6 +27,7 @@
 #include "effects/effect-part.h"
 #include "replay/replay.h"
 #include "replay/replay-export.h"
+#include "replay/replay-frame-provider.h"
 #include "replay/replay-export-ui.h"
 #include "replay/replay-factory.h"
 #include "gui/ui-system.h"
@@ -73,6 +74,8 @@ extern FramePacer gFramePacer;
 
 void engineTickUI(Engine& engine, float dt, bool worldPassRan, bool useOutputFramebuffer)
 {
+    if (ReplayFrameProvider::syntheticCaptureActive())
+        return; // real 3D provider layers render world/effects without HUD UI
     Player& player = THE_PLAYER;
     Camera& camera = THE_CAMERA;
     World& world = THE_WORLD;

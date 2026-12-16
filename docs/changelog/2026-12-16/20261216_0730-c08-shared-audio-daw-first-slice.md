@@ -124,3 +124,113 @@ Offline 66 checks with mutations M-AUD-01/M-AUD-02 detected; runtime negatives c
 # Human acceptance
 
 Human acceptance: not claimed. No Gate 1/Gate 2, visual/audio listening, deployment or production website claim. Agent1/owners should review runtime/interface evidence and coordinate C07/C09 consumption; MP3/advanced DAW/effects/microphone/voice/listening scope remains deferred in `issue-5bff685c4248`.
+
+
+# C08 continuation — human-facing video-editor audio controls
+
+- Task ID: C08-visible-audio-editor-controls (continuation of C08-shared-audio-daw-first-slice, issue `issue-5bff685c4248`)
+- Parent Session ID: ses_d83ea59acffetSitWsOrJsRh8H
+- Owner: creative-kernel-agent2
+- Date/time: 2026-12-16T17:40:00Z
+- Status: visible runtime proof PASS on generation 1342 (DLL sha256
+  `4b9b689dbbb4669f655f1de9711685f47b26b652f18df29896273f94e8be8353`);
+  scenario `video_editor_audio_controls_v1` run `20261216_173458` PASS 62/62;
+  evidence `evidence-2767789af967` proven; offline `test_creative_c08_ui.py`
+  15/15 mutations; C07 static/mutation 15/15. No human listening/feel or Gate
+  1/Gate 2 claim.
+
+## Decision record — C08 visible Lua editor controls over shared owners
+
+- Problem/observed evidence: C08 backend was runtime-proven on gen1332, but the
+  human-facing `scripts/apps/video-editor.luau` / runtime-loaded
+  `scripts/apps/video-editor-c07.luau` exposed no audio waveform, picker/drop
+  import, audio editing gestures, keyframes, BPM/lyrics, snap, scrub audition,
+  or undo/redo for audio. User context `ctx-05bdd05c89b0` required those visible
+  controls; C07 Agent1 coordinated widget ownership and added native bindings.
+- Options considered:
+  1. Native hard-coded audio timeline widget — rejected: duplicates the C03
+     Lua immediate-mode widget runtime and loses hot reload.
+  2. Client-side audio/waveform state or bypassing C01 for split/keyframes —
+     rejected: violates single C04/C08 owner and undo/redo durability.
+  3. Add a new audio decoder/dependency for more formats — rejected: unapproved;
+     WAV-first remains the slice contract and existing decoder owners were
+     investigated instead.
+  4. Chosen: reusable Lua timeline/snapping helpers and visible controls in the
+     existing editor, small C07 native extensions (`audio_waveform`, `audio_ui`,
+     `audio_sync`, `video.preview seek audition=true`, `video.media pick_music`),
+     atomic C01 `audio.clip split` and shared C04 `timeline.clip trim`, and
+     WAV-first format documentation. Both `video-editor.luau` and the
+     runtime-preferred `video-editor-c07.luau` carry the controls.
+- Why chosen: preserves one data/owner path (C04 timeline/property/keyframe +
+  C08 audio + C01 operations/history), keeps C07 widget IDs/coordinates and
+  camera/save/export behavior, and gives deterministic mouse-driven proof.
+- Falsifiable checks: visible run must show waveform bars
+  (`video_editor.audio.waveform.rendered`, 64 peaks), drop + picker imports,
+  drag/trim/split canonical events + `video_editor.audio.*` snap_kind=beat,
+  keyframe insert/move/delete, volume/fades, BPM/lyric markers, scrub audition
+  with `audio_ok=true`, `sync_error=0`, `audio_editor.sync.verified`, and shared
+  undo/redo, with no `luau.script.failed`, `luau.api.denied`,
+  `creative.operation.rejected`, `video_editor.export.failed`, or
+  `process.crash`. All passed in run `20261216_173458` (62/62).
+- Measured timing: waveform generation 4-17ms / display 5-18ms; UI+submit
+  updates 15-23ms (tempo/keyframe/volume/fade/split), audition scan 6ms with
+  sync_error 0 (source 1,920,000us -> sample 92,160 / frame 115); drag/trim
+  pointer-gesture totals 607/642ms under scripted pointer pacing. Report:
+  `docs/evidence/creative-c08/c08-ui-runtime-metrics-20261216_173458.md`.
+
+## Continuation implementation changes
+
+- `src/creative/creative-kernel.cpp`: atomic `audio.clip` action `split`
+  (unique new_clip_id, strict split range, mirrored C04 timeline left/right
+  clips, fade clamping, `creative.audio.clip.split`) and shared
+  `timeline.clip` action `trim` (`creative.timeline.clip.trimmed`); validation
+  updated.
+- `src/creative/creative-service.cpp`, `src/creative/creative-commands.cpp`:
+  capability event metadata updated; console `creative audio clip-split`.
+- `scripts/apps/video-editor.luau` and `scripts/apps/video-editor-c07.luau`:
+  waveform bars from `audio_waveform`; visible picker overlay + native WAV
+  browse + drop; BPM/beat/lyric markers; volume/fade sliders; volume keyframe
+  insert/drag/delete; snap toggle; split at snapped playhead; shared
+  body-drag/8px-edge-trim with snap for video and audio; scrub audition with
+  `audio_sync`; shared C01 undo/redo. Fixed during visible runs: picker
+  function ordering, empty-lyrics omission for audio.annotation, slider
+  duplicate no-op suppression. Preserves existing C07 widget IDs/coordinates.
+- `src/luau/luau-script-host.cpp` (Agent1-owned native work in shared tree):
+  `video.editor audio_waveform/audio_ui/audio_sync`, `video.preview seek
+  audition=true`, `video.media pick_music`; C07 may layer further UI on the
+  same file after lease release.
+- `devscripts/quality/test_creative_c08_ui.py`: static + 15 mutations PASS,
+  checks both `video-editor.luau` and runtime `video-editor-c07.luau`.
+- `devscripts/scenarios/video_editor_audio_controls_v1.json`: 62-assertion
+  visible scenario (drop/picker, waveform, BPM/lyrics, audition sync,
+  keyframes, volume/fades, restore snap, snap beat split, mouse drag/trim,
+  undo/redo, unsupported drop rejection, save/close).
+- `docs/specs/creator-tools/video-editor.md`,
+  `docs/evidence/creative-c08/c08-contract.md`,
+  `docs/evidence/creative-c08/c08-interface-publication.md`,
+  `docs/evidence/creative-c08/c08-ui-runtime-evidence.md`,
+  `docs/evidence/creative-c08/c08-input-format-investigation.md`,
+  `docs/evidence/creative-c08/c08-ui-runtime-metrics-20261216_173458.md`,
+  `docs/specs/creator-tools/creative-platform-architecture.md`: contract,
+  format investigation, decision log, runtime evidence.
+
+## Continuation validation / regression / reverse
+
+- Offline: `test_creative_c08_ui.py` PASS 15/15 mutations;
+  `test_creative_c07.py` PASS 15/15 mutations; spec-lint 0 errors; JSON
+  contracts PASS; reference coverage 31/31; control coverage PASS.
+- Runtime: `video_editor_audio_controls_v1` run `20261216_173458` PASS 62/62
+  on gen1342 (DLL sha256 `4b9b689...`), result
+  `logs/2026-12-16/20261216_173458/scenario-results/video_editor_audio_controls_v1-scenario-video_editor_audio_controls_v1-12882eee.json`,
+  proof `evidence-2767789af967` proven. Earlier attempts in this activation
+  exposed shared-build cross-owner failures (`replay-world.cpp` preflight,
+  `creative-video.cpp cameraId/remap syntax`, `script-host.cpp
+  luaValueToJson` duplicate default) and fixed in their owning files by
+  peers; C08 TUs were cached/compiled cleanly and published via gen1342.
+- Reverse: revert Lua controls and UI event hooks in both editor scripts;
+  remove `audio.clip split` and `timeline.clip trim` hunks from kernel/service/
+  commands; remove scenario/evidence/test additions; docs can be reverted
+  append-only.
+- Human acceptance: not claimed; remaining full-DAW scope (MP3 encoding,
+  advanced effects, microphone, human listening) remains in issue
+  `issue-5bff685c4248`.

@@ -127,6 +127,7 @@ claim runtime proof.
 | `gui.drop_target` | gui | lua | client+editor | `gui.drop_target` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `gui.drop.received`, `gui.drop.accepted` |
 | `gui.set_focus` | gui | lua | client+editor | `gui.set_focus` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `gui.screen_size` | gui | lua | client+editor | `gui.screen_size` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `gui.image` | gui | lua | client+editor | `gui.image` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `gui.on_drop` | gui | lua | client+editor | `gui.on_drop` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `gui.drop.received`, `gui.drop.accepted` |
 | `app.register` | app | lua | client+editor | `app.register` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.app.registered` |
 | `app.navigate` | app | lua | client+editor | `app.navigate` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.app.navigated` |
@@ -158,8 +159,9 @@ claim runtime proof.
 | `job.on_complete` | job | lua | server+client+editor | `job.on_complete` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.job.completed`, `luau.job.cancelled` |
 | `video.project_state` | video | lua | client+editor | `video.project_state` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.video.project_state` |
 | `video.queue_open` | video | lua | client+editor | `video.queue_open` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.video.queue_open` |
-| `video.preview` | video | lua | editor | `video.preview` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.preview.scrubbed`, `video_editor.preview.played`, `video_editor.preview.paused`, `video_editor.preview.stopped`, `video_editor.preview.failed`, `creative.keyframe.evaluated`, `audio_editor.transport.started`, `audio_editor.transport.seeked`, `audio_editor.transport.stopped` |
-| `video.editor` | video | lua | editor | `video.editor` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.project.saved`, `video_editor.edit.rejected`, `video_editor.camera.keyframed`, `video_editor.app.close_requested`, `creative.project.opened` |
+| `video.preview` | video | lua | editor | `video.preview` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.preview.scrubbed`, `video_editor.preview.played`, `video_editor.preview.paused`, `video_editor.preview.stopped`, `video_editor.preview.failed`, `creative.keyframe.evaluated`, `audio_editor.transport.started`, `audio_editor.transport.seeked`, `audio_editor.transport.stopped`, `video_editor.preview.frame_requested`, `video_editor.preview.frame_ready`, `video_editor.preview.frame_failed`, `video_editor.preview.recorded_camera` |
+| `video.media` | video | lua | editor | `video.media` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.media.recordings.listed`, `video_editor.media.picked` |
+| `video.editor` | video | lua | editor | `video.editor` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.project.saved`, `video_editor.edit.rejected`, `video_editor.camera.keyframed`, `video_editor.app.close_requested`, `creative.project.opened`, `video_editor.audio.waveform.rendered`, `video_editor.audio.drag.committed`, `video_editor.audio.trim.committed`, `video_editor.audio.split.committed`, `video_editor.audio.volume.changed`, `video_editor.audio.fade.changed`, `video_editor.audio.keyframe.changed`, `video_editor.audio.tempo.changed`, `video_editor.audio.lyric.added`, `video_editor.audio.snap.changed`, `video_editor.audio.audition`, `video_editor.audio.picker.opened`, `video_editor.audio.file.imported`, `video_editor.timeline.split`, `video_editor.timeline.zoom`, `video_editor.timeline.scroll`, `video_editor.marker.shortcut`, `video_editor.save.shortcut`, `video_editor.export.settings.changed`, `video_editor.export.cancel_requested` |
 | `video.export` | video | lua | editor | `video.export` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `creative.render.started`, `creative.render.progressed`, `creative.render.validated`, `creative.render.completed`, `creative.render.failed`, `creative.render.preview`, `video_editor.export.validated`, `video_editor.export.failed`, `video_editor.export.invalid`, `video_editor.export.notification.shown`, `video_editor.export.open_requested` |
 | `render.postfx` | render | lua | client+editor | `render.postfx` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.client.presentation` |
 | `creative.create_project` | creative | lua | server+client+editor | `creative.create_project` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
@@ -169,6 +171,7 @@ claim runtime proof.
 | `creative.undo` | creative | lua | server+client+editor | `creative.undo` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `creative.redo` | creative | lua | server+client+editor | `creative.redo` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `app.now_ms` | app | lua | server+client+editor | `app.now_ms` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `world.set_labels` | world | lua | server | `world.set_labels` | no | `luau.api.call`, `creative.capability.called`, `world.labels.registry_updated`, `world.labels.rejected` |
 
 ## Descriptions and signatures
 
@@ -2934,6 +2937,26 @@ Return the 1920x1080 design coordinate surface size.
 - Example: `mimita.gui.screen_size({ id = "w1", x = 10, y = 10, w = 120, h = 32 })`
 - Failure: returns nil/false and emits denial events when not granted
 
+### `gui.image` (v1)
+
+Declare a Lua app image widget drawn through uiDrawImage (path/image/source plus optional reload=true for async preview frames).
+
+`gui.image() -> state: table`
+
+- Namespace: `gui`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp`
+- Permission: `gui.image`
+- Remote-safe: no
+- Side effects: updates Lua app widget display list / loads image texture
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.gui.image({ id = "preview", x = 464, y = 200, w = 640, h = 360, path = "previews/frame.png", reload = true })`
+- Failure: returns ok=false with error/reason and emits denial events when not granted
+
 ### `gui.on_drop` (v1)
 
 Register a callback invoked with dropped project/file paths and target id.
@@ -3556,7 +3579,7 @@ Queue a VideoProjectStore open operation through the existing video owner.
 
 ### `video.preview` (v1)
 
-Scrub/play/pause the C07 video project timeline and map it through C04 seekTimeline with C04 camera FOV evaluation and C08 WAV preview transport.
+Scrub/play/pause the C07 video project timeline and map it through C04 seekTimeline with C04 camera FOV evaluation and C08 WAV preview transport. Supports async action=frame real 3D inline preview requests via the C06/C09 frame provider and action=recorded_camera to initialize authored cameras from the recorded view.
 
 `video.preview() -> preview_state: table`
 
@@ -3570,13 +3593,33 @@ Scrub/play/pause the C07 video project timeline and map it through C04 seekTimel
 - Side effects: emits video_editor.preview.* events and updates preview audio/camera evaluation
 - Reversibility: read-only preview state; no durable project mutation
 - Persistent state: no
-- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.preview.scrubbed`, `video_editor.preview.played`, `video_editor.preview.paused`, `video_editor.preview.stopped`, `video_editor.preview.failed`, `creative.keyframe.evaluated`, `audio_editor.transport.started`, `audio_editor.transport.seeked`, `audio_editor.transport.stopped`
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.preview.scrubbed`, `video_editor.preview.played`, `video_editor.preview.paused`, `video_editor.preview.stopped`, `video_editor.preview.failed`, `creative.keyframe.evaluated`, `audio_editor.transport.started`, `audio_editor.transport.seeked`, `audio_editor.transport.stopped`, `video_editor.preview.frame_requested`, `video_editor.preview.frame_ready`, `video_editor.preview.frame_failed`, `video_editor.preview.recorded_camera`
 - Example: `mimita.video.preview({ action = "seek", project_id = "video-demo", timeline_us = 2000000, fps = 60 })`
+- Failure: returns ok=false with error/reason and emits denial events when not granted
+
+### `video.media` (v1)
+
+C07 media browser and picker: list schema-v2 replay recordings with duration/creation/size/categories, inspect a path, or open native dialogs for replay recordings, WAV music, and export destination.
+
+`video.media() -> state: table`
+
+- Namespace: `video`
+- Kind: lua
+- Context: editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp`
+- Permission: `video.media`
+- Remote-safe: no
+- Side effects: reads replay recordings metadata, opens native file dialogs, or emits media list/picked events
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.media.recordings.listed`, `video_editor.media.picked`
+- Example: `mimita.video.media({ action = "list_recordings" })`
 - Failure: returns ok=false with error/reason and emits denial events when not granted
 
 ### `video.editor` (v1)
 
-Explicit C07 video editor actions: save marker, reload the durable C01 project from disk, close the editor session, and emit bounded video_editor camera-keyframe/edit-rejected owner events.
+Explicit C07 video editor actions: save marker, reload the durable C01 project from disk, close the editor session, and emit bounded video_editor camera-keyframe/edit-rejected owner events. Includes C08 audio waveform generation, sync verification, and bounded audio UI events. Supports bounded editor UI events for timeline split/zoom/scroll, M marker and Ctrl+S save shortcuts, export settings, and export cancellation.
 
 `video.editor() -> editor_result: table`
 
@@ -3590,7 +3633,7 @@ Explicit C07 video editor actions: save marker, reload the durable C01 project f
 - Side effects: saves/reloads the C01 project, emits video_editor.* events, or requests menu exit
 - Reversibility: save/reopen are durable; rejected edits are refused before state change
 - Persistent state: yes
-- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.project.saved`, `video_editor.edit.rejected`, `video_editor.camera.keyframed`, `video_editor.app.close_requested`, `creative.project.opened`
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.project.saved`, `video_editor.edit.rejected`, `video_editor.camera.keyframed`, `video_editor.app.close_requested`, `creative.project.opened`, `video_editor.audio.waveform.rendered`, `video_editor.audio.drag.committed`, `video_editor.audio.trim.committed`, `video_editor.audio.split.committed`, `video_editor.audio.volume.changed`, `video_editor.audio.fade.changed`, `video_editor.audio.keyframe.changed`, `video_editor.audio.tempo.changed`, `video_editor.audio.lyric.added`, `video_editor.audio.snap.changed`, `video_editor.audio.audition`, `video_editor.audio.picker.opened`, `video_editor.audio.file.imported`, `video_editor.timeline.split`, `video_editor.timeline.zoom`, `video_editor.timeline.scroll`, `video_editor.marker.shortcut`, `video_editor.save.shortcut`, `video_editor.export.settings.changed`, `video_editor.export.cancel_requested`
 - Example: `mimita.video.editor({ action = "save", project_id = "video-demo" })`
 - Failure: returns ok=false with error/reason and emits denial events when not granted
 
@@ -3773,4 +3816,28 @@ Return a monotonic process-relative millisecond timestamp for unique Lua app ope
 - Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
 - Example: `mimita.app.now_ms()`
 - Failure: returns nil/false and emits denial events when not granted
+
+### `world.set_labels` (v1)
+
+Publish generic presentation-only world-space label definitions attached to entities; native clients resolve attachment and project/render them through the shared nameplate text path. No gameplay authority.
+
+`world.set_labels(labels: array<table{id, entity_kind?, entity_id, chassis_network_id?, text, color?, outline?, height_m?, font_scale_near?, font_scale_far?, max_distance_m?, hide_for_actor_id?, visible?, tag?}>) -> ok: boolean, err?: string`
+
+- Namespace: `world`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/gui/hud/world-labels.cpp`
+- Permission: `world.set_labels`
+- Remote-safe: no
+- Side effects: updates replicated presentation label definitions; emits world.labels.registry_updated
+- Reversibility: reversible: publish a new label list or empty list
+- Persistent state: no
+- Emitted events: `luau.api.call`, `creative.capability.called`, `world.labels.registry_updated`, `world.labels.rejected`
+- Example: `mimita.world.set_labels({{id='vehicle:2', entity_kind='vehicle', entity_id=2, text='Whiskers 1', color={1,0.2,0.2,1}, outline=true}}) `
+- Failure: returns false and an error string; previous label registry is unchanged; emits world.labels.rejected
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `labels` | `array<table{id, entity_kind?, entity_id, chassis_network_id?, text, color?, outline?, height_m?, font_scale_near?, font_scale_far?, max_distance_m?, hide_for_actor_id?, visible?, tag?}>` | yes | `` | Generic presentation-only world-space label definitions |
 

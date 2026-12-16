@@ -15,6 +15,7 @@
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
 #include "replay/replay-world.h"
+#include "replay/replay-frame-provider.h"
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
@@ -606,10 +607,12 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     if (replayRenderActive) {
         gReplayPlayer.pollPoseInvariant();
         const double tRender0 = replayExportNowSec();
-        if (const ReplaySceneFrame* replayFrame =
-                gReplayPlayer.currentSceneFrame()) {
+        const bool providerFrameActive = ReplayFrameProvider::syntheticCaptureActive();
+        const ReplaySceneFrame* replayFrame = ReplayFrameProvider::syntheticSceneFrame();
+        if (!replayFrame) replayFrame = gReplayPlayer.currentSceneFrame();
+        if (replayFrame) {
             ReplaySceneFrame presentedFrame;
-            if (ReplayWorld::isLoaded() &&
+            if (!providerFrameActive && ReplayWorld::isLoaded() &&
                 ReplayWorld::applyPresentation(*replayFrame, presentedFrame)) {
                 replayFrame = &presentedFrame;
             }
@@ -621,7 +624,9 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
               renderReplayActors(
                   *replayFrame, camera, replayView, replayProj,
                   engine, dt, replayActorModels, replayWeaponModels); }
-            if (ReplayWorld::isLoaded())
+            if (providerFrameActive)
+                ReplayFrameProvider::renderSyntheticInserted(camera);
+            else if (ReplayWorld::isLoaded())
                 ReplayWorld::renderPresentationMarkers(camera);
             if (const WeaponDefinition* replayRocket =
                     WeaponRegistry::instance().get("rocket_launcher")) {

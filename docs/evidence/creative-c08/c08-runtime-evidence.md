@@ -74,3 +74,16 @@ under a concurrent shared build/CPU-saturated window measured 9505ms; recorded
 as an environment outlier, not a code budget result. The 19ms mix sample also
 occurred under shared-build CPU pressure and is recorded for follow-up
 measurement rather than hidden.
+
+
+## Human-facing UI continuation (generation 1342)
+
+The visible Lua editor audio controls continuation is proven separately in
+`docs/evidence/creative-c08/c08-ui-runtime-evidence.md`: scenario
+`video_editor_audio_controls_v1` run `20261216_173458` PASS 62/62 on gen1342
+(DLL sha256 `4b9b689dbbb4669f655f1de9711685f47b26b652f18df29896273f94e8be8353`),
+proof `evidence-2767789af967` proven, metrics persisted at
+`docs/evidence/creative-c08/c08-ui-runtime-metrics-20261216_173458.md`, plus
+offline `test_creative_c08_ui.py` 15/15 mutations. C07 static/mutation suite is
+15/15; C08 UI runtime controls and shared C01/C04 ops are independent of the
+unrelated C09 provider issue observed on gen1342.

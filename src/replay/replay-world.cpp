@@ -1,6 +1,7 @@
 // 2026-12-16
-// C06 non-destructive replay-world editing and independent cameras
-// (R-REPLAY-WORLD-01, issue-55a96d192b8b).
+// C06 non-destructive replay-world editing, independent cameras and
+// worker-safe generalized presentation reconstruction. R-REPLAY-WORLD-01,
+// R-REPLAY-WORLD-02 (issue-55a96d192b8b).
 #include "replay/replay-world.h"
 
 #include <algorithm>
@@ -14,8 +15,11 @@
 #include <functional>
 #include <iomanip>
 #include <initializer_list>
+#include <limits>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -63,6 +67,36 @@ struct ActorRecord {
     int lastTick = -1;
 };
 
+// Sparse history of schema-v2 extension channels (entities/hud/actorExt).
+// C05 loadStreamClip loads actors/effects/camera; this narrow supplement keeps
+// generalized C06 reconstruction presentation-complete without editing the
+// high-fanout replay-scene.h/replay-capture.h headers.
+using TickHistory = std::map<std::string, std::vector<std::pair<int, json>>>;
+
+struct SourceSupplement {
+    TickHistory entityHistory;
+    TickHistory hudHistory;
+    TickHistory actorExtHistory;
+    std::map<int, json> lifecycleByTick;
+
+    json materialize(const TickHistory& history, int tick) const {
+        json out = json::array();
+        for (const auto& kv : history) {
+            const auto& points = kv.second;
+            auto it = std::upper_bound(
+                points.begin(), points.end(), tick,
+                [](int value, const std::pair<int, json>& entry) {
+                    return value < entry.first;
+                });
+            if (it == points.begin()) continue;
+            const json& value = (it - 1)->second;
+            if (!value.is_object() || value.value("__removed", false)) continue;
+            out.push_back(value);
+        }
+        return out;
+    }
+};
+
 struct Session {
     bool loaded = false;
     bool playerBound = false;
@@ -83,6 +117,7 @@ struct Session {
     FlyState fly;
     ReplayClip clip;
     std::vector<ReplayAsset> assets;
+    std::shared_ptr<const SourceSupplement> supplement;
     json header = json::object();
     json footer = json::object();
     json unsupportedCategories = json::array();
@@ -170,6 +205,12 @@ std::string effectAddressForId(uint64_t eventId) {
 std::string effectAddressForType(const std::string& type) {
     return sanitizeAddress("effect_type", type);
 }
+std::string entityAddress(const std::string& entityId) {
+    return sanitizeAddress("entity", entityId);
+}
+std::string hudAddress(const std::string& elementId) {
+    return sanitizeAddress("hud", elementId);
+}
 
 bool readStreamMeta(const std::string& path, json& header, json& footer,
                     std::string& error) {
@@ -196,6 +237,82 @@ bool readStreamMeta(const std::string& path, json& header, json& footer,
     const size_t start = previous == std::string::npos ? 0 : previous + 1;
     try { footer = json::parse(tail.substr(start, end - start + 1)); }
     catch (...) { error = "source_corrupt_footer"; return false; }
+    return true;
+}
+
+bool readStreamSupplement(const std::string& path, SourceSupplement& out,
+                          std::string& error) {
+    out = SourceSupplement{};
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) { error = "cannot_open_replay"; return false; }
+    auto record = [](TickHistory& history, const std::string& id, int tick,
+                     const json& value) {
+        if (id.empty()) return;
+        auto& points = history[id];
+        if (!points.empty() && points.back().second == value) return;
+        points.emplace_back(tick, value);
+    };
+    std::map<std::string, json> entities;
+    std::map<std::string, json> hud;
+    std::map<std::string, json> actorExt;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        json record_json;
+        try { record_json = json::parse(line); }
+        catch (...) { error = "source_corrupt_record"; return false; }
+        if (!record_json.is_object()) continue;
+        const std::string role = record_json.value("r", record_json.value("record", std::string()));
+        if (role == "header" || role == "footer") continue;
+        const int tick = record_json.value("tick", 0);
+        auto removed = [](const std::string& id) {
+            return json{{"entityId", id}, {"__removed", true}};
+        };
+        if (record_json.contains("entities") && record_json["entities"].is_array()) {
+            for (const auto& entry : record_json["entities"]) {
+                if (!entry.is_object()) continue;
+                const std::string id = entry.value("entityId", std::string());
+                if (id.empty()) continue;
+                entities[id] = entry;
+                record(out.entityHistory, id, tick, entry);
+            }
+        }
+        if (record_json.contains("hud") && record_json["hud"].is_array()) {
+            for (const auto& entry : record_json["hud"]) {
+                if (!entry.is_object()) continue;
+                const std::string id = entry.value("elementId", std::string());
+                if (id.empty()) continue;
+                if (entry.value("removed", false)) {
+                    hud.erase(id);
+                    record(out.hudHistory, id, tick, removed(id));
+                } else {
+                    hud[id] = entry;
+                    record(out.hudHistory, id, tick, entry);
+                }
+            }
+        }
+        if (record_json.contains("actorExt") && record_json["actorExt"].is_array()) {
+            for (const auto& entry : record_json["actorExt"]) {
+                if (!entry.is_object()) continue;
+                const uint32_t actorId = entry.value("actorId", 0u);
+                const std::string id = std::to_string(actorId);
+                actorExt[id] = entry;
+                record(out.actorExtHistory, id, tick, entry);
+            }
+        }
+        if (record_json.contains("lifecycle") && record_json["lifecycle"].is_array() &&
+            !record_json["lifecycle"].empty()) {
+            out.lifecycleByTick[tick] = record_json["lifecycle"];
+            for (const auto& entry : record_json["lifecycle"]) {
+                if (!entry.is_object()) continue;
+                if (entry.value("event", std::string()) != "despawn") continue;
+                const std::string id = entry.value("entityId", std::string());
+                if (id.empty()) continue;
+                entities.erase(id);
+                record(out.entityHistory, id, tick, removed(id));
+            }
+        }
+    }
     return true;
 }
 
@@ -830,10 +947,102 @@ struct Reconstructed {
     int64_t timeUs = 0;
 };
 
+std::string bodyPartName(std::uint8_t id) {
+    switch (id) {
+        case 0: return "head";
+        case 1: return "torso";
+        case 2: return "leftArm";
+        case 3: return "rightArm";
+        case 4: return "leftLeg";
+        case 5: return "rightLeg";
+        default: return "unknown";
+    }
+}
+
+bool classifyProjectileEffect(const std::string& type) {
+    return type == "projectile_spawn" || type == "persistent_spawn" ||
+           type == "rocket" || type == "grenade" || type == "projectile";
+}
+
+std::string classifyEffectKind(const std::string& type) {
+    if (classifyProjectileEffect(type)) return "projectile";
+    if (type == "tracer" || type == "gunshot") return "hitscan_tracer";
+    if (type == "damage_number") return "damage_number";
+    if (type == "blood_splatter" || type == "bullet_hole" ||
+        type == "world_crack" || type == "explosion_mark" ||
+        type == "decal" || type == "world_hit_crack") return "decal";
+    if (type.find("particle") != std::string::npos ||
+        type == "blood_spurt_emitter" || type == "debris" ||
+        type == "debris_block" || type == "debris_batch" ||
+        type == "impact_tick" || type == "muzzle_flash" ||
+        type == "hit_burst" || type == "dash" || type == "down_dash" ||
+        type == "footstep" || type == "freeze" || type == "freeze_trail" ||
+        type == "body_spark" || type == "contact_sphere" ||
+        type == "melee_contact_sphere" || type == "damage_impact_sphere" ||
+        type == "impact_world" || type == "impact_entity" ||
+        type == "explosion") return "particle";
+    return "effect";
+}
+
+PresentationCamera parsePresentationCamera(const json& cam) {
+    PresentationCamera out;
+    if (!cam.is_object()) return out;
+    out.valid = true;
+    out.mode = cam.value("mode", std::string());
+    out.source = cam.value("source", std::string());
+    out.camera_id = cam.value("camera_id", std::string());
+    out.keyframed = cam.value("keyframed", false);
+    out.tracked_target_id = cam.value("tracked_target_id", std::string());
+    out.pitch = cam.value("pitch", 0.0f);
+    out.roll = cam.value("roll", 0.0f);
+    out.yaw = cam.value("yaw", 0.0f);
+    out.fov = cam.value("fov", 70.0f);
+    out.tracked_target_distance = cam.value("tracked_target_distance", 0.0f);
+    jsonVec3(cam.value("position", json::array()), out.position);
+    jsonVec3(cam.value("front", json::array()), out.front);
+    if (cam.contains("tracked_target_position")) {
+        jsonVec3(cam.value("tracked_target_position", json::array()),
+                 out.tracked_target_position);
+    } else if (cam.contains("tracked_target_x") ||
+               cam.contains("tracked_target_y") ||
+               cam.contains("tracked_target_z")) {
+        out.tracked_target_position = glm::vec3(
+            cam.value("tracked_target_x", 0.0f),
+            cam.value("tracked_target_y", 0.0f),
+            cam.value("tracked_target_z", 0.0f));
+    }
+    if (cam.contains("quaternion") && cam["quaternion"].is_array() &&
+        cam["quaternion"].size() >= 4) {
+        const json& q = cam["quaternion"];
+        if (q[0].is_number() && q[1].is_number() && q[2].is_number() && q[3].is_number()) {
+            out.quaternion = glm::normalize(glm::quat(q[3].get<float>(), q[0].get<float>(),
+                                                      q[1].get<float>(), q[2].get<float>()));
+        }
+    }
+    out.tracking = cam.value("tracking", json::object());
+    if (cam.contains("keyframed_properties") && cam["keyframed_properties"].is_array())
+        for (const auto& prop : cam["keyframed_properties"])
+            if (prop.is_string()) out.keyframed_properties.push_back(prop.get<std::string>());
+    return out;
+}
+
+bool actorRotationAnimMatch(const ReplayActorState& actor,
+                            const PresentationAnimation& anim) {
+    if (allDigits(actor.id)) {
+        try {
+            if (std::stoul(actor.id) == anim.actor_id) return true;
+        } catch (...) {}
+    }
+    return actor.type == "player" && anim.actor_id == 0;
+}
+
 Reconstructed reconstructCore(const Session& s, const json& projectState,
                               double tick, uint64_t revision,
                               const std::string& contentHash,
-                              std::string& error) {
+                              std::string& error,
+                              const std::string& forcedCameraId = std::string(),
+                              int64_t trackTimeUsOverride = -1,
+                              PresentationFrame* presentationOut = nullptr) {
     Reconstructed out;
     if (!s.loaded) {
         error = "replay_world_not_loaded";
@@ -845,14 +1054,80 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
     out.sourceTick = static_cast<int>(std::floor(clamped));
     out.timeUs = static_cast<int64_t>(std::llround(
         clamped * 1000000.0 / static_cast<double>(std::max<uint32_t>(1, s.tickRate))));
+    const int64_t evalTimeUs = trackTimeUsOverride >= 0 ? trackTimeUsOverride : out.timeUs;
     if (!buildSourceFrame(s, clamped, out.sourceFrame, error)) {
         out.state = json{{"ok", false}, {"error", error}};
         return out;
     }
+    auto failCore = [&](const std::string& why) {
+        error = why;
+        out.state = json{{"ok", false}, {"error", why}};
+        return out;
+    };
+
+    PresentationFrame pres;
+    pres.replay_path = s.replayPath;
+    pres.source_hash = s.sourceHash;
+    pres.map_path = s.mapPath;
+    pres.map_name = s.mapName;
+    pres.map_identity = s.header.value("map_identity", std::string());
+    pres.record_id = s.recordId;
+    pres.source_kind = s.sourceKind;
+    pres.schema_version = s.schemaVersion;
+    pres.source_format = "c05-schema-v2";
+    pres.tick_rate = s.tickRate;
+    pres.total_ticks = s.totalTicks;
+    pres.fractional_tick = clamped;
+    pres.source_tick = out.sourceTick;
+    pres.time_us = out.timeUs;
+    pres.track_time_us = evalTimeUs;
+    pres.project_revision = revision;
+    pres.project_content_hash = contentHash;
+    pres.lighting = s.header.value("lighting", json::object());
+    pres.world = s.header.value("world", json::object());
+
+    SourceSupplement emptySupplement;
+    const SourceSupplement& supplement = s.supplement ? *s.supplement : emptySupplement;
+    json animationsJson = json::array();
+    if (s.supplement) {
+        const json rawAnimations = s.supplement->materialize(
+            s.supplement->actorExtHistory, out.sourceTick);
+        for (const auto& raw : rawAnimations) {
+            if (!raw.is_object()) continue;
+            PresentationAnimation anim;
+            anim.actor_id = raw.value("actorId", 0u);
+            anim.animation_name = raw.value("animationName", std::string());
+            anim.action_id = raw.value("actionId", std::string());
+            anim.action_definition_id = raw.value("actionDefinitionId", std::string());
+            anim.action_start_tick = raw.value("actionStartTick", 0u);
+            anim.action_phase_tick = raw.value("actionPhaseTick", -1);
+            anim.rng_state = raw.value("rngState", 0u);
+            anim.spawn_generation = raw.value("spawnGeneration", 0u);
+            anim.transform_epoch = raw.value("transformEpoch", 0u);
+            anim.raw = raw;
+            animationsJson.push_back({
+                {"actor_id", anim.actor_id},
+                {"animation_name", anim.animation_name},
+                {"action_id", anim.action_id},
+                {"action_definition_id", anim.action_definition_id},
+                {"action_start_tick", anim.action_start_tick},
+                {"action_phase_tick", anim.action_phase_tick},
+                {"rng_state", anim.rng_state},
+                {"spawn_generation", anim.spawn_generation},
+                {"transform_epoch", anim.transform_epoch},
+                {"raw", raw},
+            });
+            pres.actor_ext.push_back(std::move(anim));
+        }
+    }
+
     json actors = json::array();
+    json weaponsJson = json::array();
     int visibleActors = 0;
     int hiddenActors = 0;
     std::map<std::string, glm::vec3> actorPositions;
+    std::vector<ReplayActorState> presentedActors;
+    std::vector<std::string> hiddenActorIds;
     for (const ReplayActorState& sourceActor : out.sourceFrame.actors) {
         const std::string address = actorAddress(sourceActor.id);
         bool visible = true;
@@ -861,20 +1136,20 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
         glm::vec3 rotation = sourceActor.rotation;
         float scale = sourceActor.sizeScale;
         json tmp;
-        if (evaluateTrack(projectState, address, "visible", out.timeUs, tmp) &&
+        if (evaluateTrack(projectState, address, "visible", evalTimeUs, tmp) &&
             tmp.is_boolean())
             visible = tmp.get<bool>();
-        if (evaluateTrack(projectState, address, "opacity", out.timeUs, tmp) &&
+        if (evaluateTrack(projectState, address, "opacity", evalTimeUs, tmp) &&
             tmp.is_number())
             opacity = glm::clamp(tmp.get<float>(), 0.0f, 1.0f);
-        if (evaluateTrack(projectState, address, "position", out.timeUs, tmp) &&
+        if (evaluateTrack(projectState, address, "position", evalTimeUs, tmp) &&
             jsonVec3(tmp, position)) {}
-        if (evaluateTrack(projectState, address, "rotation", out.timeUs, tmp) &&
+        if (evaluateTrack(projectState, address, "rotation", evalTimeUs, tmp) &&
             tmp.is_array() && tmp.size() >= 3) {
             rotation = glm::vec3(tmp[0].get<float>(), tmp[1].get<float>(),
                                  tmp[2].get<float>());
         }
-        if (evaluateTrack(projectState, address, "scale", out.timeUs, tmp) &&
+        if (evaluateTrack(projectState, address, "scale", evalTimeUs, tmp) &&
             tmp.is_number())
             scale = std::max(0.01f, tmp.get<float>());
         if (visible && opacity <= 0.001f) visible = false;
@@ -885,70 +1160,560 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
         for (const char* prop : {"visible", "opacity", "position", "rotation", "scale"}) {
             if (findTrack(projectState, address, prop)) { overridden = true; break; }
         }
+        const glm::quat actorQuat = quatFromYawPitchRoll(rotation.x, rotation.y, rotation.z);
+        json bodyParts = json::array();
+        for (uint8_t i = 0; i < sourceActor.bodyPartCount; ++i) {
+            const ReplayBodyPartState& part = sourceActor.bodyParts[i];
+            bodyParts.push_back({
+                {"part_id", part.partId},
+                {"name", bodyPartName(part.partId)},
+                {"parent_part_id", part.parentPartId},
+                {"position", vec3Json(part.position)},
+                {"rotation", json::array({part.rotation.w, part.rotation.x,
+                                          part.rotation.y, part.rotation.z})},
+                {"scale", vec3Json(part.scale)},
+            });
+        }
+        const PresentationAnimation* matchedAnimation = nullptr;
+        for (const auto& anim : pres.actor_ext) {
+            if (actorRotationAnimMatch(sourceActor, anim)) {
+                matchedAnimation = &anim;
+                break;
+            }
+        }
+        const bool hasWeapon = (!sourceActor.weaponName.empty() &&
+                                sourceActor.weaponName != "none") ||
+                               !sourceActor.weaponModelPath.empty();
+        json weaponRef = {
+            {"weapon_name", sourceActor.weaponName},
+            {"weapon_model_path", sourceActor.weaponModelPath},
+            {"current_ammo", sourceActor.currentAmmo},
+            {"reserve_ammo", sourceActor.reserveAmmo},
+            {"shooting", sourceActor.shooting},
+            {"reloading", sourceActor.reloading},
+        };
+        if (hasWeapon) {
+            PresentationWeapon weapon;
+            weapon.actor_id = sourceActor.id;
+            weapon.actor_address = address;
+            weapon.weapon_name = sourceActor.weaponName;
+            weapon.weapon_model_path = sourceActor.weaponModelPath;
+            weapon.current_ammo = sourceActor.currentAmmo;
+            weapon.reserve_ammo = sourceActor.reserveAmmo;
+            weapon.shooting = sourceActor.shooting;
+            weapon.reloading = sourceActor.reloading;
+            pres.weapons.push_back(weapon);
+            weaponsJson.push_back({
+                {"actor_id", weapon.actor_id},
+                {"actor_address", weapon.actor_address},
+                {"weapon_name", weapon.weapon_name},
+                {"weapon_model_path", weapon.weapon_model_path},
+                {"current_ammo", weapon.current_ammo},
+                {"reserve_ammo", weapon.reserve_ammo},
+                {"shooting", weapon.shooting},
+                {"reloading", weapon.reloading},
+            });
+        }
         json actor = {
             {"id", sourceActor.id},
             {"address", address},
             {"type", sourceActor.type},
+            {"name", sourceActor.name},
+            {"model_path", sourceActor.modelPath},
+            {"weapon_model_path", sourceActor.weaponModelPath},
+            {"outfit_path", sourceActor.outfitPath},
+            {"character_name", sourceActor.characterName},
+            {"avatar_name", sourceActor.avatarName},
             {"weapon", sourceActor.weaponName},
+            {"weapon_name", sourceActor.weaponName},
+            {"weapon_ref", weaponRef},
             {"position", vec3Json(position)},
             {"rotation", vec3Json(rotation)},
+            {"quaternion", json::array({actorQuat.x, actorQuat.y, actorQuat.z, actorQuat.w})},
+            {"velocity", vec3Json(sourceActor.velocity)},
             {"opacity", opacity},
             {"scale", scale},
+            {"size_scale", sourceActor.sizeScale},
             {"visible", visible},
             {"health", sourceActor.health},
+            {"max_health", sourceActor.maxHealth},
+            {"current_ammo", sourceActor.currentAmmo},
+            {"reserve_ammo", sourceActor.reserveAmmo},
             {"dead", sourceActor.dead},
+            {"shooting", sourceActor.shooting},
+            {"reloading", sourceActor.reloading},
+            {"grounded", sourceActor.grounded},
+            {"body_parts", bodyParts},
+            {"animation_supported", true},
+            {"animation", matchedAnimation ? matchedAnimation->raw : json(nullptr)},
             {"overridden", overridden},
         };
         actors.push_back(std::move(actor));
+        if (visible) {
+            ReplayActorState presented = sourceActor;
+            presented.position = position;
+            presented.rotation = rotation;
+            presented.sizeScale = scale;
+            presentedActors.push_back(std::move(presented));
+        } else {
+            hiddenActorIds.push_back(sourceActor.id);
+        }
     }
+
     json effects = json::array();
+    json projectilesJson = json::array();
     int visibleEffects = 0;
     int hiddenEffects = 0;
+    std::vector<ReplayEffectEvent> presentedEffects;
+    std::vector<std::string> hiddenEffectIds;
     for (const ReplayEffectEvent& fx : out.sourceFrame.effects) {
         const std::string eventAddr = fx.eventId != 0
             ? effectAddressForId(fx.eventId) : std::string();
         const std::string typeAddr = effectAddressForType(fx.type);
         bool visible = true;
+        bool overridden = false;
         json tmp;
         if (!eventAddr.empty() &&
-            evaluateTrack(projectState, eventAddr, "visible", out.timeUs, tmp) &&
-            tmp.is_boolean())
+            evaluateTrack(projectState, eventAddr, "visible", evalTimeUs, tmp) &&
+            tmp.is_boolean()) {
             visible = tmp.get<bool>();
-        if (evaluateTrack(projectState, typeAddr, "visible", out.timeUs, tmp) &&
-            tmp.is_boolean())
+            overridden = true;
+        }
+        if (evaluateTrack(projectState, typeAddr, "visible", evalTimeUs, tmp) &&
+            tmp.is_boolean()) {
             visible = visible && tmp.get<bool>();
+            overridden = true;
+        }
         if (visible) ++visibleEffects; else ++hiddenEffects;
+        const bool projectile = classifyProjectileEffect(fx.type);
         json effect = {
             {"event_id", fx.eventId},
             {"address", eventAddr.empty() ? typeAddr : eventAddr},
             {"type_address", typeAddr},
             {"type", fx.type},
             {"label", fx.label},
+            {"kind", classifyEffectKind(fx.type)},
+            {"projectile", projectile},
             {"position", vec3Json(fx.position)},
+            {"direction", vec3Json(fx.direction)},
+            {"from", vec3Json(fx.from)},
+            {"to", vec3Json(fx.to)},
+            {"rotation", vec3Json(fx.rotation)},
+            {"scale", vec3Json(fx.scale)},
+            {"end_scale", vec3Json(fx.endScale)},
+            {"color", vec4Json(fx.color)},
+            {"velocity", vec3Json(fx.velocity)},
+            {"normal", vec3Json(fx.normal)},
+            {"spawn_tick", fx.spawnTick},
+            {"spawn_time", fx.spawnTime},
+            {"start_delay", fx.startDelay},
+            {"lifetime", fx.lifetime},
+            {"alpha", fx.alpha},
+            {"radius", fx.radius},
+            {"thickness", fx.thickness},
+            {"end_thickness", fx.endThickness},
+            {"gravity", fx.gravity},
+            {"asset_id", fx.assetId},
+            {"asset_path", fx.assetPath},
+            {"sound_path", fx.soundPath},
+            {"source_actor_id", fx.sourceActorId},
+            {"target_actor_id", fx.targetActorId},
+            {"texture_path", fx.texturePath},
+            {"material_name", fx.materialName},
+            {"billboard_text", fx.billboardText},
+            {"beam", fx.beam},
+            {"burst_type", fx.burstType},
+            {"dash_speed", fx.dashSpeed},
+            {"dash_burst", fx.dashBurst},
             {"visible", visible},
+            {"overridden", overridden},
         };
         effects.push_back(std::move(effect));
+        if (visible) {
+            presentedEffects.push_back(fx);
+            if (projectile) {
+                PresentationProjectile p;
+                p.source = "effect";
+                p.id = std::to_string(fx.eventId);
+                p.event_address = eventAddr.empty() ? typeAddr : eventAddr;
+                p.type = fx.type;
+                p.position = fx.position;
+                p.velocity = fx.velocity;
+                p.from = fx.from;
+                p.to = fx.to;
+                p.radius = fx.radius;
+                p.color = fx.color;
+                p.alpha = fx.alpha;
+                p.spawn_tick = fx.spawnTick;
+                p.lifetime = fx.lifetime;
+                p.source_actor_id = fx.sourceActorId;
+                p.target_actor_id = fx.targetActorId;
+                p.visible = visible;
+                pres.projectiles.push_back(p);
+                projectilesJson.push_back({
+                    {"source", "effect"}, {"id", p.id},
+                    {"event_address", p.event_address}, {"type", p.type},
+                    {"position", vec3Json(p.position)}, {"velocity", vec3Json(p.velocity)},
+                    {"from", vec3Json(p.from)}, {"to", vec3Json(p.to)},
+                    {"radius", p.radius}, {"color", vec4Json(p.color)},
+                    {"alpha", p.alpha}, {"spawn_tick", p.spawn_tick},
+                    {"lifetime", p.lifetime}, {"source_actor_id", p.source_actor_id},
+                    {"target_actor_id", p.target_actor_id}, {"visible", p.visible},
+                });
+            }
+        } else {
+            hiddenEffectIds.push_back(eventAddr.empty() ? typeAddr : eventAddr);
+        }
     }
+
+    json entitiesJson = json::array();
+    std::vector<std::string> visibleEntityAddresses;
+    int visibleEntities = 0;
+    if (s.supplement) {
+        const json rawEntities = s.supplement->materialize(
+            s.supplement->entityHistory, out.sourceTick);
+        for (const auto& raw : rawEntities) {
+            if (!raw.is_object()) continue;
+            const std::string id = raw.value("entityId", std::string());
+            if (id.empty()) continue;
+            const std::string address = entityAddress(id);
+            glm::vec3 position(0.0f), velocity(0.0f), angularVelocity(0.0f), scale(1.0f);
+            jsonVec3(raw.value("position", json::array()), position);
+            jsonVec3(raw.value("velocity", json::array()), velocity);
+            jsonVec3(raw.value("angularVelocity", json::array()), angularVelocity);
+            jsonVec3(raw.value("scale", json::array()), scale);
+            glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+            if (raw.contains("rotation") && raw["rotation"].is_array() &&
+                raw["rotation"].size() >= 4) {
+                const auto& r = raw["rotation"];
+                if (r[0].is_number() && r[1].is_number() && r[2].is_number() &&
+                    r[3].is_number()) {
+                    glm::quat q(r[3].get<float>(), r[0].get<float>(), r[1].get<float>(),
+                                r[2].get<float>());
+                    if (glm::length(q) > 1e-8f) rotation = glm::normalize(q);
+                }
+            }
+            glm::vec4 color(1.0f);
+            jsonVec4(raw.value("color", json::array()), color);
+            float alpha = raw.value("alpha", 1.0f);
+            float radius = raw.value("radius", 0.0f);
+            float intensity = raw.value("intensity", 0.0f);
+            bool active = raw.value("active", true);
+            bool visible = active;
+            bool enabled = true;
+            bool overridden = false;
+            json tmp;
+            if (evaluateTrack(projectState, address, "visible", evalTimeUs, tmp) &&
+                tmp.is_boolean()) {
+                visible = visible && tmp.get<bool>();
+                overridden = true;
+            }
+            if (evaluateTrack(projectState, address, "enabled", evalTimeUs, tmp) &&
+                tmp.is_boolean()) {
+                enabled = tmp.get<bool>();
+                overridden = true;
+            }
+            if (evaluateTrack(projectState, address, "opacity", evalTimeUs, tmp) &&
+                tmp.is_number()) {
+                alpha = glm::clamp(tmp.get<float>(), 0.0f, 1.0f);
+                overridden = true;
+            }
+            if (evaluateTrack(projectState, address, "position", evalTimeUs, tmp) &&
+                jsonVec3(tmp, position)) overridden = true;
+            if (evaluateTrack(projectState, address, "velocity", evalTimeUs, tmp) &&
+                jsonVec3(tmp, velocity)) overridden = true;
+            if (evaluateTrack(projectState, address, "scale", evalTimeUs, tmp) &&
+                jsonVec3(tmp, scale)) overridden = true;
+            if (evaluateTrack(projectState, address, "rotation", evalTimeUs, tmp) &&
+                tmp.is_array()) {
+                if (tmp.size() >= 4 && tmp[0].is_number() && tmp[1].is_number() &&
+                    tmp[2].is_number() && tmp[3].is_number()) {
+                    glm::quat q(tmp[3].get<float>(), tmp[0].get<float>(),
+                                tmp[1].get<float>(), tmp[2].get<float>());
+                    if (glm::length(q) > 1e-8f) rotation = glm::normalize(q);
+                    overridden = true;
+                } else if (tmp.size() >= 3 && tmp[0].is_number() &&
+                           tmp[1].is_number() && tmp[2].is_number()) {
+                    rotation = quatFromYawPitchRoll(tmp[0].get<float>(),
+                                                    tmp[1].get<float>(),
+                                                    tmp[2].get<float>());
+                    overridden = true;
+                }
+            }
+            if (evaluateTrack(projectState, address, "color", evalTimeUs, tmp) &&
+                tmp.is_array() && tmp.size() >= 3) {
+                color = glm::vec4(tmp[0].get<float>(), tmp[1].get<float>(),
+                                  tmp[2].get<float>(),
+                                  tmp.size() >= 4 ? tmp[3].get<float>() : 1.0f);
+                overridden = true;
+            }
+            if (evaluateTrack(projectState, address, "radius", evalTimeUs, tmp) &&
+                tmp.is_number()) { radius = tmp.get<float>(); overridden = true; }
+            if (evaluateTrack(projectState, address, "intensity", evalTimeUs, tmp) &&
+                tmp.is_number()) { intensity = tmp.get<float>(); overridden = true; }
+            if (visible && (!enabled || alpha <= 0.001f)) visible = false;
+            if (visible) { ++visibleEntities; visibleEntityAddresses.push_back(address); }
+            PresentationEntity entity;
+            entity.id = id;
+            entity.address = address;
+            entity.kind = raw.value("kind", std::string());
+            entity.label = raw.value("label", std::string());
+            entity.asset_id = raw.value("assetId", std::string());
+            entity.owner_id = raw.value("ownerId", std::string());
+            entity.position = position;
+            entity.velocity = velocity;
+            entity.angular_velocity = angularVelocity;
+            entity.scale = scale;
+            entity.rotation = rotation;
+            entity.color = color;
+            entity.alpha = alpha;
+            entity.radius = radius;
+            entity.intensity = intensity;
+            entity.lifetime = raw.value("lifetime", 0.0f);
+            entity.age = raw.value("age", 0.0f);
+            entity.active = active;
+            entity.visible = visible;
+            entity.overridden = overridden;
+            entity.state = raw.value("state", json::object());
+            pres.entities.push_back(entity);
+            json entry = raw;
+            entry["address"] = address;
+            entry["position"] = vec3Json(position);
+            entry["velocity"] = vec3Json(velocity);
+            entry["angular_velocity"] = vec3Json(angularVelocity);
+            entry["scale"] = vec3Json(scale);
+            entry["quaternion"] = json::array({rotation.x, rotation.y, rotation.z,
+                                               rotation.w});
+            entry["color"] = vec4Json(color);
+            entry["alpha"] = alpha;
+            entry["radius"] = radius;
+            entry["intensity"] = intensity;
+            entry["visible"] = visible;
+            entry["enabled"] = enabled;
+            entry["overridden"] = overridden;
+            entitiesJson.push_back(std::move(entry));
+            if (visible && entity.kind == "projectile") {
+                PresentationProjectile p;
+                p.source = "entity";
+                p.id = id;
+                p.event_address = address;
+                p.type = entity.label.empty() ? entity.kind : entity.label;
+                p.position = position;
+                p.velocity = velocity;
+                p.radius = radius;
+                p.color = color;
+                p.alpha = alpha;
+                p.spawn_tick = out.sourceTick;
+                p.lifetime = entity.lifetime;
+                p.visible = true;
+                pres.projectiles.push_back(p);
+                projectilesJson.push_back({
+                    {"source", "entity"}, {"id", p.id},
+                    {"event_address", p.event_address}, {"type", p.type},
+                    {"position", vec3Json(p.position)}, {"velocity", vec3Json(p.velocity)},
+                    {"radius", p.radius}, {"color", vec4Json(p.color)},
+                    {"alpha", p.alpha}, {"spawn_tick", p.spawn_tick},
+                    {"lifetime", p.lifetime}, {"visible", p.visible},
+                });
+            }
+        }
+    }
+
+    json hudJson = json::array();
+    if (s.supplement) {
+        const json rawHud = s.supplement->materialize(
+            s.supplement->hudHistory, out.sourceTick);
+        for (const auto& raw : rawHud) {
+            if (!raw.is_object()) continue;
+            const std::string id = raw.value("elementId", std::string());
+            if (id.empty()) continue;
+            const std::string address = hudAddress(id);
+            bool visible = raw.value("visible", true);
+            bool overridden = false;
+            json tmp;
+            if (evaluateTrack(projectState, address, "visible", evalTimeUs, tmp) &&
+                tmp.is_boolean()) {
+                visible = tmp.get<bool>();
+                overridden = true;
+            }
+            PresentationHudElement element;
+            element.id = id;
+            element.address = address;
+            element.kind = raw.value("kind", std::string());
+            element.text = raw.value("text", std::string());
+            element.visible = visible;
+            element.value = raw.value("value", 0.0f);
+            element.max_value = raw.value("maxValue", 0.0f);
+            element.x = raw.value("x", 0.0f);
+            element.y = raw.value("y", 0.0f);
+            pres.hud.push_back(element);
+            json entry = raw;
+            entry["address"] = address;
+            entry["visible"] = visible;
+            entry["overridden"] = overridden;
+            hudJson.push_back(std::move(entry));
+        }
+    }
+
+    json lifecycleJson = json::array();
+    if (s.supplement) {
+        auto it = s.supplement->lifecycleByTick.find(out.sourceTick);
+        if (it != s.supplement->lifecycleByTick.end() && it->second.is_array()) {
+            for (const auto& raw : it->second) {
+                if (!raw.is_object()) continue;
+                PresentationLifecycle event;
+                event.entity_id = raw.value("entityId", std::string());
+                event.kind = raw.value("kind", std::string());
+                event.event = raw.value("event", std::string());
+                event.source_id = raw.value("sourceId", std::string());
+                jsonVec3(raw.value("position", json::array()), event.position);
+                event.tick = raw.value("tick", out.sourceTick);
+                pres.lifecycle.push_back(event);
+                lifecycleJson.push_back({
+                    {"entity_id", event.entity_id}, {"kind", event.kind},
+                    {"event", event.event}, {"source_id", event.source_id},
+                    {"position", vec3Json(event.position)}, {"tick", event.tick},
+                });
+            }
+        }
+    }
+
+    json assetsJson = json::array();
+    for (const ReplayAsset& asset : s.assets) {
+        PresentationAsset entry;
+        entry.id = asset.id;
+        entry.type = asset.type;
+        entry.path = asset.path;
+        entry.shader_name = asset.shaderName;
+        entry.source = asset.source;
+        entry.materials = asset.materials;
+        pres.assets.push_back(entry);
+        json materials = json::array();
+        for (const auto& material : asset.materials)
+            materials.push_back({{"name", material.materialName},
+                                 {"texture_path", material.texturePath},
+                                 {"shader_name", material.shaderName}});
+        assetsJson.push_back({{"id", entry.id}, {"type", entry.type},
+                              {"path", entry.path}, {"shader_name", entry.shader_name},
+                              {"source", entry.source}, {"materials", materials}});
+    }
+
     json inserted = json::array();
     std::map<std::string, json> insertedMap;
-    collectInserted(s, projectState, out.timeUs, inserted, insertedMap);
+    collectInserted(s, projectState, evalTimeUs, inserted, insertedMap);
+    for (const auto& entry : inserted) {
+        if (!entry.is_object()) continue;
+        PresentationInsertedObject obj;
+        obj.id = entry.value("id", std::string());
+        obj.address = entry.value("address", obj.id);
+        obj.kind = entry.value("kind", std::string());
+        obj.name = entry.value("name", obj.id);
+        obj.material = entry.value("material", std::string());
+        jsonVec3(entry.value("position", json::array()), obj.position);
+        jsonVec3(entry.value("size", json::array()), obj.size);
+        jsonVec3(entry.value("rotation", json::array()), obj.rotation);
+        obj.yaw = entry.value("yaw", 0.0f);
+        obj.roll = entry.value("roll", 0.0f);
+        obj.radius = entry.value("radius", 1.0f);
+        obj.intensity = entry.value("intensity", 1.0f);
+        obj.fov = entry.value("fov", 60.0f);
+        jsonVec4(entry.value("color", json::array()), obj.color);
+        obj.visible = entry.value("visible", true);
+        obj.enabled = entry.value("enabled", true);
+        for (const char* prop : {"position", "rotation", "yaw", "roll", "visible",
+                                 "enabled", "color", "intensity", "radius", "fov"}) {
+            if (findTrack(projectState, obj.id, prop)) { obj.overridden = true; break; }
+        }
+        pres.inserted.push_back(obj);
+    }
 
-    const std::string mode = s.cameraMode.empty() ? std::string("recorded") : s.cameraMode;
-    const std::string camId = mode == "independent" ? s.activeCameraId
-                              : (mode == "fly" ? std::string("fly") : std::string("recorded"));
-    json cameraState = evaluateCameraCore(s, projectState, mode, camId, out.timeUs,
+    const bool strictCamera = !forcedCameraId.empty() &&
+        forcedCameraId != "recorded" && forcedCameraId != "player" &&
+        forcedCameraId != "player_camera";
+    std::string mode;
+    std::string camId;
+    if (forcedCameraId.empty()) {
+        mode = s.cameraMode.empty() ? std::string("recorded") : s.cameraMode;
+        camId = mode == "independent" ? s.activeCameraId
+                : (mode == "fly" ? std::string("fly") : std::string("recorded"));
+    } else if (forcedCameraId == "recorded" || forcedCameraId == "player" ||
+               forcedCameraId == "player_camera") {
+        mode = "recorded";
+        camId = "recorded";
+    } else if (forcedCameraId == "fly") {
+        if (!s.fly.initialized) return failCore("camera_not_found:fly");
+        mode = "fly";
+        camId = "fly";
+    } else {
+        mode = "independent";
+        camId = forcedCameraId;
+    }
+    const json recordedCam = evaluateCameraCore(
+        s, projectState, "recorded", "recorded", evalTimeUs, out.sourceFrame,
+        actorPositions, insertedMap, nullptr);
+    if (mode == "independent") {
+        const json objects = projectState.value("objects", json::object());
+        if (!objects.is_object() || camId.empty() || !objects.contains(camId) ||
+            !objects[camId].is_object() ||
+            objects[camId].value("type", std::string()) != "camera" ||
+            objects[camId].value("deleted", false)) {
+            return failCore("camera_not_found:" + camId);
+        }
+    }
+    json cameraState = evaluateCameraCore(s, projectState, mode, camId, evalTimeUs,
                                           out.sourceFrame, actorPositions,
                                           insertedMap, nullptr);
-    if (cameraState.is_null()) {
+    if (!cameraState.is_object()) {
+        if (strictCamera) return failCore("camera_not_found:" + camId);
         emitEvent("replay.world.camera.evaluation_failed", s.projectId,
                   "active camera could not be evaluated",
                   {{"error", "camera_not_found"}, {"camera_id", camId}});
-        const auto& c = out.sourceFrame.camera;
-        const glm::quat q = quatFromYawPitchRoll(c.rotation.x, c.rotation.y, c.rotation.z);
-        cameraState = makeCameraJson(c.position, c.rotation.x, c.rotation.y,
-                                     c.rotation.z, c.fov, q, "recorded",
-                                     "recorded", "recorded", false);
+        cameraState = recordedCam.is_object() ? recordedCam
+            : [&]() {
+                const auto& c = out.sourceFrame.camera;
+                const glm::quat q = quatFromYawPitchRoll(c.rotation.x, c.rotation.y,
+                                                         c.rotation.z);
+                return makeCameraJson(c.position, c.rotation.x, c.rotation.y,
+                                      c.rotation.z, c.fov, q, "recorded",
+                                      "recorded", "recorded", false);
+            }();
     }
+    pres.recorded_camera = parsePresentationCamera(recordedCam);
+    pres.camera = parsePresentationCamera(cameraState);
+    json camerasJson = json::array();
+    if (recordedCam.is_object()) {
+        camerasJson.push_back(recordedCam);
+        if (pres.recorded_camera.valid)
+            pres.cameras.push_back(pres.recorded_camera);
+    }
+    if (s.fly.initialized) {
+        const json flyCam = evaluateCameraCore(
+            s, projectState, "fly", "fly", evalTimeUs, out.sourceFrame,
+            actorPositions, insertedMap, nullptr);
+        if (flyCam.is_object()) {
+            camerasJson.push_back(flyCam);
+            pres.cameras.push_back(parsePresentationCamera(flyCam));
+        }
+    }
+    {
+        const json objects = projectState.value("objects", json::object());
+        if (objects.is_object()) {
+            for (auto it = objects.begin(); it != objects.end(); ++it) {
+                if (!it.value().is_object() ||
+                    it.value().value("type", std::string()) != "camera" ||
+                    it.value().value("deleted", false)) continue;
+                if (pres.cameras.size() >= 64) break;
+                const json cam = evaluateCameraCore(
+                    s, projectState, "independent", it.key(), evalTimeUs,
+                    out.sourceFrame, actorPositions, insertedMap, nullptr);
+                if (cam.is_object()) {
+                    camerasJson.push_back(cam);
+                    pres.cameras.push_back(parsePresentationCamera(cam));
+                }
+            }
+        }
+    }
+
     size_t overrideCount = 0;
     if (projectState.contains("properties") && projectState["properties"].is_object())
         overrideCount = projectState["properties"].size();
@@ -961,13 +1726,20 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
         {"record_id", s.recordId},
         {"source_kind", s.sourceKind},
         {"schema_version", s.schemaVersion},
+        {"source_format", "c05-schema-v2"},
+        {"presentation_schema", "c06-presentation/1"},
+        {"direct_import", true},
         {"map_name", s.mapName},
         {"map_path", s.mapPath},
+        {"map_identity", s.header.value("map_identity", std::string())},
+        {"map_ref", {{"name", s.mapName}, {"path", s.mapPath},
+                     {"identity", s.header.value("map_identity", std::string())}}},
         {"tick_rate", s.tickRate},
         {"total_ticks", s.totalTicks},
         {"source_tick", out.sourceTick},
         {"fractional_tick", out.fractionalTick},
         {"time_us", out.timeUs},
+        {"track_time_us", evalTimeUs},
         {"revision", revision},
         {"content_hash", contentHash},
         {"camera", cameraState},
@@ -989,6 +1761,9 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
         {"camera_quat_z", cameraState["quaternion"][2]},
         {"camera_quat_w", cameraState["quaternion"][3]},
         {"camera_keyframed", cameraState.value("keyframed", false)},
+        {"recorded_camera", recordedCam},
+        {"cameras", camerasJson},
+        {"camera_count", camerasJson.size()},
         {"tracked_target_id", cameraState.value("tracked_target_id", std::string())},
         {"tracked_target_x", cameraState.value("tracked_target_x", 0.0f)},
         {"tracked_target_y", cameraState.value("tracked_target_y", 0.0f)},
@@ -998,10 +1773,28 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
         {"actor_count", actors.size()},
         {"visible_actor_count", visibleActors},
         {"hidden_actor_count", hiddenActors},
+        {"hidden_actor_ids", hiddenActorIds},
         {"effects", effects},
         {"effect_count", effects.size()},
         {"visible_effect_count", visibleEffects},
         {"hidden_effect_count", hiddenEffects},
+        {"hidden_effect_ids", hiddenEffectIds},
+        {"weapons", weaponsJson},
+        {"weapon_count", weaponsJson.size()},
+        {"projectiles", projectilesJson},
+        {"projectile_count", projectilesJson.size()},
+        {"entities", entitiesJson},
+        {"entity_count", entitiesJson.size()},
+        {"visible_entity_count", visibleEntities},
+        {"hud", hudJson},
+        {"hud_count", hudJson.size()},
+        {"animations", animationsJson},
+        {"animation_count", animationsJson.size()},
+        {"lifecycle", lifecycleJson},
+        {"assets", assetsJson},
+        {"asset_count", assetsJson.size()},
+        {"lighting", pres.lighting},
+        {"world", pres.world},
         {"inserted", inserted},
         {"inserted_count", inserted.size()},
         {"override_count", overrideCount},
@@ -1030,6 +1823,39 @@ Reconstructed reconstructCore(const Session& s, const json& projectState,
     }
     state["state_hash"] = MimitaWorldProject::sha256Hex(state.dump());
     out.state = std::move(state);
+
+    pres.ok = true;
+    pres.state_hash = out.state.value("state_hash", std::string());
+    pres.scene = out.sourceFrame;
+    pres.scene.actors = std::move(presentedActors);
+    pres.scene.effects = std::move(presentedEffects);
+    if (cameraState.is_object()) {
+        pres.scene.camera.position = pres.camera.position;
+        pres.scene.camera.rotation = glm::vec3(pres.camera.pitch, pres.camera.roll,
+                                               pres.camera.yaw);
+        pres.scene.camera.fov = pres.camera.fov;
+    }
+    pres.hidden_actor_ids = std::move(hiddenActorIds);
+    pres.hidden_effect_ids = std::move(hiddenEffectIds);
+    pres.actor_count = static_cast<int>(pres.scene.actors.size()) + hiddenActors;
+    pres.visible_actor_count = visibleActors;
+    pres.hidden_actor_count = hiddenActors;
+    pres.effect_count = static_cast<int>(pres.scene.effects.size()) + hiddenEffects;
+    pres.visible_effect_count = visibleEffects;
+    pres.hidden_effect_count = hiddenEffects;
+    pres.entity_count = static_cast<int>(pres.entities.size());
+    pres.visible_entity_count = visibleEntities;
+    pres.inserted_count = static_cast<int>(pres.inserted.size());
+    pres.weapon_count = static_cast<int>(pres.weapons.size());
+    pres.projectile_count = static_cast<int>(pres.projectiles.size());
+    pres.hud_count = static_cast<int>(pres.hud.size());
+    pres.asset_count = static_cast<int>(pres.assets.size());
+    pres.unsupported_categories = s.unsupportedCategories;
+    pres.unsupported_details = s.unsupportedDetails;
+    pres.categories_present = s.categoriesPresent;
+    pres.coverage = s.coverage;
+    pres.state = out.state;
+    if (presentationOut) *presentationOut = std::move(pres);
     return out;
 }
 
@@ -1088,6 +1914,12 @@ bool loadClipSource(Session& s, const std::string& replayPath,
         error = "metadata_failed:" + metaError;
         return false;
     }
+    auto supplement = std::make_shared<SourceSupplement>();
+    std::string supplementError;
+    if (!readStreamSupplement(replayPath, *supplement, supplementError)) {
+        error = "supplement_failed:" + supplementError;
+        return false;
+    }
     s.loaded = true;
     s.playerBound = false;
     s.replayPath = replayPath;
@@ -1101,6 +1933,7 @@ bool loadClipSource(Session& s, const std::string& replayPath,
     if (s.tickRate == 0) s.tickRate = 60;
     s.clip = std::move(clip);
     s.assets = std::move(assets);
+    s.supplement = supplement;
     s.totalTicks = footer.value("total_ticks", static_cast<uint32_t>(s.clip.sceneFrames.size()));
     s.lastTick = s.clip.sceneFrames.back().tick;
     s.currentTick = static_cast<double>(s.clip.sceneFrames.front().tick);
@@ -1116,6 +1949,78 @@ bool loadClipSource(Session& s, const std::string& replayPath,
     s.categoriesPresent = footer.value("categories_present", json::array());
     s.coverage = footer.value("coverage", json::object());
     refreshInventory(s);
+    return true;
+}
+
+struct CachedSource {
+    std::uintmax_t size = 0;
+    std::int64_t mtime = 0;
+    std::string hash;
+    Session session;
+};
+std::mutex gSourceCacheMutex;
+std::map<std::string, std::shared_ptr<CachedSource>> gSourceCache;
+
+bool cachedFileStamp(const std::string& path, std::uintmax_t& size,
+                     std::int64_t& mtime, std::string& hash, std::string& error) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec) || ec) {
+        error = "source_missing";
+        return false;
+    }
+    size = std::filesystem::file_size(path, ec);
+    if (ec) { error = "source_unreadable"; return false; }
+    mtime = static_cast<std::int64_t>(
+        std::filesystem::last_write_time(path, ec).time_since_epoch().count());
+    if (ec) { error = "source_unreadable"; return false; }
+    std::string hashError;
+    hash = MimitaWorldProject::sha256File(path, &hashError);
+    if (hash.size() != 64) {
+        error = hashError.empty() ? std::string("source_unreadable") : hashError;
+        return false;
+    }
+    return true;
+}
+
+// Worker-safe source access. Every call re-checks file size, mtime and SHA-256;
+// a cached validated copy is reused only while all three match. Any changed or
+// unreadable source falls back through C05 validation and explicit rejection.
+bool loadSourceCached(const std::string& replayPath, Session& local,
+                      std::string& error) {
+    std::uintmax_t size = 0;
+    std::int64_t mtime = 0;
+    std::string hash;
+    if (cachedFileStamp(replayPath, size, mtime, hash, error)) {
+        {
+            std::lock_guard<std::mutex> lock(gSourceCacheMutex);
+            auto it = gSourceCache.find(replayPath);
+            if (it != gSourceCache.end() && it->second &&
+                it->second->size == size && it->second->mtime == mtime &&
+                it->second->hash == hash) {
+                local = it->second->session;
+                return true;
+            }
+        }
+        Session loaded;
+        std::string loadedHash;
+        if (!loadClipSource(loaded, replayPath, loadedHash, error)) return false;
+        if (cachedFileStamp(replayPath, size, mtime, hash, error)) {
+            auto cached = std::make_shared<CachedSource>();
+            cached->size = size;
+            cached->mtime = mtime;
+            cached->hash = hash;
+            cached->session = loaded;
+            {
+                std::lock_guard<std::mutex> lock(gSourceCacheMutex);
+                if (gSourceCache.size() >= 8) gSourceCache.erase(gSourceCache.begin());
+                gSourceCache[replayPath] = std::move(cached);
+            }
+        }
+        local = std::move(loaded);
+        return true;
+    }
+    std::string loadedHash;
+    if (!loadClipSource(local, replayPath, loadedHash, error)) return false;
     return true;
 }
 
@@ -1135,6 +2040,38 @@ void syncBoundPlayer(const Session& s) {
     const uint32_t tick = static_cast<uint32_t>(std::max(0.0, std::floor(s.currentTick)));
     REPLAY_PLAYER.seekToTick(tick);
     REPLAY_PLAYER.pause();
+}
+
+json stateEventFields(const json& state) {
+    static const char* const kKeys[] = {
+        "ok", "project_id", "replay_path", "source_hash", "state_hash",
+        "record_id", "source_kind", "schema_version", "source_format",
+        "presentation_schema", "direct_import", "map_name", "map_path",
+        "map_identity", "map_ref", "tick_rate", "total_ticks", "source_tick",
+        "fractional_tick", "time_us", "track_time_us", "revision",
+        "content_hash", "camera", "camera_mode", "camera_source",
+        "active_camera_id", "camera_pos_x", "camera_pos_y", "camera_pos_z",
+        "camera_pitch", "camera_roll", "camera_yaw", "camera_fov",
+        "camera_front_x", "camera_front_y", "camera_front_z",
+        "camera_quat_x", "camera_quat_y", "camera_quat_z", "camera_quat_w",
+        "camera_keyframed", "tracked_target_id", "tracked_target_x",
+        "tracked_target_y", "tracked_target_z", "tracked_target_distance",
+        "actor_count", "visible_actor_count", "hidden_actor_count",
+        "effect_count", "visible_effect_count", "hidden_effect_count",
+        "weapon_count", "projectile_count", "entity_count",
+        "visible_entity_count", "inserted_count", "hud_count",
+        "animation_count", "asset_count", "override_count", "stable_actor_ids",
+        "identity_count", "immutable_source", "live_session_mutated", "offline",
+        "primary_actor_id", "primary_actor_address", "primary_actor_visible",
+        "primary_actor_opacity", "primary_actor_scale", "primary_actor_x",
+        "primary_actor_y", "primary_actor_z", "unsupported_categories",
+        "unsupported_details", "categories_present", "coverage"};
+    json fields = json::object();
+    if (!state.is_object()) return fields;
+    for (const char* key : kKeys) {
+        if (state.contains(key)) fields[key] = state[key];
+    }
+    return fields;
 }
 
 Reconstructed reconstructInternal(double tick, bool emitError) {
@@ -1202,7 +2139,7 @@ bool seekImpl(double tick, const std::string& action, json& result,
               rec.sourceTick);
     emitEvent("replay.world.state.reconstructed", gSession.projectId,
               "reconstructed recorded world state at requested source tick/fractional time",
-              rec.state, rec.sourceTick);
+              stateEventFields(rec.state), rec.sourceTick);
     result = mergeStateResult(rec, {{"action", action}, {"direction", direction}});
     return true;
 }
@@ -1219,7 +2156,7 @@ std::string jsonTypeForProperty(const std::string& property) {
     if (property == "visible" || property == "enabled" || property == "tracking_enabled")
         return "boolean";
     if (property == "position" || property == "transform.position" ||
-        property == "track_offset")
+        property == "track_offset" || property == "velocity")
         return "position";
     if (property == "transform.rotation") return "rotation";
     if (property == "rotation") return "vector3";
@@ -1240,7 +2177,8 @@ bool validateOverrideValue(const std::string& property, const json& value,
                            std::string& error) {
     if (property == "visible" || property == "enabled") {
         if (!value.is_boolean()) { error = property + " requires boolean"; return false; }
-    } else if (property == "position" || property == "track_offset") {
+    } else if (property == "position" || property == "track_offset" ||
+               property == "velocity") {
         glm::vec3 v;
         if (!jsonVec3(value, v)) { error = property + " requires [x,y,z]"; return false; }
     } else if (property == "rotation") {
@@ -1428,6 +2366,28 @@ json objectsJson() {
                            {"type", "effect"},
                            {"name", type}});
     }
+    if (gSession.supplement) {
+        for (const auto& kv : gSession.supplement->entityHistory) {
+            if (kv.first.empty() || kv.second.empty()) continue;
+            const json& latest = kv.second.back().second;
+            if (latest.is_object() && latest.value("__removed", false)) continue;
+            objects.push_back({{"id", kv.first},
+                               {"address", entityAddress(kv.first)},
+                               {"kind", "entity"},
+                               {"type", latest.value("kind", std::string("entity"))},
+                               {"name", latest.value("label", kv.first)}});
+        }
+        for (const auto& kv : gSession.supplement->hudHistory) {
+            if (kv.first.empty() || kv.second.empty()) continue;
+            const json& latest = kv.second.back().second;
+            if (latest.is_object() && latest.value("__removed", false)) continue;
+            objects.push_back({{"id", kv.first},
+                               {"address", hudAddress(kv.first)},
+                               {"kind", "hud"},
+                               {"type", latest.value("kind", std::string("hud"))},
+                               {"name", kv.first}});
+        }
+    }
     if (!gSession.projectId.empty()) {
         std::string error;
         json projectState;
@@ -1495,8 +2455,7 @@ bool reconstructSource(const std::string& replayPath, double tick,
                        const std::string& projectId, json& result,
                        std::string& error) {
     Session local;
-    std::string sourceHash;
-    if (!loadClipSource(local, replayPath, sourceHash, error)) {
+    if (!loadSourceCached(replayPath, local, error)) {
         emitEvent("replay.world.reconstruct_source.rejected", projectId,
                   "offline source reconstruction rejected",
                   {{"replay_path", replayPath}, {"reason", error}});
@@ -1525,7 +2484,149 @@ bool reconstructSource(const std::string& replayPath, double tick,
     result["live_session_mutated"] = false;
     emitEvent("replay.world.state.reconstructed", projectId,
               "offline verified source reconstruction at requested source time",
-              result, rec.sourceTick);
+              stateEventFields(result), rec.sourceTick);
+    return true;
+}
+
+bool reconstructPresentation(const std::string& replayPath, double fractionalTick,
+                             const std::string& projectId,
+                             const std::string& cameraId,
+                             const json* projectStateOverride,
+                             PresentationFrame& out, std::string& error,
+                             int64_t trackTimeUs) {
+    out = PresentationFrame{};
+    Session local;
+    if (!loadSourceCached(replayPath, local, error)) {
+        out.ok = false;
+        out.error = error;
+        return false;
+    }
+    local.projectId = projectId;
+    json projectState = json::object();
+    const json* statePtr = projectStateOverride;
+    uint64_t revision = 0;
+    std::string contentHash;
+    if (!statePtr) {
+        if (!projectId.empty()) {
+            auto& kernel = MimitaCreative::CreativeKernel::instance();
+            if (kernel.projectExists(projectId)) {
+                if (!queryState(projectId, projectState, &revision, &contentHash,
+                                error)) {
+                    out.ok = false;
+                    out.error = error;
+                    return false;
+                }
+            }
+        }
+        if (!projectState.is_object()) projectState = json::object();
+        statePtr = &projectState;
+    }
+    const Reconstructed rec = reconstructCore(
+        local, *statePtr, fractionalTick, revision, contentHash, error,
+        cameraId, trackTimeUs, &out);
+    if (!rec.state.value("ok", false)) {
+        if (error.empty())
+            error = rec.state.value("error", std::string("reconstruct_failed"));
+        out.ok = false;
+        out.error = error;
+        return false;
+    }
+    out.ok = true;
+    out.error.clear();
+    return true;
+}
+
+json presentationToJson(const PresentationFrame& frame) {
+    if (frame.state.is_object() && !frame.state.empty()) return frame.state;
+    if (!frame.ok) return json{{"ok", false}, {"error", frame.error}};
+    return json{{"ok", true},
+                {"replay_path", frame.replay_path},
+                {"source_hash", frame.source_hash},
+                {"state_hash", frame.state_hash},
+                {"source_tick", frame.source_tick},
+                {"fractional_tick", frame.fractional_tick},
+                {"time_us", frame.time_us},
+                {"track_time_us", frame.track_time_us}};
+}
+
+bool describeRecording(const std::string& replayPath, json& manifest,
+                       std::string& error) {
+    manifest = json::object();
+    if (replayPath.empty()) {
+        error = "replay_path required";
+        ReplayCapture::emitSourceRejected(replayPath, error, "", "", "replay-world");
+        return false;
+    }
+    std::string reason;
+    std::string sourceHash;
+    if (!ReplayCapture::validateSourceBeforeLoad(replayPath, nullptr, &reason,
+                                                 &sourceHash)) {
+        ReplayCapture::emitSourceRejected(replayPath, reason, "", "", "replay-world");
+        error = "source_rejected:" + reason;
+        return false;
+    }
+    json header, footer;
+    std::string metaError;
+    if (!readStreamMeta(replayPath, header, footer, metaError)) {
+        error = "metadata_failed:" + metaError;
+        ReplayCapture::emitSourceRejected(replayPath, metaError, "", "", "replay-world");
+        return false;
+    }
+    const uint32_t tickRate = header.value("tick_rate", 60u);
+    const uint32_t totalTicks = footer.value(
+        "total_ticks", header.value("total_ticks", 0u));
+    const json assets = header.value("assets", json::array());
+    const std::string mapName = header.value("map_name", std::string());
+    const std::string mapPath = header.value("map_path", std::string());
+    const std::string mapIdentity = header.value("map_identity", std::string());
+    json unsupported = footer.value("categories_unsupported", json::array());
+    json details = footer.value("categories_unsupported_details", json::array());
+    if (details.empty()) details = footer.value("unsupported_details", json::array());
+    manifest = {
+        {"ok", true},
+        {"format", "mimita-replay-stream"},
+        {"direct_import", true},
+        {"replay_path", replayPath},
+        {"source_hash", sourceHash},
+        {"schema_version", header.value("schema_version", 0)},
+        {"schema_version_text", std::to_string(header.value("schema_version", 0))},
+        {"capture_schema", header.value("capture_schema", std::string())},
+        {"record_id", header.value("record_id", footer.value("record_id", std::string()))},
+        {"source_kind", header.value("source_kind", footer.value("source_kind", std::string("gameplay")))},
+        {"tick_rate", tickRate},
+        {"start_tick", header.value("start_tick", 0u)},
+        {"total_ticks", totalTicks},
+        {"duration_ms", tickRate == 0 ? 0.0 : static_cast<double>(totalTicks) * 1000.0 /
+                                              static_cast<double>(tickRate)},
+        {"map_name", mapName},
+        {"map_path", mapPath},
+        {"map_identity", mapIdentity},
+        {"map_ref", {{"name", mapName}, {"path", mapPath}, {"identity", mapIdentity}}},
+        {"assets", assets},
+        {"asset_count", assets.is_array() ? assets.size() : 0},
+        {"build_id", header.value("build_id", std::string())},
+        {"config_hash", header.value("config_hash", std::string())},
+        {"random_seed", header.value("random_seed", 0.0f)},
+        {"categories_present", footer.value("categories_present", json::array())},
+        {"categories_unsupported", unsupported},
+        {"unsupported_details", details},
+        {"coverage", footer.value("coverage", json::object())},
+        {"immutable_source", true},
+    };
+    emitEvent("replay.world.recording.described", replayPath,
+              "validated direct schema-v2 recording and produced import manifest",
+              {{"replay_path", replayPath},
+               {"source_hash", sourceHash},
+               {"record_id", manifest.value("record_id", std::string())},
+               {"source_kind", manifest.value("source_kind", std::string())},
+               {"schema_version", manifest.value("schema_version", 0)},
+               {"tick_rate", tickRate},
+               {"total_ticks", totalTicks},
+               {"map_name", mapName},
+               {"map_path", mapPath},
+               {"asset_count", manifest.value("asset_count", 0)},
+               {"direct_import", true},
+               {"immutable_source", true}});
     return true;
 }
 
@@ -1643,6 +2744,14 @@ bool setOverride(const std::string& targetId, const std::string& property,
     } else if (address.rfind("effect_type:", 0) == 0) {
         for (const auto& type : gSession.effectTypes) {
             if (effectAddressForType(type) == address) { knownTarget = true; break; }
+        }
+    } else if (address.rfind("entity:", 0) == 0 && gSession.supplement) {
+        for (const auto& kv : gSession.supplement->entityHistory) {
+            if (entityAddress(kv.first) == address) { knownTarget = true; break; }
+        }
+    } else if (address.rfind("hud:", 0) == 0 && gSession.supplement) {
+        for (const auto& kv : gSession.supplement->hudHistory) {
+            if (hudAddress(kv.first) == address) { knownTarget = true; break; }
         }
     } else {
         const json objects = projectState.value("objects", json::object());
@@ -2354,7 +3463,95 @@ bool capabilityCall(const std::string& operation, const json& options,
                     optString(opts, "replay_path", optString(opts, "path")),
                     optBool(opts, "create", true), result, error);
     }
-    if (operation == "replay.world.status") { result = statusJson(); return true; }
+    if (operation == "replay.world.status") {
+        result = statusJson();
+        emitEvent("replay.world.status.read", result.value("project_id", std::string()),
+                  "replay-world session status read",
+                  {{"project_id", result.value("project_id", std::string())},
+                   {"loaded", result.value("loaded", false)},
+                   {"source_hash", result.value("source_hash", std::string())},
+                   {"camera_mode", result.value("camera_mode", std::string())},
+                   {"active_camera_id", result.value("active_camera_id", std::string())},
+                   {"current_tick", result.value("current_tick", 0.0)},
+                   {"total_ticks", result.value("total_ticks", 0u)},
+                   {"immutable_source", true}});
+        return true;
+    }
+    if (operation == "replay.world.describe") {
+        const std::string replayPath = optString(opts, "replay_path",
+                                                 optString(opts, "path"));
+        if (!describeRecording(replayPath, result, error)) {
+            emitEvent("replay.world.recording.describe.rejected", replayPath,
+                      "direct schema-v2 recording description/validation rejected",
+                      {{"replay_path", replayPath}, {"reason", error}});
+            return false;
+        }
+        return true;
+    }
+    if (operation == "replay.world.presentation") {
+        PresentationFrame frame;
+        const std::string replayPath = optString(opts, "replay_path",
+                                                 optString(opts, "path"));
+        const double tick = optNumber(opts, "tick", optNumber(opts, "source_tick", 0.0));
+        const std::string projectId = optString(opts, "project_id");
+        const std::string cameraId = optString(opts, "camera_id", "recorded");
+        const int64_t trackTimeUs = opts.contains("track_time_us")
+            ? optInt64(opts, "track_time_us", -1) : -1;
+        if (!reconstructPresentation(replayPath, tick, projectId, cameraId,
+                                     nullptr, frame, error, trackTimeUs)) {
+            emitEvent("replay.world.presentation.rejected", projectId,
+                      "worker-safe presentation reconstruction rejected",
+                      {{"replay_path", replayPath},
+                       {"tick", tick},
+                       {"project_id", projectId},
+                       {"camera_id", cameraId},
+                       {"reason", error}});
+            return false;
+        }
+        result = presentationToJson(frame);
+        result["offline"] = true;
+        result["direct_import"] = true;
+        result["live_session_mutated"] = false;
+        emitEvent("replay.world.presentation.reconstructed",
+                  optString(opts, "project_id"),
+                  "generalized worker-safe presentation reconstructed from verified schema-v2 recording",
+                  {{"project_id", optString(opts, "project_id")},
+                   {"replay_path", frame.replay_path},
+                   {"source_hash", frame.source_hash},
+                   {"state_hash", frame.state_hash},
+                   {"source_tick", frame.source_tick},
+                   {"fractional_tick", frame.fractional_tick},
+                   {"time_us", frame.time_us},
+                   {"track_time_us", frame.track_time_us},
+                   {"camera_id", frame.camera.camera_id},
+                   {"camera_mode", frame.camera.mode},
+                   {"camera_pos_x", frame.camera.position.x},
+                   {"camera_pos_y", frame.camera.position.y},
+                   {"camera_pos_z", frame.camera.position.z},
+                   {"camera_fov", frame.camera.fov},
+                   {"camera_roll", frame.camera.roll},
+                   {"camera_quat_x", frame.camera.quaternion.x},
+                   {"camera_quat_y", frame.camera.quaternion.y},
+                   {"camera_quat_z", frame.camera.quaternion.z},
+                   {"camera_quat_w", frame.camera.quaternion.w},
+                   {"actor_count", frame.actor_count},
+                   {"visible_actor_count", frame.visible_actor_count},
+                   {"hidden_actor_count", frame.hidden_actor_count},
+                   {"effect_count", frame.effect_count},
+                   {"visible_effect_count", frame.visible_effect_count},
+                   {"hidden_effect_count", frame.hidden_effect_count},
+                   {"entity_count", frame.entity_count},
+                   {"visible_entity_count", frame.visible_entity_count},
+                   {"inserted_count", frame.inserted_count},
+                   {"weapon_count", frame.weapon_count},
+                   {"projectile_count", frame.projectile_count},
+                   {"hud_count", frame.hud_count},
+                   {"asset_count", frame.asset_count},
+                   {"direct_import", true},
+                   {"immutable_source", true}},
+                  frame.source_tick);
+        return true;
+    }
     if (operation == "replay.world.objects") { result = objectsJson(); return true; }
     if (operation == "replay.world.close") {
         close();
@@ -2381,7 +3578,7 @@ bool capabilityCall(const std::string& operation, const json& options,
         }
         emitEvent("replay.world.state.reconstructed", gSession.projectId,
                   "reconstructed recorded world state at requested source tick/fractional time",
-                  rec.state, rec.sourceTick);
+                  stateEventFields(rec.state), rec.sourceTick);
         result = rec.state;
         return true;
     }
@@ -2709,8 +3906,8 @@ void registerCommands() {
     auto handler = [](const std::vector<std::string>& args) {
         if (args.empty()) {
             Terminal::instance().addLog(
-                "[REPLAYWORLD] usage: replayworld <open|status|objects|seek|scrub|reconstruct|"
-                "reconstruct-source|compare|override|effect-visibility|insert|camera-create|"
+                "[REPLAYWORLD] usage: replayworld <open|status|describe|objects|seek|scrub|reconstruct|"
+                "reconstruct-source|presentation|compare|override|effect-visibility|insert|camera-create|"
                 "camera-set|camera-keyframe|camera-activate|camera-track|camera-evaluate|"
                 "fly|close> [key=value ...]");
             return;
@@ -2740,6 +3937,8 @@ void registerCommands() {
             : action == "scrub" ? "replay.world.scrub"
             : action == "reconstruct" ? "replay.world.reconstruct"
             : action == "reconstruct_source" ? "replay.world.reconstruct_source"
+            : action == "describe" ? "replay.world.describe"
+            : action == "presentation" ? "replay.world.presentation"
             : action == "compare" ? "replay.world.compare"
             : action == "override" ? "replay.world.override"
             : action == "effect_visibility" ? "replay.world.effect_visibility"
@@ -2815,7 +4014,7 @@ void registerCapabilities() {
         info.description = desc;
         return info;
     };
-    const std::vector<Entry> entries = {
+    std::vector<Entry> entries = {
         {"replay.world.open",
          "Load a verified recorded gameplay world into a non-destructive replay-world session.",
          "state",
@@ -2825,7 +4024,8 @@ void registerCapabilities() {
          "verifies source and opens/creates C01 project", "non-destructive to source recording",
          true, {"replay.world.opened"}, "replayworld open project_id=c06-edits replay_path=replays/recordings/x.replaylog.jsonl create=1"},
         {"replay.world.status", "Read current replay-world session/source/camera metadata.",
-         "json", {}, "read-only", "read-only", false, {}, "replayworld status"},
+         "json", {}, "read-only", "read-only", false,
+         {"replay.world.status.read"}, "replayworld status"},
         {"replay.world.objects", "List stable recorded object identities and addresses plus inserted objects/cameras.",
          "objects", {}, "read-only", "read-only", false, {"replay.world.objects.listed"}, "replayworld objects"},
         {"replay.world.seek", "Seek to a source tick or fractional tick and reconstruct layered state.",
@@ -2950,6 +4150,27 @@ void registerCapabilities() {
          "boolean", {}, "clears session memory; source untouched", "view state only", false,
          {"replay.world.closed"}, "replayworld close"},
     };
+    entries.push_back(Entry{
+        "replay.world.describe",
+        "Validate a direct schema-v2 .replaylog.jsonl recording and return its import manifest without loading scene frames.",
+        "manifest",
+        {arg("replay_path", "string", true, "recording path")},
+        "reads/verifies source only", "read-only", false,
+        {"replay.world.recording.described", "replay.world.recording.describe.rejected"},
+        "replayworld describe replay_path=replays/recordings/x.replaylog.jsonl"});
+    entries.push_back(Entry{
+        "replay.world.presentation",
+        "Worker-safe generalized presentation reconstruction at any fractional source tick and optional project camera/timeline track time.",
+        "state",
+        {arg("replay_path", "string", true, "recording path"),
+         arg("tick", "number", true, "source tick or fractional tick"),
+         arg("project_id", "string", false, "optional C01 project overrides/cameras"),
+         arg("camera_id", "string", false, "recorded or independent C01 camera id"),
+         arg("track_time_us", "integer", false, "optional C04 track evaluation time")},
+        "reads verified source/project only; no live session/GL mutation",
+        "read-only", false,
+        {"replay.world.presentation.reconstructed", "replay.world.presentation.rejected"},
+        "replayworld presentation replay_path=replays/recordings/x.replaylog.jsonl tick=60.5 camera_id=camera-main project_id=p"});
     for (const Entry& e : entries) {
         CapabilityRegistry::Capability existing;
         if (CapabilityRegistry::find(e.name, &existing)) continue;
@@ -3135,6 +4356,8 @@ void installLuauBindings(lua_State* state) {
     const Binding bindings[] = {
         {"replayworld_open", "replay.world.open"},
         {"replayworld_status", "replay.world.status"},
+        {"replayworld_describe", "replay.world.describe"},
+        {"replayworld_presentation", "replay.world.presentation"},
         {"replayworld_objects", "replay.world.objects"},
         {"replayworld_seek", "replay.world.seek"},
         {"replayworld_scrub", "replay.world.scrub"},

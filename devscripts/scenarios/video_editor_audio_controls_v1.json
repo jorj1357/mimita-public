@@ -1,0 +1,1954 @@
+{
+  "schema_version": 1,
+  "id": "video_editor_audio_controls_v1",
+  "description": "C08 human-facing Lua-authored video editor audio controls: launch through Main Menu -> Create -> Video, import two WAV clips via visible drop and file-picker overlay, render waveforms, set BPM/beat and lyric markers, scrub-audition with exact sync, insert/move/delete volume keyframes, adjust volume and fades, toggle snap, split at a snapped beat, mouse drag/trim audio clips, undo/redo through shared C01 history, reject a non-WAV drop, save and close, with measured interaction/waveform/sync fields.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Visible Main Menu -> Create -> Video plus C08 audio controls: waveform, import picker/drop, BPM/lyrics, keyframes, volume/fades, snap, split, mouse drag/trim, scrub audition, undo/redo",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.5
+    }
+  ],
+  "steps": [
+    {
+      "id": "cleanup_video_video",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_2",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-2"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_3",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-3"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_4",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-4"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_5",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-5"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "leave_game_mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "main_create_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "955",
+        "570"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "main_create_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "main_create_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "main_create_fallback_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "509",
+        "406"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "main_create_fallback_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "main_create_fallback_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_create_menu",
+      "wait_for_event": "ui.button_input",
+      "timeout_seconds": 10,
+      "where": {
+        "element_id": "createButton",
+        "text": "CREATE",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "wait_after_create_menu",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "create_video_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "960",
+        "275"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "create_video_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "create_video_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_create_video_menu",
+      "wait_for_event": "ui.button_input",
+      "timeout_seconds": 10,
+      "where": {
+        "element_id": "videoButton",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "wait_after_video_menu",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "create_video_project_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "880",
+        "572"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "create_video_project_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "create_video_project_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_app_launched",
+      "wait_for_event": "video_editor.app.launched",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "wait_editor_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "video-editor"
+      }
+    },
+    {
+      "id": "wait_editor_app_registered",
+      "wait_for_event": "luau.app.registered",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "video-editor",
+        "app_id": "video-editor"
+      }
+    },
+    {
+      "id": "wait_tracks_ready",
+      "wait_for_event": "creative.timeline.track.added",
+      "timeout_seconds": 25,
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "track_id": "audio"
+      }
+    },
+    {
+      "id": "wait_setup_done",
+      "wait_seconds": 1.0
+    },
+    {
+      "id": "snapshot_editor_open",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_open"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "wait_audio2_track",
+      "wait_for_event": "creative.timeline.track.added",
+      "timeout_seconds": 25,
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "track_id": "audio2"
+      }
+    },
+    {
+      "id": "ptr_1",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "466"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "drop_1",
+      "command": "luau_gui_drop",
+      "args": [
+        "docs/evidence/creative-c07/c07_music.wav"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_music1_imported",
+      "wait_for_event": "audio_editor.media.imported",
+      "timeout_seconds": 25,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "wait_audio1_added",
+      "wait_for_event": "creative.audio.clip.added",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "wait_file1_ui",
+      "wait_for_event": "video_editor.audio.file.imported",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "source": "drop"
+      }
+    },
+    {
+      "id": "wait_waveform_rendered",
+      "wait_for_event": "video_editor.audio.waveform.rendered",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "settle_audio1",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "snapshot_audio1",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_one_clip"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_2",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1202",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_3",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_4",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "wait_picker_opened",
+      "wait_for_event": "video_editor.audio.picker.opened",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "settle_picker",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "snapshot_picker",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_picker_open"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_5",
+      "command": "luau_gui_pointer",
+      "args": [
+        "960",
+        "430"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_6",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_7",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_file2_ui",
+      "wait_for_event": "video_editor.audio.file.imported",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2",
+        "source": "picker"
+      }
+    },
+    {
+      "id": "wait_audio2_added",
+      "wait_for_event": "creative.audio.clip.added",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2",
+        "track_id": "audio2"
+      }
+    },
+    {
+      "id": "settle_audio2",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "snapshot_two_clips",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_two_clips"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_8",
+      "command": "luau_gui_pointer",
+      "args": [
+        "700",
+        "815"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_9",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_10",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "ptr_11",
+      "command": "luau_gui_pointer",
+      "args": [
+        "186",
+        "966"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_12",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_13",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "ptr_14",
+      "command": "luau_gui_pointer",
+      "args": [
+        "247",
+        "966"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_15",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_16",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "wait_tempo_changed",
+      "wait_for_event": "video_editor.audio.tempo.changed",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "wait_annotation_updated",
+      "wait_for_event": "creative.audio.annotation.updated",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "settle_tempo",
+      "wait_seconds": 0.4
+    },
+    {
+      "id": "ptr_17",
+      "command": "luau_gui_pointer",
+      "args": [
+        "480",
+        "966"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_18",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_19",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "wait_lyric_added",
+      "wait_for_event": "video_editor.audio.lyric.added",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "settle_lyric",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "ptr_20",
+      "command": "luau_gui_pointer",
+      "args": [
+        "602",
+        "775"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_21",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_22",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_audition_scrub",
+      "wait_for_event": "video_editor.audio.audition",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "mode": "scrub"
+      }
+    },
+    {
+      "id": "wait_sync_verified",
+      "wait_for_event": "audio_editor.sync.verified",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "wait_transport_audition",
+      "wait_for_event": "audio_editor.transport.started",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "settle_audition",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "snapshot_scrub_audition",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_scrub_audition"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_23",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1422",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_24",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_25",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "wait_keyframe_insert",
+      "wait_for_event": "video_editor.audio.keyframe.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "action": "insert"
+      }
+    },
+    {
+      "id": "wait_prop_keyframe_created",
+      "wait_for_event": "creative.keyframe.created",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "object_id": "audio1",
+        "property": "volume"
+      }
+    },
+    {
+      "id": "settle_key_insert",
+      "wait_seconds": 0.4
+    },
+    {
+      "id": "snapshot_keyframe_insert",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_keyframe_insert"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_26",
+      "command": "luau_gui_pointer",
+      "args": [
+        "590",
+        "816"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_27",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "ptr_28",
+      "command": "luau_gui_pointer",
+      "args": [
+        "750",
+        "816"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "mouse_up_29",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_keyframe_move",
+      "wait_for_event": "video_editor.audio.keyframe.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "action": "move"
+      }
+    },
+    {
+      "id": "wait_prop_keyframe_updated",
+      "wait_for_event": "creative.keyframe.updated",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "object_id": "audio1",
+        "property": "volume"
+      }
+    },
+    {
+      "id": "settle_key_move",
+      "wait_seconds": 0.4
+    },
+    {
+      "id": "ptr_30",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1532",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_31",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_32",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "wait_keyframe_delete",
+      "wait_for_event": "video_editor.audio.keyframe.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "action": "delete"
+      }
+    },
+    {
+      "id": "wait_prop_keyframe_deleted",
+      "wait_for_event": "creative.keyframe.deleted",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "object_id": "audio1",
+        "property": "volume"
+      }
+    },
+    {
+      "id": "settle_key_delete",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "ptr_33",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1625",
+        "455"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_34",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_35",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "wait_volume_changed",
+      "wait_for_event": "video_editor.audio.volume.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "settle_volume",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "ptr_36",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1550",
+        "483"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_37",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_38",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "wait_fade_changed_1",
+      "wait_for_event": "video_editor.audio.fade.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "settle_fade1",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "ptr_39",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1532",
+        "511"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_40",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_41",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "wait_fade_changed_2",
+      "wait_for_event": "video_editor.audio.fade.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "settle_fade2",
+      "wait_seconds": 0.4
+    },
+    {
+      "id": "snapshot_volume_fade",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_volume_fade"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_42",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1642",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_43",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_44",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 280
+    },
+    {
+      "id": "wait_snap_off",
+      "wait_for_event": "video_editor.audio.snap.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "enabled": false
+      }
+    },
+    {
+      "id": "ptr_45",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1642",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_46",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_47",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 280
+    },
+    {
+      "id": "wait_snap_on",
+      "wait_for_event": "video_editor.audio.snap.changed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "enabled": true
+      }
+    },
+    {
+      "id": "settle_snap",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "ptr_48",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1312",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_49",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_50",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_split_ui",
+      "wait_for_event": "video_editor.audio.split.committed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "new_clip_id": "audio1s1"
+      }
+    },
+    {
+      "id": "wait_split_owner",
+      "wait_for_event": "creative.audio.clip.split",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "new_clip_id": "audio1s1"
+      }
+    },
+    {
+      "id": "settle_split",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "snapshot_split",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_split"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_51",
+      "command": "luau_gui_pointer",
+      "args": [
+        "700",
+        "875"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_52",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "ptr_53",
+      "command": "luau_gui_pointer",
+      "args": [
+        "772",
+        "875"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "mouse_up_54",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_drag_committed",
+      "wait_for_event": "video_editor.audio.drag.committed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "wait_clip_moved",
+      "wait_for_event": "creative.audio.clip.moved",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "settle_drag",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "ptr_55",
+      "command": "luau_gui_pointer",
+      "args": [
+        "372",
+        "875"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_56",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "ptr_57",
+      "command": "luau_gui_pointer",
+      "args": [
+        "442",
+        "875"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "mouse_up_58",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_trim_committed",
+      "wait_for_event": "video_editor.audio.trim.committed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2",
+        "edge": "in"
+      }
+    },
+    {
+      "id": "wait_clip_trimmed",
+      "wait_for_event": "creative.audio.clip.trimmed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "settle_trim",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "snapshot_drag_trim",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_drag_trim"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_59",
+      "command": "luau_gui_pointer",
+      "args": [
+        "880",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_60",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_61",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "wait_undo",
+      "wait_for_event": "creative.operation.undone",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "settle_undo",
+      "wait_seconds": 0.4
+    },
+    {
+      "id": "ptr_62",
+      "command": "luau_gui_pointer",
+      "args": [
+        "964",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_63",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_64",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "wait_redo",
+      "wait_for_event": "creative.operation.redone",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "settle_redo",
+      "wait_seconds": 0.4
+    },
+    {
+      "id": "snapshot_undo_redo",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_undo_redo"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "ptr_65",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "466"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "drop_65",
+      "command": "luau_gui_drop",
+      "args": [
+        "README.md"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_unsupported_drop",
+      "wait_for_event": "video_editor.edit.rejected",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "reason_code": "unsupported-audio-format"
+      }
+    },
+    {
+      "id": "settle_reject",
+      "wait_seconds": 0.3
+    },
+    {
+      "id": "ptr_66",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1163",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_67",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_68",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "video_editor.project.saved",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "ptr_69",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1788",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "mouse_down_70",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "mouse_up_71",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "wait_close_requested",
+      "wait_for_event": "video_editor.app.close_requested",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "wait_closed",
+      "wait_seconds": 1.5
+    },
+    {
+      "id": "snapshot_end",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_audio_controls_end"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-V08-CREATE-PROJECT-CLICKED",
+      "type": "event_present",
+      "event": "ui.button_input",
+      "where": {
+        "element_id": "createButton",
+        "text": "CREATE PROJECT",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "A-V08-APP-LAUNCHED",
+      "type": "event_present",
+      "event": "video_editor.app.launched",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-SCRIPT-LOADED",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "video-editor"
+      }
+    },
+    {
+      "id": "A-V08-AUDIO2-TRACK",
+      "type": "event_present",
+      "event": "creative.timeline.track.added",
+      "where": {
+        "project_id": "video-video",
+        "track_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-WAV-DROP-IMPORTED",
+      "type": "event_present",
+      "event": "audio_editor.media.imported",
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-FILE1-UI-EVENT",
+      "type": "event_present",
+      "event": "video_editor.audio.file.imported",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "source": "drop"
+      }
+    },
+    {
+      "id": "A-V08-PICKER-OPENED",
+      "type": "event_present",
+      "event": "video_editor.audio.picker.opened",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-PICKER-IMPORTED",
+      "type": "event_present",
+      "event": "video_editor.audio.file.imported",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2",
+        "source": "picker"
+      }
+    },
+    {
+      "id": "A-V08-MULTIPLE-AUDIO-CLIPS",
+      "type": "event_count_at_least",
+      "event": "creative.audio.clip.added",
+      "minimum": 2,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-WAVEFORM-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.waveform.rendered",
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-WAVEFORM-OWNER",
+      "type": "event_present",
+      "event": "audio_editor.waveform.generated",
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-WAVEFORM-BUCKETS",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.waveform.rendered",
+      "field": "bucket_count",
+      "equals": 64,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-WAVEFORM-PEAKS",
+      "type": "event_field_last_at_least",
+      "event": "video_editor.audio.waveform.rendered",
+      "field": "peaks_rendered",
+      "value": 64,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-WAVEFORM-GEN-MS",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.waveform.rendered",
+      "field": "generation_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-WAVEFORM-DISPLAY-MS",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.waveform.rendered",
+      "field": "display_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-TEMPO-CHANGED",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.tempo.changed",
+      "field": "bpm",
+      "equals": "125",
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-BEATS-GENERATED",
+      "type": "event_field_last_at_least",
+      "event": "video_editor.audio.tempo.changed",
+      "field": "beat_count",
+      "value": 1,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-TEMPO-LATENCY",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.tempo.changed",
+      "field": "elapsed_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "A-V08-LYRIC-ADDED",
+      "type": "event_present",
+      "event": "video_editor.audio.lyric.added",
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1",
+        "text": "la"
+      }
+    },
+    {
+      "id": "A-V08-AUDITION-SCRUB",
+      "type": "event_present",
+      "event": "video_editor.audio.audition",
+      "where": {
+        "project_id": "video-video",
+        "mode": "scrub"
+      }
+    },
+    {
+      "id": "A-V08-AUDITION-SYNC-ERROR",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.audition",
+      "field": "sync_error",
+      "equals": 0.0,
+      "where": {
+        "project_id": "video-video",
+        "mode": "scrub"
+      }
+    },
+    {
+      "id": "A-V08-AUDITION-TRANSPORT",
+      "type": "event_present",
+      "event": "audio_editor.transport.started",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-AUDITION-SYNC-VERIFIED",
+      "type": "event_present",
+      "event": "audio_editor.sync.verified",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-AUDITION-LATENCY",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.audition",
+      "field": "elapsed_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "mode": "scrub"
+      }
+    },
+    {
+      "id": "A-V08-KEYFRAME-INSERT-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.keyframe.changed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "action": "insert"
+      }
+    },
+    {
+      "id": "A-V08-KEYFRAME-INSERT-OWNER",
+      "type": "event_present",
+      "event": "creative.keyframe.created",
+      "where": {
+        "project_id": "video-video",
+        "object_id": "audio1",
+        "property": "volume"
+      }
+    },
+    {
+      "id": "A-V08-KEYFRAME-MOVE-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.keyframe.changed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "action": "move"
+      }
+    },
+    {
+      "id": "A-V08-KEYFRAME-MOVE-OWNER",
+      "type": "event_present",
+      "event": "creative.keyframe.updated",
+      "where": {
+        "project_id": "video-video",
+        "object_id": "audio1",
+        "property": "volume"
+      }
+    },
+    {
+      "id": "A-V08-KEYFRAME-DELETE-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.keyframe.changed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "action": "delete"
+      }
+    },
+    {
+      "id": "A-V08-KEYFRAME-DELETE-OWNER",
+      "type": "event_present",
+      "event": "creative.keyframe.deleted",
+      "where": {
+        "project_id": "video-video",
+        "object_id": "audio1",
+        "property": "volume"
+      }
+    },
+    {
+      "id": "A-V08-VOLUME-CHANGED",
+      "type": "event_present",
+      "event": "video_editor.audio.volume.changed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-VOLUME-VALUE-RANGE",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.volume.changed",
+      "field": "value",
+      "minimum": 0.05,
+      "maximum": 1.95,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-VOLUME-OWNER",
+      "type": "event_present",
+      "event": "creative.audio.clip.updated",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-FADE-UI",
+      "type": "event_count_at_least",
+      "event": "video_editor.audio.fade.changed",
+      "minimum": 2,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-FADE-IN-VALUE",
+      "type": "event_field_any_between",
+      "event": "video_editor.audio.fade.changed",
+      "field": "fade_in_us",
+      "minimum": 1000000,
+      "maximum": 3000000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-FADE-OUT-VALUE",
+      "type": "event_field_any_between",
+      "event": "video_editor.audio.fade.changed",
+      "field": "fade_out_us",
+      "minimum": 1000000,
+      "maximum": 2500000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-SNAP-OFF",
+      "type": "event_present",
+      "event": "video_editor.audio.snap.changed",
+      "where": {
+        "project_id": "video-video",
+        "enabled": false
+      }
+    },
+    {
+      "id": "A-V08-SNAP-ON",
+      "type": "event_present",
+      "event": "video_editor.audio.snap.changed",
+      "where": {
+        "project_id": "video-video",
+        "enabled": true
+      }
+    },
+    {
+      "id": "A-V08-SPLIT-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.split.committed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "new_clip_id": "audio1s1"
+      }
+    },
+    {
+      "id": "A-V08-SPLIT-OWNER",
+      "type": "event_present",
+      "event": "creative.audio.clip.split",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "new_clip_id": "audio1s1"
+      }
+    },
+    {
+      "id": "A-V08-SPLIT-SNAP-KIND",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.split.committed",
+      "field": "snap_kind",
+      "equals": "beat",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-SPLIT-LATENCY",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.split.committed",
+      "field": "elapsed_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "A-V08-DRAG-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.drag.committed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-DRAG-OWNER",
+      "type": "event_present",
+      "event": "creative.audio.clip.moved",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-DRAG-TO-BEAT",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.drag.committed",
+      "field": "to_us",
+      "equals": 480000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-DRAG-SNAP-KIND",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.drag.committed",
+      "field": "snap_kind",
+      "equals": "beat",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-DRAG-LATENCY",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.drag.committed",
+      "field": "elapsed_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-TRIM-UI",
+      "type": "event_present",
+      "event": "video_editor.audio.trim.committed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2",
+        "edge": "in"
+      }
+    },
+    {
+      "id": "A-V08-TRIM-OWNER",
+      "type": "event_present",
+      "event": "creative.audio.clip.trimmed",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-TRIM-TO-BEAT",
+      "type": "event_field_equals",
+      "event": "video_editor.audio.trim.committed",
+      "field": "new_us",
+      "equals": 960000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-TRIM-LATENCY",
+      "type": "event_field_last_between",
+      "event": "video_editor.audio.trim.committed",
+      "field": "elapsed_ms",
+      "minimum": 0,
+      "maximum": 20000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio2"
+      }
+    },
+    {
+      "id": "A-V08-UNDO",
+      "type": "event_present",
+      "event": "creative.operation.undone",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-REDO",
+      "type": "event_present",
+      "event": "creative.operation.redone",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-UNSUPPORTED-DROP-REJECTED",
+      "type": "event_present",
+      "event": "video_editor.edit.rejected",
+      "where": {
+        "project_id": "video-video",
+        "reason_code": "unsupported-audio-format"
+      }
+    },
+    {
+      "id": "A-V08-NO-AUDIO-IMPORT-FOR-REJECT",
+      "type": "event_count_at_most",
+      "event": "audio_editor.media.import.failed",
+      "maximum": 0,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-SAVED",
+      "type": "event_present",
+      "event": "video_editor.project.saved",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-CLOSED",
+      "type": "event_present",
+      "event": "video_editor.app.close_requested",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V08-ABSENT-LUAU-SCRIPT-FAILED",
+      "type": "event_absent",
+      "event": "luau.script.failed"
+    },
+    {
+      "id": "A-V08-ABSENT-LUAU-API-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied"
+    },
+    {
+      "id": "A-V08-ABSENT-VIDEO_EDITOR-EXPORT-FAILED",
+      "type": "event_absent",
+      "event": "video_editor.export.failed"
+    },
+    {
+      "id": "A-V08-ABSENT-CREATIVE-OPERATION-REJECTED",
+      "type": "event_absent",
+      "event": "creative.operation.rejected"
+    },
+    {
+      "id": "A-V08-ABSENT-PROCESS-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 420
+}

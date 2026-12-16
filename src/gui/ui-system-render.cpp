@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 
@@ -527,6 +528,30 @@ void uiDrawImage(const char* path, UIRect r, glm::vec4 color)
     if (!path || r.w <= 0.0f || r.h <= 0.0f)
         return;
     std::uint32_t texture = gTextures.getPath(path);
+    if (!texture)
+        return;
+    float verts[] = {
+        r.x, r.y, 0, 0, r.x + r.w, r.y, 1, 0, r.x + r.w, r.y + r.h, 1, 1,
+        r.x, r.y, 0, 0, r.x + r.w, r.y + r.h, 1, 1, r.x, r.y + r.h, 0, 1
+    };
+    drawTexturedQuad(verts, 6, texture, color);
+}
+
+void uiDrawImageReload(const char* path, UIRect r, glm::vec4 color)
+{
+    if (!path || r.w <= 0.0f || r.h <= 0.0f)
+        return;
+    static std::unordered_map<std::string, std::filesystem::file_time_type> stamps;
+    std::error_code ec;
+    const auto stamp = std::filesystem::last_write_time(path, ec);
+    bool changed = true;
+    if (!ec)
+    {
+        const auto found = stamps.find(path);
+        changed = found == stamps.end() || found->second != stamp;
+        stamps[path] = stamp;
+    }
+    std::uint32_t texture = gTextures.getPath(path, changed);
     if (!texture)
         return;
     float verts[] = {

@@ -32,6 +32,9 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
 
 #include "audio/audio.h"
 #include "creative/creative-audio.h"
@@ -44,6 +47,11 @@
 #include "game/job-bridge-module.h"
 #include "luau/capability-registry.h"
 #include "notifications/notifications.h"
+#include "replay/replay.h"
+#include "replay/replay-capture.h"
+#include "replay/replay-export.h"
+#include "replay/replay-frame-provider.h"
+#include "replay/replay-world.h"
 #include "stb_image.h"
 #include "stb_image_write.h"
 #include "worldproject/world-project-sha256.h"
@@ -900,6 +908,7 @@ struct AudioLayerSpec {
 
 struct LayerSpec {
     std::string id;
+    std::string cameraId;
     std::string kind;
     int order = 0;
     int64_t startUs = 0;
@@ -1153,6 +1162,8 @@ bool parseCompositionJson(const json& compJson, Composition& out, std::string& e
             return false;
         }
         layer.kind = lowerString(item.value("kind", std::string("solid")));
+        if (item.contains("camera_id") && item["camera_id"].is_string())
+            layer.cameraId = item["camera_id"].get<std::string>();
         if (layer.kind != "solid" && layer.kind != "image" &&
             layer.kind != "text" && layer.kind != "replay" &&
             layer.kind != "adjustment") {
@@ -1643,141 +1654,31 @@ bool loadAudioForMix(const std::string& path, AudioPCM& out, std::string& error)
     return true;
 }
 
-// ── Replay scene data (C05/C06 schema subset) ─────────────────────────
+// ── Real 3D replay provider frame storage (R-C09-REAL3D-01) ─────────────
+// Frames come only from ReplayFrameProvider/real engine rendering. No legacy
+// replay JSON or diagnostic placeholder painter exists in production paths.
 
-struct ReplayActorData {
-    std::string id, name, type;
-    float x = 0.0f, y = 0.0f, z = 0.0f;
-    float vx = 0.0f, vy = 0.0f, vz = 0.0f;
+struct ReplayProviderImage {
+    int w = 0;
+    int h = 0;
+    std::vector<std::uint8_t> rgb; // RGB24 top-down
+    nlohmann::json meta = nlohmann::json::object();
+    bool ready() const { return w > 0 && h > 0 && rgb.size() >= static_cast<std::size_t>(w) * h * 3; }
 };
-
-struct ReplayEffectData {
-    std::string type, label;
-    float x = 0.0f, y = 0.0f, z = 0.0f;
-    float r = 1.0f, g = 0.8f, b = 0.2f, a = 1.0f;
-    int spawnTick = 0;
-    float radius = 0.2f;
-};
-
-struct ReplaySceneDataFrame {
-    int tick = 0;
-    float time = 0.0f;
-    float camX = 0.0f, camY = 2.0f, camZ = 6.0f;
-    float camYaw = 0.0f, camPitch = 0.0f, camFov = 70.0f;
-    std::vector<ReplayActorData> actors;
-    std::vector<ReplayEffectData> effects;
-};
-
-struct ReplaySceneData {
-    int tickRate = 60;
-    int tickCount = 0;
-    std::vector<ReplaySceneDataFrame> frames;
-    std::string sourceSha256;
-};
-
-bool parseReplaySceneJson(const json& j, ReplaySceneData& out, std::string& error)
-{
-    if (!j.is_object() || !j.contains("header") || !j["header"].is_object()) {
-        error = "replay JSON has no header";
-        return false;
-    }
-    const json& header = j["header"];
-    out.tickRate = header.value("tickRate", 0);
-    out.tickCount = header.value("tickCount", 0);
-    if (out.tickRate <= 0 || out.tickRate > 1000 || out.tickCount <= 0) {
-        error = "replay header tickRate/tickCount invalid";
-        return false;
-    }
-    if (!j.contains("sceneFrames") || !j["sceneFrames"].is_array() ||
-        j["sceneFrames"].empty()) {
-        error = "replay JSON has no sceneFrames";
-        return false;
-    }
-    if (j["sceneFrames"].size() > 1000000) {
-        error = "replay sceneFrames exceeds bound";
-        return false;
-    }
-    for (const auto& sf : j["sceneFrames"]) {
-        if (!sf.is_object()) {
-            error = "replay sceneFrame must be an object";
-            return false;
-        }
-        ReplaySceneDataFrame frame;
-        frame.tick = sf.value("tick", static_cast<int>(out.frames.size()));
-        frame.time = sf.value("time", static_cast<float>(frame.tick) / out.tickRate);
-        if (sf.contains("camera") && sf["camera"].is_object()) {
-            const json& cam = sf["camera"];
-            if (cam.contains("position") && cam["position"].is_array() && cam["position"].size() >= 3) {
-                frame.camX = cam["position"][0].get<float>();
-                frame.camY = cam["position"][1].get<float>();
-                frame.camZ = cam["position"][2].get<float>();
-            }
-            if (cam.contains("rotation") && cam["rotation"].is_array() && cam["rotation"].size() >= 3) {
-                frame.camYaw = cam["rotation"][0].get<float>();
-                frame.camPitch = cam["rotation"][1].get<float>();
-            }
-            frame.camFov = cam.value("fov", 70.0f);
-        }
-        if (sf.contains("actors") && sf["actors"].is_array()) {
-            for (const auto& a : sf["actors"]) {
-                if (!a.is_object()) continue;
-                ReplayActorData actor;
-                actor.id = a.value("id", std::string());
-                actor.name = a.value("name", std::string());
-                actor.type = a.value("type", std::string("player"));
-                if (a.contains("position") && a["position"].is_array() && a["position"].size() >= 3) {
-                    actor.x = a["position"][0].get<float>();
-                    actor.y = a["position"][1].get<float>();
-                    actor.z = a["position"][2].get<float>();
-                }
-                if (a.contains("velocity") && a["velocity"].is_array() && a["velocity"].size() >= 3) {
-                    actor.vx = a["velocity"][0].get<float>();
-                    actor.vy = a["velocity"][1].get<float>();
-                    actor.vz = a["velocity"][2].get<float>();
-                }
-                frame.actors.push_back(std::move(actor));
-            }
-        }
-        if (sf.contains("effects") && sf["effects"].is_array()) {
-            for (const auto& e : sf["effects"]) {
-                if (!e.is_object()) continue;
-                ReplayEffectData effect;
-                effect.type = e.value("type", std::string("hit"));
-                effect.label = e.value("label", std::string());
-                effect.spawnTick = e.value("spawnTick", frame.tick);
-                if (e.contains("position") && e["position"].is_array() && e["position"].size() >= 3) {
-                    effect.x = e["position"][0].get<float>();
-                    effect.y = e["position"][1].get<float>();
-                    effect.z = e["position"][2].get<float>();
-                }
-                if (e.contains("color") && e["color"].is_array() && e["color"].size() >= 3) {
-                    effect.r = e["color"][0].get<float>();
-                    effect.g = e["color"][1].get<float>();
-                    effect.b = e["color"][2].get<float>();
-                    if (e["color"].size() >= 4) effect.a = e["color"][3].get<float>();
-                }
-                effect.radius = e.value("radius", 0.2f);
-                frame.effects.push_back(std::move(effect));
-            }
-        }
-        out.frames.push_back(std::move(frame));
-    }
-    std::sort(out.frames.begin(), out.frames.end(),
-        [](const ReplaySceneDataFrame& a, const ReplaySceneDataFrame& b) {
-            return a.tick < b.tick;
-        });
-    return true;
-}
 
 // ── Prepared media, rendering and effects ─────────────────────────────
 
 struct PreparedMedia {
     std::unordered_map<std::string, ImageRGBA> images;
-    std::unordered_map<std::string, ReplaySceneData> replays;
+    std::unordered_map<std::string, nlohmann::json> replayDescribe;
+    std::unordered_map<std::string, std::string> replayHashes;
+    std::unordered_map<std::string, ReplayProviderImage> replayFrames;
+    std::unordered_map<std::string, nlohmann::json> replayFrameMeta;
     std::unordered_map<std::string, AudioPCM> audio;
     std::unordered_map<std::string, EffectDefinition> projectEffects;
     std::unordered_map<std::string, EffectDefinition> registryEffects;
     std::vector<std::string> replayIds;
+    FrameBuffer layerScratch;
 };
 
 bool prepareProjectEffects(const json& state, PreparedMedia& media, std::string& error)
@@ -1848,26 +1749,23 @@ bool prepareCompositionMedia(const std::string& projectId, const Composition& co
                 media.images[path] = std::move(image);
             }
         } else if (layer.kind == "replay") {
-            if (!media.replays.count(path)) {
-                std::string text, readError;
-                if (!readTextFile(path, text, readError)) {
-                    reasonCode = "media-missing";
-                    error = readError;
+            if (!media.replayDescribe.count(path)) {
+                // Production replay layers require a verified C05 schema-v2
+                // recording and C06 worker-safe reconstruction. Legacy replay
+                // JSON is rejected explicitly; there is no placeholder fallback.
+                json describe;
+                std::string describeError;
+                if (!ReplayWorld::describeRecording(path, describe, describeError)) {
+                    reasonCode = "source-invalid";
+                    error = "verified C05 schema-v2 recording required for replay layer " +
+                            layer.id + " (" + path + "): " +
+                            (describeError.empty() ? "source rejected" : describeError);
                     if (missingLayer) *missingLayer = layer.id;
-                    emitMissingMedia(projectId, layer.id, hash, "source_missing");
+                    emitMissingMedia(projectId, layer.id, hash, "source_invalid");
                     return false;
                 }
-                json parsed = json::parse(text, nullptr, false);
-                ReplaySceneData replay;
-                if (parsed.is_discarded() || !parseReplaySceneJson(parsed, replay, readError)) {
-                    reasonCode = "media-invalid";
-                    error = "replay decode failed for " + path + ": " + readError;
-                    if (missingLayer) *missingLayer = layer.id;
-                    emitMissingMedia(projectId, layer.id, hash, "replay_decode_failed");
-                    return false;
-                }
-                replay.sourceSha256 = hash;
-                media.replays[path] = std::move(replay);
+                media.replayDescribe[path] = std::move(describe);
+                media.replayHashes[path] = hash;
                 media.replayIds.push_back(layer.id + ":" + hash.substr(0, 16));
             }
         }
@@ -2470,170 +2368,228 @@ void drawTextOverlay(FrameBuffer& buf, const LayerSpec& layer)
     drawTextLayer(buf, layer.text, x, y, scale, color);
 }
 
-struct ReplaySample {
-    float camX = 0, camY = 2, camZ = 6, camYaw = 0, camPitch = 0, camFov = 70;
-    std::vector<ReplayActorData> actors;
-    std::vector<ReplayEffectData> effects;
-};
-
-ReplaySample sampleReplay(const ReplaySceneData& replay, double sourceTick)
-{
-    ReplaySample sample;
-    if (replay.frames.empty()) return sample;
-    sourceTick = std::clamp(sourceTick, 0.0,
-                            static_cast<double>(std::max(0, replay.tickCount - 1)));
-    const auto upper = std::lower_bound(replay.frames.begin(), replay.frames.end(),
-        sourceTick, [](const ReplaySceneDataFrame& f, double tick) {
-            return static_cast<double>(f.tick) < tick;
-        });
-    const ReplaySceneDataFrame* b = upper == replay.frames.end() ? &replay.frames.back() : &*upper;
-    const ReplaySceneDataFrame* a = b;
-    if (upper != replay.frames.begin()) a = &*(upper - 1);
-    const double span = std::max(1, b->tick - a->tick);
-    const float t = static_cast<float>(std::clamp((sourceTick - a->tick) / span, 0.0, 1.0));
-    auto lerp = [t](float x, float y) { return x + (y - x) * t; };
-    sample.camX = lerp(a->camX, b->camX);
-    sample.camY = lerp(a->camY, b->camY);
-    sample.camZ = lerp(a->camZ, b->camZ);
-    sample.camYaw = lerp(a->camYaw, b->camYaw);
-    sample.camPitch = lerp(a->camPitch, b->camPitch);
-    sample.camFov = lerp(a->camFov, b->camFov);
-    std::unordered_map<std::string, ReplayActorData> actors;
-    for (const auto& actor : a->actors) actors[actor.id] = actor;
-    for (const auto& actor : b->actors) {
-        auto it = actors.find(actor.id);
-        if (it == actors.end()) {
-            actors[actor.id] = actor;
-            continue;
-        }
-        ReplayActorData mixed = actor;
-        mixed.x = lerp(it->second.x, actor.x);
-        mixed.y = lerp(it->second.y, actor.y);
-        mixed.z = lerp(it->second.z, actor.z);
-        mixed.vx = lerp(it->second.vx, actor.vx);
-        mixed.vy = lerp(it->second.vy, actor.vy);
-        mixed.vz = lerp(it->second.vz, actor.vz);
-        it->second = mixed;
-    }
-    for (auto& entry : actors) sample.actors.push_back(entry.second);
-    std::unordered_map<std::string, ReplayEffectData> effects;
-    for (const auto& e : a->effects) effects[e.type + ":" + std::to_string(e.spawnTick)] = e;
-    for (const auto& e : b->effects) effects[e.type + ":" + std::to_string(e.spawnTick)] = e;
-    for (auto& entry : effects) sample.effects.push_back(entry.second);
-    return sample;
-}
-
-void drawReplayLayer(FrameBuffer& buf, const LayerSpec& layer,
-                     const ReplaySceneData& replay, int64_t timelineUs,
-                     const json& state)
+bool evaluateReplaySourceTime(const LayerSpec& layer, int64_t timelineUs,
+                              int64_t& sourceTimeUs, std::string& error)
 {
     const Rational timeline(timelineUs, 1000000);
     Rational source(layer.sourceStartUs, 1000000);
     if (layer.hasRemap) {
         Rational mapped;
         bool gap = false;
-        if (layer.remap.sourceAtTimeline(timeline, mapped, &gap) && !gap)
-            source = mapped;
+        if (!layer.remap.sourceAtTimeline(timeline, mapped, &gap) || gap) {
+            error = "source-time-invalid: C04 TimeRemap has no active segment at timeline_us=" +
+                    std::to_string(timelineUs) + " for layer " + layer.id;
+            return false;
+        }
+        source = mapped;
     } else {
         const Rational start(layer.startUs, 1000000);
         source = Rational(layer.sourceStartUs, 1000000) + (timeline - start) * layer.speed;
     }
-    const double sourceTick = source.toDouble() * replay.tickRate;
-    ReplaySample sample = sampleReplay(replay, sourceTick);
-    float fov = layer.fov;
+    if (source < Rational(0, 1)) {
+        error = "source-time-invalid: remapped source time is negative for layer " + layer.id;
+        return false;
+    }
+    sourceTimeUs = static_cast<int64_t>(std::llround(source.toDouble() * 1000000.0));
+    return true;
+}
+
+bool isProjectCameraObject(const json& state, const std::string& id)
+{
+    if (id.empty() || !state.contains("objects") || !state["objects"].is_object())
+        return false;
+    const auto& objects = state["objects"];
+    const auto it = objects.find(id);
+    if (it == objects.end() || !it.value().is_object()) return false;
+    return it.value().value("type", std::string()) == "camera" &&
+           !it.value().value("deleted", false);
+}
+
+std::string resolveReplayCameraId(const LayerSpec& layer, const json& state)
+{
+    if (!layer.cameraId.empty()) return layer.cameraId;
+    if (isProjectCameraObject(state, layer.id)) return layer.id;
+    if (isProjectCameraObject(state, "camera-main")) return "camera-main";
+    // If C04 camera tracks target this layer id but no C01 camera object
+    // exists, keep the id so C06 returns an explicit camera-invalid error
+    // instead of silently ignoring requested camera movement.
     if (state.contains("properties") && state["properties"].is_object()) {
-        const std::string key = propertyTrackKey(layer.id, "fov");
-        auto it = state["properties"].find(key);
-        if (it != state["properties"].end()) {
-            PropertyTrack track;
-            std::string err;
-            if (PropertyTrack::fromJson(*it, track, &err)) {
-                json evaluated;
-                if (evaluatePropertyTrack(track, timelineUs, evaluated, nullptr, &err) &&
-                    evaluated.is_number())
-                    fov = static_cast<float>(evaluated.get<double>());
-            }
+        const std::string prefix = layer.id + "/";
+        for (auto it = state["properties"].begin(); it != state["properties"].end(); ++it) {
+            if (it.key().rfind(prefix, 0) == 0 &&
+                (it.key().find("transform.") != std::string::npos ||
+                 it.key().substr(prefix.size()) == "fov" ||
+                 it.key().substr(prefix.size()) == "roll"))
+                return layer.id;
         }
     }
-    fov = std::clamp(fov, 10.0f, 170.0f);
-    const float time = static_cast<float>(timelineUs) / 1000000.0f;
-    // Sky / ground gradient with subtle camera drift.
-    const float horizon = 0.45f + 0.06f * std::sin(time * 0.7f) +
-                          0.02f * std::sin(sample.camYaw * 0.01f);
-    for (int y = 0; y < buf.h; ++y) {
-        const float v = static_cast<float>(y) / std::max(1, buf.h - 1);
-        for (int x = 0; x < buf.w; ++x) {
-            const float u = static_cast<float>(x) / std::max(1, buf.w - 1);
-            float r, g, b;
-            if (v < horizon) {
-                const float t = v / std::max(0.001f, horizon);
-                r = 0.06f + 0.08f * t + 0.02f * std::sin(time * 0.3f);
-                g = 0.12f + 0.18f * t;
-                b = 0.28f + 0.35f * t;
-            } else {
-                const float t = (v - horizon) / std::max(0.001f, 1.0f - horizon);
-                r = 0.05f + 0.04f * t;
-                g = 0.09f + 0.07f * t;
-                b = 0.07f + 0.05f * t;
-            }
-            // faint grid lines for visual motion cues
-            const int gx = static_cast<int>(u * 16.0f + time * 1.5f);
-            const int gy = static_cast<int>(v * 10.0f);
-            if ((gx % 4 == 0 || gy % 4 == 0) && v > horizon) {
-                r += 0.02f; g += 0.03f; b += 0.03f;
-            }
-            blendPixel(buf, x, y, clamp01(r), clamp01(g), clamp01(b), 1.0f);
+    return std::string();
+}
+
+bool runReplayProviderLayer(const std::string& projectId, const json& state,
+                            const Composition& comp, const LayerSpec& layer,
+                            const std::vector<ReplayFrameProvider::FrameRequest>& frames,
+                            const std::string& rawPath, json& outMeta,
+                            std::string& errorCode, std::string& error)
+{
+    ReplayFrameProvider::LayerRenderRequest request;
+    request.layer_id = layer.id;
+    request.replay_path = resolveAssetPath(state, layer.sourcePath, layer.assetId);
+    request.camera_id = resolveReplayCameraId(layer, state);
+    request.frames = frames;
+    return ReplayFrameProvider::renderLayerFrames(
+        request, state, projectId, comp.width, comp.height, rawPath,
+        outMeta, errorCode, error);
+}
+
+bool loadProviderFrameFromStream(const json& meta, int ordinal, std::istream& raw,
+                                 int expectedW, int expectedH,
+                                 ReplayProviderImage& out, std::string& error)
+{
+    out = ReplayProviderImage{};
+    if (!meta.is_object() || !meta.contains("frames") || !meta["frames"].is_array()) {
+        error = "frame-provider-meta-invalid: provider metadata has no frames array";
+        return false;
+    }
+    const json& frames = meta["frames"];
+    if (ordinal < 0 || ordinal >= static_cast<int>(frames.size())) {
+        error = "frame-provider-meta-invalid: frame ordinal out of range";
+        return false;
+    }
+    const int width = meta.value("width", 0);
+    const int height = meta.value("height", 0);
+    if (width != expectedW || height != expectedH || width <= 0 || height <= 0) {
+        error = "frame-provider-size-mismatch: provider=" + std::to_string(width) + "x" +
+                std::to_string(height) + " expected=" + std::to_string(expectedW) + "x" +
+                std::to_string(expectedH);
+        return false;
+    }
+    const std::size_t frameBytes = static_cast<std::size_t>(width) * height * 3;
+    raw.clear();
+    raw.seekg(static_cast<std::streamoff>(static_cast<std::uint64_t>(ordinal) * frameBytes));
+    out.w = width;
+    out.h = height;
+    out.rgb.resize(frameBytes);
+    raw.read(reinterpret_cast<char*>(out.rgb.data()),
+             static_cast<std::streamsize>(frameBytes));
+    if (raw.gcount() != static_cast<std::streamsize>(frameBytes)) {
+        error = "frame-provider-read-failed: truncated provider raw frame " +
+                std::to_string(ordinal);
+        return false;
+    }
+    out.meta = frames[static_cast<std::size_t>(ordinal)];
+    return true;
+}
+
+bool loadProviderFrameOrdinal(const json& meta, const std::string& rawPath,
+                              int ordinal, int expectedW, int expectedH,
+                              ReplayProviderImage& out, std::string& error)
+{
+    std::ifstream raw(rawPath, std::ios::binary);
+    if (!raw.is_open()) {
+        error = "frame-provider-read-failed: cannot open provider raw output: " + rawPath;
+        return false;
+    }
+    return loadProviderFrameFromStream(meta, ordinal, raw, expectedW, expectedH, out, error);
+}
+
+void computeImageMetrics(const std::vector<std::uint8_t>& rgb, int w, int h,
+                         std::uint64_t& nonBlack, std::uint64_t& distinctColors,
+                         double& meanLuma)
+{
+    nonBlack = 0;
+    distinctColors = 0;
+    meanLuma = 0.0;
+    if (w <= 0 || h <= 0 || rgb.size() < static_cast<std::size_t>(w) * h * 3) return;
+    const std::size_t pixels = static_cast<std::size_t>(w) * h;
+    std::unordered_set<std::uint32_t> colors;
+    colors.reserve(std::min<std::size_t>(pixels, 65536));
+    double lumaSum = 0.0;
+    for (std::size_t i = 0; i < pixels; ++i) {
+        const std::uint8_t r = rgb[i * 3];
+        const std::uint8_t g = rgb[i * 3 + 1];
+        const std::uint8_t b = rgb[i * 3 + 2];
+        if (r || g || b) ++nonBlack;
+        lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        colors.insert((static_cast<std::uint32_t>(r) << 16) |
+                      (static_cast<std::uint32_t>(g) << 8) |
+                      static_cast<std::uint32_t>(b));
+    }
+    distinctColors = colors.size();
+    meanLuma = lumaSum / static_cast<double>(pixels);
+}
+
+json providerFrameEventFields(const std::string& projectId, const std::string& jobId,
+                              const std::string& previewId, const LayerSpec& layer,
+                              const json& frameMeta, const json* providerMeta = nullptr)
+{
+    json fields = frameMeta.is_object() ? frameMeta : json::object();
+    fields["project_id"] = projectId;
+    fields["layer_id"] = layer.id;
+    fields["provider"] = "replay-3d-offscreen";
+    if (!fields.contains("source_path") && fields.contains("replay_path"))
+        fields["source_path"] = fields["replay_path"];
+    fields["job_id"] = jobId;
+    fields["preview_id"] = previewId;
+    if (providerMeta && providerMeta->is_object()) {
+        for (const char* key : {"init_ms", "render_ms", "readback_ms",
+                                "raw_write_ms", "frame_loop_ms"}) {
+            if (providerMeta->contains(key) && !fields.contains(key))
+                fields[key] = (*providerMeta)[key];
         }
     }
-    const float f = (buf.h * 0.5f) / std::tan(fov * 0.5f * 3.14159265358979323846f / 180.0f);
-    const float cx = buf.w * 0.5f, cy = buf.h * 0.48f;
-    auto project = [&](float x, float y, float z, float& sx, float& sy, float& scale) {
-        const float dx = x - sample.camX;
-        const float dy = y - sample.camY;
-        const float dz = z - sample.camZ;
-        if (dz <= 0.05f) return false;
-        sx = cx + f * (dx / dz);
-        sy = cy - f * (dy / dz);
-        scale = std::max(1.0f, f * 0.33f / dz);
-        return sx > -200 && sx < buf.w + 200 && sy > -200 && sy < buf.h + 200;
-    };
-    for (const auto& actor : sample.actors) {
-        float sx, sy, scale;
-        if (!project(actor.x, actor.y, actor.z, sx, sy, scale)) continue;
-        const bool isNpc = actor.type.find("npc") != std::string::npos ||
-                           actor.type.find("corpse") != std::string::npos;
-        const float r = isNpc ? 0.92f : 0.25f;
-        const float g = isNpc ? 0.32f : 0.86f;
-        const float b = isNpc ? 0.24f : 0.95f;
-        const int bodyW = std::max(2, static_cast<int>(scale * 0.42f));
-        const int bodyH = std::max(3, static_cast<int>(scale * 0.86f));
-        const int bx = static_cast<int>(sx) - bodyW / 2;
-        const int by = static_cast<int>(sy) - bodyH;
-        for (int yy = 0; yy < bodyH; ++yy)
-            for (int xx = 0; xx < bodyW; ++xx)
-                blendPixel(buf, bx + xx, by + yy, r, g, b, 0.95f);
-        const int head = std::max(1, static_cast<int>(scale * 0.24f));
-        for (int yy = 0; yy < head; ++yy)
-            for (int xx = 0; xx < head; ++xx)
-                blendPixel(buf, static_cast<int>(sx) - head / 2 + xx, by - head + yy,
-                           1.0f, 0.86f, 0.66f, 0.95f);
-        // ground shadow
-        for (int xx = -bodyW / 2; xx <= bodyW / 2; ++xx)
-            blendPixel(buf, static_cast<int>(sx) + xx, static_cast<int>(sy) + 1,
-                       0.0f, 0.0f, 0.0f, 0.28f);
+    for (const char* key : {"init_ms", "render_ms", "readback_ms",
+                            "raw_write_ms", "frame_loop_ms"}) {
+        if (!fields.contains(key)) fields[key] = 0.0;
     }
-    for (const auto& effect : sample.effects) {
-        float sx, sy, scale;
-        if (!project(effect.x, effect.y, effect.z, sx, sy, scale)) continue;
-        const int radius = std::max(1, static_cast<int>(scale * effect.radius * 2.0f));
-        for (int y = -radius; y <= radius; ++y) {
-            for (int x = -radius; x <= radius; ++x) {
-                if (x * x + y * y > radius * radius) continue;
-                blendPixel(buf, static_cast<int>(sx) + x, static_cast<int>(sy) + y,
-                           effect.r, effect.g, effect.b, effect.a);
-            }
+    return fields;
+}
+
+bool drawReplayLayerReal(FrameBuffer& buf, const LayerSpec& layer,
+                         const ReplayProviderImage& image, std::string& error)
+{
+    if (!image.ready()) {
+        error = "frame-provider-unavailable: no real 3D frame for replay layer " + layer.id;
+        return false;
+    }
+    if (image.w != buf.w || image.h != buf.h) {
+        error = "frame-provider-size-mismatch: replay layer " + layer.id +
+                " frame is " + std::to_string(image.w) + "x" + std::to_string(image.h) +
+                " but composition is " + std::to_string(buf.w) + "x" + std::to_string(buf.h);
+        return false;
+    }
+    const int x0 = std::clamp(static_cast<int>(std::floor(layer.rect.x * buf.w)), 0, buf.w);
+    const int y0 = std::clamp(static_cast<int>(std::floor(layer.rect.y * buf.h)), 0, buf.h);
+    const int x1 = std::clamp(static_cast<int>(std::ceil((layer.rect.x + layer.rect.w) * buf.w)), 0, buf.w);
+    const int y1 = std::clamp(static_cast<int>(std::ceil((layer.rect.y + layer.rect.h) * buf.h)), 0, buf.h);
+    if (x1 <= x0 || y1 <= y0) return true;
+    const bool fullFrame = x0 == 0 && y0 == 0 && x1 == buf.w && y1 == buf.h;
+    constexpr float scale = 1.0f / 255.0f;
+    if (fullFrame) {
+        for (std::size_t p = 0, i = 0; i < image.rgb.size() && p + 3 < buf.rgba.size();
+             i += 3, p += 4) {
+            buf.rgba[p] = image.rgb[i] * scale;
+            buf.rgba[p + 1] = image.rgb[i + 1] * scale;
+            buf.rgba[p + 2] = image.rgb[i + 2] * scale;
+            buf.rgba[p + 3] = 1.0f;
+        }
+        return true;
+    }
+    for (int y = y0; y < y1; ++y) {
+        const float v = (static_cast<float>(y - y0) + 0.5f) / (y1 - y0);
+        const int sy = std::clamp(static_cast<int>(v * image.h), 0, image.h - 1);
+        for (int x = x0; x < x1; ++x) {
+            const float u = (static_cast<float>(x - x0) + 0.5f) / (x1 - x0);
+            const int sx = std::clamp(static_cast<int>(u * image.w), 0, image.w - 1);
+            const std::uint8_t* p = &image.rgb[(static_cast<std::size_t>(sy) * image.w + sx) * 3];
+            float* dst = buf.pixel(x, y);
+            dst[0] = p[0] * scale;
+            dst[1] = p[1] * scale;
+            dst[2] = p[2] * scale;
+            dst[3] = 1.0f;
         }
     }
+    return true;
 }
 
 bool renderCompositionFrame(const std::string& projectId, const Composition& comp,
@@ -2650,8 +2606,26 @@ bool renderCompositionFrame(const std::string& projectId, const Composition& com
     int keyframedCount = 0;
     json luaEffectsUsed = json::array();
     eventContext.projectId = projectId;
-    for (const auto& layer : comp.layers) {
+
+    auto isFullRectOpaque = [&](const LayerSpec& layer) {
+        return layer.opacity >= 0.999f && layer.rect.x <= 0.0001 && layer.rect.y <= 0.0001 &&
+               layer.rect.x + layer.rect.w >= 0.9999 &&
+               layer.rect.y + layer.rect.h >= 0.9999;
+    };
+    // A full-frame opaque replay layer completely replaces all accumulated
+    // pixels below it at this timeline time; skip occluded lower layers to
+    // avoid wasted full-frame CPU passes in 1080p exports.
+    int opaqueReplayIndex = -1;
+    for (std::size_t i = 0; i < comp.layers.size(); ++i) {
+        const LayerSpec& layer = comp.layers[i];
         if (timelineUs < layer.startUs || timelineUs >= layer.endUs) continue;
+        if (layer.kind == "replay" && isFullRectOpaque(layer))
+            opaqueReplayIndex = static_cast<int>(i);
+    }
+    for (std::size_t layerIndex = 0; layerIndex < comp.layers.size(); ++layerIndex) {
+        const LayerSpec& layer = comp.layers[layerIndex];
+        if (timelineUs < layer.startUs || timelineUs >= layer.endUs) continue;
+        if (static_cast<int>(layerIndex) < opaqueReplayIndex) continue;
         if (layer.kind == "adjustment") {
             for (const auto& fx : layer.effects) {
                 EffectDefinition def;
@@ -2719,9 +2693,19 @@ bool renderCompositionFrame(const std::string& projectId, const Composition& com
             }
             continue;
         }
-        FrameBuffer layerBuf(comp.width, comp.height, true);
+        const bool directOpaqueReplay = layer.kind == "replay" && isFullRectOpaque(layer);
+        FrameBuffer* layerBuf = nullptr;
+        if (directOpaqueReplay) {
+            layerBuf = &out;
+        } else {
+            if (media.layerScratch.w != comp.width || media.layerScratch.h != comp.height)
+                media.layerScratch = FrameBuffer(comp.width, comp.height, true);
+            else
+                std::fill(media.layerScratch.rgba.begin(), media.layerScratch.rgba.end(), 0.0f);
+            layerBuf = &media.layerScratch;
+        }
         if (layer.kind == "solid") {
-            drawSolidLayer(layerBuf, layer);
+            drawSolidLayer(*layerBuf, layer);
         } else if (layer.kind == "image") {
             const std::string path = resolveAssetPath(state, layer.sourcePath, layer.assetId);
             auto it = media.images.find(path);
@@ -2729,26 +2713,29 @@ bool renderCompositionFrame(const std::string& projectId, const Composition& com
                 error = "image not prepared: " + path;
                 return false;
             }
-            drawImageLayer(layerBuf, layer, it->second);
+            drawImageLayer(*layerBuf, layer, it->second);
         } else if (layer.kind == "text") {
-            drawTextOverlay(layerBuf, layer);
+            drawTextOverlay(*layerBuf, layer);
         } else if (layer.kind == "replay") {
-            const std::string path = resolveAssetPath(state, layer.sourcePath, layer.assetId);
-            auto it = media.replays.find(path);
-            if (it == media.replays.end()) {
-                error = "replay not prepared: " + path;
+            // Real 3D provider frame only; never draw diagnostic placeholders.
+            auto it = media.replayFrames.find(layer.id);
+            if (it == media.replayFrames.end() || !it->second.ready()) {
+                error = "frame-provider-unavailable: no rendered 3D frame supplied for replay layer " +
+                        layer.id;
                 return false;
             }
-            drawReplayLayer(layerBuf, layer, it->second, timelineUs, state);
+            if (!drawReplayLayerReal(*layerBuf, layer, it->second, error))
+                return false;
         } else {
             error = "unsupported layer kind: " + layer.kind;
             return false;
         }
-        if (!applyEffectStack(layerBuf, layer, state, media, timelineUs, frameIndex,
+        if (!applyEffectStack(*layerBuf, layer, state, media, timelineUs, frameIndex,
                               totalFrames, eventContext, error, appliedCount,
                               keyframedCount, luaEffectsUsed))
             return false;
-        compositeLayer(out, layerBuf, layer.opacity);
+        if (!directOpaqueReplay)
+            compositeLayer(out, *layerBuf, layer.opacity);
     }
     if (eventContextOut) {
         eventContextOut->projectId = projectId;
@@ -3531,6 +3518,13 @@ RenderSummary collectRenderSummary(const Composition& comp, const json& state,
     return summary;
 }
 
+struct ProviderExportLayer {
+    std::string layerId;
+    std::string rawPath;
+    nlohmann::json meta;
+    std::vector<int> ordinalByOutput;
+};
+
 void runExportWorker(ExportJobInput input)
 {
     const double workerStart = nowMs();
@@ -3636,7 +3630,134 @@ void runExportWorker(ExportJobInput input)
         }
         if (fs::path(outputPath).has_parent_path())
             fs::create_directories(fs::path(outputPath).parent_path(), ec);
-        const std::string rawPath = (workDir / "frames.rgb").string();
+
+        // ── Real 3D replay provider pass ────────────────────────────────
+        // Every replay layer is rendered offscreen by the dedicated engine
+        // child process from verified C05/C06 state before CPU composition.
+        setJobStage("provider");
+        std::vector<ProviderExportLayer> providerLayers;
+        providerLayers.reserve(comp.layers.size());
+        double providerWallMs = 0.0;
+        double providerReconstructMs = 0.0;
+        double providerRenderMs = 0.0;
+        double providerReadbackMs = 0.0;
+        double providerRawWriteMs = 0.0;
+        json providerSummary = json::array();
+        auto safeId = [](const std::string& id) {
+            std::string out;
+            for (char ch : id) out.push_back(std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_');
+            return out.empty() ? std::string("layer") : out;
+        };
+        for (const LayerSpec& layer : comp.layers) {
+            if (layer.kind != "replay") continue;
+            if (jobCancelled()) {
+                finishJobFailure("cancelled", "export cancelled", "provider", outputPath);
+                return;
+            }
+            std::vector<ReplayFrameProvider::FrameRequest> requests;
+            std::vector<int> outputIndices;
+            for (int i = 0; i < totalFrames; ++i) {
+                const Rational timeline = frameToTimeline(i, fps);
+                const int64_t timelineUs = floorInt(timeline * Rational(1000000, 1));
+                if (timelineUs < layer.startUs || timelineUs >= layer.endUs) continue;
+                int64_t sourceTimeUs = 0;
+                std::string sourceError;
+                if (!evaluateReplaySourceTime(layer, timelineUs, sourceTimeUs, sourceError)) {
+                    finishJobFailure("source-time-invalid", sourceError, "provider", outputPath);
+                    return;
+                }
+                ReplayFrameProvider::FrameRequest fr;
+                fr.output_index = i;
+                fr.timeline_us = timelineUs;
+                fr.source_time_us = sourceTimeUs;
+                fr.track_time_us = timelineUs;
+                requests.push_back(fr);
+                outputIndices.push_back(i);
+            }
+            if (requests.empty()) continue;
+            const std::string rawFile = (workDir / ("replay_" + safeId(layer.id) + ".rgb")).string();
+            json meta;
+            std::string providerCode, providerError;
+            const double pStart = nowMs();
+            const bool providerOk = runReplayProviderLayer(
+                input.projectId, state, comp, layer, requests, rawFile,
+                meta, providerCode, providerError);
+            const double pWall = nowMs() - pStart;
+            if (!providerOk) {
+                fs::remove(rawFile, ec);
+                finishJobFailure(providerCode.empty() ? "frame-provider-unavailable"
+                                                      : providerCode.c_str(),
+                                 providerError.empty() ? "real 3D replay provider failed" : providerError,
+                                 "provider", outputPath);
+                return;
+            }
+            providerWallMs += pWall;
+            providerReconstructMs += meta.value("reconstruct_ms", 0.0);
+            providerRenderMs += meta.value("render_ms", 0.0);
+            providerReadbackMs += meta.value("readback_ms", 0.0);
+            providerRawWriteMs += meta.value("raw_write_ms", 0.0);
+            ProviderExportLayer entry;
+            entry.layerId = layer.id;
+            entry.rawPath = rawFile;
+            entry.meta = meta;
+            entry.ordinalByOutput.assign(totalFrames, -1);
+            for (std::size_t ord = 0; ord < outputIndices.size(); ++ord)
+                entry.ordinalByOutput[static_cast<std::size_t>(outputIndices[ord])] =
+                    static_cast<int>(ord);
+            providerLayers.push_back(std::move(entry));
+            const json& metaFrames = meta.value("frames", json::array());
+            if (metaFrames.is_array() && !metaFrames.empty()) {
+                const std::size_t sampleOrds[3] = {
+                    0, metaFrames.size() / 2, metaFrames.size() - 1};
+                for (std::size_t si = 0; si < 3; ++si) {
+                    const std::size_t ord = sampleOrds[si];
+                    if (si == 2 && ord == sampleOrds[1]) continue;
+                    json fields = providerFrameEventFields(input.projectId, input.jobId, "",
+                                                           layer, metaFrames[ord], &meta);
+                    emitC09("creative.render.replay_frame", "replay-3d-offscreen", fields,
+                            input.projectId);
+                }
+            }
+            providerSummary.push_back({
+                {"layer_id", layer.id}, {"replay_path", meta.value("replay_path", std::string())},
+                {"camera_id", meta.value("camera_id", std::string())},
+                {"source_hash", meta.value("source_hash", std::string())},
+                {"map_path", meta.value("map_path", std::string())},
+                {"map_name", meta.value("map_name", std::string())},
+                {"record_id", meta.value("record_id", std::string())},
+                {"tick_rate", meta.value("tick_rate", 0u)},
+                {"total_ticks", meta.value("total_ticks", 0u)},
+                {"width", meta.value("width", 0)}, {"height", meta.value("height", 0)},
+                {"frame_count", meta.value("frame_count", 0)},
+                {"frames_rendered", meta.value("frames_rendered", 0)},
+                {"init_ms", meta.value("init_ms", 0.0)},
+                {"reconstruct_ms", meta.value("reconstruct_ms", 0.0)},
+                {"render_ms", meta.value("render_ms", 0.0)},
+                {"readback_ms", meta.value("readback_ms", 0.0)},
+                {"raw_write_ms", meta.value("raw_write_ms", 0.0)},
+                {"frame_loop_ms", meta.value("frame_loop_ms", 0.0)},
+                {"provider_wall_ms", pWall},
+                {"outcome", "rendered"}});
+            setJobProgress(0, totalFrames, "provider");
+        }
+
+        // When exactly one provider layer covers every output frame in order,
+        // composite each frame in place over its provider RGB file. This avoids
+        // a second 1080p raw file (1.49 GiB for 4s@60fps) and halves disk I/O.
+        bool inPlaceRaw = false;
+        if (providerLayers.size() == 1 &&
+            providerLayers.front().ordinalByOutput.size() == static_cast<std::size_t>(totalFrames)) {
+            inPlaceRaw = true;
+            for (int i = 0; i < totalFrames; ++i) {
+                if (providerLayers.front().ordinalByOutput[static_cast<std::size_t>(i)] != i) {
+                    inPlaceRaw = false;
+                    break;
+                }
+            }
+        }
+        const std::string rawPath = inPlaceRaw
+            ? providerLayers.front().rawPath
+            : (workDir / "frames.rgb").string();
         const std::string audioPath = (workDir / "audio.wav").string();
         const int midFrame = totalFrames / 2;
         std::vector<std::uint8_t> expectedMidRgb;
@@ -3644,15 +3765,26 @@ void runExportWorker(ExportJobInput input)
         const double renderStart = nowMs();
         setJobStage("render");
         {
-            std::ofstream raw(rawPath, std::ios::binary | std::ios::trunc);
-            if (!raw.is_open()) {
-                finishJobFailure("temp-file-failed", "cannot open raw frame output", "render", outputPath);
-                return;
+            std::ofstream raw;
+            std::fstream inPlace;
+            if (inPlaceRaw) {
+                inPlace.open(rawPath, std::ios::in | std::ios::out | std::ios::binary);
+                if (!inPlace.is_open()) {
+                    finishJobFailure("temp-file-failed", "cannot open in-place raw frame output",
+                                     "render", outputPath);
+                    return;
+                }
+            } else {
+                raw.open(rawPath, std::ios::binary | std::ios::trunc);
+                if (!raw.is_open()) {
+                    finishJobFailure("temp-file-failed", "cannot open raw frame output", "render", outputPath);
+                    return;
+                }
             }
             FrameBuffer frame;
             for (int i = 0; i < totalFrames; ++i) {
                 if (jobCancelled()) {
-                    raw.close();
+                    if (inPlaceRaw) inPlace.close(); else raw.close();
                     finishJobFailure("cancelled", "export cancelled", "render", outputPath);
                     return;
                 }
@@ -3665,27 +3797,68 @@ void runExportWorker(ExportJobInput input)
                 ev.emitParameterEvents = true;
                 ev.frameIndex = i;
                 ev.totalFrames = totalFrames;
+                for (const ProviderExportLayer& pl : providerLayers) {
+                    const int ordinal = pl.ordinalByOutput[static_cast<std::size_t>(i)];
+                    if (ordinal < 0) {
+                        media.replayFrames.erase(pl.layerId);
+                        continue;
+                    }
+                    ReplayProviderImage image;
+                    std::string frameError;
+                    const bool frameLoaded = inPlaceRaw
+                        ? loadProviderFrameFromStream(pl.meta, ordinal, inPlace, width, height,
+                                                      image, frameError)
+                        : loadProviderFrameOrdinal(pl.meta, pl.rawPath, ordinal, width, height,
+                                                   image, frameError);
+                    if (!frameLoaded) {
+                        if (inPlaceRaw) inPlace.close(); else raw.close();
+                        finishJobFailure("frame-provider-read-failed", frameError,
+                                         "provider", outputPath);
+                        return;
+                    }
+                    media.replayFrames[pl.layerId] = std::move(image);
+                }
                 if (!renderCompositionFrame(input.projectId, comp, state, media,
                                             i, totalFrames, timelineUs, frame,
                                             renderError, ev)) {
-                    raw.close();
+                    if (inPlaceRaw) inPlace.close(); else raw.close();
                     finishJobFailure("render-failed", renderError, "render", outputPath);
                     return;
                 }
                 const std::vector<std::uint8_t> rgb = frameBufferToRgb(frame);
-                raw.write(reinterpret_cast<const char*>(rgb.data()),
-                          static_cast<std::streamsize>(rgb.size()));
-                if (!raw.good()) {
-                    raw.close();
-                    finishJobFailure("temp-write-failed", "failed writing raw frames", "render", outputPath);
-                    return;
+                if (inPlaceRaw) {
+                    inPlace.seekp(static_cast<std::streamoff>(
+                        static_cast<std::size_t>(i) * rgb.size()));
+                    inPlace.write(reinterpret_cast<const char*>(rgb.data()),
+                                  static_cast<std::streamsize>(rgb.size()));
+                    inPlace.flush();
+                    if (!inPlace.good()) {
+                        inPlace.close();
+                        finishJobFailure("temp-write-failed", "failed writing composed raw frames",
+                                         "render", outputPath);
+                        return;
+                    }
+                } else {
+                    raw.write(reinterpret_cast<const char*>(rgb.data()),
+                              static_cast<std::streamsize>(rgb.size()));
+                    if (!raw.good()) {
+                        raw.close();
+                        finishJobFailure("temp-write-failed", "failed writing raw frames", "render", outputPath);
+                        return;
+                    }
                 }
                 if (i == midFrame) expectedMidRgb = rgb;
                 setJobProgress(i + 1, totalFrames, "render");
             }
-            raw.close();
+            if (inPlaceRaw) inPlace.close(); else raw.close();
         }
         const double renderMs = nowMs() - renderStart;
+        // Provider raw frames are no longer needed after composition; free the
+        // large temp RGB files before audio/encode/validation peak disk use.
+        for (const ProviderExportLayer& pl : providerLayers) {
+            if (inPlaceRaw && pl.rawPath == rawPath) continue; // final composed raw
+            fs::remove(pl.rawPath, ec);
+        }
 
         bool requireAudio = input.options.includeAudio && !comp.audio.empty();
         std::string audioMixError;
@@ -3877,6 +4050,13 @@ void runExportWorker(ExportJobInput input)
             {"keyframed_parameters", summary.keyframedParameters},
             {"validation", validationJson},
             {"render_ms", renderMs},
+            {"composite_ms", renderMs},
+            {"provider_ms", providerWallMs},
+            {"provider_reconstruct_ms", providerReconstructMs},
+            {"provider_render_ms", providerRenderMs},
+            {"provider_readback_ms", providerReadbackMs},
+            {"provider_raw_write_ms", providerRawWriteMs},
+            {"replay_provider_layers", providerSummary},
             {"audio_mix_ms", audioMs},
             {"audio_mix_owner", audioMixOwner},
             {"audio_mix_hash", audioMixHash},
@@ -4107,57 +4287,182 @@ std::string nextOpId(const char* prefix)
            std::to_string(++gOperationSequence);
 }
 
-void writeDemoReplayFixture(const std::string& path)
+ReplayBodyPartState demoBodyPart(uint8_t partId, uint8_t parentId,
+                                    const glm::vec3& position)
 {
-    json sceneFrames = json::array();
-    for (int tick = 0; tick < 120; ++tick) {
-        const float t = static_cast<float>(tick) / 60.0f;
-        const float playerX = -1.7f + t * 1.5f;
-        const float playerY = 1.0f + 0.25f * std::sin(t * 4.0f);
-        const float playerZ = 5.0f - 0.3f * std::sin(t * 2.0f);
-        const float npcX = 1.7f - t * 1.1f;
-        const float npcY = 1.0f + 0.18f * std::cos(t * 3.0f);
-        const float npcZ = 4.2f + 0.45f * std::sin(t * 2.5f);
-        json effects = json::array();
-        if (tick >= 25 && tick <= 38) {
-            effects.push_back({
-                {"type", "muzzle_flash"}, {"label", "shot"},
-                {"position", {npcX, npcY + 0.55f, npcZ}},
-                {"color", {1.0f, 0.72f, 0.18f, 0.95f}},
-                {"spawnTick", 25}, {"radius", 0.35f}});
+    ReplayBodyPartState part;
+    part.partId = partId;
+    part.parentPartId = parentId;
+    part.position = position;
+    part.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    part.scale = glm::vec3(1.0f);
+    return part;
+}
+
+void writeDemoReplayFixture(const std::string& path, int totalTicks = 120)
+{
+    std::error_code ec;
+    if (fs::path(path).has_parent_path())
+        fs::create_directories(fs::path(path).parent_path(), ec);
+
+    ReplayRecorder recorder;
+    ReplayCapture::configureNextSession("gameplay", path, true, nullptr);
+    recorder.beginRecording(42.0f, "grasslands");
+    recorder.registerAsset("map:active", "map_glb", "assets/maps/grasslands.glb",
+                           {}, "basic", "world");
+    recorder.registerAsset("model:player", "actor_glb",
+                           "assets/entity/player/default/mimita-char-no-animations-v4.glb",
+                           {}, "basic", "player");
+    recorder.registerAsset("model:revolver", "weapon_glb",
+                           "assets/objects/weapons/mimita-revolver-v1.glb",
+                           {}, "basic", "weapon");
+    recorder.registerAsset("model:shotgun", "weapon_glb",
+                           "assets/objects/weapons/mimita-shotgun-v1.glb",
+                           {}, "basic", "weapon");
+    recorder.registerAsset("texture:outfit", "texture", "assets/outfits/suitv4debug.png",
+                           {}, "", "outfit");
+    ReplayWorldMetadata world;
+    world.mapAssetId = "map:active";
+    world.mapPath = "assets/maps/grasslands.glb";
+    world.materials = {
+        ReplayMaterialReference{"default", "", "basic"},
+        ReplayMaterialReference{"concrete", "", "basic"},
+        ReplayMaterialReference{"wood", "", "basic"}};
+    recorder.setWorldMetadata(world);
+    ReplayLightingState lighting;
+    lighting.directionalLight = glm::vec3(-0.3289f, -0.0940f, -0.9397f);
+    lighting.ambientStrength = 0.72f;
+    lighting.diffuseStrength = 1.0f;
+    lighting.edgeDarkness = 0.81f;
+    lighting.edgeWidth = 1.02f;
+    lighting.aoDarkness = 0.40f;
+    lighting.aoContrast = 1.10f;
+    lighting.textureContrast = 1.0f;
+    lighting.textureBrightness = 1.0f;
+    recorder.setLighting(lighting);
+
+    for (int tick = 0; tick < totalTicks; ++tick) {
+        InputFrame input{};
+        recorder.recordFrame(input);
+
+        ReplaySceneFrame frame;
+        frame.tick = tick;
+        frame.time = static_cast<float>(tick) / 60.0f;
+        const float t = frame.time;
+        frame.camera.position = glm::vec3(-3.8f + 0.4f * t, -56.8f - 0.15f * t,
+                                          3.65f + 0.1f * t);
+        frame.camera.rotation = glm::vec3(-8.0f, 0.0f, -90.0f + 1.5f * t);
+        frame.camera.fov = 72.0f;
+
+        ReplayActorState player;
+        player.id = "player";
+        player.name = "Player";
+        player.type = "player";
+        player.modelPath = "assets/entity/player/default/mimita-char-no-animations-v4.glb";
+        player.outfitPath = "assets/outfits/suitv4debug.png";
+        player.characterName = "DefaultGuy";
+        player.avatarName = "abusiveboy";
+        player.position = glm::vec3(-1.45f + 0.9f * t, -60.75f + 0.5f * t, 2.30f);
+        player.rotation = glm::vec3(0.0f, 0.0f, -80.0f);
+        player.velocity = glm::vec3(0.9f, 0.5f, 0.0f);
+        player.health = 100;
+        player.maxHealth = 100;
+        player.currentAmmo = 6;
+        player.reserveAmmo = 24;
+        player.grounded = true;
+        player.weaponName = "revolver";
+        player.weaponModelPath = "assets/objects/weapons/mimita-revolver-v1.glb";
+        player.bodyParts[0] = demoBodyPart(1, 0xFF, glm::vec3(0.0f, 0.0f, 0.38f)); // torso
+        player.bodyParts[1] = demoBodyPart(0, 1, glm::vec3(0.0f, 0.0f, 0.52f));   // head
+        player.bodyParts[2] = demoBodyPart(2, 1, glm::vec3(0.0f, 0.38f, -0.55f));
+        player.bodyParts[3] = demoBodyPart(3, 1, glm::vec3(0.0f, 0.38f, 0.55f));
+        player.bodyParts[4] = demoBodyPart(4, 1, glm::vec3(0.0f, -0.70f, -0.29f));
+        player.bodyParts[5] = demoBodyPart(5, 1, glm::vec3(0.0f, -0.70f, 0.30f));
+        player.bodyPartCount = 6;
+
+        ReplayActorState npc;
+        npc.id = "npc_1";
+        npc.name = "NPC";
+        npc.type = "npc";
+        npc.modelPath = "assets/entity/player/default/mimita-char-no-animations-v4.glb";
+        npc.characterName = "DefaultGuy";
+        npc.avatarName = "goblin";
+        npc.position = glm::vec3(-5.2f + 0.3f * t, -58.2f - 0.35f * t, 2.25f);
+        npc.rotation = glm::vec3(0.0f, 0.0f, 90.0f);
+        npc.velocity = glm::vec3(0.3f, -0.35f, 0.0f);
+        npc.health = 100;
+        npc.maxHealth = 100;
+        npc.grounded = true;
+        npc.weaponName = "shotgun";
+        npc.weaponModelPath = "assets/objects/weapons/mimita-shotgun-v1.glb";
+        npc.bodyParts[0] = demoBodyPart(1, 0xFF, glm::vec3(0.0f, 0.0f, 0.38f));
+        npc.bodyParts[1] = demoBodyPart(0, 1, glm::vec3(0.0f, 0.0f, 0.52f));
+        npc.bodyParts[2] = demoBodyPart(2, 1, glm::vec3(0.0f, 0.38f, -0.55f));
+        npc.bodyParts[3] = demoBodyPart(3, 1, glm::vec3(0.0f, 0.38f, 0.55f));
+        npc.bodyParts[4] = demoBodyPart(4, 1, glm::vec3(0.0f, -0.70f, -0.29f));
+        npc.bodyParts[5] = demoBodyPart(5, 1, glm::vec3(0.0f, -0.70f, 0.30f));
+        npc.bodyPartCount = 6;
+        frame.actors = {player, npc};
+
+        if (tick == 30) {
+            ReplayEffectEvent gun;
+            gun.eventId = 101;
+            gun.type = "gunshot";
+            gun.label = "player shot";
+            gun.spawnTick = tick;
+            gun.spawnTime = frame.time;
+            gun.from = player.position + glm::vec3(0.0f, 0.0f, 1.32f);
+            gun.to = npc.position + glm::vec3(0.0f, 0.0f, 1.30f);
+            gun.position = gun.from;
+            gun.direction = glm::normalize(gun.to - gun.from);
+            gun.assetId = "revolver";
+            gun.sourceActorId = "player";
+            gun.targetActorId = "npc_1";
+            gun.lifetime = 0.12f;
+            gun.alpha = 1.0f;
+            gun.scale = glm::vec3(1.0f);
+            gun.color = glm::vec4(1.0f, 0.82f, 0.32f, 1.0f);
+            frame.effects.push_back(gun);
         }
-        if (tick >= 80 && tick <= 94) {
-            effects.push_back({
-                {"type", "hit_burst"}, {"label", "impact"},
-                {"position", {playerX, playerY + 0.45f, playerZ}},
-                {"color", {0.35f, 0.85f, 1.0f, 0.9f}},
-                {"spawnTick", 80}, {"radius", 0.28f}});
+        if (tick == 60) {
+            ReplayEffectEvent rocket;
+            rocket.eventId = 102;
+            rocket.type = "projectile_spawn";
+            rocket.label = "rocket";
+            rocket.spawnTick = tick;
+            rocket.spawnTime = frame.time;
+            rocket.position = player.position + glm::vec3(0.0f, 0.0f, 1.35f);
+            rocket.velocity = glm::vec3(0.0f, 12.0f, 0.0f);
+            rocket.assetId = "rocket_launcher";
+            rocket.sourceActorId = "player";
+            rocket.lifetime = 1.6f;
+            rocket.radius = 0.18f;
+            rocket.alpha = 1.0f;
+            rocket.scale = glm::vec3(0.22f);
+            rocket.color = glm::vec4(1.0f, 0.55f, 0.18f, 1.0f);
+            frame.effects.push_back(rocket);
         }
-        sceneFrames.push_back({
-            {"tick", tick}, {"time", t},
-            {"camera", {
-                {"position", {0.0f, 2.2f + 0.15f * std::sin(t * 1.7f), 6.2f}},
-                {"rotation", {4.0f * std::sin(t * 0.8f), -2.0f, 0.0f}},
-                {"fov", 70.0f}}},
-            {"actors", json::array({
-                {{"id", "player"}, {"name", "Player"}, {"type", "player"},
-                 {"position", {playerX, playerY, playerZ}},
-                 {"rotation", {0.0f, 0.0f, 0.0f}},
-                 {"velocity", {0.8f, 0.0f, 0.0f}}},
-                {{"id", "npc_1"}, {"name", "NPC"}, {"type", "npc"},
-                 {"position", {npcX, npcY, npcZ}},
-                 {"rotation", {0.0f, 180.0f, 0.0f}},
-                 {"velocity", {-0.7f, 0.0f, 0.0f}}}})},
-            {"effects", effects}});
+        if (tick == 80) {
+            ReplayEffectEvent burst;
+            burst.eventId = 103;
+            burst.type = "hit_burst";
+            burst.label = "impact";
+            burst.spawnTick = tick;
+            burst.spawnTime = frame.time;
+            burst.position = npc.position + glm::vec3(0.0f, 0.0f, 1.25f);
+            burst.direction = glm::vec3(0.0f, -1.0f, 0.0f);
+            burst.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+            burst.lifetime = 0.25f;
+            burst.radius = 0.25f;
+            burst.alpha = 1.0f;
+            burst.scale = glm::vec3(0.25f);
+            burst.color = glm::vec4(0.35f, 0.85f, 1.0f, 0.95f);
+            burst.sourceActorId = "npc_1";
+            frame.effects.push_back(burst);
+        }
+        recorder.recordSceneFrame(std::move(frame));
     }
-    json replay = {
-        {"header", {{"version", 1}, {"tickRate", 60}, {"tickCount", 120},
-                    {"randomSeed", 42.0f}, {"mapName", "grasslands"}}},
-        {"frames", json::array()},
-        {"sceneFrames", sceneFrames},
-        {"soundEvents", json::array()}};
-    std::string error;
-    writeTextFileAtomic(path, replay.dump(2) + "\n", error);
+    recorder.stopRecording();
 }
 
 void writeDemoWavFixture(const std::string& path)
@@ -4208,7 +4513,15 @@ void writeDemoImageFixtures(const std::string& pngPath, const std::string& jpgPa
     writeTextFileAtomic(corruptJpg, "this is not a JPEG image\n", error);
 }
 
-bool createDemoProject(const std::string& projectId, bool missingMedia,
+enum class DemoProjectVariant {
+    Standard,
+    MissingMedia,
+    Remap,
+    BadReplay,
+    Performance1080p60,
+};
+
+bool createDemoProject(const std::string& projectId, DemoProjectVariant variant,
                        std::string& error);
 
 } // namespace
@@ -4553,6 +4866,90 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
     const int frameIndex = static_cast<int>(timelineToFrameFloor(
         Rational(timelineUs, 1000000), comp.fps));
     const std::string previewId = "preview-" + std::to_string(nowUs());
+    std::error_code ec;
+
+    // Real 3D provider pass for every active replay layer. Any unavailable
+    // provider/source/camera/map/asset fails explicitly with no PNG output.
+    json providerFrames = json::array();
+    double providerWallMs = 0.0;
+    double providerReconstructMs = 0.0;
+    double providerRenderMs = 0.0;
+    double providerReadbackMs = 0.0;
+    double providerInitMs = 0.0;
+    auto safeId = [](const std::string& id) {
+        std::string out;
+        for (char ch : id) out.push_back(std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_');
+        return out.empty() ? std::string("layer") : out;
+    };
+    for (const LayerSpec& layer : comp.layers) {
+        if (layer.kind != "replay") continue;
+        if (timelineUs < layer.startUs || timelineUs >= layer.endUs) continue;
+        int64_t sourceTimeUs = 0;
+        std::string sourceError;
+        if (!evaluateReplaySourceTime(layer, timelineUs, sourceTimeUs, sourceError)) {
+            error = sourceError;
+            emitC09("creative.render.failed", "source-time-invalid",
+                    {{"project_id", projectId}, {"layer_id", layer.id},
+                     {"timeline_us", timelineUs}, {"reason", sourceError},
+                     {"reason_code", "source-time-invalid"}}, projectId);
+            return false;
+        }
+        const std::string rawPath = (fs::path("replays") / "exports" / "_previews" /
+            (safeId(projectId) + "-" + previewId + "-" + safeId(layer.id) + ".rgb")).string();
+        std::vector<ReplayFrameProvider::FrameRequest> requests;
+        ReplayFrameProvider::FrameRequest fr;
+        fr.output_index = frameIndex;
+        fr.timeline_us = timelineUs;
+        fr.source_time_us = sourceTimeUs;
+        fr.track_time_us = timelineUs;
+        requests.push_back(fr);
+        json meta;
+        std::string providerCode, providerError;
+        const double pStart = nowMs();
+        const bool providerOk = runReplayProviderLayer(
+            projectId, state, comp, layer, requests, rawPath, meta,
+            providerCode, providerError);
+        const double pWall = nowMs() - pStart;
+        if (!providerOk) {
+            fs::remove(rawPath, ec);
+            const std::string code = providerCode.empty() ? "frame-provider-unavailable" : providerCode;
+            error = code + ": " + (providerError.empty() ? "real 3D replay provider failed" : providerError);
+            emitC09("creative.render.failed", code.c_str(),
+                    {{"project_id", projectId}, {"preview_id", previewId},
+                     {"layer_id", layer.id}, {"timeline_us", timelineUs},
+                     {"reason_code", code}, {"reason", providerError},
+                     {"provider", "replay-3d-offscreen"},
+                     {"source_time_us", sourceTimeUs}}, projectId);
+            return false;
+        }
+        providerWallMs += pWall;
+        providerReconstructMs += meta.value("reconstruct_ms", 0.0);
+        providerRenderMs += meta.value("render_ms", 0.0);
+        providerReadbackMs += meta.value("readback_ms", 0.0);
+        providerInitMs += meta.value("init_ms", 0.0);
+        ReplayProviderImage image;
+        std::string frameError;
+        const bool loaded = loadProviderFrameOrdinal(meta, rawPath, 0, comp.width, comp.height,
+                                                      image, frameError);
+        fs::remove(rawPath, ec);
+        if (!loaded) {
+            error = frameError;
+            emitC09("creative.render.failed", "frame-provider-read-failed",
+                    {{"project_id", projectId}, {"preview_id", previewId},
+                     {"layer_id", layer.id}, {"timeline_us", timelineUs},
+                     {"reason_code", "frame-provider-read-failed"},
+                     {"reason", frameError}}, projectId);
+            return false;
+        }
+        const json sampleMeta = image.meta;
+        providerFrames.push_back(sampleMeta);
+        emitC09("creative.render.replay_frame", "replay-3d-offscreen",
+                providerFrameEventFields(projectId, "", previewId, layer, sampleMeta, &meta),
+                projectId);
+        media.replayFrames[layer.id] = std::move(image);
+        media.replayFrameMeta[layer.id] = sampleMeta;
+    }
+
     RenderEventContext ev;
     ev.previewId = previewId;
     ev.projectId = projectId;
@@ -4561,20 +4958,28 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
     ev.frameIndex = frameIndex;
     ev.totalFrames = totalFrames;
     FrameBuffer frame;
+    const double compositeStart = nowMs();
     if (!renderCompositionFrame(projectId, comp, state, media, frameIndex,
                                 totalFrames, timelineUs, frame, error, ev)) {
-        emitC09("creative.render.failed", "preview-render-failed",
+        const std::string code = error.find(':') != std::string::npos
+            ? error.substr(0, error.find(':')) : std::string("preview-render-failed");
+        emitC09("creative.render.failed", code.c_str(),
                 {{"project_id", projectId}, {"preview_id", previewId},
-                 {"reason", error}, {"reason_code", "preview-render-failed"}}, projectId);
+                 {"reason", error}, {"reason_code", code},
+                 {"timeline_us", timelineUs}}, projectId);
         return false;
     }
+    const double compositeMs = nowMs() - compositeStart;
     const std::vector<std::uint8_t> rgb = frameBufferToRgb(frame);
     const std::string pixelHash = bytesSha256(rgb.data(), rgb.size());
+    std::uint64_t nonBlack = 0;
+    std::uint64_t distinctColors = 0;
+    double meanLuma = 0.0;
+    computeImageMetrics(rgb, frame.w, frame.h, nonBlack, distinctColors, meanLuma);
     std::string pngPath = options.outputPath;
     if (pngPath.empty())
         pngPath = (fs::path("replays") / "exports" / "_previews" /
                    (projectId + "-" + previewId + ".png")).string();
-    std::error_code ec;
     if (fs::path(pngPath).has_parent_path())
         fs::create_directories(fs::path(pngPath).parent_path(), ec);
     if (!stbi_write_png(pngPath.c_str(), frame.w, frame.h, 3, rgb.data(), frame.w * 3)) {
@@ -4594,20 +4999,255 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
     }
     const std::string absPng = fs::absolute(pngPath).make_preferred().string();
     result = {
+        {"ok", true},
+        {"project_id", projectId}, {"preview_id", previewId},
+        {"timeline_us", timelineUs}, {"frame_index", frameIndex},
+        {"width", frame.w}, {"height", frame.h}, {"path", absPng},
+        {"pixel_sha256", pixelHash},
+        {"frame_sha256", pixelHash},
+        {"non_black_pixels", nonBlack},
+        {"distinct_colors", distinctColors},
+        {"mean_luma", meanLuma},
+        {"revision", query.revision},
+        {"content_hash", query.content_hash},
+        {"layer_count", comp.layers.size()},
+        {"effect_count", collectRenderSummary(comp, state, media).effectsApplied},
+        {"provider", "replay-3d-offscreen"},
+        {"provider_frames", providerFrames},
+        {"provider_ms", providerWallMs},
+        {"reconstruct_ms", providerReconstructMs},
+        {"provider_render_ms", providerRenderMs},
+        {"readback_ms", providerReadbackMs},
+        {"provider_init_ms", providerInitMs},
+        {"ipc_ms", std::max(0.0, providerWallMs - providerInitMs - providerReconstructMs -
+                                      providerRenderMs - providerReadbackMs)},
+        {"composite_ms", compositeMs}};
+    if (!providerFrames.empty() && providerFrames.front().is_object()) {
+        static const char* kTopFields[] = {
+            "source_hash", "map_path", "map_name", "record_id", "source_kind",
+            "schema_version", "tick_rate", "source_tick", "fractional_tick",
+            "source_time_us", "time_us", "state_hash", "camera_id", "camera_mode",
+            "camera_source", "camera_keyframed", "camera_position", "camera_quaternion",
+            "camera_rotation", "camera_roll", "camera_fov", "visible_actor_ids",
+            "hidden_actor_ids", "visible_effect_ids", "hidden_effect_ids",
+            "visible_actor_count", "hidden_actor_count", "visible_effect_count",
+            "hidden_effect_count", "inserted_count"};
+        for (const char* key : kTopFields) {
+            if (providerFrames.front().contains(key))
+                result[key] = providerFrames.front()[key];
+        }
+    }
+    json previewFields = {
         {"project_id", projectId}, {"preview_id", previewId},
         {"timeline_us", timelineUs}, {"frame_index", frameIndex},
         {"width", frame.w}, {"height", frame.h}, {"path", absPng},
         {"pixel_sha256", pixelHash}, {"revision", query.revision},
-        {"content_hash", query.content_hash},
-        {"layer_count", comp.layers.size()},
-        {"effect_count", collectRenderSummary(comp, state, media).effectsApplied}};
-    emitC09("creative.render.preview", "rendered",
-            {{"project_id", projectId}, {"preview_id", previewId},
-             {"timeline_us", timelineUs}, {"frame_index", frameIndex},
-             {"width", frame.w}, {"height", frame.h}, {"path", absPng},
-             {"pixel_sha256", pixelHash}, {"revision", query.revision},
-             {"content_hash", query.content_hash}}, projectId);
+        {"content_hash", query.content_hash}, {"provider", "replay-3d-offscreen"},
+        {"non_black_pixels", nonBlack}, {"distinct_colors", distinctColors},
+        {"mean_luma", meanLuma}, {"frame_sha256", pixelHash},
+        {"provider_ms", providerWallMs}, {"reconstruct_ms", providerReconstructMs},
+        {"provider_render_ms", providerRenderMs}, {"readback_ms", providerReadbackMs},
+        {"ipc_ms", result.value("ipc_ms", 0.0)}, {"composite_ms", compositeMs},
+        {"provider_frames", providerFrames}};
+    for (const auto& key : {"source_hash", "map_path", "source_tick", "source_time_us",
+                            "camera_id", "camera_mode", "camera_position",
+                            "camera_quaternion", "camera_rotation", "camera_roll",
+                            "camera_fov", "visible_actor_ids", "hidden_actor_ids",
+                            "visible_effect_ids", "hidden_effect_ids"}) {
+        if (result.contains(key)) previewFields[key] = result[key];
+    }
+    emitC09("creative.render.preview", "rendered", previewFields, projectId);
     return true;
+}
+
+namespace {
+
+std::mutex gAsyncPreviewMutex;
+struct AsyncPreviewRequest {
+    bool done = false;
+    bool ok = false;
+    std::string projectId;
+    std::int64_t timelineUs = 0;
+    int width = 0;
+    int height = 0;
+    std::string path;
+    nlohmann::json result = nlohmann::json::object();
+    std::string errorCode;
+    std::string error;
+};
+std::map<std::uint64_t, AsyncPreviewRequest> gAsyncPreviewRequests;
+std::atomic<std::uint64_t> gAsyncPreviewSequence{0};
+std::atomic<std::uint64_t> gLastAsyncPreviewRequestId{0};
+
+} // namespace
+
+bool requestReplayPreviewFrame(const std::string& projectId,
+                               std::int64_t timelineUs,
+                               int width, int height,
+                               std::uint64_t& outRequestId,
+                               std::string& outPngPath,
+                               nlohmann::json* outQueuedMeta,
+                               std::string& error)
+{
+    outRequestId = 0;
+    outPngPath.clear();
+    if (projectId.empty()) {
+        error = "preview project_id required";
+        return false;
+    }
+    const std::uint64_t requestId = ++gAsyncPreviewSequence;
+    outRequestId = requestId;
+    gLastAsyncPreviewRequestId.store(requestId, std::memory_order_release);
+    outPngPath = (fs::path("replays") / "exports" / "_previews" /
+        (projectId + "-async-" + std::to_string(requestId) + ".png")).string();
+    std::error_code ec;
+    if (fs::path(outPngPath).has_parent_path())
+        fs::create_directories(fs::path(outPngPath).parent_path(), ec);
+    {
+        std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
+        if (gAsyncPreviewRequests.size() >= 32) {
+            for (auto it = gAsyncPreviewRequests.begin(); it != gAsyncPreviewRequests.end();) {
+                if (it->second.done) it = gAsyncPreviewRequests.erase(it);
+                else ++it;
+            }
+        }
+        if (gAsyncPreviewRequests.size() >= 12) {
+            error = "preview-busy: too many outstanding replay preview requests";
+            return false;
+        }
+        AsyncPreviewRequest pending;
+        pending.projectId = projectId;
+        pending.timelineUs = timelineUs;
+        pending.width = width;
+        pending.height = height;
+        pending.path = outPngPath;
+        gAsyncPreviewRequests[requestId] = std::move(pending);
+    }
+    if (outQueuedMeta) {
+        *outQueuedMeta = {
+            {"request_id", requestId}, {"project_id", projectId},
+            {"timeline_us", timelineUs}, {"width", width}, {"height", height},
+            {"path", outPngPath}, {"queued", true},
+            {"provider", "replay-3d-offscreen"}};
+    }
+    VideoPreviewOptions options;
+    options.width = width;
+    options.height = height;
+    options.outputPath = outPngPath;
+    const bool queued = mimita::game::runDetached(
+        [requestId, projectId, timelineUs, options, outPngPath]() {
+            nlohmann::json rendered;
+            std::string renderError;
+            const bool ok = renderVideoPreview(projectId, timelineUs, options,
+                                               rendered, renderError);
+            std::string errorCode;
+            if (!ok) {
+                const std::size_t colon = renderError.find(':');
+                errorCode = colon == std::string::npos || colon == 0
+                    ? std::string("preview-render-failed")
+                    : renderError.substr(0, colon);
+                std::error_code removeEc;
+                fs::remove(outPngPath, removeEc);
+            }
+            json storedResult = rendered;
+            {
+                std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
+                auto it = gAsyncPreviewRequests.find(requestId);
+                if (it == gAsyncPreviewRequests.end()) return;
+                it->second.done = true;
+                it->second.ok = ok;
+                it->second.result = std::move(rendered);
+                it->second.errorCode = errorCode;
+                it->second.error = renderError;
+            }
+            json readyFields = ok ? storedResult : json::object();
+            readyFields["request_id"] = requestId;
+            readyFields["ready"] = true;
+            readyFields["ok"] = ok;
+            readyFields["project_id"] = projectId;
+            readyFields["timeline_us"] = timelineUs;
+            readyFields["path"] = ok ? storedResult.value("path", outPngPath) : outPngPath;
+            readyFields["provider"] = "replay-3d-offscreen";
+            if (!ok) {
+                readyFields["error_code"] = errorCode;
+                readyFields["error"] = renderError;
+            }
+            emitC09("creative.preview.ready", ok ? "ready" : "failed",
+                    readyFields, projectId);
+        }, "creative-replay-preview");
+    if (!queued) {
+        std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
+        gAsyncPreviewRequests.erase(requestId);
+        error = "preview-queue-failed: host job service rejected preview";
+        return false;
+    }
+    return true;
+}
+
+bool pollReplayPreviewFrame(std::uint64_t requestId,
+                            nlohmann::json& outResult,
+                            std::string& error)
+{
+    std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
+    const auto it = gAsyncPreviewRequests.find(requestId);
+    if (it == gAsyncPreviewRequests.end()) {
+        error = "preview-unknown: request id not found";
+        return false;
+    }
+    const AsyncPreviewRequest& req = it->second;
+    if (!req.done) {
+        outResult = {
+            {"request_id", requestId}, {"ready", false}, {"pending", true}, {"ok", false},
+            {"project_id", req.projectId}, {"timeline_us", req.timelineUs},
+            {"width", req.width}, {"height", req.height}, {"path", req.path}};
+        return true;
+    }
+    if (req.ok) {
+        outResult = req.result;
+        outResult["ready"] = true;
+        outResult["pending"] = false;
+        outResult["ok"] = true;
+    } else {
+        outResult = {
+            {"request_id", requestId}, {"ready", true}, {"pending", false}, {"ok", false},
+            {"project_id", req.projectId}, {"timeline_us", req.timelineUs},
+            {"width", req.width}, {"height", req.height}, {"path", req.path},
+            {"error_code", req.errorCode}, {"error", req.error}};
+    }
+    return true;
+}
+
+bool requestReplayPreviewFrame(const std::string& projectId,
+                               std::int64_t timelineUs,
+                               int width, int height,
+                               std::uint64_t& outRequestId,
+                               nlohmann::json& outResult,
+                               std::string& error)
+{
+    std::string pngPath;
+    std::string requestError;
+    if (!requestReplayPreviewFrame(projectId, timelineUs, width, height,
+                                   outRequestId, pngPath, nullptr, requestError)) {
+        error = requestError;
+        outResult = {
+            {"ok", false}, {"ready", false}, {"pending", false},
+            {"project_id", projectId}, {"timeline_us", timelineUs},
+            {"error", error}};
+        return false;
+    }
+    outResult = {
+        {"ok", true}, {"ready", false}, {"pending", true}, {"queued", true},
+        {"request_id", outRequestId}, {"project_id", projectId},
+        {"timeline_us", timelineUs}, {"width", width}, {"height", height},
+        {"path", pngPath}, {"provider", "replay-3d-offscreen"}};
+    return true;
+}
+
+void stopReplayPreviewProvider()
+{
+    std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
+    gAsyncPreviewRequests.clear();
+    gLastAsyncPreviewRequestId.store(0, std::memory_order_release);
 }
 
 bool probeVideoMedia(const std::string& path, nlohmann::json& inventory,
@@ -4674,7 +5314,36 @@ bool probeVideoMedia(const std::string& path, nlohmann::json& inventory,
         emitC09("creative.media.inventory", "probed", inventory, path);
         return true;
     }
-    if (ext == ".json" || ext == ".replay.json" || ext == ".jsonl" ||
+    if (ext == ".replaylog.jsonl" || ext == ".jsonl" ||
+        bytes.find("mimita-replay-stream") != std::string::npos) {
+        json describe;
+        std::string describeError;
+        if (!ReplayWorld::describeRecording(path, describe, describeError)) {
+            return reject("invalid-replay",
+                          describeError.empty() ? "verified C05 schema-v2 recording rejected"
+                                                : describeError);
+        }
+        base["format"] = "replay";
+        base["media_type"] = "replay";
+        base["source_format"] = "mimita-replay-stream";
+        base["schema_version"] = describe.value("schema_version", 0);
+        base["record_id"] = describe.value("record_id", std::string());
+        base["source_hash"] = describe.value("source_hash", std::string());
+        base["tick_rate"] = describe.value("tick_rate", 60u);
+        base["tick_count"] = describe.value("total_ticks", 0u);
+        base["scene_frames"] = describe.value("total_ticks", 0u);
+        base["duration_ms"] = describe.value("duration_ms", 0.0);
+        base["map_name"] = describe.value("map_name", std::string());
+        base["map_path"] = describe.value("map_path", std::string());
+        base["map_identity"] = describe.value("map_identity", std::string());
+        base["asset_count"] = describe.value("asset_count", 0);
+        base["categories_present"] = describe.value("categories_present", json::array());
+        base["categories_unsupported"] = describe.value("categories_unsupported", json::array());
+        inventory = base;
+        emitC09("creative.media.inventory", "probed", inventory, path);
+        return true;
+    }
+    if (ext == ".json" || ext == ".replay.json" ||
         (!bytes.empty() && bytes[0] == '{')) {
         json parsed = json::parse(bytes, nullptr, false);
         if (parsed.is_discarded()) return reject("decode-failed", "JSON parse failed for " + path);
@@ -4699,23 +5368,12 @@ bool probeVideoMedia(const std::string& path, nlohmann::json& inventory,
             emitC09("creative.media.inventory", "probed", inventory, path);
             return true;
         }
-        ReplaySceneData replay;
-        std::string replayError;
-        if (!parseReplaySceneJson(parsed, replay, replayError)) {
-            return reject("invalid-replay", replayError);
-        }
-        base["format"] = "replay";
-        base["media_type"] = "replay";
-        base["tick_rate"] = replay.tickRate;
-        base["tick_count"] = replay.tickCount;
-        base["scene_frames"] = replay.frames.size();
-        base["duration_ms"] = replay.tickCount * 1000.0 / replay.tickRate;
-        inventory = base;
-        emitC09("creative.media.inventory", "probed", inventory, path);
-        return true;
+        return reject("invalid-replay",
+                      "legacy replay JSON is not a verified C05 schema-v2 recording; "
+                      "import a .replaylog.jsonl stream recording instead");
     }
     return reject("format-unsupported",
-                  "unsupported media format '" + ext + "'; supported: png, jpg/jpeg, wav, replay JSON, portable package");
+                  "unsupported media format '" + ext + "'; supported: png, jpg/jpeg, wav, verified C05 .replaylog.jsonl, portable package");
 }
 
 bool packageVideoProject(const std::string& projectId,
@@ -4974,6 +5632,61 @@ bool verifyVideoProjectPackageRoundTrip(const std::string& sourceProjectId,
         frameCountForDuration(Rational(sourceComp.durationUs, 1000000), sourceComp.fps)));
     const int frameIndex = static_cast<int>(timelineToFrameFloor(
         Rational(sampleTimeUs, 1000000), sourceComp.fps));
+    auto populateProvider = [&](const std::string& pid, const Composition& compForProvider,
+                                const json& stateForProvider, PreparedMedia& mediaForProvider,
+                                int& providerJobs, double& providerMs) -> bool {
+        json tempMeta;
+        for (const LayerSpec& layer : compForProvider.layers) {
+            if (layer.kind != "replay") continue;
+            if (sampleTimeUs < layer.startUs || sampleTimeUs >= layer.endUs) continue;
+            int64_t sourceUs = 0;
+            std::string sourceErr;
+            if (!evaluateReplaySourceTime(layer, sampleTimeUs, sourceUs, sourceErr)) {
+                error = sourceErr;
+                return false;
+            }
+            ReplayFrameProvider::FrameRequest rq;
+            rq.output_index = frameIndex;
+            rq.timeline_us = sampleTimeUs;
+            rq.source_time_us = sourceUs;
+            rq.track_time_us = sampleTimeUs;
+            std::vector<ReplayFrameProvider::FrameRequest> frames{rq};
+            const std::string raw = (fs::path("replays") / "exports" / "_previews" /
+                ("pkgverify-" + std::to_string(nowUs()) + "-" +
+                 std::to_string(providerJobs) + ".rgb")).string();
+            json meta;
+            std::string pcode, perr;
+            const double t0 = nowMs();
+            if (!runReplayProviderLayer(pid, stateForProvider, compForProvider, layer,
+                                        frames, raw, meta, pcode, perr)) {
+                std::error_code rec;
+                fs::remove(raw, rec);
+                error = (pcode.empty() ? std::string("frame-provider-unavailable") : pcode) +
+                        ": " + (perr.empty() ? std::string("provider failed") : perr);
+                return false;
+            }
+            providerMs += nowMs() - t0;
+            ++providerJobs;
+            ReplayProviderImage image;
+            std::string frameErr;
+            const bool loaded = loadProviderFrameOrdinal(meta, raw, 0,
+                                                         compForProvider.width,
+                                                         compForProvider.height,
+                                                         image, frameErr);
+            std::error_code rec;
+            fs::remove(raw, rec);
+            if (!loaded) { error = frameErr; return false; }
+            mediaForProvider.replayFrames[layer.id] = std::move(image);
+        }
+        return true;
+    };
+    int providerJobs = 0;
+    double providerMs = 0.0;
+    if (!populateProvider(sourceProjectId, sourceComp, sourceState, sourceMedia,
+                          providerJobs, providerMs) ||
+        !populateProvider(importedProjectId, importedComp, importedState, importedMedia,
+                          providerJobs, providerMs))
+        return false;
     RenderEventContext ev;
     ev.projectId = sourceProjectId;
     FrameBuffer sourceFrame, importedFrame;
@@ -4994,7 +5707,7 @@ bool verifyVideoProjectPackageRoundTrip(const std::string& sourceProjectId,
     const bool compositionEqual = sourceHash == importedHash && meanDiff <= 0.01;
     const bool assetsEqual = sourceMedia.images.size() == importedMedia.images.size() &&
                              sourceMedia.audio.size() == importedMedia.audio.size() &&
-                             sourceMedia.replays.size() == importedMedia.replays.size();
+                             sourceMedia.replayDescribe.size() == importedMedia.replayDescribe.size();
     result = {
         {"source_project_id", sourceProjectId},
         {"imported_project_id", importedProjectId},
@@ -5006,7 +5719,8 @@ bool verifyVideoProjectPackageRoundTrip(const std::string& sourceProjectId,
         {"pixel_equal", pixelEqual},
         {"preview_mean_diff", meanDiff},
         {"source_pixel_sha256", bytesSha256(sourceRgb.data(), sourceRgb.size())},
-        {"imported_pixel_sha256", bytesSha256(importedRgb.data(), importedRgb.size())}};
+        {"imported_pixel_sha256", bytesSha256(importedRgb.data(), importedRgb.size())},
+        {"provider_jobs", providerJobs}, {"provider_ms", providerMs}};
     emitC09("creative.project.package.verified", compositionEqual && pixelEqual ? "verified" : "mismatch",
             result, sourceProjectId);
     if (!compositionEqual || !pixelEqual) {
@@ -5069,9 +5783,13 @@ bool openVideoExportOutput(const std::string& projectId,
 
 namespace {
 
-bool createDemoProject(const std::string& projectId, bool missingMedia,
+bool createDemoProject(const std::string& projectId, DemoProjectVariant variant,
                        std::string& error)
 {
+    const bool missingMedia = variant == DemoProjectVariant::MissingMedia;
+    const bool remapMode = variant == DemoProjectVariant::Remap;
+    const bool badReplay = variant == DemoProjectVariant::BadReplay;
+    const bool perfMode = variant == DemoProjectVariant::Performance1080p60;
     if (projectId.empty()) {
         error = "project id is required";
         return false;
@@ -5096,13 +5814,32 @@ bool createDemoProject(const std::string& projectId, bool missingMedia,
         {"color", {{"r", 0.04}, {"g", 0.10}, {"b", 0.22}, {"a", 1.0}}},
         {"gradient", {{"r", 0.015}, {"g", 0.035}, {"b", 0.075}, {"a", 1.0}}}});
     if (!missingMedia) {
-        layers.push_back({
+        const int64_t demoDurationUs = perfMode ? 4000000 : 2000000;
+        const std::string replaySource = badReplay
+            ? "replays/c09-demo/assets/legacy_replay.json"
+            : (perfMode
+                ? "replays/c09-demo/assets/demo_replay_perf.replaylog.jsonl"
+                : "replays/c09-demo/assets/demo_replay.replaylog.jsonl");
+        json replayLayer = {
             {"id", "replay_main"}, {"kind", "replay"}, {"z_order", 10},
-            {"start_us", 0}, {"end_us", 2000000},
+            {"start_us", 0}, {"end_us", demoDurationUs},
             {"rect", {{"x", 0.0}, {"y", 0.0}, {"w", 1.0}, {"h", 1.0}}},
-            {"source_path", "replays/c09-demo/assets/demo_replay.json"},
-            {"fov", 70.0},
-            {"effects", json::array({
+            {"source_path", replaySource},
+            {"camera_id", "camera-main"}};
+        if (perfMode || remapMode) {
+            // C04 source-time remapping: timeline 4s/2s maps to source 2s/1s
+            // at half speed. Used to prove remapped source evaluation and the
+            // 4s 1080p60 real-3D export timing target.
+            json remapSegment = json::object();
+            remapSegment["timeline_start"] = "0";
+            remapSegment["timeline_end"] = perfMode ? "4" : "2";
+            remapSegment["source_start"] = "0";
+            remapSegment["speed_start"] = "1/2";
+            remapSegment["speed_end"] = "1/2";
+            replayLayer["remap"] = json::array({remapSegment});
+        }
+        if (!perfMode) {
+            replayLayer["effects"] = json::array({
                 {{"instance_id", "fx_brightness"}, {"effect_id", "brightness"},
                  {"params", {{"level", 0.7}}}},
                 {{"instance_id", "fx_saturation"}, {"effect_id", "saturation"},
@@ -5110,7 +5847,10 @@ bool createDemoProject(const std::string& projectId, bool missingMedia,
                 {{"instance_id", "fx_motion_blur"}, {"effect_id", "motion_blur"},
                  {"params", {{"length", 0.022}, {"samples", 5}, {"angle", 0.0}}}},
                 {{"instance_id", "fx_chromatic"}, {"effect_id", "chromatic_aberration"},
-                 {"params", {{"amount", 0.12}}}}})}});
+                 {"params", {{"amount", 0.12}}}}});
+        }
+        layers.push_back(replayLayer);
+        if (!perfMode) {
         layers.push_back({
             {"id", "adj_monochrome"}, {"kind", "adjustment"}, {"z_order", 20},
             {"start_us", 0}, {"end_us", 1000000},
@@ -5151,6 +5891,7 @@ bool createDemoProject(const std::string& projectId, bool missingMedia,
                  {"params", {{"level", 1.05}}},
                  {"randomize", {{"param", "level"}, {"min", 0.98}, {"max", 1.05},
                                 {"interval_frames", 15}, {"seed", 9}}}}})}});
+        }
     } else {
         layers.push_back({
             {"id", "missing_image"}, {"kind", "image"}, {"z_order", 10},
@@ -5158,14 +5899,17 @@ bool createDemoProject(const std::string& projectId, bool missingMedia,
             {"rect", {{"x", 0.0}, {"y", 0.0}, {"w", 1.0}, {"h", 1.0}}},
             {"source_path", imagePath}, {"opacity", 1.0}});
     }
+    const int64_t compDurationUs = perfMode ? 4000000
+        : (missingMedia ? 1000000 : 2000000);
     json composition = {
-        {"schema_version", 1}, {"width", 320}, {"height", 180},
-        {"fps", "30"}, {"duration_us", missingMedia ? 1000000 : 2000000},
+        {"schema_version", 1},
+        {"width", perfMode ? 1920 : 320}, {"height", perfMode ? 1080 : 180},
+        {"fps", perfMode ? "60" : "30"}, {"duration_us", compDurationUs},
         {"background", {{"r", 0.02}, {"g", 0.03}, {"b", 0.05}, {"a", 1.0}}},
         {"layers", layers},
         {"audio", missingMedia ? json::array() : json::array({
             {{"id", "music"}, {"path", "replays/c09-demo/assets/music.wav"},
-             {"start_us", 0}, {"source_start_us", 0}, {"duration_us", 2000000},
+             {"start_us", 0}, {"source_start_us", 0}, {"duration_us", compDurationUs},
              {"volume", 0.55}, {"fade_in_us", 50000}, {"fade_out_us", 200000}}})}};
     if (!submitKernelOp(projectId, "create", nextOpId("c09-demo-comp"),
                         "c09_composition", "",
@@ -5188,14 +5932,85 @@ bool createDemoProject(const std::string& projectId, bool missingMedia,
                                 error))
                 return false;
         }
+        // C01 independent camera object + C04 tracks: position, quaternion
+        // rotation, roll and FOV are evaluated at project timeline time.
+        if (!submitKernelOp(projectId, "create", nextOpId("c09-demo-cam"),
+                            "camera-main", "",
+                            {{"object_type", "camera"},
+                             {"properties", {{"position", {-3.8, -56.8, 3.65}},
+                                              {"fov", 72.0}}}},
+                            error))
+            return false;
+        auto cameraQuat = [](float pitchDeg, float rollDeg, float yawDeg) {
+            const float pitch = glm::radians(pitchDeg);
+            const float yaw = glm::radians(yawDeg);
+            const glm::vec3 front(std::cos(pitch) * std::cos(yaw),
+                                  std::cos(pitch) * std::sin(yaw),
+                                  std::sin(pitch));
+            glm::quat q = glm::normalize(glm::quatLookAt(
+                glm::normalize(front), glm::vec3(0.0f, 0.0f, 1.0f)));
+            if (std::abs(rollDeg) > 1e-5f) {
+                const glm::vec3 upBase = q * glm::vec3(0.0f, 1.0f, 0.0f);
+                const glm::vec3 up = glm::normalize(glm::angleAxis(
+                    glm::radians(rollDeg), glm::normalize(front)) * upBase);
+                q = glm::normalize(glm::quatLookAt(glm::normalize(front), up));
+            }
+            return q;
+        };
+        const glm::quat q0 = cameraQuat(-8.0f, 0.0f, -90.0f);
+        const glm::quat q1 = cameraQuat(-11.0f, 0.0f, -87.0f);
+        const int64_t cameraEndUs = perfMode ? 4000000 : 2000000;
         if (!submitKernelOp(projectId, "property.define", nextOpId("c09-demo-pdef"),
-                            "replay_main", "fov", {{"type", "scalar"}}, error))
+                            "camera-main", "transform.position", {{"type", "position"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.define", nextOpId("c09-demo-pdef"),
+                            "camera-main", "transform.rotation", {{"type", "rotation"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.define", nextOpId("c09-demo-pdef"),
+                            "camera-main", "roll", {{"type", "scalar"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.define", nextOpId("c09-demo-pdef"),
+                            "camera-main", "fov", {{"type", "scalar"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.keyframe", nextOpId("c09-demo-kf"),
+                            "camera-main", "transform.position",
+                            {{"action", "insert"}, {"keyframe_id", "cam_pos_0"},
+                             {"time_us", 0}, {"value", {-3.8, -56.8, 3.65}},
+                             {"interpolation", "linear"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.keyframe", nextOpId("c09-demo-kf"),
+                            "camera-main", "transform.position",
+                            {{"action", "insert"}, {"keyframe_id", "cam_pos_1"},
+                             {"time_us", cameraEndUs}, {"value", {-2.4, -57.2, 4.0}},
+                             {"interpolation", "linear"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.keyframe", nextOpId("c09-demo-kf"),
+                            "camera-main", "transform.rotation",
+                            {{"action", "insert"}, {"keyframe_id", "cam_rot_0"},
+                             {"time_us", 0}, {"value", {q0.x, q0.y, q0.z, q0.w}},
+                             {"interpolation", "quaternion_slerp"}}, error))
+            return false;
+        if (!submitKernelOp(projectId, "property.keyframe", nextOpId("c09-demo-kf"),
+                            "camera-main", "transform.rotation",
+                            {{"action", "insert"}, {"keyframe_id", "cam_rot_1"},
+                             {"time_us", cameraEndUs}, {"value", {q1.x, q1.y, q1.z, q1.w}},
+                             {"interpolation", "quaternion_slerp"}}, error))
             return false;
         for (const auto& item : std::array<std::tuple<int64_t, double>, 2>{
-                 std::tuple<int64_t, double>{0, 70.0},
-                 std::tuple<int64_t, double>{2000000, 95.0}}) {
+                 std::tuple<int64_t, double>{0, 0.0},
+                 std::tuple<int64_t, double>{cameraEndUs, 6.0}}) {
             if (!submitKernelOp(projectId, "property.keyframe", nextOpId("c09-demo-kf"),
-                                "replay_main", "fov",
+                                "camera-main", "roll",
+                                {{"action", "insert"}, {"time_us", std::get<0>(item)},
+                                 {"value", std::get<1>(item)}, {"interpolation", "linear"}},
+                                error))
+                return false;
+        }
+        for (const auto& item : std::array<std::tuple<int64_t, double>, 2>{
+                 std::tuple<int64_t, double>{0, 72.0},
+                 std::tuple<int64_t, double>{cameraEndUs, 86.0}}) {
+            if (!submitKernelOp(projectId, "property.keyframe", nextOpId("c09-demo-kf"),
+                                "camera-main", "fov",
                                 {{"action", "insert"}, {"time_us", std::get<0>(item)},
                                  {"value", std::get<1>(item)}, {"interpolation", "linear"}},
                                 error))
@@ -5206,7 +6021,7 @@ bool createDemoProject(const std::string& projectId, bool missingMedia,
             {{"project_id", projectId}, {"layer_count", layers.size()},
              {"effect_count", missingMedia ? 0 : 14},
              {"missing_media_project", missingMedia},
-             {"property_tracks", missingMedia ? 0 : 2}},
+             {"property_tracks", missingMedia ? 0 : 6}},
             projectId);
     return true;
 }
@@ -5478,6 +6293,70 @@ void registerCreativeVideoCommands()
             Terminal::instance().addLog("[C09] preview=" + result.dump());
         }}, CommandCategory::Editor);
     terminal.registerCommand({
+        "video_export_preview_async",
+        "Queue non-blocking C07 replay preview frame (real 3D provider) and emit queued metadata",
+        "video_export_preview_async <project-id> <timeline-us> [--width N] [--height N]",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog("[C09] usage: video_export_preview_async <project-id> <timeline-us>");
+                return;
+            }
+            std::int64_t timelineUs = 0;
+            try { timelineUs = std::stoll(args[1]); }
+            catch (...) { Terminal::instance().addLog("[C09] timeline-us invalid"); return; }
+            int width = 0, height = 0;
+            for (std::size_t i = 2; i < args.size(); ++i) {
+                if (args[i] == "--width" && i + 1 < args.size())
+                    try { width = std::stoi(args[++i]); } catch (...) {}
+                else if (args[i] == "--height" && i + 1 < args.size())
+                    try { height = std::stoi(args[++i]); } catch (...) {}
+            }
+            std::uint64_t requestId = 0;
+            std::string pngPath;
+            json queued;
+            std::string error;
+            if (!requestReplayPreviewFrame(args[0], timelineUs, width, height,
+                                           requestId, pngPath, &queued, error)) {
+                emitC09("creative.preview.queue_failed", "queue-failed",
+                        {{"project_id", args[0]}, {"timeline_us", timelineUs},
+                         {"reason_code", error.substr(0, error.find(':'))},
+                         {"reason", error}}, args[0]);
+                Terminal::instance().addLog("[C09] async preview failed: " + error);
+                return;
+            }
+            queued["request_id"] = requestId;
+            queued["provider"] = "replay-3d-offscreen";
+            emitC09("creative.preview.queued", "queued", queued, args[0]);
+            Terminal::instance().addLog("[C09] async preview queued request=" +
+                                        std::to_string(requestId) + " path=" + pngPath);
+        }}, CommandCategory::Editor);
+    terminal.registerCommand({
+        "video_export_preview_poll",
+        "Poll async replay preview request (numeric id or last) and emit result metadata",
+        "video_export_preview_poll <request-id|last>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[C09] usage: video_export_preview_poll <request-id|last>");
+                return;
+            }
+            std::uint64_t requestId = 0;
+            if (args[0] == "last") requestId = gLastAsyncPreviewRequestId.load(std::memory_order_acquire);
+            else try { requestId = std::stoull(args[0]); } catch (...) { requestId = 0; }
+            json result;
+            std::string error;
+            if (!pollReplayPreviewFrame(requestId, result, error)) {
+                emitC09("creative.preview.polled", "unknown",
+                        {{"request_id", requestId}, {"ready", false}, {"ok", false},
+                         {"error_code", "preview-unknown"}, {"error", error}}, "");
+                Terminal::instance().addLog("[C09] async poll failed: " + error);
+                return;
+            }
+            result["request_id"] = requestId;
+            emitC09("creative.preview.polled", result.value("ok", false) ? "ready" : "pending",
+                    result, result.value("project_id", std::string()));
+            Terminal::instance().addLog("[C09] async poll=" + result.dump());
+        }}, CommandCategory::Editor);
+    terminal.registerCommand({
         "video_export_open",
         "Open the last successful export file or containing folder",
         "video_export_open <project-id> [folder|file] [--dry-run]",
@@ -5619,14 +6498,17 @@ void registerCreativeVideoCommands()
             const fs::path dir = fs::path("replays") / "c09-demo" / "assets";
             std::error_code ec;
             fs::create_directories(dir, ec);
-            writeDemoReplayFixture((dir / "demo_replay.json").string());
+            writeDemoReplayFixture((dir / "demo_replay.replaylog.jsonl").string());
             writeDemoWavFixture((dir / "music.wav").string());
             writeDemoImageFixtures((dir / "overlay.png").string(), (dir / "overlay.jpg").string(),
                                    (dir / "corrupt.png").string(), (dir / "corrupt.jpg").string());
             std::string error;
             writeTextFileAtomic((dir / "corrupt.wav").string(), "RIFF\x24\x00\x00\x00WAVEbad", error);
-            writeTextFileAtomic((dir / "corrupt_replay.json").string(),
-                                "{\"header\":{\"tickRate\":0,\"tickCount\":0}}\n", error);
+            writeTextFileAtomic((dir / "corrupt_replay.replaylog.jsonl").string(),
+                                "{\"r\":\"header\",\"format\":\"mimita-replay-stream\",\"schema_version\":2}\n",
+                                error);
+            writeTextFileAtomic((dir / "legacy_replay.json").string(),
+                                "{\"header\":{\"tickRate\":60,\"tickCount\":1},\"sceneFrames\":[{\"tick\":0}]}\n", error);
             writeTextFileAtomic((dir / "corrupt_package.json").string(),
                                 "{\"package_type\":\"mimita-video-project-package\",\"schema_version\":1,\"package_hash\":\"bad\"}\n",
                                 error);
@@ -5636,7 +6518,7 @@ void registerCreativeVideoCommands()
                      {"png", (dir / "overlay.png").generic_string()},
                      {"jpg", (dir / "overlay.jpg").generic_string()},
                      {"wav", (dir / "music.wav").generic_string()},
-                     {"replay", (dir / "demo_replay.json").generic_string()}},
+                     {"replay", (dir / "demo_replay.replaylog.jsonl").generic_string()}},
                     "c09-demo");
             Terminal::instance().addLog("[C09] demo assets ready at " + dir.string());
         }}, CommandCategory::Editor);
@@ -5650,7 +6532,7 @@ void registerCreativeVideoCommands()
                 return;
             }
             std::string error;
-            if (!createDemoProject(args[0], false, error)) {
+            if (!createDemoProject(args[0], DemoProjectVariant::Standard, error)) {
                 Terminal::instance().addLog("[C09] demo compose failed: " + error);
                 return;
             }
@@ -5666,11 +6548,60 @@ void registerCreativeVideoCommands()
                 return;
             }
             std::string error;
-            if (!createDemoProject(args[0], true, error)) {
+            if (!createDemoProject(args[0], DemoProjectVariant::MissingMedia, error)) {
                 Terminal::instance().addLog("[C09] missing project failed: " + error);
                 return;
             }
             Terminal::instance().addLog("[C09] missing media project=" + args[0]);
+        }}, CommandCategory::Editor);
+    terminal.registerCommand({
+        "video_c09_demo_remap",
+        "Create a C09 demo project with C04 half-speed source-time remap for verification",
+        "video_c09_demo_remap <project-id>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[C09] usage: video_c09_demo_remap <project-id>");
+                return;
+            }
+            std::string error;
+            if (!createDemoProject(args[0], DemoProjectVariant::Remap, error)) {
+                Terminal::instance().addLog("[C09] remap project failed: " + error);
+                return;
+            }
+            Terminal::instance().addLog("[C09] remap project=" + args[0]);
+        }}, CommandCategory::Editor);
+    terminal.registerCommand({
+        "video_c09_bad_replay_project",
+        "Create a C09 project referencing unsupported legacy replay JSON for explicit provider failure proof",
+        "video_c09_bad_replay_project <project-id>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[C09] usage: video_c09_bad_replay_project <project-id>");
+                return;
+            }
+            std::string error;
+            if (!createDemoProject(args[0], DemoProjectVariant::BadReplay, error)) {
+                Terminal::instance().addLog("[C09] bad replay project failed: " + error);
+                return;
+            }
+            Terminal::instance().addLog("[C09] bad replay project=" + args[0]);
+        }}, CommandCategory::Editor);
+    terminal.registerCommand({
+        "video_c09_perf_project",
+        "Create the C09 4s 1920x1080@60fps real-3D export performance project",
+        "video_c09_perf_project <project-id>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[C09] usage: video_c09_perf_project <project-id>");
+                return;
+            }
+            std::string error;
+            writeDemoReplayFixture("replays/c09-demo/assets/demo_replay_perf.replaylog.jsonl", 180);
+            if (!createDemoProject(args[0], DemoProjectVariant::Performance1080p60, error)) {
+                Terminal::instance().addLog("[C09] perf project failed: " + error);
+                return;
+            }
+            Terminal::instance().addLog("[C09] perf project=" + args[0]);
         }}, CommandCategory::Editor);
     terminal.registerCommand({
         "video_c09_demo_cleanup",

@@ -68,10 +68,11 @@ applied/persisted/replicated/acknowledged/rejected/undone/redone`).
 
 - `audio.import` args {asset_id (or song_id), path}; state.audio.assets[id]
   metadata (see imported event + filename/path/original sample fields).
-- `audio.clip` args {action add|update|trim|move|delete, timeline_id,
+- `audio.clip` args {action add|update|trim|move|split|delete, timeline_id,
   clip_id, asset_id (add), track_id (default "audio", auto-created kind audio),
   source_start_us/source_end_us (default 0..asset duration; trim bounds asset),
-  timeline_start_us or new_timeline_start_us (move), volume 0..10,
+  timeline_start_us or new_timeline_start_us (move), new_clip_id + split_us
+  (split), volume 0..10,
   fade_in_us/fade_out_us 0..duration}; mirrors a C04 TimelineDocument clip in
   state.timelines[timeline_id] and stores state.audio.clips[clip_id].
 - `audio.annotation` args {action set|delete, annotation_id, asset_id,
@@ -171,3 +172,76 @@ piano-roll/effects-rack/live speed-pitch-resample beyond the C07 playable
 first slice, microphone/voice-chat audio, full effect stack, and human
 listening acceptance remain tracked in `issue-5bff685c4248`; this first slice
 delivers C07-required WAV audio clip/edit/mix/export/annotations.
+
+## Human-facing video-editor audio controls (2026-12-16 UI slice)
+
+Extends the same C08 backend with visible Lua-authored controls in
+`scripts/apps/video-editor.luau`; all durable edits still submit C01
+operations and read C04/C08 state. No private editor store exists.
+
+### Added shared operations / events
+- `audio.clip` action `split`: args `timeline_id`, `clip_id`,
+  `new_clip_id` (unique), `split_us` strictly inside the clip timeline range;
+  updates the C04 TimelineDocument atomically (left retains `clip_id`, right
+  uses `new_clip_id`, source ranges split 1:1 at the same offset), updates
+  `state.audio.clips`, keeps left fade-in/right fade-out clamped to the new
+  durations, and emits `creative.audio.clip.split` with project_id,
+  timeline_id, track_id, clip_id, new_clip_id, asset_id, split_us,
+  source_split_us, left/right source and timeline ranges, duration_us, volume,
+  revision, operation_id and action="split". Invalid range/duplicate id/overlap
+  rejects with no split event and C01 rollback.
+- `timeline.clip` action `trim` (C04 shared video/audio geometry): args
+  `timeline_id`, `clip_id`, optional `track_id`, `source_start_us`,
+  `source_end_us`, `timeline_start_us`, `timeline_end_us`; validates ranges,
+  atomically replaces the clip in the C04 TimelineDocument and emits
+  `creative.timeline.clip.trimmed` with new + old ranges. Existing add/move/
+  delete behavior is unchanged.
+
+### Native editor bindings (`video.editor` / `video.preview` / `video.media`)
+- `video.editor action="audio_waveform"` `{asset_id, buckets=64}` -> C08
+  `generateWaveformForAsset`; returns `{ok,asset_id,waveform={buckets,frames,
+  peak,rms,peaks_hash,peaks[],generation_ms},generation_ms,error?}` and emits
+  existing `audio_editor.waveform.generated`.
+- `video.editor action="audio_ui"` `{kind, fields}` whitelists
+  `waveform.rendered`, `drag.committed`, `trim.committed`, `split.committed`,
+  `volume.changed`, `fade.changed`, `keyframe.changed`, `tempo.changed`,
+  `lyric.added`, `snap.changed`, `audition`, `picker.opened`, `file.imported`;
+  emits `video_editor.audio.<kind>` plus project_id/revision/script fields and
+  returned field values. Unknown kinds return error and emit nothing.
+- `video.editor action="audio_sync"` `{clip_id, timeline_us, fps="60"}` ->
+  C08 `audioProjectSync`; returns exact sample/frame indices and `sync_error=0`.
+- `video.preview action="seek"` accepts `audition=true`; when an audio clip is
+  under timeline_us it starts/updates C08 transport and returns `audition`,
+  `audio_clip_id`, `audio_ok` (transport starts/seeks emit
+  `audio_editor.transport.*`). Play/pause/stop keep prior behavior.
+- `video.media action="pick_music"` opens the native WAV file dialog and returns
+  `{ok,path,filename}`; `pick_replay`/`pick_export_path` follow the same shape.
+  The in-editor picker overlay is deterministic and lists recent/project WAVs
+  plus a path field and Browse button.
+
+### UI event contracts (exact fields)
+`video_editor.audio.waveform.rendered`: asset_id, clip_id, bucket_count,
+peaks_rendered, generation_ms, display_ms. `drag.committed`: clip_id, from_us,
+to_us, raw_us, snap_us, snap_kind, snap_applied, elapsed_ms.
+`trim.committed`: clip_id, edge, old_us, new_us, raw_us, snap_us, snap_kind,
+snap_applied, elapsed_ms. `split.committed`: clip_id, new_clip_id, split_us,
+source_split_us, raw_us, snap_us, snap_kind, snap_applied, elapsed_ms.
+`volume.changed`: clip_id, value, elapsed_ms. `fade.changed`: clip_id,
+fade_in_us, fade_out_us, elapsed_ms. `keyframe.changed`: clip_id, action,
+keyframe_id, time_us, value (insert), elapsed_ms. `tempo.changed`:
+annotation_id, asset_id, bpm, beat_count, lyric_count, elapsed_ms.
+`lyric.added`: annotation_id, asset_id, lyric_id, time_us, text, lyric_count.
+`snap.changed`: enabled. `audition`: clip_id, timeline_us, source_us,
+output_frame, audio_sample_index, source_sample_index, sync_error, playing,
+enabled, audio_ok, audio_clip_id, mode (scrub/playback_start/playback/toggle/
+stop), elapsed_ms. `picker.opened`: candidate_count, recent_count.
+`file.imported`: path, source (drop/picker/native_picker), asset_id, clip_id,
+duration_us, track_id, timeline_start_us, elapsed_ms.
+
+### Input formats
+WAV remains the only accepted import in this slice; `.wav` is checked before
+submit and corrupt WAV still fails at the C08 kernel probe with
+`audio_editor.media.import.failed` and no asset/clip. Investigation of existing
+owners is recorded in `docs/evidence/creative-c08/c08-input-format-investigation.md`:
+existing miniaudio has built-in WAV/FLAC/MP3 decoders; OGG/Opus/AAC/M4A use
+the existing FFmpeg predecode path; no new decoder or dependency is added.

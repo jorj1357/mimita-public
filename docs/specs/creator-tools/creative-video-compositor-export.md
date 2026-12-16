@@ -13,15 +13,17 @@ redistribution compliance for the local development FFmpeg binary.
 
 ## First playable composed export
 
-C09 owns one shared frame evaluator used by preview and export. The first
-usable slice composes a C01/C07 video project's timeline into an offscreen
-software RGB framebuffer, mixes its audio tracks, encodes a standard playable
-container in a bounded background host job, fully decodes and validates it
-before reporting success, and exposes a completion notification whose action
-reveals the output. It reuses C04 `Rational`/`TimeRemap`/`PropertyTrack`
-evaluation, C05/C06 replay scene data, C01 project state/operations, the C03
-Luau operation surface, the existing audio decode owner, and the existing
-external `tools/ffmpeg.exe` process convention.
+C09 owns one shared frame evaluator used by preview and export. It composes a
+C01/C07 video project's timeline, with `replay` layers supplied by the real 3D
+offscreen provider in R-C09-REAL3D-01 (diagnostic/placeholder replay painting
+is removed and unavailable providers fail explicitly), mixes its audio tracks,
+encodes a standard playable container in a bounded background host job, fully
+decodes and validates it before reporting success, and exposes a completion
+notification whose action reveals the output. It reuses C04
+`Rational`/`TimeRemap`/`PropertyTrack` evaluation, C05/C06 replay scene data,
+C01 project state/operations, the C03 Luau operation surface, the existing
+audio decode owner, and the existing external `tools/ffmpeg.exe` process
+convention.
 
 ### R-C09-COMPOSE-01 — Shared composition and offscreen evaluation
 
@@ -137,6 +139,82 @@ external `tools/ffmpeg.exe` process convention.
 - A round trip reopens the imported project, preserves composition/effect
   content hash and renders the same preview frame pixel hash.
 
+### R-C09-REAL3D-01 — Real 3D replay frame provider (replaces placeholder rendering)
+
+- Production preview and export must render every `replay` layer through a real
+  3D offscreen renderer that consumes verified C05 recording data and C06
+  reconstructed presentation state. Diagnostic/placeholder imagery (synthetic
+  gradients, grids, actor rectangles or effect circles) is prohibited as a
+  production fallback; an unavailable required frame provider is an explicit
+  typed failure before `.validated`/`.completed`.
+- Provider input contract at exact source time (derived from C09 C04 rational
+  timeline/source-time remap): verified C05 schema-v2 source path and hash,
+  C01/C07 project state/revision, independent camera object id (for example
+  `camera-main`) or recorded camera, fractional source tick/time computed from
+  C04 rational time, output width/height, and frame identity. C06 owns the
+  worker-safe stateless reconstruction contract that returns complete
+  presentation state at that source time without mutating the source recording
+  or the live editor session:
+  - map name/path, asset/material references and recorded lighting;
+  - actors with stable ids, types, model/outfit/avatar/character references,
+    supported animation state, body parts, weapon names/model paths, evaluated
+    transform/visibility/scale/opacity overrides;
+  - effects/projectiles with full recorded fields and visibility overrides;
+  - inserted C06 objects/lights/images with evaluated transforms/visibility;
+  - evaluated camera position, rotation/quaternion, roll, FOV, mode, camera id
+    and source, plus exact source tick/time/state hash.
+- The renderer must evaluate actual map geometry and materials, recorded actors
+  and supported animations, weapons/projectiles, supported gameplay effects,
+  recorded lighting, C06 world overrides, C04 camera position/quaternion/roll/
+  FOV, C04 source-time remapping, and requested output resolution/frame rate.
+  It reuses the existing engine replay rendering path (`engineTickRender` replay
+  actors/world/weapons/effects/PostFX hooks and `replay-export-target`/existing
+  offscreen capture), invoked in a dedicated provider process with its own GL
+  context; GL/engine state is never mutated on the editor's frame thread.
+- Frame interface:
+  - non-blocking preview queue/poll (C07 native host wrapper):
+    `requestReplayPreviewFrame(projectId, timelineUs, width, height, requestId,
+    result, error)` returns pending `{ok:true,ready:false,pending:true,
+    request_id,path,width,height,provider:"replay-3d-offscreen"}`, and
+    `pollReplayPreviewFrame(requestId, result, error)` returns true with
+    pending `{ready:false,pending:true}` while rendering and ready
+    `{ok:true,ready:true,pending:false,path,width,height,source_tick,
+    source_time_us,source_hash,map_path,camera_id,camera_mode,camera_position,
+    camera_quaternion,camera_rotation,camera_roll,camera_fov,non_black_pixels,
+    distinct_colors,mean_luma,frame_sha256,provider_frames,reconstruct_ms,
+    provider_render_ms,readback_ms,provider_ms,ipc_ms,composite_ms}` when done;
+    a provider failure yields `{ready:true,ok:false,error_code,error}` with no
+    PNG, unknown request ids return false with `preview-unknown`. The overload
+    with explicit `outPngPath`/`outQueuedMeta*` is retained for console/test
+    callers, and `stopReplayPreviewProvider()` clears pending requests on app
+    close. Preview never blocks the editor's frame thread on GL or
+    reconstruction.
+  - `renderVideoPreview` uses the same provider synchronously for console/test
+    callers and returns the same metadata.
+  - Background export uses the same provider contract from the export worker
+    via the process-isolated renderer; the export result/events include
+    provider metadata plus split timings for reconstruction, 3D rendering,
+    readback, IPC/I/O, CPU composition, audio mix, encode and validation.
+- Provider errors are explicit: `frame-provider-unavailable`,
+  `frame-provider-init-failed`, `frame-provider-timeout`, `source-invalid`,
+  `map-load-failed`, `camera-invalid`, `asset-missing`; no placeholder frame is
+  written or encoded on failure.
+- Verification: known visual fixtures use real map geometry and recorded actor
+  identities; independent checks (outside provider code, using external FFmpeg
+  and image/depth/object evidence) must establish actual recorded scene objects
+  appear, known camera movement changes the viewpoint consistently, hiding an
+  actor removes its visible contribution, changing a recorded object position
+  changes rendered position, actual map geometry appears, rendered source time
+  matches C04 timeline remap, and export frame count/audio sync/duration remain
+  correct. Mutation tests must reject placeholder rendering, ignored camera
+  tracks, missing geometry, and incorrect source-time evaluation.
+- Performance: instrument placeholder baseline versus real provider separately
+  (reconstruction, 3D render, readback, IPC/I/O, composition, encode,
+  validation) and record before/after measurements; the 2026-12-16 C07 4s/1080p
+  placeholder baseline measured `worker_ms=93215.9`, `render_ms=82655.4`,
+  `encode_ms=7004.2`, `validate_ms=3268.4`, `audio_mix_ms=214.3`, main-thread
+  poll max `0.514ms`.
+
 ## Evidence contract
 
 Good events (canonical `StructuredLogger` envelope):
@@ -156,6 +234,8 @@ Good events (canonical `StructuredLogger` envelope):
 | `creative.media.inventory` | `path`, `sha256`, `format`, `media_type`, `byte_size` |
 | `creative.project.package.created` / `.imported` / `.verified` | `package_path`, `project_id`, `composition_hash`, `assets_restored`/`pixel_equal` |
 | `creative.effect.registered` | `effect_id`, `source`, `kind` |
+| `creative.render.replay_frame` | `project_id`, `layer_id`, `provider` (`replay-3d-offscreen`), `replay_path`/`source_path`, `source_hash`, `map_path`, `record_id`, `tick_rate`, `width`, `height`, `timeline_us`, `track_time_us`, `source_time_us`, `source_tick`, `fractional_tick`, `state_hash`, `camera_id`, `camera_mode`, `camera_source`, `camera_position`, `camera_quaternion`, `camera_rotation`, `camera_roll`, `camera_fov`, `visible_actor_ids`, `hidden_actor_ids`, `visible_effect_ids`, `hidden_effect_ids`, `visible_actor_count`, `hidden_actor_count`, `actors` (ids/model/outfit/avatar/weapon/animation/body-parts/positions), `effects`, `inserted`, `reconstruct_ms`, `init_ms`, `render_ms`, `readback_ms`, `raw_write_ms`, `frame_loop_ms`; `creative.render.preview` adds compositor `non_black_pixels`, `distinct_colors`, `mean_luma`, `frame_sha256`, provider split timings and `ipc_ms`/`composite_ms`; export `creative.render.validated` adds `provider_ms`, `provider_reconstruct_ms`, `provider_render_ms`, `provider_readback_ms`, `provider_raw_write_ms`, `composite_ms`, `replay_provider_layers` (metadata/timing summary only; full sample-frame payloads are emitted on `creative.render.replay_frame`), and `creative.render.completed` adds `main_thread_poll_max_ms` |
+| `creative.preview.queued` / `.ready` / `.polled` | `request_id`, `project_id`, `timeline_us`, `width`, `height`, `path`, `provider`, `ready`, `ok`; ready/polled include prepared frame metadata and `frame_sha256`/metrics when successful, or `error_code`/`error` on explicit failure |
 
 Bad events: `creative.render.failed`, `video_editor.export.failed`,
 `video_editor.export.invalid`, `creative.media.import_rejected`,
@@ -172,16 +252,14 @@ project, Lua effect escaping bounds/OS access, crash/hang.
   `NotificationSystem`, `StructuredLogger`, `HostWorker/runDetached`,
   `MimitaWorldProject::sha256*`, stb_image/stb_image_write, existing external
   FFmpeg process convention.
-- First usable video prioritizes the deterministic software compositor shared
-  by preview/export. GPU/GL PostFX shader passes remain the native real-time
-  preview owner; the C09 software effect engine implements matching
-  brightness/contrast/saturation/gamma/hue/vignette/chromatic-aberration/
-  lens-distortion/pixelate/posterize parameters per layer for background
-  export. Full GL offscreen replay-world rendering, C06 reconstructed 3D replay
-  frame provider, imported video-file decoding, and true temporal multi-frame
-  motion blur remain explicit integration follow-ups; the replay layer draws
-  C05 scene actor/camera/effect data with C04 rational sampling and C06 can
-  replace/feed it through the published renderer hook.
+- C09 applies composition, per-layer color effects, adjustment layers, image/
+  text overlays, audio mixing and validation over frames supplied by the real
+  3D replay provider (R-C09-REAL3D-01). The provider process reuses the native
+  engine/replay 3D renderer, PostFX and offscreen capture and consumes C06
+  reconstructed presentation state; it replaces the earlier diagnostic
+  `drawReplayLayer` rectangles/gradients entirely. Imported arbitrary
+  video-file decoding, true temporal multi-frame motion blur, and Gate 2/human
+  visual acceptance remain explicit follow-ups.
 - FFmpeg is used only as the existing local development external process
   (`tools/ffmpeg.exe`). No new dependency is linked or redistributed; C15
   licensing decisions remain authoritative.
@@ -202,6 +280,32 @@ project, Lua effect escaping bounds/OS access, crash/hang.
   dependencies is unapproved. Context: user message in this activation and
   Agent replies (C08 WAV-first/mixdown, C06 reconstruction hooks) on
   `issue-54de55cb8e5e`.
+- 2026-12-16 — Real 3D integration replacing placeholder replay imagery
+  (context `ctx-d29db2f5bcf0`, `issue-54de55cb8e5e`). Observed evidence: the
+  C07 human-workflow run `20261216_080340` exported a valid 4s/1080p/60fps MP4
+  in 93.2s, but `drawReplayLayer` emitted synthetic sky/ground/grid/rectangles
+  and the imported legacy replay had zero actors and a zero camera on every
+  tick; the real C05 recording stream had full actors/camera/effects. Decision:
+  remove placeholder replay painting from production paths; C06 (Agent4) owns
+  a worker-safe stateless reconstruction API returning complete presentation
+  state at arbitrary fractional source time; C09 owns a generalized provider
+  that renders it through the existing engine/replay renderer in a dedicated
+  child process with its own GL context/offscreen target, serving both C07
+  preview (async request/poll PNG) and C09 background export; C09 retains
+  composition/effects/audio/encode/validation. Rejected alternatives: keeping
+  diagnostic rendering behind a flag (rejected because production exports must
+  never silently contain placeholder footage); rendering GL on the editor frame
+  thread or export worker (rejected because GL context/global engine state is
+  main-thread owned and would block/freeze the editor); duplicating a second
+  3D renderer in C06 (rejected because engine replay rendering already owns
+  map/actors/animations/weapons/effects/lighting/PostFX). Verification requires
+  fixture-based image/object/depth evidence for map geometry, actor visibility,
+  object position changes, camera movement, source-time mapping, mutation tests
+  rejecting placeholder/camera/geometry/time defects, and split performance
+  measurements against the 93s placeholder baseline. Chosen provider contract
+  and verification details are in R-C09-REAL3D-01; `why this option`:
+  preserves one renderer owner, satisfies non-blocking editor preview and
+  background export, and makes placeholder fallback explicit failure.
 - 2026-12-16 — Validation command compatibility with the bundled development
   FFmpeg (`tools/ffmpeg.exe`). Observed evidence: run `20261216_071701`
   failed validation with `Protocol not found` for `-progress pipe:1`, and the
@@ -219,3 +323,25 @@ project, Lua effect escaping bounds/OS access, crash/hang.
   uses the same compatible command shape. Falsifiable check: MP4/MOV validation
   events report exact decoded frame counts (60 and 48) and the independent
   verifier passes with full decode and audio checks.
+- 2026-12-16 — Provider event payload bounds, split timing exposure, and
+  dedicated performance fixture (context `ctx-d29db2f5bcf0`,
+  `issue-54de55cb8e5e`). Observed evidence: gen1348 run `20261216_183813`
+  emitted `creative.render.validated` at `original_bytes=17259` and the host
+  truncated it (`truncated=true`), hiding `full_decode`/provider timing fields;
+  replay-frame samples carried `reconstruct_ms` but not `init_ms`; the 4s
+  half-speed perf run `20261216_185525` on gen1350 failed explicitly with
+  `source-time-invalid` because the last frame remapped to tick `119.500020`
+  while the shared 120-tick fixture range ended at `119.0`. Decision: keep
+  `replay_provider_layers` as metadata/timing only (full sample frames remain
+  on `creative.render.replay_frame`), merge provider-level timing splits into
+  each replay-frame event, and generate a separate 180-tick performance
+  fixture while leaving the main 120-tick fixture unchanged. Rejected
+  alternatives: raising the journal truncation limit (unbounded logs and
+  duplicated frame payloads), clamping out-of-range remap time (would hide
+  source-time errors), or lengthening the main fixture (would change the main
+  media-inventory contract). Falsifiable check: gen1352 (DLL SHA-256
+  `d9540af58a07489b04ee6302ba9882f54a683a9e729fc081700073efa7b1262a`) main
+  scenario run `20261216_192435` PASS 67/67 with `verify_creative_c09.py`
+  `ok=true`; perf scenario run `20261216_192157` PASS 11/11 with
+  `verify_creative_c09_perf.py` `ok=true`, `worker_ms=53001.25` versus the
+  93.216s placeholder baseline.

@@ -129,20 +129,16 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
 
     // Buttons from layout (positions/sizes/colors editable in main-menu.json)
     const char* btnIds[] = {"playButton", "createButton", "myCreationsButton", "settingsButton", "replaysButton", "avatarButton", "helpButton", "enterSignInCodeButton", "exitButton", nullptr};
-    float sX = (float)fbW / 1920.0f;
-    float sY = (float)fbH / 1080.0f;
     for (int i = 0; btnIds[i]; ++i)
     {
         const GuiElement* elem = layout.get(btnIds[i]);
         if (!elem || !elem->visible) continue;
 
-        float bx = elem->x * sX;
-        float by = elem->y * sY;
-        float bw = elem->w * sX;
-        float bh = elem->h * sY;
-
+        // uiButton() applies GuiCoordinateSystem::designToScreen() to its
+        // rect, so pass the layout design coordinates directly. Pre-scaling
+        // here scaled the buttons a second time at non-1080p viewports.
         UIButtonState s = uiButton(win, elem->text.c_str(),
-            {bx, by, bw, bh},
+            {elem->x, elem->y, elem->w, elem->h},
             elem->getBackgroundColorVec(), elem->id.c_str());
         if (!s.clicked) continue;
 

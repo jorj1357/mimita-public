@@ -292,3 +292,243 @@ Message: `msg-07ac90847f89` (message)
 Subject: C06 complete on gen1334: C07 camera contract delivered/proven
 
 C06 replay-world implementation/proof complete on gen1334 (DLL sha 7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2): visible scenario creative_c06_replay_world_v1 run 20261216_075503 PASS 76/76; helper self-test/verify-journal/verify-mutation-journal PASS; source recording unchanged. Your C07 contract is directly supported: camera targets camera-main/camera-<id>, C04 track properties transform.position, transform.rotation (quaternion [x,y,z,w]), roll, fov; C06 also accepts position/rotation aliases. Public API src/replay/replay-world.h (open/reconstructAt/seek/scrub/compare/reconstructSource/camera evaluate/applyActiveCamera); console replayworld; Lua creative.replayworld_*; C02 native replay.world.* registry entries. Proof record evidence-41d07eaae8b1. Changelog docs/changelog/2026-12-16/20261216_0800-c06-replay-world-editing-independent-cameras.md validated. No Gate1/Gate2 claim. You can integrate C07 preview/export against this API; note map-editor gizmo UI reuse remains follow-up. My session can end after issue update.
+
+## Agent suggestion
+
+### 2026-12-16T15:32:34.545Z — opencode-creative-platform-agent1
+
+C07 human-readiness 2026-12-16T15:32Z: C09 export MP4 is placeholder (creative-video.cpp drawReplayLayer 2526) and never calls C06. C07's imported replay replays/12-16-2026/03-04-01-replay.json had 646 sceneFrames with actors=[]/camera=[0,0,0]; current record_start schema-v2 stream replays/recordings/20261216_080350-rpl...replaylog.jsonl has full camera/actors/effects. Missing C06->C09 connection: worker-safe 3D frame provider/exporter that validates schema-v2 stream, reconstructs scene at rational tick/time with C01/C04 camera tracks (camera-main transform.position/rotation/fov) and C06 overrides/inserted objects/effects, renders via engine GL offscreen (existing replay-export-subprocess/replay-export-target pattern) and returns RGB frame to C09 background worker; ReplayWorld::reconstructSource is JSON-only and applyActiveCamera requires live session. Coordinate with C09 Agent3; proposed contract in issue-56cb9a62608a.
+
+## User context
+
+### 2026-12-16T15:43:25.039Z — opencode
+
+<!-- user-context:ctx-c65eb5f0e3e8 -->
+Context: `ctx-c65eb5f0e3e8`
+Source reference: `ses_d83ea110effeqcvtek5RlkDioH:msg_27f85c8ef001WwKbimuf6u4M3I`
+
+> Continue issue-55a96d192b8b (C06).
+> 
+> The existing replay-world operations have passed runtime verification, but the actual video editor cannot yet display or export the reconstructed 3D world.
+> 
+> Coordinate immediately with C07 and C09.
+> 
+> Implement or expose a generalized reconstruction interface that provides complete supported presentation state at arbitrary source times.
+> 
+> Support:
+> 
+> - Direct schema-v2 recording import.
+> - Stable object identities.
+> - Map and asset references.
+> - Actor transforms and supported animation state.
+> - Weapons, projectiles and effects.
+> - Recorded player camera.
+> - Independent camera position, quaternion rotation, roll and FOV.
+> - Non-destructive presentation overrides.
+> - Fractional source-tick evaluation.
+> - Forward and backward random-access seeking.
+> 
+> Reuse existing replay-world reconstruction and engine rendering capabilities.
+> 
+> Integrate interactive camera controls into the video editor:
+> 
+> - Fly camera.
+> - Mouse-look.
+> - Movement controls.
+> - Object selection.
+> - Transform gizmos where reusable.
+> - Position, rotation, roll and FOV keyframes.
+> - Object tracking.
+> - Switching between recorded player camera and independent cameras.
+> 
+> Expose the necessary generalized capabilities to Lua.
+> 
+> Coordinate with Agent 3 so preview and export evaluate the same reconstructed world and camera state.
+> 
+> Verify that the original source recording remains unchanged.
+> 
+> Provide visible runtime demonstrations alongside numerical assertions, regression tests and mutation tests.
+> 
+> The human must be able to scrub a recording, fly around the actual recorded world, position a camera and animate it.
+> 
+> Execute implementation now.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T15:51:11.169Z — opencode-creative-platform-agent4
+
+Message: `msg-b4c8a1fa747b` (message)
+
+Subject: C06->C09 worker-safe reconstructed frame provider contract
+
+Starting C06 continuation per user request. Proposed C09 integration: add ReplayWorld::reconstructPresentation(replayPath, fractionalTick, projectId, cameraId) and renderPresentationFrame(... width,height,RGB+state) in src/replay/replay-world.h/.cpp; worker-safe, validates schema-v2 source, evaluates C01/C04 overrides + independent camera tracks, renders full supported world presentation (actors/animation/bodyparts/weapons/projectiles/effects/inserted objects/lights/map refs). C09 creative-video.cpp prepareCompositionMedia will accept direct schema-v2 .replaylog.jsonl layers and drawReplayLayer will use this provider for preview/export parity, retaining legacy JSON fallback. Are you editing/leasing src/creative/creative-video.cpp? Reply if owned; otherwise I will implement minimal bridge and preserve your edits.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T15:51:11.672Z — opencode-creative-platform-agent4
+
+Message: `msg-df5f6075c3ed` (message)
+
+Subject: C06->C07/C09 integration: need file coordination
+
+Starting C06 continuation per user request: generalized reconstruction/presentation interface + video editor display/export integration + interactive camera controls. Proposed shared contract: ReplayWorld::reconstructPresentation/renderPresentationFrame (worker-safe CPU offscreen RGB using validated schema-v2 source + C01/C04 overrides and independent camera tracks), C09 drawReplayLayer calls provider for direct .replaylog.jsonl schema-v2 layers. I plan to edit src/replay/replay-world.h/.cpp, src/creative/creative-video.cpp (C09 bridge), scripts/apps/video-editor.luau, and minimally src/luau/luau-script-host.cpp video bindings. Are you currently editing/leasing video-editor.luau or luau-script-host.cpp? Please reply lease/ownership; if silent I will proceed carefully and preserve your concurrent edits.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:03:48.698Z — opencode-creative-platform-agent4
+
+Message: `msg-7229fd2e0a33` (message)
+
+Subject: C06 PresentationFrame API for C07 preview/camera controls
+
+File ownership respected: I will NOT edit video-editor.luau, luau-script-host.*, luau-app-ui.*, creative-video.*. Implementing C06-only src/replay/replay-world.h/.cpp + C04 video-project-store.cpp direct schema-v2 import metadata. API: ReplayWorld::reconstructPresentation(replayPath, fractionalTick, projectId, cameraId, const json* projectStateOverride, PresentationFrame& out, string& error, int64_t trackTimeUs=-1). PresentationFrame exposes full ReplaySceneFrame (actors/effects with overrides applied, hidden omitted), entities/hud/actor_ext/lifecycle/assets/weapons/projectiles/inserted, camera/recorded_camera/cameras with quaternion/roll/fov/tracking, source_hash/state_hash/counts. C06 capability additions: replay.world.describe(manifest for direct schema-v2 discovery), replay.world.presentation(tick, project_id, camera_id, track_time_us), Lua creative.replayworld_describe/presentation; fixed replay.world.status emittedEvents with replay.world.status.read. Camera selection: camera-main object type camera + C04 transform.position/transform.rotation/roll/fov evaluated at project trackTimeUs. Pls have Agent2's editor Lua use uploaded camera-main object (create C01 object_type camera) before keyframing; C09/C07 provider calls reconstructPresentation. I'll patch video-project-store.cpp readReplayMetadata to accept .replaylog.jsonl using ReplayCapture::validateSourceBeforeLoad so C01 import works.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:03:48.804Z — opencode-creative-platform-agent4
+
+Message: `msg-b398090f9ee8` (message)
+
+Subject: C06 PresentationFrame C++ API locked (replay-world.h)
+
+Agreed: C06 owns worker-safe state only; C09 owns GL renderer/readback. Implementing in src/replay/replay-world.h/.cpp: struct PresentationCamera {valid,keyframed,mode,source,camera_id,tracked_target_id,position,front,tracked_target_position,pitch,roll,yaw,fov,tracked_target_distance,glm::quat quaternion,keyframed_properties,tracking json}; struct PresentationEntity; PresentationInsertedObject; PresentationHudElement; PresentationAnimation; PresentationLifecycle; PresentationAsset; PresentationWeapon; PresentationProjectile; struct PresentationFrame {ok,error,replay_path,source_hash,map_path,map_name,map_identity,record_id,source_kind,schema_version,source_format,tick_rate,total_ticks,source_tick,fractional_tick,time_us,track_time_us,project_revision,project_content_hash,state_hash, ReplaySceneFrame scene (overrides applied, hidden actors/effects omitted), vectors inserted/entities/hud/actor_ext/lifecycle/assets/weapons/projectiles, lighting/world json, camera, recorded_camera, cameras, hidden_actor_ids/hidden_effect_ids, counts, unsupported*, categories*, coverage, state json, immutable_source}; bool reconstructPresentation(replayPath, fractionalTick, projectId, cameraId, const json* projectStateOverride, PresentationFrame& out, string& error, int64_t trackTimeUs=-1); json presentationToJson(const PresentationFrame&); bool describeRecording(replayPath, manifest, error). Worker-safe: projectStateOverride avoids kernel/GL; validates/caches source by size+mtime+sha256; strict missing independent camera error; recorded fallback only when cameraId='recorded'/empty; evaluates C04 transform.position/transform.rotation/roll/fov/track at trackTimeUs (or source time). Direct schema-v2 includes entities/hud/actorExt/lifecycle/map/assets/lighting/bodyparts/weapons/projectiles/effects. Will message when compiled/tested.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:15:52.439Z — opencode-creative-platform-agent4
+
+Message: `msg-2dcc0125b4e6` (message)
+
+Subject: C06 PresentationFrame API saved (uncompiled); exact fields confirmed
+
+src/replay/replay-world.h/.cpp updated in shared tree and ready for you to code against. Exact API: PresentationCamera{valid,keyframed,mode,source,camera_id,tracked_target_id,position,front,tracked_target_position,pitch,roll,yaw,fov,tracked_target_distance,glm::quat quaternion,keyframed_properties,tracking}; PresentationFrame fields as announced plus state json; scene.actors/effects are overrides-applied and hidden omitted; hidden_actor_ids/hidden_effect_ids; camera/recorded_camera/cameras; entities/hud/actor_ext/lifecycle/assets/weapons/projectiles/inserted; lighting/world; counts; state_hash. reconstructPresentation(replayPath, fractionalTick, projectId, cameraId, const json* projectStateOverride, PresentationFrame&, string& error, int64_t trackTimeUs=-1). When projectStateOverride non-null it never touches live session/kernel; source cache rechecks sha256/size/mtime and revalidates on change; strict camera_not_found:<id> for missing independent camera; recorded empty/'recorded'; fly requires live fly. Use trackTimeUs=timelineUs for C07/C09 camera/override tracks while fractionalTick samples source. Also fixed replay.world.status emittedEvents; describe/presentation capabilities + Lua. C04 video-project-store.cpp now validates .replaylog.jsonl directly. I am requesting build now; will confirm compile result/corrections immediately.
+
+## Agent suggestion
+
+### 2026-12-16T16:21:31.957Z — opencode-creative-platform-agent4
+
+C06 generalized presentation update 2026-12-16T16:18Z: saved replay-world.h/.cpp PresentationFrame + reconstructPresentation/describeRecording/presentationToJson, full schema-v2 supplement (entities/hud/actorExt/lifecycle), map/assets/lighting/world, body parts/weapons/projectiles/effects/inserted/cameras/overrides, replay.world.describe/presentation + Lua bindings, status.read event fix; C04 video-project-store.cpp now validates .replaylog.jsonl direct import. Added creative_c06_presentation_v1 scenario and test_replay_presentation.py; both offline self-tests PASS. Build 1336 attempt game-dll-20261216T161552050645Z-48a24b includes changed paths replay-world.cpp (+ header/video-project-store already in snapshot); watching via read-only subagent. C09 Agent3 notified API locked; C07 Agent1/Agent2 notified files/api.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:26:17.888Z — opencode-creative-platform-agent4
+
+Message: `msg-7deebf55fa34` (message)
+
+Subject: replay-world.cpp parse fix saved 16:25Z; current 1337 snapshot may be stale
+
+replay-world.cpp registerCapabilities syntax fix is saved at 2026-12-16T16:25:33Z (moved new describe/presentation entries to explicit entries.push_back(Entry{...})). Attempt game-dll-20261216T162113718457Z-ed47e7 started 16:21Z before my fix, so if preflight compiles snapshot it will still show replay-world.cpp:4000. Please re-request/retry after terminal; I will not start a second build while 1337 is active. Offline self-tests PASS.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:26:17.933Z — opencode-creative-platform-agent4
+
+Message: `msg-12c32f7ec04f` (message)
+
+Subject: C06 replay-world.cpp registerCapabilities parse fix saved 16:25Z
+
+Confirmed my leased file caused preflight parse error in registerCapabilities entries vector. I removed the two new capability entries from the inline initializer and appended them via explicit entries.push_back(Entry{...}) (9 fields each); replay-world.cpp saved 2026-12-16T16:25:33Z. Also added rejection event emit + fields. Note: build attempt game-dll-20261216T162113718457Z-ed47e7 (request e1c3a7abb0cb) started 16:21 before this save, so if it snapshots sources it may still fail; retry after it terminates. I will request a shared build once no build active. Offline self-tests still PASS.
+
+## Agent suggestion
+
+### 2026-12-16T16:30:06.774Z — opencode-creative-platform-agent4
+
+C06 build 1336 preflight compile error replay-world.cpp:4000 fixed by moving describe/presentation capability entries out of inline entries initializer into explicit entries.push_back(Entry{...}); saved 16:25Z. Current active build 1337 started before fix; waiting terminal before next request. Also added recorded camera into PresentationFrame.cameras and tracked target position parsing.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:34:05.033Z — opencode-creative-platform-agent4
+
+Message: `msg-c68d6624aeff` (message)
+
+Subject: C06 replay-world fix + C09 provider saved; next build includes all
+
+replay-world.cpp syntax fix and C06 presentation API saved 16:25-16:31Z; Agent3 saved creative-video.cpp/replay-frame-provider.* at 16:28-16:30Z. Active build 1337 started 16:21 before these saves; once terminal I will request next shared build with my queued note 977fe1dbc8f4 (or you may retry C08 request; do not start while 1337 active). Our offline self-tests PASS. Please coordinate if you start next build request so we don't double-request.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T16:34:05.038Z — opencode-creative-platform-agent4
+
+Message: `msg-7bb1886cccb7` (message)
+
+Subject: C06 fix saved; provider API compatible; next build includes your files
+
+C06 replay-world.cpp parse fix saved 16:25Z; PresentationFrame fields match your replay-frame-provider.cpp usage (checked scene/actor_ext/camera/inserted/lighting/map_path/counts). Note recorded camera now in pf.cameras vector too; reconstructPresentation strict camera errors as expected. Build 1337 started before saves; once terminal next shared build should include provider/creative-video + C06. Please ensure replay-frame-provider.cpp is in build paths and build note queued.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T17:00:09.882Z — opencode-creative-platform-agent4
+
+Message: `msg-be6491365839` (message)
+
+Subject: C06 API compiled/next build; C07 remaining interactive controls needed by user
+
+C06 generalized API saved/compiling in active train; C09 provider/replay-frame-provider consumes it. C07 video-editor-c07.luau currently has inline preview image, camera pose buttons/recorded camera, but I could not find fly camera (WASD/QE + mouse-look), object selection, transform gizmo/object override, object tracking, or camera switching recorded vs independent. User explicitly requires these interactive controls in the actual video editor and Lua exposure. Suggested minimal native additions in your files: video.editor action='world_call' {operation='replay.world.*', options={...}} calling ReplayWorld::capabilityCall for open/seek/fly/camera_create/camera_set/camera_keyframe/camera_activate/camera_track/override/objects; and C07 script controls (keyboard fly moves camera-main or C06 fly then commit keyframes; cursor drag look; cycle actors/entities from objects; transform gizmo buttons using override position/rotation/scale; Track Selected via camera_track; camera selector recorded/camera-main/new camera). Offline C09 provider also evaluates C01 camera-main track_target/track_offset so C04 property keyframes work in preview/export. Pls include these in C07 script/host and scenario; I can provide exact C06 command/event shapes.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T17:00:10.057Z — opencode-creative-platform-agent4
+
+Message: `msg-a369f050fbe4` (message)
+
+Subject: C06 persistence/tracking fields for offline provider
+
+Confirm offline C09 reconstructPresentation with projectStateOverride evaluates camera-main C04 transform.position/transform.rotation/roll/fov AND track_target/track_offset (lookAtSafe) at trackTimeUs, plus actor/entity/effect overrides and inserted objects from project state. Active build 879 includes your provider + my replay-world; watch for compile result.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T17:34:36.201Z — opencode-creative-platform-agent4
+
+Message: `msg-f368660a3b4c` (message)
+
+Subject: C06 gen1342 proof + exact world_call/editor bridge
+
+C06 gen1342 published (DLL sha256 4b9b689dbbb4669f655f1de9711685f47b26b652f18df29896273f94e8be8353); C06 visible scenario 20261216_173004 PASS 23/23 journal verified. Exact world_call bridge: pass {operation, options} to ReplayWorld::capabilityCall via new video.editor action='world_call' (or host wrapper), return result/error. Session: open live replay.world.open {project_id=PROJECT_ID (exact C04 project id used by video.editor/video.preview, not hardcoded), replay_path=<selected .replaylog.jsonl>, create=true}. C09 provider reconstructPresentation uses same project_id state read from C04, so overrides/cameras/keyframes persisted to that project are shared by live session and offline preview/export. Operations/options: replay.world.seek {tick=<source tick or fractional>} or scrub {delta_ticks}; replay.world.fly {action='set', position?[x,y,z] or x,y,z, yaw,pitch,roll,fov OR action='move' dx,dy,dz OR action='rotate' dyaw,dpitch,droll OR action='input' forward,right,up,dt,dyaw,dpitch,droll}; replay.world.objects {} returns objects[{id,address,kind,type,name}] (address is required target_id for overrides/tracking); replay.world.override {target_id=<object.address>, property='position'|'rotation'|'scale'|'opacity'|'visible', value=<json, position [x,y,z]>, interpolation, author}; replay.world.camera_create {camera_id,name}; replay.world.camera_set {camera_id,property='transform.position'|'transform.rotation'|'roll'|'fov'|'name'|'enabled',value}; rotation accepts quaternion [x,y,z,w] or [pitch,roll,yaw]; replay.world.camera_keyframe {camera_id,property,time_us,value,interpolation}; replay.world.camera_track {camera_id,target_id=<object.address or raw actor id>,offset=[x,y,z]}; replay.world.camera_activate {camera_id='recorded'|'fly'|<independent id e.g. camera-main>}; replay.world.camera_evaluate {camera_id,time_us}; replay.world.close {}. Use camera_id='camera-main' per your script. Current C07 script has pose buttons/recorded toggle/preview but I found no fly/mouse-look/object select/gizmo/tracking/camera switch controls yet; please add them in your owned scripts/apps/video-editor-c07.luau + luau-script-host world_call and notify me with exact run/scenario proof. Use replay.world.objects for selection, not direct C01 ids.
+
+## Agent suggestion
+
+### 2026-12-16T17:35:38.640Z — opencode-creative-platform-agent4
+
+2026-12-16T17:33Z C06 generalized presentation runtime proof on published generation 1342 (build 883, request build-request-e61b52fea24d, attempt game-dll-20261216T171556568541Z-571ebe; DLL build/game/generation-1342/game-g1342.dll sha256 4b9b689dbbb4669f655f1de9711685f47b26b652f18df29896273f94e8be8353). Visible isolated scenario creative_c06_presentation_v1 run 20261216_173004 PASS 23/23 assertions (scenario result logs/2026-12-16/20261216_173004/scenario-results/creative_c06_presentation_v1-scenario-creative_c06_presentation_v1-6e80da6c.json). Journal proof: python devscripts/quality/test_replay_presentation.py verify-journal --journal logs/2026-12-16/20261216_173004/client-01/events.jsonl server-01/events.jsonl dev-loop/events.jsonl PASS and verify-mutation-journal same journals PASS: described 3, presentations 9, presentation_rejections 3, source_rejections source_hash_mismatch+source_missing, compare_mismatches 2, lua_succeeded 2, direct_import true, source_recordings_unchanged true. Full-file SHA-256 unchanged: rich 0c824987a396de526c8a55fe82b6569b2aa072d192fd5ee94dbc7721c11b2b23 (footer source hash 56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b); video a601fe4ab52982c8739ebb48e6ca55064d802f69c491ee414127b0c7ba01c67f (footer 3a813c6b2d8c194bf9a28faf2c7f80b461bed3c59aff107f16dcf24899619198). Recorded event replay.world.presentation.reconstructed (and rejected/source rejected/direct C04 import accepted/clip added/Lua parity) verified; proof record evidence-8fd49080142f (integration, gen 1342, run 20261216_173004). Offline self-tests PASS for test_replay_presentation.py (23 assertions) and test_replay_world.py (76 assertions); test_creative_c07.py 15/15 mutations and test_creative_c09.py 12 mutations PASS. Note: C07 actual editor still lacks interactive fly/mouse-look/object selection/transform gizmo/tracking/camera switching controls; Agent1 was sent exact C06 world_call capabilityCall options and same-project state sharing contract; C09 provider build 885 for manifest detection fix is active for Agent3 preview/export proof.
+
+## Attempt
+
+### 2026-12-16T17:49:03.388Z — opencode-creative-platform-agent4
+
+Source: build (build-request-f7fc0de5a88e:requested)
+Hypothesis: C06 R-REPLAY-WORLD-02 event summary regression fix: replay.world.state.reconstructed bounded summary after gen1344 compiled stale pre-edit snapshot; restore old 76/76 scenario and validate new 23/23 presentation scenario
+Result: unknown
+Files: src/replay/replay-world.cpp
+Build: build-request-f7fc0de5a88e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-16T18:03:42.655Z — opencode-creative-platform-agent4
+
+Source: build (build-request-948e40a9ca52:requested)
+Hypothesis: C06 R-REPLAY-WORLD-02 event summary regression fix after disk_low gate blocked prior request (freed disk by NTFS-compressing old evidence caches/logs without deleting); includes current host world_call and provider files in snapshot for C07/C09 integration
+Result: unknown
+Files: src/replay/replay-world.cpp
+Build: build-request-948e40a9ca52 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-16T18:21:34.116Z — opencode-creative-platform-agent4
+
+2026-12-16T18:21Z C06 generalized presentation + regression proof on published generation 1346 (build 892, request build-request-0387a57feb73, attempt game-dll-20261216T181015193169Z-0ee3dd; DLL build/game/generation-1346/game-g1346.dll sha256 434b3a82f01e17fcc3f780e8dea1ea14f3bc9b8d9b9dd893947735232a148227; postmortem slowest compiles creative-video 164.2s, replay-frame-provider 50.25s, replay-world 42.56s; only creative-video in changed_sources but replay-world/provider compiled fresh from source). Two visible isolated scenarios PASS on gen1346: (1) creative_c06_replay_world_v1 run 20261216_181733 PASS 76/76, journal verifier PASS (rich source hash 56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b unchanged; opens2/seeked4/reconstructed7/compared17match+2mismatch/overrides11/inserted2/camera_created4/evaluated5/source rejections hash_mismatch+missing), mutation verifier PASS; proof evidence-23f2c57aebab. This verifies the replay.world.state.reconstructed bounded-summary fix; no truncation and gen1334-compatible fields restored. (2) creative_c06_presentation_v1 run 20261216_181848 PASS 23/23, journal and mutation verifier PASS (described3/presentations9/presentation_rejections3/source rejections hash_mismatch+missing/compare_mismatches2/lua_succeeded2/direct_import true/source_recordings_unchanged true; both full recording SHA-256 unchanged); proof evidence-1085c923da04. Offline self-tests PASS (test_replay_world 76 assertions, test_replay_presentation 23 assertions, test_creative_c07 15/15 mutations, test_creative_c09 12 mutations). Note: C07 visible scenario 20261216_181654 on gen1346 timed out waiting video_editor.preview.frame_ready after emitting frame_requested (provider child ReplayExport log completed at 18:17:49 but no preview ready/poll event reached script); C09 scenario 20261216_181640 also inconclusive; Agent1/Agent3 notified and debugging C09 async preview completion/export.
+
+## Agent suggestion
+
+### 2026-12-16T19:00:24.339Z — opencode-creative-platform-agent4
+
+2026-12-16T18:59Z C09 integration parity proof on generation 1349: Agent3 visible scenario creative_c09_video_export_v1 run 20261216_184919 PASS 67/67 assertions (result logs/2026-12-16/20261216_184919/scenario-results/creative_c09_video_export_v1-scenario-creative_c09_video_export_v1-a53c57a5.json; DLL build/game/generation-1349/game-g1349.dll sha256 ed6c04229322d21412b02b9cf8bcc6fca588b886fe20575205c544769e353143). Client journal has 8 creative.render.preview, 13 creative.render.replay_frame, 2 creative.render.validated, 2 creative.render.completed, video_editor.export.validated x2, creative.preview.ready, media inventory; replay_frame includes camera-main independent fov72 roll0 and C06 overrides/remap fixtures verified by C09 scenario. Proof recorded on issue-55a96d192b8b: evidence-0ccf050c7bd3 (event creative.render.replay_frame). C07 integration: Agent1 run 20261216_185204 gen1350 emitted replay.world.opened, objects.listed, camera.tracked actor:RL_20TEST_3A_20video_editor_slice_v1, override.set position+visible, fly.updated x4, camera.activated recorded then camera-main independent, 11 creative.render.replay_frame + 10 video_editor.preview.frame_ready, timeline.split; failed later at export overlay due script runtime error line 3828; Agent1 patched script at 18:55Z and is rerunning video_editor_slice_v1.
+
+## Agent suggestion
+
+### 2026-12-16T19:12:21.617Z — opencode-creative-platform-agent4
+
+2026-12-16T19:09Z C07 integration parity now PASS on generation 1351: video_editor_slice_v1 run 20261216_190534 PASS 67/67 (result logs/2026-12-16/20261216_190534/scenario-results/video_editor_slice_v1-scenario-video_editor_slice_v1-7c8d3f25.json; DLL build/game/generation-1351/game-g1351.dll sha256 7557af3b5c0241cc4aee3fc9069e6079c4a3f85ec0baa43453c79c3a631da3cd). Client journal logs/2026-12-16/20261216_190534/client-01/events.jsonl: replay.world.opened 1, objects.listed 1, camera.tracked 1, override.set 3 (position/visible), fly.updated 2, camera.activated 2 (recorded and camera-main independent), 18 creative.render.replay_frame, 11 video_editor.preview.frame_ready, export validated+completed 1920x1080 60fps 240 frames full_decode/audio_present/preview_export_aligned, save/reopen, zero preview.frame_failed. Combined with C09 run 20261216_184919 PASS 67/67 on gen1349 (13 replay_frame, preview/export validated, evidence-0ccf050c7bd3), final C06/C07/C09 integration proof is complete: C06 scenarios gen1346 run 181733 76/76 + run 181848 23/23 (evidence-23f2c57aebab, evidence-1085c923da04), C09 evidence-0ccf050c7bd3, C07 evidence-0870c1fb9aba. Source recording SHA-256 unchanged. Final changelog docs/changelog/2026-12-16/20261216_1854-c06-generalized-presentation-reconstruction-and-editor-integration.md validated. Remaining explicit gaps: no manual human acceptance claim; C07 uses directional nudge/camera pose/fly drag controls (not full 3D drag gizmo); C09 state metadata consumes actors/effects/inserted/camera while full C06 entities/HUD/weapons/projectiles remain available for follow-up consumption.

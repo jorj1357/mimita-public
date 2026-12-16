@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "creative_c09_video_export_v1",
-  "description": "C09 first usable composed video export: C07/C01 video project with replay scene layer, image/text overlays, adjustment layers (monochrome/invert), brightness keyframed via C04, contrast/saturation/motion blur/chromatic/vignette, Lua-authored color matrix effect, music mix, background FFmpeg MP4/MOV export with full-decode/frame/audio/alignment validation, notification/open output, media probe valid+corrupt inventory, missing-media rejection, portable package roundtrip, unsupported AVI rejection.",
+  "description": "C09 real 3D replay frame provider integration: verified C05 schema-v2 fixture + C06 reconstructed presentation rendered through the real engine offscreen renderer for C07 preview and background export, C04 camera position/quaternion/roll/FOV and half-speed source-time remap, recorded actor hide/move mutation fixtures, explicit provider failure for unsupported legacy replay, non-blocking async preview request/poll, compositor effects/adjustment layers/Lua effect, background MP4/MOV export with full-decode/frame/audio-sync validation, media probe valid/corrupt inventory, portable package roundtrip and unsupported AVI rejection.",
   "proof_grade": true,
   "launch": {
     "profile": "rpg-grasslands",
@@ -9,7 +9,7 @@
     "map": "grasslands",
     "run_scope": "isolated",
     "visibility": "visible",
-    "visible_reason": "C09 visible runtime proof: in-game terminal creates video project, renders preview, runs background MP4/MOV export with notification, probes media and verifies portable package",
+    "visible_reason": "C09 real 3D provider runtime proof: in-game terminal renders real offscreen 3D replay previews/export from schema-v2 fixtures with C04 camera/remap and C06 overrides, runs background MP4/MOV export, async preview poll, media probes and portable package verify",
     "reuse_matching_run": false
   },
   "setup": [
@@ -121,6 +121,76 @@
       "delay_ms_after": 700
     },
     {
+      "id": "c09_preview_cam_0ms",
+      "command": "video_export_preview",
+      "args": [
+        "c09_export_demo",
+        "0",
+        "--out",
+        "replays/exports/c09-demo/verify_cam_0ms.png"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_cam_0ms_frame",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.replay_frame",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 0,
+        "source_time_us": 0,
+        "camera_id": "camera-main"
+      }
+    },
+    {
+      "id": "await_cam_0ms_preview",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.preview",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 0,
+        "width": 320,
+        "height": 180
+      }
+    },
+    {
+      "id": "c09_preview_cam_1500ms",
+      "command": "video_export_preview",
+      "args": [
+        "c09_export_demo",
+        "1500000",
+        "--out",
+        "replays/exports/c09-demo/verify_cam_1500ms.png"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_cam_1500ms_frame",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.replay_frame",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 1500000,
+        "source_time_us": 1500000,
+        "camera_id": "camera-main"
+      }
+    },
+    {
+      "id": "await_cam_1500ms_preview",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.preview",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 1500000,
+        "width": 320,
+        "height": 180
+      }
+    },
+    {
       "id": "c09_cap_describe",
       "command": "functions",
       "args": [
@@ -141,6 +211,19 @@
       "delay_ms_after": 800
     },
     {
+      "id": "await_mid_provider_frame",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.replay_frame",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 1000000,
+        "source_time_us": 1000000,
+        "source_tick": 60,
+        "camera_id": "camera-main"
+      }
+    },
+    {
       "id": "await_preview",
       "wait_for_event": "creative.render.preview",
       "timeout_seconds": 20,
@@ -148,6 +231,273 @@
         "project_id": "c09_export_demo",
         "width": 320,
         "height": 180
+      }
+    },
+    {
+      "id": "c09_create_hide_project",
+      "command": "creative",
+      "args": [
+        "create",
+        "c09_verify_hide",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_hide_demo_compose",
+      "command": "video_c09_demo_compose",
+      "args": [
+        "c09_verify_hide"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_hide_lua_effect_define",
+      "command": "luau_eval",
+      "args": [
+        "local r=creative.submit({project_id='c09_verify_hide',operation_type='create',operation_id='hide-lua-fx-def',author='local',target_object_id='lua_fx_violet',args={object_type='effect_definition',properties={effect_id='lua_violet',name='Lua Violet Tint',description='Lua-authored bounded color matrix effect',kind='color_matrix',matrix={0.82,0.12,0.28,0.04,0.16,0.62,0.22,0.04,0.46,0.18,1.02,0.04}}}}) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c09_hide_actor_track",
+      "command": "luau_eval",
+      "args": [
+        "local function op(t) local r=creative.submit(t) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason)) return r end op({project_id='c09_verify_hide',operation_type='property.define',operation_id='hide-pd',author='local',target_object_id='actor:npc_1',target_property='visible',args={type='boolean'}}) op({project_id='c09_verify_hide',operation_type='property.keyframe',operation_id='hide-kf',author='local',target_object_id='actor:npc_1',target_property='visible',args={action='insert',keyframe_id='hide0',time_us=0,value=false,interpolation='constant'}})"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_preview_hide_actor",
+      "command": "video_export_preview",
+      "args": [
+        "c09_verify_hide",
+        "1000000",
+        "--out",
+        "replays/exports/c09-demo/verify_hide_actor_1000ms.png"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_hide_actor_frame",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.replay_frame",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_verify_hide",
+        "timeline_us": 1000000,
+        "hidden_actor_count": 1,
+        "visible_actor_count": 1
+      }
+    },
+    {
+      "id": "c09_create_move_project",
+      "command": "creative",
+      "args": [
+        "create",
+        "c09_verify_move",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_move_demo_compose",
+      "command": "video_c09_demo_compose",
+      "args": [
+        "c09_verify_move"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_move_lua_effect_define",
+      "command": "luau_eval",
+      "args": [
+        "local r=creative.submit({project_id='c09_verify_move',operation_type='create',operation_id='move-lua-fx-def',author='local',target_object_id='lua_fx_violet',args={object_type='effect_definition',properties={effect_id='lua_violet',name='Lua Violet Tint',description='Lua-authored bounded color matrix effect',kind='color_matrix',matrix={0.82,0.12,0.28,0.04,0.16,0.62,0.22,0.04,0.46,0.18,1.02,0.04}}}}) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c09_move_actor_track",
+      "command": "luau_eval",
+      "args": [
+        "local function op(t) local r=creative.submit(t) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason)) return r end op({project_id='c09_verify_move',operation_type='property.define',operation_id='move-pd',author='local',target_object_id='actor:player',target_property='position',args={type='position'}}) op({project_id='c09_verify_move',operation_type='property.keyframe',operation_id='move-kf',author='local',target_object_id='actor:player',target_property='position',args={action='insert',keyframe_id='move0',time_us=0,value={1.95,-60.25,3.2},interpolation='constant'}})"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_preview_move_actor",
+      "command": "video_export_preview",
+      "args": [
+        "c09_verify_move",
+        "1000000",
+        "--out",
+        "replays/exports/c09-demo/verify_move_actor_1000ms.png"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_move_actor_frame",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.replay_frame",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_verify_move",
+        "timeline_us": 1000000,
+        "visible_actor_count": 2
+      }
+    },
+    {
+      "id": "c09_create_remap_project",
+      "command": "creative",
+      "args": [
+        "create",
+        "c09_verify_remap",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_remap_demo_compose",
+      "command": "video_c09_demo_remap",
+      "args": [
+        "c09_verify_remap"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_remap_lua_effect_define",
+      "command": "luau_eval",
+      "args": [
+        "local r=creative.submit({project_id='c09_verify_remap',operation_type='create',operation_id='remap-lua-fx-def',author='local',target_object_id='lua_fx_violet',args={object_type='effect_definition',properties={effect_id='lua_violet',name='Lua Violet Tint',description='Lua-authored bounded color matrix effect',kind='color_matrix',matrix={0.82,0.12,0.28,0.04,0.16,0.62,0.22,0.04,0.46,0.18,1.02,0.04}}}}) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c09_preview_remap_time",
+      "command": "video_export_preview",
+      "args": [
+        "c09_verify_remap",
+        "1000000",
+        "--out",
+        "replays/exports/c09-demo/verify_remap_1000ms.png"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_remap_frame",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.replay_frame",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_verify_remap",
+        "timeline_us": 1000000,
+        "source_time_us": 500000,
+        "source_tick": 30
+      }
+    },
+    {
+      "id": "c09_create_bad_project",
+      "command": "creative",
+      "args": [
+        "create",
+        "c09_verify_bad",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_bad_replay_compose",
+      "command": "video_c09_bad_replay_project",
+      "args": [
+        "c09_verify_bad"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c09_bad_lua_effect_define",
+      "command": "luau_eval",
+      "args": [
+        "local r=creative.submit({project_id='c09_verify_bad',operation_type='create',operation_id='bad-lua-fx-def',author='local',target_object_id='lua_fx_violet',args={object_type='effect_definition',properties={effect_id='lua_violet',name='Lua Violet Tint',description='Lua-authored bounded color matrix effect',kind='color_matrix',matrix={0.82,0.12,0.28,0.04,0.16,0.62,0.22,0.04,0.46,0.18,1.02,0.04}}}}) assert(r and r.accepted, tostring(r and r.reason_code)..':'..tostring(r and r.reason))"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c09_preview_bad_provider",
+      "command": "video_export_preview",
+      "args": [
+        "c09_verify_bad",
+        "500000",
+        "--out",
+        "replays/exports/c09-demo/verify_bad_provider.png"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_bad_provider_failed",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.render.failed",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_verify_bad",
+        "reason_code": "source-invalid"
+      }
+    },
+    {
+      "id": "c09_async_preview_request",
+      "command": "video_export_preview_async",
+      "args": [
+        "c09_export_demo",
+        "1000000",
+        "--width",
+        "320",
+        "--height",
+        "180"
+      ],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "await_async_queued",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.preview.queued",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "await_async_ready",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.preview.ready",
+      "timeout_seconds": 90,
+      "where": {
+        "project_id": "c09_export_demo",
+        "ok": true,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "c09_async_preview_poll",
+      "command": "video_export_preview_poll",
+      "args": [
+        "last"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "await_async_polled",
+      "type": "wait_for_event",
+      "wait_for_event": "creative.preview.polled",
+      "timeout_seconds": 60,
+      "where": {
+        "project_id": "c09_export_demo",
+        "ready": true,
+        "ok": true,
+        "provider": "replay-3d-offscreen"
       }
     },
     {
@@ -322,7 +672,7 @@
       "id": "probe_replay",
       "command": "video_media_probe",
       "args": [
-        "replays/c09-demo/assets/demo_replay.json"
+        "replays/c09-demo/assets/demo_replay.replaylog.jsonl"
       ],
       "delay_ms_after": 300
     },
@@ -354,7 +704,15 @@
       "id": "probe_corrupt_replay",
       "command": "video_media_probe",
       "args": [
-        "replays/c09-demo/assets/corrupt_replay.json"
+        "replays/c09-demo/assets/corrupt_replay.replaylog.jsonl"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "probe_legacy_replay",
+      "command": "video_media_probe",
+      "args": [
+        "replays/c09-demo/assets/legacy_replay.json"
       ],
       "delay_ms_after": 300
     },
@@ -834,6 +1192,8 @@
       "where": {
         "format": "replay",
         "media_type": "replay",
+        "extension": ".jsonl",
+        "schema_version": 2,
         "tick_rate": 60,
         "tick_count": 120,
         "scene_frames": 120
@@ -871,7 +1231,7 @@
       "type": "event_present",
       "event": "creative.media.import_rejected",
       "where": {
-        "extension": ".json",
+        "extension": ".jsonl",
         "reason_code": "invalid-replay"
       }
     },
@@ -935,7 +1295,8 @@
       "where": {
         "project_id": "c09_export_demo",
         "asset_count": 3,
-        "effect_count": 1
+        "effect_count": 1,
+        "object_count": 3
       }
     },
     {
@@ -945,8 +1306,8 @@
       "where": {
         "project_id": "c09_imported_demo",
         "assets_restored": 3,
-        "objects_restored": 2,
-        "property_tracks_restored": 2
+        "objects_restored": 3,
+        "property_tracks_restored": 5
       }
     },
     {
@@ -1022,6 +1383,163 @@
       "where": {
         "project_id": "c09_fx_matrix",
         "effect_id": "grain"
+      }
+    },
+    {
+      "id": "A-C09-MEDIA-LEGACY-REPLAY-REJECTED",
+      "type": "event_present",
+      "event": "creative.media.import_rejected",
+      "where": {
+        "extension": ".json",
+        "reason_code": "invalid-replay"
+      }
+    },
+    {
+      "id": "A-C09-REAL3D-PROVIDER-BASELINE",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 1000000,
+        "source_time_us": 1000000,
+        "source_tick": 60,
+        "provider": "replay-3d-offscreen",
+        "map_path": "assets/maps/grasslands.glb",
+        "camera_id": "camera-main",
+        "visible_actor_count": 2,
+        "hidden_actor_count": 0
+      }
+    },
+    {
+      "id": "A-C09-REAL3D-CAMERA-0-FOV",
+      "type": "event_field_approx_equals",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 0
+      },
+      "field": "camera_fov",
+      "value": 72.0,
+      "tolerance": 0.05
+    },
+    {
+      "id": "A-C09-REAL3D-CAMERA-0-ROLL",
+      "type": "event_field_approx_equals",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 0
+      },
+      "field": "camera_roll",
+      "value": 0.0,
+      "tolerance": 0.05
+    },
+    {
+      "id": "A-C09-REAL3D-CAMERA-1500-FOV",
+      "type": "event_field_approx_equals",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 1500000
+      },
+      "field": "camera_fov",
+      "value": 82.5,
+      "tolerance": 0.05
+    },
+    {
+      "id": "A-C09-REAL3D-CAMERA-1500-ROLL",
+      "type": "event_field_approx_equals",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_export_demo",
+        "timeline_us": 1500000
+      },
+      "field": "camera_roll",
+      "value": 4.5,
+      "tolerance": 0.05
+    },
+    {
+      "id": "A-C09-REAL3D-HIDE-ACTOR",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_verify_hide",
+        "timeline_us": 1000000,
+        "hidden_actor_count": 1,
+        "visible_actor_count": 1,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-REAL3D-MOVE-ACTOR",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_verify_move",
+        "timeline_us": 1000000,
+        "visible_actor_count": 2,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-REAL3D-REMAP-TIME",
+      "type": "event_present",
+      "event": "creative.render.replay_frame",
+      "where": {
+        "project_id": "c09_verify_remap",
+        "timeline_us": 1000000,
+        "source_time_us": 500000,
+        "source_tick": 30,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-REAL3D-BAD-PROVIDER-EXPLICIT",
+      "type": "event_present",
+      "event": "creative.render.failed",
+      "where": {
+        "project_id": "c09_verify_bad",
+        "reason_code": "source-invalid"
+      }
+    },
+    {
+      "id": "A-C09-ASYNC-PREVIEW-QUEUED",
+      "type": "event_present",
+      "event": "creative.preview.queued",
+      "where": {
+        "project_id": "c09_export_demo",
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-ASYNC-PREVIEW-READY",
+      "type": "event_present",
+      "event": "creative.preview.ready",
+      "where": {
+        "project_id": "c09_export_demo",
+        "ok": true,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-ASYNC-PREVIEW-POLLED",
+      "type": "event_present",
+      "event": "creative.preview.polled",
+      "where": {
+        "project_id": "c09_export_demo",
+        "ready": true,
+        "ok": true,
+        "provider": "replay-3d-offscreen"
+      }
+    },
+    {
+      "id": "A-C09-EXPORT-HAS-REAL3D-PROVIDER-TIMING",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "project_id": "c09_export_demo",
+        "container": "mp4",
+        "full_decode": true
       }
     },
     {

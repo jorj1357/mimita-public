@@ -29,6 +29,8 @@ struct Widget {
     std::string title;
     std::string text;
     std::string placeholder;
+    std::string imagePath;
+    bool reloadImage = false;
     float bgR = 0.12f, bgG = 0.14f, bgB = 0.18f, bgA = 0.92f;
     float fgR = 0.92f, fgG = 0.94f, fgB = 0.98f, fgA = 1.0f;
     float fontSize = 0.36f;

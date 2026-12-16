@@ -46,9 +46,37 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
                         const VideoPreviewOptions& options,
                         nlohmann::json& result, std::string& error);
 
-// Content-probed media inventory (images, WAV, replay JSON, portable package).
+// Content-probed media inventory (images, WAV, verified C05 schema-v2
+// recordings, portable package).
 bool probeVideoMedia(const std::string& path, nlohmann::json& inventory,
                      std::string& reasonCode, std::string& error);
+
+// Non-blocking C07 inline preview interface. requestReplayPreviewFrame queues
+// one real 3D provider/compositor PNG job through the background host job
+// service and returns immediately; pollReplayPreviewFrame never blocks the
+// editor frame thread. outPngPath is stable under replays/exports/_previews.
+// Poll result contains ready/ok/path/width/height/provider metadata + image
+// metrics (non_black_pixels, distinct_colors, mean_luma, frame_sha256). On
+// provider failure result.ok=false with explicit error_code/error and no
+// placeholder image is ever written.
+bool requestReplayPreviewFrame(const std::string& projectId,
+                               std::int64_t timelineUs,
+                               int width, int height,
+                               std::uint64_t& outRequestId,
+                               std::string& outPngPath,
+                               nlohmann::json* outQueuedMeta,
+                               std::string& error);
+// C07 native host wrapper signature: returns pending/ready metadata directly.
+bool requestReplayPreviewFrame(const std::string& projectId,
+                               std::int64_t timelineUs,
+                               int width, int height,
+                               std::uint64_t& outRequestId,
+                               nlohmann::json& outResult,
+                               std::string& error);
+bool pollReplayPreviewFrame(std::uint64_t requestId,
+                            nlohmann::json& outResult,
+                            std::string& error);
+void stopReplayPreviewProvider();
 
 // Portable project package (single JSON file with embedded hashed assets).
 bool packageVideoProject(const std::string& projectId,

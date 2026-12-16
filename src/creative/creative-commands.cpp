@@ -475,7 +475,7 @@ bool parseKeyValueTokens(const std::vector<std::string>& args, std::size_t start
 void handleAudioCmd(const std::vector<std::string>& args)
 {
     if (args.size() < 2) {
-        log("[CREATIVE] audio <import|clip-add|clip-update|clip-trim|clip-move|clip-delete|annotation|annotation-delete|waveform|mix|seek|play|transport-seek|stop|export> ...");
+        log("[CREATIVE] audio <import|clip-add|clip-update|clip-trim|clip-move|clip-split|clip-delete|annotation|annotation-delete|waveform|mix|seek|play|transport-seek|stop|export> ...");
         return;
     }
     const std::string& sub = args[1];
@@ -489,7 +489,7 @@ void handleAudioCmd(const std::vector<std::string>& args)
         return;
     }
     if (sub == "clip-add" || sub == "clip-update" || sub == "clip-trim" ||
-        sub == "clip-move" || sub == "clip-delete") {
+        sub == "clip-move" || sub == "clip-split" || sub == "clip-delete") {
         if (args.size() < 7) {
             log("[CREATIVE] audio " + sub + " <project> <op-id> <author> <timeline-id> <clip-id> [...]");
             return;
@@ -525,6 +525,12 @@ void handleAudioCmd(const std::vector<std::string>& args)
                 opArgs[it.key()] = it.value();
         } else if (sub == "clip-move") {
             opArgs["action"] = "move";
+            json extra;
+            if (!parseKeyValueTokens(args, 7, extra)) return;
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                opArgs[it.key()] = it.value();
+        } else if (sub == "clip-split") {
+            opArgs["action"] = "split";
             json extra;
             if (!parseKeyValueTokens(args, 7, extra)) return;
             for (auto it = extra.begin(); it != extra.end(); ++it)

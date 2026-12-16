@@ -1,0 +1,83 @@
+{
+  "mp4": "C:\\mimita-v9\\replays\\exports\\c09-perf\\c09_real3d_1080p60.mp4",
+  "events": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_192157\\client-01\\events.jsonl",
+  "ffmpeg": "C:\\mimita-v9\\tools\\ffmpeg.exe",
+  "checks": {
+    "video": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-perf\\c09_real3d_1080p60.mp4",
+      "ok": true,
+      "errors": [],
+      "byte_size": 3424915,
+      "sha256": "9e212c3da41d298bb22a24d663ab1a3427a112bfead0083c7ca772e5c8e73904",
+      "full_decode_exit": 0,
+      "full_decode_stderr": "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'C:\\mimita-v9\\replays\\exports\\c09-perf\\c09_real3d_1080p60.mp4':\n  Metadata:\n    major_brand     : isom\n    minor_version   : 512\n    compatible_brands: isomiso2avc1mp41\n    encoder         : Lavf63.1.100\n  Duration: 00:00:04.00, start: 0.000000, bitrate: 6849 kb/s\n  Stream #0:0[0x1](und): Video: h264 (avc1 / 0x31637661), yuv420p(progressive), 1920x1080, 6736 kb/s, 60 fps, 60 tbr, 15360 tbn (default)\n    Metadata:\n      handler_name    : VideoHandler\n      ",
+      "codec": "h264",
+      "width": 1920,
+      "height": 1080,
+      "fps": 60.0,
+      "container_duration_ms": 4000.0,
+      "decoded_frames": 240,
+      "audio_rate": 48000,
+      "audio_channels": 2,
+      "audio_frames": 192000,
+      "audio_duration_ms": 4000.0,
+      "audio_sync_error_samples": 0,
+      "decoded_frame_120": {
+        "width": 1920,
+        "height": 1080,
+        "non_black_ratio": 0.5310069444444444,
+        "distinct_colors_sampled": 111606,
+        "mean_luma": 53.087325815976214,
+        "mean_abs_horizontal_diff": 6.924227109053498
+      }
+    },
+    "events": {
+      "path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_192157\\client-01\\events.jsonl",
+      "ok": true,
+      "errors": [],
+      "breakdown": {
+        "worker_ms": 53001.25180000067,
+        "provider_ms": 8677.586200013757,
+        "provider_reconstruct_ms": 2079.616099998355,
+        "provider_render_ms": 2062.1183000436286,
+        "provider_readback_ms": 627.3086000583135,
+        "provider_raw_write_ms": 1514.4971999543486,
+        "composite_ms": 28627.891900002956,
+        "audio_mix_ms": 145.67880000174046,
+        "encode_ms": 5709.92689999938,
+        "validate_ms": 1663.515399992466
+      },
+      "baseline": null,
+      "worker_ms": 53001.25180000067,
+      "baseline_worker_ms": 93215.88,
+      "speedup_vs_baseline": 1.7587486490271693,
+      "reduction_percent": 43.14139200316441,
+      "main_thread_poll_max_ms": 0.1412000060081482,
+      "provider_layer": {
+        "camera_id": "camera-main",
+        "frame_count": 240,
+        "frame_loop_ms": 4203.924100056291,
+        "frames_rendered": 240,
+        "height": 1080,
+        "init_ms": 2263.043299987912,
+        "layer_id": "replay_main",
+        "map_name": "grasslands",
+        "map_path": "assets/maps/grasslands.glb",
+        "outcome": "rendered",
+        "provider_wall_ms": 8677.586200013757,
+        "raw_write_ms": 1514.4971999543486,
+        "readback_ms": 627.3086000583135,
+        "reconstruct_ms": 2079.616099998355,
+        "record_id": "rpl-20261216_192205-22084-2",
+        "render_ms": 2062.1183000436286,
+        "replay_path": "replays/c09-demo/assets/demo_replay_perf.replaylog.jsonl",
+        "source_hash": "eb1db7af3b83819654a1d28dbdacbc6be6bf9f57cb69eaf93b48627c8e4c8f4a",
+        "tick_rate": 60,
+        "total_ticks": 180,
+        "width": 1920
+      },
+      "replay_frame_events": 3
+    }
+  },
+  "ok": true
+}
