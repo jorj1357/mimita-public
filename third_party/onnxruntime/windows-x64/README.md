@@ -9,6 +9,6 @@ without an out-of-tree copy or environment variable. `ModelService` searches
 
 - Version: ONNX Runtime 1.24.3, Windows x64 CPU package
 - License: MIT (see `../LICENSE`)
-- `onnxruntime.dll` SHA-256: `e6abe8b3fe7eb38e0424fa366eb7edad2090ac2d211592c26d674f928b44f785`
+- `onnxruntime.dll` SHA-256: `e6abe8b3fe7eb38e0424fa366eb7edac2090ac2d211592c26d674f928b44f785`
 - `onnxruntime_providers_shared.dll` SHA-256: `1647771b4593c729df99a4a86e66aad6a77c9e6e3c8efd97322ef42ef9b1cc0b`
 - C API headers: `../include/onnxruntime_c_api.h`, `../include/onnxruntime_ep_c_api.h`

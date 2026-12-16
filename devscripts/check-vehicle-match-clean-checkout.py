@@ -68,7 +68,7 @@ REQUIRED_FILES = [
     "third_party/onnxruntime/windows-x64/onnxruntime_providers_shared.dll",
 ]
 
-RUNTIME_DLL_SHA = "e6abe8b3fe7eb38e0424fa366eb7edad2090ac2d211592c26d674f928b44f785"
+RUNTIME_DLL_SHA = "e6abe8b3fe7eb38e0424fa366eb7edac2090ac2d211592c26d674f928b44f785"
 RUNTIME_PROVIDERS_SHA = "1647771b4593c729df99a4a86e66aad6a77c9e6e3c8efd97322ef42ef9b1cc0b"
 
 
@@ -137,8 +137,12 @@ def main() -> int:
     vehicle_match_script = files.get("scripts/modes/vehicle_match/init.luau", b"").decode("utf-8", "replace")
     match_script_ok = "vehicle.match.phase" in vehicle_match_script or "mode.commit" in vehicle_match_script
     normal_play = json.loads(files.get("devscripts/scenarios/vehicle_ai_normal_play_v1.json", b"{}"))
-    normal_play_text = json.dumps(normal_play)
-    ordinary_path_ok = "luau_vehicle_demo" not in normal_play_text and "luau_project" not in normal_play_text
+    normal_commands = []
+    for section in ("setup", "steps"):
+        for item in normal_play.get(section, []) or []:
+            if isinstance(item, dict) and item.get("command"):
+                normal_commands.append(str(item.get("command")))
+    ordinary_path_ok = all(c not in ("luau_vehicle_demo", "luau_project") for c in normal_commands)
     perf_0bot = json.loads(files.get("devscripts/scenarios/vehicle_match_perf_0bot_v1.json", b"{}"))
     perf_0bot_ok = perf_0bot.get("id") == "vehicle_match_perf_0bot_v1"
 

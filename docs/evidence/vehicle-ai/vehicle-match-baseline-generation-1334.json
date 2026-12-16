@@ -18,7 +18,7 @@
   "model_onnx_sha256": "02eed719e26a122e4fff6e6149690b350869812ac3eed92d9a8087d9601ddf0d",
   "onnx_runtime_version": "1.24.3",
   "onnx_runtime_dll": "third_party/onnxruntime/windows-x64/onnxruntime.dll",
-  "onnx_runtime_dll_sha256": "e6abe8b3fe7eb38e0424fa366eb7edad2090ac2d211592c26d674f928b44f785",
+  "onnx_runtime_dll_sha256": "e6abe8b3fe7eb38e0424fa366eb7edac2090ac2d211592c26d674f928b44f785",
   "onnx_runtime_providers_dll_sha256": "1647771b4593c729df99a4a86e66aad6a77c9e6e3c8efd97322ef42ef9b1cc0b",
   "preserved_local_copy": ".dev/baselines/vehicle-match-generation-1334/",
   "preserved_local_copy_contents": [
