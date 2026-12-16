@@ -17,6 +17,7 @@
   ],
   "steps": [
     {"id": "create_vehicle_ai", "command": "luau_vehicle_demo", "args": [], "delay_ms_after": 1500},
+    {"id": "pin_server_project", "command": "luau_project", "args": ["vehicle-ai-whiskers"], "delay_ms_after": 2500},
     {"id": "await_model", "wait_for_event": "vehicle.ai.model_loaded", "where": {"hashes_ok": true}, "timeout_seconds": 40},
     {"id": "await_claim", "wait_for_event": "vehicle.controller.claim", "where": {"owner_kind": "bot"}, "timeout_seconds": 40},
     {"id": "await_inference", "wait_for_event": "vehicle.ai.inference", "where": {"status": "ready"}, "timeout_seconds": 40},
