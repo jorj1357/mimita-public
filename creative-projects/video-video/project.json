@@ -1,0 +1,14 @@
+{
+  "created_at_utc": "2026-12-16T08:04:12.391Z",
+  "envelope_schema_version": 2,
+  "kind": "video",
+  "name": "2026-12-16T08:04:10Z-video",
+  "owner_principal": "local",
+  "principals": {
+    "local": [
+      "*"
+    ]
+  },
+  "project_id": "video-video",
+  "schema_version": 2
+}

@@ -13,6 +13,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "creative/creative-audio-core.h"
+#include "creative/creative-audio.h"
 #include "creative/creative-kernel.h"
 #include "creative/creative-service.h"
 #include "debug/structured-log.h"
@@ -452,6 +454,226 @@ void handleSeekCmd(const std::vector<std::string>& args)
         " remap=" + std::string(seek.has_remap ? "true" : "false"));
 }
 
+bool parseKeyValueTokens(const std::vector<std::string>& args, std::size_t start,
+                         json& opArgs)
+{
+    opArgs = json::object();
+    for (std::size_t i = start; i < args.size(); ++i) {
+        const std::size_t eq = args[i].find('=');
+        if (eq == std::string::npos) {
+            log("[CREATIVE] argument must be key=value: " + args[i]);
+            return false;
+        }
+        const std::string key = args[i].substr(0, eq);
+        json parsed;
+        parseJsonOrString(args[i].substr(eq + 1), parsed);
+        opArgs[key] = parsed;
+    }
+    return true;
+}
+
+void handleAudioCmd(const std::vector<std::string>& args)
+{
+    if (args.size() < 2) {
+        log("[CREATIVE] audio <import|clip-add|clip-update|clip-trim|clip-move|clip-delete|annotation|annotation-delete|waveform|mix|seek|play|transport-seek|stop|export> ...");
+        return;
+    }
+    const std::string& sub = args[1];
+    if (sub == "import") {
+        if (args.size() < 7) {
+            log("[CREATIVE] audio import <project> <op-id> <author> <asset-id> <path>");
+            return;
+        }
+        submitC04Op(args[2], "audio.import", args[3], args[4], "", "",
+                    json{{"asset_id", args[5]}, {"path", args[6]}});
+        return;
+    }
+    if (sub == "clip-add" || sub == "clip-update" || sub == "clip-trim" ||
+        sub == "clip-move" || sub == "clip-delete") {
+        if (args.size() < 7) {
+            log("[CREATIVE] audio " + sub + " <project> <op-id> <author> <timeline-id> <clip-id> [...]");
+            return;
+        }
+        const std::string& project = args[2];
+        const std::string& opId = args[3];
+        const std::string& author = args[4];
+        const std::string& timelineId = args[5];
+        const std::string& clipId = args[6];
+        json opArgs = {{"timeline_id", timelineId}, {"clip_id", clipId}};
+        if (sub == "clip-add") {
+            if (args.size() < 8) {
+                log("[CREATIVE] audio clip-add requires asset-id");
+                return;
+            }
+            opArgs["action"] = "add";
+            opArgs["asset_id"] = args[7];
+            json extra;
+            if (!parseKeyValueTokens(args, 8, extra)) return;
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                opArgs[it.key()] = it.value();
+        } else if (sub == "clip-update") {
+            opArgs["action"] = "update";
+            json extra;
+            if (!parseKeyValueTokens(args, 7, extra)) return;
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                opArgs[it.key()] = it.value();
+        } else if (sub == "clip-trim") {
+            opArgs["action"] = "trim";
+            json extra;
+            if (!parseKeyValueTokens(args, 7, extra)) return;
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                opArgs[it.key()] = it.value();
+        } else if (sub == "clip-move") {
+            opArgs["action"] = "move";
+            json extra;
+            if (!parseKeyValueTokens(args, 7, extra)) return;
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                opArgs[it.key()] = it.value();
+        } else {
+            opArgs["action"] = "delete";
+        }
+        submitC04Op(project, "audio.clip", opId, author, "", "", opArgs);
+        return;
+    }
+    if (sub == "annotation" || sub == "annotation-delete") {
+        if (args.size() < 7) {
+            log("[CREATIVE] audio annotation <project> <op-id> <author> <annotation-id> <asset-id> [key=value...]");
+            return;
+        }
+        const std::string& project = args[2];
+        const std::string& opId = args[3];
+        const std::string& author = args[4];
+        json opArgs = {{"annotation_id", args[5]}};
+        if (sub == "annotation-delete") {
+            opArgs["action"] = "delete";
+        } else {
+            opArgs["action"] = "set";
+            opArgs["asset_id"] = args[6];
+            json extra;
+            if (!parseKeyValueTokens(args, 7, extra)) return;
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                opArgs[it.key()] = it.value();
+        }
+        submitC04Op(project, "audio.annotation", opId, author, "", "", opArgs);
+        return;
+    }
+    if (sub == "waveform") {
+        if (args.size() < 4) {
+            log("[CREATIVE] audio waveform <project> <asset-id> [buckets]");
+            return;
+        }
+        std::uint32_t buckets = 256;
+        if (args.size() >= 5) {
+            std::int64_t parsed = 0;
+            if (!parseI64Token(args[4], parsed) || parsed <= 0) {
+                log("[CREATIVE] buckets must be positive integer");
+                return;
+            }
+            buckets = static_cast<std::uint32_t>(parsed);
+        }
+        const AudioWaveformResult result = generateWaveformForAsset(
+            args[2], args[3], buckets);
+        if (!result.ok) {
+            log("[CREATIVE] audio waveform failed: " + result.error);
+            return;
+        }
+        log("[CREATIVE] audio waveform asset=" + args[3] +
+            " buckets=" + std::to_string(buckets) +
+            " peaks_hash=" + result.waveform.value("peaks_hash", std::string()) +
+            " peak=" + std::to_string(result.waveform.value("peak", 0.0)) +
+            " rms=" + std::to_string(result.waveform.value("rms", 0.0)));
+        return;
+    }
+    if (sub == "mix") {
+        if (args.size() < 3) {
+            log("[CREATIVE] audio mix <project> [timeline-id] [start_us] [end_us]");
+            return;
+        }
+        const std::string timelineId = args.size() >= 4 ? args[3] : "";
+        std::int64_t startUs = 0, endUs = 0;
+        if (args.size() >= 5 && !parseI64Token(args[4], startUs)) {
+            log("[CREATIVE] mix start_us must be integer"); return;
+        }
+        if (args.size() >= 6 && !parseI64Token(args[5], endUs)) {
+            log("[CREATIVE] mix end_us must be integer"); return;
+        }
+        const AudioMixRuntimeResult result = mixProjectAudio(
+            args[2], timelineId, startUs, endUs);
+        if (!result.ok) {
+            log("[CREATIVE] audio mix failed: " + result.error);
+            return;
+        }
+        log("[CREATIVE] audio mix frames=" +
+            std::to_string(result.stats.value("output_frames", std::uint64_t(0))) +
+            " peak=" + std::to_string(result.stats.value("peak", 0.0)) +
+            " rms=" + std::to_string(result.stats.value("rms", 0.0)) +
+            " mix_hash=" + result.stats.value("mix_hash", std::string()));
+        return;
+    }
+    if (sub == "seek" || sub == "play" || sub == "transport-seek") {
+        if (args.size() < 5) {
+            log("[CREATIVE] audio " + sub + " <project> <clip-id> <timeline_us> [fps]");
+            return;
+        }
+        std::int64_t timelineUs = 0;
+        if (!parseI64Token(args[4], timelineUs)) {
+            log("[CREATIVE] timeline_us must be integer"); return;
+        }
+        if (sub == "seek") {
+            const std::string fps = args.size() >= 6 ? args[5] : "24";
+            const AudioSyncResult result = audioProjectSync(
+                args[2], args[3], timelineUs, fps);
+            if (!result.ok) {
+                log("[CREATIVE] audio sync failed: " + result.error);
+                return;
+            }
+            log("[CREATIVE] audio sync sample=" +
+                std::to_string(result.fields.value("audio_sample_index", std::int64_t(0))) +
+                " frame=" +
+                std::to_string(result.fields.value("video_frame_index", std::int64_t(0))) +
+                " source_sample=" +
+                std::to_string(result.fields.value("source_sample_index", std::int64_t(0))) +
+                " fps=" + result.fields.value("fps", std::string()));
+            return;
+        }
+        const AudioTransportResult result = sub == "play"
+            ? audioTransportPlay(args[2], args[3], timelineUs)
+            : audioTransportSeek(args[2], args[3], timelineUs);
+        if (!result.ok) {
+            log("[CREATIVE] audio transport failed: " + result.error);
+            return;
+        }
+        log("[CREATIVE] audio transport " + sub + " source_us=" +
+            std::to_string(result.fields.value("source_us", std::int64_t(0))) +
+            " gain=" + std::to_string(result.fields.value("gain", 0.0)) +
+            " playing=" + (result.fields.value("playing", false) ? "true" : "false"));
+        return;
+    }
+    if (sub == "stop") {
+        audioTransportStop();
+        log("[CREATIVE] audio transport stopped");
+        return;
+    }
+    if (sub == "export") {
+        if (args.size() < 5) {
+            log("[CREATIVE] audio export <project> <timeline-id> <wav-path>");
+            return;
+        }
+        const AudioExportResult result = exportProjectAudio(
+            args[2], args[3], args[4]);
+        if (!result.ok) {
+            log("[CREATIVE] audio export failed: " + result.error);
+            return;
+        }
+        log("[CREATIVE] audio export path=" + result.path +
+            " sha256=" + result.sha256 +
+            " frames=" + std::to_string(result.frames) +
+            " full_decode=" + std::string(result.full_decode ? "true" : "false"));
+        return;
+    }
+    log("[CREATIVE] unknown audio subcommand: " + sub);
+}
+
 } // anonymous namespace
 
 void registerCreativeCommands()
@@ -475,7 +697,10 @@ void registerCreativeCommands()
         "property-define <project> <op-id> <author> <target> <property> <type>|"
         "keyframe <project> <op-id> <author> <target> <property> <action> [key=value ...]|"
         "evaluate <project> <target> <property> <time_us> [branch]|"
-        "seek <project> <timeline> <timeline_us> <track> [fps] [branch]>",
+        "seek <project> <timeline> <timeline_us> <track> [fps] [branch]|"
+        "audio <import|clip-add|clip-update|clip-trim|clip-move|clip-delete|"
+        "annotation|annotation-delete|waveform|mix|seek|play|transport-seek|"
+        "stop|export> ...>",
         [](const std::vector<std::string>& args) {
             auto& kernel = CreativeKernel::instance();
             if (args.empty() || args[0] == "status") {
@@ -698,6 +923,7 @@ void registerCreativeCommands()
             if (command == "keyframe") { handleKeyframeCmd(args); return; }
             if (command == "evaluate") { handleEvaluateCmd(args); return; }
             if (command == "seek") { handleSeekCmd(args); return; }
+            if (command == "audio") { handleAudioCmd(args); return; }
             log("[CREATIVE] unknown command: " + command);
         }});
     registerCreativeCapabilities();

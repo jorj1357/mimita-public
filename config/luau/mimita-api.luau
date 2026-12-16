@@ -188,6 +188,9 @@ function mimita.job.on_complete() end
 mimita.video = mimita.video or {}
 function mimita.video.project_state() end
 function mimita.video.queue_open() end
+function mimita.video.preview() end
+function mimita.video.editor() end
+function mimita.video.export() end
 mimita.render = mimita.render or {}
 function mimita.render.postfx() end
 mimita.creative = mimita.creative or {}

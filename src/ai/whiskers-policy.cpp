@@ -10,10 +10,12 @@ WhiskersVehicleCommand whiskersActionToCommand(const WhiskersControls& controls,
     const float throttle = std::clamp(controls.throttle, -1.0f, 1.0f);
     cmd.throttle = std::max(0.0f, throttle);
     cmd.brake = std::max(0.0f, -throttle);
-    cmd.steer = std::clamp(controls.steer, -1.0f, 1.0f);
-    cmd.pitch = std::clamp(controls.pitch, -1.0f, 1.0f);
-    cmd.yaw = std::clamp(controls.yaw, -1.0f, 1.0f);
-    cmd.roll = std::clamp(controls.roll, -1.0f, 1.0f);
+    // RLBot/RocketSim action signs for steering/attitude are opposite MiMITA
+    // VehicleInput (RocketSim steer -1 maps to MiMITA right/steer +1).
+    cmd.steer = -std::clamp(controls.steer, -1.0f, 1.0f);
+    cmd.pitch = -std::clamp(controls.pitch, -1.0f, 1.0f);
+    cmd.yaw = -std::clamp(controls.yaw, -1.0f, 1.0f);
+    cmd.roll = -std::clamp(controls.roll, -1.0f, 1.0f);
     cmd.boost = controls.boost ? 1.0f : 0.0f;
     cmd.handbrake = controls.handbrake ? 1.0f : 0.0f;
     cmd.jumpHeld = controls.jump;

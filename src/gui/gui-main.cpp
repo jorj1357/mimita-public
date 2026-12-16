@@ -66,6 +66,9 @@
 #include "input/input-commands.h"
 #include "replay/replay-factory.h"
 #include "replay/replay.h"
+#include "creative/creative-kernel.h"
+#include "luau/luau-app-ui.h"
+#include "luau/luau-script-host.h"
 #include "terminal/terminal-state.h"
 #include "devtools/terminal.h"
 #include "renderer/renderer.h"
@@ -76,6 +79,7 @@
 #include "gui-bindings.h"
 #include <cstdio>
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <cctype>
@@ -181,7 +185,9 @@ static const char* layoutFileForMenu(GuiMenuState state)
         case GUI_MENU_AVATAR_CREATOR: return "config/gui/avatar-creator.json";
         case GUI_MENU_CREATE:         return "config/gui/create-menu.json";
         case GUI_MENU_CREATE_3D:      return "config/gui/create-3d-menu.json";
+        case GUI_MENU_CREATE_VIDEO:   return "config/gui/create-video-menu.json";
         case GUI_MENU_CREATE_FLOW:    return "config/gui/create-flow-menu.json";
+        case GUI_MENU_VIDEO_EDITOR:   return "config/gui/create-video-menu.json";
         case GUI_MENU_MY_CREATIONS:   return "config/gui/my-creations-menu.json";
         case GUI_MENU_BOMB_TAG_CONFIG: return "config/gui/bomb-tag-config.json";
         case GUI_MENU_COMPETITIVE:      return "config/gui/competitive-menu.json";
@@ -1488,8 +1494,12 @@ static CreateMenuResult drawCreateMenu(GLFWwindow* win)
             setCreatePrefix();
             gCreateStatus.clear();
             gGuiMenuState = GUI_MENU_CREATE_3D;
-        } else if (id == "videoButton" || id == "audioButton" ||
-                   id == "twoDButton") {
+        } else if (id == "videoButton") {
+            setCreatePrefix();
+            GuiBindings::instance().set("creator.project_suffix", "video");
+            gCreateStatus.clear();
+            gGuiMenuState = GUI_MENU_CREATE_VIDEO;
+        } else if (id == "audioButton" || id == "twoDButton") {
             gCreateStatus = "this creator is not implemented yet";
         }
     }
@@ -1522,6 +1532,128 @@ static void drawCreate3DMenu(GLFWwindow* win)
             gGuiMenuState = GUI_MENU_CREATE_FLOW;
         }
     }
+    drawCreateStatus(layout);
+}
+
+static std::string videoProjectSlug(const std::string& name)
+{
+    std::string id;
+    bool lastUnderscore = false;
+    for (char c : name)
+    {
+        const unsigned char uc = static_cast<unsigned char>(c);
+        if (std::isalnum(uc)) {
+            id.push_back(static_cast<char>(std::tolower(uc)));
+            lastUnderscore = false;
+        } else if ((std::isspace(uc) || c == '-' || c == '_') &&
+                   !id.empty() && !lastUnderscore) {
+            id.push_back('_');
+            lastUnderscore = true;
+        }
+        if (id.size() >= 48) break;
+    }
+    while (!id.empty() && id.back() == '_') id.pop_back();
+    if (id.empty()) return {};
+    if (!std::isalnum(static_cast<unsigned char>(id.front())))
+        id.insert(0, "p_");
+    return id;
+}
+
+static std::string uniqueVideoProjectId(const std::string& suffix)
+{
+    std::string slug = videoProjectSlug(suffix);
+    if (slug.empty()) return {};
+    const std::string base = "video-" + slug;
+    MimitaCreative::CreativeKernel& kernel =
+        MimitaCreative::CreativeKernel::instance();
+    for (int index = 1; index < 1000; ++index)
+    {
+        std::string candidate = index == 1 ? base
+                                           : base + "-" + std::to_string(index);
+        if (candidate.size() > 64) candidate.resize(64);
+        std::error_code ec;
+        if (kernel.projectExists(candidate)) continue;
+        if (std::filesystem::exists(
+                std::filesystem::path("replays") / "video-projects" / candidate,
+                ec))
+            continue;
+        return candidate;
+    }
+    return {};
+}
+
+static void drawCreateVideoMenu(GLFWwindow* win)
+{
+    GuiLayout& layout = GuiLayoutManager::instance().getLayout(
+        "config/gui/create-video-menu.json");
+    if (gCreateNamePrefix.empty()) setCreatePrefix();
+    GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+    for (const std::string& id : layout.elementIds())
+    {
+        const GuiElement* elem = layout.get(id);
+        if (!elem || !elem->visible) continue;
+        if (id == "prefixText" || id == "previewText" || id == "statusText")
+            continue;
+        if (elem->type == "panel" || elem->type == "text" ||
+            elem->type == "label" || elem->type == "text_input")
+        {
+            drawGuiElement(win, *elem);
+            continue;
+        }
+        UIButtonState s = drawGuiElement(win, *elem);
+        if (!s.clicked) continue;
+        if (id == "backButton")
+        {
+            gCreateStatus.clear();
+            gGuiMenuState = GUI_MENU_CREATE;
+        }
+        else if (id == "createButton")
+        {
+            std::string clean =
+                GuiBindings::instance().get("creator.project_suffix");
+            while (!clean.empty() && std::isspace(
+                       static_cast<unsigned char>(clean.back())))
+                clean.pop_back();
+            while (!clean.empty() && std::isspace(
+                       static_cast<unsigned char>(clean.front())))
+                clean.erase(clean.begin());
+            if (clean.empty())
+            {
+                gCreateStatus = "enter a project name";
+                continue;
+            }
+            const std::string projectId = uniqueVideoProjectId(clean);
+            if (projectId.empty())
+            {
+                gCreateStatus = "enter a project name";
+                continue;
+            }
+            const std::string title = gCreateNamePrefix + clean;
+            std::string error;
+            if (!LuauScriptHost::launchVideoEditorProject(projectId, title,
+                                                           error))
+            {
+                gCreateStatus = error;
+                continue;
+            }
+            gCreateStatus.clear();
+            gGuiMenuState = GUI_MENU_VIDEO_EDITOR;
+        }
+    }
+    const std::string suffix =
+        GuiBindings::instance().get("creator.project_suffix");
+    const std::string fullTitle = gCreateNamePrefix + suffix;
+    const GuiElement* prefix = layout.get("prefixText");
+    if (prefix)
+        uiDrawText(gCreateNamePrefix.c_str(), cs.designToScreenX(prefix->x),
+                   cs.designToScreenY(prefix->y), prefix->fontSize,
+                   {0.7f, 0.9f, 1.0f, 1.0f});
+    const GuiElement* preview = layout.get("previewText");
+    if (preview)
+        uiDrawText(("Project: " + fullTitle).c_str(),
+                   cs.designToScreenX(preview->x),
+                   cs.designToScreenY(preview->y), preview->fontSize,
+                   {0.62f, 0.78f, 0.9f, 1.0f});
     drawCreateStatus(layout);
 }
 
@@ -2414,6 +2546,32 @@ void guiMain(GLFWwindow* win, GameState& state)
         case GUI_MENU_CREATE_3D:
             drawCreate3DMenu(win);
             break;
+
+        case GUI_MENU_CREATE_VIDEO:
+            drawCreateVideoMenu(win);
+            break;
+
+        case GUI_MENU_VIDEO_EDITOR:
+        {
+            static auto lastEditorTick = std::chrono::steady_clock::now();
+            const auto now = std::chrono::steady_clock::now();
+            float dt = std::chrono::duration<float>(now - lastEditorTick).count();
+            lastEditorTick = now;
+            if (dt < 0.0f || dt > 0.25f) dt = 1.0f / 60.0f;
+            if (LuauScriptHost::videoEditorActive())
+                LuauScriptHost::editorTick(dt);
+            LuauAppUi::render(win);
+            if (LuauScriptHost::takeVideoEditorCloseRequested())
+            {
+                LuauScriptHost::stopVideoEditorProject("closed_by_user");
+                gGuiMenuState = GUI_MENU_MAIN;
+            }
+            else if (!LuauScriptHost::videoEditorActive())
+            {
+                gGuiMenuState = GUI_MENU_MAIN;
+            }
+            break;
+        }
 
         case GUI_MENU_CREATE_FLOW:
         {

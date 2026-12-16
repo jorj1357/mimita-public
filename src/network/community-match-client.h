@@ -61,6 +61,15 @@ public:
     // Separate from the TDM kill counters above.
     int arenaScoreA() const { return mArenaScoreA; }
     int arenaScoreB() const { return mArenaScoreB; }
+    // ── Lua-owned Vehicle Match HUD (server-committed state) ────────
+    bool modeOvertime() const { return mModeOvertime; }
+    float modeRegulationSecondsLeft() const { return mModeRegulationSecondsLeft; }
+    float modeOvertimeSeconds() const { return mModeOvertimeSeconds; }
+    float modeAnnouncementTimer() const { return mModeAnnouncementTimer; }
+    uint32_t modeEpoch() const { return mModeEpoch; }
+    int8_t modeLocalTeam() const { return mModeLocalTeam; }
+    const std::string& modePhaseLabel() const { return mModePhaseLabel; }
+    const std::string& modeAnnouncement() const { return mModeAnnouncement; }
     float cameraFov() const { return mCameraFov; }
     bool forceFirstPerson() const { return mForceFirstPerson; }
     // ── Round-based match fields ────────────────────────────────────
@@ -245,6 +254,14 @@ private:
     int mBlueScore = 0;
     int mArenaScoreA = 0;
     int mArenaScoreB = 0;
+    bool mModeOvertime = false;
+    float mModeRegulationSecondsLeft = 0.0f;
+    float mModeOvertimeSeconds = 0.0f;
+    float mModeAnnouncementTimer = 0.0f;
+    uint32_t mModeEpoch = 0;
+    int8_t mModeLocalTeam = -1;
+    std::string mModePhaseLabel;
+    std::string mModeAnnouncement;
     int mLocalScore = 0;
     uint32_t mMatchId = 0;
     uint32_t mStateVersion = 0;

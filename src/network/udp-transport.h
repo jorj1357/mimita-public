@@ -11,6 +11,7 @@
 #pragma once
 
 #include "network/game-transport.h"
+#include "network/schema/packet-common.h"
 #include "game/socket-bridge-module.h"
 #include "network/net_common.h"
 
@@ -37,7 +38,9 @@ public:
     void poll(std::vector<ReceivedPacket>& out) override
     {
         size_t used = 0;
-        char buffer[2048];
+        // Protocol 56 DuelStatePacket is 2166 bytes; never size this below
+        // MAX_RECEIVE_PACKET_BYTES or recvFromSocket drops the datagram.
+        char buffer[MAX_RECEIVE_PACKET_BYTES];
         sockaddr_in from{};
 
         for (;;)

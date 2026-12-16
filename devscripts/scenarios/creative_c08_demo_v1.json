@@ -1,0 +1,1376 @@
+{
+  "schema_version": 1,
+  "id": "creative_c08_demo_v1",
+  "description": "C08 visible audio demo: WAV import/decode (valid/corrupt), waveform peaks, timeline audio clips, volume/fades/keyframed C04 volume automation, trim/move/mix, exact A/V sample-frame sync, miniaudio playback/seek/stop, BPM/beat/lyric reusable annotations/rejection, C01 undo, C02 discovery/call, WAV audio export integrated into C01 render and standalone export.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "C08 visible audio demo: WAV import, waveform, timeline audio clips, volume/fade/keyframed automation, trim/move/mix, A/V sync, BPM/beat/lyric annotations/reuse, miniaudio playback/seek, WAV export and C02 discovery in running application",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c08_use_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c08_cleanup",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c08_demo"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_reuse_cleanup",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "c08_reuse"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_create",
+      "command": "creative",
+      "args": [
+        "create",
+        "c08_demo",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_timeline",
+      "command": "creative",
+      "args": [
+        "timeline-create",
+        "c08_demo",
+        "c08-tl",
+        "local",
+        "main"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_import_a",
+      "command": "creative",
+      "args": [
+        "audio",
+        "import",
+        "c08_demo",
+        "c08-imp-a",
+        "local",
+        "tone_a",
+        "docs/evidence/creative-c08/tone_a.wav"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_import_b",
+      "command": "creative",
+      "args": [
+        "audio",
+        "import",
+        "c08_demo",
+        "c08-imp-b",
+        "local",
+        "tone_b",
+        "docs/evidence/creative-c08/tone_b.wav"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_import_corrupt",
+      "command": "creative",
+      "args": [
+        "audio",
+        "import",
+        "c08_demo",
+        "c08-imp-bad",
+        "local",
+        "corrupt",
+        "docs/evidence/creative-c08/corrupt.wav"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_clip1_add",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-add",
+        "c08_demo",
+        "c08-clip1",
+        "local",
+        "main",
+        "clip1",
+        "tone_a",
+        "timeline_start_us=0",
+        "source_start_us=0",
+        "source_end_us=1000000",
+        "volume=0.5",
+        "fade_in_us=0",
+        "fade_out_us=0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_waveform",
+      "command": "creative",
+      "args": [
+        "audio",
+        "waveform",
+        "c08_demo",
+        "tone_a",
+        "64"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_mix_static",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_clip1_vol",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-update",
+        "c08_demo",
+        "c08-clip1-vol",
+        "local",
+        "main",
+        "clip1",
+        "volume=0.4"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_mix_vol04",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_clip1_fade",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-update",
+        "c08_demo",
+        "c08-clip1-fade",
+        "local",
+        "main",
+        "clip1",
+        "volume=0.5",
+        "fade_in_us=250000",
+        "fade_out_us=250000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_mix_fade",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_clip1_fade_clear",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-update",
+        "c08_demo",
+        "c08-clip1-nofade",
+        "local",
+        "main",
+        "clip1",
+        "fade_in_us=0",
+        "fade_out_us=0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_vol_define",
+      "command": "creative",
+      "args": [
+        "property-define",
+        "c08_demo",
+        "c08-vol-def",
+        "local",
+        "clip1",
+        "volume",
+        "scalar"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_vol_k0",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c08_demo",
+        "c08-vol-k0",
+        "local",
+        "clip1",
+        "volume",
+        "insert",
+        "keyframe_id=vol0",
+        "time_us=0",
+        "value=0.2",
+        "interpolation=linear"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_vol_k1",
+      "command": "creative",
+      "args": [
+        "keyframe",
+        "c08_demo",
+        "c08-vol-k1",
+        "local",
+        "clip1",
+        "volume",
+        "insert",
+        "keyframe_id=vol1",
+        "time_us=1000000",
+        "value=1.0",
+        "interpolation=constant"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_mix_auto",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_clip1_trim",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-trim",
+        "c08_demo",
+        "c08-clip1-trim",
+        "local",
+        "main",
+        "clip1",
+        "source_start_us=250000",
+        "source_end_us=750000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_mix_trim",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_clip1_move",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-move",
+        "c08_demo",
+        "c08-clip1-move",
+        "local",
+        "main",
+        "clip1",
+        "new_timeline_start_us=500000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_mix_move",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_clip2_add",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-add",
+        "c08_demo",
+        "c08-clip2",
+        "local",
+        "main",
+        "clip2",
+        "tone_b",
+        "timeline_start_us=0",
+        "source_start_us=0",
+        "source_end_us=500000",
+        "volume=1.0",
+        "fade_in_us=0",
+        "fade_out_us=0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_mix_two_clips",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_overlap_negative",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-add",
+        "c08_demo",
+        "c08-overlap",
+        "local",
+        "main",
+        "clip_overlap",
+        "tone_a",
+        "timeline_start_us=500000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_unauth_negative",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-add",
+        "c08_demo",
+        "c08-unauth",
+        "intruder",
+        "main",
+        "clip_u",
+        "tone_a",
+        "timeline_start_us=2000000"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_sync24",
+      "command": "creative",
+      "args": [
+        "audio",
+        "seek",
+        "c08_demo",
+        "clip1",
+        "750000",
+        "24"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_sync60",
+      "command": "creative",
+      "args": [
+        "audio",
+        "seek",
+        "c08_demo",
+        "clip1",
+        "750000",
+        "60"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_play",
+      "command": "creative",
+      "args": [
+        "audio",
+        "play",
+        "c08_demo",
+        "clip1",
+        "600000"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c08_transport_seek",
+      "command": "creative",
+      "args": [
+        "audio",
+        "transport-seek",
+        "c08_demo",
+        "clip1",
+        "700000"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c08_stop",
+      "command": "creative",
+      "args": [
+        "audio",
+        "stop"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c08_annotation",
+      "command": "creative",
+      "args": [
+        "audio",
+        "annotation",
+        "c08_demo",
+        "c08-ann1",
+        "local",
+        "ann1",
+        "tone_a",
+        "bpm=120",
+        "offset_us=0",
+        "beats_per_bar=4",
+        "range_end_us=1000000",
+        "lyrics=[{\"id\":\"l1\",\"time_us\":0,\"end_us\":250000,\"text\":\"hello\"},{\"id\":\"l2\",\"time_us\":500000,\"text\":\"world\"}]"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_annotation_bad_tempo",
+      "command": "creative",
+      "args": [
+        "audio",
+        "annotation",
+        "c08_demo",
+        "c08-ann-bad",
+        "local",
+        "ann_bad",
+        "tone_a",
+        "bpm=10000"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_reuse_create",
+      "command": "creative",
+      "args": [
+        "create",
+        "c08_reuse",
+        "video",
+        "local"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_reuse_import",
+      "command": "creative",
+      "args": [
+        "audio",
+        "import",
+        "c08_reuse",
+        "c08-rimp",
+        "local",
+        "tone_a",
+        "docs/evidence/creative-c08/tone_a.wav"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_reuse_annotation",
+      "command": "creative",
+      "args": [
+        "audio",
+        "annotation",
+        "c08_reuse",
+        "c08-rann",
+        "local",
+        "ann1",
+        "tone_a",
+        "bpm=120",
+        "offset_us=0",
+        "beats_per_bar=4",
+        "range_end_us=1000000",
+        "lyrics=[{\"id\":\"l1\",\"time_us\":0,\"end_us\":250000,\"text\":\"hello\"},{\"id\":\"l2\",\"time_us\":500000,\"text\":\"world\"}]",
+        "reused_from={\"project_id\":\"c08_demo\",\"annotation_id\":\"ann1\",\"version\":1}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_clip2_delete",
+      "command": "creative",
+      "args": [
+        "audio",
+        "clip-delete",
+        "c08_demo",
+        "c08-clip2-del",
+        "local",
+        "main",
+        "clip2"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c08_clip2_undo",
+      "command": "creative",
+      "args": [
+        "undo",
+        "c08_demo",
+        "local"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_c02_validate",
+      "command": "functions",
+      "args": [
+        "validate"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c08_c02_describe_import",
+      "command": "functions",
+      "args": [
+        "describe",
+        "creative.audio_import"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_c02_describe_waveform",
+      "command": "functions",
+      "args": [
+        "describe",
+        "creative.audio_waveform"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_c02_list_audio",
+      "command": "functions",
+      "args": [
+        "list",
+        "audio"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_c02_call_waveform",
+      "command": "functions",
+      "args": [
+        "call",
+        "creative.audio_waveform",
+        "c08_demo",
+        "tone_a",
+        "32"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c08_c02_call_mix",
+      "command": "functions",
+      "args": [
+        "call",
+        "creative.audio_mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c08_render",
+      "command": "creative",
+      "args": [
+        "submit",
+        "c08_demo",
+        "render",
+        "c08-render1",
+        "local",
+        "current",
+        "job_id=render1",
+        "timeline_id=main"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c08_audio_export",
+      "command": "creative",
+      "args": [
+        "audio",
+        "export",
+        "c08_demo",
+        "main",
+        "replays/creative-projects/c08_demo/renders/manual.wav"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c08_end",
+      "command": "agent.snapshot",
+      "args": [
+        "creative_c08_end"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-AUD-01-IMPORT-A",
+      "type": "event_present",
+      "event": "audio_editor.media.imported",
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_a",
+        "format": "wav",
+        "sample_rate": 48000,
+        "channels": 2,
+        "frame_count": 48000,
+        "duration_us": 1000000
+      }
+    },
+    {
+      "id": "A-AUD-01-IMPORT-B",
+      "type": "event_present",
+      "event": "audio_editor.media.imported",
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_b",
+        "frame_count": 24000,
+        "duration_us": 500000
+      }
+    },
+    {
+      "id": "A-AUD-01-IMPORT-PEAK",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.media.imported",
+      "field": "waveform_peak",
+      "value": 0.5,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_a"
+      }
+    },
+    {
+      "id": "A-AUD-01-IMPORT-RMS",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.media.imported",
+      "field": "waveform_rms",
+      "value": 0.5,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_a"
+      }
+    },
+    {
+      "id": "A-AUD-01-CORRUPT-FAILED",
+      "type": "event_present",
+      "event": "audio_editor.media.import.failed",
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "corrupt"
+      }
+    },
+    {
+      "id": "A-AUD-01-CORRUPT-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "project_id": "c08_demo",
+        "operation_id": "c08-imp-bad",
+        "reason_code": "invalid-audio-import"
+      }
+    },
+    {
+      "id": "A-AUD-01-CORRUPT-NO-ASSET",
+      "type": "event_absent",
+      "event": "audio_editor.media.imported",
+      "where": {
+        "asset_id": "corrupt"
+      }
+    },
+    {
+      "id": "A-AUD-02-WAVEFORM",
+      "type": "event_present",
+      "event": "audio_editor.waveform.generated",
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_a",
+        "bucket_count": 64,
+        "frames": 48000,
+        "peak": 0.5,
+        "rms": 0.5
+      }
+    },
+    {
+      "id": "A-AUD-02-WAVEFORM-CALL",
+      "type": "event_present",
+      "event": "audio_editor.waveform.generated",
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_a",
+        "bucket_count": 32
+      }
+    },
+    {
+      "id": "A-AUD-02-CLIP-ADDED",
+      "type": "event_present",
+      "event": "creative.audio.clip.added",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "asset_id": "tone_a",
+        "timeline_start_us": 0,
+        "timeline_end_us": 1000000,
+        "volume": 0.5
+      }
+    },
+    {
+      "id": "A-AUD-02-CLIP2-ADDED",
+      "type": "event_present",
+      "event": "creative.audio.clip.added",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip2",
+        "asset_id": "tone_b",
+        "timeline_start_us": 0,
+        "timeline_end_us": 500000
+      }
+    },
+    {
+      "id": "A-AUD-02-VOLUME-UPDATED",
+      "type": "event_present",
+      "event": "creative.audio.clip.updated",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "volume": 0.4
+      }
+    },
+    {
+      "id": "A-AUD-02-MIX-STATIC",
+      "type": "event_present",
+      "event": "audio_editor.mix.completed",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "duration_us": 1000000,
+        "clip_count": 1,
+        "peak": 0.25,
+        "rms": 0.25,
+        "automation_min": 1.0,
+        "automation_max": 1.0,
+        "mix_hash": "8e41d493eeddf20e02af32cc4dace3de8843e28c368061b0ba9d2cfcd42ebafd",
+        "has_fade": false,
+        "has_automation": false
+      }
+    },
+    {
+      "id": "A-AUD-02-MIX-VOL04",
+      "type": "event_present",
+      "event": "audio_editor.mix.completed",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "clip_count": 1,
+        "has_fade": false,
+        "has_automation": false,
+        "mix_hash": "c091ecd63dba2de9b2bb680fd6a7556b5833de5163bdd935fa8c5340a188c93f"
+      }
+    },
+    {
+      "id": "A-AUD-02-MIX-VOL04-PEAK",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "peak",
+      "value": 0.2,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "clip_count": 1,
+        "has_fade": false,
+        "has_automation": false,
+        "mix_hash": "c091ecd63dba2de9b2bb680fd6a7556b5833de5163bdd935fa8c5340a188c93f"
+      }
+    },
+    {
+      "id": "A-AUD-02-MIX-VOL04-RMS",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "rms",
+      "value": 0.2,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "clip_count": 1,
+        "has_fade": false,
+        "has_automation": false,
+        "mix_hash": "c091ecd63dba2de9b2bb680fd6a7556b5833de5163bdd935fa8c5340a188c93f"
+      }
+    },
+    {
+      "id": "A-AUD-02-FADE-MIX",
+      "type": "event_present",
+      "event": "audio_editor.mix.completed",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "clip_count": 1,
+        "peak": 0.25
+      }
+    },
+    {
+      "id": "A-AUD-02-FADE-RMS",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "rms",
+      "value": 0.20412414532052706,
+      "tolerance": 1e-05,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "clip_count": 1,
+        "peak": 0.25,
+        "has_fade": true
+      }
+    },
+    {
+      "id": "A-AUD-02-AUTOMATION-MIX",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "automation_min",
+      "value": 0.2,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "clip_count": 1,
+        "output_frames": 48000,
+        "has_automation": true
+      }
+    },
+    {
+      "id": "A-AUD-02-AUTOMATION-MAX",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "automation_max",
+      "value": 0.9999832,
+      "tolerance": 0.0001,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "clip_count": 1,
+        "output_frames": 48000,
+        "has_automation": true,
+        "automation_min": 0.2
+      }
+    },
+    {
+      "id": "A-AUD-02-AUTOMATION-PEAK",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "peak",
+      "value": 0.2499958,
+      "tolerance": 0.0001,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "clip_count": 1,
+        "output_frames": 48000,
+        "has_automation": true,
+        "automation_min": 0.2
+      }
+    },
+    {
+      "id": "A-AUD-02-TRIMMED-EVENT",
+      "type": "event_present",
+      "event": "creative.audio.clip.trimmed",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "source_start_us": 250000,
+        "source_end_us": 750000,
+        "duration_us": 500000,
+        "timeline_start_us": 0,
+        "timeline_end_us": 500000
+      }
+    },
+    {
+      "id": "A-AUD-02-TRIM-MIX",
+      "type": "event_present",
+      "event": "audio_editor.mix.completed",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 24000,
+        "duration_us": 500000,
+        "clip_count": 1
+      }
+    },
+    {
+      "id": "A-AUD-02-TRIM-PEAK",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "peak",
+      "value": 0.1499958,
+      "tolerance": 0.0001,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 24000,
+        "duration_us": 500000,
+        "has_automation": true
+      }
+    },
+    {
+      "id": "A-AUD-02-MOVED-EVENT",
+      "type": "event_present",
+      "event": "creative.audio.clip.moved",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_start_us": 500000,
+        "timeline_end_us": 1000000,
+        "duration_us": 500000
+      }
+    },
+    {
+      "id": "A-AUD-02-OVERLAP-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "project_id": "c08_demo",
+        "operation_id": "c08-overlap",
+        "reason_code": "clip-overlap"
+      }
+    },
+    {
+      "id": "A-AUD-02-OVERLAP-NO-CLIP",
+      "type": "event_absent",
+      "event": "creative.audio.clip.added",
+      "where": {
+        "clip_id": "clip_overlap"
+      }
+    },
+    {
+      "id": "A-AUD-02-UNAUTH-REJECTED",
+      "type": "event_present",
+      "event": "creative.operation.rejected",
+      "where": {
+        "project_id": "c08_demo",
+        "operation_id": "c08-unauth",
+        "reason_code": "capability-denied"
+      }
+    },
+    {
+      "id": "A-AUD-02-UNAUTH-NO-CLIP",
+      "type": "event_absent",
+      "event": "creative.audio.clip.added",
+      "where": {
+        "clip_id": "clip_u"
+      }
+    },
+    {
+      "id": "A-AUD-03-MIX-TWO",
+      "type": "event_present",
+      "event": "audio_editor.mix.completed",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "duration_us": 1000000,
+        "clip_count": 2
+      }
+    },
+    {
+      "id": "A-AUD-03-SYNC-24",
+      "type": "event_present",
+      "event": "audio_editor.sync.verified",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_us": 750000,
+        "audio_sample_index": 36000,
+        "video_frame_index": 18,
+        "source_sample_index": 24000,
+        "sync_error": 0.0
+      }
+    },
+    {
+      "id": "A-AUD-03-SYNC-60",
+      "type": "event_present",
+      "event": "audio_editor.sync.verified",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_us": 750000,
+        "audio_sample_index": 36000,
+        "video_frame_index": 45,
+        "source_sample_index": 24000
+      }
+    },
+    {
+      "id": "A-AUD-03-PLAY",
+      "type": "event_present",
+      "event": "audio_editor.transport.started",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_us": 600000,
+        "source_us": 350000,
+        "engine_ready": true,
+        "seek_ok": true
+      }
+    },
+    {
+      "id": "A-AUD-03-PLAY-GAIN",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.transport.started",
+      "field": "gain",
+      "value": 0.34,
+      "tolerance": 0.0001,
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_us": 600000
+      }
+    },
+    {
+      "id": "A-AUD-03-SEEK",
+      "type": "event_present",
+      "event": "audio_editor.transport.seeked",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_us": 700000,
+        "source_us": 450000,
+        "seek_ok": true
+      }
+    },
+    {
+      "id": "A-AUD-03-STOP",
+      "type": "event_present",
+      "event": "audio_editor.transport.stopped",
+      "where": {
+        "stopped": true,
+        "playing": false
+      }
+    },
+    {
+      "id": "A-AUD-04-TEMPO-UPDATED",
+      "type": "event_present",
+      "event": "audio_editor.tempo.updated",
+      "where": {
+        "project_id": "c08_demo",
+        "annotation_id": "ann1",
+        "asset_id": "tone_a",
+        "bpm": "120/1",
+        "beat_count": 3,
+        "lyric_count": 2,
+        "version": 1
+      }
+    },
+    {
+      "id": "A-AUD-04-TEMPO-REJECTED",
+      "type": "event_present",
+      "event": "audio_editor.tempo.rejected",
+      "where": {
+        "project_id": "c08_demo",
+        "annotation_id": "ann_bad",
+        "asset_id": "tone_a"
+      }
+    },
+    {
+      "id": "A-AUD-04-TEMPO-NO-UPDATE",
+      "type": "event_absent",
+      "event": "audio_editor.tempo.updated",
+      "where": {
+        "annotation_id": "ann_bad"
+      }
+    },
+    {
+      "id": "A-AUD-04-REUSED",
+      "type": "event_present",
+      "event": "audio_editor.annotation.reused",
+      "where": {
+        "project_id": "c08_reuse",
+        "annotation_id": "ann1",
+        "version": 1,
+        "reused_from": {
+          "project_id": "c08_demo",
+          "annotation_id": "ann1",
+          "version": 1
+        }
+      }
+    },
+    {
+      "id": "A-AUD-04-REUSE-HASH",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "creative.audio.annotation.updated",
+        "where": {
+          "project_id": "c08_demo",
+          "annotation_id": "ann1"
+        },
+        "field": "content_hash"
+      },
+      "right": {
+        "event": "creative.audio.annotation.updated",
+        "where": {
+          "project_id": "c08_reuse",
+          "annotation_id": "ann1"
+        },
+        "field": "content_hash"
+      }
+    },
+    {
+      "id": "A-AUD-04-REUSE-BEATS",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "creative.audio.annotation.updated",
+        "where": {
+          "project_id": "c08_demo",
+          "annotation_id": "ann1"
+        },
+        "field": "beat_count"
+      },
+      "right": {
+        "event": "creative.audio.annotation.updated",
+        "where": {
+          "project_id": "c08_reuse",
+          "annotation_id": "ann1"
+        },
+        "field": "beat_count"
+      }
+    },
+    {
+      "id": "A-AUD-04-REUSE-LYRICS",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "creative.audio.annotation.updated",
+        "where": {
+          "project_id": "c08_demo",
+          "annotation_id": "ann1"
+        },
+        "field": "lyric_count"
+      },
+      "right": {
+        "event": "creative.audio.annotation.updated",
+        "where": {
+          "project_id": "c08_reuse",
+          "annotation_id": "ann1"
+        },
+        "field": "lyric_count"
+      }
+    },
+    {
+      "id": "A-AUD-04-CLIP-DELETED",
+      "type": "event_present",
+      "event": "creative.audio.clip.deleted",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip2"
+      }
+    },
+    {
+      "id": "A-AUD-04-UNDO-CLIP2",
+      "type": "event_present",
+      "event": "creative.operation.undone",
+      "where": {
+        "project_id": "c08_demo",
+        "target_operation_id": "c08-clip2-del"
+      }
+    },
+    {
+      "id": "A-AUD-05-EXPORT-VALIDATED",
+      "type": "event_present",
+      "event": "audio_editor.export.validated",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "sample_rate": 48000,
+        "channels": 2,
+        "output_frames": 48000,
+        "duration_ms": 1000,
+        "clipped_samples": 0,
+        "clip_count": 2,
+        "full_decode": true,
+        "samples_match": true
+      }
+    },
+    {
+      "id": "A-AUD-05-RENDER-AUDIO-FIELDS",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "job_id": "render1",
+        "audio_frames": 48000,
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "audio_full_decode": true,
+        "audio_samples": 96000,
+        "audio_duration_us": 1000000
+      }
+    },
+    {
+      "id": "A-AUD-05-RENDER-SHA-EQUALS-EXPORT",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "audio_editor.export.validated",
+        "where": {
+          "project_id": "c08_demo",
+          "timeline_id": "main",
+          "full_decode": true
+        },
+        "field": "sha256"
+      },
+      "right": {
+        "event": "creative.render.validated",
+        "where": {
+          "job_id": "render1"
+        },
+        "field": "audio_sha256"
+      }
+    },
+    {
+      "id": "A-AUD-05-MANUAL-EXPORT",
+      "type": "event_present",
+      "event": "audio_editor.export.validated",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "path": "replays/creative-projects/c08_demo/renders/manual.wav",
+        "full_decode": true,
+        "clip_count": 2
+      }
+    },
+    {
+      "id": "A-AUD-05-WAV-NO-FAIL",
+      "type": "event_absent",
+      "event": "audio_editor.export.invalid",
+      "where": {
+        "project_id": "c08_demo"
+      }
+    },
+    {
+      "id": "A-C08-C02-DESCRIBE-IMPORT",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "describe",
+        "name": "creative.audio_import",
+        "kind": "native",
+        "namespace": "creative"
+      }
+    },
+    {
+      "id": "A-C08-C02-DESCRIBE-WAVEFORM",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "describe",
+        "name": "creative.audio_waveform",
+        "kind": "native",
+        "namespace": "creative"
+      }
+    },
+    {
+      "id": "A-C08-C02-LIST-AUDIO",
+      "type": "event_present",
+      "event": "creative.capability.described",
+      "where": {
+        "query": "list",
+        "filter": "audio"
+      }
+    },
+    {
+      "id": "A-C08-C02-CALL-WAVEFORM",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "capability": "creative.audio_waveform",
+        "principal_id": "local-console",
+        "context": "console"
+      }
+    },
+    {
+      "id": "A-C08-C02-CALL-MIX",
+      "type": "event_present",
+      "event": "creative.capability.called",
+      "where": {
+        "capability": "creative.audio_mix",
+        "principal_id": "local-console",
+        "context": "console"
+      }
+    },
+    {
+      "id": "A-C08-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 360
+}

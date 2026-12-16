@@ -8,6 +8,7 @@
 #include "engine/engine.h"
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
+#include "replay/replay-world.h"
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -1398,6 +1399,36 @@ void engineTickCamera(Engine& engine, float dt)
                 "CAM_FINAL_STATE", "Final camera state after keyframe evaluation");
     }
 
+    // C06 non-destructive replay-world camera/render hook. Recorded camera
+    // playback is untouched unless the owner selected an independent or fly
+    // camera in the replay-world session.
+    if (ReplayWorld::isLoaded() && replayPlaybackActive) {
+        if (!gReplayPlayer.isPaused())
+            ReplayWorld::syncPlaybackTick(gReplayPlayer.currentTick());
+        const std::string rwCamMode = ReplayWorld::cameraMode();
+        if (rwCamMode != "recorded") {
+            ReplayWorld::applyActiveCamera(camera, dt);
+            if (rwCamMode == "fly") {
+                float rwForward = 0.0f, rwRight = 0.0f, rwUp = 0.0f;
+                if (InputRouter::keyDown(GLFW_KEY_W)) rwForward += 1.0f;
+                if (InputRouter::keyDown(GLFW_KEY_S)) rwForward -= 1.0f;
+                if (InputRouter::keyDown(GLFW_KEY_D)) rwRight += 1.0f;
+                if (InputRouter::keyDown(GLFW_KEY_A)) rwRight -= 1.0f;
+                if (InputRouter::keyDown(GLFW_KEY_E)) rwUp += 1.0f;
+                if (InputRouter::keyDown(GLFW_KEY_Q)) rwUp -= 1.0f;
+                float rwSpeedMul = 1.0f;
+                if (InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
+                    InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT))
+                    rwSpeedMul *= 3.0f;
+                if (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
+                    InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL))
+                    rwSpeedMul *= 0.3f;
+                ReplayWorld::flyControls(camera, dt, rwForward, rwRight, rwUp,
+                                         rwSpeedMul);
+            }
+        }
+    }
+
     if (anyFreecam) {
         // WASD + QE movement
         glm::vec3 flatForward = camera.front;
@@ -2331,6 +2362,7 @@ void engineTickCamera(Engine& engine, float dt)
         static thread_local std::vector<ReplayEffectEvent> effects;
         gReplayPlayer.takeTriggeredEffects(effects);
         for (const ReplayEffectEvent& effect : effects) {
+            if (!ReplayWorld::isEffectVisible(effect)) continue;
             if (gReplayExportVerbose)
                 printf("[REPLAY EFFECT] type=%s pos=(%.1f %.1f %.1f) label=%s\n",
                        effect.type.c_str(),

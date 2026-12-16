@@ -29,6 +29,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "creative/creative-audio-core.h"
+#include "creative/creative-audio.h"
 #include "creative/creative-property.h"
 #include "creative/creative-time.h"
 #include "creative/creative-timeline.h"
@@ -129,7 +131,7 @@ json parseJson(const std::string& text, bool& ok)
 }
 
 const char* const kStateSections[] = {
-    "objects", "assets", "renders", "properties", "timelines"};
+    "objects", "assets", "renders", "properties", "timelines", "audio"};
 
 json emptyState()
 {
@@ -232,9 +234,15 @@ const std::map<std::string, std::vector<PropertySchema>>& objectSchemas()
     return schemas;
 }
 
+bool isPermissiveObjectType(const std::string& type)
+{
+    return type == "c09_composition" || type == "c09_export_settings" ||
+           type == "effect_definition" || type == "media_asset";
+}
+
 bool isValidObjectType(const std::string& type)
 {
-    return objectSchemas().count(type) != 0;
+    return objectSchemas().count(type) != 0 || isPermissiveObjectType(type);
 }
 
 const PropertySchema* findPropertySchema(const std::string& objectType,
@@ -1073,6 +1081,9 @@ std::string requiredCapability(const std::string& operationType)
         return "create";
     if (operationType.rfind("timeline.", 0) == 0) return "write";
     if (operationType == "property.keyframe") return "keyframe";
+    if (operationType == "audio.import") return "import";
+    if (operationType == "audio.clip") return "write";
+    if (operationType == "audio.annotation") return "write";
     if (operationType == "create") return "create";
     if (operationType == "set") return "write";
     if (operationType == "delete") return "delete";
@@ -1814,7 +1825,8 @@ public:
             "transaction", "undo", "redo", "fork",
             "property.define", "property.keyframe",
             "timeline.create", "timeline.track", "timeline.clip",
-            "timeline.marker", "timeline.remap"};
+            "timeline.marker", "timeline.remap",
+            "audio.import", "audio.clip", "audio.annotation"};
         if (knownTypes.count(request.operation_type) == 0) {
             code = "unknown-operation-type";
             reason = "operation_type is not registered";
@@ -1891,12 +1903,12 @@ public:
                         return false;
                     }
                     const PropertySchema* schema = findPropertySchema(objectType, it.key());
-                    if (!schema) {
+                    if (!schema && !isPermissiveObjectType(objectType)) {
                         code = "unknown-property";
                         reason = "property is not defined by the registered object type";
                         return false;
                     }
-                    if (!valueMatchesSchema(it.value(), schema->type)) {
+                    if (schema && !valueMatchesSchema(it.value(), schema->type)) {
                         code = "invalid-property-type";
                         reason = "property value does not match the registered schema";
                         return false;
@@ -1937,6 +1949,16 @@ public:
                 return true;
             }
             const PropertySchema* schema = findPropertySchema(objectType, property);
+            if (!schema && isPermissiveObjectType(objectType)) {
+                if (type == "set") {
+                    if (!args.contains("value")) {
+                        code = "invalid-property-type";
+                        reason = "set value is required";
+                        return false;
+                    }
+                    return true;
+                }
+            }
             if (!schema) {
                 code = "unknown-property";
                 reason = "property is not defined by the registered object type";
@@ -2180,6 +2202,73 @@ public:
                     return false;
                 }
                 return true;
+            }
+            return true;
+        }
+        if (type == "audio.import" || type == "audio.clip" ||
+            type == "audio.annotation") {
+            const auto audioIt = branch.state.find("audio");
+            const bool hasAudio = audioIt != branch.state.end() && audioIt->is_object();
+            if (type == "audio.import") {
+                const std::string assetId = args.value("asset_id", args.value("song_id", std::string()));
+                if (!validIdentifier(assetId, 128) || !args.contains("path") ||
+                    !args["path"].is_string() || args["path"].get<std::string>().empty()) {
+                    code = "invalid-audio-import";
+                    reason = "audio.import requires valid asset_id and path";
+                    return false;
+                }
+                if (hasAudio && audioIt->contains("assets") && (*audioIt)["assets"].is_object() &&
+                    (*audioIt)["assets"].contains(assetId)) {
+                    code = "target-exists";
+                    reason = "audio asset id already exists";
+                    return false;
+                }
+                return true;
+            }
+            if (type == "audio.clip") {
+                const std::string action = lowerCopy(args.value("action", std::string("add")));
+                if (action != "add" && action != "update" && action != "trim" &&
+                    action != "move" && action != "delete") {
+                    code = "invalid-audio-clip";
+                    reason = "audio.clip action must be add, update, trim, move or delete";
+                    return false;
+                }
+                if (!validIdentifier(args.value("clip_id", std::string()), 64)) {
+                    code = "invalid-audio-clip";
+                    reason = "audio.clip requires clip_id";
+                    return false;
+                }
+                if (action != "delete" &&
+                    !validIdentifier(args.value("timeline_id", std::string()), 64)) {
+                    code = "invalid-audio-clip";
+                    reason = "audio.clip requires timeline_id";
+                    return false;
+                }
+                if (action == "add" &&
+                    !validIdentifier(args.value("asset_id", std::string()), 128)) {
+                    code = "invalid-audio-clip";
+                    reason = "audio.clip add requires asset_id";
+                    return false;
+                }
+                return true;
+            }
+            const std::string annotationId = args.value("annotation_id", std::string());
+            if (!validIdentifier(annotationId, 64)) {
+                code = "invalid-annotation";
+                reason = "audio.annotation requires annotation_id";
+                return false;
+            }
+            const std::string action = lowerCopy(args.value("action", std::string("set")));
+            if (action != "set" && action != "delete") {
+                code = "invalid-annotation";
+                reason = "audio.annotation action must be set or delete";
+                return false;
+            }
+            if (action == "set" &&
+                !validIdentifier(args.value("asset_id", std::string()), 128)) {
+                code = "invalid-annotation";
+                reason = "audio.annotation set requires asset_id";
+                return false;
             }
             return true;
         }
@@ -2996,6 +3085,409 @@ public:
             }
             return out;
         }
+        if (type == "audio.import") {
+            json& audio = staged.state["audio"];
+            if (!audio.is_object()) audio = json::object();
+            if (!audio.contains("assets") || !audio["assets"].is_object())
+                audio["assets"] = json::object();
+            if (!audio.contains("clips") || !audio["clips"].is_object())
+                audio["clips"] = json::object();
+            if (!audio.contains("annotations") || !audio["annotations"].is_object())
+                audio["annotations"] = json::object();
+            const std::string assetId = args.value("asset_id",
+                args.value("song_id", std::string()));
+            const std::string path = args.value("path", std::string());
+            if (audio["assets"].contains(assetId)) {
+                out.ok = false;
+                out.reason_code = "target-exists";
+                out.reason = "audio asset id already exists";
+                return out;
+            }
+            const AudioImportResult imported = importAudioFile(path, assetId);
+            if (!imported.ok) {
+                emitEvent("audio_editor.media.import.failed", request.operation_id,
+                    {{"project_id", project.project_id},
+                     {"asset_id", assetId},
+                     {"path", path},
+                     {"reason", imported.error},
+                     {"operation_id", request.operation_id}}, 0);
+                out.ok = false;
+                out.reason_code = "invalid-audio-import";
+                out.reason = imported.error;
+                return out;
+            }
+            audio["assets"][assetId] = imported.metadata;
+            const json waveform = imported.metadata.value("waveform", json::object());
+            out.domain_events.emplace_back("audio_editor.media.imported",
+                json{{"project_id", project.project_id},
+                     {"asset_id", assetId},
+                     {"format", imported.metadata.value("format", std::string("wav"))},
+                     {"sample_rate", imported.metadata.value("decoded_sample_rate", 48000)},
+                     {"channels", imported.metadata.value("decoded_channels", 2)},
+                     {"frame_count", imported.metadata.value("frame_count", std::uint64_t(0))},
+                     {"duration_us", imported.metadata.value("duration_us", std::int64_t(0))},
+                     {"byte_size", imported.metadata.value("byte_size", std::uint64_t(0))},
+                     {"content_hash", imported.metadata.value("content_hash", std::string())},
+                     {"waveform_buckets", waveform.value("buckets", 0)},
+                     {"waveform_peaks_hash", waveform.value("peaks_hash", std::string())},
+                     {"waveform_peak", waveform.value("peak", 0.0f)},
+                     {"waveform_rms", waveform.value("rms", 0.0)},
+                     {"revision", 0},
+                     {"operation_id", request.operation_id}});
+            return out;
+        }
+        if (type == "audio.clip") {
+            json& audio = staged.state["audio"];
+            if (!audio.is_object()) audio = json::object();
+            if (!audio.contains("assets") || !audio["assets"].is_object())
+                audio["assets"] = json::object();
+            if (!audio.contains("clips") || !audio["clips"].is_object())
+                audio["clips"] = json::object();
+            if (!audio.contains("annotations") || !audio["annotations"].is_object())
+                audio["annotations"] = json::object();
+            json& clips = audio["clips"];
+            const std::string action = lowerCopy(args.value("action", std::string("add")));
+            const std::string clipId = args.value("clip_id", std::string());
+            if (action == "delete") {
+                if (!clips.contains(clipId) || !clips[clipId].is_object()) {
+                    out.ok = false;
+                    out.reason_code = "clip-missing";
+                    out.reason = "audio clip does not exist";
+                    return out;
+                }
+                const json current = clips[clipId];
+                const std::string timelineId = current.value("timeline_id", std::string());
+                if (!timelineId.empty() && staged.state.contains("timelines") &&
+                    staged.state["timelines"].is_object() &&
+                    staged.state["timelines"].contains(timelineId)) {
+                    TimelineDocument doc;
+                    json raw;
+                    std::string error;
+                    if (loadTimelineState(staged.state, timelineId, doc, &raw, error)) {
+                        if (deleteTimelineClip(doc, clipId, RippleMode::None, &error)) {
+                            json serialized = doc.toJson();
+                            serialized["remaps"] = raw.value("remaps", json::object());
+                            staged.state["timelines"][timelineId] = serialized;
+                        }
+                    }
+                }
+                clips.erase(clipId);
+                out.domain_events.emplace_back("creative.audio.clip.deleted",
+                    json{{"project_id", project.project_id},
+                         {"clip_id", clipId},
+                         {"timeline_id", current.value("timeline_id", std::string())},
+                         {"asset_id", current.value("asset_id", std::string())},
+                         {"revision", 0},
+                         {"operation_id", request.operation_id}});
+                return out;
+            }
+            if (action == "add" && clips.contains(clipId)) {
+                out.ok = false;
+                out.reason_code = "clip-exists";
+                out.reason = "audio clip already exists";
+                return out;
+            }
+            if (action != "add" && (!clips.contains(clipId) || !clips[clipId].is_object())) {
+                out.ok = false;
+                out.reason_code = "clip-missing";
+                out.reason = "audio clip does not exist";
+                return out;
+            }
+            const json current = clips.contains(clipId) ? clips[clipId] : json::object();
+            const std::string timelineId = args.value("timeline_id",
+                current.value("timeline_id", std::string()));
+            TimelineDocument doc;
+            json raw;
+            std::string error;
+            if (!loadTimelineState(staged.state, timelineId, doc, &raw, error)) {
+                out.ok = false;
+                out.reason_code = "timeline-missing";
+                out.reason = error;
+                return out;
+            }
+            const std::string assetId = args.value("asset_id",
+                current.value("asset_id", std::string()));
+            if (!audio["assets"].contains(assetId) ||
+                !audio["assets"][assetId].is_object()) {
+                out.ok = false;
+                out.reason_code = "asset-missing";
+                out.reason = "audio asset does not exist";
+                return out;
+            }
+            const json& asset = audio["assets"][assetId];
+            const std::int64_t assetDurationUs = asset.value("duration_us", std::int64_t(0));
+            auto intArg = [&](const char* key, std::int64_t fallback,
+                              std::int64_t& value) -> bool {
+                if (!args.contains(key)) {
+                    value = fallback;
+                    return true;
+                }
+                return parseI64Arg(args, key, value);
+            };
+            std::int64_t sourceStartUs = 0;
+            std::int64_t sourceEndUs = assetDurationUs;
+            if (action != "add") {
+                sourceStartUs = current.value("source_start_us", std::int64_t(0));
+                sourceEndUs = current.value("source_end_us", assetDurationUs);
+            }
+            if (!intArg("source_start_us", sourceStartUs, sourceStartUs) ||
+                !intArg("source_end_us", sourceEndUs, sourceEndUs)) {
+                out.ok = false;
+                out.reason_code = "invalid-source-range";
+                out.reason = "source_start_us/source_end_us must be integers";
+                return out;
+            }
+            if (sourceStartUs < 0 || sourceEndUs <= sourceStartUs ||
+                sourceEndUs > assetDurationUs) {
+                out.ok = false;
+                out.reason_code = "invalid-source-range";
+                out.reason = "trim range must be within 0..asset duration_us";
+                return out;
+            }
+            const std::int64_t durationUs = sourceEndUs - sourceStartUs;
+            std::int64_t timelineStartUs = current.value("timeline_start_us", std::int64_t(0));
+            if (action == "move" && args.contains("new_timeline_start_us"))
+                timelineStartUs = 0;
+            const std::int64_t requestedTimelineStart = timelineStartUs;
+            (void)requestedTimelineStart;
+            if (!intArg(action == "move" ? "new_timeline_start_us" : "timeline_start_us",
+                        timelineStartUs, timelineStartUs)) {
+                out.ok = false;
+                out.reason_code = "invalid-timeline-start";
+                out.reason = "timeline_start_us must be an integer";
+                return out;
+            }
+            if (timelineStartUs < 0) {
+                out.ok = false;
+                out.reason_code = "invalid-timeline-start";
+                out.reason = "timeline_start_us must be non-negative";
+                return out;
+            }
+            const std::int64_t timelineEndUs = timelineStartUs + durationUs;
+            double volume = current.value("volume", 1.0);
+            if (args.contains("volume")) {
+                if (!args["volume"].is_number()) {
+                    out.ok = false;
+                    out.reason_code = "invalid-volume";
+                    out.reason = "volume must be numeric";
+                    return out;
+                }
+                volume = args["volume"].get<double>();
+            }
+            if (!std::isfinite(volume) || volume < 0.0 || volume > 10.0) {
+                out.ok = false;
+                out.reason_code = "invalid-volume";
+                out.reason = "volume must be in [0,10]";
+                return out;
+            }
+            std::int64_t fadeInUs = current.value("fade_in_us", std::int64_t(0));
+            std::int64_t fadeOutUs = current.value("fade_out_us", std::int64_t(0));
+            if (!intArg("fade_in_us", fadeInUs, fadeInUs) ||
+                !intArg("fade_out_us", fadeOutUs, fadeOutUs) ||
+                fadeInUs < 0 || fadeOutUs < 0 ||
+                fadeInUs > durationUs || fadeOutUs > durationUs) {
+                out.ok = false;
+                out.reason_code = "invalid-fade";
+                out.reason = "fade_in_us/fade_out_us must be within clip duration";
+                return out;
+            }
+            const std::string trackId = args.value("track_id",
+                current.value("track_id", std::string("audio")));
+            TimelineDocument candidate = doc;
+            if (!candidate.findTrack(trackId)) {
+                TimelineTrack track;
+                track.id = trackId;
+                track.kind = "audio";
+                candidate.tracks.push_back(track);
+            }
+            if (candidate.findClip(clipId)) {
+                if (!deleteTimelineClip(candidate, clipId, RippleMode::None, &error)) {
+                    out.ok = false;
+                    out.reason_code = "invalid-audio-clip";
+                    out.reason = error;
+                    return out;
+                }
+            }
+            TimelineClip tclip;
+            tclip.id = clipId;
+            tclip.track_id = trackId;
+            tclip.source_start_us = sourceStartUs;
+            tclip.source_end_us = sourceEndUs;
+            tclip.timeline_start_us = timelineStartUs;
+            tclip.timeline_end_us = timelineEndUs;
+            if (!insertTimelineClip(candidate, trackId, tclip, &error)) {
+                out.ok = false;
+                out.reason_code = error.find("overlap") != std::string::npos
+                    ? "clip-overlap" : "invalid-audio-clip";
+                out.reason = error;
+                return out;
+            }
+            if (!candidate.validate(&error)) {
+                out.ok = false;
+                out.reason_code = "invalid-timeline";
+                out.reason = error;
+                return out;
+            }
+            json serialized = candidate.toJson();
+            serialized["remaps"] = raw.value("remaps", json::object());
+            staged.state["timelines"][timelineId] = serialized;
+            json metadata = {
+                {"clip_id", clipId},
+                {"timeline_id", timelineId},
+                {"track_id", trackId},
+                {"asset_id", assetId},
+                {"source_start_us", sourceStartUs},
+                {"source_end_us", sourceEndUs},
+                {"timeline_start_us", timelineStartUs},
+                {"timeline_end_us", timelineEndUs},
+                {"duration_us", durationUs},
+                {"volume", volume},
+                {"fade_in_us", fadeInUs},
+                {"fade_out_us", fadeOutUs},
+            };
+            clips[clipId] = metadata;
+            json fields = metadata;
+            fields["project_id"] = project.project_id;
+            fields["revision"] = 0;
+            fields["operation_id"] = request.operation_id;
+            fields["action"] = action;
+            const std::string event = action == "add"
+                ? "creative.audio.clip.added" : "creative.audio.clip.updated";
+            out.domain_events.emplace_back(event, fields);
+            if (action == "trim")
+                out.domain_events.emplace_back("creative.audio.clip.trimmed", fields);
+            if (action == "move")
+                out.domain_events.emplace_back("creative.audio.clip.moved", fields);
+            if (action == "add")
+                out.domain_events.emplace_back("creative.timeline.clip.added",
+                    json{{"project_id", project.project_id},
+                         {"timeline_id", timelineId},
+                         {"track_id", trackId},
+                         {"clip_id", clipId},
+                         {"source_start_us", sourceStartUs},
+                         {"source_end_us", sourceEndUs},
+                         {"timeline_start_us", timelineStartUs},
+                         {"timeline_end_us", timelineEndUs},
+                         {"track_kind", "audio"},
+                         {"revision", 0},
+                         {"operation_id", request.operation_id}});
+            return out;
+        }
+        if (type == "audio.annotation") {
+            json& audio = staged.state["audio"];
+            if (!audio.is_object()) audio = json::object();
+            if (!audio.contains("assets") || !audio["assets"].is_object())
+                audio["assets"] = json::object();
+            if (!audio.contains("clips") || !audio["clips"].is_object())
+                audio["clips"] = json::object();
+            if (!audio.contains("annotations") || !audio["annotations"].is_object())
+                audio["annotations"] = json::object();
+            const std::string annotationId = args.value("annotation_id", std::string());
+            const std::string action = lowerCopy(args.value("action", std::string("set")));
+            if (action == "delete") {
+                if (!audio["annotations"].contains(annotationId)) {
+                    out.ok = false;
+                    out.reason_code = "annotation-missing";
+                    out.reason = "audio annotation does not exist";
+                    return out;
+                }
+                audio["annotations"].erase(annotationId);
+                out.domain_events.emplace_back("creative.audio.annotation.deleted",
+                    json{{"project_id", project.project_id},
+                         {"annotation_id", annotationId},
+                         {"revision", 0},
+                         {"operation_id", request.operation_id}});
+                return out;
+            }
+            const std::string assetId = args.value("asset_id", std::string());
+            if (!audio["assets"].contains(assetId) ||
+                !audio["assets"][assetId].is_object()) {
+                out.ok = false;
+                out.reason_code = "asset-missing";
+                out.reason = "audio asset for annotation does not exist";
+                return out;
+            }
+            const std::int64_t assetDurationUs =
+                audio["assets"][assetId].value("duration_us", std::int64_t(0));
+            const json bpmValue = args.contains("bpm")
+                ? args["bpm"] : args.value("bpm_text", json());
+            std::int64_t offsetUs = args.value("offset_us", std::int64_t(0));
+            std::int64_t rangeEndUs = args.value("range_end_us", assetDurationUs);
+            if (!args.contains("offset_us") || args["offset_us"].is_number_integer()) {
+                // keep offsetUs
+            } else if (!parseI64Arg(args, "offset_us", offsetUs)) {
+                offsetUs = -1;
+            }
+            if (args.contains("range_end_us") &&
+                !parseI64Arg(args, "range_end_us", rangeEndUs)) {
+                out.ok = false;
+                out.reason_code = "invalid-annotation-range";
+                out.reason = "range_end_us must be an integer";
+                return out;
+            }
+            const int beatsPerBar = args.value("beats_per_bar", 4);
+            const json* explicitBeats = nullptr;
+            if (args.contains("beats")) {
+                if (!args["beats"].is_array()) {
+                    out.ok = false;
+                    out.reason_code = "invalid-beats";
+                    out.reason = "beats must be an array";
+                    return out;
+                }
+                explicitBeats = &args["beats"];
+            }
+            const json lyrics = args.value("lyrics", json::array());
+            const json reusedFrom = args.value("reused_from", json::object());
+            int version = 1;
+            if (audio["annotations"].contains(annotationId) &&
+                audio["annotations"][annotationId].is_object())
+                version = audio["annotations"][annotationId].value("version", 1) + 1;
+            json annotation;
+            std::string annotationError;
+            if (!buildSongAnnotationJson(annotationId, assetId, bpmValue, offsetUs,
+                                         beatsPerBar, rangeEndUs, explicitBeats,
+                                         lyrics, version, reusedFrom, annotation,
+                                         &annotationError)) {
+                if (annotationError.find("bpm") != std::string::npos ||
+                    annotationError.find("tempo") != std::string::npos) {
+                    emitEvent("audio_editor.tempo.rejected", request.operation_id,
+                        {{"project_id", project.project_id},
+                         {"annotation_id", annotationId},
+                         {"asset_id", assetId},
+                         {"bpm", bpmValue},
+                         {"reason", annotationError}}, 0);
+                }
+                out.ok = false;
+                out.reason_code = annotationError.find("bpm") != std::string::npos
+                    ? "invalid-tempo" : "invalid-annotation";
+                out.reason = annotationError;
+                return out;
+            }
+            audio["annotations"][annotationId] = annotation;
+            json fields = {
+                {"project_id", project.project_id},
+                {"annotation_id", annotationId},
+                {"asset_id", assetId},
+                {"bpm", annotation.value("bpm_text", std::string())},
+                {"bpm_num", annotation["bpm"].value("num", 0)},
+                {"bpm_den", annotation["bpm"].value("den", 1)},
+                {"offset_us", annotation.value("offset_us", std::int64_t(0))},
+                {"beats_per_bar", annotation.value("beats_per_bar", 4)},
+                {"beat_count", annotation.value("beats", json::array()).size()},
+                {"lyric_count", annotation.value("lyrics", json::array()).size()},
+                {"version", version},
+                {"content_hash", annotation.value("content_hash", std::string())},
+                {"revision", 0},
+                {"operation_id", request.operation_id},
+            };
+            if (reusedFrom.is_object() && !reusedFrom.empty())
+                fields["reused_from"] = reusedFrom;
+            out.domain_events.emplace_back("creative.audio.annotation.updated", fields);
+            out.domain_events.emplace_back("audio_editor.tempo.updated", fields);
+            if (reusedFrom.is_object() && !reusedFrom.empty())
+                out.domain_events.emplace_back("audio_editor.annotation.reused", fields);
+            return out;
+        }
         if (type == "import") {
             if (project.kind == "video") {
                 VideoProjectStore::ReplayRange range;
@@ -3148,6 +3640,25 @@ public:
             // Canonical render record contains only deterministic state inputs
             // (no absolute project path, operation id or wall-clock timestamp);
             // otherwise cross-interface/project canonical hashes would drift.
+            const bool hasAudioClips = staged.state.contains("audio") &&
+                staged.state["audio"].is_object() &&
+                staged.state["audio"].contains("clips") &&
+                staged.state["audio"]["clips"].is_object() &&
+                !staged.state["audio"]["clips"].empty();
+            AudioExportResult audioExport;
+            if (hasAudioClips) {
+                const std::string timelineId = args.value("timeline_id", std::string());
+                const fs::path wavPath = renderDir / (jobId + ".wav");
+                audioExport = exportAudioFromState(staged.state, project.project_id,
+                                                   timelineId, wavPath.string(), 0, 0);
+                if (!audioExport.ok) {
+                    out.ok = false;
+                    out.reason_code = audioExport.error.find("invalid") != std::string::npos
+                        ? "audio-export-invalid" : "audio-export-failed";
+                    out.reason = audioExport.error;
+                    return out;
+                }
+            }
             json renderRecord = {
                 {"job_id", jobId},
                 {"render_kind", "project_manifest"},
@@ -3156,45 +3667,88 @@ public:
                 {"state_hash", stateHashFor(project.kind, staged.state)},
                 {"revision", newRevision},
                 {"full_decode", true}};
+            if (hasAudioClips) {
+                renderRecord["audio_path"] = "renders/" + jobId + ".wav";
+                renderRecord["audio_sha256"] = audioExport.sha256;
+                renderRecord["audio_mix_hash"] = audioExport.mix_hash;
+                renderRecord["audio_frames"] = audioExport.frames;
+                renderRecord["audio_duration_us"] = audioExport.duration_us;
+                renderRecord["audio_sample_rate"] = audioExport.sample_rate;
+                renderRecord["audio_channels"] = audioExport.channels;
+                renderRecord["audio_full_decode"] = audioExport.full_decode;
+            }
             staged.state["renders"][jobId] = renderRecord;
-            out.domain_events.emplace_back("creative.render.started",
-                json{{"job_id", jobId},
-                     {"project_id", project.project_id},
-                     {"revision", newRevision},
-                     {"content_hash", stateHashFor(project.kind, staged.state)},
-                     {"kind", "project_manifest"},
-                     {"render_kind", "project_manifest"},
-                     {"output_path", outputPath.string()},
-                     {"started_at_utc", utcNow()}});
-            out.domain_events.emplace_back("creative.render.validated",
-                json{{"job_id", jobId},
-                     {"path", outputPath.string()},
-                     {"sha256", manifestHash},
-                     {"container", "json"},
-                     {"streams", json::array({"manifest"})},
-                     {"codecs", json::array({"json"})},
-                     {"duration_ms", 0},
-                     {"video_frames", 0},
-                     {"audio_samples", 0},
-                     {"leak_check", true},
-                     {"render_kind", "project_manifest"},
-                     {"full_decode", true},
-                     {"validated_at_utc", utcNow()}});
-            out.domain_events.emplace_back("creative.render.completed",
-                json{{"job_id", jobId},
-                     {"project_id", project.project_id},
-                     {"revision", newRevision},
-                     {"path", outputPath.string()},
-                     {"content_hash", manifestHash},
-                     {"sha256", manifestHash},
-                     {"container", "json"},
-                     {"codec", "json"},
-                     {"render_kind", "project_manifest"},
-                     {"duration_ms", 0},
-                     {"video_frames", 0},
-                     {"audio_samples", 0},
-                     {"background", true},
-                     {"completed_at_utc", utcNow()}});
+            const std::uint64_t audioSamples = hasAudioClips
+                ? audioExport.frames * audioExport.channels : 0;
+            const std::int64_t audioDurationMs = hasAudioClips
+                ? audioExport.duration_us / 1000 : 0;
+            json renderStarted = {
+                {"job_id", jobId},
+                {"project_id", project.project_id},
+                {"revision", newRevision},
+                {"content_hash", stateHashFor(project.kind, staged.state)},
+                {"kind", "project_manifest"},
+                {"render_kind", "project_manifest"},
+                {"output_path", outputPath.string()},
+                {"started_at_utc", utcNow()}};
+            if (hasAudioClips) {
+                renderStarted["audio_expected"] = true;
+                renderStarted["audio_path"] = audioExport.path;
+            }
+            out.domain_events.emplace_back("creative.render.started", renderStarted);
+            json renderValidated = {
+                {"job_id", jobId},
+                {"path", outputPath.string()},
+                {"sha256", manifestHash},
+                {"container", "json"},
+                {"streams", hasAudioClips
+                    ? json::array({"manifest", "audio_wav"})
+                    : json::array({"manifest"})},
+                {"codecs", hasAudioClips
+                    ? json::array({"json", "pcm_s16le"})
+                    : json::array({"json"})},
+                {"duration_ms", audioDurationMs},
+                {"video_frames", 0},
+                {"audio_samples", audioSamples},
+                {"leak_check", true},
+                {"render_kind", "project_manifest"},
+                {"full_decode", true},
+                {"validated_at_utc", utcNow()}};
+            if (hasAudioClips) {
+                renderValidated["audio_path"] = audioExport.path;
+                renderValidated["audio_sha256"] = audioExport.sha256;
+                renderValidated["audio_mix_hash"] = audioExport.mix_hash;
+                renderValidated["audio_frames"] = audioExport.frames;
+                renderValidated["audio_duration_us"] = audioExport.duration_us;
+                renderValidated["audio_sample_rate"] = audioExport.sample_rate;
+                renderValidated["audio_channels"] = audioExport.channels;
+                renderValidated["audio_full_decode"] = audioExport.full_decode;
+            }
+            out.domain_events.emplace_back("creative.render.validated", renderValidated);
+            json renderCompleted = {
+                {"job_id", jobId},
+                {"project_id", project.project_id},
+                {"revision", newRevision},
+                {"path", outputPath.string()},
+                {"content_hash", manifestHash},
+                {"sha256", manifestHash},
+                {"container", "json"},
+                {"codec", "json"},
+                {"render_kind", "project_manifest"},
+                {"duration_ms", audioDurationMs},
+                {"video_frames", 0},
+                {"audio_samples", audioSamples},
+                {"background", true},
+                {"completed_at_utc", utcNow()}};
+            if (hasAudioClips) {
+                renderCompleted["audio_path"] = audioExport.path;
+                renderCompleted["audio_sha256"] = audioExport.sha256;
+                renderCompleted["audio_mix_hash"] = audioExport.mix_hash;
+                renderCompleted["audio_frames"] = audioExport.frames;
+                renderCompleted["audio_duration_us"] = audioExport.duration_us;
+                renderCompleted["audio_full_decode"] = audioExport.full_decode;
+            }
+            out.domain_events.emplace_back("creative.render.completed", renderCompleted);
             return out;
         }
         if (type == "transaction") {

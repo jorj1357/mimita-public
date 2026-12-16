@@ -28,6 +28,7 @@
 #include <limits>
 #include <windows.h>
 #include "creative/creative-commands.h"
+#include "creative/creative-video.h"
 #include "engine/engine.h"
 #include "host/host-runtime.h"
 #include "host/abi/state-capability.h"
@@ -1504,6 +1505,7 @@ void gameInitSubsystems(Engine& engine)
     registerLuauCommands();
     registerLuauScriptCommands();
     MimitaCreative::registerCreativeCommands();
+    MimitaCreative::registerCreativeVideoCommands();
     registerMapEntityCommands();
     registerCrateCommands();
     registerObjectCommands();

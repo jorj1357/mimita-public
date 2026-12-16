@@ -759,7 +759,8 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                 // fall back to legacy RED/BLUE when the mode has no ordered teams.
                 const bool namedTeams = !match.teamName(0).empty();
                 const bool arenaMode = match.mode() == "vehicle_arena" ||
-                                       match.mode() == "vehicle_freeplay";
+                                       match.mode() == "vehicle_freeplay" ||
+                                       match.mode() == "vehicle_match";
                 const std::string leftName = namedTeams ? match.teamName(0) : "RED";
                 const std::string rightName = namedTeams ? match.teamName(1) : "BLUE";
                 const int leftScore = arenaMode
@@ -784,6 +785,11 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                             phaseLabel = match.matchOver() ? "MATCH OVER" : "ROUND OVER";
                             break;
                         default: break;
+                    }
+                    if (match.mode() == "vehicle_match" && !match.modePhaseLabel().empty()) {
+                        phaseLabel = match.modePhaseLabel();
+                        for (char& c : phaseLabel)
+                            if (c == '_') c = ' ';
                     }
                     if (!phaseLabel.empty())
                         drawCentered("phaseText", textTemplate("phaseText", {{"{phase}", phaseLabel}}));
@@ -876,13 +882,91 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                              {"match_start_tick", match.matchStartTick()},
                              {"layout_section", "vehicle_arena"}});
                     }
-                    if (matchLayout.get("goalText") &&
+                    if (match.mode() != "vehicle_match" && matchLayout.get("goalText") &&
                         arenaTick < sArenaFlashUntilTick) {
                         drawCentered("goalText", textTemplate("goalText", {
                             {"{team}", sArenaFlashTeam == 0 ? leftName : rightName},
                             {"{score}", std::to_string(sArenaFlashTeam == 0
                                                            ? leftScore
                                                            : rightScore)}}));
+                    }
+                    if (match.mode() == "vehicle_match") {
+                        const auto formatClock = [](int totalSeconds) {
+                            const int clamped = std::max(0, totalSeconds);
+                            return std::to_string(clamped / 60) + ":" +
+                                (clamped % 60 < 10 ? "0" : "") + std::to_string(clamped % 60);
+                        };
+                        const int regSeconds = match.modeOvertime()
+                            ? (int)std::floor(std::max(0.0f, match.modeOvertimeSeconds()))
+                            : (int)std::ceil(std::max(0.0f, match.modeRegulationSecondsLeft()));
+                        const std::string clockText = (match.modeOvertime() ? "+" : "") +
+                            formatClock(regSeconds);
+                        if (matchLayout.get("matchTime")) {
+                            drawCentered("matchTime", textTemplate("matchTime", {
+                                {"{minutes}", std::to_string(regSeconds / 60)},
+                                {"{seconds}", std::string(regSeconds % 60 < 10 ? "0" : "") +
+                                              std::to_string(regSeconds % 60)},
+                                {"{time}", clockText},
+                                {"{clock}", clockText}}));
+                        }
+                        if (match.modeOvertime() && matchLayout.get("overtimeText")) {
+                            drawCentered("overtimeText", textTemplate("overtimeText", {
+                                {"{overtime}", formatClock(regSeconds)},
+                                {"{time}", clockText}}));
+                        }
+                        if (match.modePhaseLabel() == "GOAL_ANNOUNCEMENT" &&
+                            !match.modeAnnouncement().empty() && matchLayout.get("goalText")) {
+                            drawCentered("goalText", textTemplate("goalText", {
+                                {"{goal}", match.modeAnnouncement()},
+                                {"{team}", leftName}, {"{score}", ""}}));
+                        }
+                        if (match.modePhaseLabel() == "ROUND_COMPLETE" &&
+                            !match.modeAnnouncement().empty() && matchLayout.get("winnerText")) {
+                            drawCentered("winnerText", textTemplate("winnerText", {
+                                {"{winner}", match.modeAnnouncement()},
+                                {"{round}", std::to_string(match.roundNumber())}}));
+                        }
+                        if (matchLayout.get("yourTeamText")) {
+                            const char* teamLabel =
+                                match.modeLocalTeam() == 0 ? "BLUE" :
+                                (match.modeLocalTeam() == 1 ? "ORANGE" : "SPECTATOR");
+                            drawAt("yourTeamText", textTemplate("yourTeamText", {
+                                {"{team}", teamLabel}}));
+                        }
+                        static uint32_t sVmHudLogTick = 0;
+                        static int sVmLogBlue = -1, sVmLogOrange = -1;
+                        static int sVmLogRound = -1;
+                        static bool sVmLogOvertime = false;
+                        static std::string sVmLogPhase;
+                        const bool hudChanged = leftScore != sVmLogBlue ||
+                            rightScore != sVmLogOrange ||
+                            (int)match.roundNumber() != sVmLogRound ||
+                            match.modeOvertime() != sVmLogOvertime ||
+                            match.modePhaseLabel() != sVmLogPhase;
+                        if ((hudChanged || arenaTick >= sVmHudLogTick + 60u) && arenaTick > 0) {
+                            sVmHudLogTick = arenaTick;
+                            sVmLogBlue = leftScore;
+                            sVmLogOrange = rightScore;
+                            sVmLogRound = (int)match.roundNumber();
+                            sVmLogOvertime = match.modeOvertime();
+                            sVmLogPhase = match.modePhaseLabel();
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Duel, StructuredLevel::Important,
+                                "vehicle.match.client_hud", match.mode(),
+                                "client rendered replicated Vehicle Match HUD state",
+                                arenaTick,
+                                {{"blue_score", leftScore},
+                                 {"orange_score", rightScore},
+                                 {"round", match.roundNumber()},
+                                 {"phase", match.modePhaseLabel()},
+                                 {"epoch", match.modeEpoch()},
+                                 {"overtime", match.modeOvertime()},
+                                 {"regulation_seconds_left", match.modeRegulationSecondsLeft()},
+                                 {"overtime_seconds", match.modeOvertimeSeconds()},
+                                 {"announcement", match.modeAnnouncement()},
+                                 {"local_team", (int)match.modeLocalTeam()},
+                                 {"server_tick", arenaTick}});
+                        }
                     }
                 }
 
@@ -1037,7 +1121,9 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                     }
                 }
 
-                if (match.phase() == MimitaNet::DUEL_PHASE_ACTIVE && match.timeLimitSeconds() > 0) {
+                if (match.mode() != "vehicle_match" &&
+                    match.phase() == MimitaNet::DUEL_PHASE_ACTIVE &&
+                    match.timeLimitSeconds() > 0) {
                     const uint32_t elapsed = match.serverTick() > match.matchStartTick()
                         ? match.serverTick() - match.matchStartTick() : 0;
                     const int left = std::max(0, match.timeLimitSeconds() - (int)(elapsed / 60));

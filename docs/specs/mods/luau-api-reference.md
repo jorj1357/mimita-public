@@ -158,6 +158,9 @@ claim runtime proof.
 | `job.on_complete` | job | lua | server+client+editor | `job.on_complete` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.job.completed`, `luau.job.cancelled` |
 | `video.project_state` | video | lua | client+editor | `video.project_state` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.video.project_state` |
 | `video.queue_open` | video | lua | client+editor | `video.queue_open` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.video.queue_open` |
+| `video.preview` | video | lua | editor | `video.preview` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.preview.scrubbed`, `video_editor.preview.played`, `video_editor.preview.paused`, `video_editor.preview.stopped`, `video_editor.preview.failed`, `creative.keyframe.evaluated`, `audio_editor.transport.started`, `audio_editor.transport.seeked`, `audio_editor.transport.stopped` |
+| `video.editor` | video | lua | editor | `video.editor` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.project.saved`, `video_editor.edit.rejected`, `video_editor.camera.keyframed`, `video_editor.app.close_requested`, `creative.project.opened` |
+| `video.export` | video | lua | editor | `video.export` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `creative.render.started`, `creative.render.progressed`, `creative.render.validated`, `creative.render.completed`, `creative.render.failed`, `creative.render.preview`, `video_editor.export.validated`, `video_editor.export.failed`, `video_editor.export.invalid`, `video_editor.export.notification.shown`, `video_editor.export.open_requested` |
 | `render.postfx` | render | lua | client+editor | `render.postfx` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `luau.client.presentation` |
 | `creative.create_project` | creative | lua | server+client+editor | `creative.create_project` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `creative.open_project` | creative | lua | server+client+editor | `creative.open_project` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
@@ -165,7 +168,7 @@ claim runtime proof.
 | `creative.query` | creative | lua | server+client+editor | `creative.query` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `creative.undo` | creative | lua | server+client+editor | `creative.undo` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `creative.redo` | creative | lua | server+client+editor | `creative.redo` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
-| `app.now_ms` | app | lua | client+editor | `app.now_ms` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `app.now_ms` | app | lua | server+client+editor | `app.now_ms` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 
 ## Descriptions and signatures
 
@@ -3551,6 +3554,66 @@ Queue a VideoProjectStore open operation through the existing video owner.
 - Example: `mimita.video.queue_open("video_demo")`
 - Failure: returns nil/false and emits denial events when not granted
 
+### `video.preview` (v1)
+
+Scrub/play/pause the C07 video project timeline and map it through C04 seekTimeline with C04 camera FOV evaluation and C08 WAV preview transport.
+
+`video.preview() -> preview_state: table`
+
+- Namespace: `video`
+- Kind: lua
+- Context: editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> C04/C08/C09 owners`
+- Permission: `video.preview`
+- Remote-safe: no
+- Side effects: emits video_editor.preview.* events and updates preview audio/camera evaluation
+- Reversibility: read-only preview state; no durable project mutation
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.preview.scrubbed`, `video_editor.preview.played`, `video_editor.preview.paused`, `video_editor.preview.stopped`, `video_editor.preview.failed`, `creative.keyframe.evaluated`, `audio_editor.transport.started`, `audio_editor.transport.seeked`, `audio_editor.transport.stopped`
+- Example: `mimita.video.preview({ action = "seek", project_id = "video-demo", timeline_us = 2000000, fps = 60 })`
+- Failure: returns ok=false with error/reason and emits denial events when not granted
+
+### `video.editor` (v1)
+
+Explicit C07 video editor actions: save marker, reload the durable C01 project from disk, close the editor session, and emit bounded video_editor camera-keyframe/edit-rejected owner events.
+
+`video.editor() -> editor_result: table`
+
+- Namespace: `video`
+- Kind: lua
+- Context: editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> C04/C08/C09 owners`
+- Permission: `video.editor`
+- Remote-safe: no
+- Side effects: saves/reloads the C01 project, emits video_editor.* events, or requests menu exit
+- Reversibility: save/reopen are durable; rejected edits are refused before state change
+- Persistent state: yes
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `video_editor.project.saved`, `video_editor.edit.rejected`, `video_editor.camera.keyframed`, `video_editor.app.close_requested`, `creative.project.opened`
+- Example: `mimita.video.editor({ action = "save", project_id = "video-demo" })`
+- Failure: returns ok=false with error/reason and emits denial events when not granted
+
+### `video.export` (v1)
+
+Start/query/cancel a C09 background composition export, render a C09 preview frame, or open the validated export output file/folder.
+
+`video.export() -> export_result: table`
+
+- Namespace: `video`
+- Kind: lua
+- Context: editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> C04/C08/C09 owners`
+- Permission: `video.export`
+- Remote-safe: no
+- Side effects: starts a validated background C09 video export job, writes preview/export artifacts, or opens the output in the shell
+- Reversibility: nontransactional artifact; export can be cancelled while active
+- Persistent state: yes
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `creative.render.started`, `creative.render.progressed`, `creative.render.validated`, `creative.render.completed`, `creative.render.failed`, `creative.render.preview`, `video_editor.export.validated`, `video_editor.export.failed`, `video_editor.export.invalid`, `video_editor.export.notification.shown`, `video_editor.export.open_requested`
+- Example: `mimita.video.export({ action = "start", project_id = "video-demo", width = 1920, height = 1080, fps = "60" })`
+- Failure: returns ok=false with error/reason and emits denial events when not granted
+
 ### `render.postfx` (v1)
 
 Set validated PostFX parameters for a Lua-authored simple visual effect.
@@ -3699,7 +3762,7 @@ Return a monotonic process-relative millisecond timestamp for unique Lua app ope
 
 - Namespace: `app`
 - Kind: lua
-- Context: client+editor
+- Context: server+client+editor
 - Source: `src/luau/luau-script-host.cpp`
 - Owner: `src/luau/luau-script-host.cpp`
 - Permission: `app.now_ms`

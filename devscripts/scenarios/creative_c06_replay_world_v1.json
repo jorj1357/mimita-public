@@ -1,0 +1,678 @@
+{
+  "schema_version": 1,
+  "id": "creative_c06_replay_world_v1",
+  "description": "C06 visible runtime proof (R-REPLAY-WORLD-01 / issue-55a96d192b8b): open verified C05 vehicle recording into a non-destructive replay-world session, random-access/forward/backward scrub, fractional reconstruction, recorded player camera playback, C01/C04-backed actor/effect overrides and inserted light/object, two independent cameras with position/quaternion-slerp/roll/FOV keyframes, quaternion-safe object tracking with animated position and pole fallback, map-editor-style fly controls, undo/redo, close/reopen persistence, Lua bindings, discoverable C02 capability registry, offline reconstruct-source, deliberate expected-state/unknown-target/source-hash mutations rejected; source recording bytes remain unchanged.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "visible_reason": "C06 visible demonstration: load recorded vehicle gameplay world, scrub/fly around it, create animated independent cameras and render inserted light/object markers in the live game window"
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c06_use_replays_root",
+      "command": "creative",
+      "args": ["root", "replays/creative-projects"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_cleanup",
+      "command": "creative",
+      "args": ["cleanup", "c06_replay_world"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_bad_cleanup",
+      "command": "creative",
+      "args": ["cleanup", "c06_replay_bad"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_missing_cleanup",
+      "command": "creative",
+      "args": ["cleanup", "c06_replay_missing"],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c06_open",
+      "command": "replayworld",
+      "args": [
+        "open",
+        "project_id=c06_replay_world",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "create=1"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "c06_status",
+      "command": "replayworld",
+      "args": ["status"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_objects",
+      "command": "replayworld",
+      "args": ["objects"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_cap_describe",
+      "command": "functions",
+      "args": ["describe", "replay.world.seek"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_cap_list",
+      "command": "functions",
+      "args": ["list", "replay.world"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_cap_call",
+      "command": "functions",
+      "args": ["call", "replay.world.status"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_seek_60",
+      "command": "replayworld",
+      "args": ["seek", "tick=60"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_compare_60",
+      "command": "replayworld",
+      "args": [
+        "compare",
+        "tick=60",
+        "expected={\"source_tick\":60,\"camera_mode\":\"recorded\",\"camera_source\":\"recorded\",\"camera_fov\":110,\"primary_actor_x\":-39.9702262878418}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_seek_fractional",
+      "command": "replayworld",
+      "args": ["seek", "tick=1.5"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_compare_fractional",
+      "command": "replayworld",
+      "args": [
+        "compare",
+        "tick=1.5",
+        "expected={\"source_tick\":1,\"fractional_tick\":1.5,\"time_us\":25000,\"camera_pos_x\":-41.63867378234863,\"camera_fov\":110}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_scrub_back",
+      "command": "replayworld",
+      "args": ["scrub", "delta_ticks=-1.5"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_scrub_forward",
+      "command": "replayworld",
+      "args": ["scrub", "delta_ticks=2.5"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_reconstruct_source",
+      "command": "replayworld",
+      "args": [
+        "reconstruct-source",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "tick=60"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_override_actor_scale",
+      "command": "replayworld",
+      "args": [
+        "override",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "property=scale",
+        "value=1.5"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_scale",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_scale\":1.5}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_override_actor_hide",
+      "command": "replayworld",
+      "args": [
+        "override",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "property=visible",
+        "value=false"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_hidden",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_visible\":false,\"visible_actor_count\":0,\"hidden_actor_count\":1}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_override_actor_show",
+      "command": "replayworld",
+      "args": [
+        "override",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "property=visible",
+        "value=true"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_shown",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_visible\":true,\"visible_actor_count\":1,\"hidden_actor_count\":0}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_override_actor_position",
+      "command": "replayworld",
+      "args": [
+        "override",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "property=position",
+        "value=[-39,0.5,1]"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_position",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_x\":-39,\"primary_actor_y\":0.5,\"primary_actor_z\":1}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_hide_effect_type",
+      "command": "replayworld",
+      "args": [
+        "effect-visibility",
+        "target=effect_type:presentation_flip_indicator",
+        "visible=false"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_effect_hidden",
+      "command": "replayworld",
+      "args": ["compare", "tick=2", "expected={\"effect_count\":1,\"visible_effect_count\":0,\"hidden_effect_count\":1}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_insert_light",
+      "command": "replayworld",
+      "args": [
+        "insert",
+        "object_id=key_light",
+        "kind=light",
+        "position=[-40,0,3]",
+        "color=[1,0.8,0.2,1]",
+        "intensity=4",
+        "radius=6",
+        "name=KeyLight"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_insert_object",
+      "command": "replayworld",
+      "args": [
+        "insert",
+        "object_id=marker_cube",
+        "kind=object",
+        "position=[-39,0,2]",
+        "radius=1",
+        "name=MarkerCube"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_compare_inserted",
+      "command": "replayworld",
+      "args": ["compare", "tick=60", "expected={\"inserted_count\":2}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_main_create",
+      "command": "replayworld",
+      "args": ["camera-create", "camera_id=camera-main", "name=MainShot"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_orbit_create",
+      "command": "replayworld",
+      "args": ["camera-create", "camera_id=camera-orbit", "name=OrbitShot"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_tracker_create",
+      "command": "replayworld",
+      "args": ["camera-create", "camera_id=camera-tracker", "name=TrackerShot"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_pole_create",
+      "command": "replayworld",
+      "args": ["camera-create", "camera_id=camera-pole", "name=PoleShot"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_main_pos0",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=position", "time_us=0", "value=[-44,-4,3]", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_main_pos1",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=position", "time_us=1000000", "value=[-40,4,5]", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_main_rot0",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=rotation", "time_us=0", "value=[0,0,0,1]", "interpolation=quaternion_slerp"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_main_rot1",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=rotation", "time_us=1000000", "value=[0,0.7071067811865476,0,0.7071067811865476]", "interpolation=quaternion_slerp"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_orbit_roll0",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-orbit", "property=roll", "time_us=0", "value=0", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_orbit_roll1",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-orbit", "property=roll", "time_us=1000000", "value=30", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_main_fov0",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=fov", "time_us=0", "value=60", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_main_fov1",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-main", "property=fov", "time_us=1000000", "value=100", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_orbit_set_fov",
+      "command": "replayworld",
+      "args": ["camera-set", "camera_id=camera-orbit", "property=fov", "value=45"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_main_eval",
+      "command": "replayworld",
+      "args": ["camera-evaluate", "camera_id=camera-main", "time_us=500000"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_orbit_eval",
+      "command": "replayworld",
+      "args": ["camera-evaluate", "camera_id=camera-orbit", "time_us=500000"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_activate_main",
+      "command": "replayworld",
+      "args": ["camera-activate", "camera_id=camera-main"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_camera_main",
+      "command": "replayworld",
+      "args": ["compare", "tick=60", "expected={\"camera_mode\":\"independent\",\"active_camera_id\":\"camera-main\",\"camera_pos_x\":-40,\"camera_pos_y\":4,\"camera_pos_z\":5,\"camera_fov\":100}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_activate_orbit",
+      "command": "replayworld",
+      "args": ["camera-activate", "camera_id=camera-orbit"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_camera_orbit",
+      "command": "replayworld",
+      "args": ["compare", "tick=60", "expected={\"camera_mode\":\"independent\",\"active_camera_id\":\"camera-orbit\",\"camera_fov\":45,\"camera_roll\":30}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_tracker_pos0",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-tracker", "property=position", "time_us=0", "value=[-44,-4,3]", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_tracker_pos1",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-tracker", "property=position", "time_us=1000000", "value=[-40,4,5]", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_tracker_track",
+      "command": "replayworld",
+      "args": [
+        "camera-track",
+        "camera_id=camera-tracker",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "offset=[0,0,2]"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_activate_tracker",
+      "command": "replayworld",
+      "args": ["camera-activate", "camera_id=camera-tracker"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_tracker_eval",
+      "command": "replayworld",
+      "args": ["camera-evaluate", "camera_id=camera-tracker", "time_us=500000"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_pole_pos",
+      "command": "replayworld",
+      "args": ["camera-keyframe", "camera_id=camera-pole", "property=position", "time_us=0", "value=[-39.993228912353516,0,1]", "interpolation=linear"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_camera_pole_track",
+      "command": "replayworld",
+      "args": [
+        "camera-track",
+        "camera_id=camera-pole",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "offset=[0,0,2]"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_camera_pole_eval",
+      "command": "replayworld",
+      "args": ["camera-evaluate", "camera_id=camera-pole", "time_us=0"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_fly_activate",
+      "command": "replayworld",
+      "args": ["camera-activate", "camera_id=fly"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_fly_set",
+      "command": "replayworld",
+      "args": ["fly", "action=set", "x=-10", "y=5", "z=3", "yaw=90", "pitch=-10", "roll=15", "fov=80"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_fly",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"camera_mode\":\"fly\",\"camera_pos_x\":-10,\"camera_pos_y\":5,\"camera_pos_z\":3,\"camera_fov\":80,\"camera_yaw\":90,\"camera_roll\":15}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_fly_input",
+      "command": "replayworld",
+      "args": ["fly", "action=input", "forward=1", "right=0", "up=0", "dt=0.1"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_fly_status",
+      "command": "replayworld",
+      "args": ["fly", "action=status"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_override_opacity",
+      "command": "replayworld",
+      "args": [
+        "override",
+        "target_id=actor:RL_20TEST_3A_20replay_recording_vehic",
+        "property=opacity",
+        "value=0.5"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_opacity_undo_ready",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_opacity\":0.5}"],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "c06_undo",
+      "command": "creative",
+      "args": ["undo", "c06_replay_world", "local"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_compare_after_undo",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_opacity\":1}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_redo",
+      "command": "creative",
+      "args": ["redo", "c06_replay_world", "local"],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_compare_after_redo",
+      "command": "replayworld",
+      "args": ["compare", "tick=0", "expected={\"primary_actor_opacity\":0.5}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_lua_parity",
+      "command": "luau_eval",
+      "args": [
+        "local P='c06_replay_world'  local s=creative.replayworld_status({})  assert(s and s.loaded==true and s.project_id==P and s.source_hash~='')  local r=creative.replayworld_reconstruct({tick=1.5})  assert(r and r.source_tick==1 and math.abs(r.fractional_tick-1.5)<1e-9 and r.time_us==25000)  local c=creative.replayworld_compare({tick=60,expected={source_tick=60,camera_mode='fly',camera_fov=80}})  assert(c and c.match==true)  local e=creative.replayworld_camera_evaluate({camera_id='camera-orbit',time_us=250000})  assert(e and math.abs(e.roll-7.5)<1e-4 and math.abs(e.fov-45)<1e-4)  local o=creative.replayworld_override({target_id='RL TEST: replay_recording_vehic',property='opacity',value=0.75})  assert(o and o.accepted==true and o.source_immutable==true)  local c2=creative.replayworld_compare({tick=0,expected={primary_actor_opacity=0.75}})  assert(c2 and c2.match==true)  local f=creative.replayworld_fly({action='status'})  assert(f and f.camera_mode=='fly')  local b=creative.replayworld_objects({})  assert(b and b.loaded==true)  local q=creative.replayworld_reconstruct_source({replay_path='replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl',tick=60})  assert(q and q.offline==true and q.live_session_mutated==false and q.source_tick==60)"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "c06_close_1",
+      "command": "replayworld",
+      "args": ["close"],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c06_reopen",
+      "command": "replayworld",
+      "args": [
+        "open",
+        "project_id=c06_replay_world",
+        "replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl",
+        "create=0"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "c06_compare_reopen_persisted",
+      "command": "replayworld",
+      "args": [
+        "compare",
+        "tick=0",
+        "expected={\"camera_mode\":\"recorded\",\"primary_actor_opacity\":0.75,\"primary_actor_scale\":1.5,\"primary_actor_x\":-39,\"inserted_count\":2}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c06_compare_mutation_wrong_value",
+      "command": "replayworld",
+      "args": ["compare", "tick=60", "expected={\"camera_fov\":999}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_compare_mutation_wrong_time",
+      "command": "replayworld",
+      "args": ["compare", "tick=61", "expected={\"camera_pos_x\":-41.6276969909668}"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_override_mutation_unknown_target",
+      "command": "replayworld",
+      "args": ["override", "target_id=actor:does_not_exist", "property=visible", "value=false"],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "c06_open_mutation_hash_flip",
+      "command": "replayworld",
+      "args": [
+        "open",
+        "project_id=c06_replay_bad",
+        "replay_path=replays/capture-tests/c06_hash_flip.replaylog.jsonl",
+        "create=1"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "c06_open_mutation_missing",
+      "command": "replayworld",
+      "args": [
+        "open",
+        "project_id=c06_replay_missing",
+        "replay_path=replays/capture-tests/c06-does-not-exist.replaylog.jsonl",
+        "create=1"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c06_close_2",
+      "command": "replayworld",
+      "args": ["close"],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c06_end",
+      "command": "agent.snapshot",
+      "args": ["creative_c06_replay_world_end"],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {"id": "A-C06-OPENED", "type": "event_present", "event": "replay.world.opened", "where": {"project_id": "c06_replay_world", "replay_path": "replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "record_id": "rpl-20261216_041117-28572-1", "source_kind": "gameplay", "schema_version": "2", "tick_rate": 60, "total_ticks": 705, "stable_actor_ids": 1, "immutable_source": true}},
+    {"id": "A-C06-OPENED-REOPEN-PERSIST", "type": "event_count_at_least", "event": "replay.world.opened", "where": {"project_id": "c06_replay_world", "immutable_source": true}, "minimum": 2},
+    {"id": "A-C06-CAP-DESCRIBE", "type": "event_present", "event": "creative.capability.described", "where": {"query": "describe", "name": "replay.world.seek", "kind": "native", "namespace": "replay.world"}},
+    {"id": "A-C06-CAP-LIST", "type": "event_present", "event": "creative.capability.described", "where": {"query": "list", "filter": "replay.world"}},
+    {"id": "A-C06-CAP-CALL", "type": "event_present", "event": "creative.capability.called", "where": {"capability": "replay.world.status", "principal_id": "local-console", "context": "console"}},
+    {"id": "A-C06-OBJECTS-LISTED", "type": "event_present", "event": "replay.world.objects.listed", "where": {"project_id": "c06_replay_world", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "stable_actor_ids": 1}},
+    {"id": "A-C06-SEEK-60", "type": "event_present", "event": "replay.world.seeked", "where": {"project_id": "c06_replay_world", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "action": "seek", "to_tick": 60, "source_tick": 60, "fractional_tick": 60, "time_us": 1000000, "direction": "forward", "camera_mode": "recorded", "camera_fov": 110}},
+    {"id": "A-C06-COMPARE-60-MATCH", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 60, "match": true, "mismatch_count": 0, "camera_mode": "recorded", "camera_fov": 110}},
+    {"id": "A-C06-RECORDED-CAMERA", "type": "event_present", "event": "replay.world.state.reconstructed", "where": {"project_id": "c06_replay_world", "source_tick": 60, "camera_mode": "recorded", "camera_source": "recorded", "camera_fov": 110, "immutable_source": true}},
+    {"id": "A-C06-SEEK-FRACTIONAL", "type": "event_present", "event": "replay.world.seeked", "where": {"project_id": "c06_replay_world", "source_tick": 1, "fractional_tick": 1.5, "time_us": 25000, "action": "seek"}},
+    {"id": "A-C06-COMPARE-FRACTIONAL", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 1, "fractional_tick": 1.5, "time_us": 25000, "match": true, "mismatch_count": 0}},
+    {"id": "A-C06-FRACTIONAL-CAMERA-VALUE", "type": "event_field_approx_equals", "event": "replay.world.state.compared", "field": "camera_pos_x", "value": -41.63867378234863, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "source_tick": 1, "fractional_tick": 1.5, "match": true}},
+    {"id": "A-C06-SCRUB-BACKWARD", "type": "event_present", "event": "replay.world.seeked", "where": {"project_id": "c06_replay_world", "action": "scrub", "direction": "backward", "from_tick": 1.5, "to_tick": 0}},
+    {"id": "A-C06-SCRUB-FORWARD", "type": "event_present", "event": "replay.world.seeked", "where": {"project_id": "c06_replay_world", "action": "scrub", "direction": "forward", "from_tick": 0, "to_tick": 2.5}},
+    {"id": "A-C06-OFFLINE-RECONSTRUCT-SOURCE", "type": "event_present", "event": "replay.world.state.reconstructed", "where": {"offline": true, "source_tick": 60, "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "live_session_mutated": false, "primary_actor_scale": 1.0, "inserted_count": 0, "camera_mode": "recorded"}},
+    {"id": "A-C06-OVERRIDE-ACTOR-SCALE", "type": "event_present", "event": "replay.world.override.set", "where": {"project_id": "c06_replay_world", "target_id": "actor:RL_20TEST_3A_20replay_recording_vehic", "address": "actor:RL_20TEST_3A_20replay_recording_vehic", "property": "scale", "value": 1.5, "source_immutable": true}},
+    {"id": "A-C06-COMPARE-ACTOR-SCALE", "type": "event_field_approx_equals", "event": "replay.world.state.compared", "field": "primary_actor_scale", "value": 1.5, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true}},
+    {"id": "A-C06-COMPARE-ACTOR-HIDDEN", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "primary_actor_visible": false, "visible_actor_count": 0, "hidden_actor_count": 1}},
+    {"id": "A-C06-COMPARE-ACTOR-SHOWN", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "primary_actor_visible": true, "visible_actor_count": 1, "hidden_actor_count": 0}},
+    {"id": "A-C06-COMPARE-ACTOR-POSITION", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "primary_actor_x": -39, "primary_actor_y": 0.5, "primary_actor_z": 1}},
+    {"id": "A-C06-EFFECT-VISIBILITY-EVENT", "type": "event_present", "event": "replay.world.effects.updated", "where": {"project_id": "c06_replay_world", "target": "effect_type:presentation_flip_indicator", "address": "effect_type:presentation_flip_indicator", "visible": false, "source_immutable": true}},
+    {"id": "A-C06-COMPARE-EFFECT-HIDDEN", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 2, "match": true, "effect_count": 1, "visible_effect_count": 0, "hidden_effect_count": 1}},
+    {"id": "A-C06-INSERT-LIGHT", "type": "event_present", "event": "replay.world.object.inserted", "where": {"project_id": "c06_replay_world", "object_id": "key_light", "kind": "light", "name": "KeyLight", "intensity": 4, "radius": 6, "source_immutable": true}},
+    {"id": "A-C06-INSERT-OBJECT", "type": "event_present", "event": "replay.world.object.inserted", "where": {"project_id": "c06_replay_world", "object_id": "marker_cube", "kind": "object", "name": "MarkerCube", "source_immutable": true}},
+    {"id": "A-C06-COMPARE-INSERTED", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 60, "match": true, "inserted_count": 2}},
+    {"id": "A-C06-CAMERA-CREATED", "type": "event_count_at_least", "event": "replay.world.camera.created", "where": {"project_id": "c06_replay_world", "source_immutable": true}, "minimum": 4},
+    {"id": "A-C06-CAMERA-MAIN-CREATED", "type": "event_present", "event": "replay.world.camera.created", "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "name": "MainShot"}},
+    {"id": "A-C06-CAMERA-ORBIT-CREATED", "type": "event_present", "event": "replay.world.camera.created", "where": {"project_id": "c06_replay_world", "camera_id": "camera-orbit", "name": "OrbitShot"}},
+    {"id": "A-C06-CAMERA-TRACKER-CREATED", "type": "event_present", "event": "replay.world.camera.created", "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "name": "TrackerShot"}},
+    {"id": "A-C06-CAMERA-KEYFRAME-POS-C07-NAME", "type": "event_present", "event": "creative.keyframe.created", "where": {"project_id": "c06_replay_world", "target_id": "camera-main", "property": "transform.position", "time_us": 0, "interpolation": "linear"}},
+    {"id": "A-C06-CAMERA-KEYFRAME-ROT-C07-NAME", "type": "event_present", "event": "creative.keyframe.created", "where": {"project_id": "c06_replay_world", "target_id": "camera-main", "property": "transform.rotation", "time_us": 0, "interpolation": "quaternion_slerp"}},
+    {"id": "A-C06-CAMERA-KEYFRAME-ROLL", "type": "event_present", "event": "creative.keyframe.created", "where": {"project_id": "c06_replay_world", "target_id": "camera-orbit", "property": "roll", "time_us": 1000000, "value": 30, "interpolation": "linear"}},
+    {"id": "A-C06-CAMERA-KEYFRAME-FOV", "type": "event_present", "event": "creative.keyframe.created", "where": {"project_id": "c06_replay_world", "target_id": "camera-main", "property": "fov", "time_us": 1000000, "value": 100, "interpolation": "linear"}},
+    {"id": "A-C06-CAMERA-KEYFRAMED-EVENT", "type": "event_present", "event": "replay.world.camera.keyframed", "where": {"project_id": "c06_replay_world", "source_hash": "56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b", "camera_id": "camera-main", "property": "transform.rotation", "time_us": 0, "interpolation": "quaternion_slerp", "source_immutable": true}},
+    {"id": "A-C06-CAMERA-MAIN-EVAL-POS-X", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "pos_x", "value": -42, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-MAIN-EVAL-POS-Z", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "pos_z", "value": 4, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-MAIN-EVAL-QUAT-Y", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "quat_y", "value": 0.3826834323650898, "tolerance": 0.000001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-MAIN-EVAL-QUAT-W", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "quat_w", "value": 0.9238795325112867, "tolerance": 0.000001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-ORBIT-EVAL-ROLL", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "roll", "value": 15, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-orbit", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-MAIN-EVAL-FOV", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "fov", "value": 80, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-MAIN-ACTIVE", "type": "event_present", "event": "replay.world.camera.activated", "where": {"project_id": "c06_replay_world", "camera_id": "camera-main", "mode": "independent", "active_camera_id": "camera-main"}},
+    {"id": "A-C06-COMPARE-CAMERA-MAIN", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 60, "match": true, "camera_mode": "independent", "active_camera_id": "camera-main", "camera_pos_x": -40, "camera_pos_y": 4, "camera_pos_z": 5, "camera_fov": 100}},
+    {"id": "A-C06-CAMERA-ORBIT-ACTIVE", "type": "event_present", "event": "replay.world.camera.activated", "where": {"project_id": "c06_replay_world", "camera_id": "camera-orbit", "mode": "independent", "active_camera_id": "camera-orbit"}},
+    {"id": "A-C06-COMPARE-CAMERA-ORBIT", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 60, "match": true, "camera_mode": "independent", "active_camera_id": "camera-orbit", "camera_fov": 45, "camera_roll": 30}},
+    {"id": "A-C06-CAMERA-TRACKER-TRACKED", "type": "event_present", "event": "replay.world.camera.tracked", "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "target_id": "actor:RL_20TEST_3A_20replay_recording_vehic", "tracking_enabled": true, "offset": [0, 0, 2], "source_immutable": true}},
+    {"id": "A-C06-CAMERA-TRACKER-EVAL", "type": "event_present", "event": "replay.world.camera.evaluated", "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "time_us": 500000, "tracked_target_id": "actor:RL_20TEST_3A_20replay_recording_vehic", "keyframed": true}},
+    {"id": "A-C06-CAMERA-TRACKER-POS-X", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "pos_x", "value": -42, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-TRACKER-POS-Z", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "pos_z", "value": 4, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-TRACKER-DISTANCE", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "tracked_target_distance", "value": 2.3964497269989855, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-TRACKER-TARGET-X", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "tracked_target_x", "value": -39.993228912353516, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-tracker", "time_us": 500000}},
+    {"id": "A-C06-CAMERA-POLE-TRACKED", "type": "event_present", "event": "replay.world.camera.evaluated", "where": {"project_id": "c06_replay_world", "camera_id": "camera-pole", "time_us": 0, "tracked_target_id": "actor:RL_20TEST_3A_20replay_recording_vehic"}},
+    {"id": "A-C06-CAMERA-POLE-DISTANCE", "type": "event_field_approx_equals", "event": "replay.world.camera.evaluated", "field": "tracked_target_distance", "value": 1.6900988221168518, "tolerance": 0.0001, "where": {"project_id": "c06_replay_world", "camera_id": "camera-pole", "time_us": 0}},
+    {"id": "A-C06-FLY-ACTIVATED", "type": "event_present", "event": "replay.world.camera.activated", "where": {"project_id": "c06_replay_world", "camera_id": "fly", "mode": "fly"}},
+    {"id": "A-C06-FLY-SET", "type": "event_present", "event": "replay.world.fly.updated", "where": {"project_id": "c06_replay_world", "action": "set", "camera_mode": "fly", "x": -10, "y": 5, "z": 3, "yaw": 90, "pitch": -10, "roll": 15, "fov": 80}},
+    {"id": "A-C06-COMPARE-FLY", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "camera_mode": "fly", "camera_pos_x": -10, "camera_pos_y": 5, "camera_pos_z": 3, "camera_fov": 80, "camera_yaw": 90, "camera_roll": 15}},
+    {"id": "A-C06-FLY-INPUT", "type": "event_present", "event": "replay.world.fly.updated", "where": {"project_id": "c06_replay_world", "action": "input", "camera_mode": "fly"}},
+    {"id": "A-C06-UNDO-EVENT", "type": "event_count_at_least", "event": "creative.operation.undone", "where": {"project_id": "c06_replay_world"}, "minimum": 1},
+    {"id": "A-C06-COMPARE-AFTER-UNDO", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "expected.primary_actor_opacity": 1, "actual.primary_actor_opacity": 1}},
+    {"id": "A-C06-REDO-EVENT", "type": "event_count_at_least", "event": "creative.operation.redone", "where": {"project_id": "c06_replay_world"}, "minimum": 1},
+    {"id": "A-C06-COMPARE-AFTER-REDO", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "expected.primary_actor_opacity": 0.5, "actual.primary_actor_opacity": 0.5}},
+    {"id": "A-C06-LUA-NO-SCRIPT-FAIL", "type": "event_absent", "event": "luau.runtime.execution.failed", "where": {"context": "luau_eval"}},
+    {"id": "A-C06-LUA-RECONSTRUCT", "type": "event_present", "event": "replay.world.camera.evaluated", "where": {"project_id": "c06_replay_world", "camera_id": "camera-orbit", "time_us": 250000}},
+    {"id": "A-C06-LUA-OVERRIDE", "type": "event_present", "event": "replay.world.override.set", "where": {"project_id": "c06_replay_world", "target_id": "RL TEST: replay_recording_vehic", "address": "actor:RL_20TEST_3A_20replay_recording_vehic", "property": "opacity", "value": 0.75, "source_immutable": true}},
+    {"id": "A-C06-LUA-COMPARE", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "expected.primary_actor_opacity": 0.75, "actual.primary_actor_opacity": 0.75}},
+    {"id": "A-C06-CLOSED", "type": "event_count_at_least", "event": "replay.world.closed", "minimum": 2},
+    {"id": "A-C06-REOPEN-PERSISTED", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 0, "match": true, "camera_mode": "recorded", "expected.primary_actor_opacity": 0.75, "actual.primary_actor_opacity": 0.75, "inserted_count": 2, "expected.primary_actor_scale": 1.5, "expected.primary_actor_x": -39}},
+    {"id": "A-C06-MUTATION-WRONG-VALUE", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 60, "match": false, "mismatch_count": 1}},
+    {"id": "A-C06-MUTATION-WRONG-TIME", "type": "event_present", "event": "replay.world.state.compared", "where": {"project_id": "c06_replay_world", "source_tick": 61, "match": false, "mismatch_count": 1}},
+    {"id": "A-C06-MUTATION-UNKNOWN-TARGET", "type": "event_present", "event": "replay.world.override.rejected", "where": {"project_id": "c06_replay_world", "target": "actor:does_not_exist", "property": "visible"}},
+    {"id": "A-C06-MUTATION-HASH-FLIP-REJECTED", "type": "event_present", "event": "replay.source.rejected", "where": {"path": "replays/capture-tests/c06_hash_flip.replaylog.jsonl", "reason": "source_hash_mismatch", "context": "replay-world"}},
+    {"id": "A-C06-MUTATION-MISSING-REJECTED", "type": "event_present", "event": "replay.source.rejected", "where": {"path": "replays/capture-tests/c06-does-not-exist.replaylog.jsonl", "reason": "source_missing", "context": "replay-world"}},
+    {"id": "A-C06-MUTATION-OPEN-REJECTED", "type": "event_count_at_least", "event": "replay.world.open.rejected", "minimum": 2},
+    {"id": "A-C06-MUTATION-NO-BAD-OPEN", "type": "event_absent", "event": "replay.world.opened", "where": {"project_id": "c06_replay_bad"}},
+    {"id": "A-C06-MUTATION-NO-MISSING-OPEN", "type": "event_absent", "event": "replay.world.opened", "where": {"project_id": "c06_replay_missing"}},
+    {"id": "A-C06-NO-CAMERA-EVAL-FAILED", "type": "event_absent", "event": "replay.world.camera.evaluation_failed", "where": {"project_id": "c06_replay_world"}},
+    {"id": "A-C06-NO-REJECTED-CREATIVE-OP", "type": "event_absent", "event": "creative.operation.rejected", "where": {"project_id": "c06_replay_world"}}
+  ],
+  "timeout_seconds": 180
+}

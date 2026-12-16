@@ -1,0 +1,87 @@
+{
+ "opened": [
+  {
+   "project_id": "c08_demo",
+   "revision": 18,
+   "content_hash": "18aa2bb9a71b2f37533f7b944de5e6af573783a380e1009533284f65271a2d6a",
+   "missing_assets_count": 0
+  },
+  {
+   "project_id": "c08_reuse",
+   "revision": 3,
+   "content_hash": "a19de796ac017bbc7675b6a16c3f3f87a5c7674d829e4ea1fa57d77eedc39a8d",
+   "missing_assets_count": 0
+  }
+ ],
+ "waveforms": [
+  {
+   "project_id": "c08_demo",
+   "asset_id": "tone_a",
+   "bucket_count": 32,
+   "frames": 48000,
+   "peak": 0.5,
+   "rms": 0.5,
+   "peaks_hash": "673c2550205b17ed2a56548d2c9524811150da3c49cc4b370f80d05dec1201b0",
+   "generation_ms": 2
+  },
+  {
+   "project_id": "c08_reuse",
+   "asset_id": "tone_a",
+   "bucket_count": 16,
+   "frames": 48000,
+   "peak": 0.5,
+   "rms": 0.5,
+   "peaks_hash": "3987425130b79e361fefca0b0aff1f68491a5b29831082e71608c1e2cc69331e",
+   "generation_ms": 1
+  }
+ ],
+ "mix": {
+  "output_frames": 48000,
+  "duration_us": 1000000,
+  "clip_count": 2,
+  "peak": 0.25,
+  "rms": 0.22730207507802858,
+  "automation_min": 0.6000000000000001,
+  "automation_max": 0.9999832,
+  "has_fade": false,
+  "has_automation": true,
+  "mix_hash": "8b3c52a31f01f4fa026cd2732cc1c5a8f94a2f5a514f1c4be2712d1e6d5a92fd",
+  "generation_ms": 13
+ },
+ "export": {
+  "path": "replays/creative-projects/c08_demo/renders/reload.wav",
+  "sha256": "a5eccde66f08c151e337c1f284c456f584eeb52ee8292cdc9b9d899b226c8813",
+  "mix_hash": "8b3c52a31f01f4fa026cd2732cc1c5a8f94a2f5a514f1c4be2712d1e6d5a92fd",
+  "output_frames": 48000,
+  "duration_ms": 1000,
+  "clipped_samples": 0,
+  "peak": 0.25,
+  "rms": 0.22730207507802858,
+  "clip_count": 2,
+  "full_decode": true,
+  "samples_match": true,
+  "elapsed_ms": 9505
+ },
+ "sync": {
+  "timeline_us": 750000,
+  "fps": "24/1",
+  "audio_sample_index": 36000,
+  "video_frame_index": 18,
+  "source_sample_index": 24000,
+  "sync_error": 0.0
+ },
+ "annotation": {
+  "project_id": "c08_reuse",
+  "annotation_id": "ann1",
+  "bpm": "120/1",
+  "beat_count": 3,
+  "lyric_count": 2,
+  "version": 2,
+  "content_hash": "72d4c6f0b695049a35036e0566e4355576320aabb04139e5e49c59875cdf1768",
+  "reused_from": {
+   "annotation_id": "ann1",
+   "project_id": "c08_demo",
+   "version": 1
+  }
+ }
+}

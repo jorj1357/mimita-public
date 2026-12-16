@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "id": "creative_c08_reload_v1",
+  "description": "C08 separate-process reload: after creative_c08_demo_v1 leaves c08_demo/c08_reuse on disk, open persisted projects and verify audio asset/clip/trim/move/automation state, deterministic waveform/mix/export, exact A/V sync and reusable annotation version increment/content preservation.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "C08 visible separate-process reload: open persisted audio projects, verify clips/waveform/mix/export/sync and annotation version increment after restart",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "c08_reload_root",
+      "command": "creative",
+      "args": [
+        "root",
+        "replays/creative-projects"
+      ],
+      "delay_ms_after": 250
+    }
+  ],
+  "steps": [
+    {
+      "id": "c08_reload_open_demo",
+      "command": "creative",
+      "args": [
+        "open",
+        "c08_demo"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c08_reload_query_demo",
+      "command": "creative",
+      "args": [
+        "query",
+        "c08_demo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c08_reload_waveform",
+      "command": "creative",
+      "args": [
+        "audio",
+        "waveform",
+        "c08_demo",
+        "tone_a",
+        "32"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_reload_mix",
+      "command": "creative",
+      "args": [
+        "audio",
+        "mix",
+        "c08_demo",
+        "main"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_reload_export",
+      "command": "creative",
+      "args": [
+        "audio",
+        "export",
+        "c08_demo",
+        "main",
+        "replays/creative-projects/c08_demo/renders/reload.wav"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "c08_reload_sync",
+      "command": "creative",
+      "args": [
+        "audio",
+        "seek",
+        "c08_demo",
+        "clip1",
+        "750000",
+        "24"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_reload_open_reuse",
+      "command": "creative",
+      "args": [
+        "open",
+        "c08_reuse"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "c08_reload_reuse_waveform",
+      "command": "creative",
+      "args": [
+        "audio",
+        "waveform",
+        "c08_reuse",
+        "tone_a",
+        "16"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "c08_reload_reuse_annotation",
+      "command": "creative",
+      "args": [
+        "audio",
+        "annotation",
+        "c08_reuse",
+        "c08-rann-v2",
+        "local",
+        "ann1",
+        "tone_a",
+        "bpm=120",
+        "offset_us=0",
+        "beats_per_bar=4",
+        "range_end_us=1000000",
+        "lyrics=[{\"id\":\"l1\",\"time_us\":0,\"end_us\":250000,\"text\":\"hello\"},{\"id\":\"l2\",\"time_us\":500000,\"text\":\"world\"}]",
+        "reused_from={\"project_id\":\"c08_demo\",\"annotation_id\":\"ann1\",\"version\":1}"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "c08_reload_end",
+      "command": "agent.snapshot",
+      "args": [
+        "creative_c08_reload_end"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-C08-RELOAD-OPEN-DEMO",
+      "type": "event_present",
+      "event": "creative.project.opened",
+      "where": {
+        "project_id": "c08_demo"
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-WAVEFORM",
+      "type": "event_present",
+      "event": "audio_editor.waveform.generated",
+      "where": {
+        "project_id": "c08_demo",
+        "asset_id": "tone_a",
+        "bucket_count": 32,
+        "frames": 48000,
+        "peak": 0.5,
+        "rms": 0.5
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-MIX",
+      "type": "event_present",
+      "event": "audio_editor.mix.completed",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "output_frames": 48000,
+        "duration_us": 1000000,
+        "clip_count": 2,
+        "has_fade": false,
+        "has_automation": true,
+        "mix_hash": "8b3c52a31f01f4fa026cd2732cc1c5a8f94a2f5a514f1c4be2712d1e6d5a92fd"
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-MIX-MIN",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "automation_min",
+      "value": 0.6,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "clip_count": 2,
+        "has_automation": true
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-MIX-MAX",
+      "type": "event_field_approx_equals",
+      "event": "audio_editor.mix.completed",
+      "field": "automation_max",
+      "value": 0.9999832,
+      "tolerance": 0.0001,
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "clip_count": 2,
+        "has_automation": true
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-EXPORT",
+      "type": "event_present",
+      "event": "audio_editor.export.validated",
+      "where": {
+        "project_id": "c08_demo",
+        "timeline_id": "main",
+        "path": "replays/creative-projects/c08_demo/renders/reload.wav",
+        "sample_rate": 48000,
+        "channels": 2,
+        "output_frames": 48000,
+        "duration_ms": 1000,
+        "clipped_samples": 0,
+        "clip_count": 2,
+        "full_decode": true,
+        "samples_match": true,
+        "sha256": "a5eccde66f08c151e337c1f284c456f584eeb52ee8292cdc9b9d899b226c8813"
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-SYNC",
+      "type": "event_present",
+      "event": "audio_editor.sync.verified",
+      "where": {
+        "project_id": "c08_demo",
+        "clip_id": "clip1",
+        "timeline_us": 750000,
+        "audio_sample_index": 36000,
+        "video_frame_index": 18,
+        "source_sample_index": 24000,
+        "sync_error": 0.0
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-OPEN-REUSE",
+      "type": "event_present",
+      "event": "creative.project.opened",
+      "where": {
+        "project_id": "c08_reuse"
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-REUSE-WAVEFORM",
+      "type": "event_present",
+      "event": "audio_editor.waveform.generated",
+      "where": {
+        "project_id": "c08_reuse",
+        "asset_id": "tone_a",
+        "bucket_count": 16,
+        "frames": 48000,
+        "peak": 0.5
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-REUSE-ANNOTATION",
+      "type": "event_present",
+      "event": "creative.audio.annotation.updated",
+      "where": {
+        "project_id": "c08_reuse",
+        "annotation_id": "ann1",
+        "asset_id": "tone_a",
+        "bpm": "120/1",
+        "beat_count": 3,
+        "lyric_count": 2,
+        "content_hash": "72d4c6f0b695049a35036e0566e4355576320aabb04139e5e49c59875cdf1768"
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-REUSE-VERSION",
+      "type": "event_field_any_at_least",
+      "event": "creative.audio.annotation.updated",
+      "field": "version",
+      "value": 2,
+      "where": {
+        "project_id": "c08_reuse",
+        "annotation_id": "ann1",
+        "bpm": "120/1",
+        "beat_count": 3,
+        "lyric_count": 2
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-NO-FAIL",
+      "type": "event_absent",
+      "event": "audio_editor.export.invalid",
+      "where": {
+        "project_id": "c08_demo"
+      }
+    },
+    {
+      "id": "A-C08-RELOAD-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

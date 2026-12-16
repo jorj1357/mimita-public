@@ -38,6 +38,7 @@
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
 #include "vehicles/vehicle-boost-pads.h"
+#include "vehicles/vehicle-script-capabilities.h"
 #include "vehicles/vehicle-config.h"
 #include "vehicles/vehicle-input-trace.h"
 #include "vehicles/rl-physics-owner.h"
@@ -978,6 +979,10 @@ void tickArenaGoals(ServerVehicleState& vehicleState,
         // surface-overlap test scored as soon as any part of the ball touched
         // the volume, ~1.8 m before a full crossing at the 0.9125 m radius
         // (user: "it'll be near the goal and then it'll count").
+        // The training scenario injects an enabled test_goal at arena center;
+        // it must not become a match goal on every kickoff ball spawn.
+        if (arenaState.matchMode == "vehicle_match" && goal.id == "test_goal")
+            continue;
         const glm::vec2 facing(goal.facing.x, goal.facing.y);
         const float facingLength = glm::length(facing);
         if (facingLength < 1e-4f)
@@ -1012,6 +1017,30 @@ void tickArenaGoals(ServerVehicleState& vehicleState,
     const int scoringTeam = goalTeam < 0 ? -1 : 1 - goalTeam;
     if (scoringTeam < 0)
         return;
+
+    // Vehicle Match is Lua-owned: native publishes the physical goal crossing
+    // as a proposal and never mutates score, resets, or selects a winner.
+    if (serverGamemodeState().matchMode == "vehicle_match")
+    {
+        const uint32_t lastTouch = ball->lastTouchedVehicleNetworkId;
+        const uint64_t serial = VehicleScriptCapabilities::recordGoalProposal(
+            inside, scoringTeam, goalTeam, tick, lastTouch);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.goal.proposed", inside,
+            "physical ball crossing proposed to Lua match rules", tick,
+            {{"tick", tick}, {"goal_id", inside},
+             {"goal_team", insideGoal->team}, {"goal_team_index", goalTeam},
+             {"scoring_team", scoringTeam},
+             {"goal_serial", serial},
+             {"last_touch_network_id", lastTouch},
+             {"ball_position", {position.x, position.y, position.z}},
+             {"ball_velocity", {ball->velocity.x, ball->velocity.y,
+                                ball->velocity.z}},
+             {"ball_radius_m", ballRadius},
+             {"phase_note", "native_does_not_score_vehicle_match"}});
+        return;
+    }
 
     ServerGamemodeState& d = serverGamemodeState();
     d.communityTeamScore[scoringTeam] += 1;
@@ -1135,6 +1164,8 @@ void tickArenaTimeLimit(ServerVehicleState& vehicleState, uint32_t tick)
 {
     (void)vehicleState;
     ServerGamemodeState& d = serverGamemodeState();
+    if (d.matchMode == "vehicle_match")
+        return;
     if (d.matchOver || d.matchTimeLimitTick == 0 || tick < d.matchTimeLimitTick)
         return;
     const uint32_t blue = d.communityTeamScore[0];
@@ -1359,7 +1390,8 @@ void broadcastSeatEvent(SOCKET sock,
 
 bool isVehicleArenaMode(const std::string& modeId)
 {
-    return modeId == "vehicle_arena" || modeId == "vehicle_freeplay";
+    return modeId == "vehicle_arena" || modeId == "vehicle_freeplay" ||
+           modeId == "vehicle_match";
 }
 
 namespace {
@@ -1883,7 +1915,11 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
             const auto it = players.find(static_cast<uint32_t>(occupant));
             const bool npcDriver =
                 vehicleState.npcDriverIds.count(static_cast<uint32_t>(occupant)) != 0;
-            const bool valid = npcDriver ||
+            const VehicleControlOwner controllerOwner =
+                VehicleSystem::instance().controlOwnerForScript(vehicle.id);
+            const bool botOwner = controllerOwner.kind == VehicleOwnerKind::Bot &&
+                controllerOwner.id == static_cast<uint64_t>(occupant);
+            const bool valid = npcDriver || botOwner ||
                 (it != players.end() && !it->second.dead &&
                  !it->second.connectionStale);
             if (valid)
@@ -1893,6 +1929,24 @@ void serverTickVehicles(ServerVehicleState& vehicleState,
             {
                 vehicle.driverActorId = 0;
                 vehicle.driverSeat = -1;
+            }
+            if (!npcDriver)
+            {
+                if (it == players.end() || it->second.dead)
+                {
+                    serverGamemodeState().communityTeams.erase(
+                        static_cast<uint32_t>(occupant));
+                }
+                serverGamemodeState().stateBroadcastPending = true;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "vehicle.controller.released", "release",
+                    "human vehicle seat cleared after disconnect or removal",
+                    tick,
+                    {{"vehicle_id", vehicle.id},
+                     {"owner_kind", "human"},
+                     {"owner_id", static_cast<uint32_t>(occupant)},
+                     {"reason", "player_disconnected_or_missing"}});
             }
         }
     }
@@ -2370,6 +2424,16 @@ void handleVehicleInputPacket(SOCKET sock, const char* buffer, int bytes,
              {"seated_vehicle", player.seatedVehicleId},
              {"dead", player.dead}});
     };
+    if (serverGamemodeState().matchMode == "vehicle_match")
+    {
+        const auto teamIt = serverGamemodeState().communityTeams.find(player.id);
+        if (teamIt != serverGamemodeState().communityTeams.end() &&
+            teamIt->second < 0)
+        {
+            reject("spectator");
+            return;
+        }
+    }
     if (player.dead || player.seatedVehicleId == 0 ||
         player.seatedVehicleId != pkt->vehicleId)
     {

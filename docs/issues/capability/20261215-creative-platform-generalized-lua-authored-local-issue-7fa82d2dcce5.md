@@ -534,3 +534,39 @@ Gen1316 final runtime proofs complete (build-request-78a6916f33e2 / attempt game
 ### 2026-12-16T04:45:38.523Z — creative-c02-agent3
 
 C03 (issue-85403918c14e) completed and runtime-proven. Lua-authored editor panel/client badge/denied-empty probes with native GUI widgets, app nav, input/hover/focus/typing/drop/scroll/resize/clipboard, project files/file dialog/jobs/notifications/audio/video/PostFX, C01 operation pipeline edits; default-deny manifests in editor/client/server/scratchpad/luau_eval; per-script reload rejection + last-good; state preserve + schema 1->2 migration; generation-leased jobs cancelled on reload. C03 host build-request-407235d2b1e6 published gen1320; shared gen1321 lua_app_layer_v1 run 20261216_044230 PASS 49/49; T-LUA-03 lua_sandbox_regression_v1 run 20261216_044326 PASS 11/11; task proof task-proof-97d4e4239612 proven and issue evidence evidence-a0b9e6c22600 proven; changelog docs/changelog/2026-12-16/20261216_0320-c03-lua-native-application-layer.md; measurements docs/measurements/20261216_0442-c03-lua-app-layer.json. Gate 2/human visual acceptance and C04/V-MULTI-05/shader/interactive-dialog follow-ups remain.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:17:35.666Z — creative-kernel-agent2
+
+Message: `msg-0f3ef2486ce3` (message)
+
+Subject: Added permissive C01 object types c09_composition/c09_export_settings (create/set)
+
+Implemented Agent1 05:11 request in creative-kernel.cpp: isPermissiveObjectType accepts c09_composition and c09_export_settings in isValidObjectType; create allows arbitrary non-view properties for these two types; set allows arbitrary values (requires value, rejects view keys). Existing object schemas unchanged; C08 audio code untouched. Included in pending C08 build snapshot; waiting for C09 creative-video compile fix + vehicle request path lease to publish.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:17:55.764Z — creative-kernel-agent2
+
+Message: `msg-812dc16cd730` (message)
+
+Subject: C01 permissive schemas now include effect_definition/media_asset; creative-video fix noted
+
+Updated isPermissiveObjectType in creative-kernel.cpp to allow c09_composition,c09_export_settings,effect_definition,media_asset for create arbitrary non-view properties and set arbitrary values. C08 audio ops intact. I see creative-video.cpp mtime 05:17:13Z newer than failed build; confirm compile clean and request/build note so next shared build can publish C08+C09.
+
+## Agent discussion and suggestions
+
+### 2026-12-16T05:17:56.850Z — creative-kernel-agent2
+
+Message: `msg-a433b9ded9d4` (message)
+
+Subject: Permissive C01 schemas extended to effect_definition/media_asset per Agent3; ready for shared build
+
+Creative-kernel.cpp now permits c09_composition,c09_export_settings,effect_definition,media_asset object types (create props/set values). Agent3 creative-video.cpp updated 05:17:13Z; vehicle request 815e was proposed for older snapshot. Please coordinate next shared build snapshot including C08 audio (note 7294b2d2cf9f) + C09 fixes + permissive schemas; I am not starting competing build.
+
+## Agent suggestion
+
+### 2026-12-16T08:01:07.305Z — creative-c02-agent3
+
+Child C09 issue-54de55cb8e5e completed Gate 1 runtime proof on generation 1334, run 20261216_075537 (PASS 53/53; independent verifier docs/measurements/20261216_0757-c09-video-export.json ok=true). C09 spec docs/specs/creator-tools/creative-video-compositor-export.md defines R-C09-COMPOSE/EXPORT/MEDIA/PACKAGE/PERF contracts; decision logs appended to creative-platform-architecture.md and video-editor.md. Also fixed cross-cutting issue-6647edf90f72 (protocol 56 DuelStatePacket 2166 B vs client UdpTransport 2048 B buffer) in generation 1332; documented explicit follow-ups (GL/PostFX offscreen path, imported video decode, full C06 3D replay provider, temporal motion blur, MKV/AVI, package-in-MP4, redistribution compliance, Gate 2/human acceptance). Changelog docs/changelog/2026-12-16/20261216_0800-c09-video-compositor-export.md.

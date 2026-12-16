@@ -43,11 +43,24 @@ def _tool_version(tool: str, run_tool: Callable) -> str:
     return (result.stdout or "").splitlines()[0][:240]
 
 
+def _hidden_subprocess_kwargs() -> dict:
+    if os.name != "nt":
+        return {}
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = 0
+    return {
+        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        "startupinfo": startupinfo,
+        "close_fds": True,
+    }
+
+
 def _source_identity(source_root: Path) -> tuple[str, str, list[Path]]:
     git = subprocess.run(
         ["git", "-C", str(source_root), "rev-parse", "HEAD"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        check=False)
+        check=False, **_hidden_subprocess_kwargs())
     if git.returncode != 0:
         raise RocketSimDependencyError(
             f"RocketSim source is not a Git checkout: {(git.stdout or '')[-800:]}")
@@ -59,7 +72,7 @@ def _source_identity(source_root: Path) -> tuple[str, str, list[Path]]:
         ["git", "-C", str(source_root), "status", "--porcelain", "--",
          "src", "libsrc", "CMakeLists.txt", "LICENSE"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        check=False)
+        check=False, **_hidden_subprocess_kwargs())
     if status.returncode != 0 or status.stdout.strip():
         raise RocketSimDependencyError(
             "pinned RocketSim source files are dirty; refusing to build an "

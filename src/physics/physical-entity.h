@@ -229,6 +229,9 @@ struct PhysicalEntity {
     // Height of this entity when that touch happened. A ball played above
     // kAerialBallHeightM was an aerial, which the goal event reports.
     float lastTouchedHeightM = 0.0f;
+    // Authoritative simulation tick of the last car-ball contact. Lua match
+    // rules use the physics-owned touch tick to attribute goals and saves.
+    uint64_t lastTouchedTick = 0;
     std::vector<CollisionTriangle> localTriangles;   // entity-local
     uint32_t materialId = 0;
     std::string modelPath;

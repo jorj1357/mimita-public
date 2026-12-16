@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -47,7 +48,10 @@
 
 #include "audio/audio.h"
 #include "camera.h"
+#include "creative/creative-audio.h"
 #include "creative/creative-kernel.h"
+#include "creative/creative-service.h"
+#include "creative/creative-video.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-runtime.h"
 #include "combat/weapon-types.h"
@@ -64,6 +68,7 @@
 #include "impact/impact-system.h"
 #include "input/input-router.h"
 #include "render/post-fx.h"
+#include "replay/replay.h"
 #include "replay/video-project-store.h"
 #include "mapeditor/map-editor-projects.h"
 #include "network/multiplayer-context.h"
@@ -592,6 +597,16 @@ ScriptRuntime gServerRuntime;
 ScriptRuntime gClientRuntime;
 ScriptRuntime gEditorRuntime;
 std::atomic<std::uint64_t> gNextScriptGeneration{1};
+
+// C07 Lua-authored video editor session state. The native Create -> Video
+// menu entry launches a WorldProjectStore runtime project holding the Lua app
+// script and a small session metadata file; the script drives the real C01/C04
+// operation pipeline and the C09 export binding.
+constexpr const char* kVideoEditorRuntimeProject = "video-editor-runtime";
+bool gVideoEditorActive = false;
+bool gVideoEditorCloseRequested = false;
+bool gVideoEditorAudioLoaded = false;
+std::string gVideoEditorProjectId;
 std::atomic<std::uint64_t> gNextJobId{1};
 
 void* boundedAllocator(void* userdata, void* pointer, std::size_t oldSize,
@@ -6105,6 +6120,473 @@ int api_job_on_complete(lua_State* L)
     return 0;
 }
 
+json scriptTableFieldJson(lua_State* L, int index, const char* key)
+{
+    if (!lua_istable(L, index)) return nullptr;
+    lua_getfield(L, index, key);
+    json value = jsonFromLua(L, -1, 0);
+    lua_pop(L, 1);
+    return value;
+}
+
+std::string videoProjectIdAt(lua_State* L, int index)
+{
+    std::string projectId = lua_istable(L, index)
+        ? fieldString(L, index, "project_id", "")
+        : std::string();
+    if (projectId.empty()) projectId = gVideoEditorProjectId;
+    return projectId;
+}
+
+std::string rationalFpsText(double fpsValue)
+{
+    if (!std::isfinite(fpsValue) || fpsValue <= 0.0) return "60";
+    const long long rounded = static_cast<long long>(std::llround(fpsValue));
+    if (std::fabs(fpsValue - static_cast<double>(rounded)) < 0.001)
+        return std::to_string(rounded);
+    char buffer[48] = {};
+    std::snprintf(buffer, sizeof(buffer), "%.3f", fpsValue);
+    return buffer;
+}
+
+std::string audioClipAtTimelineTime(const json& state, std::int64_t timelineUs)
+{
+    if (!state.is_object() || !state.contains("audio") ||
+        !state["audio"].is_object())
+        return {};
+    const json& audio = state["audio"];
+    if (!audio.contains("clips") || !audio["clips"].is_object()) return {};
+    const json& clips = audio["clips"];
+    std::string best;
+    std::int64_t bestStart = -1;
+    for (auto it = clips.begin(); it != clips.end(); ++it)
+    {
+        if (!it.value().is_object()) continue;
+        std::int64_t start = it.value().value("timeline_start_us", 0LL);
+        std::int64_t end = it.value().value("timeline_end_us", 0LL);
+        if (end <= start)
+            end = start + it.value().value("duration_us", 0LL);
+        if (timelineUs >= start && timelineUs < end && start >= bestStart)
+        {
+            best = it.key();
+            bestStart = start;
+        }
+    }
+    return best;
+}
+
+int api_video_preview(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "video.preview"))
+        return 0;
+    const std::string action = lua_istable(L, 1)
+        ? fieldString(L, 1, "action", "seek") : std::string("seek");
+    const std::string projectId = videoProjectIdAt(L, 1);
+    const std::int64_t timelineUs = static_cast<std::int64_t>(std::llround(
+        lua_istable(L, 1) ? fieldNumber(L, 1, "timeline_us", 0.0) : 0.0));
+    const std::string fpsText = rationalFpsText(
+        lua_istable(L, 1) ? fieldNumber(L, 1, "fps", 60.0) : 60.0);
+    const std::string trackId = lua_istable(L, 1)
+        ? fieldString(L, 1, "track_id", "video") : std::string("video");
+
+    json out = {
+        {"ok", false}, {"action", action}, {"project_id", projectId},
+        {"timeline_us", timelineUs}, {"fps", fpsText}, {"track_id", trackId}};
+    const MimitaCreative::ProjectQuery query =
+        MimitaCreative::CreativeKernel::instance().queryProject(
+            projectId, "main");
+    if (!query.found)
+    {
+        out["error"] = query.error.empty() ? "project-not-found" : query.error;
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["action"] = action;
+        fields["reason"] = out["error"];
+        emitEvent("video_editor.preview.failed", "project-not-found", {},
+                  fields);
+        pushJson(L, out);
+        return 1;
+    }
+    json state = json::parse(query.state_json, nullptr, false);
+    if (state.is_discarded() || !state.is_object()) state = json::object();
+    double cameraFov = 0.0;
+    bool hasCameraFov = false;
+    int cameraKeyframes = 0;
+    if (state.contains("properties") && state["properties"].is_object())
+    {
+        const json& props = state["properties"];
+        const auto it = props.find("camera-main/fov");
+        if (it != props.end() && it->is_object())
+        {
+            cameraKeyframes = static_cast<int>(
+                it->value("keyframes", json::array()).size());
+            const MimitaCreative::PropertyEvaluation evaluated =
+                MimitaCreative::evaluateProperty(projectId, "camera-main",
+                                                 "fov", timelineUs, "main",
+                                                 nullptr);
+            if (evaluated.ok)
+            {
+                const json parsed = json::parse(evaluated.value_json,
+                                                nullptr, false);
+                if (parsed.is_number())
+                {
+                    cameraFov = parsed.get<double>();
+                    hasCameraFov = true;
+                }
+            }
+        }
+    }
+    out["camera_keyframes"] = cameraKeyframes;
+    if (hasCameraFov) out["camera_fov"] = cameraFov;
+
+    if (action == "seek")
+    {
+        const MimitaCreative::TimelineSeekResult seek =
+            MimitaCreative::seekTimeline(projectId, "main", timelineUs,
+                                          trackId, fpsText, "main");
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["action"] = "seek";
+        fields["timeline_us"] = timelineUs;
+        fields["track_id"] = trackId;
+        fields["fps"] = fpsText;
+        if (cameraKeyframes > 0 || hasCameraFov)
+        {
+            fields["camera_keyframes"] = cameraKeyframes;
+            if (hasCameraFov) fields["camera_fov"] = cameraFov;
+        }
+        if (seek.ok)
+        {
+            out["ok"] = true;
+            out["clip_id"] = seek.clip_id;
+            out["source_us"] = seek.source_us;
+            out["source_time"] = seek.source_time;
+            out["timeline_time"] = seek.timeline_time;
+            out["output_frame"] = seek.output_frame;
+            out["has_remap"] = seek.has_remap;
+            out["revision"] = seek.revision;
+            fields["ok"] = true;
+            fields["clip_id"] = seek.clip_id;
+            fields["source_us"] = seek.source_us;
+            fields["source_time"] = seek.source_time;
+            fields["timeline_time"] = seek.timeline_time;
+            fields["output_frame"] = seek.output_frame;
+            fields["has_remap"] = seek.has_remap;
+            emitEvent("video_editor.preview.scrubbed", "scrubbed", {},
+                      fields);
+        }
+        else
+        {
+            out["error"] = seek.error;
+            fields["ok"] = false;
+            fields["reason"] = seek.error;
+            emitEvent("video_editor.preview.scrubbed", "empty", {}, fields);
+        }
+        if (gVideoEditorAudioLoaded)
+        {
+            const std::string audioClipId =
+                audioClipAtTimelineTime(state, timelineUs);
+            if (!audioClipId.empty())
+            {
+                const MimitaCreative::AudioTransportResult audio =
+                    MimitaCreative::audioTransportSeek(
+                        projectId, audioClipId, timelineUs, "main");
+                out["audio_clip_id"] = audioClipId;
+                out["audio_ok"] = audio.ok;
+                if (!audio.ok) out["audio_error"] = audio.error;
+            }
+        }
+        pushJson(L, out);
+        return 1;
+    }
+
+    if (action == "play" || action == "pause" || action == "stop")
+    {
+        out["ok"] = true;
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["action"] = action;
+        fields["timeline_us"] = timelineUs;
+        fields["fps"] = fpsText;
+        if (hasCameraFov) fields["camera_fov"] = cameraFov;
+        const std::string audioClipId =
+            audioClipAtTimelineTime(state, timelineUs);
+        if (action == "play" && !audioClipId.empty())
+        {
+            const MimitaCreative::AudioTransportResult audio =
+                MimitaCreative::audioTransportPlay(projectId, audioClipId,
+                                                   timelineUs, "main");
+            gVideoEditorAudioLoaded = audio.ok;
+            out["audio_clip_id"] = audioClipId;
+            out["audio_ok"] = audio.ok;
+            if (!audio.ok) out["audio_error"] = audio.error;
+            fields["audio_clip_id"] = audioClipId;
+            fields["audio_ok"] = audio.ok;
+        }
+        else if (action != "play" && gVideoEditorAudioLoaded)
+        {
+            (void)MimitaCreative::audioTransportStop();
+            gVideoEditorAudioLoaded = false;
+        }
+        const MimitaCreative::TimelineSeekResult seek =
+            MimitaCreative::seekTimeline(projectId, "main", timelineUs,
+                                          trackId, fpsText, "main");
+        if (seek.ok)
+        {
+            out["clip_id"] = seek.clip_id;
+            out["source_us"] = seek.source_us;
+            out["source_time"] = seek.source_time;
+            out["output_frame"] = seek.output_frame;
+            fields["clip_id"] = seek.clip_id;
+            fields["source_us"] = seek.source_us;
+            fields["source_time"] = seek.source_time;
+        }
+        std::string eventName =
+            action == "play" ? "video_editor.preview.played" :
+            (action == "pause" ? "video_editor.preview.paused"
+                               : "video_editor.preview.stopped");
+        emitEvent(eventName.c_str(), action.c_str(), {}, fields);
+        pushJson(L, out);
+        return 1;
+    }
+    out["error"] = "unknown-preview-action";
+    pushJson(L, out);
+    return 1;
+}
+
+int api_video_editor(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "video.editor"))
+        return 0;
+    const std::string action = lua_istable(L, 1)
+        ? fieldString(L, 1, "action", "") : std::string();
+    const std::string projectId = videoProjectIdAt(L, 1);
+    json out = {{"ok", false}, {"action", action},
+                {"project_id", projectId}};
+    MimitaCreative::CreativeKernel& kernel =
+        MimitaCreative::CreativeKernel::instance();
+
+    if (action == "close")
+    {
+        gVideoEditorCloseRequested = true;
+        const MimitaCreative::ProjectQuery query =
+            kernel.queryProject(projectId, "main");
+        out["ok"] = true;
+        out["revision"] = query.found ? query.revision : 0;
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["action"] = "close";
+        emitEvent("video_editor.app.close_requested", "close", {}, fields);
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "save")
+    {
+        const MimitaCreative::ProjectQuery query =
+            kernel.queryProject(projectId, "main");
+        if (!query.found)
+        {
+            out["error"] = query.error.empty() ? "project-not-found"
+                                               : query.error;
+        }
+        else
+        {
+            out["ok"] = true;
+            out["revision"] = query.revision;
+            out["content_hash"] = query.content_hash;
+            json fields = scriptFields(*script);
+            fields["project_id"] = projectId;
+            fields["revision"] = query.revision;
+            fields["content_hash"] = query.content_hash;
+            fields["result"] = "saved";
+            fields["source"] = "editor_explicit_save";
+            fields["saved_at_utc"] = MimitaCreative::utcNow();
+            emitEvent("video_editor.project.saved", "save", {}, fields);
+        }
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "reopen")
+    {
+        kernel.clearCache();
+        const MimitaCreative::OperationResult opened = kernel.openProject(
+            projectId, "main", "lua-video-editor", "video-editor",
+            "video_editor");
+        if (!opened.accepted)
+        {
+            out["error"] = opened.reason.empty() ? opened.reason_code
+                                                 : opened.reason;
+        }
+        else
+        {
+            out["ok"] = true;
+            out["revision"] = opened.revision;
+            out["content_hash"] = opened.content_hash;
+            out["restored"] = opened.restored;
+        }
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "edit_rejected")
+    {
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["operation"] = fieldString(L, 1, "operation", "");
+        fields["target_object_id"] =
+            fieldString(L, 1, "target", fieldString(L, 1, "target_id", ""));
+        fields["target_property"] =
+            fieldString(L, 1, "property", "");
+        fields["reason_code"] = fieldString(L, 1, "reason_code", "");
+        fields["reason"] = fieldString(L, 1, "reason", "");
+        const MimitaCreative::ProjectQuery query =
+            kernel.queryProject(projectId, "main");
+        fields["revision"] = query.found ? query.revision : 0;
+        const std::string reasonCode =
+            fieldString(L, 1, "reason_code", "");
+        const std::string reason = fieldString(L, 1, "reason", "");
+        emitEvent("video_editor.edit.rejected", reasonCode.c_str(), reason,
+                  fields);
+        out["ok"] = true;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "camera_keyframed")
+    {
+        json fields = scriptFields(*script);
+        fields["project_id"] = projectId;
+        fields["target_id"] =
+            fieldString(L, 1, "target_id", "camera-main");
+        fields["property"] = fieldString(L, 1, "property", "");
+        fields["time_us"] = static_cast<std::int64_t>(std::llround(
+            fieldNumber(L, 1, "time_us", 0.0)));
+        fields["value"] = scriptTableFieldJson(L, 1, "value");
+        fields["interpolation"] =
+            fieldString(L, 1, "interpolation", "linear");
+        const MimitaCreative::ProjectQuery query =
+            kernel.queryProject(projectId, "main");
+        fields["revision"] = query.found ? query.revision : 0;
+        emitEvent("video_editor.camera.keyframed", "keyframe", {}, fields);
+        out["ok"] = true;
+        pushJson(L, out);
+        return 1;
+    }
+    out["error"] = "unknown-editor-action";
+    pushJson(L, out);
+    return 1;
+}
+
+int api_video_export(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "video.export"))
+        return 0;
+    const std::string action = lua_istable(L, 1)
+        ? fieldString(L, 1, "action", "") : std::string();
+    const std::string projectId = videoProjectIdAt(L, 1);
+    json out = {{"ok", false}, {"action", action},
+                {"project_id", projectId}};
+
+    if (action == "start")
+    {
+        MimitaCreative::VideoExportOptions options;
+        options.width = static_cast<int>(
+            std::llround(fieldNumber(L, 1, "width", 0.0)));
+        options.height = static_cast<int>(
+            std::llround(fieldNumber(L, 1, "height", 0.0)));
+        options.fps = fieldString(L, 1, "fps", "");
+        options.container = fieldString(L, 1, "container", "");
+        options.outputPath = fieldString(
+            L, 1, "output_path", fieldString(L, 1, "outputPath", ""));
+        options.crf = static_cast<int>(
+            std::llround(fieldNumber(L, 1, "crf", 23.0)));
+        options.audioBitrateKbps = static_cast<int>(
+            std::llround(fieldNumber(L, 1, "audio_bitrate_kbps", 192.0)));
+        options.includeAudio = fieldBool(L, 1, "include_audio", true);
+        std::string jobId;
+        std::string error;
+        const bool ok = MimitaCreative::startVideoExport(
+            projectId, options, jobId, error);
+        out["ok"] = ok;
+        out["job_id"] = jobId;
+        if (!ok) out["error"] = error;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "status")
+    {
+        const json status = MimitaCreative::videoExportStatus();
+        if (status.is_object())
+        {
+            for (auto it = status.begin(); it != status.end(); ++it)
+                out[it.key()] = it.value();
+        }
+        out["ok"] = true;
+        out["action"] = "status";
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "cancel")
+    {
+        std::string error;
+        const bool ok = MimitaCreative::cancelVideoExport(error);
+        out["ok"] = ok;
+        if (!ok) out["error"] = error;
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "preview")
+    {
+        MimitaCreative::VideoPreviewOptions options;
+        options.width = static_cast<int>(
+            std::llround(fieldNumber(L, 1, "width", 0.0)));
+        options.height = static_cast<int>(
+            std::llround(fieldNumber(L, 1, "height", 0.0)));
+        options.outputPath = fieldString(
+            L, 1, "path", fieldString(L, 1, "output_path", ""));
+        const std::int64_t timelineUs = static_cast<std::int64_t>(
+            std::llround(fieldNumber(L, 1, "timeline_us", 0.0)));
+        json result = json::object();
+        std::string error;
+        const bool ok = MimitaCreative::renderVideoPreview(
+            projectId, timelineUs, options, result, error);
+        out["ok"] = ok;
+        if (ok && result.is_object())
+        {
+            for (auto it = result.begin(); it != result.end(); ++it)
+                out[it.key()] = it.value();
+        }
+        else
+        {
+            out["error"] = error;
+        }
+        pushJson(L, out);
+        return 1;
+    }
+    if (action == "open_output")
+    {
+        const std::string mode = fieldString(L, 1, "mode", "folder");
+        const bool dryRun = fieldBool(L, 1, "dry_run", false);
+        json result = json::object();
+        std::string error;
+        const bool ok = MimitaCreative::openVideoExportOutput(
+            projectId, mode, dryRun, result, error);
+        out["ok"] = ok;
+        if (result.is_object())
+        {
+            for (auto it = result.begin(); it != result.end(); ++it)
+                out[it.key()] = it.value();
+        }
+        if (!ok) out["error"] = error;
+        pushJson(L, out);
+        return 1;
+    }
+    out["error"] = "unknown-export-action";
+    pushJson(L, out);
+    return 1;
+}
+
 int api_video_project_state(lua_State* L)
 {
     Script* script = t_script;
@@ -6593,6 +7075,9 @@ const ApiFunctionDef kApiFunctions[] = {
     {"job", "on_complete", api_job_on_complete},
     {"video", "project_state", api_video_project_state},
     {"video", "queue_open", api_video_queue_open},
+    {"video", "preview", api_video_preview},
+    {"video", "editor", api_video_editor},
+    {"video", "export", api_video_export},
     {"render", "postfx", api_render_postfx},
     {"creative", "create_project", api_creative_create_project},
     {"creative", "open_project", api_creative_open_project},
@@ -8275,6 +8760,8 @@ void fireServerEvents(ScriptRuntime& runtime)
     }
 }
 
+bool ensureVehicleModeProjectAuto(std::uint32_t tick);
+
 } // namespace
 
 namespace LuauScriptHost {
@@ -8313,6 +8800,8 @@ void serverTick(const ServerTickContext& context)
 {
     VehicleScriptCapabilities::setNextEntityId(context.nextEntityId);
     VehicleScriptCapabilities::setServerVehicleState(context.vehicleState);
+    VehicleScriptCapabilities::setServerPlayers(context.players);
+    ensureVehicleModeProjectAuto(context.tick);
     static const bool sModelSinkInstalled = []() {
         ModelService::instance().setEventSink(
             [](const char* event, const char* reason, uint32_t tick,
@@ -8457,6 +8946,62 @@ void clientTick(float dt)
         deliverDrops(gEditorRuntime, drops);
     }
     t_runtime = nullptr;
+}
+
+void editorTick(float dt)
+{
+    if (!gVideoEditorActive)
+        return;
+    t_runtime = &gEditorRuntime;
+    gEditorRuntime.role = "editor";
+    gEditorRuntime.pollIntervalMs = 100;
+    gEditorRuntime.clientSeconds += static_cast<double>(std::max(0.0f, dt));
+    gEditorRuntime.clock = static_cast<std::uint64_t>(
+        gEditorRuntime.clientSeconds * kSecondsToTicks);
+    gEditorRuntime.tick = nullptr;
+    pollRuntime(gEditorRuntime);
+    if (!gEditorRuntime.scripts.empty())
+        runRuntime(gEditorRuntime);
+    const std::vector<LuauAppUi::DropEvent> drops = LuauAppUi::takeDrops();
+    if (!drops.empty())
+        deliverDrops(gEditorRuntime, drops);
+    t_runtime = nullptr;
+}
+
+bool videoEditorActive() { return gVideoEditorActive; }
+
+std::string videoEditorProjectId() { return gVideoEditorProjectId; }
+
+bool takeVideoEditorCloseRequested()
+{
+    const bool requested = gVideoEditorCloseRequested;
+    gVideoEditorCloseRequested = false;
+    return requested;
+}
+
+void stopVideoEditorProject(const char* reason)
+{
+    if (gVideoEditorAudioLoaded)
+    {
+        (void)MimitaCreative::audioTransportStop();
+        gVideoEditorAudioLoaded = false;
+    }
+    if (gEditorRuntime.hasLoaded || !gEditorRuntime.scripts.empty())
+    {
+        ScriptRuntime* previousRuntime = t_runtime;
+        t_runtime = &gEditorRuntime;
+        closeRuntime(gEditorRuntime, reason ? reason : "closed");
+        t_runtime = previousRuntime;
+    }
+    gEditorRuntime.projectOverride.clear();
+    gEditorRuntime.projectId.clear();
+    gEditorRuntime.signature.clear();
+    gEditorRuntime.forceReload = false;
+    gEditorRuntime.changeDetectedMs = 0;
+    gVideoEditorActive = false;
+    gVideoEditorCloseRequested = false;
+    gEditorRuntime.clientSeconds = 0.0;
+    gEditorRuntime.clock = 0;
 }
 
 void reset(const char* reason)
@@ -9041,32 +9586,60 @@ void createDemoProject()
         " (scripts/gravity-gun.luau, npc-zap.luau, client-hud.luau, denied-probe.luau, capability-probe.luau)");
 }
 
-void createVehicleAiProject()
+std::string findRepoScriptSource(const std::string& relativeText)
 {
-    const std::string projectId = "vehicle-ai-whiskers";
-    std::ifstream sourceInput("scripts/modes/whiskers_adapter.luau", std::ios::binary);
+    const fs::path relative(relativeText);
+    std::error_code ec;
+    if (fs::exists(relative, ec))
+        return relative.string();
+    fs::path dir = fs::current_path(ec);
+    for (int i = 0; i < 8 && !dir.empty(); ++i)
+    {
+        const fs::path candidate = dir / relative;
+        if (fs::exists(candidate, ec))
+            return candidate.string();
+        const fs::path parent = dir.parent_path();
+        if (parent == dir)
+            break;
+        dir = parent;
+    }
+    return relative.string();
+}
+
+std::string findVehicleAiScriptSource()
+{
+    return findRepoScriptSource("scripts/modes/whiskers_adapter.luau");
+}
+
+bool createVehicleAiProject()
+{
+    const bool vehicleMatchMode =
+        MimitaNet::serverGamemodeState().matchMode == "vehicle_match";
+    const std::string projectId = vehicleMatchMode ? "vehicle-match" : "vehicle-ai-whiskers";
+    std::ifstream sourceInput(findVehicleAiScriptSource(), std::ios::binary);
     if (!sourceInput)
     {
         Terminal::instance().addLog(
             "[LUAU] missing scripts/modes/whiskers_adapter.luau");
-        return;
+        return false;
     }
     std::string source((std::istreambuf_iterator<char>(sourceInput)),
                        std::istreambuf_iterator<char>());
     if (source.empty())
     {
         Terminal::instance().addLog("[LUAU] empty whiskers adapter script");
-        return;
+        return false;
     }
     const ScriptFileHeader header = parseScriptFileHeader(source);
     if (!header.error.empty())
     {
         Terminal::instance().addLog("[LUAU] whiskers adapter header error: " +
                                     header.error);
-        return;
+        return false;
     }
     CreatorProjectResult created;
-    const bool createOk = creatorProjectCreate(projectId, "Vehicle AI Whiskers", created);
+    const bool createOk = creatorProjectCreate(
+        projectId, vehicleMatchMode ? "Vehicle Match" : "Vehicle AI Whiskers", created);
     if (!createOk)
     {
         MimitaWorldProject::WorldProjectManifest manifest;
@@ -9074,22 +9647,111 @@ void createVehicleAiProject()
         if (!WorldProjectStore::instance().readManifest(projectId, manifest, &error))
         {
             Terminal::instance().addLog("[LUAU] vehicle AI project create failed: " + error);
-            return;
+            return false;
         }
     }
     std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
     docs.push_back(makeDoc("whiskers-adapter", "scripts/whiskers_adapter.luau",
                            "world", "server", header.capabilities, source.c_str()));
+    if (vehicleMatchMode)
+    {
+        std::ifstream matchInput(findRepoScriptSource(
+            "scripts/modes/vehicle_match/init.luau"), std::ios::binary);
+        if (!matchInput)
+        {
+            Terminal::instance().addLog(
+                "[LUAU] missing scripts/modes/vehicle_match/init.luau");
+            return false;
+        }
+        std::string matchSource((std::istreambuf_iterator<char>(matchInput)),
+                                std::istreambuf_iterator<char>());
+        if (matchSource.empty())
+        {
+            Terminal::instance().addLog("[LUAU] empty vehicle match script");
+            return false;
+        }
+        const ScriptFileHeader matchHeader = parseScriptFileHeader(matchSource);
+        if (!matchHeader.error.empty())
+        {
+            Terminal::instance().addLog("[LUAU] vehicle match header error: " +
+                                        matchHeader.error);
+            return false;
+        }
+        docs.push_back(makeDoc("vehicle-match", "scripts/vehicle_match.luau",
+                               "world", "server", matchHeader.capabilities,
+                               matchSource.c_str()));
+    }
     std::string error;
     if (!WorldProjectStore::instance().writeWorkingScripts(projectId, docs, &error))
     {
         Terminal::instance().addLog("[LUAU] vehicle AI script save failed: " + error);
-        return;
+        return false;
     }
     LuauScriptHost::setProject(projectId);
     Terminal::instance().addLog(
         "[LUAU] vehicle AI project ready: " + projectId +
-        " (scripts/whiskers_adapter.luau)");
+        (vehicleMatchMode ? " (scripts/whiskers_adapter.luau, vehicle_match.luau)"
+                          : " (scripts/whiskers_adapter.luau)"));
+    return true;
+}
+
+bool ensureVehicleModeProjectAuto(std::uint32_t tick)
+{
+    static bool sDone = false;
+    static std::uint32_t sLastAttemptTick = 0;
+    static bool sLoggedFailure = false;
+    if (sDone)
+        return true;
+    // Wait until the authoritative server has completed its first publish
+    // ticks so authored vehicles, ball and server vehicle state exist before
+    // the adapter claims/spawns any bot.
+    if (tick < 60u)
+        return false;
+    const std::string mode = MimitaNet::serverGamemodeState().matchMode;
+    if (mode != "vehicle_freeplay" && mode != "vehicle_arena" &&
+        mode != "vehicle_match")
+        return false;
+    const std::string expectedProject =
+        mode == "vehicle_match" ? "vehicle-match" : "vehicle-ai-whiskers";
+    // Preserve an explicit different project pinned by the user/editor.
+    if (!gServerRuntime.projectOverride.empty() &&
+        gServerRuntime.projectOverride != expectedProject)
+        return false;
+    if (sLastAttemptTick != 0 && tick < sLastAttemptTick + 300u &&
+        tick >= sLastAttemptTick)
+        return false;
+    sLastAttemptTick = tick == 0 ? 1u : tick;
+    const bool ok = createVehicleAiProject();
+    if (ok)
+    {
+        sDone = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "vehicle.ai.project_auto_loaded", expectedProject,
+            "vehicle mode automatically created and pinned the Luau vehicle AI project",
+            0,
+            {{"mode", mode}, {"project_id", expectedProject},
+             {"script", mode == "vehicle_match"
+                 ? "scripts/vehicle_match.luau"
+                 : "scripts/whiskers_adapter.luau"},
+             {"result", "ok"}},
+            __FILE__, __LINE__, __func__);
+        return true;
+    }
+    if (!sLoggedFailure)
+    {
+        sLoggedFailure = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "vehicle.ai.project_auto_failed", expectedProject,
+            "vehicle mode could not automatically load the Luau vehicle AI project",
+            0,
+            {{"mode", mode}, {"project_id", expectedProject},
+             {"script", "scripts/modes/whiskers_adapter.luau"},
+             {"result", "failed"}},
+            __FILE__, __LINE__, __func__);
+    }
+    return false;
 }
 
 const char* kLuaAppEditorScript = R"LUAU(
@@ -9462,7 +10124,230 @@ void createLuaAppDemoProject()
         " (editor-panel.luau, client-badge.luau, denied-probe.luau)");
 }
 
+bool findVideoEditorScriptSource(std::string& outPath)
+{
+    const fs::path relative("scripts/apps/video-editor.luau");
+    std::error_code ec;
+    if (fs::exists(relative, ec))
+    {
+        outPath = relative.string();
+        return true;
+    }
+    fs::path dir = fs::current_path(ec);
+    for (int i = 0; i < 8 && !dir.empty(); ++i)
+    {
+        const fs::path candidate = dir / relative;
+        if (fs::exists(candidate, ec))
+        {
+            outPath = candidate.string();
+            return true;
+        }
+        const fs::path parent = dir.parent_path();
+        if (parent == dir) break;
+        dir = parent;
+    }
+    return false;
+}
+
+std::string sanitizeSessionField(std::string value)
+{
+    for (char& c : value)
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    return value;
+}
+
+bool openVideoEditorProjectSession(const std::string& projectId,
+                                   const std::string& title,
+                                   std::string& error)
+{
+    if (projectId.empty())
+    {
+        error = "video project id is required";
+        return false;
+    }
+    MimitaCreative::CreativeKernel& kernel =
+        MimitaCreative::CreativeKernel::instance();
+    const MimitaCreative::ProjectQuery query =
+        kernel.queryProject(projectId, "main");
+    if (!query.found)
+    {
+        const MimitaCreative::OperationResult created = kernel.createProject(
+            projectId, "video", "local",
+            title.empty() ? projectId : title,
+            "gui", "video-editor-menu", "video_editor_menu");
+        if (!created.accepted)
+        {
+            error = created.reason.empty() ? created.reason_code
+                                           : created.reason;
+            return false;
+        }
+    }
+    else if (query.kind != "video")
+    {
+        error = "project is not a video project: " + projectId;
+        return false;
+    }
+
+    CreatorProjectResult runtimeCreated;
+    if (!creatorProjectCreate(kVideoEditorRuntimeProject,
+                              "Video Editor Runtime", runtimeCreated))
+    {
+        MimitaWorldProject::WorldProjectManifest manifest;
+        std::string manifestError;
+        if (!WorldProjectStore::instance().readManifest(
+                kVideoEditorRuntimeProject, manifest, &manifestError))
+        {
+            error = manifestError.empty() ? runtimeCreated.error : manifestError;
+            return false;
+        }
+    }
+
+    std::string scriptPath;
+    if (!findVideoEditorScriptSource(scriptPath))
+    {
+        error = "missing scripts/apps/video-editor.luau";
+        return false;
+    }
+    std::ifstream scriptInput(scriptPath, std::ios::binary);
+    if (!scriptInput)
+    {
+        error = "cannot open video editor script: " + scriptPath;
+        return false;
+    }
+    std::string source((std::istreambuf_iterator<char>(scriptInput)),
+                       std::istreambuf_iterator<char>());
+    if (source.empty())
+    {
+        error = "video editor script is empty";
+        return false;
+    }
+    const ScriptFileHeader header = parseScriptFileHeader(source);
+    if (!header.error.empty())
+    {
+        error = "video editor script header: " + header.error;
+        return false;
+    }
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+    docs.push_back(makeDoc("video-editor", "scripts/video-editor.luau",
+                           "editor_automation", "editor",
+                           header.capabilities, source.c_str()));
+    if (!WorldProjectStore::instance().writeWorkingScripts(
+            kVideoEditorRuntimeProject, docs, &error))
+        return false;
+
+    const fs::path working =
+        fs::path(WorldProjectStore::instance().root()) /
+        kVideoEditorRuntimeProject / "working";
+    std::error_code ec;
+    fs::create_directories(working, ec);
+    if (ec)
+    {
+        error = "cannot create video editor runtime working directory";
+        return false;
+    }
+    const fs::path sessionPath = working / "video-editor-session.txt";
+    std::ofstream session(sessionPath, std::ios::binary | std::ios::trunc);
+    if (!session)
+    {
+        error = "cannot write video editor session file";
+        return false;
+    }
+    session << "project_id\t" << sanitizeSessionField(projectId) << "\n";
+    session << "title\t" << sanitizeSessionField(
+        title.empty() ? projectId : title) << "\n";
+    int replayCount = 0;
+    for (const std::string& path : listReplayClips())
+    {
+        if (replayCount >= 8) break;
+        std::ifstream input(path, std::ios::binary);
+        if (!input) continue;
+        json replay;
+        try
+        {
+            const json::parser_callback_t keepHeaderOnly =
+                [](int depth, json::parse_event_t event, json& parsed) {
+                    if (depth == 1 && event == json::parse_event_t::key)
+                        return parsed == "header";
+                    return true;
+                };
+            replay = json::parse(input, keepHeaderOnly);
+        }
+        catch (...)
+        {
+            continue;
+        }
+        if (!replay.is_object() || !replay.contains("header") ||
+            !replay["header"].is_object())
+            continue;
+        const std::uint64_t tickRate =
+            replay["header"].value("tickRate", 0ull);
+        const std::uint64_t totalTicks =
+            replay["header"].value("tickCount", 0ull);
+        if (tickRate == 0 || totalTicks == 0) continue;
+        const std::string replayPath =
+            fs::path(path).generic_string();
+        const std::string replayName =
+            fs::path(path).filename().string();
+        session << "replay\t" << sanitizeSessionField(replayPath) << "\t"
+                << sanitizeSessionField(replayName) << "\t"
+                << totalTicks << "\t" << tickRate << "\n";
+        ++replayCount;
+    }
+    session.flush();
+    if (!session.good())
+    {
+        error = "cannot complete video editor session file";
+        return false;
+    }
+    session.close();
+
+    if (gEditorRuntime.hasLoaded || !gEditorRuntime.scripts.empty())
+    {
+        ScriptRuntime* previousRuntime = t_runtime;
+        t_runtime = &gEditorRuntime;
+        closeRuntime(gEditorRuntime, "video_editor_reopen");
+        t_runtime = previousRuntime;
+    }
+    LuauAppUi::clearAll();
+    gEditorRuntime.projectOverride = kVideoEditorRuntimeProject;
+    gEditorRuntime.projectId.clear();
+    gEditorRuntime.signature.clear();
+    gEditorRuntime.hasLoaded = false;
+    gEditorRuntime.changeDetectedMs = steadyNowMs();
+    gEditorRuntime.forceReload = true;
+    gEditorRuntime.nextPollMs = 0;
+    gEditorRuntime.clientSeconds = 0.0;
+    gEditorRuntime.clock = 0;
+    gEditorRuntime.tick = nullptr;
+    gVideoEditorActive = true;
+    gVideoEditorCloseRequested = false;
+    gVideoEditorAudioLoaded = false;
+    gVideoEditorProjectId = projectId;
+
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "video_editor.app.launched", projectId,
+        "Create -> Video launched Lua-authored video editor", 0,
+        json{{"project_id", projectId},
+             {"title", title.empty() ? projectId : title},
+             {"runtime_project", kVideoEditorRuntimeProject},
+             {"script_path", "scripts/video-editor.luau"},
+             {"source_hash", MimitaWorldProject::sha256Hex(source)},
+             {"recent_replays", replayCount}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
 } // namespace
+
+namespace LuauScriptHost {
+bool launchVideoEditorProject(const std::string& projectId,
+                              const std::string& title,
+                              std::string& error)
+{
+    return openVideoEditorProjectSession(projectId, title, error);
+}
+} // namespace LuauScriptHost
 
 void registerLuauScriptCommands()
 {
@@ -9512,7 +10397,7 @@ void registerLuauScriptCommands()
         "Create and activate the Luau Whiskers vehicle AI project",
         "luau_vehicle_demo",
         [](const std::vector<std::string>&) {
-            createVehicleAiProject();
+            (void)createVehicleAiProject();
         }}, CommandCategory::Editor);
 
     Terminal::instance().registerCommand({
@@ -9565,6 +10450,108 @@ void registerLuauScriptCommands()
             VehicleScriptCapabilities::setPlayerTeam(1, team, activeTick(), &message);
             Terminal::instance().addLog("[VEHICLE_TEAM] " + message);
         }}, CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "vehicle_roster",
+        "Show the current Vehicle Match roster (name, team, controller, model)",
+        "vehicle_roster",
+        [](const std::vector<std::string>&) {
+            if (auto* context = ::mimita::game::mpContextPtr();
+                context && context->active) {
+                MimitaNet::mpSendServerCommand(*context, "vehicle_roster");
+                Terminal::instance().addLog("[VEHICLE_ROSTER] sent to server");
+                return;
+            }
+            Terminal::instance().addLog(
+                "[VEHICLE_ROSTER]\n" + VehicleScriptCapabilities::vehicleRosterReport());
+        }}, CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "vehicle_match_timescale",
+        "Set authoritative Vehicle Match timer scale (1 = real gameplay)",
+        "vehicle_match_timescale <1-1000>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] usage: vehicle_match_timescale <1-1000>");
+                return;
+            }
+            int scale = 1;
+            try { scale = std::stoi(args.front()); } catch (...) { scale = 0; }
+            if (scale < 1 || scale > 1000) {
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] rejected: scale must be 1-1000");
+                return;
+            }
+            if (auto* context = ::mimita::game::mpContextPtr();
+                context && context->active) {
+                MimitaNet::mpSendServerCommand(*context,
+                    "vehicle_match_timescale " + std::to_string(scale));
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] timescale sent to server");
+                return;
+            }
+            VehicleScriptCapabilities::setMatchTimeScale(scale);
+            Terminal::instance().addLog(
+                "[VEHICLE_MATCH] timescale=" + std::to_string(scale));
+        }}, CommandCategory::Debug);
+
+    Terminal::instance().registerCommand({
+        "vehicle_match_lab",
+        "Select a Vehicle Match initial-condition preset for the next kickoff (verification only)",
+        "vehicle_match_lab <preset>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] usage: vehicle_match_lab <preset>");
+                return;
+            }
+            const std::string preset = args.front();
+            if (auto* context = ::mimita::game::mpContextPtr();
+                context && context->active) {
+                MimitaNet::mpSendServerCommand(*context,
+                    "vehicle_match_lab " + preset);
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] lab preset sent to server");
+                return;
+            }
+            std::string error;
+            if (!VehicleScriptCapabilities::setLabSetup(preset, &error)) {
+                Terminal::instance().addLog("[VEHICLE_MATCH] rejected: " + error);
+                return;
+            }
+            Terminal::instance().addLog("[VEHICLE_MATCH] lab=" + preset);
+        }}, CommandCategory::Debug);
+
+    Terminal::instance().registerCommand({
+        "vehicle_match_soak",
+        "Accelerated Vehicle Match continuous-round verification (test only)",
+        "vehicle_match_soak <rounds>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] usage: vehicle_match_soak <rounds>");
+                return;
+            }
+            int rounds = 0;
+            try { rounds = std::stoi(args.front()); } catch (...) { rounds = 0; }
+            if (rounds < 1 || rounds > 10000) {
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] rejected: rounds must be 1-10000");
+                return;
+            }
+            if (auto* context = ::mimita::game::mpContextPtr();
+                context && context->active) {
+                MimitaNet::mpSendServerCommand(*context,
+                    "vehicle_match_soak " + std::to_string(rounds));
+                Terminal::instance().addLog(
+                    "[VEHICLE_MATCH] soak request sent to server");
+                return;
+            }
+            VehicleScriptCapabilities::setSoakRounds(rounds);
+            Terminal::instance().addLog(
+                "[VEHICLE_MATCH] soak rounds=" + std::to_string(rounds));
+        }}, CommandCategory::Debug);
 
     Terminal::instance().registerCommand({
         "luau_project", "Pin the Luau runtime to a world-project id",

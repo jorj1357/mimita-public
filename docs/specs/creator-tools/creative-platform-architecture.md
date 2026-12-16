@@ -1049,3 +1049,60 @@ C02 validate_ok/describe/list/call. Falsifiable check for downstream owners:
 C06/C08/C09 consume these interfaces without creating another keyframe,
 timeline or time-remap owner; any new event/field must extend the shared
 registry/spec and pass the same C01/C04 operation/journal/hash proofs.
+
+
+### 2026-12-16 — C09 first usable composed export implementation contract
+
+Decision: implement C09 (`issue-54de55cb8e5e`) first usable video path as a
+deterministic offscreen software compositor shared by preview and background
+export (`src/creative/creative-video.{h,cpp}`), reusing C01 project state and
+operations, C04 `Rational`/`TimeRemap`/`PropertyTrack` evaluation, C03 Luau
+`creative.submit` effect definitions, C05 scene schema fields, the existing
+audio decode owner and external-process FFmpeg convention. Per-layer effect
+stacks include brightness/contrast/saturation/monochrome/invert/motion
+blur/chromatic aberration/vignette/lens distortion/posterize/pixelate/blur/
+grain; adjustment layers apply only to accumulated layers below; bounded
+declarative Lua/registry effect definitions (`color_matrix`, `pipeline`) render
+without C++ changes. Background job emits bounded progress, validates container,
+full decode, exact frame count, audio stream/samples/sync, SHA-256 and
+preview/encoder/decoded frame alignment before `creative.render.validated` /
+`video_editor.export.validated`; completion notification opens the output.
+Portable single-file JSON package embeds hashed assets and restores an
+independent project. Supported export containers are MP4 and MOV; MKV/AVI are
+explicitly rejected (`container-unsupported`) because the current local FFmpeg
+build has no matroska/avi muxer and no new dependency is authorized. Full
+GPU/PostFX shader composition, imported video-file decode, C06 reconstructed
+3D replay frame provider and multi-frame temporal motion blur remain explicit
+follow-ups; no Gate 1/Gate 2 or redistribution compliance claim. Spec:
+`docs/specs/creator-tools/creative-video-compositor-export.md`.
+
+### 2026-12-16 — C08 WAV-first shared audio slice for C07 playable editor
+
+Decision: implement the C07-required shared audio slice in new
+`src/creative/creative-audio-core.{h,cpp}` (pure deterministic WAV RIFF/PCM16
+validation, waveform buckets, float volume/fade/C04-automation mix, PCM16 WAV
+writer, exact Rational BPM/beat/lyric annotations with reusable content hash
+and A/V sample-frame mapping) and `src/creative/creative-audio.{h,cpp}`
+(runtime WAV import/decode and transport through the existing miniaudio owner
+`decodeAudioToPCM`/`playReplayMusicPreview`/`seekReplayMusicPreview`, waveform/
+mix/sync/export services). Persistent edits use single C01 operations
+`audio.import`, `audio.clip`, `audio.annotation` stored in canonical
+`state.audio.{assets,clips,annotations}` plus mirrored C04 timeline clips;
+volume automation reuses C04 `PropertyTrack`/`property.keyframe`; C01 render
+auto-writes and full-decode-validates `renders/<job>.wav` when audio clips
+exist without changing audio-free render records. Console `creative audio ...`,
+Lua `creative.audio_*` and C02 native audio capabilities reuse the same
+operations/service; WAV first, MP3/advanced DAW/human listening deferred and
+tracked in `issue-5bff685c4248`. Also added permissive C01 object types
+`c09_composition`, `c09_export_settings`, `effect_definition`, `media_asset`
+for C07/C09 composition persistence. Evidence: offline `creative_c08` 66
+checks/2 mutations PASS; contract `docs/evidence/creative-c08/c08-contract.md`;
+runtime scenario `creative_c08_demo_v1` run 20261216_072713 PASS 56/56 and
+`creative_c08_reload_v1` run 20261216_072815 PASS 13/13 on generation 1332
+(DLL sha256 a3df3c7f2a3de7f0ae2336d1b39de55734ab5f6240cd2ca6fa083db70d4eb344);
+proof records `evidence-d4d922244fe2` and `evidence-01619f126f7e` are proven.
+Falsifiable check: valid/corrupt WAV imports, exact waveform peaks,
+mix/fade/automation/trim/sync numeric values, tempo 10000 rejection,
+reusable annotation equal hash (72d4c6f0...), miniaudio transport, separate
+process reopen, and WAV export full decode with equal export/render SHA
+(a5eccde6...) pass with prohibited events absent.

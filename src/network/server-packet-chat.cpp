@@ -1042,11 +1042,100 @@ void handleServerCommand(SOCKET sock, const sockaddr_in& from,
             ack(false, "rejected: usage vehicle_team blue|orange|spectator");
             return;
         }
-        it->second.matchTeam = teamIndex;
         std::string message;
         const bool accepted = VehicleScriptCapabilities::setPlayerTeam(
             it->second.id, team == "spec" ? std::string("spectator") : team, tick, &message);
+        if (accepted)
+            it->second.matchTeam = teamIndex;
         ack(accepted, message.c_str());
+        return;
+    }
+
+    if (commandStr == "vehicle_roster" || commandStr.rfind("vehicle_roster ", 0) == 0)
+    {
+        const std::string report = VehicleScriptCapabilities::vehicleRosterReport();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.match.roster_report", "roster", "roster inspected",
+            tick, nlohmann::json{{"report", report},
+                                 {"requester_id", it->second.id}});
+        ack(true, report.c_str());
+        return;
+    }
+
+    if (commandStr == "vehicle_match_timescale" ||
+        commandStr.rfind("vehicle_match_timescale ", 0) == 0)
+    {
+        const size_t space = commandStr.find(' ');
+        std::string value = space == std::string::npos
+            ? std::string() : commandStr.substr(space + 1);
+        int scale = 0;
+        try {
+            size_t used = 0;
+            scale = std::stoi(value, &used);
+            if (used != value.size()) scale = 0;
+        } catch (...) { scale = 0; }
+        if (scale < 1 || scale > 1000)
+        {
+            ack(false, "rejected: usage vehicle_match_timescale <1-1000>");
+            return;
+        }
+        VehicleScriptCapabilities::setMatchTimeScale(scale);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.match.timescale_changed", "timescale",
+            "authoritative Vehicle Match timer scale changed", tick,
+            nlohmann::json{{"scale", scale}, {"requester_id", it->second.id}});
+        ack(true, ("applied: vehicle_match_timescale " + std::to_string(scale)).c_str());
+        return;
+    }
+
+    if (commandStr == "vehicle_match_lab" ||
+        commandStr.rfind("vehicle_match_lab ", 0) == 0)
+    {
+        std::string name = commandStr.size() > 17 && commandStr[17] == ' '
+            ? commandStr.substr(18) : "";
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\r'))
+            name.pop_back();
+        std::string error;
+        if (!VehicleScriptCapabilities::setLabSetup(name, &error))
+        {
+            ack(false, ("rejected: " + error).c_str());
+            return;
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.match.lab_setup_selected", "lab",
+            "initial condition preset selected for next kickoff release", tick,
+            nlohmann::json{{"preset", name}, {"requester_id", it->second.id}});
+        ack(true, ("applied: vehicle_match_lab " + name).c_str());
+        return;
+    }
+
+    if (commandStr == "vehicle_match_soak" ||
+        commandStr.rfind("vehicle_match_soak ", 0) == 0)
+    {
+        const size_t space = commandStr.find(' ');
+        std::string value = space == std::string::npos
+            ? std::string() : commandStr.substr(space + 1);
+        int rounds = 0;
+        try {
+            size_t used = 0;
+            rounds = std::stoi(value, &used);
+            if (used != value.size()) rounds = 0;
+        } catch (...) { rounds = 0; }
+        if (rounds < 1 || rounds > 10000)
+        {
+            ack(false, "rejected: usage vehicle_match_soak <1-10000>");
+            return;
+        }
+        VehicleScriptCapabilities::setSoakRounds(rounds);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.match.soak_started", "soak",
+            "accelerated continuous-round soak configured", tick,
+            nlohmann::json{{"rounds", rounds}, {"requester_id", it->second.id}});
+        ack(true, ("applied: vehicle_match_soak " + std::to_string(rounds)).c_str());
         return;
     }
 

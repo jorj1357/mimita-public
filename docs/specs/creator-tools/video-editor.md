@@ -125,6 +125,37 @@ defaults and panel arrangement are open to interaction review.
 
 Agreed by: user for video-first direction. Slice details are proposed for review.
 
+### Decision log — 2026-12-16 (C07 first playable slice implementation)
+
+- **Context:** user context `ctx-296f68363d0f` (C07 claim: begin the actual
+  Lua-authored editor immediately, do not wait for advanced C06/C08/C09
+  capabilities, prioritize the 14-step record -> Main Menu -> Create -> Video
+  -> edit/audio/camera/marker/save/reopen -> export/open workflow, visible
+  actual-navigation runtime proof). Contract and file list:
+  `docs/evidence/creative-c07/c07-interface-contract.md`.
+- **Decision:** implement the slice as `scripts/apps/video-editor.luau` in the
+  shared C03 editor runtime, launched by the native Create -> Video menu via
+  `LuauScriptHost::launchVideoEditorProject`, with three thin C07 bindings
+  (`video.preview`, `video.editor`, `video.export`) routing to C04/C08/C09
+  owners. Project edits use only C01 operations: timeline `main`, C04
+  properties for `camera-main/transform.position|transform.rotation|fov`,
+  C08 `audio.import`/`audio.clip`, and a C01 `c09_composition` object whose
+  primary replay layer id `camera-main` lets C09 consume the shared FOV track.
+- **Rejected alternatives:** native hard-coded editor UI or private store
+  (duplicates shared editing system/ownership); embedding playback/export/audio
+  logic in the Lua host (duplicates C04/C08/C09 owners); waiting for full
+  C06 replay-world or advanced C09 effects (the user explicitly requires
+  starting now against published interfaces); synthetic self-test-only
+  console flow (user requires visible application navigation).
+- **Why chosen:** satisfies the playable slice while preserving shared
+  ownership and durable C01 persistence; requires no new dependency.
+- **Falsifiable checks:** `devscripts/quality/test_creative_c07.py` static +
+  8 mutations; `video_editor_slice_v1` scenario asserts real button clicks,
+  timeline/camera/WAV/marker/save-reopen, preview and C09 full-decode MP4
+  1920x1080/60 240 frames preview-aligned export, open output, and prohibited
+  events absent. Full C07 acceptance remains open on formal C06/C08/C09
+  requirements and human responsiveness judgement.
+
 ## Product goal
 
 MiMITA has one creator application inside the game. The video editor, replay
@@ -865,3 +896,20 @@ flow like this
   if u and N other clients, same flow, client ssending request to servre
   server process them in a queue of work so dont diminish 60hz
     SHOW THE QUEUE IN THE DASHBOARD we need a dashboard to show 
+
+### 2026-12-16 — C09 composition/export interface for the first playable slice
+
+Decision: the C07 editor writes a C01 object `c09_composition`
+(`object_type="c09_composition"`, properties per
+`docs/specs/creator-tools/creative-video-compositor-export.md`) for ordered
+layers, adjustment layers, per-instance effects/parameters, audio layers and
+output settings; effect parameter keyframes reuse C04 `state.properties` keyed
+by `propertyTrackKey(instance_id, param)`, and C08 `state.audio.clips` are
+consumed when composition audio is omitted. C09 exposes
+`startVideoExport`/`pollVideoExport`/`renderVideoPreview`/
+`openVideoExportOutput` plus console/Lua-discoverable capabilities; preview and
+export call one `renderCompositionFrame`. Rationale: unblocks the C07
+replay-to-music first slice with independently decodable MP4/MOV output and
+validated notification/package flow without touching C07 UI or C08 audio
+owners. Open decisions: imported video decode and GL/PostFX shader path remain
+follow-ups; MP4/MOV only.

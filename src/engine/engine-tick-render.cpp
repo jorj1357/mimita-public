@@ -14,6 +14,7 @@
 #include "engine/engine.h"
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
+#include "replay/replay-world.h"
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
@@ -607,6 +608,11 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         const double tRender0 = replayExportNowSec();
         if (const ReplaySceneFrame* replayFrame =
                 gReplayPlayer.currentSceneFrame()) {
+            ReplaySceneFrame presentedFrame;
+            if (ReplayWorld::isLoaded() &&
+                ReplayWorld::applyPresentation(*replayFrame, presentedFrame)) {
+                replayFrame = &presentedFrame;
+            }
             const glm::mat4 replayView = camera.getView();
             const glm::mat4 replayProj = camera.getProj(
                 (float)engine.renderer->sceneWidth,
@@ -615,6 +621,8 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
               renderReplayActors(
                   *replayFrame, camera, replayView, replayProj,
                   engine, dt, replayActorModels, replayWeaponModels); }
+            if (ReplayWorld::isLoaded())
+                ReplayWorld::renderPresentationMarkers(camera);
             if (const WeaponDefinition* replayRocket =
                     WeaponRegistry::instance().get("rocket_launcher")) {
                 WeaponRocketLauncher::render(

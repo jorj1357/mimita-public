@@ -59,6 +59,7 @@ namespace r = mimita::game::render;
 #include "video/frame-pacer.h"
 #include "replay/replay-editor.h"
 #include "replay/replay-export.h"
+#include "creative/creative-video.h"
 #include "replay/replay-export-ui.h"
 #include "game/duel.h"
 #include "duel/duel-queue.h"
@@ -707,6 +708,7 @@ void engineTickRenderFrame(Engine& engine, EngineFrameState& state)
     } else if (isReplayBatchExportActive()) {
         updateReplayBatchExport();
     }
+    MimitaCreative::pollVideoExport();
 
     HEARTBEAT("before terminal");
     if (!uiInScene) {

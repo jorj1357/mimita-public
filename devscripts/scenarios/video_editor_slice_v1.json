@@ -1,0 +1,1696 @@
+{
+  "schema_version": 1,
+  "id": "video_editor_slice_v1",
+  "description": "C07 first playable Lua-authored video editor slice: record 10s gameplay, leave to Main Menu, navigate Main Menu -> Create -> Video via real native button clicks, create the default 1920x1080 60fps C01 video project, launch the Lua editor app through C03 editor runtime, import the recent replay and a WAV song, scrub/play/trim/arrange the timeline, create+keyframe a camera FOV, add a marker, save and reload the durable C01 project, render a C09 preview frame, export a validated playable MP4 in the background and open the output, then close back to Main Menu. Persistent edits use only C01/C04/C08/C09 shared owners and the visible UI is the Lua-authored editor rendered through C03 widgets.",
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "visible Main Menu -> Create -> Video navigation plus the CapCut-inspired Lua-authored video editor performing the full 14-step playable slice",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.5
+    }
+  ],
+  "steps": [
+    {
+      "id": "cleanup_video_video",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_2",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-2"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_3",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-3"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_4",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-4"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "cleanup_video_video_5",
+      "command": "creative",
+      "args": [
+        "cleanup",
+        "video-video-5"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "record_start",
+      "command": "record_start",
+      "args": [
+        "gameplay"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "record_10s",
+      "wait_seconds": 10
+    },
+    {
+      "id": "replay_save_json",
+      "command": "replay.save",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "record_stop",
+      "command": "record_stop",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "wait_record_stopped",
+      "wait_for_event": "replay.record.stopped",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "leave_game_mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "main_create_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "955",
+        "570"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "main_create_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "main_create_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "main_create_fallback_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "509",
+        "406"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "main_create_fallback_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "main_create_fallback_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_create_menu",
+      "wait_for_event": "ui.button_input",
+      "timeout_seconds": 10,
+      "where": {
+        "element_id": "createButton",
+        "text": "CREATE",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "wait_after_create_menu",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "create_video_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "960",
+        "275"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "create_video_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "create_video_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_create_video_menu",
+      "wait_for_event": "ui.button_input",
+      "timeout_seconds": 10,
+      "where": {
+        "element_id": "videoButton",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "wait_after_video_menu",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "create_video_project_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "880",
+        "572"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "create_video_project_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "create_video_project_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_app_launched",
+      "wait_for_event": "video_editor.app.launched",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "wait_editor_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "video-editor"
+      }
+    },
+    {
+      "id": "wait_editor_app_registered",
+      "wait_for_event": "luau.app.registered",
+      "timeout_seconds": 25,
+      "where": {
+        "script_id": "video-editor",
+        "app_id": "video-editor"
+      }
+    },
+    {
+      "id": "wait_tracks_ready",
+      "wait_for_event": "creative.timeline.track.added",
+      "timeout_seconds": 25,
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "track_id": "audio"
+      }
+    },
+    {
+      "id": "wait_setup_done",
+      "wait_seconds": 1.0
+    },
+    {
+      "id": "snapshot_editor_open",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_open"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "import_replay_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "185"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "import_replay_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "import_replay_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_replay_imported",
+      "wait_for_event": "creative.timeline.clip.added",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "clip_id": "clip1",
+        "track_id": "video"
+      }
+    },
+    {
+      "id": "wait_import_settle",
+      "wait_seconds": 0.8
+    },
+    {
+      "id": "snapshot_timeline",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_timeline"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "play_timeline_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1360",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "play_timeline_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "play_timeline_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_play",
+      "wait_for_event": "video_editor.preview.played",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "play_briefly",
+      "wait_seconds": 1.0
+    },
+    {
+      "id": "pause_timeline_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1452",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "pause_timeline_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "pause_timeline_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_pause",
+      "wait_for_event": "video_editor.preview.paused",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "scrub_back_zero_0_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "120",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_back_zero_0_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_back_zero_0_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_back_zero_1_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "120",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_back_zero_1_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_back_zero_1_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_back_zero_2_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "120",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_back_zero_2_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_back_zero_2_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_forward_0_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_forward_0_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_forward_0_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_forward_1_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_forward_1_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_forward_1_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_forward_2_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_forward_2_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_forward_2_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_forward_3_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_forward_3_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_forward_3_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_scrub_4s",
+      "wait_for_event": "video_editor.preview.scrubbed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "timeline_us": 4000000,
+        "clip_id": "clip1"
+      }
+    },
+    {
+      "id": "wait_scrub_settle",
+      "wait_seconds": 0.8
+    },
+    {
+      "id": "create_camera_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1570",
+        "196"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "create_camera_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "create_camera_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_camera_fov_zero",
+      "wait_for_event": "video_editor.camera.keyframed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 0
+      }
+    },
+    {
+      "id": "wait_camera_settle",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "fov_up_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1762",
+        "248"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "fov_up_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "fov_up_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_camera_fov_4s",
+      "wait_for_event": "video_editor.camera.keyframed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 4000000
+      }
+    },
+    {
+      "id": "wait_fov_settle",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "point_drop_target",
+      "command": "luau_gui_pointer",
+      "args": [
+        "232",
+        "466"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "drop_wav_music",
+      "command": "luau_gui_drop",
+      "args": [
+        "docs/evidence/creative-c07/c07_music.wav"
+      ],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "wait_wav_imported",
+      "wait_for_event": "audio_editor.media.imported",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1"
+      }
+    },
+    {
+      "id": "wait_audio_clip",
+      "wait_for_event": "creative.audio.clip.added",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1"
+      }
+    },
+    {
+      "id": "wait_audio_settle",
+      "wait_seconds": 0.8
+    },
+    {
+      "id": "trim_out_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "456",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "trim_out_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "trim_out_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_trim_added",
+      "wait_for_event": "creative.timeline.clip.added",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "clip_id": "clip1",
+        "timeline_start_us": 0,
+        "timeline_end_us": 4000000,
+        "source_end_us": 4000000
+      }
+    },
+    {
+      "id": "wait_trim_settle",
+      "wait_seconds": 0.7
+    },
+    {
+      "id": "move_clip_right_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "668",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "move_clip_right_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "move_clip_right_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "move_clip_left_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "564",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "move_clip_left_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "move_clip_left_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_arrange_settle",
+      "wait_seconds": 0.7
+    },
+    {
+      "id": "scrub_back_2s_0_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "120",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_back_2s_0_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_back_2s_0_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "scrub_back_2s_1_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "120",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "scrub_back_2s_1_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "scrub_back_2s_1_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_scrub_2s",
+      "wait_for_event": "video_editor.preview.scrubbed",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "timeline_us": 2000000,
+        "clip_id": "clip1"
+      }
+    },
+    {
+      "id": "add_marker_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "779",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "add_marker_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "add_marker_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_marker",
+      "wait_for_event": "creative.timeline.marker.created",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "marker_id": "marker1",
+        "time_us": 2000000
+      }
+    },
+    {
+      "id": "wait_marker_settle",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "render_preview_png_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1076",
+        "645"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "render_preview_png_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "render_preview_png_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_preview_png",
+      "wait_for_event": "creative.render.preview",
+      "timeout_seconds": 45,
+      "where": {
+        "project_id": "video-video",
+        "timeline_us": 2000000
+      }
+    },
+    {
+      "id": "wait_preview_settle",
+      "wait_seconds": 0.6
+    },
+    {
+      "id": "snapshot_edit_ready",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_edit_ready"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "save_project_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1163",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "save_project_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "save_project_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "video_editor.project.saved",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video",
+        "source": "editor_explicit_save"
+      }
+    },
+    {
+      "id": "wait_save_settle",
+      "wait_seconds": 0.5
+    },
+    {
+      "id": "reopen_project_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1262",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "reopen_project_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "reopen_project_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "video_editor.project.opened",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "wait_reopen_settle",
+      "wait_seconds": 1.0
+    },
+    {
+      "id": "snapshot_reopened",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_reopened"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "export_video_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1550",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "export_video_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "export_video_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_export_started",
+      "wait_for_event": "creative.render.started",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "wait_export_validated",
+      "wait_for_event": "video_editor.export.validated",
+      "timeout_seconds": 420,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "wait_export_completed",
+      "wait_for_event": "video_editor.export.notification.shown",
+      "timeout_seconds": 20,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "wait_export_poll",
+      "wait_seconds": 1.2
+    },
+    {
+      "id": "snapshot_exported",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_exported"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "open_output_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1661",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "open_output_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "open_output_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_open_output",
+      "wait_for_event": "video_editor.export.open_requested",
+      "timeout_seconds": 15,
+      "where": {
+        "project_id": "video-video",
+        "mode": "folder",
+        "dry_run": false
+      }
+    },
+    {
+      "id": "wait_open_settle",
+      "wait_seconds": 0.8
+    },
+    {
+      "id": "back_to_menu_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1788",
+        "91"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "back_to_menu_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "back_to_menu_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 260
+    },
+    {
+      "id": "wait_close_requested",
+      "wait_for_event": "video_editor.app.close_requested",
+      "timeout_seconds": 10,
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "wait_closed",
+      "wait_seconds": 1.0
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "video_editor_slice_end"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-V07-RECORD-STARTED",
+      "type": "event_present",
+      "event": "replay.record.started",
+      "where": {
+        "source_kind": "gameplay"
+      }
+    },
+    {
+      "id": "A-V07-RECORD-STOPPED",
+      "type": "event_field_last_at_least",
+      "event": "replay.record.stopped",
+      "field": "total_ticks",
+      "value": 500
+    },
+    {
+      "id": "A-V07-MENU-CREATE-CLICKED",
+      "type": "event_present",
+      "event": "ui.button_input",
+      "where": {
+        "element_id": "createButton",
+        "text": "CREATE",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "A-V07-MENU-VIDEO-CLICKED",
+      "type": "event_present",
+      "event": "ui.button_input",
+      "where": {
+        "element_id": "videoButton",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "A-V07-CREATE-PROJECT-CLICKED",
+      "type": "event_present",
+      "event": "ui.button_input",
+      "where": {
+        "element_id": "createButton",
+        "text": "CREATE PROJECT",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "A-V07-APP-LAUNCHED",
+      "type": "event_present",
+      "event": "video_editor.app.launched",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V07-EDITOR-SCRIPT-LOADED",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "video-editor"
+      }
+    },
+    {
+      "id": "A-V07-EDITOR-APP-REGISTERED",
+      "type": "event_present",
+      "event": "luau.app.registered",
+      "where": {
+        "script_id": "video-editor",
+        "app_id": "video-editor"
+      }
+    },
+    {
+      "id": "A-V07-PROJECT-CREATED-VIDEO",
+      "type": "event_present",
+      "event": "creative.project.created",
+      "where": {
+        "project_id": "video-video",
+        "kind": "video"
+      }
+    },
+    {
+      "id": "A-V07-TIMELINE-CREATED",
+      "type": "event_present",
+      "event": "creative.timeline.created",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main"
+      }
+    },
+    {
+      "id": "A-V07-TRACK-VIDEO",
+      "type": "event_present",
+      "event": "creative.timeline.track.added",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "track_id": "video"
+      }
+    },
+    {
+      "id": "A-V07-TRACK-AUDIO",
+      "type": "event_present",
+      "event": "creative.timeline.track.added",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "track_id": "audio"
+      }
+    },
+    {
+      "id": "A-V07-REPLAY-CLIP-OWNER-EVENT",
+      "type": "event_present",
+      "event": "video_editor.clip.added",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "clip1",
+        "source_kind": "replay",
+        "track_id": "video"
+      }
+    },
+    {
+      "id": "A-V07-REPLAY-TIMELINE-CLIP",
+      "type": "event_present",
+      "event": "creative.timeline.clip.added",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "clip_id": "clip1",
+        "track_id": "video"
+      }
+    },
+    {
+      "id": "A-V07-PLAYBACK-STARTED",
+      "type": "event_present",
+      "event": "video_editor.preview.played",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "clip1"
+      }
+    },
+    {
+      "id": "A-V07-PLAYBACK-PAUSED",
+      "type": "event_present",
+      "event": "video_editor.preview.paused",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V07-SCRUB-4S-CLIP",
+      "type": "event_present",
+      "event": "video_editor.preview.scrubbed",
+      "where": {
+        "project_id": "video-video",
+        "timeline_us": 4000000,
+        "clip_id": "clip1",
+        "ok": true
+      }
+    },
+    {
+      "id": "A-V07-SCRUB-4S-SOURCE",
+      "type": "event_field_equals",
+      "event": "creative.timeline.seek_completed",
+      "field": "source_us",
+      "equals": 4000000,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "clip1",
+        "timeline_us": 4000000,
+        "fps": "60/1"
+      }
+    },
+    {
+      "id": "A-V07-SCRUB-4S-FRAME",
+      "type": "event_field_equals",
+      "event": "creative.timeline.seek_completed",
+      "field": "output_frame",
+      "equals": 240,
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "clip1",
+        "timeline_us": 4000000,
+        "fps": "60/1"
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-POSITION-DEFINED",
+      "type": "event_present",
+      "event": "creative.property.defined",
+      "where": {
+        "project_id": "video-video",
+        "object_id": "camera-main",
+        "property": "transform.position",
+        "type": "position"
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-ROTATION-DEFINED",
+      "type": "event_present",
+      "event": "creative.property.defined",
+      "where": {
+        "project_id": "video-video",
+        "object_id": "camera-main",
+        "property": "transform.rotation",
+        "type": "rotation"
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-FOV-DEFINED",
+      "type": "event_present",
+      "event": "creative.property.defined",
+      "where": {
+        "project_id": "video-video",
+        "object_id": "camera-main",
+        "property": "fov",
+        "type": "scalar"
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-FOV-KEY-0",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.created",
+      "field": "value",
+      "value": 70,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 0
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-FOV-KEY-4S",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.created",
+      "field": "value",
+      "value": 75,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 4000000
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-FOV-EVENT-0",
+      "type": "event_present",
+      "event": "video_editor.camera.keyframed",
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 0
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-FOV-EVENT-4S",
+      "type": "event_field_approx_equals",
+      "event": "video_editor.camera.keyframed",
+      "field": "value",
+      "value": 75,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 4000000
+      }
+    },
+    {
+      "id": "A-V07-CAMERA-FOV-EVALUATED-4S",
+      "type": "event_field_approx_equals",
+      "event": "creative.keyframe.evaluated",
+      "field": "numeric_value",
+      "value": 75,
+      "tolerance": 1e-06,
+      "where": {
+        "project_id": "video-video",
+        "target_id": "camera-main",
+        "property": "fov",
+        "time_us": 4000000,
+        "value": 75
+      }
+    },
+    {
+      "id": "A-V07-WAV-IMPORTED",
+      "type": "event_present",
+      "event": "audio_editor.media.imported",
+      "where": {
+        "project_id": "video-video",
+        "asset_id": "music1",
+        "format": "wav"
+      }
+    },
+    {
+      "id": "A-V07-AUDIO-CLIP-ADDED",
+      "type": "event_present",
+      "event": "creative.audio.clip.added",
+      "where": {
+        "project_id": "video-video",
+        "clip_id": "audio1",
+        "asset_id": "music1",
+        "track_id": "audio"
+      }
+    },
+    {
+      "id": "A-V07-AUDIO-TIMELINE-CLIP",
+      "type": "event_present",
+      "event": "creative.timeline.clip.added",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "clip_id": "audio1",
+        "track_kind": "audio"
+      }
+    },
+    {
+      "id": "A-V07-TRIM-END-4S",
+      "type": "event_present",
+      "event": "creative.timeline.clip.added",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "clip_id": "clip1",
+        "timeline_start_us": 0,
+        "timeline_end_us": 4000000,
+        "source_start_us": 0,
+        "source_end_us": 4000000
+      }
+    },
+    {
+      "id": "A-V07-ARRANGE-MOVED",
+      "type": "event_count_at_least",
+      "event": "creative.timeline.clip.moved",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "clip_id": "clip1"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-V07-MARKER-ADDED",
+      "type": "event_present",
+      "event": "creative.timeline.marker.created",
+      "where": {
+        "project_id": "video-video",
+        "timeline_id": "main",
+        "marker_id": "marker1",
+        "time_us": 2000000,
+        "label": "marker-1"
+      }
+    },
+    {
+      "id": "A-V07-PREVIEW-PNG",
+      "type": "event_present",
+      "event": "creative.render.preview",
+      "where": {
+        "project_id": "video-video",
+        "timeline_us": 2000000,
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    {
+      "id": "A-V07-SAVE-EXPLICIT",
+      "type": "event_present",
+      "event": "video_editor.project.saved",
+      "where": {
+        "project_id": "video-video",
+        "result": "saved",
+        "source": "editor_explicit_save"
+      }
+    },
+    {
+      "id": "A-V07-REOPENED",
+      "type": "event_present",
+      "event": "video_editor.project.opened",
+      "where": {
+        "project_id": "video-video",
+        "result": "opened"
+      }
+    },
+    {
+      "id": "A-V07-SAVE-REOPEN-REVISION",
+      "type": "event_fields_equal",
+      "left": {
+        "event": "video_editor.project.saved",
+        "field": "revision",
+        "where": {
+          "project_id": "video-video",
+          "source": "editor_explicit_save"
+        }
+      },
+      "right": {
+        "event": "video_editor.project.opened",
+        "field": "revision",
+        "where": {
+          "project_id": "video-video"
+        }
+      }
+    },
+    {
+      "id": "A-V07-EXPORT-STARTED",
+      "type": "event_present",
+      "event": "creative.render.started",
+      "where": {
+        "project_id": "video-video",
+        "width": 1920,
+        "height": 1080,
+        "fps": "60",
+        "container": "mp4"
+      }
+    },
+    {
+      "id": "A-V07-EXPORT-VALIDATED",
+      "type": "event_present",
+      "event": "video_editor.export.validated",
+      "where": {
+        "project_id": "video-video",
+        "width": 1920,
+        "height": 1080,
+        "fps": "60",
+        "video_frames": 240,
+        "full_decode": true,
+        "audio_present": true,
+        "preview_export_aligned": true
+      }
+    },
+    {
+      "id": "A-V07-CREATIVE-RENDER-VALIDATED",
+      "type": "event_present",
+      "event": "creative.render.validated",
+      "where": {
+        "project_id": "video-video",
+        "full_decode": true,
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    {
+      "id": "A-V07-EXPORT-COMPLETED",
+      "type": "event_present",
+      "event": "creative.render.completed",
+      "where": {
+        "project_id": "video-video",
+        "background": true
+      }
+    },
+    {
+      "id": "A-V07-EXPORT-NOTIFICATION",
+      "type": "event_present",
+      "event": "video_editor.export.notification.shown",
+      "where": {
+        "project_id": "video-video",
+        "action": "open_folder"
+      }
+    },
+    {
+      "id": "A-V07-OPEN-OUTPUT",
+      "type": "event_present",
+      "event": "video_editor.export.open_requested",
+      "where": {
+        "project_id": "video-video",
+        "mode": "folder",
+        "dry_run": false,
+        "launched": true
+      }
+    },
+    {
+      "id": "A-V07-APP-CLOSE-REQUESTED",
+      "type": "event_present",
+      "event": "video_editor.app.close_requested",
+      "where": {
+        "project_id": "video-video"
+      }
+    },
+    {
+      "id": "A-V07-PROHIBITED-EXPORT-FAILED",
+      "type": "event_absent",
+      "event": "video_editor.export.failed"
+    },
+    {
+      "id": "A-V07-PROHIBITED-EXPORT-INVALID",
+      "type": "event_absent",
+      "event": "video_editor.export.invalid"
+    },
+    {
+      "id": "A-V07-PROHIBITED-SCRIPT-FAILED",
+      "type": "event_absent",
+      "event": "luau.script.failed",
+      "where": {
+        "script_id": "video-editor"
+      }
+    },
+    {
+      "id": "A-V07-PROHIBITED-API-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied",
+      "where": {
+        "script_id": "video-editor"
+      }
+    },
+    {
+      "id": "A-V07-PROHIBITED-OPERATION-REJECTED",
+      "type": "event_absent",
+      "event": "creative.operation.rejected",
+      "where": {
+        "project_id": "video-video"
+      }
+    }
+  ],
+  "timeout_seconds": 600
+}

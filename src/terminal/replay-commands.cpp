@@ -11,6 +11,7 @@
 #include "replay/replay-capture.h"
 #include "replay/replay-factory.h"
 #include "replay/replay-editor.h"
+#include "replay/replay-world.h"
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -25,6 +26,8 @@ void registerReplayCommands()
     registerReplayExportCommands();
     registerReplayEditorCommands();
     registerReplayRecordingCommands();
+    ReplayWorld::registerCommands();
+    ReplayWorld::registerCapabilities();
 
     Terminal::instance().registerCommand({
         "replay.record", "Start replay recording", "replay.record",

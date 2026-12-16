@@ -26,6 +26,19 @@ std::string repoPath(const std::string& relative)
         if (std::filesystem::exists(candidate))
             return candidate.string();
     }
+    std::error_code ec;
+    if (std::filesystem::exists(relative, ec))
+        return relative;
+    std::filesystem::path dir = std::filesystem::current_path(ec);
+    for (int i = 0; i < 8 && !dir.empty(); ++i) {
+        const std::filesystem::path candidate = dir / relative;
+        if (std::filesystem::exists(candidate, ec))
+            return candidate.string();
+        const std::filesystem::path parent = dir.parent_path();
+        if (parent == dir)
+            break;
+        dir = parent;
+    }
     return relative;
 }
 
@@ -84,6 +97,7 @@ struct ModelService::Impl {
         uint64_t modelHandle = 0;
         int batch = 1;
         uint32_t tick = 0;
+        std::chrono::steady_clock::time_point enqueuedAt;
         std::vector<float> input;
         std::string modelId;
     };
@@ -96,6 +110,7 @@ struct ModelService::Impl {
         std::string modelId;
         std::string error;
         double durationMs = 0.0;
+        double queueAgeMs = 0.0;
         std::vector<float> logits;
     };
     std::unordered_map<uint64_t, JobResult> results;
@@ -135,6 +150,8 @@ struct ModelService::Impl {
                 queue.pop_front();
             }
             const auto start = std::chrono::steady_clock::now();
+            const double queueAgeMs = std::chrono::duration<double, std::milli>(
+                start - job.enqueuedAt).count();
             std::vector<float> logits;
             std::string error;
             const bool ok = ModelRuntime::shared().infer(
@@ -149,11 +166,13 @@ struct ModelService::Impl {
             result.modelId = job.modelId;
             result.error = error;
             result.durationMs = durationMs;
+            result.queueAgeMs = queueAgeMs;
             if (ok)
                 result.logits = std::move(logits);
             emitEvent("vehicle.ai.inference", ok ? "ready" : "failed", job.tick,
                       json{{"tick", job.tick}, {"job_id", job.handle}, {"bot_id", 0},
-                           {"duration_ms", durationMs}, {"batch", job.batch},
+                           {"duration_ms", durationMs},
+                           {"queue_age_ms", queueAgeMs}, {"batch", job.batch},
                            {"status", result.status}, {"model_id", job.modelId},
                            {"session_id", job.sessionHandle}});
             {
@@ -343,6 +362,7 @@ json ModelService::infer(uint64_t sessionHandle, const std::vector<float>& tenso
     job.batch = batch;
     job.tick = tick;
     job.modelId = modelIt->second.manifest.id;
+    job.enqueuedAt = std::chrono::steady_clock::now();
     job.input = tensor;
     const uint64_t handle = job.handle;
     mImpl->queue.push_back(std::move(job));
@@ -361,7 +381,8 @@ json ModelService::poll(uint64_t jobHandle)
     mImpl->results.erase(it);
     json out{{"status", result.status}, {"job", jobHandle},
              {"observation_tick", result.observationTick}, {"batch", result.batch},
-             {"duration_ms", result.durationMs}, {"model_id", result.modelId}};
+             {"duration_ms", result.durationMs},
+             {"queue_age_ms", result.queueAgeMs}, {"model_id", result.modelId}};
     if (result.status == "ready") {
         out["tensor"] = result.logits;
     } else {

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "creative/creative-audio.h"
 #include "creative/creative-kernel.h"
 #include "creative/creative-time.h"
 #include "creative/creative-timeline.h"
@@ -720,6 +721,131 @@ void registerCreativeCapabilities()
             const TimelineSeekResult seek = seekTimeline(
                 args[0], args[1], timelineUs, track, fps, branch);
             if (!seek.ok) { error = seek.error; return false; }
+            return true;
+        });
+    registerOneCapability("creative.audio_import",
+        "Import and decode a WAV audio asset through the C01 operation pipeline.",
+        "operation_result", optionsArg, "stores decoded WAV metadata/waveform in project audio state",
+        "reversible by undo", true, {"audio_editor.media.imported", "audio_editor.media.import.failed"},
+        "creative.audio_import({project_id='p',operation_id='a1',author='local',asset_id='tone',path='docs/evidence/creative-c08/tone.wav'})",
+        opHandler("audio.import"));
+    registerOneCapability("creative.audio_clip",
+        "Add/update/trim/move/delete a timeline audio clip with volume/fade settings.",
+        "operation_result", optionsArg, "mutates durable audio clip and C04 timeline clip",
+        "reversible by undo", true,
+        {"creative.audio.clip.added", "creative.audio.clip.updated", "creative.audio.clip.trimmed",
+         "creative.audio.clip.moved", "creative.audio.clip.deleted"},
+        "creative.audio_clip({project_id='p',operation_id='c1',author='local',timeline_id='tl1',clip_id='clip1',asset_id='tone',action='add',timeline_start_us=0})",
+        opHandler("audio.clip"));
+    registerOneCapability("creative.audio_annotation",
+        "Set/delete versioned reusable BPM/beat/lyric song annotations.",
+        "operation_result", optionsArg, "stores durable song annotation with content hash",
+        "reversible by undo", true,
+        {"creative.audio.annotation.updated", "creative.audio.annotation.deleted",
+         "audio_editor.tempo.updated", "audio_editor.annotation.reused", "audio_editor.tempo.rejected"},
+        "creative.audio_annotation({project_id='p',operation_id='n1',author='local',annotation_id='a1',asset_id='tone',bpm='120',lyrics={...}})",
+        opHandler("audio.annotation"));
+    registerOneCapability("creative.audio_waveform",
+        "Generate deterministic waveform peaks for an imported audio asset.",
+        "waveform_result",
+        {argInfo("project_id", "string", true, "project id"),
+         argInfo("asset_id", "string", true, "audio asset id"),
+         argInfo("buckets", "integer", false, "bucket count (default 256)")},
+        "read-only decode/waveform; emits audio_editor.waveform.generated",
+        "read-only", false, {"audio_editor.waveform.generated"},
+        "creative.audio_waveform('p','tone',256)",
+        [](const std::vector<std::string>& args, std::string& error) {
+            if (args.size() < 2) { error = "usage: creative.audio_waveform <project> <asset_id> [buckets]"; return false; }
+            std::uint32_t buckets = 256;
+            if (args.size() >= 3) { try { buckets = static_cast<std::uint32_t>(std::stoul(args[2])); } catch (...) { error = "buckets must be integer"; return false; } }
+            const AudioWaveformResult r = generateWaveformForAsset(args[0], args[1], buckets);
+            if (!r.ok) { error = r.error; return false; }
+            return true;
+        });
+    registerOneCapability("creative.audio_mix",
+        "Mix timeline audio clips with volume/fade/keyframed volume automation and measure stats.",
+        "mix_result",
+        {argInfo("project_id", "string", true, "project id"),
+         argInfo("timeline_id", "string", false, "timeline filter"),
+         argInfo("start_us", "integer", false, "range start"),
+         argInfo("end_us", "integer", false, "range end")},
+        "read-only PCM mix; emits audio_editor.mix.completed/failed",
+        "read-only", false, {"audio_editor.mix.completed", "audio_editor.mix.failed"},
+        "creative.audio_mix('p','tl1')",
+        [](const std::vector<std::string>& args, std::string& error) {
+            if (args.empty()) { error = "usage: creative.audio_mix <project> [timeline] [start_us] [end_us]"; return false; }
+            std::int64_t startUs = 0, endUs = 0;
+            try { if (args.size() >= 3) startUs = std::stoll(args[2]); if (args.size() >= 4) endUs = std::stoll(args[3]); } catch (...) { error = "range must be integer"; return false; }
+            const AudioMixRuntimeResult r = mixProjectAudio(args[0], args.size() >= 2 ? args[1] : "", startUs, endUs);
+            if (!r.ok) { error = r.error; return false; }
+            return true;
+        });
+    registerOneCapability("creative.audio_seek",
+        "Map timeline_us to exact audio sample and video frame for A/V sync.",
+        "sync_result",
+        {argInfo("project_id", "string", true, "project id"), argInfo("clip_id", "string", true, "audio clip id"),
+         argInfo("timeline_us", "integer", true, "timeline position"), argInfo("fps", "rational_string", false, "output fps (default 24)")},
+        "read-only sync mapping; emits audio_editor.sync.verified",
+        "read-only", false, {"audio_editor.sync.verified"},
+        "creative.audio_seek('p','clip1',4500000,'24')",
+        [](const std::vector<std::string>& args, std::string& error) {
+            if (args.size() < 3) { error = "usage: creative.audio_seek <project> <clip_id> <timeline_us> [fps]"; return false; }
+            std::int64_t timelineUs = 0; try { timelineUs = std::stoll(args[2]); } catch (...) { error = "timeline_us must be integer"; return false; }
+            const AudioSyncResult r = audioProjectSync(args[0], args[1], timelineUs, args.size() >= 4 ? args[3] : "24");
+            if (!r.ok) { error = r.error; return false; }
+            return true;
+        });
+    registerOneCapability("creative.audio_play",
+        "Start miniaudio preview playback of an audio clip at timeline_us.",
+        "transport_result",
+        {argInfo("project_id", "string", true, "project id"), argInfo("clip_id", "string", true, "audio clip id"),
+         argInfo("timeline_us", "integer", true, "timeline position")},
+        "starts local playback; emits audio_editor.transport.started/failed",
+        "reversible by audio_stop", false, {"audio_editor.transport.started", "audio_editor.transport.failed"},
+        "creative.audio_play('p','clip1',500000)",
+        [](const std::vector<std::string>& args, std::string& error) {
+            if (args.size() < 3) { error = "usage: creative.audio_play <project> <clip_id> <timeline_us>"; return false; }
+            std::int64_t timelineUs = 0; try { timelineUs = std::stoll(args[2]); } catch (...) { error = "timeline_us must be integer"; return false; }
+            const AudioTransportResult r = audioTransportPlay(args[0], args[1], timelineUs);
+            if (!r.ok) { error = r.error; return false; }
+            return true;
+        });
+    registerOneCapability("creative.audio_transport_seek",
+        "Seek active miniaudio preview playback to a clip timeline position.",
+        "transport_result",
+        {argInfo("project_id", "string", true, "project id"), argInfo("clip_id", "string", true, "audio clip id"),
+         argInfo("timeline_us", "integer", true, "timeline position")},
+        "seeks local playback; emits audio_editor.transport.seeked/failed",
+        "reversible by audio_stop", false, {"audio_editor.transport.seeked", "audio_editor.transport.failed"},
+        "creative.audio_transport_seek('p','clip1',1000000)",
+        [](const std::vector<std::string>& args, std::string& error) {
+            if (args.size() < 3) { error = "usage: creative.audio_transport_seek <project> <clip_id> <timeline_us>"; return false; }
+            std::int64_t timelineUs = 0; try { timelineUs = std::stoll(args[2]); } catch (...) { error = "timeline_us must be integer"; return false; }
+            const AudioTransportResult r = audioTransportSeek(args[0], args[1], timelineUs);
+            if (!r.ok) { error = r.error; return false; }
+            return true;
+        });
+    registerOneCapability("creative.audio_stop",
+        "Stop active C08 miniaudio preview playback.",
+        "transport_result", {}, "stops local preview; emits audio_editor.transport.stopped",
+        "reversible by audio_play", false, {"audio_editor.transport.stopped"}, "creative.audio_stop()",
+        [](const std::vector<std::string>&, std::string&) {
+            const AudioTransportResult r = audioTransportStop();
+            return r.ok;
+        });
+    registerOneCapability("creative.audio_export",
+        "Export mixed timeline audio to WAV PCM16 and fully decode-validate it.",
+        "export_result",
+        {argInfo("project_id", "string", true, "project id"), argInfo("timeline_id", "string", true, "timeline id"),
+         argInfo("path", "string", true, "output WAV path")},
+        "writes WAV file; emits audio_editor.export.started/validated/invalid/failed",
+        "reversible by removing output file", true,
+        {"audio_editor.export.started", "audio_editor.export.validated", "audio_editor.export.invalid", "audio_editor.export.failed"},
+        "creative.audio_export('p','tl1','renders/mix.wav')",
+        [](const std::vector<std::string>& args, std::string& error) {
+            if (args.size() < 3) { error = "usage: creative.audio_export <project> <timeline_id> <path>"; return false; }
+            const AudioExportResult r = exportProjectAudio(args[0], args[1], args[2]);
+            if (!r.ok) { error = r.error; return false; }
             return true;
         });
 }

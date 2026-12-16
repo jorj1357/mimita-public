@@ -25,6 +25,7 @@
 #include <random>
 
 #include "luau/luau-script-host.h"
+#include "vehicles/vehicle-script-capabilities.h"
 #include "network/packets.h"
 #include "network/server.h"
 #include "entities/actor-body.h"
@@ -1943,6 +1944,15 @@ uint32_t countActivePlayers(const std::unordered_map<uint32_t, ServerPlayer>& pl
 void assignMissingRoundModePlayers(ServerGamemodeState& d,
                                    std::unordered_map<uint32_t, ServerPlayer>& players);
 
+namespace {
+// The appended Vehicle Match tail is never transmitted; the original 2022-byte
+// wire prefix stays below libjuice TCP_ICE_BUFFER_SIZE (2048).
+constexpr std::size_t kDuelStateWireBytes =
+    offsetof(MimitaNet::DuelStatePacket, modeOvertime);
+static_assert(kDuelStateWireBytes <= 2048,
+              "DuelStatePacket wire prefix must stay within the 2048-byte ICE TCP buffer");
+} // namespace
+
 void broadcastDuelState(SOCKET sock,
                         ServerGamemodeState& d,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -2242,10 +2252,37 @@ void broadcastDuelState(SOCKET sock,
         }
     }
 
+    // Lua-owned Vehicle Match HUD (committed state projection only). The
+    // original 2022-byte DuelStatePacket wire prefix is sent (the appended
+    // 144-byte tail is never transmitted) so it stays inside the 2048-byte
+    // ICE TCP buffer without changing the shared packet header. Vehicle Match
+    // reuses payloadOvertime (bit0 overtime), objectiveTeam (recipient local
+    // team: 0 blue, 1 orange, 2 spectator), roundTimerLeft (clock seconds),
+    // roundVersion (phase epoch) and ffaLeaderNames[0] (announcement text).
+    if (d.matchMode == "vehicle_match") {
+        const nlohmann::json hud = VehicleScriptCapabilities::modeHud();
+        const bool overtime = hud.value("overtime", false);
+        pkt.payloadOvertime = overtime ? 1u : 0u;
+        pkt.roundTimerLeft = overtime
+            ? hud.value("overtime_seconds", 0.0f)
+            : hud.value("regulation_seconds", 0.0f);
+        pkt.roundSeconds = 300.0f;
+        const std::string announcement = hud.value("announcement", std::string());
+        std::strncpy(pkt.ffaLeaderNames[0], announcement.c_str(),
+                     sizeof(pkt.ffaLeaderNames[0]) - 1);
+        pkt.ffaLeaderNames[0][sizeof(pkt.ffaLeaderNames[0]) - 1] = '\0';
+    }
+
     for (const auto& kv : players) {
         if (kv.second.spawnState != ServerPlayer::Active)
             continue;
         DuelStatePacket recipientPacket = pkt;
+        if (d.matchMode == "vehicle_match") {
+            const auto teamIt = d.communityTeams.find(kv.second.id);
+            const int localTeam = teamIt == d.communityTeams.end() ? 0 : teamIt->second;
+            recipientPacket.objectiveTeam = static_cast<uint8_t>(
+                localTeam < 0 ? 2 : (localTeam > 1 ? 1 : localTeam));
+        }
         if (d.aftermathActive) {
             const ServerGamemodeState::AftermathEffect* effect = nullptr;
             for (const auto& candidate : d.aftermathEffects) {
@@ -2322,7 +2359,7 @@ void broadcastDuelState(SOCKET sock,
         const uint32_t eventId = nextReliableGameplayEventId();
         const ReliableGameplayEventQueueResult result = queueReliableGameplayEventToPlayer(
             sock, const_cast<ServerPlayer&>(kv.second), &recipientPacket,
-            sizeof(recipientPacket), eventId,
+            kDuelStateWireBytes, eventId,
             reliableGameplayEventSessionForPlayer(const_cast<ServerPlayer&>(kv.second)), totalPacketsOut);
         const bool sent = result == ReliableGameplayEventQueueResult::Queued;
         Debug::log(Debug::Category::Duel,
@@ -12561,6 +12598,24 @@ void serverGamemodeTick(SOCKET sock,
             d.stateBroadcastPending = false;
         }
         serverBombTagTick(sock, players, world, npcs, npcSystem, tick, totalPacketsOut);
+        return;
+    }
+
+    // ── Lua-owned Vehicle Match: no native phase machine ────────────
+    // The committed mode state owns phase, timers, scoring, overtime and
+    // rounds. Native only replicates the authoritative state to clients.
+    if (d.matchMode == "vehicle_match")
+    {
+        static uint32_t sLastVehicleMatchBroadcastTick = 0;
+        if (d.stateBroadcastPending ||
+            sLastVehicleMatchBroadcastTick == 0 ||
+            tick >= sLastVehicleMatchBroadcastTick + 15u)
+        {
+            sLastVehicleMatchBroadcastTick = tick;
+            d.lastBroadcastTick = tick;
+            broadcastDuelState(sock, d, players, totalPacketsOut);
+            d.stateBroadcastPending = false;
+        }
         return;
     }
 

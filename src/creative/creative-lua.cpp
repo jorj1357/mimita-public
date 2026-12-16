@@ -11,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "creative/creative-audio.h"
 #include "creative/creative-kernel.h"
 #include "creative/creative-service.h"
 #include "creative/creative-time.h"
@@ -739,6 +740,205 @@ int lTimelineSeek(lua_State* state)
     return 1;
 }
 
+int lAudioImport(lua_State* state)
+{
+    return lSubmitConvenience(state, "audio.import", "creative.audio_import");
+}
+
+int lAudioClip(lua_State* state)
+{
+    return lSubmitConvenience(state, "audio.clip", "creative.audio_clip");
+}
+
+int lAudioAnnotation(lua_State* state)
+{
+    return lSubmitConvenience(state, "audio.annotation", "creative.audio_annotation");
+}
+
+int lAudioWaveform(lua_State* state)
+{
+    if (lua_gettop(state) < 1 || lua_type(state, 1) != LUA_TTABLE) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_waveform requires an options table");
+        return 2;
+    }
+    const int table = 1;
+    const std::string projectId = tableString(state, table, "project_id");
+    const std::string assetId = tableString(state, table, "asset_id");
+    const std::string branchId = tableString(state, table, "branch_id", "main");
+    double bucketsNumber = 256.0;
+    tableNumber(state, table, "buckets", bucketsNumber);
+    const AudioWaveformResult result = generateWaveformForAsset(
+        projectId, assetId,
+        static_cast<std::uint32_t>(std::max(1.0, bucketsNumber)), branchId);
+    emitCreativeCapability("creative.audio_waveform", result.ok,
+                           json{{"project_id", projectId}, {"asset_id", assetId},
+                                {"error", result.error}});
+    json out = result.ok ? result.waveform
+                         : json{{"ok", false}, {"error", result.error}};
+    out["ok"] = result.ok;
+    out["asset_id"] = assetId;
+    jsonToLua(state, out);
+    return 1;
+}
+
+int lAudioMix(lua_State* state)
+{
+    if (lua_gettop(state) < 1 || lua_type(state, 1) != LUA_TTABLE) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_mix requires an options table");
+        return 2;
+    }
+    const int table = 1;
+    const std::string projectId = tableString(state, table, "project_id");
+    const std::string timelineId = tableString(state, table, "timeline_id");
+    const std::string branchId = tableString(state, table, "branch_id", "main");
+    double startNumber = 0.0;
+    double endNumber = 0.0;
+    tableNumber(state, table, "start_us", startNumber);
+    tableNumber(state, table, "end_us", endNumber);
+    const AudioMixRuntimeResult result = mixProjectAudio(
+        projectId, timelineId, static_cast<std::int64_t>(startNumber),
+        static_cast<std::int64_t>(endNumber), branchId);
+    emitCreativeCapability("creative.audio_mix", result.ok,
+                           json{{"project_id", projectId},
+                                {"timeline_id", timelineId},
+                                {"error", result.error}});
+    json out = result.ok ? result.stats
+                         : json{{"ok", false}, {"error", result.error}};
+    out["ok"] = result.ok;
+    jsonToLua(state, out);
+    return 1;
+}
+
+int lAudioSeek(lua_State* state)
+{
+    if (lua_gettop(state) < 1 || lua_type(state, 1) != LUA_TTABLE) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_seek requires an options table");
+        return 2;
+    }
+    const int table = 1;
+    const std::string projectId = tableString(state, table, "project_id");
+    const std::string clipId = tableString(state, table, "clip_id");
+    const std::string fpsText = tableString(state, table, "fps", "24");
+    const std::string branchId = tableString(state, table, "branch_id", "main");
+    double timelineNumber = 0.0;
+    if (!tableNumber(state, table, "timeline_us", timelineNumber)) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_seek requires numeric timeline_us");
+        return 2;
+    }
+    const AudioSyncResult result = audioProjectSync(
+        projectId, clipId, static_cast<std::int64_t>(timelineNumber), fpsText,
+        branchId);
+    emitCreativeCapability("creative.audio_seek", result.ok,
+                           json{{"project_id", projectId}, {"clip_id", clipId},
+                                {"timeline_us", static_cast<std::int64_t>(timelineNumber)},
+                                {"error", result.error}});
+    json out = result.ok ? result.fields
+                         : json{{"ok", false}, {"error", result.error}};
+    out["ok"] = result.ok;
+    jsonToLua(state, out);
+    return 1;
+}
+
+int lAudioPlay(lua_State* state)
+{
+    if (lua_gettop(state) < 1 || lua_type(state, 1) != LUA_TTABLE) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_play requires an options table");
+        return 2;
+    }
+    const int table = 1;
+    const std::string projectId = tableString(state, table, "project_id");
+    const std::string clipId = tableString(state, table, "clip_id");
+    const std::string branchId = tableString(state, table, "branch_id", "main");
+    double timelineNumber = 0.0;
+    tableNumber(state, table, "timeline_us", timelineNumber);
+    const AudioTransportResult result = audioTransportPlay(
+        projectId, clipId, static_cast<std::int64_t>(timelineNumber), branchId);
+    emitCreativeCapability("creative.audio_play", result.ok,
+                           json{{"project_id", projectId}, {"clip_id", clipId},
+                                {"error", result.error}});
+    json out = result.ok ? result.fields
+                         : json{{"ok", false}, {"error", result.error}};
+    out["ok"] = result.ok;
+    jsonToLua(state, out);
+    return 1;
+}
+
+int lAudioTransportSeek(lua_State* state)
+{
+    if (lua_gettop(state) < 1 || lua_type(state, 1) != LUA_TTABLE) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_transport_seek requires an options table");
+        return 2;
+    }
+    const int table = 1;
+    const std::string projectId = tableString(state, table, "project_id");
+    const std::string clipId = tableString(state, table, "clip_id");
+    const std::string branchId = tableString(state, table, "branch_id", "main");
+    double timelineNumber = 0.0;
+    tableNumber(state, table, "timeline_us", timelineNumber);
+    const AudioTransportResult result = audioTransportSeek(
+        projectId, clipId, static_cast<std::int64_t>(timelineNumber), branchId);
+    emitCreativeCapability("creative.audio_transport_seek", result.ok,
+                           json{{"project_id", projectId}, {"clip_id", clipId},
+                                {"error", result.error}});
+    json out = result.ok ? result.fields
+                         : json{{"ok", false}, {"error", result.error}};
+    out["ok"] = result.ok;
+    jsonToLua(state, out);
+    return 1;
+}
+
+int lAudioStop(lua_State* state)
+{
+    const AudioTransportResult result = audioTransportStop();
+    emitCreativeCapability("creative.audio_stop", result.ok);
+    jsonToLua(state, result.fields);
+    return 1;
+}
+
+int lAudioExport(lua_State* state)
+{
+    if (lua_gettop(state) < 1 || lua_type(state, 1) != LUA_TTABLE) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "audio_export requires an options table");
+        return 2;
+    }
+    const int table = 1;
+    const std::string projectId = tableString(state, table, "project_id");
+    const std::string timelineId = tableString(state, table, "timeline_id");
+    const std::string path = tableString(state, table, "path");
+    const std::string branchId = tableString(state, table, "branch_id", "main");
+    double startNumber = 0.0;
+    double endNumber = 0.0;
+    tableNumber(state, table, "start_us", startNumber);
+    tableNumber(state, table, "end_us", endNumber);
+    const AudioExportResult result = exportProjectAudio(
+        projectId, timelineId, path, static_cast<std::int64_t>(startNumber),
+        static_cast<std::int64_t>(endNumber), branchId);
+    emitCreativeCapability("creative.audio_export", result.ok,
+                           json{{"project_id", projectId},
+                                {"timeline_id", timelineId},
+                                {"path", path},
+                                {"error", result.error}});
+    json out = result.ok
+        ? json{{"ok", true}, {"path", result.path}, {"sha256", result.sha256},
+               {"mix_hash", result.mix_hash}, {"output_frames", result.frames},
+               {"bytes", result.bytes}, {"sample_rate", result.sample_rate},
+               {"channels", result.channels}, {"duration_us", result.duration_us},
+               {"duration_ms", result.duration_ms},
+               {"clipped_samples", result.clipped_samples},
+               {"peak", result.peak}, {"rms", result.rms},
+               {"full_decode", result.full_decode}, {"elapsed_ms", result.elapsed_ms}}
+        : json{{"ok", false}, {"error", result.error}};
+    jsonToLua(state, out);
+    return 1;
+}
+
 } // anonymous namespace
 
 void installLuauBindings(lua_State* state)
@@ -790,6 +990,26 @@ void installLuauBindings(lua_State* state)
     lua_setfield(state, -2, "evaluate_property");
     lua_pushcfunction(state, lTimelineSeek, "creative.timeline_seek");
     lua_setfield(state, -2, "timeline_seek");
+    lua_pushcfunction(state, lAudioImport, "creative.audio_import");
+    lua_setfield(state, -2, "audio_import");
+    lua_pushcfunction(state, lAudioClip, "creative.audio_clip");
+    lua_setfield(state, -2, "audio_clip");
+    lua_pushcfunction(state, lAudioAnnotation, "creative.audio_annotation");
+    lua_setfield(state, -2, "audio_annotation");
+    lua_pushcfunction(state, lAudioWaveform, "creative.audio_waveform");
+    lua_setfield(state, -2, "audio_waveform");
+    lua_pushcfunction(state, lAudioMix, "creative.audio_mix");
+    lua_setfield(state, -2, "audio_mix");
+    lua_pushcfunction(state, lAudioSeek, "creative.audio_seek");
+    lua_setfield(state, -2, "audio_seek");
+    lua_pushcfunction(state, lAudioPlay, "creative.audio_play");
+    lua_setfield(state, -2, "audio_play");
+    lua_pushcfunction(state, lAudioTransportSeek, "creative.audio_transport_seek");
+    lua_setfield(state, -2, "audio_transport_seek");
+    lua_pushcfunction(state, lAudioStop, "creative.audio_stop");
+    lua_setfield(state, -2, "audio_stop");
+    lua_pushcfunction(state, lAudioExport, "creative.audio_export");
+    lua_setfield(state, -2, "audio_export");
     lua_setglobal(state, "creative");
 }
 

@@ -1,0 +1,166 @@
+## measurement identity
+
+- run: `20261216_080340`
+- game generation: `1334` (dll `7ba6b3da0ca0`)
+- mode/map/profile: `RPG - Grasslands` / `grasslands` / `rpg-grasslands`
+- run dir: `C:\mimita-v9\logs\2026-12-16\20261216_080340`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-16\20261216_080340\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-16\20261216_080340\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-16\20261216_080340\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `video_editor.project.saved` | 33 |
+| `video_editor.preview.scrubbed` | 18 |
+| `creative.keyframe.evaluated` | 9 |
+| `creative.keyframe.created` | 4 |
+| `video_editor.camera.keyframed` | 4 |
+| `creative.timeline.clip.added` | 3 |
+| `creative.timeline.clip.moved` | 2 |
+| `video_editor.clip.added` | 2 |
+| `audio_editor.media.imported` | 1 |
+| `creative.audio.clip.added` | 1 |
+| `creative.render.completed` | 1 |
+| `creative.render.preview` | 1 |
+| `creative.render.started` | 1 |
+| `creative.render.validated` | 1 |
+| `creative.timeline.clip.removed` | 1 |
+| `video_editor.app.close_requested` | 1 |
+| `video_editor.app.launched` | 1 |
+| `video_editor.export.completed` | 1 |
+| `video_editor.export.notification.shown` | 1 |
+| `video_editor.export.open_requested` | 1 |
+| `video_editor.export.validated` | 1 |
+| `video_editor.preview.paused` | 1 |
+| `video_editor.preview.played` | 1 |
+| `video_editor.project.opened` | 1 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `audio_editor.media.imported` | `byte_size` | - | 1 | 160044.000 | 160044.000 | 160044.000 | 160044.000 | 160044.000 | 160044.000 |
+| `audio_editor.media.imported` | `channels` | - | 1 | 2.000 | 2.000 | 2.000 | 2.000 | 2.000 | 2.000 |
+| `audio_editor.media.imported` | `duration_us` | - | 1 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 |
+| `audio_editor.media.imported` | `frame_count` | - | 1 | 480000.000 | 480000.000 | 480000.000 | 480000.000 | 480000.000 | 480000.000 |
+| `audio_editor.media.imported` | `revision` | - | 1 | 15.000 | 15.000 | 15.000 | 15.000 | 15.000 | 15.000 |
+| `audio_editor.media.imported` | `sample_rate` | - | 1 | 48000.000 | 48000.000 | 48000.000 | 48000.000 | 48000.000 | 48000.000 |
+| `audio_editor.media.imported` | `waveform_buckets` | - | 1 | 256.000 | 256.000 | 256.000 | 256.000 | 256.000 | 256.000 |
+| `audio_editor.media.imported` | `waveform_peak` | - | 1 | 0.178 | 0.178 | 0.178 | 0.178 | 0.178 | 0.178 |
+| `audio_editor.media.imported` | `waveform_rms` | - | 1 | 0.126 | 0.126 | 0.126 | 0.126 | 0.126 | 0.126 |
+| `creative.audio.clip.added` | `duration_us` | - | 1 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 |
+| `creative.audio.clip.added` | `fade_in_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.audio.clip.added` | `fade_out_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.audio.clip.added` | `revision` | - | 1 | 16.000 | 16.000 | 16.000 | 16.000 | 16.000 | 16.000 |
+| `creative.audio.clip.added` | `source_end_us` | - | 1 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 |
+| `creative.audio.clip.added` | `source_start_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.audio.clip.added` | `timeline_end_us` | - | 1 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 | 10000000.000 |
+| `creative.audio.clip.added` | `timeline_start_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.audio.clip.added` | `volume` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `creative.keyframe.created` | `revision` | - | 4 | 9.000 | 11.750 | 12.000 | 13.850 | 14.000 | 47.000 |
+| `creative.keyframe.created` | `stored_time_us` | - | 4 | 0.000 | 1000000.000 | 0.000 | 3400000.000 | 4000000.000 | 4000000.000 |
+| `creative.keyframe.created` | `time_us` | - | 4 | 0.000 | 1000000.000 | 0.000 | 3400000.000 | 4000000.000 | 4000000.000 |
+| `creative.keyframe.created` | `value` | - | 2 | 70.000 | 72.500 | 72.500 | 74.750 | 75.000 | 145.000 |
+| `creative.keyframe.evaluated` | `numeric_value` | - | 9 | 70.000 | 73.750 | 75.000 | 75.000 | 75.000 | 663.750 |
+| `creative.keyframe.evaluated` | `revision` | - | 9 | 13.000 | 24.333 | 27.000 | 31.600 | 32.000 | 219.000 |
+| `creative.keyframe.evaluated` | `time_us` | - | 9 | 2000000.000 | 3444444.444 | 4000000.000 | 4000000.000 | 4000000.000 | 31000000.000 |
+| `creative.keyframe.evaluated` | `value` | - | 9 | 70.000 | 73.750 | 75.000 | 75.000 | 75.000 | 663.750 |
+| `creative.keyframe.evaluated` | `value_json` | - | 9 | 70.000 | 73.750 | 75.000 | 75.000 | 75.000 | 663.750 |
+| `creative.render.completed` | `audio_samples` | - | 1 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 |
+| `creative.render.completed` | `duration_ms` | ms | 1 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 |
+| `creative.render.completed` | `height` | - | 1 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 |
+| `creative.render.completed` | `keyframed_parameters` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `creative.render.completed` | `main_thread_poll_max_ms` | ms | 1 | 0.514 | 0.514 | 0.514 | 0.514 | 0.514 | 0.514 |
+| `creative.render.completed` | `video_frames` | - | 1 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 |
+| `creative.render.completed` | `width` | - | 1 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 |
+| `creative.render.completed` | `worker_ms` | ms | 1 | 93215.880 | 93215.880 | 93215.880 | 93215.880 | 93215.880 | 93215.880 |
+| `creative.render.preview` | `frame_index` | - | 1 | 120.000 | 120.000 | 120.000 | 120.000 | 120.000 | 120.000 |
+| `creative.render.preview` | `height` | - | 1 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 |
+| `creative.render.preview` | `revision` | - | 1 | 32.000 | 32.000 | 32.000 | 32.000 | 32.000 | 32.000 |
+| `creative.render.preview` | `timeline_us` | - | 1 | 2000000.000 | 2000000.000 | 2000000.000 | 2000000.000 | 2000000.000 | 2000000.000 |
+| `creative.render.preview` | `width` | - | 1 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 |
+| `creative.render.started` | `duration_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.render.started` | `expected_frames` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.render.started` | `fps` | - | 1 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 |
+| `creative.render.started` | `height` | - | 1 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 |
+| `creative.render.started` | `revision` | - | 1 | 32.000 | 32.000 | 32.000 | 32.000 | 32.000 | 32.000 |
+| `creative.render.started` | `width` | - | 1 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 |
+| `creative.render.validated` | `audio_duration_ms` | ms | 1 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 |
+| `creative.render.validated` | `audio_mix_ms` | ms | 1 | 214.344 | 214.344 | 214.344 | 214.344 | 214.344 | 214.344 |
+| `creative.render.validated` | `audio_samples` | - | 1 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 |
+| `creative.render.validated` | `audio_sync_error_ms` | ms | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.render.validated` | `byte_size` | - | 1 | 356421.000 | 356421.000 | 356421.000 | 356421.000 | 356421.000 | 356421.000 |
+| `creative.render.validated` | `decoded_mean_diff` | - | 1 | 255.000 | 255.000 | 255.000 | 255.000 | 255.000 | 255.000 |
+| `creative.render.validated` | `duration_ms` | ms | 1 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 |
+| `creative.render.validated` | `effect_instances_applied` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.render.validated` | `encode_ms` | ms | 1 | 7004.182 | 7004.182 | 7004.182 | 7004.182 | 7004.182 | 7004.182 |
+| `creative.render.validated` | `encoder_input_mean_diff` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.render.validated` | `expected_video_frames` | - | 1 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 |
+| `creative.render.validated` | `fps` | - | 1 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 |
+| `creative.render.validated` | `height` | - | 1 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 |
+| `creative.render.validated` | `keyframed_parameters` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `creative.render.validated` | `preview_mean_diff` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.render.validated` | `render_ms` | ms | 1 | 82655.411 | 82655.411 | 82655.411 | 82655.411 | 82655.411 | 82655.411 |
+| `creative.render.validated` | `validate_ms` | ms | 1 | 3268.386 | 3268.386 | 3268.386 | 3268.386 | 3268.386 | 3268.386 |
+| `creative.render.validated` | `video_frames` | - | 1 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 |
+| `creative.render.validated` | `width` | - | 1 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 |
+| `creative.render.validated` | `worker_ms` | ms | 1 | 93215.880 | 93215.880 | 93215.880 | 93215.880 | 93215.880 | 93215.880 |
+| `creative.timeline.clip.added` | `revision` | - | 3 | 6.000 | 13.667 | 16.000 | 18.700 | 19.000 | 41.000 |
+| `creative.timeline.clip.added` | `source_end_us` | - | 3 | 4000000.000 | 8255555.667 | 10000000.000 | 10690000.300 | 10766667.000 | 24766667.000 |
+| `creative.timeline.clip.added` | `source_start_us` | - | 3 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.timeline.clip.added` | `timeline_end_us` | - | 3 | 4000000.000 | 8255555.667 | 10000000.000 | 10690000.300 | 10766667.000 | 24766667.000 |
+| `creative.timeline.clip.added` | `timeline_start_us` | - | 3 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `creative.timeline.clip.moved` | `new_timeline_start_us` | - | 2 | 0.000 | 500000.000 | 500000.000 | 950000.000 | 1000000.000 | 1000000.000 |
+| `creative.timeline.clip.moved` | `revision` | - | 2 | 24.000 | 26.000 | 26.000 | 27.800 | 28.000 | 52.000 |
+| `creative.timeline.clip.removed` | `revision` | - | 1 | 18.000 | 18.000 | 18.000 | 18.000 | 18.000 | 18.000 |
+| `video_editor.app.close_requested` | `api_version` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.app.launched` | `recent_replays` | - | 1 | 8.000 | 8.000 | 8.000 | 8.000 | 8.000 | 8.000 |
+| `video_editor.camera.keyframed` | `api_version` | - | 4 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 4.000 |
+| `video_editor.camera.keyframed` | `revision` | - | 4 | 9.000 | 11.750 | 12.000 | 13.850 | 14.000 | 47.000 |
+| `video_editor.camera.keyframed` | `time_us` | - | 4 | 0.000 | 1000000.000 | 0.000 | 3400000.000 | 4000000.000 | 4000000.000 |
+| `video_editor.camera.keyframed` | `value` | - | 2 | 70.000 | 72.500 | 72.500 | 74.750 | 75.000 | 145.000 |
+| `video_editor.clip.added` | `in_ms` | ms | 2 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.clip.added` | `out_ms` | ms | 2 | 0.000 | 5383.500 | 5383.500 | 10228.650 | 10767.000 | 10767.000 |
+| `video_editor.clip.added` | `revision` | - | 2 | 5.000 | 5.000 | 5.000 | 5.000 | 5.000 | 10.000 |
+| `video_editor.clip.added` | `start_us` | - | 2 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.export.completed` | `audio_samples` | - | 1 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 |
+| `video_editor.export.completed` | `duration_ms` | ms | 1 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 |
+| `video_editor.export.completed` | `video_frames` | - | 1 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 |
+| `video_editor.export.validated` | `audio_duration_ms` | ms | 1 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 |
+| `video_editor.export.validated` | `audio_samples` | - | 1 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 | 384000.000 |
+| `video_editor.export.validated` | `audio_sync_error_ms` | ms | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.export.validated` | `decoded_mean_diff` | - | 1 | 255.000 | 255.000 | 255.000 | 255.000 | 255.000 | 255.000 |
+| `video_editor.export.validated` | `duration_ms` | ms | 1 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 | 4000.000 |
+| `video_editor.export.validated` | `fps` | - | 1 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 |
+| `video_editor.export.validated` | `height` | - | 1 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 | 1080.000 |
+| `video_editor.export.validated` | `keyframed_parameters` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.export.validated` | `preview_mean_diff` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.export.validated` | `video_frames` | - | 1 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 | 240.000 |
+| `video_editor.export.validated` | `width` | - | 1 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 | 1920.000 |
+| `video_editor.preview.paused` | `api_version` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.preview.paused` | `fps` | - | 1 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 |
+| `video_editor.preview.paused` | `source_us` | - | 1 | 2076000.000 | 2076000.000 | 2076000.000 | 2076000.000 | 2076000.000 | 2076000.000 |
+| `video_editor.preview.paused` | `timeline_us` | - | 1 | 2076000.000 | 2076000.000 | 2076000.000 | 2076000.000 | 2076000.000 | 2076000.000 |
+| `video_editor.preview.played` | `api_version` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.preview.played` | `fps` | - | 1 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 |
+| `video_editor.preview.played` | `source_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.preview.played` | `timeline_us` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.preview.scrubbed` | `api_version` | - | 18 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 18.000 |
+| `video_editor.preview.scrubbed` | `camera_fov` | - | 9 | 70.000 | 73.750 | 75.000 | 75.000 | 75.000 | 663.750 |
+| `video_editor.preview.scrubbed` | `camera_keyframes` | - | 9 | 1.000 | 1.889 | 2.000 | 2.000 | 2.000 | 17.000 |
+| `video_editor.preview.scrubbed` | `fps` | - | 18 | 60.000 | 60.000 | 60.000 | 60.000 | 60.000 | 1080.000 |
+| `video_editor.preview.scrubbed` | `output_frame` | - | 17 | 0.000 | 148.706 | 180.000 | 240.000 | 240.000 | 2528.000 |
+| `video_editor.preview.scrubbed` | `source_us` | - | 17 | 0.000 | 2420705.882 | 3000000.000 | 4000000.000 | 4000000.000 | 41152000.000 |
+| `video_editor.preview.scrubbed` | `timeline_us` | - | 18 | 0.000 | 2341777.778 | 2500000.000 | 4000000.000 | 4000000.000 | 42152000.000 |
+| `video_editor.project.opened` | `clip_count` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.project.opened` | `missing_sources` | - | 1 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| `video_editor.project.opened` | `revision` | - | 1 | 32.000 | 32.000 | 32.000 | 32.000 | 32.000 | 32.000 |
+| `video_editor.project.opened` | `track_count` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.project.saved` | `api_version` | - | 1 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `video_editor.project.saved` | `clip_count` | - | 3 | 0.000 | 0.667 | 0.000 | 1.800 | 2.000 | 2.000 |
+| `video_editor.project.saved` | `revision` | - | 33 | 1.000 | 16.970 | 17.000 | 31.400 | 32.000 | 560.000 |
+| `video_editor.project.saved` | `track_count` | - | 3 | 0.000 | 0.333 | 0.000 | 0.900 | 1.000 | 1.000 |
+

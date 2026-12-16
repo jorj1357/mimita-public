@@ -45,11 +45,24 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _hidden_subprocess_kwargs() -> dict:
+    if os.name != "nt":
+        return {}
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = 0
+    return {
+        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        "startupinfo": startupinfo,
+        "close_fds": True,
+    }
+
+
 def _source_identity(source_root: Path):
     revision = subprocess.run(
         ["git", "-C", str(source_root), "rev-parse", "HEAD"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        check=False)
+        check=False, **_hidden_subprocess_kwargs())
     if revision.returncode != 0 or revision.stdout.strip() != PINNED_REVISION:
         raise RocketGPUDependencyError(
             f"RocketGPU revision mismatch: {revision.stdout.strip()!r}, "
@@ -58,7 +71,7 @@ def _source_identity(source_root: Path):
         ["git", "-C", str(source_root), "status", "--porcelain", "--",
          "include", "src", "LICENSE", "NOTICE", "CMakeLists.txt"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        check=False)
+        check=False, **_hidden_subprocess_kwargs())
     if status.returncode != 0 or status.stdout.strip():
         raise RocketGPUDependencyError(
             "pinned RocketGPU source files are dirty: " +

@@ -196,5 +196,30 @@
       "-Wall",
       "-Wextra"
     ]
+  },
+  "creative_c08": {
+    "sources": [
+      "src/creative/creative-audio-core.cpp",
+      "src/creative/creative-property.cpp",
+      "src/creative/creative-time.cpp",
+      "src/worldproject/world-project-sha256.cpp",
+      "devscripts/quality/creative_c08_test.cpp"
+    ],
+    "headers": [
+      "src/creative/creative-audio-core.h",
+      "src/creative/creative-property.h",
+      "src/creative/creative-time.h",
+      "src/worldproject/world-project-sha256.h"
+    ],
+    "include_dirs": [
+      "include/nlohmann"
+    ],
+    "compiler": "C:/important/msys64/mingw64/bin/g++.exe",
+    "flags": [
+      "-std=c++20",
+      "-O2",
+      "-Wall",
+      "-Wextra"
+    ]
   }
 }

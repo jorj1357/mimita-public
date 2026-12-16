@@ -1,0 +1,330 @@
+[DEV SCENARIO] id=creative_c06_replay_world_v1
+[DEV SCENARIO] purpose=C06 visible runtime proof (R-REPLAY-WORLD-01 / issue-55a96d192b8b): open verified C05 vehicle recording into a non-destructive replay-world session, random-access/forward/backward scrub, fractional reconstruction, recorded player camera playback, C01/C04-backed actor/effect overrides and inserted light/object, two independent cameras with position/quaternion-slerp/roll/FOV keyframes, quaternion-safe object tracking with animated position and pole fallback, map-editor-style fly controls, undo/redo, close/reopen persistence, Lua bindings, discoverable C02 capability registry, offline reconstruct-source, deliberate expected-state/unknown-target/source-hash mutations rejected; source recording bytes remain unchanged.
+[DEV SCENARIO] launch map=rl_arena mode=60 weapon_set=profile-default visibility=visible (C06 visible demonstration: load recorded vehicle gameplay world, scrub/fly around it, create animated independent cameras and render inserted light/object markers in the live game window)
+[DEV SCENARIO] step[0] seated wait_for_event vehicle.entered
+[DEV SCENARIO] step[1] settle wait_seconds 2
+[DEV SCENARIO] step[2] c06_use_replays_root command:creative ['root', 'replays/creative-projects']
+[DEV SCENARIO] step[3] c06_cleanup command:creative ['cleanup', 'c06_replay_world']
+[DEV SCENARIO] step[4] c06_bad_cleanup command:creative ['cleanup', 'c06_replay_bad']
+[DEV SCENARIO] step[5] c06_missing_cleanup command:creative ['cleanup', 'c06_replay_missing']
+[DEV SCENARIO] step[6] c06_open command:replayworld ['open', 'project_id=c06_replay_world', 'replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl', 'create=1']
+[DEV SCENARIO] step[7] c06_status command:replayworld ['status']
+[DEV SCENARIO] step[8] c06_objects command:replayworld ['objects']
+[DEV SCENARIO] step[9] c06_cap_describe command:functions ['describe', 'replay.world.seek']
+[DEV SCENARIO] step[10] c06_cap_list command:functions ['list', 'replay.world']
+[DEV SCENARIO] step[11] c06_cap_call command:functions ['call', 'replay.world.status']
+[DEV SCENARIO] step[12] c06_seek_60 command:replayworld ['seek', 'tick=60']
+[DEV SCENARIO] step[13] c06_compare_60 command:replayworld ['compare', 'tick=60', 'expected={"source_tick":60,"camera_mode":"recorded","camera_source":"recorded","camera_fov":110,"primary_actor_x":-39.9702262878418}']
+[DEV SCENARIO] step[14] c06_seek_fractional command:replayworld ['seek', 'tick=1.5']
+[DEV SCENARIO] step[15] c06_compare_fractional command:replayworld ['compare', 'tick=1.5', 'expected={"source_tick":1,"fractional_tick":1.5,"time_us":25000,"camera_pos_x":-41.63867378234863,"camera_fov":110}']
+[DEV SCENARIO] step[16] c06_scrub_back command:replayworld ['scrub', 'delta_ticks=-1.5']
+[DEV SCENARIO] step[17] c06_scrub_forward command:replayworld ['scrub', 'delta_ticks=2.5']
+[DEV SCENARIO] step[18] c06_reconstruct_source command:replayworld ['reconstruct-source', 'replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl', 'tick=60']
+[DEV SCENARIO] step[19] c06_override_actor_scale command:replayworld ['override', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'property=scale', 'value=1.5']
+[DEV SCENARIO] step[20] c06_compare_scale command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_scale":1.5}']
+[DEV SCENARIO] step[21] c06_override_actor_hide command:replayworld ['override', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'property=visible', 'value=false']
+[DEV SCENARIO] step[22] c06_compare_hidden command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_visible":false,"visible_actor_count":0,"hidden_actor_count":1}']
+[DEV SCENARIO] step[23] c06_override_actor_show command:replayworld ['override', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'property=visible', 'value=true']
+[DEV SCENARIO] step[24] c06_compare_shown command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_visible":true,"visible_actor_count":1,"hidden_actor_count":0}']
+[DEV SCENARIO] step[25] c06_override_actor_position command:replayworld ['override', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'property=position', 'value=[-39,0.5,1]']
+[DEV SCENARIO] step[26] c06_compare_position command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_x":-39,"primary_actor_y":0.5,"primary_actor_z":1}']
+[DEV SCENARIO] step[27] c06_hide_effect_type command:replayworld ['effect-visibility', 'target=effect_type:presentation_flip_indicator', 'visible=false']
+[DEV SCENARIO] step[28] c06_compare_effect_hidden command:replayworld ['compare', 'tick=2', 'expected={"effect_count":1,"visible_effect_count":0,"hidden_effect_count":1}']
+[DEV SCENARIO] step[29] c06_insert_light command:replayworld ['insert', 'object_id=key_light', 'kind=light', 'position=[-40,0,3]', 'color=[1,0.8,0.2,1]', 'intensity=4', 'radius=6', 'name=KeyLight']
+[DEV SCENARIO] step[30] c06_insert_object command:replayworld ['insert', 'object_id=marker_cube', 'kind=object', 'position=[-39,0,2]', 'radius=1', 'name=MarkerCube']
+[DEV SCENARIO] step[31] c06_compare_inserted command:replayworld ['compare', 'tick=60', 'expected={"inserted_count":2}']
+[DEV SCENARIO] step[32] c06_camera_main_create command:replayworld ['camera-create', 'camera_id=camera-main', 'name=MainShot']
+[DEV SCENARIO] step[33] c06_camera_orbit_create command:replayworld ['camera-create', 'camera_id=camera-orbit', 'name=OrbitShot']
+[DEV SCENARIO] step[34] c06_camera_tracker_create command:replayworld ['camera-create', 'camera_id=camera-tracker', 'name=TrackerShot']
+[DEV SCENARIO] step[35] c06_camera_pole_create command:replayworld ['camera-create', 'camera_id=camera-pole', 'name=PoleShot']
+[DEV SCENARIO] step[36] c06_camera_main_pos0 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=position', 'time_us=0', 'value=[-44,-4,3]', 'interpolation=linear']
+[DEV SCENARIO] step[37] c06_camera_main_pos1 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=position', 'time_us=1000000', 'value=[-40,4,5]', 'interpolation=linear']
+[DEV SCENARIO] step[38] c06_camera_main_rot0 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=rotation', 'time_us=0', 'value=[0,0,0,1]', 'interpolation=quaternion_slerp']
+[DEV SCENARIO] step[39] c06_camera_main_rot1 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=rotation', 'time_us=1000000', 'value=[0,0.7071067811865476,0,0.7071067811865476]', 'interpolation=quaternion_slerp']
+[DEV SCENARIO] step[40] c06_camera_main_roll0 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=roll', 'time_us=0', 'value=0', 'interpolation=linear']
+[DEV SCENARIO] step[41] c06_camera_main_roll1 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=roll', 'time_us=1000000', 'value=30', 'interpolation=linear']
+[DEV SCENARIO] step[42] c06_camera_main_fov0 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=fov', 'time_us=0', 'value=60', 'interpolation=linear']
+[DEV SCENARIO] step[43] c06_camera_main_fov1 command:replayworld ['camera-keyframe', 'camera_id=camera-main', 'property=fov', 'time_us=1000000', 'value=100', 'interpolation=linear']
+[DEV SCENARIO] step[44] c06_camera_orbit_set_fov command:replayworld ['camera-set', 'camera_id=camera-orbit', 'property=fov', 'value=45']
+[DEV SCENARIO] step[45] c06_camera_main_eval command:replayworld ['camera-evaluate', 'camera_id=camera-main', 'time_us=500000']
+[DEV SCENARIO] step[46] c06_activate_main command:replayworld ['camera-activate', 'camera_id=camera-main']
+[DEV SCENARIO] step[47] c06_compare_camera_main command:replayworld ['compare', 'tick=60', 'expected={"camera_mode":"independent","active_camera_id":"camera-main","camera_pos_x":-40,"camera_pos_y":4,"camera_pos_z":5,"camera_fov":100,"camera_roll":30}']
+[DEV SCENARIO] step[48] c06_activate_orbit command:replayworld ['camera-activate', 'camera_id=camera-orbit']
+[DEV SCENARIO] step[49] c06_compare_camera_orbit command:replayworld ['compare', 'tick=60', 'expected={"camera_mode":"independent","active_camera_id":"camera-orbit","camera_fov":45}']
+[DEV SCENARIO] step[50] c06_camera_tracker_pos0 command:replayworld ['camera-keyframe', 'camera_id=camera-tracker', 'property=position', 'time_us=0', 'value=[-44,-4,3]', 'interpolation=linear']
+[DEV SCENARIO] step[51] c06_camera_tracker_pos1 command:replayworld ['camera-keyframe', 'camera_id=camera-tracker', 'property=position', 'time_us=1000000', 'value=[-40,4,5]', 'interpolation=linear']
+[DEV SCENARIO] step[52] c06_camera_tracker_track command:replayworld ['camera-track', 'camera_id=camera-tracker', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'offset=[0,0,2]']
+[DEV SCENARIO] step[53] c06_activate_tracker command:replayworld ['camera-activate', 'camera_id=camera-tracker']
+[DEV SCENARIO] step[54] c06_camera_tracker_eval command:replayworld ['camera-evaluate', 'camera_id=camera-tracker', 'time_us=500000']
+[DEV SCENARIO] step[55] c06_camera_pole_pos command:replayworld ['camera-keyframe', 'camera_id=camera-pole', 'property=position', 'time_us=0', 'value=[-39.993228912353516,0,1]', 'interpolation=linear']
+[DEV SCENARIO] step[56] c06_camera_pole_track command:replayworld ['camera-track', 'camera_id=camera-pole', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'offset=[0,0,2]']
+[DEV SCENARIO] step[57] c06_camera_pole_eval command:replayworld ['camera-evaluate', 'camera_id=camera-pole', 'time_us=0']
+[DEV SCENARIO] step[58] c06_fly_activate command:replayworld ['camera-activate', 'camera_id=fly']
+[DEV SCENARIO] step[59] c06_fly_set command:replayworld ['fly', 'action=set', 'x=-10', 'y=5', 'z=3', 'yaw=90', 'pitch=-10', 'roll=15', 'fov=80']
+[DEV SCENARIO] step[60] c06_compare_fly command:replayworld ['compare', 'tick=0', 'expected={"camera_mode":"fly","camera_pos_x":-10,"camera_pos_y":5,"camera_pos_z":3,"camera_fov":80,"camera_yaw":90,"camera_roll":15}']
+[DEV SCENARIO] step[61] c06_fly_input command:replayworld ['fly', 'action=input', 'forward=1', 'right=0', 'up=0', 'dt=0.1']
+[DEV SCENARIO] step[62] c06_fly_status command:replayworld ['fly', 'action=status']
+[DEV SCENARIO] step[63] c06_override_opacity command:replayworld ['override', 'target_id=actor:RL_20TEST_3A_20replay_recording_vehic', 'property=opacity', 'value=0.5']
+[DEV SCENARIO] step[64] c06_compare_opacity_undo_ready command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_opacity":0.5}']
+[DEV SCENARIO] step[65] c06_undo command:creative ['undo', 'c06_replay_world', 'local']
+[DEV SCENARIO] step[66] c06_compare_after_undo command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_opacity":1}']
+[DEV SCENARIO] step[67] c06_redo command:creative ['redo', 'c06_replay_world', 'local']
+[DEV SCENARIO] step[68] c06_compare_after_redo command:replayworld ['compare', 'tick=0', 'expected={"primary_actor_opacity":0.5}']
+[DEV SCENARIO] step[69] c06_lua_parity command:luau_eval ["local P='c06_replay_world'  local s=creative.replayworld_status({})  assert(s and s.loaded==true and s.project_id==P and s.source_hash~='')  local r=creative.replayworld_reconstruct({tick=1.5})  assert(r and r.source_tick==1 and math.abs(r.fractional_tick-1.5)<1e-9 and r.time_us==25000)  local c=creative.replayworld_compare({tick=60,expected={source_tick=60,camera_fov=110}})  assert(c and c.match==true)  local e=creative.replayworld_camera_evaluate({camera_id='camera-main',time_us=250000})  assert(e and math.abs(e.roll-7.5)<1e-4 and math.abs(e.fov-70)<1e-4 and math.abs(e.pos_x+43)<1e-4)  local o=creative.replayworld_override({target_id='RL TEST: replay_recording_vehic',property='opacity',value=0.75})  assert(o and o.accepted==true and o.source_immutable==true)  local c2=creative.replayworld_compare({tick=0,expected={primary_actor_opacity=0.75}})  assert(c2 and c2.match==true)  local f=creative.replayworld_fly({action='status'})  assert(f and f.camera_mode=='fly')  local b=creative.replayworld_objects({})  assert(b and b.loaded==true)  local q=creative.replayworld_reconstruct_source({replay_path='replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl',tick=60})  assert(q and q.offline==true and q.live_session_mutated==false and q.source_tick==60)"]
+[DEV SCENARIO] step[70] c06_close_1 command:replayworld ['close']
+[DEV SCENARIO] step[71] c06_reopen command:replayworld ['open', 'project_id=c06_replay_world', 'replay_path=replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl', 'create=0']
+[DEV SCENARIO] step[72] c06_compare_reopen_persisted command:replayworld ['compare', 'tick=0', 'expected={"camera_mode":"recorded","primary_actor_opacity":0.75,"primary_actor_scale":1.5,"primary_actor_x":-39,"inserted_count":2}']
+[DEV SCENARIO] step[73] c06_compare_mutation_wrong_value command:replayworld ['compare', 'tick=60', 'expected={"camera_fov":999}']
+[DEV SCENARIO] step[74] c06_compare_mutation_wrong_time command:replayworld ['compare', 'tick=61', 'expected={"camera_pos_x":-41.6276969909668}']
+[DEV SCENARIO] step[75] c06_override_mutation_unknown_target command:replayworld ['override', 'target_id=actor:does_not_exist', 'property=visible', 'value=false']
+[DEV SCENARIO] step[76] c06_open_mutation_hash_flip command:replayworld ['open', 'project_id=c06_replay_bad', 'replay_path=replays/capture-tests/c06_hash_flip.replaylog.jsonl', 'create=1']
+[DEV SCENARIO] step[77] c06_open_mutation_missing command:replayworld ['open', 'project_id=c06_replay_missing', 'replay_path=replays/capture-tests/c06-does-not-exist.replaylog.jsonl', 'create=1']
+[DEV SCENARIO] step[78] c06_close_2 command:replayworld ['close']
+[DEV SCENARIO] step[79] c06_end command:agent.snapshot ['creative_c06_replay_world_end']
+[DEV SCENARIO] assert[0] {'id': 'A-C06-OPENED', 'type': 'event_present', 'event': 'replay.world.opened', 'where': {'project_id': 'c06_replay_world', 'replay_path': 'replays/recordings/20261216_041117-rpl-20261216_041117-28572-1.replaylog.jsonl', 'source_hash': '56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b', 'record_id': 'rpl-20261216_041117-28572-1', 'source_kind': 'gameplay', 'schema_version': '2', 'tick_rate': 60, 'total_ticks': 705, 'stable_actor_ids': 1, 'immutable_source': True}}
+[DEV SCENARIO] assert[1] {'id': 'A-C06-OPENED-REOPEN-PERSIST', 'type': 'event_count_at_least', 'event': 'replay.world.opened', 'where': {'project_id': 'c06_replay_world', 'immutable_source': True}, 'minimum': 2}
+[DEV SCENARIO] assert[2] {'id': 'A-C06-CAP-DESCRIBE', 'type': 'event_present', 'event': 'creative.capability.described', 'where': {'query': 'describe', 'name': 'replay.world.seek', 'kind': 'native', 'namespace': 'replay.world'}}
+[DEV SCENARIO] assert[3] {'id': 'A-C06-CAP-LIST', 'type': 'event_present', 'event': 'creative.capability.described', 'where': {'query': 'list', 'filter': 'replay.world'}}
+[DEV SCENARIO] assert[4] {'id': 'A-C06-CAP-CALL', 'type': 'event_present', 'event': 'creative.capability.called', 'where': {'capability': 'replay.world.status', 'principal_id': 'local-console', 'context': 'console'}}
+[DEV SCENARIO] assert[5] {'id': 'A-C06-OBJECTS-LISTED', 'type': 'event_present', 'event': 'replay.world.objects.listed', 'where': {'project_id': 'c06_replay_world', 'source_hash': '56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b', 'stable_actor_ids': 1}}
+[DEV SCENARIO] assert[6] {'id': 'A-C06-SEEK-60', 'type': 'event_present', 'event': 'replay.world.seeked', 'where': {'project_id': 'c06_replay_world', 'source_hash': '56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b', 'action': 'seek', 'to_tick': 60, 'source_tick': 60, 'fractional_tick': 60, 'time_us': 1000000, 'direction': 'forward', 'camera_mode': 'recorded', 'camera_fov': 110}}
+[DEV SCENARIO] assert[7] {'id': 'A-C06-COMPARE-60-MATCH', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 60, 'match': True, 'mismatch_count': 0, 'camera_mode': 'recorded', 'camera_fov': 110}}
+[DEV SCENARIO] assert[8] {'id': 'A-C06-RECORDED-CAMERA', 'type': 'event_present', 'event': 'replay.world.state.reconstructed', 'where': {'project_id': 'c06_replay_world', 'source_tick': 60, 'camera_mode': 'recorded', 'camera_source': 'recorded', 'camera_fov': 110, 'immutable_source': True}}
+[DEV SCENARIO] assert[9] {'id': 'A-C06-SEEK-FRACTIONAL', 'type': 'event_present', 'event': 'replay.world.seeked', 'where': {'project_id': 'c06_replay_world', 'source_tick': 1, 'fractional_tick': 1.5, 'time_us': 25000, 'action': 'seek'}}
+[DEV SCENARIO] assert[10] {'id': 'A-C06-COMPARE-FRACTIONAL', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 1, 'fractional_tick': 1.5, 'time_us': 25000, 'match': True, 'mismatch_count': 0}}
+[DEV SCENARIO] assert[11] {'id': 'A-C06-FRACTIONAL-CAMERA-VALUE', 'type': 'event_field_approx_equals', 'event': 'replay.world.state.compared', 'field': 'camera_pos_x', 'value': -41.63867378234863, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'source_tick': 1, 'fractional_tick': 1.5, 'match': True}}
+[DEV SCENARIO] assert[12] {'id': 'A-C06-SCRUB-BACKWARD', 'type': 'event_present', 'event': 'replay.world.seeked', 'where': {'project_id': 'c06_replay_world', 'action': 'scrub', 'direction': 'backward', 'from_tick': 1.5, 'to_tick': 0}}
+[DEV SCENARIO] assert[13] {'id': 'A-C06-SCRUB-FORWARD', 'type': 'event_present', 'event': 'replay.world.seeked', 'where': {'project_id': 'c06_replay_world', 'action': 'scrub', 'direction': 'forward', 'from_tick': 0, 'to_tick': 2.5}}
+[DEV SCENARIO] assert[14] {'id': 'A-C06-OFFLINE-RECONSTRUCT-SOURCE', 'type': 'event_present', 'event': 'replay.world.state.reconstructed', 'where': {'offline': True, 'source_tick': 60, 'source_hash': '56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b', 'live_session_mutated': False, 'primary_actor_scale': 1.0, 'inserted_count': 0, 'camera_mode': 'recorded'}}
+[DEV SCENARIO] assert[15] {'id': 'A-C06-OVERRIDE-ACTOR-SCALE', 'type': 'event_present', 'event': 'replay.world.override.set', 'where': {'project_id': 'c06_replay_world', 'target_id': 'actor:RL_20TEST_3A_20replay_recording_vehic', 'address': 'actor:RL_20TEST_3A_20replay_recording_vehic', 'property': 'scale', 'value': 1.5, 'source_immutable': True}}
+[DEV SCENARIO] assert[16] {'id': 'A-C06-COMPARE-ACTOR-SCALE', 'type': 'event_field_approx_equals', 'event': 'replay.world.state.compared', 'field': 'primary_actor_scale', 'value': 1.5, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True}}
+[DEV SCENARIO] assert[17] {'id': 'A-C06-COMPARE-ACTOR-HIDDEN', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'primary_actor_visible': False, 'visible_actor_count': 0, 'hidden_actor_count': 1}}
+[DEV SCENARIO] assert[18] {'id': 'A-C06-COMPARE-ACTOR-SHOWN', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'primary_actor_visible': True, 'visible_actor_count': 1, 'hidden_actor_count': 0}}
+[DEV SCENARIO] assert[19] {'id': 'A-C06-COMPARE-ACTOR-POSITION', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'primary_actor_x': -39, 'primary_actor_y': 0.5, 'primary_actor_z': 1}}
+[DEV SCENARIO] assert[20] {'id': 'A-C06-EFFECT-VISIBILITY-EVENT', 'type': 'event_present', 'event': 'replay.world.effects.updated', 'where': {'project_id': 'c06_replay_world', 'target': 'effect_type:presentation_flip_indicator', 'address': 'effect_type:presentation_flip_indicator', 'visible': False, 'source_immutable': True}}
+[DEV SCENARIO] assert[21] {'id': 'A-C06-COMPARE-EFFECT-HIDDEN', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 2, 'match': True, 'effect_count': 1, 'visible_effect_count': 0, 'hidden_effect_count': 1}}
+[DEV SCENARIO] assert[22] {'id': 'A-C06-INSERT-LIGHT', 'type': 'event_present', 'event': 'replay.world.object.inserted', 'where': {'project_id': 'c06_replay_world', 'object_id': 'key_light', 'kind': 'light', 'name': 'KeyLight', 'intensity': 4, 'radius': 6, 'source_immutable': True}}
+[DEV SCENARIO] assert[23] {'id': 'A-C06-INSERT-OBJECT', 'type': 'event_present', 'event': 'replay.world.object.inserted', 'where': {'project_id': 'c06_replay_world', 'object_id': 'marker_cube', 'kind': 'object', 'name': 'MarkerCube', 'source_immutable': True}}
+[DEV SCENARIO] assert[24] {'id': 'A-C06-COMPARE-INSERTED', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 60, 'match': True, 'inserted_count': 2}}
+[DEV SCENARIO] assert[25] {'id': 'A-C06-CAMERA-CREATED', 'type': 'event_count_at_least', 'event': 'replay.world.camera.created', 'where': {'project_id': 'c06_replay_world', 'source_immutable': True}, 'minimum': 4}
+[DEV SCENARIO] assert[26] {'id': 'A-C06-CAMERA-MAIN-CREATED', 'type': 'event_present', 'event': 'replay.world.camera.created', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'name': 'MainShot'}}
+[DEV SCENARIO] assert[27] {'id': 'A-C06-CAMERA-ORBIT-CREATED', 'type': 'event_present', 'event': 'replay.world.camera.created', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-orbit', 'name': 'OrbitShot'}}
+[DEV SCENARIO] assert[28] {'id': 'A-C06-CAMERA-TRACKER-CREATED', 'type': 'event_present', 'event': 'replay.world.camera.created', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'name': 'TrackerShot'}}
+[DEV SCENARIO] assert[29] {'id': 'A-C06-CAMERA-KEYFRAME-POS-C07-NAME', 'type': 'event_present', 'event': 'creative.keyframe.created', 'where': {'project_id': 'c06_replay_world', 'target_id': 'camera-main', 'property': 'transform.position', 'time_us': 0, 'interpolation': 'linear'}}
+[DEV SCENARIO] assert[30] {'id': 'A-C06-CAMERA-KEYFRAME-ROT-C07-NAME', 'type': 'event_present', 'event': 'creative.keyframe.created', 'where': {'project_id': 'c06_replay_world', 'target_id': 'camera-main', 'property': 'transform.rotation', 'time_us': 0, 'interpolation': 'quaternion_slerp'}}
+[DEV SCENARIO] assert[31] {'id': 'A-C06-CAMERA-KEYFRAME-ROLL', 'type': 'event_present', 'event': 'creative.keyframe.created', 'where': {'project_id': 'c06_replay_world', 'target_id': 'camera-main', 'property': 'roll', 'time_us': 1000000, 'value': 30, 'interpolation': 'linear'}}
+[DEV SCENARIO] assert[32] {'id': 'A-C06-CAMERA-KEYFRAME-FOV', 'type': 'event_present', 'event': 'creative.keyframe.created', 'where': {'project_id': 'c06_replay_world', 'target_id': 'camera-main', 'property': 'fov', 'time_us': 1000000, 'value': 100, 'interpolation': 'linear'}}
+[DEV SCENARIO] assert[33] {'id': 'A-C06-CAMERA-KEYFRAMED-EVENT', 'type': 'event_present', 'event': 'replay.world.camera.keyframed', 'where': {'project_id': 'c06_replay_world', 'source_hash': '56358e6755bc68e35ce1392431cc8dfcc7601849b863b558a700a2f26a14082b', 'camera_id': 'camera-main', 'property': 'transform.rotation', 'time_us': 0, 'interpolation': 'quaternion_slerp', 'source_immutable': True}}
+[DEV SCENARIO] assert[34] {'id': 'A-C06-CAMERA-MAIN-EVAL-POS-X', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'pos_x', 'value': -42, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 500000}}
+[DEV SCENARIO] assert[35] {'id': 'A-C06-CAMERA-MAIN-EVAL-POS-Z', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'pos_z', 'value': 4, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 500000}}
+[DEV SCENARIO] assert[36] {'id': 'A-C06-CAMERA-MAIN-EVAL-QUAT-Y', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'quat_y', 'value': 0.3826834323650898, 'tolerance': 1e-06, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 500000}}
+[DEV SCENARIO] assert[37] {'id': 'A-C06-CAMERA-MAIN-EVAL-QUAT-W', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'quat_w', 'value': 0.9238795325112867, 'tolerance': 1e-06, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 500000}}
+[DEV SCENARIO] assert[38] {'id': 'A-C06-CAMERA-MAIN-EVAL-ROLL', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'roll', 'value': 15, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 500000}}
+[DEV SCENARIO] assert[39] {'id': 'A-C06-CAMERA-MAIN-EVAL-FOV', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'fov', 'value': 80, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 500000}}
+[DEV SCENARIO] assert[40] {'id': 'A-C06-CAMERA-MAIN-ACTIVE', 'type': 'event_present', 'event': 'replay.world.camera.activated', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'mode': 'independent', 'active_camera_id': 'camera-main'}}
+[DEV SCENARIO] assert[41] {'id': 'A-C06-COMPARE-CAMERA-MAIN', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 60, 'match': True, 'camera_mode': 'independent', 'active_camera_id': 'camera-main', 'camera_pos_x': -40, 'camera_pos_y': 4, 'camera_pos_z': 5, 'camera_fov': 100, 'camera_roll': 30}}
+[DEV SCENARIO] assert[42] {'id': 'A-C06-CAMERA-ORBIT-ACTIVE', 'type': 'event_present', 'event': 'replay.world.camera.activated', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-orbit', 'mode': 'independent', 'active_camera_id': 'camera-orbit'}}
+[DEV SCENARIO] assert[43] {'id': 'A-C06-COMPARE-CAMERA-ORBIT', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 60, 'match': True, 'camera_mode': 'independent', 'active_camera_id': 'camera-orbit', 'camera_fov': 45}}
+[DEV SCENARIO] assert[44] {'id': 'A-C06-CAMERA-TRACKER-TRACKED', 'type': 'event_present', 'event': 'replay.world.camera.tracked', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'target_id': 'actor:RL_20TEST_3A_20replay_recording_vehic', 'tracking_enabled': True, 'offset': [0, 0, 2], 'source_immutable': True}}
+[DEV SCENARIO] assert[45] {'id': 'A-C06-CAMERA-TRACKER-EVAL', 'type': 'event_present', 'event': 'replay.world.camera.evaluated', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'time_us': 500000, 'tracked_target_id': 'actor:RL_20TEST_3A_20replay_recording_vehic', 'keyframed': True}}
+[DEV SCENARIO] assert[46] {'id': 'A-C06-CAMERA-TRACKER-POS-X', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'pos_x', 'value': -42, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'time_us': 500000}}
+[DEV SCENARIO] assert[47] {'id': 'A-C06-CAMERA-TRACKER-POS-Z', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'pos_z', 'value': 4, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'time_us': 500000}}
+[DEV SCENARIO] assert[48] {'id': 'A-C06-CAMERA-TRACKER-DISTANCE', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'tracked_target_distance', 'value': 2.3964497269989855, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'time_us': 500000}}
+[DEV SCENARIO] assert[49] {'id': 'A-C06-CAMERA-TRACKER-TARGET-X', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'tracked_target_x', 'value': -39.993228912353516, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-tracker', 'time_us': 500000}}
+[DEV SCENARIO] assert[50] {'id': 'A-C06-CAMERA-POLE-TRACKED', 'type': 'event_present', 'event': 'replay.world.camera.evaluated', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-pole', 'time_us': 0, 'tracked_target_id': 'actor:RL_20TEST_3A_20replay_recording_vehic'}}
+[DEV SCENARIO] assert[51] {'id': 'A-C06-CAMERA-POLE-DISTANCE', 'type': 'event_field_approx_equals', 'event': 'replay.world.camera.evaluated', 'field': 'tracked_target_distance', 'value': 1.6900988221168518, 'tolerance': 0.0001, 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-pole', 'time_us': 0}}
+[DEV SCENARIO] assert[52] {'id': 'A-C06-FLY-ACTIVATED', 'type': 'event_present', 'event': 'replay.world.camera.activated', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'fly', 'mode': 'fly'}}
+[DEV SCENARIO] assert[53] {'id': 'A-C06-FLY-SET', 'type': 'event_present', 'event': 'replay.world.fly.updated', 'where': {'project_id': 'c06_replay_world', 'action': 'set', 'camera_mode': 'fly', 'x': -10, 'y': 5, 'z': 3, 'yaw': 90, 'pitch': -10, 'roll': 15, 'fov': 80}}
+[DEV SCENARIO] assert[54] {'id': 'A-C06-COMPARE-FLY', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'camera_mode': 'fly', 'camera_pos_x': -10, 'camera_pos_y': 5, 'camera_pos_z': 3, 'camera_fov': 80, 'camera_yaw': 90, 'camera_roll': 15}}
+[DEV SCENARIO] assert[55] {'id': 'A-C06-FLY-INPUT', 'type': 'event_present', 'event': 'replay.world.fly.updated', 'where': {'project_id': 'c06_replay_world', 'action': 'input', 'camera_mode': 'fly'}}
+[DEV SCENARIO] assert[56] {'id': 'A-C06-UNDO-EVENT', 'type': 'event_count_at_least', 'event': 'creative.operation.undone', 'where': {'project_id': 'c06_replay_world'}, 'minimum': 1}
+[DEV SCENARIO] assert[57] {'id': 'A-C06-COMPARE-AFTER-UNDO', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'expected.primary_actor_opacity': 1, 'actual.primary_actor_opacity': 1}}
+[DEV SCENARIO] assert[58] {'id': 'A-C06-REDO-EVENT', 'type': 'event_count_at_least', 'event': 'creative.operation.redone', 'where': {'project_id': 'c06_replay_world'}, 'minimum': 1}
+[DEV SCENARIO] assert[59] {'id': 'A-C06-COMPARE-AFTER-REDO', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'expected.primary_actor_opacity': 0.5, 'actual.primary_actor_opacity': 0.5}}
+[DEV SCENARIO] assert[60] {'id': 'A-C06-LUA-NO-SCRIPT-FAIL', 'type': 'event_absent', 'event': 'luau.runtime.execution.failed', 'where': {'context': 'luau_eval'}}
+[DEV SCENARIO] assert[61] {'id': 'A-C06-LUA-RECONSTRUCT', 'type': 'event_present', 'event': 'replay.world.camera.evaluated', 'where': {'project_id': 'c06_replay_world', 'camera_id': 'camera-main', 'time_us': 250000}}
+[DEV SCENARIO] assert[62] {'id': 'A-C06-LUA-OVERRIDE', 'type': 'event_present', 'event': 'replay.world.override.set', 'where': {'project_id': 'c06_replay_world', 'target_id': 'RL TEST: replay_recording_vehic', 'address': 'actor:RL_20TEST_3A_20replay_recording_vehic', 'property': 'opacity', 'value': 0.75, 'source_immutable': True}}
+[DEV SCENARIO] assert[63] {'id': 'A-C06-LUA-COMPARE', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'expected.primary_actor_opacity': 0.75, 'actual.primary_actor_opacity': 0.75}}
+[DEV SCENARIO] assert[64] {'id': 'A-C06-CLOSED', 'type': 'event_count_at_least', 'event': 'replay.world.closed', 'minimum': 2}
+[DEV SCENARIO] assert[65] {'id': 'A-C06-REOPEN-PERSISTED', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 0, 'match': True, 'camera_mode': 'recorded', 'expected.primary_actor_opacity': 0.75, 'actual.primary_actor_opacity': 0.75, 'inserted_count': 2, 'expected.primary_actor_scale': 1.5, 'expected.primary_actor_x': -39}}
+[DEV SCENARIO] assert[66] {'id': 'A-C06-MUTATION-WRONG-VALUE', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 60, 'match': False, 'mismatch_count': 1}}
+[DEV SCENARIO] assert[67] {'id': 'A-C06-MUTATION-WRONG-TIME', 'type': 'event_present', 'event': 'replay.world.state.compared', 'where': {'project_id': 'c06_replay_world', 'source_tick': 61, 'match': False, 'mismatch_count': 1}}
+[DEV SCENARIO] assert[68] {'id': 'A-C06-MUTATION-UNKNOWN-TARGET', 'type': 'event_present', 'event': 'replay.world.override.rejected', 'where': {'project_id': 'c06_replay_world', 'target': 'actor:does_not_exist', 'property': 'visible'}}
+[DEV SCENARIO] assert[69] {'id': 'A-C06-MUTATION-HASH-FLIP-REJECTED', 'type': 'event_present', 'event': 'replay.source.rejected', 'where': {'path': 'replays/capture-tests/c06_hash_flip.replaylog.jsonl', 'reason': 'source_hash_mismatch', 'context': 'replay-world'}}
+[DEV SCENARIO] assert[70] {'id': 'A-C06-MUTATION-MISSING-REJECTED', 'type': 'event_present', 'event': 'replay.source.rejected', 'where': {'path': 'replays/capture-tests/c06-does-not-exist.replaylog.jsonl', 'reason': 'source_missing', 'context': 'replay-world'}}
+[DEV SCENARIO] assert[71] {'id': 'A-C06-MUTATION-OPEN-REJECTED', 'type': 'event_count_at_least', 'event': 'replay.world.open.rejected', 'minimum': 2}
+[DEV SCENARIO] assert[72] {'id': 'A-C06-MUTATION-NO-BAD-OPEN', 'type': 'event_absent', 'event': 'replay.world.opened', 'where': {'project_id': 'c06_replay_bad'}}
+[DEV SCENARIO] assert[73] {'id': 'A-C06-MUTATION-NO-MISSING-OPEN', 'type': 'event_absent', 'event': 'replay.world.opened', 'where': {'project_id': 'c06_replay_missing'}}
+[DEV SCENARIO] assert[74] {'id': 'A-C06-NO-CAMERA-EVAL-FAILED', 'type': 'event_absent', 'event': 'replay.world.camera.evaluation_failed', 'where': {'project_id': 'c06_replay_world'}}
+[DEV SCENARIO] assert[75] {'id': 'A-C06-NO-REJECTED-CREATIVE-OP', 'type': 'event_absent', 'event': 'creative.operation.rejected', 'where': {'project_id': 'c06_replay_world'}}
+[DEV SCENARIO RESULT] {"test_id":"creative_c06_replay_world_v1","request_id":"scenario-creative_c06_replay_world_v1-1f9d81a3","build_identity":{"build_id":"2026-12-15T15:49:16.422206Z:b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22","artifact_id":"2026-12-15T15:49:16.422206Z","executable":"C:\\mimita-v9\\.dev\\builds\\2026-12-15T15-49-16.422206Z\\mimita.exe","executable_sha256":"b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22","source_generation":39},"game_dll_identity":{"game_generation":1330,"game_dll":"C:\\mimita-v9\\build\\game\\generation-1330\\game-g1330.dll","game_dll_sha256":"c29f27ab052843c7d6f571c60415b1e88a948afeb04b27b9b299656583b0c288"},"run_id":"20261216_061905","initial_state":null,"seed":null,"expected_behavior":"C06 visible runtime proof (R-REPLAY-WORLD-01 / issue-55a96d192b8b): open verified C05 vehicle recording into a non-destructive replay-world session, random-access/forward/backward scrub, fractional reconstruction, recorded player camera playback, C01/C04-backed actor/effect overrides and inserted light/object, two independent cameras with position/quaternion-slerp/roll/FOV keyframes, quaternion-safe object tracking with animated position and pole fallback, map-editor-style fly controls, undo/redo, close/reopen persistence, Lua bindings, discoverable C02 capability registry, offline reconstruct-source, deliberate expected-state/unknown-target/source-hash mutations rejected; source recording bytes remain unchanged.","observed_behavior":{"startup_error":"test client 18276 did not connect to 51949"},"verdict":"BLOCKED","supporting_journal_references":[{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\dev-loop\\events.jsonl","byte_start":2060,"byte_end":4915,"event_id":"DEV_RUNTIME_52b4c343af5c488595cff58fcd06d57e","instance_id":null,"role":"dev-loop","event":"dev-loop.parallel-run.failed","run_id":"20261216_061905","tick":null},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","byte_start":0,"byte_end":1513,"event_id":"GENERAL_1","instance_id":"client-01","role":"client","event":"run.started","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","byte_start":1513,"byte_end":2195,"event_id":"GENERAL_2","instance_id":"client-01","role":"client","event":"logger.started","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","byte_start":20646,"byte_end":21128,"event_id":"GENERAL_12","instance_id":"client-01","role":"client","event":"game.generation.first_tick","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl","byte_start":0,"byte_end":1513,"event_id":"GENERAL_1","instance_id":"server-01","role":"server","event":"run.started","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl","byte_start":1513,"byte_end":2195,"event_id":"GENERAL_2","instance_id":"server-01","role":"server","event":"logger.started","run_id":"20261216_061905","tick":0}],"first_detected_divergence":{"stage":"run_start","reason":"test client 18276 did not connect to 51949","journal_references":[{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\dev-loop\\events.jsonl","byte_start":2060,"byte_end":4915,"event_id":"DEV_RUNTIME_52b4c343af5c488595cff58fcd06d57e","instance_id":null,"role":"dev-loop","event":"dev-loop.parallel-run.failed","run_id":"20261216_061905","tick":null},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","byte_start":0,"byte_end":1513,"event_id":"GENERAL_1","instance_id":"client-01","role":"client","event":"run.started","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","byte_start":1513,"byte_end":2195,"event_id":"GENERAL_2","instance_id":"client-01","role":"client","event":"logger.started","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","byte_start":20646,"byte_end":21128,"event_id":"GENERAL_12","instance_id":"client-01","role":"client","event":"game.generation.first_tick","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl","byte_start":0,"byte_end":1513,"event_id":"GENERAL_1","instance_id":"server-01","role":"server","event":"run.started","run_id":"20261216_061905","tick":0},{"journal_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl","byte_start":1513,"byte_end":2195,"event_id":"GENERAL_2","instance_id":"server-01","role":"server","event":"logger.started","run_id":"20261216_061905","tick":0}]},"journal_paths":{"dev_loop":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\dev-loop\\events.jsonl","client":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl","server":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl"},"result_path":"C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\scenario-results\\creative_c06_replay_world_v1-scenario-creative_c06_replay_world_v1-1f9d81a3.json"}
+{
+  "test_id": "creative_c06_replay_world_v1",
+  "request_id": "scenario-creative_c06_replay_world_v1-1f9d81a3",
+  "build_identity": {
+    "build_id": "2026-12-15T15:49:16.422206Z:b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+    "artifact_id": "2026-12-15T15:49:16.422206Z",
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-15T15-49-16.422206Z\\mimita.exe",
+    "executable_sha256": "b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+    "source_generation": 39
+  },
+  "game_dll_identity": {
+    "game_generation": 1330,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1330\\game-g1330.dll",
+    "game_dll_sha256": "c29f27ab052843c7d6f571c60415b1e88a948afeb04b27b9b299656583b0c288"
+  },
+  "run_id": "20261216_061905",
+  "initial_state": null,
+  "seed": null,
+  "expected_behavior": "C06 visible runtime proof (R-REPLAY-WORLD-01 / issue-55a96d192b8b): open verified C05 vehicle recording into a non-destructive replay-world session, random-access/forward/backward scrub, fractional reconstruction, recorded player camera playback, C01/C04-backed actor/effect overrides and inserted light/object, two independent cameras with position/quaternion-slerp/roll/FOV keyframes, quaternion-safe object tracking with animated position and pole fallback, map-editor-style fly controls, undo/redo, close/reopen persistence, Lua bindings, discoverable C02 capability registry, offline reconstruct-source, deliberate expected-state/unknown-target/source-hash mutations rejected; source recording bytes remain unchanged.",
+  "observed_behavior": {
+    "startup_error": "test client 18276 did not connect to 51949"
+  },
+  "verdict": "BLOCKED",
+  "supporting_journal_references": [
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\dev-loop\\events.jsonl",
+      "byte_start": 2060,
+      "byte_end": 4915,
+      "event_id": "DEV_RUNTIME_52b4c343af5c488595cff58fcd06d57e",
+      "instance_id": null,
+      "role": "dev-loop",
+      "event": "dev-loop.parallel-run.failed",
+      "run_id": "20261216_061905",
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+      "byte_start": 0,
+      "byte_end": 1513,
+      "event_id": "GENERAL_1",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "run.started",
+      "run_id": "20261216_061905",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+      "byte_start": 1513,
+      "byte_end": 2195,
+      "event_id": "GENERAL_2",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "logger.started",
+      "run_id": "20261216_061905",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+      "byte_start": 20646,
+      "byte_end": 21128,
+      "event_id": "GENERAL_12",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.generation.first_tick",
+      "run_id": "20261216_061905",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl",
+      "byte_start": 0,
+      "byte_end": 1513,
+      "event_id": "GENERAL_1",
+      "instance_id": "server-01",
+      "role": "server",
+      "event": "run.started",
+      "run_id": "20261216_061905",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl",
+      "byte_start": 1513,
+      "byte_end": 2195,
+      "event_id": "GENERAL_2",
+      "instance_id": "server-01",
+      "role": "server",
+      "event": "logger.started",
+      "run_id": "20261216_061905",
+      "tick": 0
+    }
+  ],
+  "first_detected_divergence": {
+    "stage": "run_start",
+    "reason": "test client 18276 did not connect to 51949",
+    "journal_references": [
+      {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\dev-loop\\events.jsonl",
+        "byte_start": 2060,
+        "byte_end": 4915,
+        "event_id": "DEV_RUNTIME_52b4c343af5c488595cff58fcd06d57e",
+        "instance_id": null,
+        "role": "dev-loop",
+        "event": "dev-loop.parallel-run.failed",
+        "run_id": "20261216_061905",
+        "tick": null
+      },
+      {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+        "byte_start": 0,
+        "byte_end": 1513,
+        "event_id": "GENERAL_1",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "run.started",
+        "run_id": "20261216_061905",
+        "tick": 0
+      },
+      {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+        "byte_start": 1513,
+        "byte_end": 2195,
+        "event_id": "GENERAL_2",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "logger.started",
+        "run_id": "20261216_061905",
+        "tick": 0
+      },
+      {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+        "byte_start": 20646,
+        "byte_end": 21128,
+        "event_id": "GENERAL_12",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "game.generation.first_tick",
+        "run_id": "20261216_061905",
+        "tick": 0
+      },
+      {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl",
+        "byte_start": 0,
+        "byte_end": 1513,
+        "event_id": "GENERAL_1",
+        "instance_id": "server-01",
+        "role": "server",
+        "event": "run.started",
+        "run_id": "20261216_061905",
+        "tick": 0
+      },
+      {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl",
+        "byte_start": 1513,
+        "byte_end": 2195,
+        "event_id": "GENERAL_2",
+        "instance_id": "server-01",
+        "role": "server",
+        "event": "logger.started",
+        "run_id": "20261216_061905",
+        "tick": 0
+      }
+    ]
+  },
+  "journal_paths": {
+    "dev_loop": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\dev-loop\\events.jsonl",
+    "client": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\client-01\\events.jsonl",
+    "server": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\server-01\\events.jsonl"
+  },
+  "result_path": "C:\\mimita-v9\\logs\\2026-12-16\\20261216_061905\\scenario-results\\creative_c06_replay_world_v1-scenario-creative_c06_replay_world_v1-1f9d81a3.json"
+}

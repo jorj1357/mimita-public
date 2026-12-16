@@ -19,6 +19,7 @@ using json = nlohmann::json;
 void setNextEntityId(uint32_t* nextEntityId);
 uint32_t* nextEntityId();
 void setServerVehicleState(void* vehicleState);
+void setServerPlayers(void* players);
 
 json listVehicles(uint32_t tick);
 json observeVehicle(const json& handleArg, uint32_t tick, std::string* error);
@@ -40,6 +41,13 @@ json observePads(uint32_t tick);
 
 json observeBall(std::string* error);
 bool resetBall(const json& poseArg, uint32_t tick, std::string* error);
+// Lua-owned Vehicle Match goal proposals live in DLL-private state (never in
+// ServerVehicleState, which is allocated by the shared EXE and must stay
+// ABI-stable). Native physics records one proposal per physical crossing and
+// the mode script consumes it through ball.observe.
+uint64_t recordGoalProposal(const std::string& goalId, int scoringTeam,
+                            int goalTeam, uint32_t tick,
+                            uint32_t lastTouchNetworkId);
 
 bool setTeam(const json& targetArg, const std::string& team, uint32_t tick,
              std::string* error);
@@ -56,6 +64,18 @@ json botConfig();
 bool applyVehicleBotsCommand(const std::string& args, uint32_t tick, std::string* message);
 bool setPlayerTeam(uint32_t actorId, const std::string& team, uint32_t tick,
                    std::string* message);
+std::string vehicleRosterReport();
+void setMatchTimeScale(int scale);
+int matchTimeScale();
+void setSoakRounds(int rounds);
+// Repro-only initial-condition preset applied by the Lua match script at the
+// kickoff release boundary (never mutates anything after active play begins).
+bool setLabSetup(const std::string& name, std::string* error);
+json labSetupState();
+// Generic replicated HUD projection populated by mode.commit for the active
+// Lua-owned Vehicle Match script. Read by broadcastDuelState on the server
+// thread; values are copied from committed runtime state, never from tests.
+json modeHud();
 // Called by the script host when a script callback fails; committed state is kept.
 void markModeFault(const std::string& reason);
 

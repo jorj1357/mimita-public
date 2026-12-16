@@ -227,6 +227,17 @@ struct DuelStatePacket
     float aftermathMoverX = 0.0f;
     float aftermathMoverY = 0.0f;
     float aftermathMoverZ = 0.0f;
+    // ── Lua-owned Vehicle Match HUD (protocol 56) ──────────────────
+    uint8_t modeOvertime = 0;
+    uint8_t modeReserved[3] = {};
+    float modeRegulationSecondsLeft = 0.0f;
+    float modeOvertimeSeconds = 0.0f;
+    float modeAnnouncementTimer = 0.0f;
+    uint32_t modeEpoch = 0;
+    int8_t modeLocalTeam = -1;
+    uint8_t modeReserved2[3] = {};
+    char modePhaseLabel[24] = {};
+    char modeAnnouncement[96] = {};
 };
 
 // Server → a player: their opponent just respawned here. Used to draw a

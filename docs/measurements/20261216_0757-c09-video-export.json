@@ -1,0 +1,93 @@
+{
+  "export_dir": "C:\\mimita-v9\\replays\\exports\\c09-demo",
+  "ffmpeg": "C:\\mimita-v9\\tools\\ffmpeg.exe",
+  "checks": {
+    "mp4": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.mp4",
+      "exists": true,
+      "ok": true,
+      "errors": [],
+      "byte_size": 67840,
+      "sha256": "6a5e7c4f601d0dd55d31aa3935099e03c471549de2d41d8d738b84c384f44e5f",
+      "full_decode_exit": 0,
+      "full_decode_stderr": "",
+      "probe_exit": 0,
+      "codec": "h264",
+      "width": 320,
+      "height": 180,
+      "fps": 30.0,
+      "audio_codec": "aac",
+      "audio_present": true,
+      "audio_48000": true,
+      "audio_stereo": true,
+      "container_duration_ms": 2000.0,
+      "decoded_frames": 60,
+      "audio_decode_exit": 0,
+      "audio_rate": 48000,
+      "audio_channels": 2,
+      "audio_frames": 96000,
+      "audio_duration_ms": 2000.0,
+      "audio_expected_frames": 96000,
+      "audio_sync_error_samples": 0,
+      "audio_sync_tolerance_samples": 2624.0
+    },
+    "mov": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.mov",
+      "exists": true,
+      "ok": true,
+      "errors": [],
+      "byte_size": 58927,
+      "sha256": "bbd9a06cb3a3041e4d85a61223d60a0f8a0b47c617aac58031a3408422d0441a",
+      "full_decode_exit": 0,
+      "full_decode_stderr": "",
+      "probe_exit": 0,
+      "codec": "h264",
+      "width": 160,
+      "height": 90,
+      "fps": 24.0,
+      "audio_codec": "aac",
+      "audio_present": true,
+      "audio_48000": true,
+      "audio_stereo": true,
+      "container_duration_ms": 2000.0,
+      "decoded_frames": 48,
+      "audio_decode_exit": 0,
+      "audio_rate": 48000,
+      "audio_channels": 2,
+      "audio_frames": 96000,
+      "audio_duration_ms": 2000.0,
+      "audio_expected_frames": 96000,
+      "audio_sync_error_samples": 0,
+      "audio_sync_tolerance_samples": 3024.0
+    },
+    "preview_png": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\preview_1000ms.png",
+      "ok": true,
+      "errors": [],
+      "width": 320,
+      "height": 180,
+      "bit_depth": 8,
+      "color_type": 2
+    },
+    "package": {
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.mimita-video.json",
+      "ok": true,
+      "errors": [],
+      "package_hash_present": true,
+      "canonical_python_hash_note": false,
+      "asset_count": 3,
+      "composition_hash": "5e4c74cba331142b43a296d7f398550839f7ba57fa2963f176f144f2a5506239",
+      "effect_count": 1,
+      "object_count": 2
+    },
+    "avi_absent": {
+      "ok": true,
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\c09_demo.avi"
+    },
+    "missing_absent": {
+      "ok": true,
+      "path": "C:\\mimita-v9\\replays\\exports\\c09-demo\\missing.mp4"
+    }
+  },
+  "ok": true
+}

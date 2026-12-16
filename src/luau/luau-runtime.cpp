@@ -1,6 +1,7 @@
 #include "luau/luau-runtime.h"
 
 #include "creative/creative-lua.h"
+#include "replay/replay-world.h"
 #include "debug/structured-log.h"
 
 #include "Luau/Compiler.h"
@@ -213,6 +214,7 @@ RunResult execute(const std::string& source, std::size_t memoryLimitBytes,
     luaL_openlibs(state);
     stripUnsafeLibraries(state);
     MimitaCreative::installLuauBindings(state);
+    ReplayWorld::installLuauBindings(state);
     wrapCreativeBindings(state);
     luaL_sandbox(state);
 

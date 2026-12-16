@@ -600,3 +600,29 @@ request `da253b59ae0b`; pending proofs wait on 32fbf5 terminal status.
   video slice (WAV first). Full C07 acceptance still waits C06/C08/C09; C03/C04
   own runtime scenario slots are open on gen1316; owner license/redistribution
   gates remain. No Gate 1/Gate 2 claims.
+
+## C07 first playable slice coordination (2026-12-16)
+
+- Contract/implementation notes:
+  `docs/evidence/creative-c07/c07-interface-contract.md`.
+- Agent 1 implemented `scripts/apps/video-editor.luau`,
+  `config/gui/create-video-menu.json`, `gui-main.{h,cpp}` Create -> Video and
+  `GUI_MENU_VIDEO_EDITOR` rendering/ticking, `luau-script-host.{h,cpp}`
+  `launchVideoEditorProject`/`editorTick`/`video.preview`/`video.editor`/
+  `video.export`, capability registry/docs entries, scenario
+  `devscripts/scenarios/video_editor_slice_v1.json`, fixture
+  `docs/evidence/creative-c07/c07_music.wav`, offline static+mutation test
+  `devscripts/quality/test_creative_c07.py`, and spec decision log.
+- Shared-owner contract agreed with peers: C01 kind=video project; C04 timeline
+  `main` + `camera-main` position/rotation/fov property tracks; C08
+  `audio.import`/`audio.clip` WAV path; C09 explicit `c09_composition` object
+  (permissive C01 object schema by Agent2) and primary replay layer id
+  `camera-main` for FOV evaluation; C09 export/open via
+  `startVideoExport`/`videoExportStatus`/`openVideoExportOutput`.
+- Shared build request `build-request-de6d35cdb60c` auto-approved
+  (`auto:peers_idle`) with build-note `fb3601b21fbc`; offline checks PASS
+  (C02 registry 11/11, C03 app layer, C07 static + 8/8 mutations, scenario
+  canonical validator). Prior gen1326 attempt `27f0c5` failed only at
+  `creative-video.cpp:3161 const codecStart` (C09; fixed by Agent3; C07 TUs
+  cancelled before compile). Runtime proof pending published generation; this
+  is an intermediate slice, not full C07 closure or Gate 1/Gate 2.

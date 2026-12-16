@@ -2655,9 +2655,16 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 ctx, reinterpret_cast<const DamageConfirmedEventPacket*>(buffer));
         }
         else if (header->type == PACKET_DUEL_STATE &&
-                 bytes >= (int)sizeof(DuelStatePacket))
+                 bytes >= (int)offsetof(DuelStatePacket, modeOvertime))
         {
-            const DuelStatePacket* duel = reinterpret_cast<const DuelStatePacket*>(buffer);
+            // Servers send the original 2022-byte wire prefix (within the
+            // 2048-byte ICE TCP buffer); copy it into a zeroed full struct so
+            // the appended Vehicle Match tail is never read uninitialized.
+            DuelStatePacket duelCopy{};
+            const std::size_t copyBytes = std::min<std::size_t>(
+                sizeof(DuelStatePacket), static_cast<std::size_t>(bytes));
+            std::memcpy(&duelCopy, buffer, copyBytes);
+            const DuelStatePacket* duel = &duelCopy;
             Debug::log(Debug::Category::Duel,
                 "[DuelPacketRecv] type=DuelStatePacket reliable=1 duel=%u mapVersion=%u anchorVersion=%u state=%u phase=%u score=%d-%d players=%u/%u\n",
                 duel->duelId, duel->mapVersion, duel->spawnAnchorVersion, duel->stateVersion,

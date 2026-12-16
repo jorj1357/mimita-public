@@ -274,3 +274,163 @@ Interpretation: a TAS file is a portable, versioned gameplay input sequence, not
 > “press P to export and it has voice acivity picke dup”
 
 Interpretation: the recent-clip action should offer a quick path from live duels or vehicle matches into a saved editor project and export. When the active capture configuration enables microphone/voice recording, retain the voice track and its timing alongside game audio and replay events so the user can include it in the clip. Preserve the existing rule that the binding is owned by active configuration; do not hard-code P here. This is a capture and editing path, not automatic publication.
+
+## Non-destructive replay-world editing and independent cameras — 2026-12-16
+
+**Rule R-REPLAY-WORLD-01 (issue-55a96d192b8b):** a recorded gameplay
+world can be opened into a non-destructive editing session, reconstructed at
+any integer source tick or fractional presentation time, scrubbed forward and
+backward, and layered with persisted C01/C04 edits without changing a byte of
+the source recording. The source remains identified by `replay_path` and
+`source_hash`; every open rejects a missing/corrupt/incompatible source through
+the C05 `replay.source.rejected` owner and never substitutes another file.
+
+**Stable addressing.** Recorded actors keep their C05 stable actor ID
+(`id`); their C04 target identifier is the lossless address
+`actor:<escaped-id>` (characters outside `[A-Za-z0-9_.:-]` become `_HH`
+hex escapes; overlong IDs keep a SHA-256 suffix). Recorded effects are
+addressable by event identity `effect:<event_id>` and by presentation type
+`effect_type:<escaped-type>`. Inserted world objects and lights use their
+authored durable object ID, and independent cameras use their authored camera
+ID (`camera-<slug>`, default/contract-compatible first camera `camera-main`).
+Addresses survive actor spawn/death/lifetime changes because the address is
+derived only from the recorded identity, not from list position or tick.
+
+**Reconstruction and overrides.** `replay.world.state.reconstructed` reports
+`source_tick`, `fractional_tick`, `time_us`, `source_hash`, `state_hash`,
+camera fields (mode/source/camera id/position/yaw/pitch/roll/fov/front/
+quaternion/keyframed/tracking), per-actor stable id/address/type/position/
+rotation/opacity/scale/visible/health/dead, per-effect event_id/type/address/
+visible/position, inserted objects/lights, override counts, revision/content
+hash, and explicit `unsupported_categories`/`unsupported_details`. Fractional
+times sample the source frame with linear position/rotation/velocity and
+quaternion slerp for pose parts, plus time-evaluated C04 properties; integer
+times return exact recorded values. Persistent edits submit C01 operations
+(`create`, `set`, `property.define`, `property.keyframe`) and evaluate through
+C04 typed property tracks. Supported recorded actor overrides are `visible`,
+`opacity`, `position`, `rotation`, `scale`; effect visibility supports
+`visible` on `effect:<id>` and `effect_type:<type>`. Inserted kinds are
+`light`, `image`, and `object`, with position/size/radius/color/intensity/
+visible/enabled authorable through C01 plus C04 properties. Undo/redo/save/
+reopen are owned by the C01 journal/snapshot and C04 track evaluator.
+
+**Independent cameras.** Recorded player camera playback (`recorded`) stays
+untouched unless the owner selects another camera. Independent cameras store
+C04 tracks on the camera target with the C07-shared property names
+`transform.position` (position), `transform.rotation` (quaternion
+`[x,y,z,w]`, replay-editor `-Z` forward convention), `roll` (scalar), and
+`fov` (scalar); C06 also accepts `position`/`rotation` aliases on input and
+evaluates both. Interpolation uses C04 validated modes (linear, constant,
+cubic Bezier, quaternion slerp/nlerp, custom Lua). Keys evaluate exactly and
+hold before first/after last. Object tracking persists `track_target`
+(string) and `track_offset` (position) tracks, samples the target world
+position from the same reconstructed actor/inserted state at time_us, adds the
+offset, and selects a quaternion-safe look-at with a deterministic fallback up
+	vector when the view direction is within 1e-4 of world up, so tracking and
+	animated camera position coexist without gimbal singularities. Fly mode
+	reuses map-editor-style forward/right/up movement, shift/control speed
+	scaling, and yaw/pitch/roll/FOV mutation; it is view state only.
+
+**Exposure.** Console command `replayworld <action> [key=value ...]` (alias
+`replay.world`) and Lua `creative.replayworld_<action>` table calls use the
+same C06 entrypoint as native C02 capabilities under `replay.world.*`
+(`open`, `status`, `objects`, `seek`, `scrub`, `reconstruct`, `compare`,
+`override`, `effect_visibility`, `insert`, `camera_create`, `camera_set`,
+`camera_keyframe`, `camera_activate`, `camera_track`, `camera_evaluate`,
+`fly`, `close`, plus offline `reconstruct_source`). The registry entry for each
+capability advertises args, return kind, emitted events, reversibility,
+durability, source/owner, and example. C09/C07 can call the C++ API in
+`src/replay/replay-world.h`; `reconstruct_source` validates a C05 source and
+returns the same deterministic source reconstruction without mutating the
+live session.
+
+**Events.** `replay.world.opened` records project/replay path/source hash/
+record id/source kind/schema/map/tick rate/total ticks/stable identity count/
+creative revision+content hash/unsupported lists/`immutable_source=true`.
+`replay.world.seeked` records action (`seek`/`scrub`), from/to/source/
+fractional tick, time_us, signed delta/direction, camera mode/pose/fov;
+`replay.world.state.reconstructed` carries the reconstructed state;
+`replay.world.state.compared` records expected/actual fields,
+`compared_count`, `mismatch_count`, `match`, and each mismatch; camera
+lifecycle events (`replay.world.camera.created/updated/keyframed/activated/
+tracked/evaluated`) identify project/source hash/camera/property/time/value/
+interpolation/revision/content hash; `replay.world.override.set`,
+`replay.world.effects.updated`, and `replay.world.object.inserted` identify
+stable target/address/property/value/revision/content hash and
+`source_immutable=true`; `replay.world.fly.updated` records pose/fov.
+`replay.source.rejected` remains the C05 rejection event. Prohibited/bad:
+accepting a source hash mismatch, rewriting or replacing the source file,
+silently dropping an unsupported category, accepting a malformed/non-finite
+override or keyframe, evaluating a recorded actor override against the wrong
+stable identity, or reporting a compare match when any requested field differs
+outside tolerance.
+
+**Explicit unsupported recording categories (not claimed as implemented):**
+full skeletal rig/skinning beyond the recorded 6-part rig (`skeletal_full_rig`),
+continuous microphone/voice-chat audio (`voice_chat`), HUD captions/layout
+geometry beyond captured semantic HUD elements (`captions`), and full ragdoll
+joint physics (`ragdoll_joint_physics`). Source metadata from C05 is surfaced
+verbatim in open/status/reconstruct state; no fake overlay is advertised for
+these categories. Other presentation categories not yet editable through C06
+(weapons beyond actor state, HUD text styling, decals/particles beyond recorded
+effect events) are left unmodified and reported as recorded, not silently
+pretended.
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `replay.world.opened` | Verified C05 source loaded into C01 project | project_id, replay_path, source_hash, record_id, source_kind, schema_version, map_name, tick_rate, total_ticks, stable_actor_ids, identity_count, revision/content_hash, unsupported_categories/details, immutable_source | Source verified; non-destructive session opened with stable identities and unsupported disclosure |
+| `replay.world.seeked` | Seek/scrub command | project_id, replay_path, source_hash, action, from_tick, to_tick, source_tick, fractional_tick, time_us, delta_ticks, direction, camera fields | Random-access forward/backward scrub evaluated at exact source/fractional time |
+| `replay.world.state.reconstructed` | Reconstruct/compare/seek/scrub | full reconstructed state fields plus source_tick/fractional_tick/time_us/source_hash/state_hash | Expected versus actual reconstructed world state is observable |
+| `replay.world.state.compared` | Compare command | project_id, source_hash, source_tick, fractional_tick, time_us, compared_count, mismatch_count, match, expected, actual, mismatches | Positive match and deliberate wrong expectation mutation fail visibly |
+| `replay.world.camera.created` / `.updated` / `.keyframed` / `.activated` / `.tracked` / `.evaluated` | Independent camera lifecycle | project_id, source_hash, camera_id, property, time_us/value/interpolation (as applicable), mode/target/offset/tracking, revision/content_hash | Independent camera edits/keyframes/tracking persist via C01/C04 and evaluate at source time |
+| `replay.world.override.set` / `replay.world.effects.updated` / `replay.world.object.inserted` | Non-destructive override/effect visibility/insert | project_id, source_hash, target_id/address, property/value, revision/content_hash, source_immutable; inserted kind/position/radius/color/intensity | Edits persist through C01/C04 without rewriting source |
+| `replay.world.fly.updated` | Fly-camera input/state update | project_id, source_hash, action, camera_mode, position, yaw, pitch, roll, fov | Map-editor-style fly controls mutate view state without touching source |
+| `replay.source.rejected` | Source validation fails on open | path, reason, context, expected/actual hash | Missing/mutated/incompatible source is rejected |
+
+Commands: `replayworld open|status|objects|seek|scrub|reconstruct|compare|
+override|effect-visibility|insert|camera-create|camera-set|camera-keyframe|
+camera-activate|camera-track|camera-evaluate|fly|close`; Lua:
+`creative.replayworld_open/status/objects/seek/scrub/reconstruct/compare/
+override/effect_visibility/insert/camera_create/camera_set/camera_keyframe/
+camera_activate/camera_track/camera_evaluate/fly/close/reconstruct_source`.
+
+### Decision log — non-destructive replay-world editing
+
+- 2026-12-16 — Persist replay-world edits only through C01 operations and C04
+  property/keyframe tracks on a separate C01 project (source recording read-only
+  and hash-verified at open). Why: reuses the verified operation pipeline,
+  journal/snapshot, undo/redo, property interpolation and preview/export
+  consumers; a parallel override file or in-place source edit would duplicate
+  state and risk mutating the recording. Rejected alternatives: direct mutation
+  of `ReplayClip` (violates user's “original recording should remain intact”),
+  and a second keyframe evaluator (would diverge from C04/C07). Context:
+  `issue-55a96d192b8b`, user context `ctx-8639c72f32f4`, human quote “The
+  original recording should remain intact.”
+- 2026-12-16 — Use lossless stable target addresses (`actor:<escaped-id>`,
+  `effect:<event_id>`, `effect_type:<escaped-type>`) because C01 identifiers
+  allow `:._-` but not spaces, while C05 recorded IDs may contain arbitrary
+  text. Why: stable identity survives entity lifetime changes and maps back to
+  the recorded ID without list-order indexing. Falsifier: an override applied
+  to one actor must never appear on another actor or vanish on respawn/tick
+  change.
+- 2026-12-16 — Independent cameras reuse C07's C04 target/property contract
+  (`camera-<id>`/`camera-main`, `transform.position`, `transform.rotation`
+  quaternion, `roll`, `fov`) and C06 accepts `position`/`rotation` aliases.
+  Tracking evaluates target world position at the same time_us and applies
+  offset; orientation comes from a quaternion-safe look-at with deterministic
+  pole fallback, while animated position remains independent. Why: one camera
+  track owner shared with the video editor and compositor; falsifier: create
+  two cameras, keyframe pose/roll/FOV and track an actor over moving ticks with
+  exact evaluated values and no NaN/singularity event.
+- 2026-12-16 — C09 requests deterministic reconstruction: expose
+  `reconstruct_source`/`replay.world.reconstruct_source` and C++ declaration
+  `ReplayWorld::reconstructSource(...)` returning a verified source state
+  without mutating the live session, plus live `reconstructAt`. Why: export
+  and compositor frame sampling must be deterministic and not race editor
+  session state. Falsifier: two offline reconstructions at identical
+  source/fractional time produce identical `state_hash` and the source hash
+  remains unchanged.
+- 2026-12-16 — Unsupported categories are passed through from C05 footer
+  metadata and explicitly listed in open/status/reconstruct events; no visual
+  edit surface is claimed for full skeleton, ragdoll joints, captions or voice
+  chat. Why: honest capability tracking per human rule.

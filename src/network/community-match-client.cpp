@@ -198,6 +198,14 @@ void CommunityMatchClient::reset()
     mRoundEndReason = 0;
     mRoundSeconds = 0.0f;
     mRoundTimerLeft = 0.0f;
+    mModeOvertime = false;
+    mModeRegulationSecondsLeft = 0.0f;
+    mModeOvertimeSeconds = 0.0f;
+    mModeAnnouncementTimer = 0.0f;
+    mModeEpoch = 0;
+    mModeLocalTeam = -1;
+    mModePhaseLabel.clear();
+    mModeAnnouncement.clear();
     mObjective = ReplicatedObjective{};
     mPayload = ReplicatedPayloadHud{};
     mZtAttemptResult = false;
@@ -758,6 +766,32 @@ void CommunityMatchClient::onState(const DuelStatePacket& packet)
     mRoundEndReason = packet.roundEndReason;
     mRoundSeconds = packet.roundSeconds;
     mRoundTimerLeft = packet.roundTimerLeft;
+    const bool modeOvertime = mMode == "vehicle_match" && packet.payloadOvertime != 0;
+    const int localCode = static_cast<int>(packet.objectiveTeam);
+    mModeOvertime = modeOvertime;
+    // Vehicle Match reuses roundTimerLeft for the authoritative clock value.
+    mModeRegulationSecondsLeft = modeOvertime ? 0.0f : packet.roundTimerLeft;
+    mModeOvertimeSeconds = modeOvertime ? packet.roundTimerLeft : 0.0f;
+    mModeAnnouncementTimer = packet.phaseTimer;
+    mModeEpoch = packet.roundVersion;
+    mModeLocalTeam = static_cast<int8_t>(
+        mMode == "vehicle_match"
+            ? (localCode == 1 ? 1 : (localCode >= 2 ? -1 : 0))
+            : -1);
+    mModePhaseLabel.clear();
+    if (mMode == "vehicle_match") {
+        switch (packet.phase) {
+            case DUEL_PHASE_INTERMISSION: mModePhaseLabel = "INTERMISSION"; break;
+            case DUEL_PHASE_COUNTDOWN: mModePhaseLabel = "KICKOFF"; break;
+            case DUEL_PHASE_ACTIVE: mModePhaseLabel = "ACTIVE"; break;
+            case DUEL_PHASE_GO: mModePhaseLabel = "GOAL_ANNOUNCEMENT"; break;
+            case DUEL_PHASE_RESULTS: mModePhaseLabel = "ROUND_COMPLETE"; break;
+            default: break;
+        }
+    }
+    mModeAnnouncement = mMode == "vehicle_match"
+        ? std::string(packet.ffaLeaderNames[0])
+        : std::string();
     mObjective.active = packet.objectiveActive != 0;
     mObjective.kind = packet.objectiveKind;
     mObjective.state = packet.objectiveState;

@@ -3520,6 +3520,8 @@ void resolveEntityPairContact(PhysicalEntity& a, PhysicalEntity& b,
             PhysicalEntity& ballMutable = arenaBallA ? a : b;
             ballMutable.lastTouchedVehicleNetworkId = other.networkId;
             ballMutable.lastTouchedHeightM = ballMutable.transform[3].z;
+            ballMutable.lastTouchedTick =
+                PhysicalEntitySystem::instance().simulationTick();
             // Local car-to-ball feedback. The ball is client-predicted, so this
             // fires on the same tick as the hit. Placeholder assets:
             // assets/sound/vehicle/ball_hit.wav.

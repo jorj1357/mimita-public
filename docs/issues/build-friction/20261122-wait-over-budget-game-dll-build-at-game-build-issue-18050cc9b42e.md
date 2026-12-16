@@ -26,3 +26,9 @@ Defects still present in this occurrence (already tracked, not new):
 Canonical tracker: issue-9a4503f6ed68 (with issue-7d3dcfd7433b). This occurrence adds evidence; the fix is systemic and not owned here. Do not close as fixed on the strength of this build. Recommended: stage/workload-aware budget (derive from p95 build duration, e.g. >=180s) and stall-based detection, dedup by kind+stage with occurrence counts, and thread the active game-build attempt id into wait evidence.
 
 Next smallest check: after a budget/identity fix lands, re-run one npc.cpp game-DLL build and confirm the wait does not fire on a healthy 100-130s attempt and that any wait evidence names the in-flight attempt id/generation.
+
+## Assignment
+
+### 2026-12-16T04:53:22.654Z — creative-kernel-agent2
+
+Owner: creative-kernel-agent2

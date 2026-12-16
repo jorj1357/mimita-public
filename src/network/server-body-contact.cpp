@@ -63,7 +63,8 @@ bool isRuleOwnedGameplayBody(const PhysicalEntity& entity)
 bool vehicleModeHasNoActorHealth()
 {
     const std::string& mode = MimitaNet::serverGamemodeState().matchMode;
-    return mode == "vehicle_freeplay" || mode == "vehicle_arena";
+    return mode == "vehicle_freeplay" || mode == "vehicle_arena" ||
+           mode == "vehicle_match";
 }
 
 struct ContactFeature

@@ -7,12 +7,14 @@
 #include "gamemode/map-config.h"
 #include "network/server-gamemode.h"
 #include "network/server.h"
+#include "network/schema/packet-gamemode.h"
 #include "physics/physical-entity.h"
 #include "vehicles/vehicle-system.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -32,6 +34,21 @@ using MimitaNet::serverGamemodeState;
 std::mutex gStateMutex;
 uint32_t* gNextEntityId = nullptr;
 MimitaNet::ServerVehicleState* gServerVehicleState = nullptr;
+using ServerPlayersMap =
+    std::unordered_map<uint32_t, MimitaNet::ServerPlayer>;
+ServerPlayersMap* gServerPlayers = nullptr;
+int gMatchTimeScale = 1;
+uint32_t gSoakUntilRound = 0;
+std::string gLabSetup;
+struct GoalProposalState {
+    uint64_t serial = 0;
+    std::string goalId;
+    int scoringTeam = -1;
+    int goalTeam = -1;
+    uint32_t tick = 0;
+    uint32_t lastTouchNetworkId = 0;
+};
+GoalProposalState gGoalProposal;
 std::unordered_map<uint32_t, int> gVehicleTeamOverride;
 std::unordered_map<uint32_t, uint64_t> gLastAppliedHash;
 std::unordered_map<uint32_t, uint32_t> gLastAppliedTick;
@@ -43,9 +60,29 @@ struct ModeState {
     int64_t sequence = 0;
     std::string fault;
     uint64_t instance = 1;
+    // Last values mirrored into the authoritative replicated mode state so an
+    // unchanged tick does not force a network broadcast.
+    std::string lastPhase;
+    int lastBlueScore = -1;
+    int lastOrangeScore = -1;
+    int lastRound = -1;
+    std::string lastAnnouncement;
+    uint8_t lastMappedPhase = 0xFF;
 };
 ModeState gMode;
 uint64_t gAnnounceSerial = 0;
+
+struct ModeHudState {
+    std::string phase;
+    uint32_t epoch = 0;
+    bool overtime = false;
+    float regulationSeconds = 0.0f;
+    float overtimeSeconds = 0.0f;
+    float phaseTimerSeconds = 0.0f;
+    float announcementTimer = 0.0f;
+    std::string announcement;
+};
+ModeHudState gModeHud;
 
 struct BotTeamSetting {
     int count = 0;
@@ -54,9 +91,44 @@ struct BotTeamSetting {
 BotTeamSetting gBotTeam[2];
 bool gBotLegacyAuto = true;
 
+bool repoFileExists(const std::string& relative)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::exists(relative, ec))
+        return true;
+    fs::path dir = fs::current_path(ec);
+    for (int i = 0; i < 8 && !dir.empty(); ++i) {
+        if (fs::exists(dir / relative, ec))
+            return true;
+        const fs::path parent = dir.parent_path();
+        if (parent == dir)
+            break;
+        dir = parent;
+    }
+    return false;
+}
+
+bool onnxRuntimeAvailable()
+{
+    if (const char* env = std::getenv("MIMITA_ONNXRUNTIME_DLL"); env && *env)
+        return repoFileExists(env);
+    for (const char* candidate : {
+             "models/onnxruntime/1.24.3/onnxruntime.dll",
+             "build/deps/onnxruntime/1.24.3/onnxruntime.dll",
+             "third_party/onnxruntime/windows-x64/onnxruntime.dll"})
+        if (repoFileExists(candidate))
+            return true;
+    return false;
+}
+
 int engineTeamCapacity()
 {
-    std::ifstream in("config/gamemodes/vehicle_freeplay.json", std::ios::binary);
+    std::ifstream in("config/gamemodes/vehicle_match.json", std::ios::binary);
+    if (!in) {
+        in.clear();
+        in.open("config/gamemodes/vehicle_freeplay.json", std::ios::binary);
+    }
     if (!in)
         return 8;
     try {
@@ -73,6 +145,29 @@ int engineTeamCapacity()
     } catch (...) {
         return 8;
     }
+}
+
+int humanCountOnTeam(int teamIdx, uint32_t excludeActorId = 0)
+{
+    ServerPlayersMap* players = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        players = gServerPlayers;
+    }
+    if (!players)
+        return 0;
+    const ServerGamemodeState& d = serverGamemodeState();
+    int count = 0;
+    for (const auto& entry : *players) {
+        if (entry.first == 0 || entry.first == excludeActorId)
+            continue;
+        auto it = d.communityTeams.find(entry.first);
+        // Unassigned humans default to the blue side (authored blue kickoff car).
+        const int team = it == d.communityTeams.end() ? 0 : it->second;
+        if (team == teamIdx)
+            ++count;
+    }
+    return count;
 }
 
 void emit(const char* name, const std::string& correlationId, const std::string& reason,
@@ -164,7 +259,7 @@ int teamIndexForVehicle(const VehicleState& state)
     const uint32_t driver = static_cast<uint32_t>(std::max(0, state.driverActorId));
     const ServerGamemodeState& d = serverGamemodeState();
     auto it = d.communityTeams.find(driver);
-    if (it != d.communityTeams.end() && it->second >= 0)
+    if (it != d.communityTeams.end())
         return it->second;
     return state.spawnOrigin.x < 0.0f ? 0 : 1;
 }
@@ -282,6 +377,12 @@ void setServerVehicleState(void* vehicleState)
     gServerVehicleState = static_cast<MimitaNet::ServerVehicleState*>(vehicleState);
 }
 
+void setServerPlayers(void* players)
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    gServerPlayers = static_cast<ServerPlayersMap*>(players);
+}
+
 json listVehicles(uint32_t tick)
 {
     (void)tick;
@@ -310,6 +411,8 @@ json observeVehicle(const json& handleArg, uint32_t tick, std::string* error)
     out["generation"] = handle.generation;
     out["tick"] = tick;
     out["team"] = teamName(teamIndexForVehicle(*state));
+    out["chassis_network_id"] = state->chassisNetworkId;
+    out["driver_actor_id"] = static_cast<uint32_t>(std::max(0, state->driverActorId));
     out["position"] = vec3Json(state->origin);
     out["velocity"] = vec3Json(state->originVelocity);
     out["orientation"] = quatJson(state->orientation);
@@ -349,6 +452,26 @@ json observeVehicle(const json& handleArg, uint32_t tick, std::string* error)
         {"powerslide", state->powerslide},
     };
     out["controller"] = ownerJson(owner);
+    std::string driverName;
+    uint32_t nameActorId = 0;
+    if (owner.kind == VehicleOwnerKind::Human && owner.id != 0)
+        nameActorId = static_cast<uint32_t>(owner.id);
+    else if (state->driverActorId > 0)
+        nameActorId = static_cast<uint32_t>(state->driverActorId);
+    if (nameActorId != 0) {
+        ServerPlayersMap* players = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(gStateMutex);
+            players = gServerPlayers;
+        }
+        if (players) {
+            auto it = players->find(nameActorId);
+            if (it != players->end())
+                driverName = it->second.name;
+        }
+    }
+    out["driver_name"] = driverName;
+    out["controller_name"] = driverName;
     return out;
 }
 
@@ -493,6 +616,9 @@ bool setControls(const json& handleArg, const json& controlsArg, uint32_t tick,
         emit("vehicle.input.applied", "input", "bot-input-applied", tick,
              json{{"tick", tick}, {"vehicle_id", handle.id}, {"owner_id", owner.id},
                   {"frozen", false}, {"controls_hash", std::to_string(hash)},
+                  {"throttle", input.throttle}, {"brake", input.brake},
+                  {"steer", input.steer}, {"boost", input.boost},
+                  {"jump", input.jumpHeld}, {"handbrake", input.handbrake > 0.5f},
                   {"position", json::array({state->origin.x, state->origin.y, state->origin.z})},
                   {"speed_mps", speed}, {"distance_from_spawn_m", distance}});
     }
@@ -713,7 +839,35 @@ json observeBall(std::string* error)
     out["velocity"] = vec3Json(ball->velocity);
     out["orientation"] = quatJson(ball->orientation);
     out["angular_velocity"] = vec3Json(ball->angularVelocity);
+    out["last_touched_vehicle_network_id"] = ball->lastTouchedVehicleNetworkId;
+    out["last_touch_tick"] = ball->lastTouchedTick;
+    out["last_touch_height_m"] = ball->lastTouchedHeightM;
+    GoalProposalState proposal;
+    {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        proposal = gGoalProposal;
+    }
+    out["goal_serial"] = proposal.serial;
+    out["goal_id"] = proposal.goalId;
+    out["goal_scoring_team"] = proposal.scoringTeam;
+    out["goal_team"] = proposal.goalTeam;
+    out["goal_tick"] = proposal.tick;
+    out["goal_last_touch_network_id"] = proposal.lastTouchNetworkId;
     return out;
+}
+
+uint64_t recordGoalProposal(const std::string& goalId, int scoringTeam,
+                            int goalTeam, uint32_t tick,
+                            uint32_t lastTouchNetworkId)
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    ++gGoalProposal.serial;
+    gGoalProposal.goalId = goalId;
+    gGoalProposal.scoringTeam = scoringTeam;
+    gGoalProposal.goalTeam = goalTeam;
+    gGoalProposal.tick = tick;
+    gGoalProposal.lastTouchNetworkId = lastTouchNetworkId;
+    return gGoalProposal.serial;
 }
 
 bool resetBall(const json& poseArg, uint32_t tick, std::string* error)
@@ -734,7 +888,18 @@ bool resetBall(const json& poseArg, uint32_t tick, std::string* error)
         if (error) *error = "ball reset pose must provide {x,y,z}";
         return false;
     }
-    ArenaBall::setState(*ball, position, glm::vec3(0.0f), glm::vec3(0.0f));
+    glm::vec3 resetVelocity(0.0f);
+    if (poseArg.is_object() && poseArg.contains("velocity"))
+        vec3FromJson(poseArg.at("velocity"), resetVelocity);
+    ArenaBall::setState(*ball, position, resetVelocity, glm::vec3(0.0f));
+    ball->lastTouchedVehicleNetworkId = 0;
+    ball->lastTouchedTick = 0;
+    ball->lastTouchedHeightM = 0.0f;
+    {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        if (gServerVehicleState)
+            gServerVehicleState->arenaGoalInside.clear();
+    }
     emit("ball.reset", "ball", "script reset ball pose", tick,
          json{{"position", vec3Json(position)}});
     return true;
@@ -860,6 +1025,77 @@ bool commitMode(const json& revisionArg, const json& stateArg, const json& event
         gMode.revision += 1;
         gMode.state = stateArg;
         gMode.fault.clear();
+        // Mirror committed Lua match state into the generic replicated mode
+        // state and HUD projection. Only the active Vehicle Match script owns
+        // these fields; other scripts using mode.commit are unaffected.
+        ServerGamemodeState& d = serverGamemodeState();
+        if (d.matchMode == "vehicle_match" && stateArg.is_object() &&
+            stateArg.contains("phase") && stateArg.at("phase").is_string()) {
+            const std::string phase = stateArg.at("phase").get<std::string>();
+            const int blue = stateArg.value("blue_score", 0);
+            const int orange = stateArg.value("orange_score", 0);
+            const int round = stateArg.value("round", 1);
+            const float phaseTimer =
+                stateArg.value("phase_timer_seconds", 0.0f);
+            const bool overtime = stateArg.value("overtime", false);
+            const float regulation = stateArg.value("regulation_seconds", 0.0f);
+            const float overtimeSeconds =
+                stateArg.value("overtime_seconds", 0.0f);
+            const float announcementTimer =
+                stateArg.value("announcement_timer", 0.0f);
+            const std::string announcement =
+                stateArg.value("announcement", std::string());
+            const uint32_t epoch = stateArg.value("epoch", 0u);
+            gModeHud.phase = phase;
+            gModeHud.epoch = epoch;
+            gModeHud.overtime = overtime;
+            gModeHud.regulationSeconds = regulation;
+            gModeHud.overtimeSeconds = overtimeSeconds;
+            gModeHud.phaseTimerSeconds = phaseTimer;
+            gModeHud.announcementTimer = announcementTimer;
+            gModeHud.announcement = announcement;
+            uint8_t mapped = MimitaNet::DUEL_PHASE_ACTIVE;
+            if (phase == "INTERMISSION")
+                mapped = MimitaNet::DUEL_PHASE_INTERMISSION;
+            else if (phase == "KICKOFF")
+                mapped = MimitaNet::DUEL_PHASE_COUNTDOWN;
+            else if (phase == "GOAL_ANNOUNCEMENT")
+                mapped = MimitaNet::DUEL_PHASE_GO;
+            else if (phase == "ROUND_COMPLETE")
+                mapped = MimitaNet::DUEL_PHASE_RESULTS;
+            const bool changed =
+                phase != gMode.lastPhase || blue != gMode.lastBlueScore ||
+                orange != gMode.lastOrangeScore ||
+                round != gMode.lastRound ||
+                announcement != gMode.lastAnnouncement ||
+                mapped != gMode.lastMappedPhase;
+            if (changed) {
+                gMode.lastPhase = phase;
+                gMode.lastBlueScore = blue;
+                gMode.lastOrangeScore = orange;
+                gMode.lastRound = round;
+                gMode.lastAnnouncement = announcement;
+                gMode.lastMappedPhase = mapped;
+                d.phase = mapped;
+                d.communityTeamScore[0] = blue;
+                d.communityTeamScore[1] = orange;
+                d.scoreA = blue;
+                d.scoreB = orange;
+                d.roundNumber = static_cast<uint32_t>(std::max(0, round));
+                d.roundVersion = epoch;
+                d.matchOver = false;
+                d.winnerTeam = -1;
+                d.timeLimitSeconds = 300;
+                d.countdownSeconds = 3.0f;
+                d.goSeconds = 0.5f;
+                ++d.stateVersion;
+                d.stateBroadcastPending = true;
+            }
+            d.phaseTimer = phaseTimer;
+            d.countdown = (phase == "KICKOFF") ? phaseTimer : 0.0f;
+            d.countdownDeadlineMs = 0;
+            d.currentServerTick = tick;
+        }
         for (int i = 0; i < static_cast<int>(eventsArg.size()); ++i) {
             json event = eventsArg[i];
             json fields = event.contains("fields") && event.at("fields").is_object()
@@ -883,6 +1119,9 @@ json readMode()
     json out = json::object();
     out["revision"] = gMode.revision;
     out["state"] = gMode.state;
+    out["time_scale"] = gMatchTimeScale;
+    out["soak_until_round"] = gSoakUntilRound;
+    out["lab_setup"] = gLabSetup;
     if (!gMode.fault.empty())
         out["fault"] = gMode.fault;
     else
@@ -894,6 +1133,69 @@ void markModeFault(const std::string& reason)
 {
     std::lock_guard<std::mutex> lock(gStateMutex);
     gMode.fault = reason;
+}
+
+void setMatchTimeScale(int scale)
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    gMatchTimeScale = std::clamp(scale, 1, 1000);
+}
+
+void setSoakRounds(int rounds)
+{
+    const uint32_t current = serverGamemodeState().roundNumber;
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    gSoakUntilRound = rounds > 0
+        ? current + static_cast<uint32_t>(rounds) - 1
+        : 0;
+}
+
+bool setLabSetup(const std::string& name, std::string* error)
+{
+    static const char* kAllowed[] = {
+        "score_1v1", "score_2v2", "score_3v3",
+        "save_1v1", "save_2v2", "save_3v3",
+        "save_counter_1v1", "save_counter_2v2", "save_counter_3v3",
+        "adapt_a", "adapt_b",
+    };
+    bool allowed = name.empty();
+    for (const char* candidate : kAllowed)
+        if (name == candidate)
+            allowed = true;
+    if (!allowed) {
+        if (error) *error = "unknown lab setup preset";
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    gLabSetup = name;
+    return true;
+}
+
+json labSetupState()
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    return json{{"lab_setup", gLabSetup}};
+}
+
+int matchTimeScale()
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    return gMatchTimeScale;
+}
+
+json modeHud()
+{
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    return json{
+        {"phase", gModeHud.phase},
+        {"epoch", gModeHud.epoch},
+        {"overtime", gModeHud.overtime},
+        {"regulation_seconds", gModeHud.regulationSeconds},
+        {"overtime_seconds", gModeHud.overtimeSeconds},
+        {"phase_timer_seconds", gModeHud.phaseTimerSeconds},
+        {"announcement_timer", gModeHud.announcementTimer},
+        {"announcement", gModeHud.announcement},
+    };
 }
 
 json botConfig()
@@ -982,12 +1284,33 @@ bool applyVehicleBotsCommand(const std::string& args, uint32_t tick, std::string
     const std::string manifestPath = "config/models/" + model + ".json";
     if (!loadModelManifest(manifestPath, manifest, &err))
         return reply(false, "rejected: unknown model " + model, first, model);
+    if (!repoFileExists("scripts/modes/whiskers_adapter.luau"))
+        return reply(false, "rejected: vehicle AI Luau adapter script unavailable", first, model);
+    if (!onnxRuntimeAvailable())
+        return reply(false, "rejected: ONNX runtime unavailable for " + model, first, model);
+    const std::string resolvedModel = resolveModelFile(manifestPath, manifest.modelFile);
+    if (resolvedModel.empty())
+        return reply(false, "rejected: model file unavailable for " + model, first, model);
     const auto& sizes = manifest.declaredTeamSizes;
     if (std::find(sizes.begin(), sizes.end(), count) == sizes.end()) {
         const int maxSupported = sizes.empty() ? 0 : *std::max_element(sizes.begin(), sizes.end());
         return reply(false, "rejected: model " + model + " supports team sizes up to " +
                      std::to_string(maxSupported) + " (got " + std::to_string(count) + ")",
                      first, model);
+    }
+    if (serverGamemodeState().matchMode == "vehicle_match") {
+        const int maxSupported = sizes.empty() ? 0
+            : *std::max_element(sizes.begin(), sizes.end());
+        const int humans = humanCountOnTeam(teamIdx);
+        if (humans + count > maxSupported) {
+            return reply(false, "rejected: model " + model +
+                " supports at most " + std::to_string(maxSupported) +
+                " total participants per team (" + std::to_string(humans) +
+                " human" + (humans == 1 ? "" : "s") + " + " +
+                std::to_string(count) + " bot" + (count == 1 ? "" : "s") +
+                " = " + std::to_string(humans + count) + ")",
+                first, model);
+        }
     }
     const int capacity = engineTeamCapacity();
     if (count > capacity)
@@ -1016,12 +1339,140 @@ bool setPlayerTeam(uint32_t actorId, const std::string& team, uint32_t tick,
         return false;
     }
     ServerGamemodeState& d = serverGamemodeState();
+    if (teamIdx >= 0 && d.matchMode == "vehicle_match") {
+        std::string model;
+        int botCount = 0;
+        bool legacyAuto = false;
+        {
+            std::lock_guard<std::mutex> lock(gStateMutex);
+            model = gBotTeam[teamIdx].model;
+            botCount = gBotTeam[teamIdx].count;
+            legacyAuto = gBotLegacyAuto;
+        }
+        if (legacyAuto && teamIdx == 1)
+            botCount = std::max(botCount, 1);
+        if (botCount > 0) {
+            ModelManifest manifest;
+            std::string err;
+            const std::string manifestPath = "config/models/" + model + ".json";
+            int maxSupported = 0;
+            if (loadModelManifest(manifestPath, manifest, &err) &&
+                !manifest.declaredTeamSizes.empty()) {
+                maxSupported = *std::max_element(manifest.declaredTeamSizes.begin(),
+                                                 manifest.declaredTeamSizes.end());
+            }
+            const int humans = humanCountOnTeam(teamIdx, actorId) + 1;
+            if (maxSupported > 0 && humans + botCount > maxSupported) {
+                const std::string text =
+                    "rejected: model " + model + " supports at most " +
+                    std::to_string(maxSupported) +
+                    " total participants per team (" + std::to_string(humans) +
+                    " human" + (humans == 1 ? "" : "s") + " + " +
+                    std::to_string(botCount) + " bot" +
+                    (botCount == 1 ? "" : "s") + " = " +
+                    std::to_string(humans + botCount) + ")";
+                if (message) *message = text;
+                emitRosterChanged(team, std::to_string(actorId), "rejected", tick,
+                                  json{{"reason", text}});
+                return false;
+            }
+        }
+    }
     d.communityTeams[actorId] = teamIdx;
     d.stateBroadcastPending = true;
     if (message) *message = "applied: vehicle_team " + team;
     emitRosterChanged(team, std::to_string(actorId), "ok", tick,
                       json{{"reason", "ok"}});
     return true;
+}
+
+std::string vehicleRosterReport()
+{
+    ServerPlayersMap* players = nullptr;
+    BotTeamSetting teamBots[2];
+    bool legacyAuto = true;
+    {
+        std::lock_guard<std::mutex> lock(gStateMutex);
+        players = gServerPlayers;
+        teamBots[0] = gBotTeam[0];
+        teamBots[1] = gBotTeam[1];
+        legacyAuto = gBotLegacyAuto;
+    }
+    ServerGamemodeState& d = serverGamemodeState();
+    std::ostringstream out;
+    auto appendTeam = [&](int teamIdx, const char* label) {
+        const std::string teamKey = teamIdx == 0 ? "blue" : "orange";
+        out << label << ":";
+        int humans = 0;
+        if (players) {
+            for (const auto& entry : *players) {
+                if (entry.first == 0)
+                    continue;
+                auto it = d.communityTeams.find(entry.first);
+                const int assigned =
+                    it == d.communityTeams.end() ? 0 : it->second;
+                if (assigned != teamIdx)
+                    continue;
+                ++humans;
+                const std::string& nm = entry.second.name;
+                out << " " << (nm.empty() ? ("Player" + std::to_string(entry.first)) : nm)
+                    << " [human team=" << teamKey << "] |";
+            }
+        }
+        if (humans == 0)
+            out << " 0 humans |";
+        int botCount = teamBots[teamIdx].count;
+        std::string model = teamBots[teamIdx].model;
+        int slotBase = teamIdx == 0 ? 1000 : 2000;
+        if (legacyAuto && teamIdx == 1) {
+            botCount = std::max(botCount, 1);
+            slotBase = 1000;
+        }
+        for (int slot = 1; slot <= botCount; ++slot) {
+            const uint64_t ownerId = static_cast<uint64_t>(slotBase + slot);
+            uint32_t vehicleId = 0;
+            for (const VehicleState& vehicle : VehicleSystem::instance().vehicles()) {
+                const VehicleControlOwner owner =
+                    VehicleSystem::instance().controlOwnerForScript(vehicle.id);
+                if (owner.kind == VehicleOwnerKind::Bot && owner.id == ownerId) {
+                    vehicleId = vehicle.id;
+                    break;
+                }
+            }
+            const std::string labelName =
+                (model == "whiskers_v5" ? "Whiskers V5" : model) + " " +
+                (teamIdx == 0 ? "Blue" : "Orange") + " " + std::to_string(slot);
+            out << " " << labelName << " [bot model=" << model
+                << " team=" << teamKey << " owner=" << ownerId;
+            if (vehicleId != 0)
+                out << " v=" << vehicleId;
+            out << "] |";
+        }
+        if (botCount == 0)
+            out << " 0 bots\n";
+        else
+            out << "\n";
+    };
+    appendTeam(0, "BLUE");
+    appendTeam(1, "ORANGE");
+    out << "SPECTATORS:";
+    int spectators = 0;
+    if (players) {
+        for (const auto& entry : *players) {
+            if (entry.first == 0)
+                continue;
+            auto it = d.communityTeams.find(entry.first);
+            if (it == d.communityTeams.end() || it->second >= 0)
+                continue;
+            ++spectators;
+            const std::string& nm = entry.second.name;
+            out << " " << (nm.empty() ? ("Player" + std::to_string(entry.first)) : nm)
+                << " [human team=spectator]";
+        }
+    }
+    if (spectators == 0)
+        out << " 0";
+    return out.str();
 }
 
 json announce(const std::string& text, double seconds, uint32_t tick)

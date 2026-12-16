@@ -110,6 +110,18 @@ bool invokeFromConsole(const std::string& capabilityName,
                        const std::string& argsText,
                        std::string& resultOut, std::string& errorOut);
 
+// C07 Lua-authored video editor session launched from the Create -> Video
+// menu. The editor script runs in the shared C03 editor runtime while the
+// game is in the menu; persistent edits use the C01/C04 operation pipeline.
+void editorTick(float dt);
+bool launchVideoEditorProject(const std::string& projectId,
+                              const std::string& title,
+                              std::string& error);
+void stopVideoEditorProject(const char* reason);
+bool videoEditorActive();
+std::string videoEditorProjectId();
+bool takeVideoEditorCloseRequested();
+
 } // namespace LuauScriptHost
 
 // Registered by main-systems.cpp next to registerLuauCommands().
