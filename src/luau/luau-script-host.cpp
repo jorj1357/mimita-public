@@ -9,6 +9,7 @@
  */
 
 #include "luau/luau-script-host.h"
+#include "perf/vehicle-ai-tick-profiler.h"
 #include "luau/capability-registry.h"
 #include "luau/luau-app-ui.h"
 #include "ai/model-service.h"
@@ -4516,6 +4517,8 @@ int api_vehicle_list(lua_State* L)
     if (!script || !requireServer(*script, "vehicle.list") ||
         !requireCapability(*script, "vehicle.list"))
         return 0;
+    MimitaPerf::Scope obsScope(
+        &MimitaPerf::counters().observationNativeUs);
     pushJsonToLua(L, VehicleScriptCapabilities::listVehicles(activeTick()));
     return 1;
 }
@@ -4526,6 +4529,8 @@ int api_vehicle_observe(lua_State* L)
     if (!script || !requireServer(*script, "vehicle.observe") ||
         !requireCapability(*script, "vehicle.observe"))
         return 0;
+    MimitaPerf::Scope obsScope(
+        &MimitaPerf::counters().observationNativeUs);
     const json handle = luaValueToJson(L, 1);
     std::string error;
     const json out = VehicleScriptCapabilities::observeVehicle(handle, activeTick(), &error);
@@ -4657,6 +4662,8 @@ int api_vehicle_pads(lua_State* L)
     if (!script || !requireServer(*script, "vehicle.pads") ||
         !requireCapability(*script, "vehicle.pads"))
         return 0;
+    MimitaPerf::Scope obsScope(
+        &MimitaPerf::counters().observationNativeUs);
     pushJsonToLua(L, VehicleScriptCapabilities::observePads(activeTick()));
     return 1;
 }
@@ -4677,6 +4684,8 @@ int api_ball_observe(lua_State* L)
     if (!script || !requireServer(*script, "ball.observe") ||
         !requireCapability(*script, "ball.observe"))
         return 0;
+    MimitaPerf::Scope obsScope(
+        &MimitaPerf::counters().observationNativeUs);
     std::string error;
     const json out = VehicleScriptCapabilities::observeBall(&error);
     if (out.is_null())
@@ -4756,6 +4765,8 @@ int api_mode_commit(lua_State* L)
     if (!script || !requireServer(*script, "mode.commit") ||
         !requireCapability(*script, "mode.commit"))
         return 0;
+    MimitaPerf::Scope hudScope(
+        &MimitaPerf::counters().hudCommitUs);
     std::string error;
     const bool ok = VehicleScriptCapabilities::commitMode(
         luaValueToJson(L, 1), luaValueToJson(L, 2), luaValueToJson(L, 3),
@@ -4780,6 +4791,8 @@ int api_ui_announce(lua_State* L)
     if (!script || !requireServer(*script, "ui.announce") ||
         !requireCapability(*script, "ui.announce"))
         return 0;
+    MimitaPerf::Scope hudScope(
+        &MimitaPerf::counters().hudCommitUs);
     const char* text = luaL_optstring(L, 1, "");
     const double seconds = luaL_optnumber(L, 2, 2.0);
     const json out = VehicleScriptCapabilities::announce(

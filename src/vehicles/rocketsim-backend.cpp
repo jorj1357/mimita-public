@@ -677,8 +677,13 @@ void RocketSimBackend::resetCarState(const VehicleState& vehicle,
             car.entityId = entity.id;
             car.state = captureCarSnapshot(vehicle, entity);
             mRocketGpu->pendingControls[vehicle.id] = rl_physics::Controls{};
-            if (mRocketGpu->simulation)
-                mRocketGpu->recreatePending = true;
+            if (mRocketGpu->simulation) {
+                std::string error;
+                (void)mRocketGpu->simulation->setCarState(
+                    vehicle.id, car.state.position, car.state.orientation,
+                    car.state.velocity, car.state.angularVelocity, true,
+                    error);
+            }
             return;
         }
         return;
@@ -748,11 +753,16 @@ void RocketSimBackend::ensureBall(const PhysicalEntity& entity) {
 void RocketSimBackend::resetBallState(const PhysicalEntity& entity) {
     if (mKind == RLPhysicsBackendKind::RocketGpu) {
         if (!mRocketGpu) return;
-        mRocketGpu->initial.ball = captureBallSnapshot(entity);
+        const rl_physics::BallSnapshot snapshot = captureBallSnapshot(entity);
+        mRocketGpu->initial.ball = snapshot;
         mRocketGpu->hasBall = true;
         mBallEntityId = entity.id;
-        if (mRocketGpu->simulation)
-            mRocketGpu->recreatePending = true;
+        if (mRocketGpu->simulation) {
+            std::string error;
+            (void)mRocketGpu->simulation->setBallState(
+                snapshot.position, snapshot.orientation, snapshot.velocity,
+                snapshot.angularVelocity, error);
+        }
         return;
     }
     if (!mCore || mBallEntityId != entity.id)

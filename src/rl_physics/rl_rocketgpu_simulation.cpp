@@ -1,5 +1,6 @@
 #include "rl_physics/rl_rocketgpu_simulation.h"
 #include "rl_physics/rl_simulation_internal.h"
+#include "perf/vehicle-ai-tick-profiler.h"
 
 #include <rocketgpu/rocketsim_compat.h>
 
@@ -908,7 +909,11 @@ public:
         }
         const uint64_t before = mArena->GetTickCount();
         try {
+            {
+            MimitaPerf::Scope solverScope(
+                &MimitaPerf::counters().rocketArenaStepUs);
             mArena->Step(1);
+            }
         } catch (const std::exception& e) {
             error = std::string("RocketGPU step failed: ") + e.what();
             return false;
@@ -917,12 +922,19 @@ public:
             error = "RocketGPU step did not advance exactly one tick";
             return false;
         }
-        if (!mInfiniteBoostCars.empty() && !applyInfiniteBoost(error))
-            return false;
+        if (!mInfiniteBoostCars.empty())
+        {
+            MimitaPerf::Scope boostScope(
+                &MimitaPerf::counters().rocketInfiniteBoostUs);
+            if (!applyInfiniteBoost(error))
+                return false;
+        }
         return true;
     }
 
     StateSnapshot getState() const override {
+        MimitaPerf::Scope stateScope(
+            &MimitaPerf::counters().rocketGetStateUs);
         StateSnapshot snapshot;
         if (!mArena) return snapshot;
         snapshot.tick = mArena->GetTickCount();
@@ -961,6 +973,8 @@ public:
 
     bool setControls(uint32_t carId, const Controls& controls,
                      std::string& error) override {
+        MimitaPerf::Scope controlsScope(
+            &MimitaPerf::counters().rocketSetControlsUs);
         if (!mArena) {
             error = "RocketGPU simulation is not initialized";
             return false;
@@ -1171,6 +1185,8 @@ public:
 
     bool getDiagnostics(SimulationDiagnostics& out,
                         std::string& error) const override {
+        MimitaPerf::Scope diagnosticsScope(
+            &MimitaPerf::counters().rocketGetDiagnosticsUs);
         out = SimulationDiagnostics{};
         if (!mArena) {
             error = "RocketGPU simulation is not initialized";

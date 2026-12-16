@@ -1,5 +1,6 @@
 // Luau-facing model/session/job service implementation.
 #include "ai/model-service.h"
+#include "perf/vehicle-ai-tick-profiler.h"
 
 #include "ai/model-runtime.h"
 
@@ -329,6 +330,8 @@ bool ModelService::destroySession(uint64_t sessionHandle)
 json ModelService::infer(uint64_t sessionHandle, const std::vector<float>& tensor,
                          uint32_t tick, std::string* error)
 {
+    MimitaPerf::Scope scheduleScope(
+        &MimitaPerf::counters().inferenceScheduleUs);
     std::lock_guard<std::mutex> lock(mImpl->mutex);
     auto it = mImpl->sessions.find(sessionHandle);
     if (it == mImpl->sessions.end()) {
@@ -373,6 +376,8 @@ json ModelService::infer(uint64_t sessionHandle, const std::vector<float>& tenso
 
 json ModelService::poll(uint64_t jobHandle)
 {
+    MimitaPerf::Scope scheduleScope(
+        &MimitaPerf::counters().inferenceScheduleUs);
     std::lock_guard<std::mutex> lock(mImpl->mutex);
     auto it = mImpl->results.find(jobHandle);
     if (it == mImpl->results.end())

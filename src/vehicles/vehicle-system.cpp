@@ -5,6 +5,7 @@
 #include "vehicles/rl-physics-owner.h"
 #include "vehicles/rl-constants.h"
 #include "rl_physics/rl_rocketgpu_simulation.h"
+#include "perf/vehicle-ai-tick-profiler.h"
 
 #include <nlohmann/json.hpp>
 #include <RocketSim.h>
@@ -7731,6 +7732,8 @@ void VehicleSystem::update(float dt, const World& world)
     }
 
     const auto started = std::chrono::steady_clock::now();
+    MimitaPerf::Scope updatePerfScope(
+        &MimitaPerf::counters().vehicleUpdateUs);
     int awakeVehicles = 0;
 
     // Randomized settling probe: MIMITA_VEHICLE_FUZZ seeds repeated kicks so a
@@ -8046,6 +8049,9 @@ void VehicleSystem::update(float dt, const World& world)
 
         std::vector<std::pair<uint32_t, PhysicalEntity*>> activeCars;
         activeCars.reserve(mVehicles.size());
+        {
+        MimitaPerf::Scope prepareScope(
+            &MimitaPerf::counters().vehiclePrepareUs);
         for (VehicleState& state : mVehicles)
         {
             PhysicalEntity* entity =
@@ -8122,8 +8128,12 @@ void VehicleSystem::update(float dt, const World& world)
             rocketsim.setInfiniteBoost(state.id, state.infiniteBoost);
             activeCars.emplace_back(state.id, entity);
         }
+        }
 
         PhysicalEntity* ball = ArenaBall::find();
+        {
+        MimitaPerf::Scope stepSyncScope(
+            &MimitaPerf::counters().vehicleStepAndSyncUs);
         if (ball)
         {
             rocketsim.ensureBall(*ball);
@@ -8134,6 +8144,10 @@ void VehicleSystem::update(float dt, const World& world)
             ownershipFailure(backendError);
             return;
         }
+        }
+        {
+        MimitaPerf::Scope postSyncScope(
+            &MimitaPerf::counters().vehiclePostSyncUs);
         for (const auto& entry : activeCars)
         {
             VehicleState* state = find(entry.first);
@@ -8148,8 +8162,13 @@ void VehicleSystem::update(float dt, const World& world)
             state->wheelMask = 0;
             rl_physics::NativeCarConfig effectiveNative;
             uint64_t effectiveNativeRevision = 0;
-            const bool hasEffectiveNative = rocketsim.appliedNativeCarConfig(
+            bool hasEffectiveNative = false;
+            {
+            MimitaPerf::Scope configQueryScope(
+                &MimitaPerf::counters().nativeConfigQueryUs);
+            hasEffectiveNative = rocketsim.appliedNativeCarConfig(
                 entry.first, effectiveNative, effectiveNativeRevision);
+            }
             for (int wheel = 0; wheel < 4; ++wheel)
             {
                 if (rsState.wheelsWithContact[wheel])
@@ -8217,9 +8236,14 @@ void VehicleSystem::update(float dt, const World& world)
                     }
                     float geomHitDistance = reach;
                     glm::vec3 geomHitNormal(0.0f, 0.0f, 1.0f);
-                    const bool geomHit = raycastWorldCached(
+                    bool geomHit = false;
+                    {
+                    MimitaPerf::Scope raycastScope(
+                        &MimitaPerf::counters().wheelRaycastUs);
+                    geomHit = raycastWorldCached(
                         world, origin, axis, reach, geomHitDistance,
                         geomHitNormal);
+                    }
                     const glm::vec3 limit = origin + axis * reach;
                     ws.rayOrigin = origin;
                     ws.rayDirection = axis;
@@ -8319,8 +8343,12 @@ void VehicleSystem::update(float dt, const World& world)
                 traceInputFromState(*state), entry.second->velocity,
                 entry.second->angularVelocity,
                 traceNativeControls(rsState));
+            {
+            MimitaPerf::Scope presentationScope(
+                &MimitaPerf::counters().presentationUs);
             reduceRocketLeaguePresentationEvents(
                 *state, rsState, glm::vec3(entry.second->transform[3]), tick);
+            }
             state->engineRpm = state->engineOn
                 ? std::max(850.0f, std::min(6800.0f,
                     glm::length(state->originVelocity) * 180.0f)) : 0.0f;
@@ -8332,6 +8360,10 @@ void VehicleSystem::update(float dt, const World& world)
                 pollLocalBallCam(*state, static_cast<uint32_t>(tick));
             if (spec && state->presentationEnabled)
                 updateVehicleEngineAudio(*state, *spec, state->origin, tick);
+            if (vehicleTraceEnabled)
+            {
+            MimitaPerf::Scope carTraceScope(
+                &MimitaPerf::counters().traceJsonUs);
             structuredLogger.tryWriteEvent(
                 StructuredCategory::Physics, StructuredLevel::Trace,
                 "vehicle.physics.backend.sampled",
@@ -8380,10 +8412,14 @@ void VehicleSystem::update(float dt, const World& world)
                  {"has_flip", rsState.hasFlipOrJump()},
                  {"boost", state->boostCharge}},
                 __FILE__, __LINE__, __func__);
+            }
         }
-        if (ball)
+        if (ball && vehicleTraceEnabled)
         {
             const glm::vec3 position(ball->transform[3]);
+            {
+            MimitaPerf::Scope ballTraceScope(
+                &MimitaPerf::counters().traceJsonUs);
             structuredLogger.tryWriteEvent(
                 StructuredCategory::Physics, StructuredLevel::Trace,
                 "vehicle.physics.backend.sampled",
@@ -8418,6 +8454,8 @@ void VehicleSystem::update(float dt, const World& world)
                  {"difference_from_mimita",
                   "requires paired-backend scenario measurement"}},
                 __FILE__, __LINE__, __func__);
+            }
+        }
         }
         return;
     }

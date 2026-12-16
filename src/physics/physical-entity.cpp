@@ -8,6 +8,7 @@
 */
 
 #include "physics/physical-entity.h"
+#include "perf/vehicle-ai-tick-profiler.h"
 #include "audio/audio.h"
 #include "effects/effect-part.h"
 #include "game/gl-resource-bridge-module.h"
@@ -1613,6 +1614,8 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
 {
     if (dt <= 0.0f)
         return;
+    MimitaPerf::Scope advanceScope(
+        &MimitaPerf::counters().physicsAdvanceUs);
     static bool rigidSettleInitialized = false;
     static bool rigidSettleCompleted = false;
     static std::array<uint32_t, 2> rigidSettleIds{};

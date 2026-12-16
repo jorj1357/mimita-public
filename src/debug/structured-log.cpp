@@ -1,4 +1,5 @@
 #include "structured-log.h"
+#include "perf/vehicle-ai-tick-profiler.h"
 // cache-break 2026-12-06: force this TU to recompile after the
 // journal-telemetry namespace move; the previous cached object lacked the
 // MimitaTelemetry definitions that server-npcs.cpp references at link time.
@@ -1698,6 +1699,10 @@ void StructuredLogger::writeEvent(StructuredCategory category,
     if (!mInitialized || !shouldLog(category, level)) return;
     const int idx = static_cast<int>(category);
     if (idx < 0 || idx >= static_cast<int>(StructuredCategory::Count)) return;
+    // Attribute structured event construction and file writes to the server
+    // tick breakdown profiler without changing logging behavior.
+    MimitaPerf::Scope logScope(&MimitaPerf::counters().loggingUs);
+    ++MimitaPerf::counters().loggingEvents;
 
     const uint64_t sequence = mEventCounters[idx].fetch_add(
         1, std::memory_order_relaxed) + 1;
@@ -1744,6 +1749,8 @@ bool StructuredLogger::tryWriteEvent(StructuredCategory category,
             : !shouldLog(category, level))) return false;
     const int idx = static_cast<int>(category);
     if (idx < 0 || idx >= static_cast<int>(StructuredCategory::Count)) return false;
+    MimitaPerf::Scope logScope(&MimitaPerf::counters().loggingUs);
+    ++MimitaPerf::counters().loggingEvents;
 
     const uint64_t sequence = vehicleEvent
         ? gVehiclePhysicsEventSequence.fetch_add(1, std::memory_order_relaxed) + 1
