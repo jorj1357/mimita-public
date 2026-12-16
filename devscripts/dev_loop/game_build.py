@@ -1936,6 +1936,37 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         str(item.get("path", "")) for item in manifest_headers
         if not (source_snapshot / str(item.get("path", ""))).is_file()
     ]
+    if (missing_snapshot_headers
+            and snapshot_strategy in ("junction_overlay", "reused_published",
+                                      "reused_snapshot_revision")):
+        # A reused/junction snapshot can reference a base snapshot that was
+        # pruned or restored incompletely. Build this attempt's own snapshot
+        # from the verified mirror instead of compiling against a partial tree.
+        fallback_started = time.monotonic()
+        try:
+            attempt_snapshot = _snapshot_root(root, attempt_id)
+            if attempt_snapshot.exists():
+                _remove_snapshot_tree(attempt_snapshot)
+            source_snapshot = _create_source_snapshot(
+                root, source_mirror, attempt_id,
+                check_deadline=check_attempt_budget)
+            if str(metadata.get("kind") or "") != "preview":
+                _write_snapshot_manifest(source_snapshot, manifest)
+        except (OSError, RuntimeError, ValueError) as error:
+            return fail_attempt(
+                f"source snapshot fallback failed: {error}",
+                failed_phase="source_snapshot")
+        snapshot_strategy = "full_hardlink_fallback"
+        snapshot_fallback_reason = (
+            f"{len(missing_snapshot_headers)} manifest headers missing from "
+            f"prior snapshot")
+        missing_snapshot_headers = [
+            str(item.get("path", "")) for item in manifest_headers
+            if not (source_snapshot / str(item.get("path", ""))).is_file()
+        ]
+        set_driver_subphase(
+            "source_snapshot_fallback", "completed", fallback_started,
+            strategy=snapshot_strategy, reason=snapshot_fallback_reason)
     if missing_snapshot_headers:
         return fail_attempt(
             "source snapshot is missing manifest headers",

@@ -378,6 +378,31 @@ HealthbarRenderResult drawPlayerHealthbar(
     result.rendered = true;
     gTotalHealthbarsRendered++;
     if (isLiveWorld) gTotalLiveWorldHealthbars++;
+    {
+        // Bounded structured render evidence for the existing NPC/player
+        // healthbar path (VM-UI-15 regression); rate-limited across rendered
+        // bars so normal gameplay logging stays cheap.
+        static int sHealthbarEvidenceCounter = 0;
+        if ((sHealthbarEvidenceCounter++ % 30) == 0) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Important,
+                "healthbar.render", "player-nameplates",
+                "world-space healthbar submitted to UI text/rect batch", 0,
+                nlohmann::json{
+                    {"username", player.username},
+                    {"source", sourceTag},
+                    {"is_local", isLocalPlayer},
+                    {"is_enemy", isEnemy},
+                    {"anchor", {result.anchor.x, result.anchor.y, result.anchor.z}},
+                    {"screen", {result.screen.x, result.screen.y}},
+                    {"distance_m", result.distance},
+                    {"hp", player.currentHp},
+                    {"max_hp", player.maxHp},
+                    {"used_head_transform", result.usedHeadTransform},
+                    {"rendered", true}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
     if (StructuredLogger::instance().shouldLog(StructuredCategory::Healthbar, StructuredLevel::Trace))
         RPLXDEBUG("[HEALTHBAR] frame=? tick=? entity=%d name=%s source=%s hp=%d/%d dead=0 pos=(%.2f %.2f %.2f) rendered=YES reason=visible\n",
                   (int)(uintptr_t)&player, player.username.c_str(), sourceTag,

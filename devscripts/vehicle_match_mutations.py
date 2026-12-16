@@ -104,6 +104,34 @@ MUTATIONS = [
         "old": "    if processGoal(tick, ballObs, events) then return end",
         "new": "    if processGoal(tick, ballObs, events) then return end\n    if state.phase == PHASE_ACTIVE and not state.__mut_goal then\n        state.__mut_goal = true\n        state.blue_score = (tonumber(state.blue_score) or 0) + 1\n        emit(events, \"vehicle.goal.accepted\", {round = state.round, phase = state.phase, tick = tick, goal_id = \"\", scoring_team = \"blue\", blue_score = state.blue_score, orange_score = state.orange_score})\n    end",
     },
+    {
+        "id": "M-UI-WRONG-TEAM-COLOR",
+        "file": LUA,
+        "scenario": "devscripts/scenarios/vehicle_match_ui_2v2_v1.json",
+        "old": "        blue = {color = {0.25, 0.58, 1.0, 1.0}},",
+        "new": "        blue = {color = {1.0, 0.18, 0.16, 1.0}},",
+    },
+    {
+        "id": "M-UI-MISSING-NAMETAGS",
+        "file": LUA,
+        "scenario": "devscripts/scenarios/vehicle_match_ui_1v1_v1.json",
+        "old": "    local ok, err = mimita.world.set_labels(labels)",
+        "new": "    local ok, err = mimita.world.set_labels({})",
+    },
+    {
+        "id": "M-UI-STALE-ENTITY-ATTACHMENT",
+        "file": LUA,
+        "scenario": "devscripts/scenarios/vehicle_match_ui_2v2_v1.json",
+        "old": "    if lastNametagKey == key then return end\n    lastNametagKey = key",
+        "new": "    if lastNametagKey == key then return end\n    if lastNametagKey ~= nil and lastNametagKey ~= \"\" and #labels > 0 then return end\n    lastNametagKey = key",
+    },
+    {
+        "id": "M-UI-WRONG-PRESET-POPULATION",
+        "file": ROOT / "devscripts/dev-launch-modes.json",
+        "scenario": "devscripts/scenarios/vehicle_match_ui_2v2_v1.json",
+        "old": "\"MIMITA_VEHICLE_MATCH_PRESET\": \"2v2\"",
+        "new": "\"MIMITA_VEHICLE_MATCH_PRESET\": \"1v1\"",
+    },
 ]
 
 

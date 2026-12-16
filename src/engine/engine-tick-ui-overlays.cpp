@@ -722,6 +722,15 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                     uiDrawText(text.c_str(), uiScaleX(el->x), uiScaleY(el->y),
                                scale, el->getTextColorVec());
                 };
+                auto drawCenteredAtDesignX = [&](const char* id, const std::string& text) {
+                    const GuiElement* el = matchLayout.get(id);
+                    if (!el || !el->visible) return;
+                    const float scale = el->fontSize > 0.0f ? el->fontSize : 0.4f;
+                    const float w = uiMeasureText(text.c_str(), scale);
+                    const float cx = el->x > 0.0f ? uiScaleX(el->x) : uiScreenW() * 0.5f;
+                    uiDrawText(text.c_str(), cx - w * 0.5f, uiScaleY(el->y),
+                               scale, el->getTextColorVec());
+                };
                 auto textTemplate = [&](const char* id, const std::vector<std::pair<std::string, std::string>>& values) {
                     const GuiElement* el = matchLayout.get(id);
                     std::string text = el ? el->text : "";
@@ -814,7 +823,18 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                     if (!hint.empty())
                         drawCentered("objectiveHint", textTemplate("objectiveHint", {{"{hint}", hint}}));
                 }
-                if (matchLayout.get("scoreText")) {
+                if (matchLayout.get("blueScoreText") && matchLayout.get("redScoreText")) {
+                    drawCenteredAtDesignX("blueScoreText", textTemplate("blueScoreText", {
+                        {"{blue_name}", namedTeams ? match.teamName(0) : "BLUE"},
+                        {"{blue_score}", std::to_string(leftScore)},
+                        {"{orange_name}", namedTeams ? match.teamName(1) : "ORANGE"},
+                        {"{red_score}", std::to_string(leftScore)}}));
+                    drawCenteredAtDesignX("redScoreText", textTemplate("redScoreText", {
+                        {"{red_name}", namedTeams ? match.teamName(1) : "RED"},
+                        {"{orange_score}", std::to_string(rightScore)},
+                        {"{blue_score_alt}", std::to_string(rightScore)},
+                        {"{red_score}", std::to_string(rightScore)}}));
+                } else if (matchLayout.get("scoreText")) {
                     drawCentered("scoreText", textTemplate("scoreText", {
                         {"{red_name}", leftName}, {"{red_score}", std::to_string(leftScore)},
                         {"{blue_name}", rightName}, {"{blue_score}", std::to_string(rightScore)},
@@ -897,22 +917,23 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                                 (clamped % 60 < 10 ? "0" : "") + std::to_string(clamped % 60);
                         };
                         const int regSeconds = match.modeOvertime()
-                            ? (int)std::floor(std::max(0.0f, match.modeOvertimeSeconds()))
+                            ? 0
                             : (int)std::ceil(std::max(0.0f, match.modeRegulationSecondsLeft()));
-                        const std::string clockText = (match.modeOvertime() ? "+" : "") +
-                            formatClock(regSeconds);
+                        const int overtimeSeconds = match.modeOvertime()
+                            ? (int)std::floor(std::max(0.0f, match.modeOvertimeSeconds()))
+                            : 0;
                         if (matchLayout.get("matchTime")) {
                             drawCentered("matchTime", textTemplate("matchTime", {
                                 {"{minutes}", std::to_string(regSeconds / 60)},
                                 {"{seconds}", std::string(regSeconds % 60 < 10 ? "0" : "") +
                                               std::to_string(regSeconds % 60)},
-                                {"{time}", clockText},
-                                {"{clock}", clockText}}));
+                                {"{time}", formatClock(regSeconds)},
+                                {"{clock}", formatClock(regSeconds)}}));
                         }
                         if (match.modeOvertime() && matchLayout.get("overtimeText")) {
                             drawCentered("overtimeText", textTemplate("overtimeText", {
-                                {"{overtime}", formatClock(regSeconds)},
-                                {"{time}", clockText}}));
+                                {"{overtime}", formatClock(overtimeSeconds)},
+                                {"{time}", "+" + formatClock(overtimeSeconds)}}));
                         }
                         if (match.modePhaseLabel() == "GOAL_ANNOUNCEMENT" &&
                             !match.modeAnnouncement().empty() && matchLayout.get("goalText")) {
@@ -927,22 +948,37 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                                 {"{round}", std::to_string(match.roundNumber())}}));
                         }
                         if (matchLayout.get("yourTeamText")) {
+                            const GuiElement* teamEl = matchLayout.get("yourTeamText");
+                            const int localTeam = static_cast<int>(match.modeLocalTeam());
                             const char* teamLabel =
-                                match.modeLocalTeam() == 0 ? "BLUE" :
-                                (match.modeLocalTeam() == 1 ? "ORANGE" : "SPECTATOR");
-                            drawAt("yourTeamText", textTemplate("yourTeamText", {
-                                {"{team}", teamLabel}}));
+                                localTeam == 0 ? "BLUE" :
+                                (localTeam == 1 ? "RED" : "SPECTATOR");
+                            const glm::vec4 teamColor =
+                                localTeam == 0 ? glm::vec4(0.30f, 0.62f, 1.0f, 1.0f) :
+                                (localTeam == 1 ? glm::vec4(1.0f, 0.28f, 0.22f, 1.0f) :
+                                                  glm::vec4(0.82f, 0.82f, 0.86f, 0.95f));
+                            if (teamEl && teamEl->visible) {
+                                const std::string text = textTemplate("yourTeamText", {
+                                    {"{team}", teamLabel},
+                                    {"{team_color_name}", localTeam == 1 ? "RED" : teamLabel}});
+                                const float scale = teamEl->fontSize > 0.0f ? teamEl->fontSize : 0.36f;
+                                uiDrawText(text.c_str(), uiScaleX(teamEl->x), uiScaleY(teamEl->y),
+                                           scale, teamColor);
+                            }
                         }
                         static uint32_t sVmHudLogTick = 0;
                         static int sVmLogBlue = -1, sVmLogOrange = -1;
                         static int sVmLogRound = -1;
                         static bool sVmLogOvertime = false;
+                        static int sVmLogLocalTeam = -2;
                         static std::string sVmLogPhase;
+                        const int localTeamCode = static_cast<int>(match.modeLocalTeam());
                         const bool hudChanged = leftScore != sVmLogBlue ||
                             rightScore != sVmLogOrange ||
                             (int)match.roundNumber() != sVmLogRound ||
                             match.modeOvertime() != sVmLogOvertime ||
-                            match.modePhaseLabel() != sVmLogPhase;
+                            match.modePhaseLabel() != sVmLogPhase ||
+                            localTeamCode != sVmLogLocalTeam;
                         if ((hudChanged || arenaTick >= sVmHudLogTick + 60u) && arenaTick > 0) {
                             sVmHudLogTick = arenaTick;
                             sVmLogBlue = leftScore;
@@ -950,6 +986,10 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                             sVmLogRound = (int)match.roundNumber();
                             sVmLogOvertime = match.modeOvertime();
                             sVmLogPhase = match.modePhaseLabel();
+                            sVmLogLocalTeam = localTeamCode;
+                            const char* localTeamLabel =
+                                localTeamCode == 0 ? "BLUE" :
+                                (localTeamCode == 1 ? "RED" : "SPECTATOR");
                             StructuredLogger::instance().writeEvent(
                                 StructuredCategory::Duel, StructuredLevel::Important,
                                 "vehicle.match.client_hud", match.mode(),
@@ -957,14 +997,22 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                                 arenaTick,
                                 {{"blue_score", leftScore},
                                  {"orange_score", rightScore},
+                                 {"red_score", rightScore},
                                  {"round", match.roundNumber()},
                                  {"phase", match.modePhaseLabel()},
                                  {"epoch", match.modeEpoch()},
                                  {"overtime", match.modeOvertime()},
                                  {"regulation_seconds_left", match.modeRegulationSecondsLeft()},
                                  {"overtime_seconds", match.modeOvertimeSeconds()},
+                                 {"overtime_seconds_left", match.modeOvertimeSeconds()},
+                                 {"kickoff_seconds_left", match.countdownSecondsLeft()},
                                  {"announcement", match.modeAnnouncement()},
-                                 {"local_team", (int)match.modeLocalTeam()},
+                                 {"local_team", localTeamCode},
+                                 {"local_team_label", localTeamLabel},
+                                 {"hud_rendered", true},
+                                 {"scoreboard_rendered", true},
+                                 {"timer_rendered", true},
+                                 {"team_indicator_rendered", true},
                                  {"server_tick", arenaTick}});
                         }
                     }
@@ -1026,14 +1074,15 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
 
                 if (!match.waveBannerVisible() &&
                     (match.phase() == MimitaNet::DUEL_PHASE_COUNTDOWN ||
-                     match.goVisible())) {
+                     (match.mode() != "vehicle_match" && match.goVisible()))) {
                     const GuiElement* countdownElement = matchLayout.get("countdownText");
                     const float secondsLeft = match.countdownSecondsLeft();
                     const int number = std::max(1, (int)std::ceil(secondsLeft));
                     // The client wall-clock deadline can show GO at the exact
                     // end of the countdown even if the server is stalled.
                     const std::string countdownText =
-                        (match.goVisible() || match.countdownElapsed())
+                        ((match.mode() != "vehicle_match" && match.goVisible()) ||
+                         match.countdownElapsed())
                         ? (countdownElement && !countdownElement->goText.empty() ? countdownElement->goText : "GO!!!")
                         : textTemplate("countdownText", {{"{countdown}", std::to_string(number)}});
                     drawCentered("countdownText", countdownText);
@@ -1134,7 +1183,8 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
 
                 // ── Round-based modes: active round timer + result strings ──
                 if (namedTeams) {
-                    if (match.phase() == MimitaNet::DUEL_PHASE_ACTIVE &&
+                    if (match.mode() != "vehicle_match" &&
+                        match.phase() == MimitaNet::DUEL_PHASE_ACTIVE &&
                         match.roundSeconds() > 0.0f && !objectivePlanted) {
                         const int left = std::max(0, (int)std::ceil(match.roundTimerLeft()));
                         drawCentered("matchTime", textTemplate("matchTime", {

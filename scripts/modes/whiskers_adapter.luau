@@ -441,9 +441,14 @@ local function spawnBot(key, team, slot, ownerId, modelId)
     local chosenObs = nil
     local bestScore = -1
     for _, h in ipairs(handles) do
-        if not used[h.id] then
+        -- Explicit blue bots spawn their own car instead of claiming authored
+        -- arena cars: the authored blue car is reserved for the human seat so
+        -- multi-bot Vehicle Match presets auto-seat the human before kickoff.
+        if team ~= "blue" and not used[h.id] then
             local obs = mimita.vehicle.observe(h)
-            if obs and obs.controller and obs.controller.kind == "none" then
+            -- Never claim an authored blue-side car: it is reserved for the
+            -- human seat; explicit blue bots spawn their own car instead.
+            if obs and obs.team ~= "blue" and obs.controller and obs.controller.kind == "none" then
                 local score = 1
                 if team == "auto" then
                     if obs.team == "orange" then score = 2 end
@@ -460,7 +465,7 @@ local function spawnBot(key, team, slot, ownerId, modelId)
     end
     local spawned = false
     if not chosen then
-        local pos = spawnPose(team, slot)
+        local pos = spawnPose(team, team == "blue" and (slot + 1) or slot)
         local yaw = (team == "orange") and 180.0 or 0.0
         chosen = mimita.vehicle.spawn({
             template = "octane_rl", position = pos, yaw = yaw,

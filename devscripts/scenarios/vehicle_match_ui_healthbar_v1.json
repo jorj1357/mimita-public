@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_ui_healthbar_v1",
+  "description": "VM-UI-15 regression: existing world-space NPC/player healthbar path still renders through player-nameplates.cpp (structured healthbar.render event plus screenshot) after adding the generic vehicle label capability. config/healthbar.json defaults max_distance to 0.01 (bars intentionally off); the healthbar check temporarily raises max_distance and restores the exact bytes in a finally block.",
+  "launch": {
+    "game_generation": 1349,
+    "launch_mode": "41",
+    "profile": "tdm-melee-validation",
+    "map": "dust2cyberiav4",
+    "weapon_set": "31",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "VM-UI-15 visible healthbar path regression screenshot"
+  },
+  "setup": [
+    {"id": "client", "wait_for_event": "game.host.probe.started", "timeout_seconds": 90},
+    {"id": "active", "wait_for_event": "network.mode.start", "timeout_seconds": 120, "where": {"stage": "active"}}
+  ],
+  "steps": [
+    {"id": "spawn_npcs", "command": "npc_spawn_near", "args": ["4", "2"], "delay_ms_after": 2500},
+    {"id": "shot", "command": "screenshot_at_tick", "args": ["now", "vm_ui_healthbar_npc"], "delay_ms_after": 600},
+    {"id": "settle", "wait_seconds": 1.0}
+  ],
+  "assertions": [
+    {"id": "VM-UI-15-NPC-SPAWN", "type": "event_present", "event": "npc.spawn.resolved"},
+    {"id": "VM-UI-15-HEALTHBAR-RENDER", "type": "event_present", "event": "healthbar.render",
+     "where": {"rendered": true, "source": "live_world"}},
+    {"id": "VM-UI-15-SHOT", "type": "event_present", "event": "agent.screenshot.captured",
+     "where": {"result": "captured"}},
+    {"id": "VM-UI-15-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180,
+  "expected_behavior": "Spawning NPCs near the local player in TDM still evaluates and renders the existing player-nameplates world-space healthbars when enabled by temporary config hot reload (structured healthbar.render evidence) with no crash."
+}

@@ -45,6 +45,9 @@
 #include "gui/hud/player-nameplates.h"
 #include "gui/hud/healthbar-config.h"
 #include "gui/hud/chat-bubble.h"
+#include "gui/hud/world-labels.h"
+#include "vehicles/vehicle-system.h"
+#include "physics/physical-entity.h"
 #include "rpg/rpg-profile-store.h"
 #include "rpg/rpg-shop.h"
 #include "gui/hud/chat-window.h"
@@ -1048,6 +1051,17 @@ void engineTickUIGameHUD(Engine& engine, float dt)
             drawPlayerHealthbar(npc.body, camera, "npc-hp", "live_world",
                                 enemyHealthbarForActor(npc.id));
         }
+    }
+
+    // Generic Lua-configured world-space labels (vehicle nametags etc.). The
+    // native renderer resolves entity attachments and projects anchors through
+    // the same DebugVis::projectToScreen + uiDrawText path used by
+    // player-nameplates.cpp; no per-label render pipeline is created.
+    if (!replayPlaybackActive && !mimita::game::replayExportRenderModeRef()) {
+        WorldLabels::renderWorldLabels(
+            camera, mpContext.localPlayerId,
+            VehicleSystem::instance().localVehicleId(),
+            static_cast<uint32_t>(PhysicalEntitySystem::instance().simulationTick()));
     }
 
     if (!mimita::game::replayExportRenderModeRef() || ReplayExportUI::showChatBubbles()) {

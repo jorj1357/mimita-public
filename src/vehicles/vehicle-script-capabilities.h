@@ -81,4 +81,8 @@ void markModeFault(const std::string& reason);
 
 json announce(const std::string& text, double seconds, uint32_t tick);
 
+// Generic presentation-only world-space labels (server publishes definitions;
+// clients resolve entity attachment, projection and rendering).
+bool setWorldLabels(const json& labelsArg, uint32_t tick, std::string* error);
+
 } // namespace VehicleScriptCapabilities

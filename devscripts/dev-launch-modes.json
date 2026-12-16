@@ -1219,7 +1219,7 @@
       "require_mode_start": true
     },
     "83": {
-      "name": "Vehicle Match",
+      "name": "Vehicle Match 1v1",
       "server_args": [
         "--mode",
         "vehicle_match",
@@ -1233,7 +1233,60 @@
       ],
       "env": {
         "MIMITA_INPUT_CAPTURE": "always",
-        "MIMITA_NPC_NAV_PREWARM": "0"
+        "MIMITA_NPC_NAV_PREWARM": "0",
+        "MIMITA_VEHICLE_MATCH_PRESET": "1v1"
+      },
+      "map": "rl_arena",
+      "expect_map": "rl_arena",
+      "expect_mode": "vehicle_match",
+      "expect_gamemode": "vehicle_match",
+      "expect_npcs": 0,
+      "require_client_connection": true,
+      "require_mode_start": false
+    },
+    "84": {
+      "name": "Vehicle Match 2v2",
+      "server_args": [
+        "--mode",
+        "vehicle_match",
+        "--gamemode",
+        "vehicle_match",
+        "--no-npcs"
+      ],
+      "client_args": [
+        "--map",
+        "rl_arena"
+      ],
+      "env": {
+        "MIMITA_INPUT_CAPTURE": "always",
+        "MIMITA_NPC_NAV_PREWARM": "0",
+        "MIMITA_VEHICLE_MATCH_PRESET": "2v2"
+      },
+      "map": "rl_arena",
+      "expect_map": "rl_arena",
+      "expect_mode": "vehicle_match",
+      "expect_gamemode": "vehicle_match",
+      "expect_npcs": 0,
+      "require_client_connection": true,
+      "require_mode_start": false
+    },
+    "85": {
+      "name": "Vehicle Match 3v3",
+      "server_args": [
+        "--mode",
+        "vehicle_match",
+        "--gamemode",
+        "vehicle_match",
+        "--no-npcs"
+      ],
+      "client_args": [
+        "--map",
+        "rl_arena"
+      ],
+      "env": {
+        "MIMITA_INPUT_CAPTURE": "always",
+        "MIMITA_NPC_NAV_PREWARM": "0",
+        "MIMITA_VEHICLE_MATCH_PRESET": "3v3"
       },
       "map": "rl_arena",
       "expect_map": "rl_arena",

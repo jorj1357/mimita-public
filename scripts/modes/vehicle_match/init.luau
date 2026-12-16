@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities vehicle.list, vehicle.observe, vehicle.claim_controller, vehicle.release_controller, vehicle.set_controls, vehicle.set_input_gate, vehicle.set_boost_policy, vehicle.reset, vehicle.spawn, vehicle.despawn, vehicle.pads, vehicle.bot_config, ball.observe, ball.reset, team.set, team.roster, score.get, score.set, mode.commit, mode.read, ui.announce, log.info, log.warn, world.get_time
+-- @capabilities vehicle.list, vehicle.observe, vehicle.claim_controller, vehicle.release_controller, vehicle.set_controls, vehicle.set_input_gate, vehicle.set_boost_policy, vehicle.reset, vehicle.spawn, vehicle.despawn, vehicle.pads, vehicle.bot_config, ball.observe, ball.reset, team.set, team.roster, score.get, score.set, mode.commit, mode.read, ui.announce, log.info, log.warn, world.get_time, world.set_labels
 -- Lua-owned Vehicle Match state machine (issue-e861af9f7a13).
 -- Owns default roster, phases, timers, scoring, kickoff, overtime, winner
 -- determination, continuous round progression, roster staging and HUD state.
@@ -17,6 +17,32 @@ local KICKOFF_TICKS = 3 * 60
 local GOAL_TICKS = 1 * 60
 local ROUND_COMPLETE_TICKS = 3 * 60
 local REGULATION_TICKS = 5 * 60 * 60
+
+-- Lua-owned floating vehicle nametag presentation configuration
+-- (issue-e861af9f7a13 VM-UI-06..14). Native rendering stays generic: it
+-- resolves entity attachment, projects the anchor through the existing
+-- player-nameplate projection path, clamps size with distance and draws
+-- outlined text through the shared UI text batch. Internal team id "orange"
+-- keeps its protocol/command compatibility and is presented in red.
+local NAMETAG_CONFIG = {
+    enabled = true,
+    outline = true,
+    outline_color = {0.0, 0.0, 0.0, 1.0},
+    height_m = 1.85,
+    font_scale_near = 0.34,
+    font_scale_far = 0.40,
+    near_distance_m = 12.0,
+    far_distance_m = 95.0,
+    max_distance_m = 260.0,
+    fade_start_distance_m = 190.0,
+    fade_end_distance_m = 260.0,
+    min_alpha = 0.90,
+    hide_local_vehicle = true,
+    teams = {
+        blue = {color = {0.25, 0.58, 1.0, 1.0}},
+        orange = {color = {1.0, 0.18, 0.16, 1.0}},
+    },
+}
 
 -- rl_arena authored bounds/goals (world metres) matching config/maps/rl_arena.json.
 local BALL_SPAWN = {0.0, 0.0, 0.9525}
@@ -192,6 +218,7 @@ local initializedEventPending = false
 local waitingForHumanLogged = false
 local labApplied = ""
 local previousBall = nil
+local lastNametagKey = nil
 
 local function vehicleKey(h)
     return tostring(h.id) .. ":" .. tostring(h.generation)
@@ -993,7 +1020,7 @@ local function advanceIntermission(dt, tick, events, cfg)
     -- Default Vehicle Match is 1 human blue vs 1 Whiskers orange. Hold the
     -- 10 s intermission clock until the local human is actually seated so a
     -- slow client startup cannot miss the first kickoff/intermission window.
-    if cfg and cfg.auto == true then
+    if cfg and (cfg.auto == true or cfg.wait_for_human == true) then
         local humanSeen = false
         for _, v in ipairs(vehicles) do
             if v.controller == "human" then humanSeen = true break end
@@ -1225,6 +1252,57 @@ local function reflectTeamChanges(tick, events, vehicles)
     end
 end
 
+local function syncNametagLabels(vehicles)
+    local labels = {}
+    local keys = {}
+    for _, v in ipairs(vehicles) do
+        local team = v.team
+        if (team == "blue" or team == "orange") and v.controller ~= "none" then
+            local teamCfg = NAMETAG_CONFIG.teams[team] or NAMETAG_CONFIG.teams.blue
+            local chassisId = tonumber(v.obs and v.obs.chassis_network_id) or 0
+            local hideForActor = (v.controller == "human") and
+                (tonumber(v.controller_id) or 0) or 0
+            labels[#labels + 1] = {
+                id = "vehicle:" .. tostring(v.id),
+                entity_kind = "vehicle",
+                entity_id = v.id,
+                chassis_network_id = chassisId,
+                text = tostring(v.name or ("Vehicle " .. tostring(v.id))),
+                tag = team .. "|r" .. tostring(state.round or 1),
+                color = teamCfg.color,
+                outline = NAMETAG_CONFIG.outline,
+                outline_color = NAMETAG_CONFIG.outline_color,
+                visible = NAMETAG_CONFIG.enabled == true,
+                height_m = NAMETAG_CONFIG.height_m,
+                font_scale_near = NAMETAG_CONFIG.font_scale_near,
+                font_scale_far = NAMETAG_CONFIG.font_scale_far,
+                near_distance_m = NAMETAG_CONFIG.near_distance_m,
+                far_distance_m = NAMETAG_CONFIG.far_distance_m,
+                max_distance_m = NAMETAG_CONFIG.max_distance_m,
+                fade_start_distance_m = NAMETAG_CONFIG.fade_start_distance_m,
+                fade_end_distance_m = NAMETAG_CONFIG.fade_end_distance_m,
+                min_alpha = NAMETAG_CONFIG.min_alpha,
+                hide_for_actor_id = hideForActor,
+                hide_local_vehicle = NAMETAG_CONFIG.hide_local_vehicle == true,
+            }
+            keys[#keys + 1] = string.format("%d:%s:%s:%s:%d:%d:%d", v.id,
+                tostring(v.name or ""), team, tostring(v.controller),
+                tostring(v.controller_id or 0), chassisId,
+                tonumber(state.round or 1) or 1)
+        end
+    end
+    local key = table.concat(keys, ";")
+    if lastNametagKey == key then return end
+    lastNametagKey = key
+    local ok, err = mimita.world.set_labels(labels)
+    if not ok then
+        -- Retry on the next roster change; never hide gameplay on a failed
+        -- presentation update. Native logs the rejection reason.
+        lastNametagKey = nil
+        mimita.log.warn("vehicle_match world.set_labels failed: " .. tostring(err))
+    end
+end
+
 local cachedTimeScale = 1
 local cachedSoakUntilRound = 0
 local timeScalePollTick = -1000
@@ -1266,10 +1344,19 @@ mimita.on_tick(function()
     local cfg = mimita.vehicle.bot_config()
     if initializedEventPending then
         initializedEventPending = false
+        local initBlueBots = tonumber(cfg and cfg.blue and cfg.blue.count) or 0
+        local initOrangeBots = tonumber(cfg and cfg.orange and cfg.orange.count) or 0
+        if cfg and cfg.auto == true then
+            initOrangeBots = math.max(initOrangeBots, 1)
+        end
         emit(events, "vehicle.match.initialized", {
             mode = "vehicle_match", map = "rl_arena", round = state.round,
             default_blue = "human", default_orange_bot = "whiskers_v5",
             regulation_seconds = 300.0, intermission_seconds = 10.0,
+            preset = tostring(cfg and cfg.preset or ""),
+            auto = cfg and cfg.auto == true or false,
+            blue_bots = initBlueBots,
+            orange_bots = initOrangeBots,
         })
         emit(events, "vehicle.match.phase_changed", {
             round = state.round, from = "", to = PHASE_INTERMISSION,
@@ -1282,6 +1369,7 @@ mimita.on_tick(function()
     local vehicles = readAllVehicles(cfg)
     reflectTeamChanges(tick, events, vehicles)
     enforceStagedVehicles(tick, events, vehicles)
+    syncNametagLabels(vehicles)
     local ballObs = mimita.ball.observe()
     if not ballObs then
         if #events > 0 then commit(events, tick) end

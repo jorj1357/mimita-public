@@ -49,6 +49,7 @@
 #include "gui/hud/chat-history.h"
 #include "gui/hud/chat-window.h"
 #include "gui/hud/chat-bubble.h"
+#include "gui/hud/world-labels.h"
 #include "world/world.h"
 #include "entities/player.h"
 #include "impact/destructible-async-cut.h"
@@ -443,6 +444,11 @@ void applyCompletedLuauSnapshot(MultiplayerContext& ctx, uint8_t kind,
                                                  revisionText);
         return;
     }
+    if (kind == WorldLabels::kSnapshotKind)
+    {
+        WorldLabels::applyClientSnapshot(payload, revision, ctx.tick);
+        return;
+    }
     // Interactions: presentation-only prompts. The server stays the
     // activation authority; F still reaches it through the input packet.
     const std::string owner = "luau-remote";
@@ -509,7 +515,8 @@ void processLuauSnapshotPacket(MultiplayerContext& ctx,
     const uint32_t chunkBytes = packet.chunkBytes;
     const uint32_t totalBytes = packet.totalBytes;
     if ((packet.snapshotKind != LUAU_SNAPSHOT_KIND_CLIENT_PROJECT &&
-         packet.snapshotKind != LUAU_SNAPSHOT_KIND_INTERACTIONS) ||
+         packet.snapshotKind != LUAU_SNAPSHOT_KIND_INTERACTIONS &&
+         packet.snapshotKind != WorldLabels::kSnapshotKind) ||
         chunkBytes > sizeof(packet.data) || totalBytes == 0 ||
         totalBytes > LUAU_SNAPSHOT_MAX_BYTES ||
         packet.offset > totalBytes ||

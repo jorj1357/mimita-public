@@ -1,0 +1,23 @@
+{
+  "name": "vehicle-match-1v1",
+  "launch_mode": 83,
+  "launch_visibility": "visible",
+  "map": "rl_arena",
+  "map_selection": "configured",
+  "allowed_maps_file": "config/gamemode-good-maps.json",
+  "mode": "vehicle_match",
+  "gamemode": "vehicle_match",
+  "weapon_set": 2,
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "Vehicle Match 1v1 Dev",
+  "server_name": "Vehicle Match 1v1 Dev Server",
+  "server_bind": "127.0.0.1:0",
+  "join_via_room_code": true,
+  "require_client_connection": true,
+  "require_mode_start": false,
+  "require_local_driver": true,
+  "max_mimita_processes": 2
+}

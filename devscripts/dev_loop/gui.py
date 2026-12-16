@@ -3211,6 +3211,34 @@ def run(status_provider: Callable[[], dict],
     options_button.grid(row=0, column=2, sticky="ew", padx=(3, 0))
     button(controls, "Restart GUI", restart_gui).grid(
         row=0, column=3, sticky="ew", padx=(3, 0))
+
+    # Direct Vehicle Match launch presets. Each button selects the matching
+    # launch mode and immediately sends the normal dashboard launch request;
+    # the server-side preset config initializes AI/teams without commands.
+    preset_controls = tk.Frame(content, bg=BLACK)
+    preset_controls.grid(row=8, column=0, sticky="ew", pady=(3, 0))
+    for column in range(3):
+        preset_controls.grid_columnconfigure(column, weight=1)
+
+    def launch_vehicle_preset(mode_id: str, label: str) -> None:
+        action_status.configure(text=f"{label}: selecting preset and launching")
+        send("set-launch-mode", launch_mode=mode_id)
+        send("build-or-launch")
+
+    for column, (mode_id, preset_label) in enumerate((
+            ("83", "Vehicle Match 1v1"),
+            ("84", "Vehicle Match 2v2"),
+            ("85", "Vehicle Match 3v3"))):
+        preset_button = button(
+            preset_controls, preset_label,
+            lambda selected=mode_id, text=preset_label:
+            launch_vehicle_preset(selected, text))
+        preset_button.grid(row=0, column=column, sticky="ew",
+                           padx=(0 if column == 0 else 2,
+                                 0 if column == 2 else 2))
+        if os.environ.get("MIMITA_DEV_LOOP_GUI_TEST_ACTION") == f"launch_preset_{mode_id}":
+            os.environ.pop("MIMITA_DEV_LOOP_GUI_TEST_ACTION", None)
+            root.after(250, preset_button.invoke)
     options_menu = tk.Menu(root, tearoff=False, bg=BLACK, fg=RED,
                            activebackground="#330000", activeforeground=WHITE,
                            bd=1, relief="raised", font=(family, 10))

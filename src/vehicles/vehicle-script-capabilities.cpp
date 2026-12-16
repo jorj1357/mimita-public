@@ -5,6 +5,7 @@
 #include "debug/structured-log.h"
 #include "gamemode/arena-ball.h"
 #include "gamemode/map-config.h"
+#include "gui/hud/world-labels.h"
 #include "network/server-gamemode.h"
 #include "network/server.h"
 #include "network/schema/packet-gamemode.h"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -90,6 +92,50 @@ struct BotTeamSetting {
 };
 BotTeamSetting gBotTeam[2];
 bool gBotLegacyAuto = true;
+std::once_flag gPresetOnce;
+std::string gLaunchPreset;
+bool gPresetWaitForHuman = false;
+
+// Dev-loop launch presets (modes 83/84/85) carry the requested roster through
+// the existing environment bridge so no post-launch terminal command is
+// required. Explicit vehicle_bots/vehicle_team commands still override the
+// mutable roster normally afterwards.
+void initializeLaunchPreset()
+{
+    std::call_once(gPresetOnce, []() {
+        const char* env = std::getenv("MIMITA_VEHICLE_MATCH_PRESET");
+        const std::string preset = env ? std::string(env) : std::string();
+        if (preset != "1v1" && preset != "2v2" && preset != "3v3")
+            return;
+        gLaunchPreset = preset;
+        gPresetWaitForHuman = true;
+        gBotLegacyAuto = (preset == "1v1");
+        gBotTeam[0] = BotTeamSetting{};
+        gBotTeam[1] = BotTeamSetting{};
+        if (preset == "2v2") {
+            gBotTeam[0].count = 1;
+            gBotTeam[1].count = 2;
+        } else if (preset == "3v3") {
+            gBotTeam[0].count = 2;
+            gBotTeam[1].count = 3;
+        }
+        const int effectiveBlueBots = gBotTeam[0].count;
+        const int effectiveOrangeBots = gBotTeam[1].count +
+            (gBotLegacyAuto ? 1 : 0);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "vehicle.match.preset_configured", preset,
+            "dev-loop launch preset configured the initial Vehicle Match roster",
+            0,
+            json{{"preset", preset},
+                 {"blue_bots", effectiveBlueBots},
+                 {"orange_bots", effectiveOrangeBots},
+                 {"model", gBotTeam[0].model},
+                 {"legacy_auto", gBotLegacyAuto},
+                 {"wait_for_human", gPresetWaitForHuman}},
+            __FILE__, __LINE__, __FUNCTION__);
+    });
+}
 
 bool repoFileExists(const std::string& relative)
 {
@@ -250,17 +296,36 @@ json handleJson(uint32_t vehicleId)
 
 int teamIndexForVehicle(const VehicleState& state)
 {
+    // Authoritative human team membership always wins over stale authored-car
+    // side or a previous bot team override left on the vehicle. This keeps
+    // nametag/HUD colors correct after vehicle_team switches and when a human
+    // auto-seats into a formerly bot-owned authored car.
+    const VehicleControlOwner owner =
+        VehicleSystem::instance().controlOwnerForScript(state.id);
+    uint32_t driver = static_cast<uint32_t>(std::max(0, state.driverActorId));
+    if (driver == 0 && owner.kind == VehicleOwnerKind::Human && owner.id != 0)
+        driver = static_cast<uint32_t>(owner.id);
+    const ServerGamemodeState& d = serverGamemodeState();
+    if (owner.kind == VehicleOwnerKind::Human) {
+        if (driver != 0) {
+            auto it = d.communityTeams.find(driver);
+            if (it != d.communityTeams.end())
+                return it->second;
+        }
+        // Unassigned active humans default to the blue team.
+        return 0;
+    }
     {
         std::lock_guard<std::mutex> lock(gStateMutex);
         auto overrideIt = gVehicleTeamOverride.find(state.id);
         if (overrideIt != gVehicleTeamOverride.end())
             return overrideIt->second;
     }
-    const uint32_t driver = static_cast<uint32_t>(std::max(0, state.driverActorId));
-    const ServerGamemodeState& d = serverGamemodeState();
-    auto it = d.communityTeams.find(driver);
-    if (it != d.communityTeams.end())
-        return it->second;
+    if (driver != 0) {
+        auto it = d.communityTeams.find(driver);
+        if (it != d.communityTeams.end())
+            return it->second;
+    }
     return state.spawnOrigin.x < 0.0f ? 0 : 1;
 }
 
@@ -1200,9 +1265,12 @@ json modeHud()
 
 json botConfig()
 {
+    initializeLaunchPreset();
     std::lock_guard<std::mutex> lock(gStateMutex);
     return json{
         {"auto", gBotLegacyAuto},
+        {"preset", gLaunchPreset},
+        {"wait_for_human", gPresetWaitForHuman},
         {"blue", {{"count", gBotTeam[0].count}, {"model", gBotTeam[0].model}}},
         {"orange", {{"count", gBotTeam[1].count}, {"model", gBotTeam[1].model}}},
     };
@@ -1210,6 +1278,7 @@ json botConfig()
 
 bool applyVehicleBotsCommand(const std::string& args, uint32_t tick, std::string* message)
 {
+    initializeLaunchPreset();
     std::istringstream stream(args);
     std::string first;
     stream >> first;
@@ -1333,6 +1402,7 @@ bool applyVehicleBotsCommand(const std::string& args, uint32_t tick, std::string
 bool setPlayerTeam(uint32_t actorId, const std::string& team, uint32_t tick,
                    std::string* message)
 {
+    initializeLaunchPreset();
     const int teamIdx = teamFromName(team);
     if (actorId == 0 || teamIdx == -2) {
         if (message) *message = "rejected: usage vehicle_team blue|orange|spectator";
@@ -1388,6 +1458,7 @@ bool setPlayerTeam(uint32_t actorId, const std::string& team, uint32_t tick,
 
 std::string vehicleRosterReport()
 {
+    initializeLaunchPreset();
     ServerPlayersMap* players = nullptr;
     BotTeamSetting teamBots[2];
     bool legacyAuto = true;
@@ -1484,6 +1555,11 @@ json announce(const std::string& text, double seconds, uint32_t tick)
     emit("vehicle.ui.announce", "announce", "HUD announcement queued", tick,
          json{{"event_id", id}, {"text", trimmed}, {"seconds", clamped}});
     return json{{"event_id", id}, {"text", trimmed}, {"seconds", clamped}};
+}
+
+bool setWorldLabels(const json& labelsArg, uint32_t tick, std::string* error)
+{
+    return WorldLabels::setServerLabels(labelsArg, tick, error);
 }
 
 } // namespace VehicleScriptCapabilities

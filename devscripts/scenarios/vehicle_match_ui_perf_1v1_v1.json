@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_ui_perf_1v1_v1",
+  "description": "UI nametag performance sample on the direct Vehicle Match 1v1 preset: 12 s active play with 1v1 roster and Lua-configured world-space nametags; journal includes world.labels.render_window cost plus existing server/client benchmarks.",
+  "launch": {
+    "game_generation": 1349,
+    "launch_mode": "83",
+    "profile": "vehicle-match-1v1",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless",
+    "visible_reason": ""
+  },
+  "setup": [
+    {
+      "id": "initialized",
+      "wait_for_event": "vehicle.match.initialized",
+      "timeout_seconds": 60,
+      "where": {
+        "mode": "vehicle_match",
+        "preset": "1v1"
+      }
+    },
+    {
+      "id": "kickoff",
+      "wait_for_event": "vehicle.match.kickoff_started",
+      "timeout_seconds": 80,
+      "where": {
+        "frozen": true
+      }
+    },
+    {
+      "id": "active",
+      "wait_for_event": "vehicle.match.phase_changed",
+      "timeout_seconds": 25,
+      "where": {
+        "to": "ACTIVE"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "sample",
+      "wait_seconds": 12
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "vehicle_match_ui_perf_1v1_end"
+      ],
+      "delay_ms_after": 200
+    }
+  ],
+  "assertions": [
+    {
+      "id": "UI-PERF-INIT",
+      "type": "event_present",
+      "event": "vehicle.match.initialized",
+      "where": {
+        "mode": "vehicle_match",
+        "preset": "1v1"
+      }
+    },
+    {
+      "id": "UI-PERF-TAGS",
+      "type": "event_present",
+      "event": "world.label.render",
+      "where": {
+        "rendered": true
+      }
+    },
+    {
+      "id": "UI-PERF-WINDOW",
+      "type": "event_present",
+      "event": "world.labels.render_window"
+    },
+    {
+      "id": "UI-PERF-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 160,
+  "expected_behavior": "Preset match reaches active play and records actual nametag render submissions plus a bounded world-label render cost window with no crash."
+}

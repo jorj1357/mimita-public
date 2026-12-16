@@ -26,6 +26,7 @@
 
 #include "luau/luau-script-host.h"
 #include "vehicles/vehicle-script-capabilities.h"
+#include "gui/hud/world-labels.h"
 #include "network/packets.h"
 #include "network/server.h"
 #include "entities/actor-body.h"
@@ -3468,11 +3469,19 @@ void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
 {
     std::string jsonText;
     std::uint64_t revision = 0;
-    if (!LuauScriptHost::interactionsSnapshot(jsonText, revision))
-        return;
-    serverSendLuauSnapshotToPlayer(sock, player,
-                                   LUAU_SNAPSHOT_KIND_INTERACTIONS, jsonText,
-                                   revision, tick, totalPacketsOut);
+    if (LuauScriptHost::interactionsSnapshot(jsonText, revision))
+        serverSendLuauSnapshotToPlayer(sock, player,
+                                       LUAU_SNAPSHOT_KIND_INTERACTIONS, jsonText,
+                                       revision, tick, totalPacketsOut);
+    // Generic world-space presentation labels use the same reliable snapshot
+    // transport (kind 3). A newly joined client receives the current registry;
+    // subsequent changes are broadcast from serverTickLuauSnapshots below.
+    std::string worldLabelJson;
+    std::uint64_t worldLabelRevision = 0;
+    if (WorldLabels::currentServerSnapshot(worldLabelJson, worldLabelRevision))
+        serverSendLuauSnapshotToPlayer(sock, player,
+                                       WorldLabels::kSnapshotKind, worldLabelJson,
+                                       worldLabelRevision, tick, totalPacketsOut);
 }
 
 // Called from the publish phase every tick: broadcast snapshot changes the
@@ -3499,6 +3508,16 @@ void serverTickLuauSnapshots(
             serverSendLuauSnapshotToPlayer(
                 sock, kv.second, LUAU_SNAPSHOT_KIND_INTERACTIONS, jsonText,
                 interactionsRevision, tick, totalPacketsOut);
+    }
+    std::string worldLabelJson;
+    std::uint64_t worldLabelRevision = 0;
+    if (WorldLabels::takeServerSnapshotIfChanged(worldLabelJson,
+                                                 worldLabelRevision))
+    {
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, WorldLabels::kSnapshotKind, worldLabelJson,
+                worldLabelRevision, tick, totalPacketsOut);
     }
 }
 
