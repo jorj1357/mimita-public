@@ -199,8 +199,23 @@ def summarize_journals(server_journal: Path, client_journal: Path) -> dict:
     client_hud = [r["fields"] for r in client_events
                   if r.get("event") == "vehicle.match.client_hud" and r.get("fields")]
 
-    def weighted_avg(windows: list[dict], key: str) -> float | None:
-        vals = [(float(w.get(key, 0.0)), float(w.get("sample_count", 1) or 1))
+    breakdown_windows = [r["fields"] for r in server_events
+                         if r.get("event") == "performance.server-tick-breakdown"
+                         and r.get("fields")]
+    active_events = [r for r in server_events
+                     if r.get("event") == "vehicle.match.phase_changed"
+                     and (r.get("fields") or {}).get("to") == "ACTIVE"]
+    active_start_tick = int(active_events[0]["tick"]) if active_events and \
+        active_events[0].get("tick") is not None else None
+    active_tick_windows = [w for w in tick_windows
+                           if active_start_tick is None
+                           or int(w.get("last_tick") or 0) >= active_start_tick]
+    active_breakdown_windows = [w for w in breakdown_windows
+                                if active_start_tick is None
+                                or int(w.get("last_tick") or 0) >= active_start_tick]
+
+    def weighted_avg(windows: list[dict], key: str, weight_key: str = "sample_count") -> float | None:
+        vals = [(float(w.get(key, 0.0)), float(w.get(weight_key, 1) or 1))
                 for w in windows if w.get(key) is not None]
         if not vals:
             return None
@@ -223,6 +238,63 @@ def summarize_journals(server_journal: Path, client_journal: Path) -> dict:
     for k, v in list(tick_summary.items()):
         if isinstance(v, float):
             tick_summary[k] = round(v, 4)
+
+    active_tick_samples: dict[int, float] = {}
+    for w in active_tick_windows:
+        for sample in w.get("tick_samples") or []:
+            try:
+                st = int(sample.get("tick"))
+                sms = float(sample.get("total_ms"))
+            except (TypeError, ValueError):
+                continue
+            if active_start_tick is not None and st < active_start_tick:
+                continue
+            active_tick_samples[st] = sms
+    active_tick_values = [active_tick_samples[k] for k in sorted(active_tick_samples)]
+    active_tick_summary = {
+        "active_start_tick": active_start_tick,
+        "windows": len(active_tick_windows),
+        "samples": len(active_tick_values),
+        "total_avg_ms": round(avg(active_tick_values), 4) if active_tick_values else None,
+        "total_p50_ms": round(percentile(active_tick_values, 0.50), 4) if active_tick_values else None,
+        "total_p95_ms": round(percentile(active_tick_values, 0.95), 4) if active_tick_values else None,
+        "total_p99_ms": round(percentile(active_tick_values, 0.99), 4) if active_tick_values else None,
+        "total_max_ms": round(max(active_tick_values), 4) if active_tick_values else None,
+        "over_16667ms_count": sum(1 for v in active_tick_values if v > 1000.0 / 60.0),
+        "gamemode_avg_ms": weighted_avg(active_tick_windows, "gamemode_avg_ms"),
+        "players_avg_ms": weighted_avg(active_tick_windows, "players_avg_ms"),
+        "npc_avg_ms": weighted_avg(active_tick_windows, "npc_avg_ms"),
+        "snapshot_avg_ms": weighted_avg(active_tick_windows, "snapshot_avg_ms"),
+    }
+    for k, v in list(active_tick_summary.items()):
+        if isinstance(v, float):
+            active_tick_summary[k] = round(v, 4)
+
+    active_breakdown: dict[str, dict[str, float]] = {}
+    if active_breakdown_windows:
+        first = active_breakdown_windows[0]
+        for key in first:
+            if not key.endswith("_avg_ms"):
+                continue
+            base = key[:-len("_avg_ms")]
+            p95_key = base + "_p95_ms"
+            max_key = base + "_max_ms"
+            entry = {
+                "avg_ms": weighted_avg(active_breakdown_windows, key, "ticks"),
+                "p95_window_avg_ms": weighted_avg(active_breakdown_windows, p95_key, "ticks"),
+                "max_ms": max((float(w.get(max_key) or 0.0)
+                               for w in active_breakdown_windows
+                               if w.get(max_key) is not None), default=0.0),
+            }
+            active_breakdown[base] = {
+                k2: round(float(v2 or 0.0), 4) for k2, v2 in entry.items()
+            }
+        for mem_key in ("memory_rss_max_mb", "memory_private_max_mb",
+                        "memory_working_set_max_mb", "memory_page_faults_max",
+                        "memory_private_alloc_delta_mb"):
+            val = max((float(w.get(mem_key) or 0.0)
+                       for w in active_breakdown_windows), default=0.0)
+            active_breakdown[mem_key] = {"avg_ms": round(val, 4)}
 
     loop_summary = {
         "windows": len(loop_windows),
@@ -291,6 +363,8 @@ def summarize_journals(server_journal: Path, client_journal: Path) -> dict:
     }
     return {
         "server_tick": tick_summary,
+        "server_tick_active": active_tick_summary,
+        "breakdown_active": active_breakdown,
         "server_loop": loop_summary,
         "vehicle_physics": vehicle_summary,
         "inference": inference_summary,
@@ -375,6 +449,7 @@ def main() -> int:
         m = r.get("metrics", {})
         print(f"[PERF] {r['label']} run={r['run_id']} verdict={r['verdict']} "
               f"tick_p95={m.get('server_tick', {}).get('total_p95_ms')}ms "
+              f"active_p95={m.get('server_tick_active', {}).get('total_p95_ms')}ms "
               f"infer_avg={m.get('inference', {}).get('duration_ms_avg')}ms "
               f"obs_avg={m.get('inference', {}).get('telemetry', {}).get('observation_construction_avg_ms')}ms "
               f"models={m.get('inference', {}).get('model_instances_loaded')} "

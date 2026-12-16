@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "id": "vehicle_match_perf_0bot_v1",
+  "description": "issue-e861af9f7a13 performance capture 0-bot: clear the default bots before kickoff so the human-only Vehicle Match baseline runs for 20 s of active play under the same launch/profile/map/headless conditions as the 1v1, 2v2 and 3v3 captures.",
+  "launch": {
+    "launch_mode": "83",
+    "profile": "vehicle-match",
+    "map": "rl_arena",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "headless",
+    "visible_reason": ""
+  },
+  "setup": [
+    {
+      "id": "entered",
+      "wait_for_event": "vehicle.entered",
+      "timeout_seconds": 90
+    },
+    {
+      "id": "clear_bots",
+      "command": "vehicle_bots",
+      "args": [
+        "clear"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "initialized",
+      "wait_for_event": "vehicle.match.initialized",
+      "timeout_seconds": 40,
+      "where": {
+        "mode": "vehicle_match"
+      }
+    },
+    {
+      "id": "kicked",
+      "wait_for_event": "vehicle.match.kickoff_released",
+      "timeout_seconds": 45,
+      "where": {
+        "same_tick": true
+      }
+    },
+    {
+      "id": "active",
+      "wait_for_event": "vehicle.match.phase_changed",
+      "timeout_seconds": 15,
+      "where": {
+        "to": "ACTIVE"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "play",
+      "wait_seconds": 20
+    },
+    {
+      "id": "end",
+      "command": "agent.snapshot",
+      "args": [
+        "vehicle_match_perf_0bot_end"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "id": "P0-CLEAR",
+      "type": "event_present",
+      "event": "network.server-command.result-sent",
+      "where": {
+        "command": "vehicle_bots clear",
+        "accepted": true
+      }
+    },
+    {
+      "id": "P0-ACTIVE",
+      "type": "event_present",
+      "event": "vehicle.match.phase_changed",
+      "where": {
+        "to": "ACTIVE"
+      }
+    },
+    {
+      "id": "P0-ZERO-ORANGE-BOTS",
+      "type": "event_present",
+      "event": "vehicle.match.hud_snapshot",
+      "where": {
+        "phase": "ACTIVE",
+        "blue_participants": 1,
+        "orange_participants": 0
+      }
+    },
+    {
+      "id": "P0-BOT-RELEASED",
+      "type": "event_present",
+      "event": "vehicle.controller.released",
+      "where": {
+        "owner_id": 1001,
+        "owner_kind": "bot"
+      }
+    },
+    {
+      "id": "P0-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 150
+}

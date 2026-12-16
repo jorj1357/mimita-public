@@ -212,33 +212,33 @@ local function encodeObservation(me, cars, selfSlot, ball, pads)
     return out
 end
 
-local function buildObservationTensor(handles, selfHandle)
+local observationCache = {tick = nil}
+
+local function observationSnapshot(handles, tick)
+    if observationCache.tick == tick then return observationCache end
     local observations = {}
     for _, h in ipairs(handles) do
         local obs = mimita.vehicle.observe(h)
         if obs then observations[#observations + 1] = {handle = h, obs = obs} end
     end
     table.sort(observations, function(a, b) return a.handle.id < b.handle.id end)
-    local cars, selfSlot, me = {}, nil, nil
+    local cars, slots = {}, {}
     for i, entry in ipairs(observations) do
         local team = 0.0
         if entry.obs.team == "orange" then team = 1.0 end
-        local canonical = canonicalCar(entry.obs, team)
-        cars[i] = canonical
-        if entry.handle.id == selfHandle.id and entry.handle.generation == selfHandle.generation then
-            selfSlot = i
-            me = canonical
-        end
+        cars[i] = canonicalCar(entry.obs, team)
+        slots[entry.handle.id] = {slot = i, generation = entry.handle.generation}
     end
     for i = #cars + 1, 6 do cars[i] = {present = false, team = -1} end
-    if not me then return nil, "self vehicle missing" end
+    local ball = nil
     local ballObs = mimita.ball.observe()
-    if not ballObs then return nil, "ball missing" end
-    local ball = {
-        pos = canonicalPos(ballObs.position),
-        vel = vscale(canonicalDir(ballObs.velocity), 100.0),
-        angvel = canonicalDir(ballObs.angular_velocity),
-    }
+    if ballObs then
+        ball = {
+            pos = canonicalPos(ballObs.position),
+            vel = vscale(canonicalDir(ballObs.velocity), 100.0),
+            angvel = canonicalDir(ballObs.angular_velocity),
+        }
+    end
     local pads = {active = {}, left = {}}
     for i = 1, 34 do pads.active[i] = 0.0; pads.left[i] = 0.0 end
     local padList = mimita.vehicle.pads()
@@ -251,7 +251,19 @@ local function buildObservationTensor(handles, selfHandle)
             end
         end
     end
-    local tensor = encodeObservation(me, cars, selfSlot, ball, pads)
+    observationCache = {tick = tick, cars = cars, slots = slots, ball = ball, pads = pads}
+    return observationCache
+end
+
+local function buildObservationTensor(handles, selfHandle, tick)
+    local snap = observationSnapshot(handles, tick)
+    local entry = snap.slots[selfHandle.id]
+    if not entry or entry.generation ~= selfHandle.generation then
+        return nil, "self vehicle missing"
+    end
+    if not snap.ball then return nil, "ball missing" end
+    local tensor = encodeObservation(snap.cars[entry.slot], snap.cars,
+                                     entry.slot, snap.ball, snap.pads)
     return tensor
 end
 
@@ -409,6 +421,10 @@ local function reconcile(config, tick)
     end
     table.sort(remove)
     for _, key in ipairs(remove) do releaseBot(key, bots[key]) end
+    local live = {}
+    for _, h in ipairs(mimita.vehicle.list() or {}) do
+        live[h.id .. ":" .. h.generation] = true
+    end
     for _, d in ipairs(order) do
         local rec = bots[d.key]
         if rec and rec.modelId ~= d.modelId then
@@ -416,8 +432,7 @@ local function reconcile(config, tick)
             rec = nil
         end
         if rec then
-            local obs = mimita.vehicle.observe(rec.vehicle)
-            if not obs then
+            if not live[rec.vehicle.id .. ":" .. rec.vehicle.generation] then
                 releaseBot(d.key, rec)
                 rec = nil
             end
@@ -508,7 +523,7 @@ mimita.on_tick(function()
                 local rec = bots[key]
                 if rec and rec.pendingJob == nil then
                     local obsStart = nowMs()
-                    local tensor = buildObservationTensor(handles, rec.vehicle)
+                    local tensor = buildObservationTensor(handles, rec.vehicle, tick)
                     local obsMs = nowMs() - obsStart
                     telemetry.obsSamples = telemetry.obsSamples + 1
                     telemetry.obsTotalMs = telemetry.obsTotalMs + obsMs

@@ -1,0 +1,40 @@
+{
+  "schema": "mimita.vehicle_ai.baseline.v1",
+  "recorded_utc": "2026-12-16T16:05:00Z",
+  "issue_id": "issue-e861af9f7a13",
+  "name": "vehicle-match-working-generation-1334",
+  "source_git_commit": "ff7bbe0f3",
+  "source_git_commit_subject": "WORKINGN 1V1 WITH A BOT",
+  "game_generation": 1334,
+  "game_dll_sha256": "7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2",
+  "code_hash": "7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2",
+  "build_request_id": "build-request-1140a9e645e3",
+  "build_attempt_id": "game-dll-20261216T074807768574Z-aae7cf",
+  "executable_artifact_id": "2026-12-15T15:49:16.422206Z",
+  "executable_artifact_note": "Published executable directory .dev/builds/2026-12-15T15-49-16.422206Z; build identity artifact id 2026-12-15T15:49:16.422206Z",
+  "executable_sha256": "b72fd6d5a6a0490b12cf06fe8ea82bebd9874d7e9c2f0f15465f08549c040b22",
+  "model_manifest": "config/models/whiskers_v5.json",
+  "model_onnx": "models/whiskers_v5/c301ec471a6b94c0f61d4256e334f5baef6ecd0d/model.onnx",
+  "model_onnx_sha256": "02eed719e26a122e4fff6e6149690b350869812ac3eed92d9a8087d9601ddf0d",
+  "onnx_runtime_version": "1.24.3",
+  "onnx_runtime_dll": "third_party/onnxruntime/windows-x64/onnxruntime.dll",
+  "onnx_runtime_dll_sha256": "e6abe8b3fe7eb38e0424fa366eb7edad2090ac2d211592c26d674f928b44f785",
+  "onnx_runtime_providers_dll_sha256": "1647771b4593c729df99a4a86e66aad6a77c9e6e3c8efd97322ef42ef9b1cc0b",
+  "preserved_local_copy": ".dev/baselines/vehicle-match-generation-1334/",
+  "preserved_local_copy_contents": [
+    "game-g1334.dll",
+    "generation.json",
+    "current.json",
+    "ready.json",
+    "exe-artifact/ (mimita.exe, glfw3.dll, libstdc++-6.dll, libgcc_s_seh-1.dll, libwinpthread-1.dll, build-identity.json)",
+    "onnxruntime-1.24.3/ (onnxruntime.dll, onnxruntime_providers_shared.dll)"
+  ],
+  "reproduce_visible_session": "python devscripts/dev-loop.py --start-test-run --test-profile vehicle-match --test-launch-mode 83 --test-map rl_arena --test-game-generation 1334 --visible",
+  "reproduce_scenarios": [
+    "python devscripts/dev-loop.py --scenario-file devscripts/scenarios/vehicle_match_playable_v1.json",
+    "python devscripts/dev-loop.py --scenario-file devscripts/scenarios/vehicle_match_perf_0bot_v1.json",
+    "python devscripts/dev-loop.py --scenario-file devscripts/scenarios/vehicle_ai_normal_play_v1.json"
+  ],
+  "gate_2_status": "partial_human_acceptance",
+  "gate_2_note": "Owner confirmed successfully playing against a neural-network bot in normal gameplay; remaining human checklist items are untested and listed in docs/handoffs/2026-12-16-vehicle-ai-milestones-handoff.md."
+}

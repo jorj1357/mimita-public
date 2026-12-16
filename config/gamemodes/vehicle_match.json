@@ -26,7 +26,7 @@
   "spawn_offset_radius": 1.0,
   "spawn_strategy": "team_shared",
   "intermission_seconds": 10,
-  "results_seconds": 3.0,
+  "results_seconds": 3,
   "maps": [
     "rl_arena"
   ],

@@ -192,3 +192,32 @@ Regression note: server tick p95 exceeds the 16.67 ms 60 Hz budget at 2v2/3v3 (a
 - Whiskers V5 is demonstrated in 1v1 only in its published comparison; 2v2/3v3 team behavior is measured honestly (including zero/limited passes/double commits/recoveries) and no advanced team coordination is claimed.
 - `config/models/whiskers_fault_test.json` is a deliberate invalid test fixture; repository-wide `check-json-contracts.py`/gamemode sync have pre-existing unclassified/contract failures and are not claimed clean.
 - Shared compiler files contain concurrent agents' uncommitted edits; this session's new files and exclusive config/docs/scenario changes are committed in this Vehicle Match feature commit (`git log -1 --format=%H -- docs/changelog/2026-12-16/20261216_0845-vehicle-match-playable.md`) while shared-library changes remain in the working tree for coordinated integration.
+
+## Gate 2 closeout and performance follow-up (2026-12-16 16:05Z, source of truth)
+
+### Source of truth and ownership/commit state
+
+- This handoff is the current source of truth for the closeout. Working Vehicle Match baseline generation **1334** (`build/game/generation-1334/game-g1334.dll`, SHA-256 `7ba6b3da0ca0b501f3a9634503383a50347e1a367c803c1a70bdf23f9c3826e2`, code_hash same) is preserved locally under `.dev/baselines/vehicle-match-generation-1334/` with `generation.json`, `current.json`, `ready.json`, the matching EXE artifact and ONNX Runtime 1.24.3 DLLs; manifest `docs/evidence/vehicle-ai/vehicle-match-baseline-generation-1334.json` records commit/hashes/reproduce commands.
+- Attribution: commits `80771f137` (Vehicle Match playable Lua mode + Whiskers tests/scenarios/docs) and `ff7bbe0f3` (owner working 1v1 baseline) are the vehicle AI feature commits from this workstream. `ff7bbe0f3` also captured concurrent workspace files in the shared tree; that unrelated content is pre-existing in history and is not claimed as vehicle AI work. No vehicle AI source/config/test changes were left uncommitted in the working tree after this closeout.
+- Clean-checkout reproducibility: ONNX Runtime 1.24.3 Windows x64 runtime DLLs are now documented and tracked in `third_party/onnxruntime/windows-x64/` with pinned SHA-256 values; `models/whiskers_v5/c301ec471a6b94c0f61d4256e334f5baef6ecd0d/model.onnx` and its license/action-table hashes are tracked. `python devscripts/check-vehicle-match-clean-checkout.py` exports `git archive HEAD` and confirms required source/config/scenarios/model assets/runtime DLL hashes and ordinary-path no-injection scenario. Build execution still uses only root dev-loop.
+- Preserved automated scenarios: all existing `devscripts/scenarios/vehicle_ai_*` and `vehicle_match_*` scenario files remain tracked; new `vehicle_match_perf_0bot_v1.json` adds the equivalent 0-bot performance capture. Existing scenario files were not removed or rewritten in this closeout.
+
+### Gate 2 human acceptance status — PARTIAL ONLY
+
+- **Recorded partial human acceptance:** the owner reported successfully playing against a neural-network bot in normal gameplay (Vehicle Match 1v1 human vs Whiskers V5 orange bot). This confirms the default 1v1 human-vs-bot path is playable by the owner; it does not complete the remaining human checklist below.
+- **Do not mark untested human requirements as passed.** No human reviewer sign-off has yet been recorded for the items below.
+
+Remaining Gate 2 checklist (all unchecked until confirmed by the owner/human):
+
+- [ ] Normal menu selection: launch MiMITA normally, click **Vehicle Match** in the ordinary menu, and confirm arena, default 1v1 roster, HUD and commands initialize without dev commands.
+- [ ] 2v2 human gameplay: `vehicle_bots blue 1` and `vehicle_bots orange 2`, confirm exact four participants and playable HUD/ball/controls.
+- [ ] 3v3 human gameplay: `vehicle_bots blue 2` and `vehicle_bots orange 3`, confirm all six participants and playable behavior.
+- [ ] Team switching: `vehicle_team orange`, `vehicle_team blue`, and `vehicle_team spectator` in the running match, confirming HUD/controls follow the human team.
+- [ ] Bot removal: `vehicle_bots blue 0`, `vehicle_bots orange 0`, `vehicle_bots clear`, confirming controllers and vehicles are released/removed without leaving orphaned cars or HUD disagreements.
+- [ ] Regulation: play through the 300 s regulation period and confirm timer, goals, announcements and winner behavior feel correct.
+- [ ] Overtime: reach 0-0 regulation expiry, confirm overtime clock and sudden-death goal/winner behavior.
+- [ ] Continuous rounds: continue into a subsequent round without disconnecting, confirming score reset, kickoff, retained roster and repeated play.
+
+### Performance baseline and optimization status
+
+- The original 25.745 ms P95 server tick in 3v3 is recorded in `.dev/vehicle_match_perf.json` (generation 1334, runs `20261216_082110` 1v1, `20261216_082155` 2v2, `20261216_082239` 3v3). This follow-up adds equivalent 0-bot/1v1/2v2/3v3 measurements, breakdown instrumentation and independently verifiable optimizations while keeping generation 1334 preserved as the working baseline. Before/after evidence and the closeout changelog are appended to issue-e861af9f7a13 and `docs/changelog/2026-12-16/`.
