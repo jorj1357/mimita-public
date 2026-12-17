@@ -219,6 +219,10 @@ static void writeLatestLogPath(const std::string& path)
 
 void LogManager::shutdown()
 {
+    static bool sFinished = false;
+    if (sFinished) return;
+    sFinished = true;
+
     mRunning = false;
 
     // Restore original stdout first — this closes stdout's copy of the

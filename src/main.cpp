@@ -716,6 +716,20 @@ int main(int argc, char** argv)
     }
     LogManager::instance().init();
 
+    // Always stop the stdout capture thread and close the canonical logger
+    // before returning from main. Export/provider children and normal clients
+    // previously fell through CRT static destruction: LogManager's
+    // destructor then joined the capture thread after StructuredLogger's
+    // process-static mutex maps had been destroyed, and the thread's
+    // ThreadNameGuard destructor faulted while logging runtime.thread.stopped
+    // (crash dumps PID 1016/26524 in run 20261217_004646).
+    struct ProcessLogTeardown {
+        ~ProcessLogTeardown() {
+            LogManager::instance().shutdown();
+            StructuredLogger::instance().shutdown();
+        }
+    } processLogTeardown;
+
     // In subprocess mode, log where the export log file was written
     if (gExportSubprocessMode) {
         Debug::warn(Debug::Category::Replay,

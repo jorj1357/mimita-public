@@ -819,3 +819,45 @@ Gen1352 build postmortem (attempt game-dll-20261216T190300768350Z-46bacd, reques
 ### 2026-12-16T19:27:12.919Z — creative-c02-agent3
 
 FINAL C09 real-3D proof on gen1352 (DLL sha256 d9540af58a07489b04ee6302ba9882f54a683a9e729fc081700073efa7b1262a, request build-request-ebdddc0946fd, attempt game-dll-20261216T190300768350Z-46bacd): (1) main scenario creative_c09_video_export_v1 run 20261216_192435 PASS 67/67; independent verify_creative_c09.py report docs/measurements/2026-12-16-c09-real3d-export.json ok=true, all 34 provider checks + PNG visual fixture diffs + decoded MP4 frame-vs-preview diff 5.57<=15 + MP4 60 frames/MOV 48 frames full decode/audio 0 sample sync/package passed. (2) 4s 1920x1080@60 perf scenario creative_c09_real3d_perf_1080p60_v1 run 20261216_192157 PASS 11/11; independent verify_creative_c09_perf.py report docs/measurements/2026-12-16-c09-real3d-perf.json ok=true: MP4 240 frames 1920x1080@60 4000ms audio 192000 samples (0 sync error), decoded frame 120 non_black_ratio 0.531 distinct_colors 111606 hdiff 6.92, worker_ms 53001.25 vs 93215.88 placeholder baseline (1.759x speedup, 43.1% reduction); breakdown provider_ms 8677.59 (init 2263.04, reconstruct 2079.62, render 2062.12, readback 627.31, raw_write 1514.50, frame_loop 4203.92), composite_ms 28627.89, audio_mix_ms 145.68, encode_ms 5709.93, validate_ms 1663.52, main_thread_poll_max_ms 0.141ms. Static/mutation test_creative_c09.py PASS 12 mutations. Artifacts: replays/exports/c09-perf/c09_real3d_1080p60.mp4 sha256 9e212c3da41d298bb22a24d663ab1a3427a112bfead0083c7ca772e5c8e73904; main c09_demo.mp4/mov/preview PNGs under replays/exports/c09-demo.
+
+## Assignment
+
+### 2026-12-17T00:57:11.938Z — creative-stability-coordinator
+
+Owner: creative-stability-coordinator v3
+
+## Attempt
+
+### 2026-12-17T01:11:03.510Z — creative-stability-coordinator
+
+Source: build (build-request-7270a76d6ed2:requested)
+Hypothesis: Stabilize C09/C07 current gen1352: fix provider/export child logger static-destruction ACCESS_VIOLATION and replace preview-busy map with bounded latest-wins preview scheduler separate from export
+Result: unknown
+Files: src/main.cpp, src/debug/log-manager.cpp, src/debug/structured-log.cpp, src/creative/creative-video.cpp, src/creative/creative-video.h, src/luau/luau-script-host.cpp
+Build: build-request-7270a76d6ed2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T01:14:56.260Z — creative-stability-coordinator
+
+Source: build (build-request-069b9f8b80da:requested)
+Hypothesis: Retry stability build after fixing preview poll last-id compile error; includes crash logging teardown and bounded latest-wins preview scheduler
+Result: unknown
+Files: src/main.cpp, src/debug/log-manager.cpp, src/debug/structured-log.cpp, src/creative/creative-video.cpp, src/creative/creative-video.h, src/luau/luau-script-host.cpp
+Build: build-request-069b9f8b80da generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-17T10:22:46.037Z — creative-stability-coordinator
+
+STABILITY FIX + CURRENT-GEN PROOF (2026-12-17, creative-stability-coordinator). Root cause from crash dumps and addr2line on provider EXE: gen1352 run 20261217_004646 PID26524 ACCESS_VIOLATION at 0x14cc04 maps to logQuotaMutex/_Hashtable insert -> StructuredLogger::writeJsonLine -> ThreadNameGuard::~ThreadNameGuard on the log-capture thread; second PID1016 0x16bf38 maps to eventsFileMutex. Export/provider child returned without LogManager::shutdown; CRT destroyed function-static logging handle maps before LogManager joined the capture thread. Fixed: main.cpp ProcessLogTeardown (LogManager shutdown/join then StructuredLogger shutdown), idempotent LogManager::shutdown, process-lifetime logging handle maps in structured-log.cpp. Preview-busy root cause: old gAsyncPreviewRequests pruned only at size32 but rejected at model-size12, permanently saturating after 12 completions; host also polled stale in-flight request after scrub and preview shared serial export job queue. Replaced with dedicated bounded latest-request-wins PreviewScheduler (1 running + 1 latest pending, 60ms coalesce, provider cancellation, obsolete/stale never publish, bounded snapshot cache, metrics/status), host pending identity includes timeline/size/edit-epoch, Lua skips preview while playing and clamps to video composition duration (previewCompositionMaxUs; first stress attempt caught 14 out-of-duration frame_failed). Export remains sole all-frames runDetached job. Build gen1355 (DLL sha256 bd2bdeda17fde899e88b31854f372aee962b76f83617666b9ccc2de41e1e48ec, request build-request-567f95c24b2c). Unchanged video_editor_slice_v1 run 20261217_101821 PASS 67/67 zero crash/frame_failed (17 previews, max queue 1, max outstanding 1, max latency 2681.6ms, main request/poll max 0.043/0.257ms, WS 254MB). video_editor_preview_stability_v1 run 20261217_101501 PASS 81/81: 28 requested, 24 completed, 4 superseded discarded, 0 failed; max queue 1, max outstanding 2, max latency 2777.8ms, main max 0.242/0.171ms, peak WS 301MB; concurrent export validated 240/full_decode/audio/aligned. Test: devscripts/quality/test_creative_stability.py PASS 15 mutations. Evidence docs/evidence/creative-c09/c09-preview-stability-20261217.md; contract R-C09-PREVIEW-STABILITY-01; results under docs/evidence/creative-c07/*gen1355*. No assertions weakened. Next: structured human Gate 2 launch/testing.
+
+## Assignment
+
+### 2026-12-17T10:23:00.204Z — creative-stability-coordinator
+
+Owner: creative-stability-coordinator v4

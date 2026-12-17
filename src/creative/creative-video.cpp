@@ -7,10 +7,12 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <ctime>
+#include <deque>
 #include <stdexcept>
 #include <cstdio>
 #include <cstring>
@@ -58,6 +60,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <psapi.h>
 #include <shellapi.h>
 #include <objbase.h>
 #include <mfapi.h>
@@ -2430,7 +2433,8 @@ bool runReplayProviderLayer(const std::string& projectId, const json& state,
                             const Composition& comp, const LayerSpec& layer,
                             const std::vector<ReplayFrameProvider::FrameRequest>& frames,
                             const std::string& rawPath, json& outMeta,
-                            std::string& errorCode, std::string& error)
+                            std::string& errorCode, std::string& error,
+                            const std::function<bool()>& cancelled = {})
 {
     ReplayFrameProvider::LayerRenderRequest request;
     request.layer_id = layer.id;
@@ -2439,7 +2443,7 @@ bool runReplayProviderLayer(const std::string& projectId, const json& state,
     request.frames = frames;
     return ReplayFrameProvider::renderLayerFrames(
         request, state, projectId, comp.width, comp.height, rawPath,
-        outMeta, errorCode, error);
+        outMeta, errorCode, error, cancelled);
 }
 
 bool loadProviderFrameFromStream(const json& meta, int ordinal, std::istream& raw,
@@ -2763,6 +2767,8 @@ struct PreviewSnapshot {
 
 std::mutex gPreviewMutex;
 std::map<std::string, PreviewSnapshot> gPreviewSnapshots; // key projectId + time
+std::atomic<int> gPreviewSnapshotCount{0};
+constexpr std::size_t kMaxPreviewSnapshots = 8;
 std::string previewKey(const std::string& projectId, std::int64_t timelineUs)
 {
     return projectId + ":" + std::to_string(timelineUs);
@@ -4823,10 +4829,13 @@ void pollVideoExport()
     }
 }
 
-bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
-                        const VideoPreviewOptions& options,
-                        nlohmann::json& result, std::string& error)
+bool renderVideoPreviewInternal(const std::string& projectId, std::int64_t timelineUs,
+                                const VideoPreviewOptions& options,
+                                nlohmann::json& result, std::string& error,
+                                const std::function<bool()>& cancelled)
 {
+    auto isCancelled = [&]() { return cancelled && cancelled(); };
+    if (isCancelled()) { error = "preview-cancelled"; return false; }
     ensureBuiltinEffects();
     ProjectQuery query;
     Composition comp;
@@ -4838,6 +4847,7 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
                  {"reason_code", "composition-load-failed"}}, projectId);
         return false;
     }
+    if (isCancelled()) { error = "preview-cancelled"; return false; }
     if (timelineUs < 0 || timelineUs >= comp.durationUs) {
         error = "preview timeline_us outside composition duration";
         emitC09("creative.render.failed", "preview-time-invalid",
@@ -4908,10 +4918,11 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
         const double pStart = nowMs();
         const bool providerOk = runReplayProviderLayer(
             projectId, state, comp, layer, requests, rawPath, meta,
-            providerCode, providerError);
+            providerCode, providerError, cancelled);
         const double pWall = nowMs() - pStart;
         if (!providerOk) {
             fs::remove(rawPath, ec);
+            if (isCancelled()) { error = "preview-cancelled"; return false; }
             const std::string code = providerCode.empty() ? "frame-provider-unavailable" : providerCode;
             error = code + ": " + (providerError.empty() ? "real 3D replay provider failed" : providerError);
             emitC09("creative.render.failed", code.c_str(),
@@ -4920,6 +4931,11 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
                      {"reason_code", code}, {"reason", providerError},
                      {"provider", "replay-3d-offscreen"},
                      {"source_time_us", sourceTimeUs}}, projectId);
+            return false;
+        }
+        if (isCancelled()) {
+            fs::remove(rawPath, ec);
+            error = "preview-cancelled";
             return false;
         }
         providerWallMs += pWall;
@@ -4961,6 +4977,7 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
     const double compositeStart = nowMs();
     if (!renderCompositionFrame(projectId, comp, state, media, frameIndex,
                                 totalFrames, timelineUs, frame, error, ev)) {
+        if (isCancelled()) { error = "preview-cancelled"; return false; }
         const std::string code = error.find(':') != std::string::npos
             ? error.substr(0, error.find(':')) : std::string("preview-render-failed");
         emitC09("creative.render.failed", code.c_str(),
@@ -4969,6 +4986,7 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
                  {"timeline_us", timelineUs}}, projectId);
         return false;
     }
+    if (isCancelled()) { error = "preview-cancelled"; return false; }
     const double compositeMs = nowMs() - compositeStart;
     const std::vector<std::uint8_t> rgb = frameBufferToRgb(frame);
     const std::string pixelHash = bytesSha256(rgb.data(), rgb.size());
@@ -4995,7 +5013,14 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
         snapshot.height = frame.h;
         snapshot.rgb = rgb;
         snapshot.pixelSha256 = pixelHash;
-        gPreviewSnapshots[previewKey(projectId, timelineUs)] = std::move(snapshot);
+        const std::string key = previewKey(projectId, timelineUs);
+        if (gPreviewSnapshots.find(key) == gPreviewSnapshots.end() &&
+            gPreviewSnapshots.size() >= kMaxPreviewSnapshots) {
+            gPreviewSnapshots.erase(gPreviewSnapshots.begin());
+        }
+        gPreviewSnapshots[key] = std::move(snapshot);
+        gPreviewSnapshotCount.store(static_cast<int>(gPreviewSnapshots.size()),
+                                    std::memory_order_relaxed);
     }
     const std::string absPng = fs::absolute(pngPath).make_preferred().string();
     result = {
@@ -5060,24 +5085,550 @@ bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
     return true;
 }
 
+bool renderVideoPreview(const std::string& projectId, std::int64_t timelineUs,
+                        const VideoPreviewOptions& options,
+                        nlohmann::json& result, std::string& error)
+{
+    return renderVideoPreviewInternal(projectId, timelineUs, options, result, error, {});
+}
+
 namespace {
 
-std::mutex gAsyncPreviewMutex;
-struct AsyncPreviewRequest {
-    bool done = false;
-    bool ok = false;
+// Interactive preview has its own single-worker scheduler and latest-request
+// mailbox. It never uses the shared host job queue that serializes exports, so
+// a long export cannot block the interactive lane and a preview request cannot
+// cause export to drop a frame. At most one preview is running and at most one
+// newer request is pending; a newer request supersedes the old one.
+struct PreviewMetrics {
+    std::uint64_t requestedTotal = 0;
+    std::uint64_t startedTotal = 0;
+    std::uint64_t completedTotal = 0;
+    std::uint64_t failedTotal = 0;
+    std::uint64_t discardedSuperseded = 0;
+    std::uint64_t discardedStopped = 0;
+    std::uint64_t maxQueueDepth = 0;
+    std::uint64_t maxOutstanding = 0;
+    double maxRequestApiMs = 0.0;
+    double maxPollApiMs = 0.0;
+    double lastLatencyMs = 0.0;
+    double maxLatencyMs = 0.0;
+    double lastQueueWaitMs = 0.0;
+    double maxQueueWaitMs = 0.0;
+    double lastRenderMs = 0.0;
+    double maxRenderMs = 0.0;
+};
+
+struct PreviewRequestState {
+    enum class State { Pending, Running, Done };
+    std::uint64_t id = 0;
     std::string projectId;
     std::int64_t timelineUs = 0;
     int width = 0;
     int height = 0;
     std::string path;
+    State state = State::Pending;
+    bool superseded = false;
+    bool discardAccounted = false;
+    bool ok = false;
+    std::uint64_t supersededBy = 0;
+    double submittedMs = 0.0;
+    double startedMs = 0.0;
+    double finishedMs = 0.0;
     nlohmann::json result = nlohmann::json::object();
     std::string errorCode;
     std::string error;
 };
-std::map<std::uint64_t, AsyncPreviewRequest> gAsyncPreviewRequests;
-std::atomic<std::uint64_t> gAsyncPreviewSequence{0};
-std::atomic<std::uint64_t> gLastAsyncPreviewRequestId{0};
+
+std::pair<double, double> previewProcessMemoryMb()
+{
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS info{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info))) {
+        constexpr double kMb = 1024.0 * 1024.0;
+        return {static_cast<double>(info.WorkingSetSize) / kMb,
+                static_cast<double>(info.PeakWorkingSetSize) / kMb};
+    }
+#endif
+    return {0.0, 0.0};
+}
+
+class PreviewScheduler {
+public:
+    static PreviewScheduler& instance()
+    {
+        // Process-lifetime so worker shutdown never races static teardown.
+        static PreviewScheduler* scheduler = new PreviewScheduler();
+        return *scheduler;
+    }
+
+    bool submit(const std::string& projectId, std::int64_t timelineUs,
+                int width, int height, std::uint64_t& outRequestId,
+                std::string& outPngPath, nlohmann::json* outQueuedMeta,
+                std::string& error)
+    {
+        const double apiStart = nowMs();
+        outRequestId = 0;
+        outPngPath.clear();
+        if (projectId.empty()) {
+            error = "preview project_id required";
+            return false;
+        }
+        const std::uint64_t requestId = ++sequence;
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> supersededPending;
+        std::uint64_t supersededRunning = 0;
+        nlohmann::json discardedMetrics;
+        std::string discardedProject;
+        std::int64_t discardedTimeline = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            const double now = nowMs();
+            const std::uint64_t oldPending = pendingId;
+            if (oldPending != 0) {
+                auto old = requests.find(oldPending);
+                if (old != requests.end() && old->second.state == PreviewRequestState::State::Pending) {
+                    markSupersededLocked(old->second, requestId, now);
+                    supersededPending.emplace_back(oldPending, requestId);
+                    discardedProject = old->second.projectId;
+                    discardedTimeline = old->second.timelineUs;
+                    discardedMetrics = metricsFieldsLocked();
+                    pendingId = 0;
+                }
+            }
+            if (runningId != 0) {
+                auto running = requests.find(runningId);
+                if (running != requests.end() &&
+                    running->second.state == PreviewRequestState::State::Running &&
+                    !running->second.superseded) {
+                    running->second.superseded = true;
+                    running->second.supersededBy = requestId;
+                    supersededRunning = runningId;
+                }
+            }
+            const std::uint64_t oldLatest = latestRequestId;
+            if (oldLatest != 0 && oldLatest != oldPending && oldLatest != runningId) {
+                auto old = requests.find(oldLatest);
+                if (old != requests.end()) old->second.superseded = true;
+            }
+            latestRequestId = requestId;
+            latestAtomic.store(requestId, std::memory_order_release);
+            pendingId = requestId;
+            PreviewRequestState state;
+            state.id = requestId;
+            state.projectId = projectId;
+            state.timelineUs = timelineUs;
+            state.width = width;
+            state.height = height;
+            state.path = (fs::path("replays") / "exports" / "_previews" /
+                (projectId + "-async-" + std::to_string(requestId) + ".png")).string();
+            state.submittedMs = now;
+            requests[requestId] = std::move(state);
+            history.push_back(requestId);
+            while (history.size() > 16) {
+                const std::uint64_t oldest = history.front();
+                history.pop_front();
+                if (oldest != pendingId && oldest != runningId && oldest != latestRequestId) {
+                    auto evict = requests.find(oldest);
+                    if (evict != requests.end() &&
+                        !(evict->second.state == PreviewRequestState::State::Done && evict->second.ok)) {
+                        std::error_code ec;
+                        if (!evict->second.path.empty()) fs::remove(evict->second.path, ec);
+                    }
+                    requests.erase(oldest);
+                }
+            }
+            ++metrics.requestedTotal;
+            const std::uint64_t depth = pendingId != 0 ? 1ULL : 0ULL;
+            const std::uint64_t outstanding = depth + (runningId != 0 ? 1ULL : 0ULL);
+            metrics.maxQueueDepth = std::max(metrics.maxQueueDepth, depth);
+            metrics.maxOutstanding = std::max(metrics.maxOutstanding, outstanding);
+            const double apiMs = nowMs() - apiStart;
+            metrics.maxRequestApiMs = std::max(metrics.maxRequestApiMs, apiMs);
+            outRequestId = requestId;
+            outPngPath = requests[requestId].path;
+            if (outQueuedMeta) {
+                *outQueuedMeta = {
+                    {"request_id", requestId}, {"project_id", projectId},
+                    {"timeline_us", timelineUs}, {"width", width}, {"height", height},
+                    {"path", outPngPath}, {"queued", true},
+                    {"queue_depth", depth}, {"superseded_request_id",
+                        supersededPending.empty() ? supersededRunning : supersededPending.front().first},
+                    {"provider", "replay-3d-offscreen"}};
+            }
+            ensureWorkerLocked();
+            cv.notify_all();
+        }
+        for (const auto& item : supersededPending) {
+            emitDiscard(item.first, item.second, "superseded", discardedProject,
+                        discardedTimeline, 0.0, 0.0, discardedMetrics);
+        }
+        return true;
+    }
+
+    bool poll(std::uint64_t requestId, nlohmann::json& outResult,
+              std::string& error)
+    {
+        const double apiStart = nowMs();
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto it = requests.find(requestId);
+        if (it == requests.end()) {
+            error = "preview-unknown: request id not found";
+            return false;
+        }
+        PreviewRequestState& req = it->second;
+        const bool obsolete = req.superseded || latestRequestId != requestId;
+        if (obsolete) {
+            outResult = {
+                {"request_id", requestId}, {"ready", true}, {"pending", false},
+                {"ok", false}, {"superseded", true},
+                {"project_id", req.projectId}, {"timeline_us", req.timelineUs},
+                {"width", req.width}, {"height", req.height}, {"path", req.path},
+                {"error_code", "preview-superseded"},
+                {"error", "preview request superseded by a newer request"}};
+            metrics.maxPollApiMs = std::max(metrics.maxPollApiMs, nowMs() - apiStart);
+            return true;
+        }
+        if (req.state == PreviewRequestState::State::Pending ||
+            req.state == PreviewRequestState::State::Running) {
+            outResult = {
+                {"request_id", requestId}, {"ready", false}, {"pending", true},
+                {"ok", true}, {"project_id", req.projectId},
+                {"timeline_us", req.timelineUs}, {"width", req.width},
+                {"height", req.height}, {"path", req.path}};
+            metrics.maxPollApiMs = std::max(metrics.maxPollApiMs, nowMs() - apiStart);
+            return true;
+        }
+        if (req.ok) {
+            outResult = req.result;
+            outResult["ready"] = true;
+            outResult["pending"] = false;
+            outResult["ok"] = true;
+        } else {
+            outResult = {
+                {"request_id", requestId}, {"ready", true}, {"pending", false},
+                {"ok", false}, {"project_id", req.projectId},
+                {"timeline_us", req.timelineUs}, {"width", req.width},
+                {"height", req.height}, {"path", req.path},
+                {"error_code", req.errorCode}, {"error", req.error}};
+        }
+        metrics.maxPollApiMs = std::max(metrics.maxPollApiMs, nowMs() - apiStart);
+        return true;
+    }
+
+    void stop()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            stopping = true;
+            stoppingAtomic.store(true, std::memory_order_release);
+            latestAtomic.store(0, std::memory_order_release);
+            pendingId = 0;
+            for (auto& entry : requests) {
+                if ((entry.second.state == PreviewRequestState::State::Pending ||
+                     entry.second.state == PreviewRequestState::State::Running) &&
+                    !entry.second.superseded) {
+                    entry.second.superseded = true;
+                    entry.second.discardAccounted = true;
+                    ++metrics.discardedStopped;
+                }
+            }
+            cv.notify_all();
+        }
+        if (worker.joinable()) worker.join();
+        std::lock_guard<std::mutex> lock(mutex);
+        requests.clear();
+        history.clear();
+        pendingId = 0;
+        runningId = 0;
+        latestRequestId = 0;
+        sequence = 0;
+        stopping = false;
+        latestAtomic.store(0, std::memory_order_release);
+    }
+
+    nlohmann::json status()
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        nlohmann::json out = metricsFieldsLocked();
+        out["ok"] = true;
+        out["queue_depth"] = pendingId != 0 ? 1 : 0;
+        out["running"] = runningId != 0;
+        out["worker_alive"] = worker.joinable() && !stopping;
+        return out;
+    }
+
+    std::uint64_t latestPreviewRequestId() const
+    {
+        return latestAtomic.load(std::memory_order_acquire);
+    }
+
+private:
+    void ensureWorkerLocked()
+    {
+        if (!worker.joinable()) {
+            stopping = false;
+            stoppingAtomic.store(false, std::memory_order_release);
+            worker = std::thread([this]() { workerLoop(); });
+        }
+    }
+
+    bool isCancelled(std::uint64_t requestId) const
+    {
+        return stoppingAtomic.load(std::memory_order_acquire) ||
+               latestAtomic.load(std::memory_order_acquire) != requestId;
+    }
+
+    void markSupersededLocked(PreviewRequestState& req, std::uint64_t by, double now)
+    {
+        req.superseded = true;
+        req.supersededBy = by;
+        if (!req.discardAccounted) {
+            req.discardAccounted = true;
+            ++metrics.discardedSuperseded;
+        }
+        req.finishedMs = now;
+        if (!req.path.empty()) {
+            std::error_code ec;
+            fs::remove(req.path, ec);
+        }
+    }
+
+    nlohmann::json metricsFieldsLocked() const
+    {
+        const auto memory = previewProcessMemoryMb();
+        nlohmann::json fields = {
+            {"requested_total", metrics.requestedTotal},
+            {"started_total", metrics.startedTotal},
+            {"completed_total", metrics.completedTotal},
+            {"failed_total", metrics.failedTotal},
+            {"discarded_superseded_total", metrics.discardedSuperseded},
+            {"discarded_stopped_total", metrics.discardedStopped},
+            {"discarded_obsolete_total", metrics.discardedSuperseded + metrics.discardedStopped},
+            {"queue_depth", pendingId != 0 ? 1 : 0},
+            {"max_queue_depth", metrics.maxQueueDepth},
+            {"outstanding", (pendingId != 0 ? 1 : 0) + (runningId != 0 ? 1 : 0)},
+            {"max_outstanding", metrics.maxOutstanding},
+            {"last_latency_ms", metrics.lastLatencyMs},
+            {"max_latency_ms", metrics.maxLatencyMs},
+            {"last_queue_wait_ms", metrics.lastQueueWaitMs},
+            {"max_queue_wait_ms", metrics.maxQueueWaitMs},
+            {"last_render_ms", metrics.lastRenderMs},
+            {"max_render_ms", metrics.maxRenderMs},
+            {"main_thread_request_max_ms", metrics.maxRequestApiMs},
+            {"main_thread_poll_max_ms", metrics.maxPollApiMs},
+            {"working_set_mb", memory.first},
+            {"peak_working_set_mb", memory.second},
+            {"preview_cache_entries", gPreviewSnapshotCount.load(std::memory_order_relaxed)}
+        };
+        return fields;
+    }
+
+    void emitDiscard(std::uint64_t requestId, std::uint64_t supersededBy,
+                     const char* reason, const std::string& projectId,
+                     std::int64_t timelineUs, double queueWaitMs,
+                     double renderMs, const nlohmann::json& metricsSnapshot)
+    {
+        nlohmann::json fields = metricsSnapshot;
+        fields["request_id"] = requestId;
+        fields["project_id"] = projectId;
+        fields["timeline_us"] = timelineUs;
+        fields["reason"] = reason;
+        fields["superseded_by"] = supersededBy;
+        fields["queue_wait_ms"] = queueWaitMs;
+        fields["render_ms"] = renderMs;
+        emitC09("creative.preview.discarded", reason, fields, projectId);
+        nlohmann::json m = fields;
+        m["outcome"] = "discarded";
+        emitC09("creative.preview.metrics", "discarded", m, projectId);
+    }
+
+    void workerLoop()
+    {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (true) {
+            cv.wait(lock, [&]() { return stopping || pendingId != 0; });
+            if (stopping && pendingId == 0) break;
+            if (stopping) break;
+            // Coalesce a burst of scrub/camera requests before starting a
+            // child process: take the newest request once it has been quiet
+            // for kCoalesceMs.
+            while (!stopping && pendingId != 0) {
+                auto pending = requests.find(pendingId);
+                if (pending == requests.end() || pending->second.superseded) {
+                    pendingId = 0;
+                    break;
+                }
+                const double age = nowMs() - pending->second.submittedMs;
+                if (age >= kCoalesceMs) break;
+                cv.wait_for(lock, std::chrono::milliseconds(10));
+            }
+            if (stopping) break;
+            if (pendingId == 0) continue;
+            const std::uint64_t id = pendingId;
+            pendingId = 0;
+            auto it = requests.find(id);
+            if (it == requests.end() || it->second.superseded || latestRequestId != id) {
+                continue;
+            }
+            PreviewRequestState& req = it->second;
+            req.state = PreviewRequestState::State::Running;
+            req.startedMs = nowMs();
+            runningId = id;
+            ++metrics.startedTotal;
+            const std::string projectId = req.projectId;
+            const std::int64_t timelineUs = req.timelineUs;
+            const int width = req.width;
+            const int height = req.height;
+            const std::string path = req.path;
+            const double submittedMs = req.submittedMs;
+            const double queueWaitMs = req.startedMs - submittedMs;
+            metrics.lastQueueWaitMs = queueWaitMs;
+            metrics.maxQueueWaitMs = std::max(metrics.maxQueueWaitMs, queueWaitMs);
+            lock.unlock();
+
+            VideoPreviewOptions options;
+            options.width = width;
+            options.height = height;
+            options.outputPath = path;
+            nlohmann::json rendered = nlohmann::json::object();
+            std::string renderError;
+            const double renderStart = nowMs();
+            const bool ok = renderVideoPreviewInternal(
+                projectId, timelineUs, options, rendered, renderError,
+                [this, id]() { return isCancelled(id); });
+            const double renderMs = nowMs() - renderStart;
+
+            nlohmann::json readyPayload = nlohmann::json::object();
+            nlohmann::json metricsPayload = nlohmann::json::object();
+            std::string discProject;
+            std::int64_t discTimeline = 0;
+            double discQueue = 0.0;
+            double discRender = 0.0;
+            std::uint64_t discBy = 0;
+            std::uint64_t discId = 0;
+            const char* discReason = nullptr;
+
+            lock.lock();
+            runningId = 0;
+            auto rit = requests.find(id);
+            if (rit != requests.end()) {
+                PreviewRequestState& done = rit->second;
+                const bool stale = done.superseded || latestRequestId != id ||
+                                   stopping;
+                const double finished = nowMs();
+                done.finishedMs = finished;
+                done.state = PreviewRequestState::State::Done;
+                if (stale) {
+                    done.superseded = true;
+                    done.ok = false;
+                    done.errorCode = stopping ? "preview-stopped" : "preview-superseded";
+                    done.error = stopping ? "preview scheduler stopped"
+                                         : "preview request superseded by a newer request";
+                    if (!ok) {
+                        std::error_code ec;
+                        fs::remove(path, ec);
+                    }
+                    if (!done.discardAccounted) {
+                        done.discardAccounted = true;
+                        if (stopping) ++metrics.discardedStopped;
+                        else ++metrics.discardedSuperseded;
+                    }
+                    discId = id;
+                    discBy = done.supersededBy;
+                    discReason = stopping ? "stopped" : "superseded";
+                    discProject = done.projectId;
+                    discTimeline = done.timelineUs;
+                    discQueue = queueWaitMs;
+                    discRender = renderMs;
+                    metrics.lastRenderMs = renderMs;
+                    metrics.maxRenderMs = std::max(metrics.maxRenderMs, renderMs);
+                    metricsPayload = metricsFieldsLocked();
+                } else if (ok) {
+                    done.ok = true;
+                    done.result = rendered;
+                    ++metrics.completedTotal;
+                    const double latency = finished - done.submittedMs;
+                    metrics.lastLatencyMs = latency;
+                    metrics.maxLatencyMs = std::max(metrics.maxLatencyMs, latency);
+                    metrics.lastRenderMs = renderMs;
+                    metrics.maxRenderMs = std::max(metrics.maxRenderMs, renderMs);
+                    metricsPayload = metricsFieldsLocked();
+                    readyPayload = rendered;
+                    readyPayload["request_id"] = id;
+                    readyPayload["ready"] = true;
+                    readyPayload["ok"] = true;
+                    readyPayload["project_id"] = done.projectId;
+                    readyPayload["timeline_us"] = done.timelineUs;
+                    readyPayload["path"] = rendered.value("path", done.path);
+                    readyPayload["provider"] = "replay-3d-offscreen";
+                    for (auto itm = metricsPayload.begin(); itm != metricsPayload.end(); ++itm)
+                        readyPayload[itm.key()] = itm.value();
+                    readyPayload["queue_wait_ms"] = queueWaitMs;
+                    readyPayload["render_ms"] = renderMs;
+                    readyPayload["latency_ms"] = latency;
+                } else {
+                    done.ok = false;
+                    done.errorCode = "preview-render-failed";
+                    const std::size_t colon = renderError.find(':');
+                    if (colon != std::string::npos && colon > 0)
+                        done.errorCode = renderError.substr(0, colon);
+                    done.error = renderError;
+                    ++metrics.failedTotal;
+                    metrics.lastRenderMs = renderMs;
+                    metrics.maxRenderMs = std::max(metrics.maxRenderMs, renderMs);
+                    metricsPayload = metricsFieldsLocked();
+                    readyPayload = {
+                        {"request_id", id}, {"ready", true}, {"ok", false},
+                        {"project_id", done.projectId}, {"timeline_us", done.timelineUs},
+                        {"path", done.path}, {"error_code", done.errorCode},
+                        {"error", done.error}, {"provider", "replay-3d-offscreen"}};
+                    for (auto itm = metricsPayload.begin(); itm != metricsPayload.end(); ++itm)
+                        readyPayload[itm.key()] = itm.value();
+                    readyPayload["queue_wait_ms"] = queueWaitMs;
+                    readyPayload["render_ms"] = renderMs;
+                }
+            }
+            lock.unlock();
+
+            if (discReason) {
+                emitDiscard(discId, discBy, discReason, discProject, discTimeline,
+                            discQueue, discRender, metricsPayload);
+            } else if (readyPayload.is_object() && !readyPayload.empty()) {
+                const bool readyOk = readyPayload.value("ok", false);
+                emitC09("creative.preview.ready", readyOk ? "ready" : "failed",
+                        readyPayload, readyPayload.value("project_id", std::string()));
+                nlohmann::json m = metricsPayload;
+                m["request_id"] = id;
+                m["outcome"] = readyOk ? "ready" : "failed";
+                m["latency_ms"] = readyPayload.value("latency_ms", 0.0);
+                m["queue_wait_ms"] = readyPayload.value("queue_wait_ms", 0.0);
+                m["render_ms"] = readyPayload.value("render_ms", 0.0);
+                emitC09("creative.preview.metrics", readyOk ? "ready" : "failed",
+                        m, readyPayload.value("project_id", std::string()));
+            }
+            lock.lock();
+        }
+    }
+
+    static constexpr double kCoalesceMs = 60.0;
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::thread worker;
+    bool stopping = false;
+    std::atomic<bool> stoppingAtomic{false};
+    std::atomic<std::uint64_t> latestAtomic{0};
+    std::uint64_t sequence = 0;
+    std::uint64_t latestRequestId = 0;
+    std::uint64_t pendingId = 0;
+    std::uint64_t runningId = 0;
+    std::map<std::uint64_t, PreviewRequestState> requests;
+    std::deque<std::uint64_t> history;
+    PreviewMetrics metrics;
+};
+
+PreviewScheduler& previewScheduler()
+{
+    return PreviewScheduler::instance();
+}
 
 } // namespace
 
@@ -5089,132 +5640,15 @@ bool requestReplayPreviewFrame(const std::string& projectId,
                                nlohmann::json* outQueuedMeta,
                                std::string& error)
 {
-    outRequestId = 0;
-    outPngPath.clear();
-    if (projectId.empty()) {
-        error = "preview project_id required";
-        return false;
-    }
-    const std::uint64_t requestId = ++gAsyncPreviewSequence;
-    outRequestId = requestId;
-    gLastAsyncPreviewRequestId.store(requestId, std::memory_order_release);
-    outPngPath = (fs::path("replays") / "exports" / "_previews" /
-        (projectId + "-async-" + std::to_string(requestId) + ".png")).string();
-    std::error_code ec;
-    if (fs::path(outPngPath).has_parent_path())
-        fs::create_directories(fs::path(outPngPath).parent_path(), ec);
-    {
-        std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
-        if (gAsyncPreviewRequests.size() >= 32) {
-            for (auto it = gAsyncPreviewRequests.begin(); it != gAsyncPreviewRequests.end();) {
-                if (it->second.done) it = gAsyncPreviewRequests.erase(it);
-                else ++it;
-            }
-        }
-        if (gAsyncPreviewRequests.size() >= 12) {
-            error = "preview-busy: too many outstanding replay preview requests";
-            return false;
-        }
-        AsyncPreviewRequest pending;
-        pending.projectId = projectId;
-        pending.timelineUs = timelineUs;
-        pending.width = width;
-        pending.height = height;
-        pending.path = outPngPath;
-        gAsyncPreviewRequests[requestId] = std::move(pending);
-    }
-    if (outQueuedMeta) {
-        *outQueuedMeta = {
-            {"request_id", requestId}, {"project_id", projectId},
-            {"timeline_us", timelineUs}, {"width", width}, {"height", height},
-            {"path", outPngPath}, {"queued", true},
-            {"provider", "replay-3d-offscreen"}};
-    }
-    VideoPreviewOptions options;
-    options.width = width;
-    options.height = height;
-    options.outputPath = outPngPath;
-    const bool queued = mimita::game::runDetached(
-        [requestId, projectId, timelineUs, options, outPngPath]() {
-            nlohmann::json rendered;
-            std::string renderError;
-            const bool ok = renderVideoPreview(projectId, timelineUs, options,
-                                               rendered, renderError);
-            std::string errorCode;
-            if (!ok) {
-                const std::size_t colon = renderError.find(':');
-                errorCode = colon == std::string::npos || colon == 0
-                    ? std::string("preview-render-failed")
-                    : renderError.substr(0, colon);
-                std::error_code removeEc;
-                fs::remove(outPngPath, removeEc);
-            }
-            json storedResult = rendered;
-            {
-                std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
-                auto it = gAsyncPreviewRequests.find(requestId);
-                if (it == gAsyncPreviewRequests.end()) return;
-                it->second.done = true;
-                it->second.ok = ok;
-                it->second.result = std::move(rendered);
-                it->second.errorCode = errorCode;
-                it->second.error = renderError;
-            }
-            json readyFields = ok ? storedResult : json::object();
-            readyFields["request_id"] = requestId;
-            readyFields["ready"] = true;
-            readyFields["ok"] = ok;
-            readyFields["project_id"] = projectId;
-            readyFields["timeline_us"] = timelineUs;
-            readyFields["path"] = ok ? storedResult.value("path", outPngPath) : outPngPath;
-            readyFields["provider"] = "replay-3d-offscreen";
-            if (!ok) {
-                readyFields["error_code"] = errorCode;
-                readyFields["error"] = renderError;
-            }
-            emitC09("creative.preview.ready", ok ? "ready" : "failed",
-                    readyFields, projectId);
-        }, "creative-replay-preview");
-    if (!queued) {
-        std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
-        gAsyncPreviewRequests.erase(requestId);
-        error = "preview-queue-failed: host job service rejected preview";
-        return false;
-    }
-    return true;
+    return previewScheduler().submit(projectId, timelineUs, width, height,
+                                     outRequestId, outPngPath, outQueuedMeta, error);
 }
 
 bool pollReplayPreviewFrame(std::uint64_t requestId,
                             nlohmann::json& outResult,
                             std::string& error)
 {
-    std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
-    const auto it = gAsyncPreviewRequests.find(requestId);
-    if (it == gAsyncPreviewRequests.end()) {
-        error = "preview-unknown: request id not found";
-        return false;
-    }
-    const AsyncPreviewRequest& req = it->second;
-    if (!req.done) {
-        outResult = {
-            {"request_id", requestId}, {"ready", false}, {"pending", true}, {"ok", false},
-            {"project_id", req.projectId}, {"timeline_us", req.timelineUs},
-            {"width", req.width}, {"height", req.height}, {"path", req.path}};
-        return true;
-    }
-    if (req.ok) {
-        outResult = req.result;
-        outResult["ready"] = true;
-        outResult["pending"] = false;
-        outResult["ok"] = true;
-    } else {
-        outResult = {
-            {"request_id", requestId}, {"ready", true}, {"pending", false}, {"ok", false},
-            {"project_id", req.projectId}, {"timeline_us", req.timelineUs},
-            {"width", req.width}, {"height", req.height}, {"path", req.path},
-            {"error_code", req.errorCode}, {"error", req.error}};
-    }
-    return true;
+    return previewScheduler().poll(requestId, outResult, error);
 }
 
 bool requestReplayPreviewFrame(const std::string& projectId,
@@ -5226,8 +5660,9 @@ bool requestReplayPreviewFrame(const std::string& projectId,
 {
     std::string pngPath;
     std::string requestError;
-    if (!requestReplayPreviewFrame(projectId, timelineUs, width, height,
-                                   outRequestId, pngPath, nullptr, requestError)) {
+    nlohmann::json queued;
+    if (!previewScheduler().submit(projectId, timelineUs, width, height,
+                                   outRequestId, pngPath, &queued, requestError)) {
         error = requestError;
         outResult = {
             {"ok", false}, {"ready", false}, {"pending", false},
@@ -5235,19 +5670,23 @@ bool requestReplayPreviewFrame(const std::string& projectId,
             {"error", error}};
         return false;
     }
-    outResult = {
-        {"ok", true}, {"ready", false}, {"pending", true}, {"queued", true},
-        {"request_id", outRequestId}, {"project_id", projectId},
-        {"timeline_us", timelineUs}, {"width", width}, {"height", height},
-        {"path", pngPath}, {"provider", "replay-3d-offscreen"}};
+    outResult = queued;
     return true;
 }
 
 void stopReplayPreviewProvider()
 {
-    std::lock_guard<std::mutex> lock(gAsyncPreviewMutex);
-    gAsyncPreviewRequests.clear();
-    gLastAsyncPreviewRequestId.store(0, std::memory_order_release);
+    previewScheduler().stop();
+}
+
+nlohmann::json previewSchedulerStatus()
+{
+    return previewScheduler().status();
+}
+
+std::uint64_t latestReplayPreviewRequestId()
+{
+    return previewScheduler().latestPreviewRequestId();
 }
 
 bool probeVideoMedia(const std::string& path, nlohmann::json& inventory,
@@ -6340,7 +6779,7 @@ void registerCreativeVideoCommands()
                 return;
             }
             std::uint64_t requestId = 0;
-            if (args[0] == "last") requestId = gLastAsyncPreviewRequestId.load(std::memory_order_acquire);
+            if (args[0] == "last") requestId = latestReplayPreviewRequestId();
             else try { requestId = std::stoull(args[0]); } catch (...) { requestId = 0; }
             json result;
             std::string error;
@@ -6355,6 +6794,14 @@ void registerCreativeVideoCommands()
             emitC09("creative.preview.polled", result.value("ok", false) ? "ready" : "pending",
                     result, result.value("project_id", std::string()));
             Terminal::instance().addLog("[C09] async poll=" + result.dump());
+        }}, CommandCategory::Editor);
+    terminal.registerCommand({
+        "video_preview_status",
+        "Show bounded latest-request-wins interactive preview scheduler status and metrics",
+        "video_preview_status",
+        [](const std::vector<std::string>&) {
+            Terminal::instance().addLog("[C09] preview=" +
+                                        previewSchedulerStatus().dump());
         }}, CommandCategory::Editor);
     terminal.registerCommand({
         "video_export_open",

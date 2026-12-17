@@ -76,6 +76,8 @@ bool requestReplayPreviewFrame(const std::string& projectId,
 bool pollReplayPreviewFrame(std::uint64_t requestId,
                             nlohmann::json& outResult,
                             std::string& error);
+nlohmann::json previewSchedulerStatus();
+std::uint64_t latestReplayPreviewRequestId();
 void stopReplayPreviewProvider();
 
 // Portable project package (single JSON file with embedded hashed assets).

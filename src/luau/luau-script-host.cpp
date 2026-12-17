@@ -628,10 +628,12 @@ struct VideoPreviewFrameClientState {
     std::int64_t requestTimelineUs = -1;
     int requestWidth = 0;
     int requestHeight = 0;
+    std::uint64_t requestEditEpoch = 0;
     bool hasFrame = false;
     std::int64_t frameTimelineUs = -1;
     int frameWidth = 0;
     int frameHeight = 0;
+    std::uint64_t frameEditEpoch = 0;
     std::string framePath;
     nlohmann::json frameMeta = nlohmann::json::object();
 };
@@ -6413,6 +6415,14 @@ int api_video_preview(lua_State* L)
         return 1;
     }
 
+    if (action == "status")
+    {
+        json status = MimitaCreative::previewSchedulerStatus();
+        status["ok"] = true;
+        pushJson(L, status);
+        return 1;
+    }
+
     if (action == "frame")
     {
         const int width = std::clamp(static_cast<int>(std::llround(
@@ -6421,6 +6431,8 @@ int api_video_preview(lua_State* L)
             fieldNumber(L, 1, "height", 360.0))), 36, 1080);
         out["width"] = width;
         out["height"] = height;
+        const std::uint64_t editEpoch = static_cast<std::uint64_t>(
+            std::max(0.0, fieldNumber(L, 1, "edit_epoch", 0.0)));
         const auto emitFrameEvent = [&](const char* name, const char* reason,
                                         const json& fields) {
             json all = scriptFields(*script);
@@ -6437,6 +6449,7 @@ int api_video_preview(lua_State* L)
             gVideoPreviewFrame.frameTimelineUs = frameTimelineUs;
             gVideoPreviewFrame.frameWidth = frameWidth;
             gVideoPreviewFrame.frameHeight = frameHeight;
+            gVideoPreviewFrame.frameEditEpoch = gVideoPreviewFrame.requestEditEpoch;
             gVideoPreviewFrame.framePath =
                 result.value("path", std::string());
             gVideoPreviewFrame.frameMeta = result;
@@ -6451,21 +6464,18 @@ int api_video_preview(lua_State* L)
                            fields);
             return ready;
         };
-        if (gVideoPreviewFrame.pending &&
-            (gVideoPreviewFrame.projectId != projectId ||
-             gVideoPreviewFrame.requestWidth != width ||
-             gVideoPreviewFrame.requestHeight != height))
-        {
-            // Size/project changed while a request was in flight; drop the old
-            // result when it arrives and issue a fresh request next tick.
-            gVideoPreviewFrame.pending = false;
-            gVideoPreviewFrame.requestId = 0;
-        }
-        if (gVideoPreviewFrame.pending &&
+        bool forceNew = false;
+        const bool samePending = gVideoPreviewFrame.pending &&
             gVideoPreviewFrame.projectId == projectId &&
+            gVideoPreviewFrame.requestTimelineUs == timelineUs &&
+            gVideoPreviewFrame.requestEditEpoch == editEpoch &&
             gVideoPreviewFrame.requestWidth == width &&
-            gVideoPreviewFrame.requestHeight == height)
+            gVideoPreviewFrame.requestHeight == height;
+        if (samePending)
         {
+            // Polling never blocks on the worker. Only the newest request can
+            // return a publishable frame; superseded results are discarded and
+            // trigger a fresh request below instead of becoming stale UI.
             json result = json::object();
             std::string error;
             const bool polled = MimitaCreative::pollReplayPreviewFrame(
@@ -6483,9 +6493,15 @@ int api_video_preview(lua_State* L)
                 pushJson(L, out);
                 return 1;
             }
-            if (result.value("ready", false) && result.value("ok", true) &&
-                result.contains("path") && result["path"].is_string() &&
-                !result.value("path", std::string()).empty())
+            if (result.value("superseded", false))
+            {
+                gVideoPreviewFrame.pending = false;
+                gVideoPreviewFrame.requestId = 0;
+                forceNew = true;
+            }
+            else if (result.value("ready", false) && result.value("ok", false) &&
+                     result.contains("path") && result["path"].is_string() &&
+                     !result.value("path", std::string()).empty())
             {
                 const std::int64_t readyTimeline =
                     gVideoPreviewFrame.requestTimelineUs;
@@ -6498,12 +6514,13 @@ int api_video_preview(lua_State* L)
                 pushJson(L, out);
                 return 1;
             }
-            if (result.contains("error") && !result.value("pending", false))
+            else if (result.value("ready", false) && !result.value("ok", false))
             {
                 gVideoPreviewFrame.pending = false;
                 gVideoPreviewFrame.requestId = 0;
                 out["ok"] = false;
-                out["error"] = result.value("error", std::string("preview-frame-failed"));
+                out["error"] = result.value(
+                    "error", std::string("preview-frame-failed"));
                 emitFrameEvent("video_editor.preview.frame_failed",
                                "provider_failed",
                                {{"timeline_us", timelineUs},
@@ -6511,26 +6528,29 @@ int api_video_preview(lua_State* L)
                 pushJson(L, out);
                 return 1;
             }
-            out["ok"] = true;
-            out["ready"] = false;
-            out["pending"] = true;
-            out["request_id"] = gVideoPreviewFrame.requestId;
-            out["timeline_us"] = timelineUs;
-            pushJson(L, out);
-            return 1;
+            else
+            {
+                out["ok"] = true;
+                out["ready"] = false;
+                out["pending"] = true;
+                out["request_id"] = gVideoPreviewFrame.requestId;
+                out["timeline_us"] = timelineUs;
+                pushJson(L, out);
+                return 1;
+            }
         }
-        if (gVideoPreviewFrame.pending)
+        // A different timeline/size while a request is in flight supersedes it:
+        // do not wait for the obsolete render and never publish it.
+        if (gVideoPreviewFrame.pending && !samePending)
         {
-            // A request for another project or preview size is still in
-            // flight. Drop our reference and let the provider coalesce; the
-            // next tick can issue the current request.
             gVideoPreviewFrame.pending = false;
             gVideoPreviewFrame.requestId = 0;
         }
-        if (gVideoPreviewFrame.hasFrame &&
+        if (!forceNew && gVideoPreviewFrame.hasFrame &&
             !fieldBool(L, 1, "force", false) &&
             gVideoPreviewFrame.projectId == projectId &&
             gVideoPreviewFrame.frameTimelineUs == timelineUs &&
+            gVideoPreviewFrame.frameEditEpoch == editEpoch &&
             gVideoPreviewFrame.frameWidth == width &&
             gVideoPreviewFrame.frameHeight == height &&
             !gVideoPreviewFrame.framePath.empty())
@@ -6550,6 +6570,7 @@ int api_video_preview(lua_State* L)
         gVideoPreviewFrame.requestTimelineUs = timelineUs;
         gVideoPreviewFrame.requestWidth = width;
         gVideoPreviewFrame.requestHeight = height;
+        gVideoPreviewFrame.requestEditEpoch = editEpoch;
         std::uint64_t requestId = 0;
         std::string queuedPngPath;
         json queuedMeta = json::object();
@@ -6587,9 +6608,13 @@ int api_video_preview(lua_State* L)
         out["pending"] = true;
         out["request_id"] = requestId;
         out["timeline_us"] = timelineUs;
+        if (queuedMeta.contains("superseded_request_id"))
+            out["superseded_request_id"] = queuedMeta["superseded_request_id"];
         emitFrameEvent("video_editor.preview.frame_requested", "frame_requested",
                        {{"timeline_us", timelineUs},
                         {"request_id", requestId},
+                        {"superseded_request_id",
+                         queuedMeta.value("superseded_request_id", 0ULL)},
                         {"width", width},
                         {"height", height}});
         pushJson(L, out);

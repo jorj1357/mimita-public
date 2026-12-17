@@ -215,6 +215,67 @@ convention.
   `encode_ms=7004.2`, `validate_ms=3268.4`, `audio_mix_ms=214.3`, main-thread
   poll max `0.514ms`.
 
+### R-C09-PREVIEW-STABILITY-01 — Bounded latest-request-wins interactive preview and clean child teardown
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft-verified | C09 interactive preview, C07 editor, provider child process lifetime | C09 provider/compositor; C07 host/Lua | old capped `gAsyncPreviewRequests`/`preview-busy` map | 2026-12-16 |
+
+**Contract.**
+
+- Interactive preview has its own single worker thread and bounded
+  latest-request-wins mailbox: at most **one running and one newest pending**
+  request (`max_queue_depth=1`, `max_outstanding=2`). Submitting a newer
+  request supersedes the old pending request immediately and marks a running
+  request obsolete; the running job is cancelled through the provider
+  cancellation callback, and its PNG/result is discarded. A burst of requests
+  coalesces for `kCoalesceMs=60ms` before starting a provider child.
+- A superseded/completed older request can never publish a frame:
+  `pollReplayPreviewFrame` returns `superseded=true`, `ok=false`,
+  `error_code=preview-superseded`; only the still-current request may emit
+  `creative.preview.ready`/`creative.render.preview` or return a publishable
+  path. Host `video.preview action=frame` starts a new request when the
+  requested project/timeline/size differs from the pending one and never polls
+  the obsolete one into the UI. Lua pauses frame refresh while playing and
+  marks preview dirty on pause/scrub.
+- Preview requests must not use the shared host job executor that serializes
+  export (`mimita::game::runDetached`). Export remains a single background job
+  that iterates every output frame (`0..totalFrames-1`), evaluates every
+  provider ordinal, and never coalesces, cancels or republishes through the
+  interactive mailbox. Preview and export may execute concurrently; each
+  provider child has its own work files.
+- Bounded memory: preview snapshots are capped (`kMaxPreviewSnapshots=8`);
+  completed request metadata is ring-bounded; obsolete PNGs are removed.
+- Metrics (`video_preview_status`, `creative.preview.metrics`,
+  `creative.preview.ready`, `creative.preview.discarded`):
+  `requested_total`, `started_total`, `completed_total`, `failed_total`,
+  `discarded_superseded_total`, `discarded_stopped_total`,
+  `discarded_obsolete_total`, `queue_depth`, `max_queue_depth`, `outstanding`,
+  `max_outstanding`, `last_latency_ms`, `max_latency_ms`, `last_queue_wait_ms`,
+  `max_queue_wait_ms`, `last_render_ms`, `max_render_ms`,
+  `main_thread_request_max_ms`, `main_thread_poll_max_ms`, `working_set_mb`,
+  `peak_working_set_mb`, `preview_cache_entries`.
+- Process-exit logging lifetime: every process that initialises `LogManager`
+  (including `--export-replay` provider children and normal hot clients) stops
+  the stdout capture thread and closes `StructuredLogger` before returning from
+  `main`. `LogManager::shutdown` is idempotent; logging handle mutex/maps are
+  process-lifetime storage, never function-static values destructed under live
+  worker threads. This removes the access violation where log-capture's
+  `ThreadNameGuard::~ThreadNameGuard` emitted `runtime.thread.stopped` after
+  `eventsFileMutex`/`logQuotaMutex` hash maps were destroyed.
+
+**Verification.** Unchanged `video_editor_slice_v1` must stay 67/67 with zero
+`process.crash` and zero `video_editor.preview.frame_failed`;
+`video_editor_preview_stability_v1` stresses rapid scrub, playback, camera
+edits and preview requests during export and asserts the event absence,
+discard/metrics fields, queue bounds (depth <=1, outstanding <=2), measured
+latency/memory and responsive main-thread request/poll ceilings. Static +
+mutation checks live in `devscripts/quality/test_creative_stability.py`.
+Prohibited: `preview-busy` rejecting new interactive requests, stale-ready
+overwriting a newer frame, preview sharing export's serial job queue, unbounded
+preview map/RGB snapshots, dropping an export frame, or process exit logging
+through destroyed static maps.
+
 ## Evidence contract
 
 Good events (canonical `StructuredLogger` envelope):
@@ -235,11 +296,13 @@ Good events (canonical `StructuredLogger` envelope):
 | `creative.project.package.created` / `.imported` / `.verified` | `package_path`, `project_id`, `composition_hash`, `assets_restored`/`pixel_equal` |
 | `creative.effect.registered` | `effect_id`, `source`, `kind` |
 | `creative.render.replay_frame` | `project_id`, `layer_id`, `provider` (`replay-3d-offscreen`), `replay_path`/`source_path`, `source_hash`, `map_path`, `record_id`, `tick_rate`, `width`, `height`, `timeline_us`, `track_time_us`, `source_time_us`, `source_tick`, `fractional_tick`, `state_hash`, `camera_id`, `camera_mode`, `camera_source`, `camera_position`, `camera_quaternion`, `camera_rotation`, `camera_roll`, `camera_fov`, `visible_actor_ids`, `hidden_actor_ids`, `visible_effect_ids`, `hidden_effect_ids`, `visible_actor_count`, `hidden_actor_count`, `actors` (ids/model/outfit/avatar/weapon/animation/body-parts/positions), `effects`, `inserted`, `reconstruct_ms`, `init_ms`, `render_ms`, `readback_ms`, `raw_write_ms`, `frame_loop_ms`; `creative.render.preview` adds compositor `non_black_pixels`, `distinct_colors`, `mean_luma`, `frame_sha256`, provider split timings and `ipc_ms`/`composite_ms`; export `creative.render.validated` adds `provider_ms`, `provider_reconstruct_ms`, `provider_render_ms`, `provider_readback_ms`, `provider_raw_write_ms`, `composite_ms`, `replay_provider_layers` (metadata/timing summary only; full sample-frame payloads are emitted on `creative.render.replay_frame`), and `creative.render.completed` adds `main_thread_poll_max_ms` |
-| `creative.preview.queued` / `.ready` / `.polled` | `request_id`, `project_id`, `timeline_us`, `width`, `height`, `path`, `provider`, `ready`, `ok`; ready/polled include prepared frame metadata and `frame_sha256`/metrics when successful, or `error_code`/`error` on explicit failure |
+| `creative.preview.queued` / `.ready` / `.polled` / `.discarded` | `request_id`, `project_id`, `timeline_us`, `width`, `height`, `path`, `provider`, `ready`, `ok`; ready/polled include prepared frame metadata and `frame_sha256`/metrics when successful, or `error_code`/`error` on explicit failure; queued includes `queue_depth`, `superseded_request_id`; discarded includes `superseded_by`, `reason`, `queue_wait_ms`, `render_ms`; ready adds `queue_wait_ms`, `render_ms`, `latency_ms` and the scheduler metrics |
+| `creative.preview.metrics` | `outcome` (`ready`/`failed`/`discarded`), `request_id`, scheduler counters and bounds from R-C09-PREVIEW-STABILITY-01, `working_set_mb`, `peak_working_set_mb`, `preview_cache_entries` |
 
 Bad events: `creative.render.failed`, `video_editor.export.failed`,
 `video_editor.export.invalid`, `creative.media.import_rejected`,
-`video_editor.media.missing`, `creative.project.package.rejected`. Prohibited:
+`video_editor.media.missing`, `creative.project.package.rejected`,
+`creative.preview.queue_failed`, `video_editor.preview.frame_failed`. Prohibited:
 validated/completed without full decode, missing media silently substituted,
 adjustment layer changing layers above it, invalid package silently replacing a
 project, Lua effect escaping bounds/OS access, crash/hang.
@@ -266,6 +329,32 @@ project, Lua effect escaping bounds/OS access, crash/hang.
 
 ## Decision log
 
+- 2026-12-16 — Stability recovery after current-generation run
+  `20261217_004646` (issue-54de55cb8e5e / issue-56cb9a62608a). Observed
+  evidence: gen 1352 C07 run completed all 320 steps and exported a valid 4s
+  1080p60 real-3D MP4, but failed 65/67 on `A-V07-ABSENT-PROCESS-CRASH`
+  (`ACCESS_VIOLATION` at `mimita.exe+0x14cc04`, PID 26524; a second unfinalized
+  crash PID 1016 at `0x16bf38`) and 14 `preview-busy` failures. Addr2line on
+  the provider child EXE symbolized both stacks to `eventsFileMutex` /
+  `logQuotaMutex` `_Hashtable` operations reached from the log-capture
+  thread's `ThreadNameGuard::~ThreadNameGuard`; the export path returned
+  without `LogManager::shutdown`, and the function-static handle maps were
+  destroyed while the capture thread was still alive. The preview map pruned
+  completed entries only at 32 but rejected new work at 12, so twelve
+  completed requests permanently saturated interactive preview. Decision:
+  explicit `ProcessLogTeardown` in `main`, idempotent `LogManager::shutdown`,
+  process-lifetime logging handle maps; replace the capped map with the
+  dedicated bounded latest-request-wins `PreviewScheduler` and keep export on
+  its own all-frames `runDetached` worker. Rejected alternatives: merely raise
+  the 12-request cap (bounded memory/rejection still wrong and stale frames
+  still publish), delete the crash/absence assertions (hides real child crash
+  and preview faults), run preview synchronously on the UI thread (blocks
+  editing), or coalesce export through preview (would drop required frames).
+  Rationale: fixes the proven lifetime bug and the preview request-storm
+  architecture while preserving export frame completeness and real-3D
+  validation. Verification: `test_creative_stability.py` static/mutations,
+  unchanged `video_editor_slice_v1` 67/67, and
+  `video_editor_preview_stability_v1` metrics/stress proof.
 - 2026-12-16 — User requested C09 (`issue-54de55cb8e5e`) and prioritized
   rendering the first usable video from the C07 editor before expanding the
   complete effect roster. Decision: implement a deterministic offscreen

@@ -11650,5 +11650,262 @@
       },
       "main_thread_responsiveness": "C05 verify/inspect commands completed in 0-1ms on frame thread; worker durations 0.5-12203ms with render path events continuing, 0 stall-watchdog during worker; async/off-main + checkpoint sidecar proven"
     }
+  },
+  "session_recovery": {
+    "schema_version": 1,
+    "recovered_utc": "2026-12-17T00:55:00Z",
+    "report": "docs/investigations/2026-12-16-creative-platform-session-recovery.md",
+    "note": "Additive recovery snapshot. Historical capabilities, counts, stage4 statuses and evidence above are preserved unchanged and are stale relative to the 2026-12-16 real-3D/C07/C09 proofs. Use this block plus current proofs for planning.",
+    "repository": {
+      "branch": "codex/creative-studio",
+      "head": "8ccb85b0058f1c9bb4abe219739f41c8868579e3",
+      "pushed_to": "origin/codex/creative-studio",
+      "canonical_generation": 1352,
+      "dll_path": "build/game/generation-1352/game-g1352.dll",
+      "dll_sha256": "d9540af58a07489b04ee6302ba9882f54a683a9e729fc081700073efa7b1262a",
+      "c07_script": "scripts/apps/video-editor.luau",
+      "c07_script_sha256": "2f4f37dc28f54f19b3d18e81770c7104a733652cc4ff6fe3eb964963baf5c7f7",
+      "canonical_native_sources_verified_against_1352_snapshot": [
+        "src/creative/creative-video.cpp",
+        "src/creative/creative-kernel.cpp",
+        "src/replay/replay-world.cpp",
+        "src/replay/replay-frame-provider.cpp",
+        "src/luau/luau-script-host.cpp",
+        "src/input/input-router.cpp"
+      ]
+    },
+    "workstream_status": {
+      "C01": {
+        "issue": "issue-7c09f9f8bea1",
+        "status": "implemented_runtime_proven_issue_scope",
+        "issue_state": "assigned",
+        "note": "gen 1316 proofs; integrated through C07/C09; full collaboration/network authority not claimed"
+      },
+      "C02": {
+        "issue": "issue-0e45626f7eda",
+        "status": "implemented_runtime_proven_issue_scope",
+        "issue_state": "assigned",
+        "note": "schema-v2 registry 99+ entries; gen 1312/1316 proofs; console/Lua/remote-safe discovery"
+      },
+      "C03": {
+        "issue": "issue-85403918c14e",
+        "status": "implemented_runtime_proven_issue_scope_done",
+        "issue_state": "done",
+        "note": "gen 1321 49/49 + 11/11; follow-ups shader effects, native dialog depth, replication"
+      },
+      "C04": {
+        "issue": "issue-bb26b5394484",
+        "status": "implemented_runtime_proven_issue_scope",
+        "issue_state": "assigned",
+        "note": "gen 1321 70/70; shared inspector/gizmo UI breadth remains"
+      },
+      "C05": {
+        "issue": "issue-09ac398deea2",
+        "status": "implemented_runtime_proven_supported_categories",
+        "issue_state": "assigned",
+        "note": "schema-v2; skeletal_full_rig/ragdoll_joint_physics/captions/voice_chat explicitly unsupported"
+      },
+      "C06": {
+        "issue": "issue-55a96d192b8b",
+        "status": "partial_runtime_proven",
+        "issue_state": "assigned",
+        "note": "gen 1346 76/76+23/23; PresentationFrame; C07/C09 integrated; gizmo/inspector breadth and full-channel C09 rendering remain"
+      },
+      "C07": {
+        "issue": "issue-56cb9a62608a",
+        "status": "partial_runtime_proven_current_generation_strict_fail",
+        "issue_state": "assigned",
+        "note": "gen 1351 PASS 67/67 historical; gen 1352 recovery run 20261217_004646 FAIL 65/67 on crash + preview-busy; Gate 2 unmarked"
+      },
+      "C08": {
+        "issue": "issue-5bff685c4248",
+        "status": "partial_runtime_proven",
+        "issue_state": "assigned",
+        "note": "backend gen 1332, UI gen 1342 62/62; full DAW/MP3/effects/listening missing"
+      },
+      "C09": {
+        "issue": "issue-54de55cb8e5e",
+        "status": "partial_runtime_proven_done_issue",
+        "issue_state": "done",
+        "note": "gen 1352 main 67/67 perf 11/11 real 3D; old gen 1334 proof still linked in issue_evidence; remaining scope: full channels, imported video, temporal motion blur, MKV/AVI, package-in-MP4, provider crash, performance, Gate 2"
+      },
+      "C10": {
+        "issue": "issue-e60d14559ef0",
+        "status": "missing_source_lost_external_wip",
+        "issue_state": "assigned",
+        "note": "Temp/opencode/c10wip absent; reimplement from spec"
+      },
+      "C11": {
+        "issue": "issue-85aa7124fd13",
+        "status": "missing",
+        "issue_state": "new",
+        "note": "specification only"
+      },
+      "C12": {
+        "issue": "issue-caa9d07795b2",
+        "status": "missing",
+        "issue_state": "new",
+        "note": "specification only"
+      },
+      "C13": {
+        "issue": "issue-af4e159c96e5",
+        "status": "missing",
+        "issue_state": "new",
+        "note": "specification only"
+      },
+      "C14": {
+        "issue": "issue-f672e2f8db63",
+        "status": "partial_foundation_implemented",
+        "issue_state": "assigned",
+        "note": "offline verification foundation/tests; product-dependent coverage and current proof reconciliation remain"
+      },
+      "C15": {
+        "issue": "issue-9e9f2c635018",
+        "status": "partial_decisions_notices_checker",
+        "issue_state": "assigned",
+        "note": "no new library integrated; FFmpeg redistribution and LGPL owner gates unresolved"
+      }
+    },
+    "current_generation_verification": {
+      "scenario": "video_editor_slice_v1",
+      "run_id": "20261217_004646",
+      "generation": 1352,
+      "verdict": "FAIL",
+      "assertions_passed": 65,
+      "assertions_total": 67,
+      "failed_assertions": [
+        "A-V07-ABSENT-PROCESS-CRASH",
+        "A-V07-ABSENT-VIDEO_EDITOR-PREVIEW-FRAME_FAILED"
+      ],
+      "crash": {
+        "event": "process.crash",
+        "pid": 26524,
+        "reason": "ACCESS_VIOLATION (0xc0000005) at mimita.exe+0x14cc04",
+        "report": "logs/2026-12-17/20261217_004646/crashes/crash-2026-12-16_19-48-52-26524.txt"
+      },
+      "preview_busy_events": 14,
+      "preview_busy_reason": "preview-busy: too many outstanding replay preview requests",
+      "export": {
+        "path": "replays/exports/video-video-video-export-16331618897.mp4",
+        "sha256": "032fe44da6e8f515243738f442fa8a1b36133892e91825ca9e0ca65ebd9097a0",
+        "bytes": 7288112,
+        "format": "H.264 1920x1080 60fps 240 frames + AAC 48000 stereo 4.000s",
+        "independent_decode_ok": true,
+        "decoded_frame_nonuniform": true
+      },
+      "result_record": "docs/evidence/creative-c07/video_editor_slice_v1-recovery-20261217_004646-result.json"
+    },
+    "gate_status": {
+      "gate1": "partial_not_program_complete_current_c07_strict_rerun_fail_65_of_67",
+      "gate2": "not_passed_unmarked"
+    },
+    "lost_work": [
+      "Temp/opencode/c10wip (C10 first-slice source)",
+      "agent conversation histories and human-session logs not persisted elsewhere"
+    ],
+    "next_priorities": [
+      "fix gen1352 replay/export child ACCESS_VIOLATION and preview-busy request backpressure; rerun unchanged C07 67 assertions",
+      "structured human Gate 2 session and C07 UX fixes",
+      "C09 preview/export performance and full C06 channel rendering after stability",
+      "C04/C06 shared inspector/gizmo/timeline affordances",
+      "C10 asset service reimplementation from spec",
+      "C11-C13 later; C14/C15 proof and licensing hygiene"
+    ],
+    "stability_followup": {
+      "completed_utc": "2026-12-17T10:25:00Z",
+      "issue_ids": [
+        "issue-54de55cb8e5e",
+        "issue-56cb9a62608a"
+      ],
+      "owner": "creative-stability-coordinator",
+      "root_cause": {
+        "crash": "Provider/export child returned without LogManager shutdown; capture-thread ThreadNameGuard logged runtime.thread.stopped after function-static logging handle unordered_maps were destroyed at CRT teardown (PID 26524 0x14cc04 logQuotaMutex, PID 1016 0x16bf38 eventsFileMutex).",
+        "preview_busy": "Old gAsyncPreviewRequests pruned only at size 32 but rejected at size 12, so 12 completed entries permanently saturated preview; host also polled an obsolete in-flight request after timeline changes and preview shared the serial export runDetached queue."
+      },
+      "fixes": [
+        "main.cpp ProcessLogTeardown stops LogManager capture thread then closes StructuredLogger before return",
+        "LogManager::shutdown idempotent; structured-log handle mutex/maps process-lifetime heap storage",
+        "dedicated bounded latest-request-wins PreviewScheduler (1 running + 1 pending, 60ms coalesce, provider cancellation, superseded/stale never publish, bounded preview snapshots, metrics/status)",
+        "host video.preview pending identity includes timeline+size+edit_epoch; Lua stops preview requests while playing and uses previewCompositionMaxUs clamp to video composition end",
+        "export remains sole all-frames runDetached C09 job"
+      ],
+      "generation": 1355,
+      "dll_path": "build/game/generation-1355/game-g1355.dll",
+      "dll_sha256": "bd2bdeda17fde899e88b31854f372aee962b76f83617666b9ccc2de41e1e48ec",
+      "build_request": "build-request-567f95c24b2c",
+      "build_attempt": "game-dll-20261217T012223281788Z-681ec1",
+      "script_sha256": "b1ca9712346981d1e021a1b8f97526aac8b9c879c0c122a36bf86a2ffdf4644d",
+      "slice_scenario": {
+        "id": "video_editor_slice_v1",
+        "run_id": "20261217_101821",
+        "verdict": "PASS",
+        "assertions_passed": 67,
+        "assertions_total": 67,
+        "crash_events": 0,
+        "preview_failed_events": 0,
+        "requested": 17,
+        "completed": 17,
+        "discarded": 0,
+        "max_queue_depth": 1,
+        "max_latency_ms": 2681.6,
+        "main_thread_request_max_ms": 0.043,
+        "main_thread_poll_max_ms": 0.257,
+        "working_set_mb": 254.3,
+        "peak_working_set_mb": 263.7,
+        "result": "docs/evidence/creative-c07/video_editor_slice_v1-gen1355-final-result.json"
+      },
+      "stability_scenario": {
+        "id": "video_editor_preview_stability_v1",
+        "run_id": "20261217_101501",
+        "verdict": "PASS",
+        "assertions_passed": 81,
+        "assertions_total": 81,
+        "crash_events": 0,
+        "preview_failed_events": 0,
+        "requested": 28,
+        "completed": 24,
+        "discarded_superseded": 4,
+        "failed": 0,
+        "max_queue_depth": 1,
+        "max_outstanding": 2,
+        "max_latency_ms": 2777.8,
+        "max_queue_wait_ms": 208.9,
+        "max_render_ms": 2568.8,
+        "main_thread_request_max_ms": 0.242,
+        "main_thread_poll_max_ms": 0.171,
+        "working_set_mb": 259.2,
+        "peak_working_set_mb": 301.1,
+        "concurrent_export": {
+          "sha256": "b4f104c6a91b3fb8efb8c5f14d6f600802ede81d8948205427b7954bd5529b1a",
+          "video_frames": 240,
+          "width": 1920,
+          "height": 1080,
+          "fps": "60",
+          "duration_ms": 4000,
+          "full_decode": true,
+          "audio_present": true,
+          "preview_export_aligned": true
+        },
+        "result": "docs/evidence/creative-c07/video_editor_preview_stability_v1-gen1355-result.json"
+      },
+      "tests": {
+        "static_mutation": "devscripts/quality/test_creative_stability.py PASS 15 mutations detected",
+        "scenario": "devscripts/scenarios/video_editor_preview_stability_v1.json"
+      },
+      "evidence_doc": "docs/evidence/creative-c09/c09-preview-stability-20261217.md",
+      "contract": "R-C09-PREVIEW-STABILITY-01 in docs/specs/creator-tools/creative-video-compositor-export.md",
+      "gate_status": {
+        "c07_c09_stability_gate1": "current_gen1355_clean",
+        "program_gate1": "partial_not_program_complete",
+        "gate2": "not_passed_unmarked"
+      },
+      "disk_note": "Old hotswap rollback DLLs NTFS-compressed and stale replays/exports/_c09/video-export-* raw workdirs removed to recover C: during verification; final exports/proofs preserved."
+    },
+    "current_stability_state": {
+      "generation": 1355,
+      "c07_c09_stability_verified": true,
+      "human_gate2_launch_pending": true,
+      "evidence": "docs/evidence/creative-c09/c09-preview-stability-20261217.md"
+    }
   }
 }

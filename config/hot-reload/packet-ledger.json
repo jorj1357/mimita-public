@@ -1450,7 +1450,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 1853,
+      "client_line": 1855,
       "client_owner": "game",
       "client_source": "src/luau/luau-script-host.cpp",
       "id": 87,
@@ -1509,7 +1509,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 4135,
+      "server_line": 4137,
       "server_owner": "game",
       "server_source": "src/luau/luau-script-host.cpp"
     },
@@ -1533,5 +1533,5 @@
   ],
   "protocol_version": 56,
   "schema_version": 1,
-  "source_sha256": "e10fae7944ad55348261c4301b7353f0a2aca8355466545465a96fe118cccab2"
+  "source_sha256": "b5ebf24ac98a0a178945f06d7179487a7e5cde8bac4c8419cc0979d44a002e24"
 }

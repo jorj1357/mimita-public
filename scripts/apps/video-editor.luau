@@ -141,6 +141,7 @@ local c07 = {
   previewFrameError = "",
   previewFramePending = false,
   previewFrameDirty = true,
+  previewDirtyEpoch = 0,
   previewLastRequestMs = -100000,
   previewLastRequestUs = -1,
   timelineZoom = 1.0,
@@ -178,6 +179,11 @@ local c07 = {
   lookLastX = 0,
   lookLastY = 0,
 }
+
+local function markPreviewDirty()
+  c07.previewFrameDirty = true
+  c07.previewDirtyEpoch = (tonumber(c07.previewDirtyEpoch) or 0) + 1
+end
 
 local function nextOpId(prefix)
   opSequence = opSequence + 1
@@ -358,6 +364,21 @@ local function firstVideoClip()
     if clip.kind == "video" then return clip end
   end
   return nil
+end
+
+local function previewCompositionMaxUs()
+  -- C09 preview/export composition duration is the video layer end, not the
+  -- longer audio/timeline span used by the editor scroll view. Scrubbing past
+  -- the last video frame must sample the final valid composition frame instead
+  -- of requesting an out-of-duration preview that emits frame_failed.
+  local maxVideoEnd = 0
+  for _, clip in ipairs(timelineClips) do
+    if clip.kind ~= "audio" and clip.timeline_end_us > maxVideoEnd then
+      maxVideoEnd = clip.timeline_end_us
+    end
+  end
+  if maxVideoEnd <= 0 then maxVideoEnd = totalDurationUs end
+  return math.max(0, math.floor(maxVideoEnd) - 16667)
 end
 
 local function evaluatePropertyAt(targetId, prop, timeUs)
@@ -594,12 +615,12 @@ local function refreshPreview(audition)
   if previewInfo.camera_keyframes then
     cameraKeyframeCount = tonumber(previewInfo.camera_keyframes) or cameraKeyframeCount
   end
-  c07.previewFrameDirty = true
+  markPreviewDirty()
   return previewInfo
 end
 
 local function preparePreviewRefresh()
-  c07.previewFrameDirty = true
+  markPreviewDirty()
   c07.previewLastRequestMs = -100000
   c07.previewFramePending = false
 end
@@ -2291,7 +2312,7 @@ local function createCamera()
   cameraCreated = true
   c07.cameraMode = "independent"
   syncComposition()
-  c07.previewFrameDirty = true
+  markPreviewDirty()
   refreshPreview()
   lastAction = "camera-created"
   return true
@@ -2311,7 +2332,7 @@ local function adjustCameraFov(delta)
     c07.cameraMode = "independent"
     syncComposition()
     refreshState()
-    c07.previewFrameDirty = true
+    markPreviewDirty()
     refreshPreview()
     lastAction = "camera-fov:" .. string.format("%.1f", newValue) .. "@" .. string.format("%.2f", playheadUs / 1000000) .. "s"
   end
@@ -2943,7 +2964,7 @@ mimita.on_tick(function()
 
   -- Non-blocking real 3D inline preview: poll a pending provider request every
   -- tick and issue a fresh request when the playhead/composition changes.
-  if queryFound and firstVideoClip() ~= nil and not (exportStarted and not exportFinished) then
+  if queryFound and firstVideoClip() ~= nil and not playing and not (exportStarted and not exportFinished) then
     local nowPreviewMs = nowMs
     local wantRequest = c07.previewFramePending
     if not c07.previewFramePending then
@@ -2959,7 +2980,7 @@ mimita.on_tick(function()
     if wantRequest then
       local force = c07.previewFrameDirty
       local previewTimelineUs = math.min(math.floor(playheadUs),
-        math.max(0, math.floor(totalDurationUs) - 16667))
+        previewCompositionMaxUs())
       local r = mimita.video.preview({
         action = "frame",
         project_id = PROJECT_ID,
@@ -2967,6 +2988,7 @@ mimita.on_tick(function()
         width = 640,
         height = 360,
         force = force,
+        edit_epoch = tonumber(c07.previewDirtyEpoch) or 0,
       })
       if type(r) == "table" then
         if r.ok and r.ready and type(r.path) == "string" and #r.path > 0 then
@@ -4157,11 +4179,13 @@ mimita.on_tick(function()
   if clicked.play then
     if playing then
       playing = false
+      markPreviewDirty()
       mimita.video.preview({ action = "pause", project_id = PROJECT_ID, timeline_us = math.floor(playheadUs), fps = 60 })
       lastAction = "paused"
     else
       playing = true
       playAccumulator = 0
+      markPreviewDirty()
       mimita.video.preview({ action = "play", project_id = PROJECT_ID, timeline_us = math.floor(playheadUs), fps = 60 })
       lastAction = "playing"
       playbackSyncSample("playback_start")
@@ -4170,6 +4194,7 @@ mimita.on_tick(function()
   if clicked.pause then
     if playing then
       playing = false
+      markPreviewDirty()
       mimita.video.preview({ action = "pause", project_id = PROJECT_ID, timeline_us = math.floor(playheadUs), fps = 60 })
       lastAction = "paused"
     end
@@ -4178,6 +4203,7 @@ mimita.on_tick(function()
     playheadUs = math.floor(sliderValue * 1000000)
     if playheadUs < 0 then playheadUs = 0 end
     playing = false
+    markPreviewDirty()
     auditionScrubAt(playheadUs, 350)
     lastAction = "scrubbed:" .. string.format("%.2f", playheadUs / 1000000) .. "s"
   end

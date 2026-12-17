@@ -589,3 +589,45 @@ C07 run 20261216_190029 on gen1351 had one expected-race preview failure: reques
 ### 2026-12-16T19:16:05.602Z — opencode-creative-platform-agent1
 
 Final C07 changelog validated: docs/changelog/2026-12-16/20261216_1930-c07-human-video-editor-real3d-preview-export.md (changelog.py --validate ok). New runtime proof recorded: evidence-cbe439586ecf (gen1351, run 20261216_190534, DLL sha256 7557af3b..., events preview.frame_ready/replay.world.camera.activated/replay.world.override.set/timeline.split/export.cancel_requested/export.validated/render.completed/open_requested/close_requested). Durable evidence under docs/evidence/creative-c07/ and spec R-VIDEO-WORKFLOW-UI-01 updated.
+
+## Assignment
+
+### 2026-12-17T00:57:12.416Z — creative-stability-coordinator
+
+Owner: creative-stability-coordinator v2
+
+## Attempt
+
+### 2026-12-17T01:19:52.193Z — creative-stability-coordinator
+
+Source: build (build-request-130f8087f0c8:requested)
+Hypothesis: Include C07 host timeline/editEpoch latest-wins fix omitted from gen1354 snapshot; required for stale-frame prevention under scrub/camera edits
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-130f8087f0c8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T01:22:17.090Z — creative-stability-coordinator
+
+Source: build (build-request-567f95c24b2c:requested)
+Hypothesis: Retry host supersede build after regenerating stale packet ledger preflight
+Result: unknown
+Files: src/luau/luau-script-host.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-567f95c24b2c generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-17T10:22:55.203Z — creative-stability-coordinator
+
+STABILITY FIX + CURRENT-GEN PROOF (2026-12-17, creative-stability-coordinator). Gen1352 run 20261217_004646 failed C07 65/67 on child ACCESS_VIOLATION and 14 preview-busy events. Fixed provider/export child logging lifetime (ProcessLogTeardown in main, idempotent LogManager shutdown, process-lifetime logging handle maps) and replaced capped preview map with dedicated bounded latest-request-wins PreviewScheduler separate from export (1 running + 1 latest pending, 60ms coalesce, provider cancellation, no stale publication, bounded snapshot cache). C07 host pending identity now includes timeline/size/edit_epoch; Lua skips preview requests while playing, increments edit epoch on dirty pause/scrub/camera edits, and clamps preview to video composition duration via previewCompositionMaxUs (stress attempt 20261217_095619 caught 14 out-of-duration frame_failed when audio/timeline total exceeded video end). Export remains sole all-frames runDetached job. Build gen1355 DLL sha256 bd2bdeda17fde899e88b31854f372aee962b76f83617666b9ccc2de41e1e48ec, script sha256 b1ca9712346981d1e021a1b8f97526aac8b9c879c0c122a36bf86a2ffdf4644d. Unchanged video_editor_slice_v1 run 20261217_101821 PASS 67/67 zero crash/frame_failed (17 previews, max queue 1, max latency 2681.6ms, main request/poll max 0.043/0.257ms, WS 254MB). video_editor_preview_stability_v1 run 20261217_101501 PASS 81/81 under rapid scrub/playback/camera edits + 5 preview requests during active 240-frame export: 28 requested, 24 completed, 4 superseded discarded, 0 failed; max queue 1, max outstanding 2, max latency 2777.8ms, main max 0.242/0.171ms, peak WS 301MB. Tests devscripts/quality/test_creative_stability.py PASS 15 mutations. Evidence docs/evidence/creative-c09/c09-preview-stability-20261217.md and docs/evidence/creative-c07/*gen1355*. Ready to launch current editor for structured human Gate 2 testing; no acceptance claimed.
+
+## Assignment
+
+### 2026-12-17T10:23:00.575Z — creative-stability-coordinator
+
+Owner: creative-stability-coordinator v3

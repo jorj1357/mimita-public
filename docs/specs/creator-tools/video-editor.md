@@ -897,6 +897,22 @@ flow like this
   server process them in a queue of work so dont diminish 60hz
     SHOW THE QUEUE IN THE DASHBOARD we need a dashboard to show 
 
+### 2026-12-16 — Interactive preview scheduler stability and child teardown
+
+Decision: interactive inline 3D preview uses C09's bounded latest-request-wins
+preview worker (`R-C09-PREVIEW-STABILITY-01`), separate from the export
+job/queue. New scrub/camera requests supersede pending/running obsolete previews;
+the Lua editor does not fight the scheduler every playback tick and marks
+preview dirty after pause/scrub. `video.preview` also exposes `action="status"`
+and `video_preview_status` reports counters/bounds/latency/memory. Export keeps
+rendering every required output frame in its own background job. Provider child
+process exit stops the log capture thread and closes logging before static
+destruction using `ProcessLogTeardown`. Rationale: current-gen run
+`20261217_004646` failed C07 65/67 on one child access violation and 14
+`preview-busy` events; this preserves real 3D frames without dropping export
+frames or stalling the main thread. Verified by unchanged
+`video_editor_slice_v1` 67/67 and `video_editor_preview_stability_v1`.
+
 ### 2026-12-16 — C09 composition/export interface for the first playable slice
 
 Decision: the C07 editor writes a C01 object `c09_composition`

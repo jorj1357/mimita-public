@@ -119,38 +119,47 @@ uint64_t logPathHash(const std::string& path) {
 }
 
 HANDLE logQuotaMutex(const std::filesystem::path& root) {
-    static std::mutex handlesMutex;
-    static std::unordered_map<std::string, HANDLE> handles;
+    // Process-lifetime. Worker threads (notably LogManager's stdout capture
+    // thread) can log while other translation-unit statics are being
+    // destroyed. A function-static mutex/map destructor here raced with those
+    // threads and faulted in _Hashtable (run 20261217_004646, PID 1016/26524).
+    static std::mutex* handlesMutex = new std::mutex();
+    static std::unordered_map<std::string, HANDLE>* handles =
+        new std::unordered_map<std::string, HANDLE>();
     std::error_code ec;
     auto normalized = std::filesystem::absolute(root, ec).lexically_normal().string();
     if (ec) normalized = root.lexically_normal().string();
     const uint64_t hash = logPathHash(normalized);
-    std::lock_guard<std::mutex> lock(handlesMutex);
-    auto found = handles.find(normalized);
-    if (found != handles.end()) return found->second;
+    std::lock_guard<std::mutex> lock(*handlesMutex);
+    auto found = handles->find(normalized);
+    if (found != handles->end()) return found->second;
     char name[96]{};
     std::snprintf(name, sizeof(name), "Local\\MiMITA_v9_events_quota_v3_%016llx",
                   static_cast<unsigned long long>(hash));
     HANDLE handle = CreateMutexA(nullptr, FALSE, name);
-    handles.emplace(std::move(normalized), handle);
+    handles->emplace(std::move(normalized), handle);
     return handle;
 }
 
 HANDLE eventsFileMutex(const std::string& eventsPath) {
-    static std::mutex handlesMutex;
-    static std::unordered_map<std::string, HANDLE> handles;
+    // Process-lifetime for the same reason as logQuotaMutex: LogManager's
+    // capture thread records runtime.thread.stopped from ThreadNameGuard as
+    // it exits during process teardown.
+    static std::mutex* handlesMutex = new std::mutex();
+    static std::unordered_map<std::string, HANDLE>* handles =
+        new std::unordered_map<std::string, HANDLE>();
     std::error_code ec;
     auto normalized = std::filesystem::absolute(eventsPath, ec).lexically_normal().string();
     if (ec) normalized = std::filesystem::path(eventsPath).lexically_normal().string();
     const uint64_t hash = logPathHash(normalized);
-    std::lock_guard<std::mutex> lock(handlesMutex);
-    auto found = handles.find(normalized);
-    if (found != handles.end()) return found->second;
+    std::lock_guard<std::mutex> lock(*handlesMutex);
+    auto found = handles->find(normalized);
+    if (found != handles->end()) return found->second;
     char name[96]{};
     std::snprintf(name, sizeof(name), "Local\\MiMITA_v9_events_run_%016llx",
                   static_cast<unsigned long long>(hash));
     HANDLE handle = CreateMutexA(nullptr, FALSE, name);
-    handles.emplace(std::move(normalized), handle);
+    handles->emplace(std::move(normalized), handle);
     return handle;
 }
 
