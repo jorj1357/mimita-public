@@ -34,6 +34,7 @@ struct Widget {
     float bgR = 0.12f, bgG = 0.14f, bgB = 0.18f, bgA = 0.92f;
     float fgR = 0.92f, fgG = 0.94f, fgB = 0.98f, fgA = 1.0f;
     float fontSize = 0.36f;
+    std::string fontRole; // semantic typography role: body,label,button,heading,small
     float value = 0.0f;
     float minValue = 0.0f;
     float maxValue = 1.0f;

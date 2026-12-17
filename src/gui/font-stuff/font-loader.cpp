@@ -102,10 +102,13 @@ static std::uint32_t loadFontAtlasPage(const char* path, int pageId)
     r::texImage2D(r::TextureTarget::Texture2D, 0, r::TextureFormat::RGBA,
                   w, h, 0, r::PixelFormat::RGBA, r::PixelType::UnsignedByte,
                   data);
+    // Crisp but smooth at the small pixel sizes used by the UI; nearest
+    // sampling made scaled-down small text thin/aliased and magnified text
+    // blocky. Fonts are re-scaled from the 48px atlas each frame.
     r::texParameteri(r::TextureTarget::Texture2D,
-                     r::TextureParameter::MinFilter, r::TextureValue::Nearest);
+                     r::TextureParameter::MinFilter, r::TextureValue::Linear);
     r::texParameteri(r::TextureTarget::Texture2D,
-                     r::TextureParameter::MagFilter, r::TextureValue::Nearest);
+                     r::TextureParameter::MagFilter, r::TextureValue::Linear);
     r::texParameteri(r::TextureTarget::Texture2D,
                      r::TextureParameter::WrapS, r::TextureValue::ClampToEdge);
     r::texParameteri(r::TextureTarget::Texture2D,

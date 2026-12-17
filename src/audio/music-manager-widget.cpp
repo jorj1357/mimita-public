@@ -4,13 +4,15 @@
 #include <algorithm>
 
 #include "gui/ui-system.h"
+#include "gui/ui-input-ownership.h"
 #include "game/window-bridge-module.h"
 #include "gui/gui-coord.h"
 #include "gui/gui-layout.h"
 #include "gui/gui-element-render.h"
+#include "gui/overlay-placement.h"
 
-// Reserve space on the right edge for the notification popup stack so the
-// music player never sits underneath incoming notifications.
+// Reserved notification area is kept only as a safe-area hint; placement is
+// now computed by UiOverlay::place with essential navigation zones.
 static constexpr float NOTIF_RESERVE = 380.0f;
 
 /** 2026 10 18 1134 jorj todo deaed code review
@@ -24,17 +26,19 @@ static constexpr float NOTIF_RESERVE = 380.0f;
  */
 void MusicManager::drawNowPlayingPopup()
 {
-    if (!mTrackJustChanged) return;
+    if (!mPopupEnabled || !mTrackJustChanged) return;
 
     float sw = uiScreenW();
     float sh = uiScreenH();
 
     float pw = 340.0f;
     float ph = 72.0f;
-    float px = sw - pw - 20.0f - NOTIF_RESERVE + mPopupSlide;
-    float py = sh - ph - 100.0f;
-
-    UIRect popupRect = {px, py, pw, ph};
+    const UIRect viewport = {0.0f, 0.0f, sw, sh};
+    const UIRect desired = {sw - pw - 20.0f, 20.0f, pw, ph};
+    const std::vector<UIRect> avoid = UiOverlay::essentialZones(viewport);
+    UIRect popupRect = UiOverlay::place("top-right", desired, avoid, viewport);
+    float px = popupRect.x;
+    float py = popupRect.y;
     GuiLayout& mLayout = GuiLayoutManager::instance().getLayout("config/gui/music-widget.json");
 
     // Popup panel with alpha
@@ -65,6 +69,7 @@ void MusicManager::drawNowPlayingPopup()
 
 void MusicManager::drawMusicWidget()
 {
+    if (!mPopupEnabled) return;
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     GuiLayout& mLayout = GuiLayoutManager::instance().getLayout("config/gui/music-widget.json");
 
@@ -76,17 +81,29 @@ void MusicManager::drawMusicWidget()
     float cdx = cs.screenToDesignX((float)fbx);
     float cdy = cs.screenToDesignY((float)fby);
 
-    // Widget layout in design coordinates (1920x1080)
+    // Safe-area placement in design coordinates (1920x1080). Essential
+    // navigation zones (bottom strip and top-left back affordance) are avoided
+    // instead of relying on a hardcoded bottom-right offset.
+    const UIRect screenViewport = {0.0f, 0.0f, 1920.0f, 1080.0f};
+    const std::vector<UIRect> avoid = UiOverlay::essentialZones(screenViewport);
     const float iconS = 36.0f;
-    const float iconX = 1920.0f - iconS - 10.0f - NOTIF_RESERVE;
-    const float iconY = 1080.0f - iconS - 10.0f;
-    const UIRect iconRect = {iconX, iconY, iconS, iconS};
-
+    const UIRect desiredIcon = {1920.0f - iconS - 12.0f, 12.0f, iconS, iconS};
+    const UIRect iconRect = UiOverlay::place("top-right", desiredIcon, avoid,
+                                             screenViewport);
     const float panelW = 300.0f;
     const float panelH = 210.0f;
-    const float panelX = iconX - (panelW - iconS);
-    const float panelY = iconY - panelH - 6.0f;
-    const UIRect panelRect = {panelX, panelY, panelW, panelH};
+    const float panelTop = iconRect.y + iconS + 6.0f;
+    const UIRect panelViewport = {0.0f, panelTop, 1920.0f,
+                                  1080.0f - panelTop};
+    const UIRect desiredPanel = {iconRect.x + iconS - panelW, panelTop + 2.0f,
+                                 panelW, panelH};
+    const UIRect panelRect = UiOverlay::place("top-right", desiredPanel, avoid,
+                                              panelViewport);
+    UiInputOwnership::instance().registerDesignRegion(
+        "music.icon", iconRect, 2);
+    if (mWidgetPanelOpen)
+        UiInputOwnership::instance().registerDesignRegion(
+            "music.panel", panelRect, 2);
 
     // Hover detection
     bool hoverIcon = cdx >= iconRect.x && cdx <= iconRect.x + iconRect.w &&
@@ -121,7 +138,7 @@ void MusicManager::drawMusicWidget()
 
     // Icon
     drawGuiElement(nullptr, *mLayout.get("icon"), nullptr, &iconRect);
-    uiDrawText("♪", uiScaleX(iconX + 7.0f), uiScaleY(iconY + 5.0f), 0.5f,
+    uiDrawText("♪", uiScaleX(iconRect.x + 7.0f), uiScaleY(iconRect.y + 5.0f), 0.5f,
                {0.7f, 0.85f, 1.0f, 0.9f});
 
     if (!mWidgetPanelOpen) return;
@@ -129,12 +146,12 @@ void MusicManager::drawMusicWidget()
     // Panel
     drawGuiElement(nullptr, *mLayout.get("panel"), nullptr, &panelRect);
 
-    float y = panelY + 10.0f;
-    UIRect headerRect = {panelX + 12.0f, y, 200, 24};
+    float y = panelRect.y + 10.0f;
+    UIRect headerRect = {panelRect.x + 12.0f, y, 200, 24};
     dynText("musicPlayerHeader", headerRect, "MUSIC PLAYER");
     y += 26.0f;
 
-    UIRect trackRect = {panelX + 12.0f, y, 280, 20};
+    UIRect trackRect = {panelRect.x + 12.0f, y, 280, 20};
     dynText("trackInfo", trackRect, currentTrackInfo());
     y += 26.0f;
 
@@ -142,23 +159,23 @@ void MusicManager::drawMusicWidget()
     const float btnW = 50.0f;
     const float btnH = 26.0f;
     const float gap = 8.0f;
-    UIRect pauseRect = {panelX + 12.0f, y, btnW, btnH};
+    UIRect pauseRect = {panelRect.x + 12.0f, y, btnW, btnH};
     if (dynEl("musicPause", pauseRect)) {
         if (isPlaying()) pause(); else resume();
     }
-    UIRect skipRect = {panelX + 12.0f + (btnW + gap), y, btnW, btnH};
+    UIRect skipRect = {panelRect.x + 12.0f + (btnW + gap), y, btnW, btnH};
     if (dynEl("musicSkip", skipRect)) skip();
-    UIRect prevRect = {panelX + 12.0f + (btnW + gap) * 2, y, btnW, btnH};
+    UIRect prevRect = {panelRect.x + 12.0f + (btnW + gap) * 2, y, btnW, btnH};
     if (dynEl("musicPrev", prevRect)) previous();
     y += btnH + 14.0f;
 
     // Volume slider
-    if (uiSlider(nullptr, "", {panelX + 12.0f, y, panelW - 24.0f, 20.0f}, &mVolume, 0.0f, 1.0f))
+    if (uiSlider(nullptr, "", {panelRect.x + 12.0f, y, panelW - 24.0f, 20.0f}, &mVolume, 0.0f, 1.0f))
         applyVolume();
     y += 28.0f;
 
     // Mute toggle
-    UIRect muteRect = {panelX + 12.0f, y, 80.0f, 24.0f};
+    UIRect muteRect = {panelRect.x + 12.0f, y, 80.0f, 24.0f};
     {
         const GuiElement* muteEl = mLayout.get("musicMute");
         if (muteEl) {
@@ -168,7 +185,7 @@ void MusicManager::drawMusicWidget()
                 setMuted(!mMuted);
         }
     }
-    UIRect orderRect = {panelX + 100.0f, y, 82.0f, 24.0f};
+    UIRect orderRect = {panelRect.x + 100.0f, y, 82.0f, 24.0f};
     {
         const GuiElement* orderEl = mLayout.get("musicOrder");
         if (orderEl) {
@@ -179,7 +196,7 @@ void MusicManager::drawMusicWidget()
                     ? PlaylistMode::Linear : PlaylistMode::Shuffle);
         }
     }
-    UIRect personalRect = {panelX + 190.0f, y, 98.0f, 24.0f};
+    UIRect personalRect = {panelRect.x + 190.0f, y, 98.0f, 24.0f};
     {
         const GuiElement* personalEl = mLayout.get("musicPersonal");
         if (personalEl) {
@@ -195,19 +212,19 @@ void MusicManager::drawMusicWidget()
     {
         char spBuf[64];
         snprintf(spBuf, sizeof(spBuf), "Speed: %.2fx", mPlaybackSpeed);
-        UIRect spLabelRect = {panelX + 12.0f, y, 200, 20};
+        UIRect spLabelRect = {panelRect.x + 12.0f, y, 200, 20};
         dynText("speedLabel", spLabelRect, spBuf);
         y += 22.0f;
 
         const float spBtnW = 60.0f;
         const float spBtnH = 22.0f;
-        UIRect slowRect = {panelX + 12.0f, y, spBtnW, spBtnH};
+        UIRect slowRect = {panelRect.x + 12.0f, y, spBtnW, spBtnH};
         if (dynEl("musicSlow", slowRect))
             setPlaybackSpeed(mPlaybackSpeed - 0.1f);
-        UIRect resetRect = {panelX + 12.0f + (spBtnW + 6.0f), y, spBtnW, spBtnH};
+        UIRect resetRect = {panelRect.x + 12.0f + (spBtnW + 6.0f), y, spBtnW, spBtnH};
         if (dynEl("musicReset", resetRect))
             setPlaybackSpeed(1.0f);
-        UIRect fastRect = {panelX + 12.0f + (spBtnW + 6.0f) * 2, y, spBtnW, spBtnH};
+        UIRect fastRect = {panelRect.x + 12.0f + (spBtnW + 6.0f) * 2, y, spBtnW, spBtnH};
         if (dynEl("musicFast", fastRect))
             setPlaybackSpeed(mPlaybackSpeed + 0.1f);
     }

@@ -59,31 +59,36 @@ def check_contract(sources: dict[str, str]) -> list[str]:
                   "registerCommands()"):
         if token not in header:
             issues.append(f"UiScale header missing token: {token}")
-    for token in ('kConfigPath = "config/gui/ui-settings.json"',
+    for token in ('kLegacyConfigPath = "config/gui/ui-settings.json"',
+                  'kProfileConfigRelative = "gui/ui-settings.json"',
+                  "MimitaPaths::profilePath(kProfileConfigRelative)",
                   '"ui_scale"', "std::clamp(value, kMinScale, kMaxScale)",
                   "saveLocked(newScale", '"ui.scale.changed"', '"ui.scale.loaded"',
-                  "std::filesystem::rename(temp, path, ec)",
+                  "MimitaPaths::writeTextAtomic(path",
                   '"ui_scale [50-300|0.5-3.0|status|reset]"',
                   'set(requested, "console", true)'):
         if token not in impl:
             issues.append(f"UiScale implementation missing token: {token}")
 
-    if "const float userScale = UiScale::current();" not in coord:
+    if "const float requestedUserScale = UiScale::current();" not in coord:
         issues.append("GuiCoordinateSystem does not read live UiScale::current()")
+    if "UiScale::setGeometryScale(userScale);" not in coord:
+        issues.append("GuiCoordinateSystem must publish viewport-fit geometry scale")
     if "(float)mScreenW / DESIGN_W * userScale" not in coord or \
        "(float)mScreenH / DESIGN_H * userScale" not in coord:
         issues.append("GuiCoordinateSystem must scale both design axes by live user scale")
-    if "scale *= UiScale::current();" not in render:
-        issues.append("uiDrawText must scale text pixel size by global UI scale")
-    if "const float scaled = scale * UiScale::current();" not in layout:
-        issues.append("uiMeasureText must scale measured text width by global UI scale")
-    if "fontLineHeight * textScale * userScale" not in buttons or \
-       "rendered / std::max(0.01f, userScale)" not in buttons:
-        issues.append("uiButton auto font must scale once with button height and global scale")
-    if "fontLineHeight * fontSize * UiScale::current()" not in elem:
-        issues.append("shared GUI element text height must include global UI scale")
-    if "fontLineHeight * textScale * UiScale::current()" not in text_input:
-        issues.append("text input text height must include global UI scale")
+    if "UiTypography::resolveLegacyScale(scale, UiScale::geometryScale()," not in render:
+        issues.append("uiDrawText must resolve typography+geometry scale through shared resolver")
+    if "UiTypography::resolveLegacyScale(" not in layout or "UiScale::geometryScale()" not in layout:
+        issues.append("uiMeasureText must share the draw scale resolver")
+    if "UiTypography::resolveLegacyScale(" not in buttons or \
+       "rendered / std::max(0.01f, userScale)" not in buttons or \
+       "const float userScale = UiScale::geometryScale();" not in buttons:
+        issues.append("uiButton auto font must scale once with button height and geometry scale")
+    if "UiTypography::resolveLegacyScale(" not in elem:
+        issues.append("shared GUI element text height must use the shared text resolver")
+    if "UiTypography::resolveLegacyScale(" not in text_input:
+        issues.append("text input text height must use the shared text resolver")
     if "UiScale::set(uiPercent / 100.0f, \"settings_slider\", true);" not in settings:
         issues.append("Settings Extra interface slider must set/persist global UI scale live")
     if "UiScale::current() * 100.0f" not in settings:
@@ -128,12 +133,16 @@ def check_contract(sources: dict[str, str]) -> list[str]:
     if "luau_eval" not in commands:
         issues.append("ui_scale_v1 scenario must exercise Lua ui.get_scale/ui.set_scale")
     click_coords = [s.get("args") for s in steps if s.get("command") == "luau_gui_pointer"]
-    if not any(args and float(args[0]) > 1100 for args in click_coords):
-        issues.append("ui_scale_v1 scenario lacks scaled (>100%) GUI click coordinates")
+    if not any(args and float(args[0]) >= 900 for args in click_coords):
+        issues.append("ui_scale_v1 scenario lacks design/effective-coordinate GUI clicks")
     event_assertions = {(a.get("event"), (a.get("where") or {}).get("source")) for a in assertions}
     if ("ui.scale.changed", "console") not in event_assertions or \
        ("ui.scale.changed", "luau_eval") not in event_assertions:
         issues.append("ui_scale_v1 scenario must assert console and Lua scale change events")
+    if not any(a.get("event") == "ui.scale.viewport_fit" for a in assertions):
+        issues.append("ui_scale_v1 scenario must assert viewport-fit geometry guard")
+    if not any(a.get("event") == "ui.typography.changed" for a in assertions):
+        issues.append("ui_scale_v1 scenario must assert independent typography change")
     if not any(a.get("event") == "video_editor.media.recordings.listed" for a in assertions):
         issues.append("ui_scale_v1 scenario must prove Lua-app hitbox click under scaled UI")
     if not any(a.get("event") == "process.crash" and a.get("type") == "event_absent"
@@ -155,20 +164,20 @@ def main() -> int:
         return 1
     mutations = [
         ("M-UIS-01-coordinate-scale-ignored", GUI_COORD,
-         "const float userScale = UiScale::current();",
-         "const float userScale = 1.0f;"),
+         "const float requestedUserScale = UiScale::current();",
+         "const float requestedUserScale = 1.0f;"),
         ("M-UIS-02-text-draw-unscaled", RENDER,
-         "scale *= UiScale::current();",
-         "/* text scale ignored */"),
+         "UiTypography::resolveLegacyScale(scale, UiScale::geometryScale(),",
+         "scale /* text scale ignored */ + 0.0f * UiTypography::resolveLegacyScale(1.0f, UiScale::geometryScale(),"),
         ("M-UIS-03-text-measure-unscaled", LAYOUT,
-         "const float scaled = scale * UiScale::current();",
-         "const float scaled = scale;"),
+         "    const float scaled = UiTypography::resolveLegacyScale(\n        scale, UiScale::geometryScale(), (float)fontLineHeight);",
+         "    const float scaled = scale;"),
         ("M-UIS-04-button-double-scale", BUTTONS,
          "rendered / std::max(0.01f, userScale)",
          "rendered"),
         ("M-UIS-05-textinput-height-unscaled", TEXT_INPUT,
-         "fontLineHeight * textScale * UiScale::current()",
-         "fontLineHeight * textScale"),
+         "    const float textH = (float)fontLineHeight * UiTypography::resolveLegacyScale(\n        textScale, UiScale::geometryScale(), (float)fontLineHeight);",
+         "    const float textH = (float)fontLineHeight * textScale;"),
         ("M-UIS-06-settings-slider-disconnected", SETTINGS,
          "UiScale::set(uiPercent / 100.0f, \"settings_slider\", true);",
          "/* slider changed nothing */"),

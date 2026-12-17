@@ -206,3 +206,5 @@ function mimita.creative.undo() end
 function mimita.creative.redo() end
 function mimita.app.now_ms() end
 function mimita.world.set_labels(labels) end
+function mimita.ui.get_typography() end
+function mimita.ui.set_typography() end

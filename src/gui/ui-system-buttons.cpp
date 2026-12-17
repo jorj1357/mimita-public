@@ -12,6 +12,7 @@
 #include <GLFW/glfw3.h>
 #include "gui/gui-coord.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "gui/font-stuff/font-loader.h"
 #include "audio/audio.h"
 #include "debug/debug-log.h"
@@ -82,7 +83,7 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
     // Use provided fontSize or auto-calculate from button height. Auto sizing
     // derives from the already-scaled button height, so compensate before the
     // shared uiDrawText/uiMeasureText multiplier applies the global UI scale.
-    const float userScale = UiScale::current();
+    const float userScale = UiScale::geometryScale();
     float textScale = 0.0f;
     if (fontSize > 0.0f) {
         textScale = fontSize;
@@ -90,8 +91,9 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
         const float rendered = std::clamp(fbR.h / 110.0f, 0.38f, 1.2f);
         textScale = rendered / std::max(0.01f, userScale);
     }
-    float textW = uiMeasureText(text, textScale);
-    float textH = (float)fontLineHeight * textScale * userScale;
+    const float textW = uiMeasureText(text, textScale);
+    const float textH = (float)fontLineHeight * UiTypography::resolveLegacyScale(
+        textScale, userScale, (float)fontLineHeight);
     float textX = fbR.x + (fbR.w - textW) * 0.5f;
     float textY = fbR.y + (fbR.h - textH) * 0.5f;
     uiDrawText(text, textX, textY, textScale, {1.0f, 1.0f, 1.0f, 1.0f});
@@ -180,7 +182,7 @@ bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float 
     uiDrawRectOutline(fbR, {0.9f,0.9f,0.9f,0.9f}, "slider-border");
     char buf[128];
     snprintf(buf, sizeof(buf), "%s %.1f", label, *value);
-    uiDrawText(buf, fbR.x, fbR.y - 28.0f * UiScale::current(), 0.42f,
+    uiDrawText(buf, fbR.x, fbR.y - 28.0f * UiScale::geometryScale(), 0.42f,
                {0.88f, 0.9f, 0.94f, 1.0f});
     debugWidget("SLIDER", label, fbR, hovered, hovered && gMouseDown);
     return !gUiEditMode && hovered && gMouseDown;

@@ -16,6 +16,12 @@ constexpr float kMaxScale = 3.0f;
 // lazily on first use.
 float current();
 
+// Scale actually used for geometry/text this frame. Equals current() unless the
+// viewport-fit guard clamps an over-zoomed fixed canvas so essential controls
+// remain on-screen. Text scale is intentionally independent via UiTypography.
+float geometryScale();
+void setGeometryScale(float scale);
+
 // Set and persist the scale. Accepts a factor (0.5..3.0); out-of-range values
 // clamp. Emits ui.scale.changed with the requested and actual values.
 float set(float scale, const char* source = "api", bool persist = true);

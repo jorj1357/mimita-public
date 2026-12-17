@@ -31,6 +31,11 @@
 namespace {
 std::atomic<bool> gVehiclePhysicsTraceEnabled{false};
 std::atomic<uint64_t> gVehiclePhysicsEventSequence{0};
+// Keep the client journal writer lock open for the process lifetime. A second
+// client launched into an already-active run must never append to the first
+// client's events.jsonl (human run 20261217_202652_01 had PID 7588 and PID
+// 21704 interleaved in the same client-01 journal).
+HANDLE gJournalWriterLock = INVALID_HANDLE_VALUE;
 
 // NPC observation telemetry config (npc-behavior §19, R-NPC-TELEMETRY-01).
 // Owned here because StructuredLogger::loadConfig parses debuglogger.json; read
@@ -1068,6 +1073,24 @@ void StructuredLogger::createLogDir() {
         mRunId = explicitRun && *explicitRun
             ? explicitRun : events.parent_path().filename().string();
         if (mRunId.empty()) mRunId = runBuf;
+        // Client journals are single-writer. If another live client already
+        // owns this path, use a PID-qualified sibling rather than interleaving
+        // two processes' events (which corrupts crash and responsiveness proof).
+        if (std::strcmp(processRole(), "client") == 0) {
+            const std::string lockPath = mEventsPath + ".writer.lock";
+            gJournalWriterLock = CreateFileA(
+                lockPath.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (gJournalWriterLock == INVALID_HANDLE_VALUE) {
+                const DWORD err = GetLastError();
+                const std::filesystem::path alt =
+                    events.parent_path() /
+                    ("events-pid" + std::to_string((unsigned long)GetCurrentProcessId()) + ".jsonl");
+                printf("[STRUCTURED LOG] WARNING: journal %s already has a live client writer (err=%lu); redirecting to %s\n",
+                       mEventsPath.c_str(), (unsigned long)err, alt.string().c_str());
+                mEventsPath = alt.string();
+            }
+        }
         std::filesystem::create_directories(mLogDir, ec);
         if (ec)
             printf("[STRUCTURED LOG] WARNING: could not create shared log dir at %s (error=%d)\n",

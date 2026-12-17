@@ -12,13 +12,17 @@
 
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "config/runtime-paths.h"
 
 namespace UiScale {
 namespace {
 
-constexpr const char* kConfigPath = "config/gui/ui-settings.json";
+constexpr const char* kLegacyConfigPath = "config/gui/ui-settings.json";
+constexpr const char* kProfileConfigRelative = "gui/ui-settings.json";
 std::mutex gMutex;
 std::atomic<float> gScale{1.0f};
+std::atomic<float> gGeometryScale{1.0f};
+std::atomic<float> gLastViewportFitRequested{-1.0f};
 std::atomic<bool> gLoaded{false};
 bool gConfigFound = false;
 std::string gLastSource = "default";
@@ -47,31 +51,19 @@ void emitChanged(float oldScale, float newScale, float requested,
             {"clamped", clamped},
             {"source", source ? source : "api"},
             {"persisted", persisted},
-            {"config_path", kConfigPath}},
+            {"config_path", MimitaPaths::profilePath(kProfileConfigRelative)},
+            {"profile_id", MimitaPaths::runtimeProfileId()}},
         __FILE__, __LINE__, __func__);
 }
 
 bool saveLocked(float scale, const char* source)
 {
-    std::error_code ec;
-    const std::filesystem::path path(kConfigPath);
-    if (path.has_parent_path())
-        std::filesystem::create_directories(path.parent_path(), ec);
+    const std::string path = MimitaPaths::profilePath(kProfileConfigRelative);
     const nlohmann::json doc = {
         {"schema_version", 1},
         {"ui_scale", scale},
         {"updated_by", source ? source : "api"}};
-    const std::string temp = std::string(kConfigPath) + ".tmp";
-    {
-        std::ofstream out(temp, std::ios::trunc);
-        if (!out.is_open()) return false;
-        out << doc.dump(2) << '\n';
-        if (!out.good()) return false;
-    }
-    std::filesystem::remove(path, ec);
-    ec.clear();
-    std::filesystem::rename(temp, path, ec);
-    return !ec;
+    return MimitaPaths::writeTextAtomic(path, doc.dump(2) + "\n");
 }
 
 void loadOnce()
@@ -81,11 +73,13 @@ void loadOnce()
     if (gLoaded.load(std::memory_order_relaxed)) return;
     float loaded = 1.0f;
     bool found = false;
-    std::ifstream input(kConfigPath);
-    if (input.is_open()) {
+    std::string content;
+    bool usedLegacy = false;
+    if (MimitaPaths::readProfileOrDefault(kProfileConfigRelative,
+                                          kLegacyConfigPath, content,
+                                          &usedLegacy)) {
         try {
-            nlohmann::json doc;
-            input >> doc;
+            nlohmann::json doc = nlohmann::json::parse(content);
             if (doc.is_object() && doc.contains("ui_scale") &&
                 doc["ui_scale"].is_number()) {
                 loaded = normalize(doc["ui_scale"].get<float>());
@@ -97,7 +91,7 @@ void loadOnce()
         }
     }
     gConfigFound = found;
-    gLastSource = found ? "file" : "default";
+    gLastSource = found ? (usedLegacy ? "legacy_file" : "file") : "default";
     gScale.store(loaded, std::memory_order_release);
     gLoaded.store(true, std::memory_order_release);
     StructuredLogger::instance().writeEvent(
@@ -109,7 +103,9 @@ void loadOnce()
             {"percent", std::round(loaded * 100.0f)},
             {"source", gLastSource},
             {"config_found", found},
-            {"config_path", kConfigPath}},
+            {"config_path", MimitaPaths::profilePath(kProfileConfigRelative)},
+            {"legacy_path", kLegacyConfigPath},
+            {"profile_id", MimitaPaths::runtimeProfileId()}},
         __FILE__, __LINE__, __func__);
 }
 
@@ -119,6 +115,34 @@ float current()
 {
     loadOnce();
     return gScale.load(std::memory_order_acquire);
+}
+
+float geometryScale()
+{
+    loadOnce();
+    return gGeometryScale.load(std::memory_order_acquire);
+}
+
+void setGeometryScale(float scale)
+{
+    if (!std::isfinite(scale) || scale <= 0.0f) scale = 1.0f;
+    const float clamped = std::clamp(scale, kMinScale, kMaxScale);
+    gGeometryScale.store(clamped, std::memory_order_release);
+    if (gLoaded.load() && std::fabs(current() - clamped) > 0.0001f) {
+        const float requested = current();
+        const float previousWarned =
+            gLastViewportFitRequested.exchange(requested, std::memory_order_acq_rel);
+        if (std::fabs(previousWarned - requested) > 0.0001f) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Important,
+                "ui.scale.viewport_fit", "UI_SCALE",
+                "geometry scale clamped to keep fixed design canvas inside viewport",
+                0,
+                nlohmann::json{{"requested_scale", requested},
+                               {"effective_geometry_scale", clamped}},
+                __FILE__, __LINE__, __func__);
+        }
+    }
 }
 
 float set(float requested, const char* source, bool persist)
@@ -165,9 +189,11 @@ nlohmann::json status()
         {"percent", std::round(scale * 100.0f)},
         {"min_scale", kMinScale},
         {"max_scale", kMaxScale},
-        {"config_path", kConfigPath},
+        {"effective_geometry_scale", gGeometryScale.load(std::memory_order_acquire)},
+        {"config_path", MimitaPaths::profilePath(kProfileConfigRelative)},
         {"config_found", gConfigFound},
-        {"last_source", gLastSource}};
+        {"last_source", gLastSource},
+        {"profile_id", MimitaPaths::runtimeProfileId()}};
 }
 
 void registerCommands()

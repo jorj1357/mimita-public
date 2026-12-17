@@ -589,9 +589,25 @@ The requirement is:
   two UI capabilities alongside `creative.*`.
 - Verification: static/mutation test `devscripts/quality/test_ui_scale.py` and
   visible scenario `devscripts/scenarios/ui_scale_v1.json` prove live scale
-  events for console/Lua, persisted config, scaled native Main Menu → Create →
-  Video click path into the Lua editor (accurate hitboxes), and settings/contract
-  wiring. Gate 2 human visual review remains separate.
+  events for console/Lua, persisted config, viewport-fit geometry, independent
+  typography, native Main Menu → Create → Video click path into the Lua editor,
+  and settings/contract wiring. Gate 2 human visual review remains separate.
+
+<a id="r-ui-typography-01"></a>
+## R-UI-TYPOGRAPHY-01 — Independent readable typography
+
+| Field | Value |
+|---|---|
+| Status | implemented; runtime/human proof pending |
+| Applies | native JSON widgets, Lua GUI widgets, HUD labels using shared text system |
+| Owner | `src/gui/ui-typography.cpp` + shared `uiDrawText`/`uiMeasureText` |
+
+- `config/gui/typography.json` (plus optional profile override `gui/typography.json`) owns `text_scale` (0.50–3.00), `font_family`, role sizes `body_size`, `label_size`, `button_size`, `heading_size`, `small_text_size`, and `minimum_readable_size`. Defaults are pixel-based: 16/16/16/24/14 with minimum 14.
+- One resolver (`UiTypography::resolveLegacyScale` / `resolveRoleScale`) applies interface scale, independent text scale, GLFW content-scale DPI and minimum-readable line-box clamp; draw, measure and text-height math use the same resolver. Font atlas filtering is linear.
+- Live edits poll tracked and profile JSON; invalid JSON or values retain last-known-good and emit `ui.typography.reload.rejected`; valid loads/changes emit `ui.typography.loaded` / `ui.typography.changed`.
+- Exposed via console `ui_typography [status|reload|text_scale <n>|font <name>|set <role> <px>]`, Lua capabilities `ui.get_typography` / `ui.set_typography`, and Settings → Extra → Interface.
+- Viewport containment: `GuiCoordinateSystem` clamps geometry zoom to viewport-fit (`ui.scale.viewport_fit`) while typography scales independently. Full anchor/container/scroll reflow (>100% geometry zoom) remains a follow-up.
+- Overlays (music player) use `UiOverlay::place` safe-area placement and persistent popup preference (`music_popup [on|off|status|dismiss|restore]`).
 
 ---
 

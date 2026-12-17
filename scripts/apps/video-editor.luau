@@ -465,7 +465,7 @@ local function buildComposition()
           rect = { x = 0.08, y = 0.08, w = 0.84, h = 0.12 },
           color = { r = 1.0, g = 1.0, b = 1.0, a = 1.0 },
           text = tostring(props.title or "MiMITA"),
-          font_size = 32.0,
+          font_role = "heading",
         }
       else
         local layerId = clip.id
@@ -3048,30 +3048,30 @@ mimita.on_tick(function()
     color = { r = 0.055, g = 0.06, b = 0.08, a = 0.97 },
     draggable = false,
     resizable = false,
-    font_size = 0.34,
+    font_role = "body",
   })
 
   mimita.gui.panel({ id = "header", x = 52, y = 64, w = 1816, h = 54,
     color = { r = 0.09, g = 0.10, b = 0.14, a = 0.95 } })
   mimita.gui.label({ id = "title", text = PROJECT_TITLE,
-    x = 68, y = 76, font_size = 0.32, text_color = { r = 0.95, g = 0.97, b = 1.0, a = 1 } })
+    x = 68, y = 76, font_role = "body", text_color = { r = 0.95, g = 0.97, b = 1.0, a = 1 } })
   mimita.gui.label({ id = "settings", text = "1920x1080  |  60 FPS  |  rev " .. tostring(projectRevision),
-    x = 720, y = 79, font_size = 0.25, text_color = { r = 0.64, g = 0.78, b = 0.94, a = 1 } })
+    x = 720, y = 79, font_role = "body", text_color = { r = 0.64, g = 0.78, b = 0.94, a = 1 } })
 
   local saveBtn = mimita.gui.button({ id = "saveButton", text = "Save", x = 1120, y = 74, w = 86, h = 34,
-    color = { r = 0.18, g = 0.34, b = 0.54, a = 1 }, font_size = 0.25 })
+    color = { r = 0.18, g = 0.34, b = 0.54, a = 1 }, font_role = "body" })
   local reopenBtn = mimita.gui.button({ id = "reopenButton", text = "Reopen", x = 1214, y = 74, w = 96, h = 34,
-    color = { r = 0.20, g = 0.32, b = 0.50, a = 1 }, font_size = 0.25 })
+    color = { r = 0.20, g = 0.32, b = 0.50, a = 1 }, font_role = "body" })
   local playBtn = mimita.gui.button({ id = "playButton", text = playing and "Pause" or "Play", x = 1318, y = 74, w = 84, h = 34,
-    color = { r = 0.16, g = 0.42, b = 0.30, a = 1 }, font_size = 0.25 })
+    color = { r = 0.16, g = 0.42, b = 0.30, a = 1 }, font_role = "body" })
   local pauseBtn = mimita.gui.button({ id = "pauseButton", text = "Pause", x = 1410, y = 74, w = 84, h = 34,
-    color = { r = 0.30, g = 0.28, b = 0.22, a = 1 }, font_size = 0.25 })
+    color = { r = 0.30, g = 0.28, b = 0.22, a = 1 }, font_role = "body" })
   local exportBtn = mimita.gui.button({ id = "exportButton", text = "Export", x = 1502, y = 74, w = 96, h = 34,
-    color = { r = 0.48, g = 0.24, b = 0.42, a = 1 }, font_size = 0.25 })
+    color = { r = 0.48, g = 0.24, b = 0.42, a = 1 }, font_role = "body" })
   local openOutBtn = mimita.gui.button({ id = "openOutputButton", text = "Open Output", x = 1606, y = 74, w = 110, h = 34,
-    color = { r = 0.26, g = 0.34, b = 0.44, a = 1 }, font_size = 0.22 })
+    color = { r = 0.26, g = 0.34, b = 0.44, a = 1 }, font_role = "label" })
   local backBtn = mimita.gui.button({ id = "backButton", text = "Menu", x = 1724, y = 74, w = 128, h = 34,
-    color = { r = 0.44, g = 0.20, b = 0.20, a = 1 }, font_size = 0.25 })
+    color = { r = 0.44, g = 0.20, b = 0.20, a = 1 }, font_role = "body" })
   clicked.save = saveBtn.clicked
   clicked.reopen = reopenBtn.clicked
   clicked.play = playBtn.clicked
@@ -3084,13 +3084,13 @@ mimita.on_tick(function()
   mimita.gui.panel({ id = "mediaPanel", x = 52, y = 126, w = 360, h = 480,
     color = { r = 0.075, g = 0.085, b = 0.115, a = 0.95 } })
   mimita.gui.label({ id = "mediaTitle", text = "MEDIA BROWSER - SCHEMA-V2 REPLAYS",
-    x = 66, y = 134, font_size = 0.24, text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1 } })
+    x = 66, y = 134, font_role = "body", text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1 } })
   local refreshMediaBtn = mimita.gui.button({ id = "mediaRefreshButton", text = "Refresh",
-    x = 64, y = 156, w = 92, h = 28, color = { r = 0.18, g = 0.32, b = 0.48, a = 1 }, font_size = 0.20 })
+    x = 64, y = 156, w = 92, h = 28, color = { r = 0.18, g = 0.32, b = 0.48, a = 1 }, font_role = "label" })
   local openReplayBtn = mimita.gui.button({ id = "openReplayButton", text = "Open Replay...",
-    x = 160, y = 156, w = 132, h = 28, color = { r = 0.20, g = 0.36, b = 0.52, a = 1 }, font_size = 0.18 })
+    x = 160, y = 156, w = 132, h = 28, color = { r = 0.20, g = 0.36, b = 0.52, a = 1 }, font_role = "label" })
   local importMusicBtn = mimita.gui.button({ id = "mediaImportMusicButton", text = "Import Music",
-    x = 296, y = 156, w = 104, h = 28, color = { r = 0.20, g = 0.44, b = 0.40, a = 1 }, font_size = 0.18 })
+    x = 296, y = 156, w = 104, h = 28, color = { r = 0.20, g = 0.44, b = 0.40, a = 1 }, font_role = "label" })
   clicked.mediaRefresh = refreshMediaBtn.clicked
   clicked.openReplay = openReplayBtn.clicked
   clicked.importMusic = importMusicBtn.clicked
@@ -3106,7 +3106,7 @@ mimita.on_tick(function()
         text = tostring(i) .. ". " .. label,
         x = 64, y = 190 + (i - 1) * 56, w = 336, h = 26,
         color = supported and { r = 0.15, g = 0.23, b = 0.34, a = 1 } or { r = 0.25, g = 0.17, b = 0.17, a = 1 },
-        font_size = 0.18,
+        font_role = "label",
       })
       if row.clicked then clicked["recordingRow" .. tostring(i)] = true end
       local metaText = ""
@@ -3122,25 +3122,25 @@ mimita.on_tick(function()
         metaText = string.format("%.1fs | %.2f MB | %s | %s", durSec, (tonumber(entry.size_bytes) or 0) / (1024 * 1024), created, status)
       end
       mimita.gui.label({ id = "recordingMeta" .. tostring(i), text = metaText,
-        x = 68, y = 218 + (i - 1) * 56, w = 328, font_size = 0.14,
+        x = 68, y = 218 + (i - 1) * 56, w = 328, font_role = "small",
         text_color = supported and { r = 0.70, g = 0.84, b = 0.92, a = 1 } or { r = 0.90, g = 0.64, b = 0.58, a = 1 } })
     end
   end
   if #c07.mediaRecordings == 0 then
     mimita.gui.label({ id = "noReplays", text = "No schema-v2 recordings yet. Record gameplay with record_start / record_stop, then Refresh.",
-      x = 68, y = 196, w = 328, font_size = 0.20, text_color = { r = 0.8, g = 0.62, b = 0.55, a = 1 } })
+      x = 68, y = 196, w = 328, font_role = "label", text_color = { r = 0.8, g = 0.62, b = 0.55, a = 1 } })
   elseif #c07.mediaRecordings > recordingRows then
     mimita.gui.label({ id = "mediaMore", text = "+" .. tostring(#c07.mediaRecordings - recordingRows) .. " more (use Open Replay...)",
-      x = 68, y = 404, font_size = 0.16, text_color = { r = 0.68, g = 0.78, b = 0.90, a = 1 } })
+      x = 68, y = 404, font_role = "small", text_color = { r = 0.68, g = 0.78, b = 0.90, a = 1 } })
   end
   mimita.gui.label({ id = "mediaCountLabel",
     text = string.format("Listed %d recordings (refresh #%d) - row click appends a video clip", #c07.mediaRecordings, c07.mediaRefreshCount),
-    x = 66, y = 416, w = 336, font_size = 0.14, text_color = { r = 0.64, g = 0.74, b = 0.88, a = 1 } })
+    x = 66, y = 416, w = 336, font_role = "small", text_color = { r = 0.64, g = 0.74, b = 0.88, a = 1 } })
   mimita.gui.panel({ id = "dropBg", x = dropTargetX, y = dropTargetY, w = dropTargetW, h = dropTargetH,
     color = { r = 0.10, g = 0.15, b = 0.16, a = 0.95 } })
   mimita.gui.drop_target({ id = "mediaDrop", x = dropTargetX, y = dropTargetY, w = dropTargetW, h = dropTargetH })
   mimita.gui.label({ id = "dropLabel", text = "Drop .replaylog.jsonl or WAV here",
-    x = 76, y = 458, font_size = 0.20, text_color = { r = 0.66, g = 0.94, b = 0.78, a = 1 } })
+    x = 76, y = 458, font_role = "label", text_color = { r = 0.66, g = 0.94, b = 0.78, a = 1 } })
   local audioAssetId = ""
   if selectedAudioClipId ~= "" and audioClipsState[selectedAudioClipId] then
     audioAssetId = tostring(audioClipsState[selectedAudioClipId].asset_id or "")
@@ -3150,14 +3150,14 @@ mimita.on_tick(function()
   if type(asset) == "table" then
     musicText = string.format("Music: %s | %.2fs", tostring(asset.filename or audioAssetId), (tonumber(asset.duration_us) or 0) / 1000000)
   end
-  mimita.gui.label({ id = "musicInfo", text = musicText, x = 66, y = 500, w = 336, font_size = 0.17,
+  mimita.gui.label({ id = "musicInfo", text = musicText, x = 66, y = 500, w = 336, font_role = "label",
     text_color = { r = 0.80, g = 0.86, b = 0.95, a = 1 } })
   local markerText = "M: markers " .. tostring(#timelineMarkers)
   for i, marker in ipairs(timelineMarkers) do
     if i > 4 then markerText = markerText .. " ..." break end
     markerText = markerText .. "," .. string.format(" %.2fs", (tonumber(marker.time_us) or 0) / 1000000)
   end
-  mimita.gui.label({ id = "markerInfo", text = markerText, x = 66, y = 522, w = 336, font_size = 0.17,
+  mimita.gui.label({ id = "markerInfo", text = markerText, x = 66, y = 522, w = 336, font_role = "label",
     text_color = { r = 0.90, g = 0.84, b = 0.70, a = 1 } })
   local clip = firstVideoClip()
   local clipCount = 0
@@ -3167,17 +3167,17 @@ mimita.on_tick(function()
     clipText = string.format("V clips %d | sel %s | trim %.2f-%.2fs | zoom %.2fx", clipCount, tostring(selectedClipId ~= "" and selectedClipId or clip.id),
       (tonumber(clip.source_start_us) or 0) / 1000000, (tonumber(clip.source_end_us) or 0) / 1000000, c07.timelineZoom)
   end
-  mimita.gui.label({ id = "clipInfo", text = clipText, x = 66, y = 544, w = 336, font_size = 0.16,
+  mimita.gui.label({ id = "clipInfo", text = clipText, x = 66, y = 544, w = 336, font_role = "small",
     text_color = { r = 0.80, g = 0.86, b = 0.95, a = 1 } })
   local selectedRecording = selectedReplay and tostring(selectedReplay.name or "") or ""
   mimita.gui.label({ id = "mediaSelectedLabel", text = "Selected: " .. (selectedRecording ~= "" and selectedRecording or "-"),
-    x = 66, y = 568, w = 336, font_size = 0.16, text_color = { r = 0.74, g = 0.88, b = 0.78, a = 1 } })
+    x = 66, y = 568, w = 336, font_role = "small", text_color = { r = 0.74, g = 0.88, b = 0.78, a = 1 } })
 
   -- Center preview: real 3D inline image from async C09 frame provider.
   mimita.gui.panel({ id = "previewPanel", x = 424, y = 126, w = 1020, h = 480,
     color = { r = 0.065, g = 0.075, b = 0.10, a = 0.95 } })
   mimita.gui.label({ id = "previewTitle", text = "REAL 3D PREVIEW (C06/C09 FRAME PROVIDER)",
-    x = 440, y = 136, font_size = 0.24, text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1 } })
+    x = 440, y = 136, font_role = "body", text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1 } })
   mimita.gui.panel({ id = "previewScreen", x = 444, y = 166, w = 620, h = 349,
     color = { r = 0.025, g = 0.04, b = 0.07, a = 1.0 } })
   if c07.previewFramePath ~= "" then
@@ -3186,7 +3186,7 @@ mimita.on_tick(function()
   else
     mimita.gui.label({ id = "previewPlaceholder",
       text = c07.previewFrameError ~= "" and ("No 3D preview frame: " .. c07.previewFrameError) or "Rendering 3D preview frame...",
-      x = 464, y = 320, w = 580, font_size = 0.22, text_color = { r = 0.72, g = 0.82, b = 0.95, a = 1 } })
+      x = 464, y = 320, w = 580, font_role = "label", text_color = { r = 0.72, g = 0.82, b = 0.95, a = 1 } })
   end
   local progress = 0
   if totalDurationUs > 0 then progress = playheadUs / totalDurationUs end
@@ -3206,7 +3206,7 @@ mimita.on_tick(function()
     previewLine = previewLine .. " | " .. tostring(previewInfo.error)
   end
   mimita.gui.label({ id = "previewTime", text = previewLine,
-    x = 444, y = 542, w = 620, font_size = 0.19, text_color = { r = 0.90, g = 0.95, b = 1.0, a = 1 } })
+    x = 444, y = 542, w = 620, font_role = "label", text_color = { r = 0.90, g = 0.95, b = 1.0, a = 1 } })
   local frameStats = "Frame: pending"
   if type(c07.previewFrameInfo) == "table" then
     frameStats = string.format("Frame: %sx%s tick %s | nonblack %s | colors %s | luma %.1f | %.0fms",
@@ -3216,14 +3216,14 @@ mimita.on_tick(function()
       tonumber(c07.previewFrameInfo.render_ms or c07.previewFrameInfo.provider_wall_ms) or 0)
   end
   mimita.gui.label({ id = "previewFrameStats", text = frameStats,
-    x = 1080, y = 170, w = 348, font_size = 0.17, text_color = { r = 0.70, g = 0.92, b = 0.82, a = 1 } })
+    x = 1080, y = 170, w = 348, font_role = "label", text_color = { r = 0.70, g = 0.92, b = 0.82, a = 1 } })
   mimita.gui.label({ id = "previewCamera",
     text = string.format("Camera camera-main | FOV %.1f deg | keys %d", cameraFov, cameraKeyframeCount),
-    x = 1080, y = 206, w = 348, font_size = 0.19, text_color = { r = 0.74, g = 0.88, b = 1.0, a = 1 } })
+    x = 1080, y = 206, w = 348, font_role = "label", text_color = { r = 0.74, g = 0.88, b = 1.0, a = 1 } })
   mimita.gui.label({ id = "previewPlaying", text = playing and "PLAYING" or "PAUSED",
-    x = 1080, y = 240, font_size = 0.20, text_color = playing and { r = 0.45, g = 0.95, b = 0.60, a = 1 } or { r = 0.72, g = 0.74, b = 0.80, a = 1 } })
+    x = 1080, y = 240, font_role = "label", text_color = playing and { r = 0.45, g = 0.95, b = 0.60, a = 1 } or { r = 0.72, g = 0.74, b = 0.80, a = 1 } })
   mimita.gui.label({ id = "previewAction", text = "Last: " .. tostring(lastAction),
-    x = 1080, y = 270, w = 348, font_size = 0.17, text_color = { r = 0.86, g = 0.90, b = 0.96, a = 1 } })
+    x = 1080, y = 270, w = 348, font_role = "label", text_color = { r = 0.86, g = 0.90, b = 0.96, a = 1 } })
   local exportText = "Export: idle"
   if exportStatus and type(exportStatus) == "table" then
     exportText = "Export: " .. tostring(exportStatus.stage or "") .. " " ..
@@ -3231,59 +3231,59 @@ mimita.on_tick(function()
       (exportStatus.success and " DONE" or (exportStatus.error and (" " .. tostring(exportStatus.error)) or ""))
   end
   mimita.gui.label({ id = "previewExport", text = exportText,
-    x = 1080, y = 330, w = 348, font_size = 0.17, text_color = { r = 0.95, g = 0.80, b = 0.70, a = 1 } })
+    x = 1080, y = 330, w = 348, font_role = "label", text_color = { r = 0.95, g = 0.80, b = 0.70, a = 1 } })
   local exportSettingsText = string.format("Settings: %dx%d %s fps | %s CRF %d | audio %s",
     c07.exportWidth, c07.exportHeight, c07.exportFps, string.upper(c07.exportContainer), c07.exportCrf, c07.exportAudio and "on" or "off")
   mimita.gui.label({ id = "previewExportSettings", text = exportSettingsText,
-    x = 1080, y = 360, w = 348, font_size = 0.16, text_color = { r = 0.82, g = 0.82, b = 0.95, a = 1 } })
+    x = 1080, y = 360, w = 348, font_role = "small", text_color = { r = 0.82, g = 0.82, b = 0.95, a = 1 } })
   if lastError ~= "" then
     mimita.gui.label({ id = "previewError", text = "Error: " .. tostring(lastError),
-      x = 1080, y = 396, w = 348, font_size = 0.17, text_color = { r = 1.0, g = 0.55, b = 0.50, a = 1 } })
+      x = 1080, y = 396, w = 348, font_role = "label", text_color = { r = 1.0, g = 0.55, b = 0.50, a = 1 } })
   end
   mimita.gui.label({ id = "previewHelp",
     text = "M = marker | Ctrl+S = save | Split Video cuts selected clip at playhead | Use Recorded copies replay camera",
-    x = 444, y = 566, w = 620, font_size = 0.16, text_color = { r = 0.66, g = 0.74, b = 0.84, a = 1 } })
+    x = 444, y = 566, w = 620, font_role = "small", text_color = { r = 0.66, g = 0.74, b = 0.84, a = 1 } })
 
   -- C06 world / interactive camera controls.
   mimita.gui.panel({ id = "worldPanel", x = 1066, y = 414, w = 380, h = 178,
     color = { r = 0.08, g = 0.10, b = 0.13, a = 0.96 } })
   mimita.gui.label({ id = "worldTitle", text = "C06 WORLD / CAMERA TRACKING",
-    x = 1074, y = 418, w = 364, font_size = 0.17, text_color = { r = 0.78, g = 0.90, b = 1.0, a = 1 } })
+    x = 1074, y = 418, w = 364, font_role = "label", text_color = { r = 0.78, g = 0.90, b = 1.0, a = 1 } })
   local worldOpenBtn = mimita.gui.button({ id = "worldOpenButton", text = "Open World",
-    x = 1074, y = 438, w = 82, h = 26, color = { r = 0.22, g = 0.38, b = 0.50, a = 1 }, font_size = 0.13 })
+    x = 1074, y = 438, w = 82, h = 26, color = { r = 0.22, g = 0.38, b = 0.50, a = 1 }, font_role = "small" })
   local worldObjectsBtn = mimita.gui.button({ id = "worldObjectsButton", text = "Objects",
-    x = 1160, y = 438, w = 58, h = 26, color = { r = 0.24, g = 0.32, b = 0.46, a = 1 }, font_size = 0.13 })
+    x = 1160, y = 438, w = 58, h = 26, color = { r = 0.24, g = 0.32, b = 0.46, a = 1 }, font_role = "small" })
   local flyBtn = mimita.gui.button({ id = "flyCameraButton", text = c07.flyMode and "Fly ON" or "Fly",
     x = 1222, y = 438, w = 50, h = 26,
-    color = c07.flyMode and { r = 0.40, g = 0.44, b = 0.20, a = 1 } or { r = 0.24, g = 0.32, b = 0.46, a = 1 }, font_size = 0.14 })
+    color = c07.flyMode and { r = 0.40, g = 0.44, b = 0.20, a = 1 } or { r = 0.24, g = 0.32, b = 0.46, a = 1 }, font_role = "small" })
   local worldRecCamBtn = mimita.gui.button({ id = "worldCameraRecordedButton",
     text = c07.cameraMode == "recorded" and "Cam Rec*" or "Cam Rec",
     x = 1276, y = 438, w = 82, h = 26,
-    color = c07.cameraMode == "recorded" and { r = 0.18, g = 0.48, b = 0.36, a = 1 } or { r = 0.24, g = 0.34, b = 0.38, a = 1 }, font_size = 0.14 })
+    color = c07.cameraMode == "recorded" and { r = 0.18, g = 0.48, b = 0.36, a = 1 } or { r = 0.24, g = 0.34, b = 0.38, a = 1 }, font_role = "small" })
   local worldMainCamBtn = mimita.gui.button({ id = "worldCameraMainButton",
     text = c07.cameraMode ~= "recorded" and "Cam Main*" or "Cam Main",
     x = 1362, y = 438, w = 82, h = 26,
-    color = c07.cameraMode ~= "recorded" and { r = 0.22, g = 0.44, b = 0.56, a = 1 } or { r = 0.24, g = 0.34, b = 0.38, a = 1 }, font_size = 0.13 })
+    color = c07.cameraMode ~= "recorded" and { r = 0.22, g = 0.44, b = 0.56, a = 1 } or { r = 0.24, g = 0.34, b = 0.38, a = 1 }, font_role = "small" })
   local prevObjBtn = mimita.gui.button({ id = "worldPrevObjectButton", text = "Prev",
-    x = 1074, y = 466, w = 58, h = 26, color = { r = 0.26, g = 0.28, b = 0.40, a = 1 }, font_size = 0.16 })
+    x = 1074, y = 466, w = 58, h = 26, color = { r = 0.26, g = 0.28, b = 0.40, a = 1 }, font_role = "small" })
   local nextObjBtn = mimita.gui.button({ id = "worldNextObjectButton", text = "Next",
-    x = 1136, y = 466, w = 58, h = 26, color = { r = 0.26, g = 0.28, b = 0.40, a = 1 }, font_size = 0.16 })
+    x = 1136, y = 466, w = 58, h = 26, color = { r = 0.26, g = 0.28, b = 0.40, a = 1 }, font_role = "small" })
   local trackObjBtn = mimita.gui.button({ id = "worldTrackButton", text = "Track",
-    x = 1198, y = 466, w = 78, h = 26, color = { r = 0.28, g = 0.42, b = 0.38, a = 1 }, font_size = 0.16 })
+    x = 1198, y = 466, w = 78, h = 26, color = { r = 0.28, g = 0.42, b = 0.38, a = 1 }, font_role = "small" })
   local hideObjBtn = mimita.gui.button({ id = "worldHideButton", text = "Hide/Show",
-    x = 1280, y = 466, w = 86, h = 26, color = { r = 0.40, g = 0.28, b = 0.34, a = 1 }, font_size = 0.15 })
+    x = 1280, y = 466, w = 86, h = 26, color = { r = 0.40, g = 0.28, b = 0.34, a = 1 }, font_role = "small" })
   local nudgeXMinusBtn = mimita.gui.button({ id = "worldNudgeXMinusButton", text = "X-",
-    x = 1074, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1074, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "small" })
   local nudgeXPlusBtn = mimita.gui.button({ id = "worldNudgeXPlusButton", text = "X+",
-    x = 1136, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1136, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "small" })
   local nudgeYMinusBtn = mimita.gui.button({ id = "worldNudgeYMinusButton", text = "Y-",
-    x = 1198, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1198, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "small" })
   local nudgeYPlusBtn = mimita.gui.button({ id = "worldNudgeYPlusButton", text = "Y+",
-    x = 1260, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1260, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "small" })
   local nudgeZMinusBtn = mimita.gui.button({ id = "worldNudgeZMinusButton", text = "Z-",
-    x = 1322, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1322, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "small" })
   local nudgeZPlusBtn = mimita.gui.button({ id = "worldNudgeZPlusButton", text = "Z+",
-    x = 1384, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1384, y = 494, w = 58, h = 26, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "small" })
   clicked.worldOpen = worldOpenBtn.clicked
   clicked.worldObjects = worldObjectsBtn.clicked
   clicked.flyToggle = flyBtn.clicked
@@ -3305,53 +3305,53 @@ mimita.on_tick(function()
       tostring(selectedWorldObj.name or selectedWorldObj.id or "?"), tostring(selectedWorldObj.kind or "?"))
     or "Sel: none (Open World then Objects)"
   mimita.gui.label({ id = "worldSelectedLabel", text = selectedWorldText,
-    x = 1074, y = 526, w = 366, font_size = 0.15, text_color = { r = 0.78, g = 0.90, b = 0.82, a = 1 } })
+    x = 1074, y = 526, w = 366, font_role = "small", text_color = { r = 0.78, g = 0.90, b = 0.82, a = 1 } })
   mimita.gui.label({ id = "worldStatusLabel",
     text = string.format("%s | cam %s | fly %s", tostring(c07.worldStatus), tostring(c07.cameraMode), c07.flyMode and "ON" or "off"),
-    x = 1074, y = 546, w = 366, font_size = 0.14, text_color = { r = 0.90, g = 0.82, b = 0.64, a = 1 } })
+    x = 1074, y = 546, w = 366, font_role = "small", text_color = { r = 0.90, g = 0.82, b = 0.64, a = 1 } })
   mimita.gui.label({ id = "worldHintLabel",
     text = "Fly: WASD move, Q/E down/up, drag preview to look. Nudge overrides selected actor position.",
-    x = 1074, y = 566, w = 366, font_size = 0.13, text_color = { r = 0.64, g = 0.72, b = 0.82, a = 1 } })
+    x = 1074, y = 566, w = 366, font_role = "small", text_color = { r = 0.64, g = 0.72, b = 0.82, a = 1 } })
 
   -- Right inspector camera panel.
   mimita.gui.panel({ id = "inspectorPanel", x = 1456, y = 126, w = 412, h = 480,
     color = { r = 0.075, g = 0.085, b = 0.115, a = 0.95 } })
   mimita.gui.label({ id = "inspectorTitle", text = "INSPECTOR / CAMERA",
-    x = 1472, y = 138, font_size = 0.28, text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1 } })
+    x = 1472, y = 138, font_role = "body", text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1 } })
   local createCamBtn = mimita.gui.button({ id = "createCameraButton", text = "Create Camera",
-    x = 1476, y = 160, w = 108, h = 30, color = { r = 0.20, g = 0.36, b = 0.56, a = 1 }, font_size = 0.19 })
+    x = 1476, y = 160, w = 108, h = 30, color = { r = 0.20, g = 0.36, b = 0.56, a = 1 }, font_role = "label" })
   local useRecordedCamBtn = mimita.gui.button({ id = "useRecordedCameraButton", text = "Use Recorded",
-    x = 1590, y = 160, w = 128, h = 30, color = { r = 0.24, g = 0.40, b = 0.34, a = 1 }, font_size = 0.19 })
+    x = 1590, y = 160, w = 128, h = 30, color = { r = 0.24, g = 0.40, b = 0.34, a = 1 }, font_role = "label" })
   local fovDownBtn = mimita.gui.button({ id = "fovDownButton", text = "- FOV",
-    x = 1724, y = 160, w = 64, h = 30, color = { r = 0.26, g = 0.30, b = 0.40, a = 1 }, font_size = 0.18 })
+    x = 1724, y = 160, w = 64, h = 30, color = { r = 0.26, g = 0.30, b = 0.40, a = 1 }, font_role = "label" })
   local fovUpBtn = mimita.gui.button({ id = "fovUpButton", text = "+ FOV",
-    x = 1794, y = 160, w = 64, h = 30, color = { r = 0.26, g = 0.30, b = 0.40, a = 1 }, font_size = 0.18 })
+    x = 1794, y = 160, w = 64, h = 30, color = { r = 0.26, g = 0.30, b = 0.40, a = 1 }, font_role = "label" })
   local posXMinusBtn = mimita.gui.button({ id = "cameraPosXMinusButton", text = "X-",
-    x = 1476, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 1476, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local posXPlusBtn = mimita.gui.button({ id = "cameraPosXPlusButton", text = "X+",
-    x = 1540, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 1540, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local posYMinusBtn = mimita.gui.button({ id = "cameraPosYMinusButton", text = "Y-",
-    x = 1604, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 1604, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local posYPlusBtn = mimita.gui.button({ id = "cameraPosYPlusButton", text = "Y+",
-    x = 1668, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 1668, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local posZMinusBtn = mimita.gui.button({ id = "cameraPosZMinusButton", text = "Z-",
-    x = 1732, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 1732, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local posZPlusBtn = mimita.gui.button({ id = "cameraPosZPlusButton", text = "Z+",
-    x = 1796, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 1796, y = 196, w = 60, h = 26, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local pitchMinusBtn = mimita.gui.button({ id = "cameraPitchMinusButton", text = "Pitch -",
-    x = 1476, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1476, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_role = "small" })
   local pitchPlusBtn = mimita.gui.button({ id = "cameraPitchPlusButton", text = "Pitch +",
-    x = 1572, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1572, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_role = "small" })
   local yawMinusBtn = mimita.gui.button({ id = "cameraYawMinusButton", text = "Yaw -",
-    x = 1668, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1668, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_role = "small" })
   local yawPlusBtn = mimita.gui.button({ id = "cameraYawPlusButton", text = "Yaw +",
-    x = 1764, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1764, y = 226, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_role = "small" })
   local rollMinusBtn = mimita.gui.button({ id = "cameraRollMinusButton", text = "Roll -",
-    x = 1476, y = 254, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1476, y = 254, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_role = "small" })
   local rollPlusBtn = mimita.gui.button({ id = "cameraRollPlusButton", text = "Roll +",
-    x = 1572, y = 254, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_size = 0.16 })
+    x = 1572, y = 254, w = 92, h = 24, color = { r = 0.28, g = 0.26, b = 0.42, a = 1 }, font_role = "small" })
   local keyPoseBtn = mimita.gui.button({ id = "cameraKeyframePoseButton", text = "Key Pose",
-    x = 1668, y = 254, w = 92, h = 24, color = { r = 0.38, g = 0.30, b = 0.22, a = 1 }, font_size = 0.16 })
+    x = 1668, y = 254, w = 92, h = 24, color = { r = 0.38, g = 0.30, b = 0.22, a = 1 }, font_role = "small" })
   clicked.createCamera = createCamBtn.clicked
   clicked.useRecordedCamera = useRecordedCamBtn.clicked
   clicked.fovDown = fovDownBtn.clicked
@@ -3371,18 +3371,18 @@ mimita.on_tick(function()
   clicked.keyPose = keyPoseBtn.clicked
   mimita.gui.label({ id = "cameraFovLabel",
     text = string.format("FOV: %.1f deg | source %s | %d keys", cameraFov, c07.cameraSourceLabel, cameraKeyframeCount),
-    x = 1480, y = 286, w = 380, font_size = 0.19, text_color = { r = 0.90, g = 0.94, b = 1.0, a = 1 } })
+    x = 1480, y = 286, w = 380, font_role = "label", text_color = { r = 0.90, g = 0.94, b = 1.0, a = 1 } })
   mimita.gui.label({ id = "cameraTrackLabel", text = "Track: camera-main transform.position/rotation/fov",
-    x = 1480, y = 306, w = 380, font_size = 0.16, text_color = { r = 0.72, g = 0.80, b = 0.92, a = 1 } })
+    x = 1480, y = 306, w = 380, font_role = "small", text_color = { r = 0.72, g = 0.80, b = 0.92, a = 1 } })
   mimita.gui.label({ id = "cameraPosLabel",
     text = string.format("Position: (%.2f, %.2f, %.2f)", c07.cameraPos.x, c07.cameraPos.y, c07.cameraPos.z),
-    x = 1480, y = 326, w = 380, font_size = 0.18, text_color = { r = 0.72, g = 0.80, b = 0.92, a = 1 } })
+    x = 1480, y = 326, w = 380, font_role = "label", text_color = { r = 0.72, g = 0.80, b = 0.92, a = 1 } })
   mimita.gui.label({ id = "cameraRotLabel",
     text = string.format("Rotation deg: pitch %.1f  roll %.1f  yaw %.1f", c07.cameraPitch, c07.cameraRoll, c07.cameraYaw),
-    x = 1480, y = 346, w = 380, font_size = 0.18, text_color = { r = 0.72, g = 0.80, b = 0.92, a = 1 } })
+    x = 1480, y = 346, w = 380, font_role = "label", text_color = { r = 0.72, g = 0.80, b = 0.92, a = 1 } })
   mimita.gui.label({ id = "cameraHint",
     text = "Pose buttons keyframe camera-main at the playhead; Use Recorded copies the replay camera.",
-    x = 1480, y = 366, w = 380, font_size = 0.16, text_color = { r = 0.66, g = 0.72, b = 0.84, a = 1 } })
+    x = 1480, y = 366, w = 380, font_role = "small", text_color = { r = 0.66, g = 0.72, b = 0.84, a = 1 } })
 
   -- Right inspector audio controls (selected audio clip volume, fades and
   -- keyframe/beat/lyric status). All edits go through C01/C04/C08 ops.
@@ -3405,7 +3405,7 @@ mimita.on_tick(function()
   mimita.gui.label({ id = "audioInspectorLabel",
     text = audioControlClipId ~= "" and ("AUDIO / " .. audioControlClipId .. "  vol " .. string.format("%.2f", tonumber(audioControlMeta and audioControlMeta.volume) or 1.0))
       or "AUDIO / no audio clip selected",
-    x = 1478, y = 424, w = 372, font_size = 0.23, text_color = { r = 0.70, g = 0.94, b = 0.82, a = 1 } })
+    x = 1478, y = 424, w = 372, font_role = "body", text_color = { r = 0.70, g = 0.94, b = 0.82, a = 1 } })
   local volSubmitted = 1.0
   if type(audioControlMeta) == "table" then
     volSubmitted = math.max(0, math.min(2, tonumber(audioControlMeta.volume) or 1.0))
@@ -3459,38 +3459,38 @@ mimita.on_tick(function()
     text = string.format("BPM %s | beats %d | lyrics %d | keys %d | snap %s | audition %s",
       audioBpmText, audioControlBeats, audioControlLyrics, audioControlKeyCount,
       snapEnabled and "ON" or "OFF", auditionEnabled and "ON" or "OFF"),
-    x = 1478, y = 530, w = 372, font_size = 0.21, text_color = { r = 0.86, g = 0.90, b = 0.98, a = 1 } })
+    x = 1478, y = 530, w = 372, font_role = "label", text_color = { r = 0.86, g = 0.90, b = 0.98, a = 1 } })
   mimita.gui.label({ id = "audioHintLabel",
     text = "Drag clip body to move, edges to trim, keyframe squares to move; click lane to scrub-audition.",
-    x = 1478, y = 558, w = 372, font_size = 0.18, text_color = { r = 0.66, g = 0.74, b = 0.84, a = 1 } })
+    x = 1478, y = 558, w = 372, font_role = "label", text_color = { r = 0.66, g = 0.74, b = 0.84, a = 1 } })
   if lastAudioUiAction ~= "" then
     mimita.gui.label({ id = "audioLastUiLabel", text = "Audio UI: " .. tostring(lastAudioUiAction),
-      x = 1478, y = 584, w = 372, font_size = 0.18, text_color = { r = 0.72, g = 0.86, b = 0.70, a = 1 } })
+      x = 1478, y = 584, w = 372, font_role = "label", text_color = { r = 0.72, g = 0.86, b = 0.70, a = 1 } })
   end
 
   -- Bottom timeline.
   mimita.gui.panel({ id = "timelinePanel", x = 52, y = 616, w = 1816, h = 404,
     color = { r = 0.07, g = 0.08, b = 0.105, a = 0.95 } })
   local scrubBackBtn = mimita.gui.button({ id = "scrubBackButton", text = "Scrub -1s",
-    x = 68, y = 628, w = 104, h = 34, color = { r = 0.18, g = 0.24, b = 0.36, a = 1 }, font_size = 0.22 })
+    x = 68, y = 628, w = 104, h = 34, color = { r = 0.18, g = 0.24, b = 0.36, a = 1 }, font_role = "label" })
   local scrubFwdBtn = mimita.gui.button({ id = "scrubForwardButton", text = "Scrub +1s",
-    x = 180, y = 628, w = 104, h = 34, color = { r = 0.18, g = 0.24, b = 0.36, a = 1 }, font_size = 0.22 })
+    x = 180, y = 628, w = 104, h = 34, color = { r = 0.18, g = 0.24, b = 0.36, a = 1 }, font_role = "label" })
   local trimStartBtn = mimita.gui.button({ id = "trimStartButton", text = "Trim In",
-    x = 292, y = 628, w = 104, h = 34, color = { r = 0.24, g = 0.32, b = 0.44, a = 1 }, font_size = 0.22 })
+    x = 292, y = 628, w = 104, h = 34, color = { r = 0.24, g = 0.32, b = 0.44, a = 1 }, font_role = "label" })
   local trimEndBtn = mimita.gui.button({ id = "trimEndButton", text = "Trim Out",
-    x = 404, y = 628, w = 104, h = 34, color = { r = 0.24, g = 0.32, b = 0.44, a = 1 }, font_size = 0.22 })
+    x = 404, y = 628, w = 104, h = 34, color = { r = 0.24, g = 0.32, b = 0.44, a = 1 }, font_role = "label" })
   local moveLeftBtn = mimita.gui.button({ id = "moveLeftButton", text = "Clip -1s",
-    x = 516, y = 628, w = 96, h = 34, color = { r = 0.22, g = 0.30, b = 0.40, a = 1 }, font_size = 0.20 })
+    x = 516, y = 628, w = 96, h = 34, color = { r = 0.22, g = 0.30, b = 0.40, a = 1 }, font_role = "label" })
   local moveRightBtn = mimita.gui.button({ id = "moveRightButton", text = "Clip +1s",
-    x = 620, y = 628, w = 96, h = 34, color = { r = 0.22, g = 0.30, b = 0.40, a = 1 }, font_size = 0.20 })
+    x = 620, y = 628, w = 96, h = 34, color = { r = 0.22, g = 0.30, b = 0.40, a = 1 }, font_role = "label" })
   local markerBtn = mimita.gui.button({ id = "addMarkerButton", text = "Add Marker",
-    x = 724, y = 628, w = 110, h = 34, color = { r = 0.44, g = 0.36, b = 0.18, a = 1 }, font_size = 0.21 })
+    x = 724, y = 628, w = 110, h = 34, color = { r = 0.44, g = 0.36, b = 0.18, a = 1 }, font_role = "label" })
   local undoBtn = mimita.gui.button({ id = "undoButton", text = "Undo",
-    x = 842, y = 628, w = 76, h = 34, color = { r = 0.26, g = 0.26, b = 0.34, a = 1 }, font_size = 0.21 })
+    x = 842, y = 628, w = 76, h = 34, color = { r = 0.26, g = 0.26, b = 0.34, a = 1 }, font_role = "label" })
   local redoBtn = mimita.gui.button({ id = "redoButton", text = "Redo",
-    x = 926, y = 628, w = 76, h = 34, color = { r = 0.26, g = 0.26, b = 0.34, a = 1 }, font_size = 0.21 })
+    x = 926, y = 628, w = 76, h = 34, color = { r = 0.26, g = 0.26, b = 0.34, a = 1 }, font_role = "label" })
   local previewBtn = mimita.gui.button({ id = "renderPreviewButton", text = "Render Preview",
-    x = 1010, y = 628, w = 132, h = 34, color = { r = 0.28, g = 0.40, b = 0.34, a = 1 }, font_size = 0.21 })
+    x = 1010, y = 628, w = 132, h = 34, color = { r = 0.28, g = 0.40, b = 0.34, a = 1 }, font_role = "label" })
   clicked.scrubBack = scrubBackBtn.clicked
   clicked.scrubForward = scrubFwdBtn.clicked
   clicked.trimStart = trimStartBtn.clicked
@@ -3503,19 +3503,19 @@ mimita.on_tick(function()
   clicked.renderPreview = previewBtn.clicked
 
   local audioImportBtn = mimita.gui.button({ id = "audioImportButton", text = "Import Audio",
-    x = 1150, y = 628, w = 104, h = 34, color = { r = 0.20, g = 0.44, b = 0.40, a = 1 }, font_size = 0.20 })
+    x = 1150, y = 628, w = 104, h = 34, color = { r = 0.20, g = 0.44, b = 0.40, a = 1 }, font_role = "label" })
   local audioSplitBtn = mimita.gui.button({ id = "audioSplitButton", text = "Split Audio",
-    x = 1260, y = 628, w = 104, h = 34, color = { r = 0.32, g = 0.40, b = 0.52, a = 1 }, font_size = 0.20 })
+    x = 1260, y = 628, w = 104, h = 34, color = { r = 0.32, g = 0.40, b = 0.52, a = 1 }, font_role = "label" })
   local addKeyBtn = mimita.gui.button({ id = "addVolumeKeyframeButton", text = "Add Vol Key",
-    x = 1370, y = 628, w = 104, h = 34, color = { r = 0.42, g = 0.28, b = 0.46, a = 1 }, font_size = 0.19 })
+    x = 1370, y = 628, w = 104, h = 34, color = { r = 0.42, g = 0.28, b = 0.46, a = 1 }, font_role = "label" })
   local delKeyBtn = mimita.gui.button({ id = "deleteVolumeKeyframeButton", text = "Del Vol Key",
-    x = 1480, y = 628, w = 104, h = 34, color = { r = 0.44, g = 0.26, b = 0.34, a = 1 }, font_size = 0.19 })
+    x = 1480, y = 628, w = 104, h = 34, color = { r = 0.44, g = 0.26, b = 0.34, a = 1 }, font_role = "label" })
   local snapBtn = mimita.gui.button({ id = "snapToggleButton", text = snapEnabled and "Snap ON" or "Snap OFF",
     x = 1590, y = 628, w = 104, h = 34,
-    color = snapEnabled and { r = 0.20, g = 0.38, b = 0.56, a = 1 } or { r = 0.28, g = 0.28, b = 0.34, a = 1 }, font_size = 0.20 })
+    color = snapEnabled and { r = 0.20, g = 0.38, b = 0.56, a = 1 } or { r = 0.28, g = 0.28, b = 0.34, a = 1 }, font_role = "label" })
   local auditionBtn = mimita.gui.button({ id = "auditionToggleButton", text = auditionEnabled and "Audition ON" or "Audition OFF",
     x = 1700, y = 628, w = 148, h = 34,
-    color = auditionEnabled and { r = 0.22, g = 0.42, b = 0.34, a = 1 } or { r = 0.28, g = 0.28, b = 0.34, a = 1 }, font_size = 0.20 })
+    color = auditionEnabled and { r = 0.22, g = 0.42, b = 0.34, a = 1 } or { r = 0.28, g = 0.28, b = 0.34, a = 1 }, font_role = "label" })
   clicked.audioImport = audioImportBtn.clicked
   clicked.audioSplit = audioSplitBtn.clicked
   clicked.addVolumeKey = addKeyBtn.clicked
@@ -3545,17 +3545,17 @@ mimita.on_tick(function()
   sliderArmed = true
 
   local splitVideoBtn = mimita.gui.button({ id = "splitVideoButton", text = "Split Video",
-    x = 68, y = 668, w = 102, h = 28, color = { r = 0.32, g = 0.40, b = 0.56, a = 1 }, font_size = 0.18 })
+    x = 68, y = 668, w = 102, h = 28, color = { r = 0.32, g = 0.40, b = 0.56, a = 1 }, font_role = "label" })
   local zoomOutBtn = mimita.gui.button({ id = "zoomOutButton", text = "Zoom -",
-    x = 176, y = 668, w = 76, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 176, y = 668, w = 76, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local zoomInBtn = mimita.gui.button({ id = "zoomInButton", text = "Zoom +",
-    x = 256, y = 668, w = 76, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 256, y = 668, w = 76, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local zoomFitBtn = mimita.gui.button({ id = "zoomFitButton", text = "Fit",
-    x = 336, y = 668, w = 56, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 336, y = 668, w = 56, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local scrollLeftBtn = mimita.gui.button({ id = "timelineScrollLeftButton", text = "Scroll <",
-    x = 396, y = 668, w = 78, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 396, y = 668, w = 78, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local scrollRightBtn = mimita.gui.button({ id = "timelineScrollRightButton", text = "Scroll >",
-    x = 478, y = 668, w = 78, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_size = 0.18 })
+    x = 478, y = 668, w = 78, h = 28, color = { r = 0.22, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   clicked.splitVideo = splitVideoBtn.clicked
   clicked.zoomOut = zoomOutBtn.clicked
   clicked.zoomIn = zoomInBtn.clicked
@@ -3564,7 +3564,7 @@ mimita.on_tick(function()
   clicked.scrollRight = scrollRightBtn.clicked
   mimita.gui.label({ id = "timelineZoomLabel",
     text = string.format("Zoom %.2fx | view %.2f-%.2fs", c07.timelineZoom, c07.timelineScrollUs / 1000000, (c07.timelineScrollUs + timelineViewSpanUs()) / 1000000),
-    x = 566, y = 674, w = 270, font_size = 0.17, text_color = { r = 0.78, g = 0.86, b = 0.98, a = 1 } })
+    x = 566, y = 674, w = 270, font_role = "label", text_color = { r = 0.78, g = 0.86, b = 0.98, a = 1 } })
   local maxScrollUs = math.max(1, math.max(totalDurationUs, 1000000) - timelineViewSpanUs())
   local scrollSubmitted = math.max(0, math.min(1, c07.timelineScrollUs / maxScrollUs))
   local scrollSlider = mimita.gui.slider({ id = "timelineScrollSlider", text = "Scroll",
@@ -3588,13 +3588,13 @@ mimita.on_tick(function()
     return timeToXGlobal(us)
   end
   mimita.gui.label({ id = "videoTrackLabel", text = "V1 VIDEO",
-    x = 80, y = 756, font_size = 0.22, text_color = { r = 0.70, g = 0.82, b = 0.98, a = 1 } })
+    x = 80, y = 756, font_role = "label", text_color = { r = 0.70, g = 0.82, b = 0.98, a = 1 } })
   mimita.gui.label({ id = "audioTrackLabel", text = "A1 MUSIC",
-    x = 80, y = 812, font_size = 0.22, text_color = { r = 0.70, g = 0.90, b = 0.80, a = 1 } })
+    x = 80, y = 812, font_role = "label", text_color = { r = 0.70, g = 0.90, b = 0.80, a = 1 } })
   mimita.gui.label({ id = "audioTrackLabel2", text = "A2 MUSIC",
-    x = 80, y = 862, font_size = 0.22, text_color = { r = 0.64, g = 0.86, b = 0.78, a = 1 } })
+    x = 80, y = 862, font_role = "label", text_color = { r = 0.64, g = 0.86, b = 0.78, a = 1 } })
   mimita.gui.label({ id = "markerTrackLabel", text = "MARKERS / BEATS / LYRICS",
-    x = 80, y = 918, font_size = 0.20, text_color = { r = 0.94, g = 0.84, b = 0.62, a = 1 } })
+    x = 80, y = 918, font_role = "label", text_color = { r = 0.94, g = 0.84, b = 0.62, a = 1 } })
   local vIndex = 0
   local aIndex = 0
   local timelineViewStartUs = c07.timelineScrollUs
@@ -3611,7 +3611,7 @@ mimita.on_tick(function()
         color = selected and { r = 0.26, g = 0.56, b = 0.90, a = 0.98 } or { r = 0.20, g = 0.42, b = 0.72, a = 0.95 } })
       mimita.gui.label({ id = "videoClipText" .. tostring(vIndex),
         text = tostring(c.id) .. " " .. string.format("%.2f-%.2fs", c.timeline_start_us / 1000000, c.timeline_end_us / 1000000),
-        x = x0 + 8, y = cy + 14, font_size = 0.22, text_color = { r = 0.94, g = 0.97, b = 1.0, a = 1 } })
+        x = x0 + 8, y = cy + 14, font_role = "label", text_color = { r = 0.94, g = 0.97, b = 1.0, a = 1 } })
     elseif c.kind == "audio" then
       aIndex = aIndex + 1
       local meta = audioClipsState[c.id] or {}
@@ -3645,7 +3645,7 @@ mimita.on_tick(function()
         end
       else
         mimita.gui.label({ id = "audioWavePending_" .. tostring(c.id), text = "waveform...",
-          x = x0 + 6, y = cy + 22, font_size = 0.18, text_color = { r = 0.70, g = 0.88, b = 0.78, a = 1 } })
+          x = x0 + 6, y = cy + 22, font_role = "label", text_color = { r = 0.70, g = 0.88, b = 0.78, a = 1 } })
       end
       -- Fade-in / fade-out curves (visible envelope ramps).
       local fadeInUs = math.floor(tonumber(meta.fade_in_us) or 0)
@@ -3715,7 +3715,7 @@ mimita.on_tick(function()
       local label = tostring(c.id) .. string.format(" %.2f-%.2fs v%.2f", c.timeline_start_us / 1000000, c.timeline_end_us / 1000000, tonumber(meta.volume) or 1.0)
       if #keyframes > 0 then label = label .. " k" .. tostring(#keyframes) end
       mimita.gui.label({ id = "audioClipText" .. clipIdSuffix,
-        text = label, x = x0 + 6, y = cy + 1, w = math.max(20, cw - 12), font_size = 0.18,
+        text = label, x = x0 + 6, y = cy + 1, w = math.max(20, cw - 12), font_role = "label",
         text_color = { r = 0.94, g = 1.0, b = 0.96, a = 1 } })
     end
   end
@@ -3751,7 +3751,7 @@ mimita.on_tick(function()
             x = lx, y = 744, w = 2, h = 198,
             color = { r = 0.86, g = 0.52, b = 0.98, a = 0.85 } })
           mimita.gui.label({ id = "lyricLabel_" .. tostring(entry.id) .. "_" .. tostring(i),
-            text = tostring(lyric.text or ""), x = lx + 4, y = 928, font_size = 0.18,
+            text = tostring(lyric.text or ""), x = lx + 4, y = 928, font_role = "label",
             text_color = { r = 0.90, g = 0.72, b = 1.0, a = 1 } })
         end
       end
@@ -3770,18 +3770,18 @@ mimita.on_tick(function()
     bpmInputText = bpmBox.text
   end
   local bpmDownBtn = mimita.gui.button({ id = "audioBpmDownButton", text = "-", x = 140, y = 952, w = 28, h = 28,
-    color = { r = 0.24, g = 0.30, b = 0.42, a = 1 }, font_size = 0.22 })
+    color = { r = 0.24, g = 0.30, b = 0.42, a = 1 }, font_role = "label" })
   local bpmUpBtn = mimita.gui.button({ id = "audioBpmUpButton", text = "+", x = 172, y = 952, w = 28, h = 28,
-    color = { r = 0.24, g = 0.34, b = 0.46, a = 1 }, font_size = 0.22 })
+    color = { r = 0.24, g = 0.34, b = 0.46, a = 1 }, font_role = "label" })
   local applyBpmBtn = mimita.gui.button({ id = "audioApplyBpmButton", text = "Set BPM", x = 204, y = 952, w = 86, h = 28,
-    color = { r = 0.30, g = 0.42, b = 0.34, a = 1 }, font_size = 0.20 })
+    color = { r = 0.30, g = 0.42, b = 0.34, a = 1 }, font_role = "label" })
   local lyricBox = mimita.gui.text_input({ id = "audioLyricInput", x = 298, y = 952, w = 136, h = 28,
     text = lyricInputText, placeholder = "lyric" })
   if type(lyricBox) == "table" and lyricBox.focused and type(lyricBox.text) == "string" and lyricBox.text ~= lyricInputText then
     lyricInputText = lyricBox.text
   end
   local addLyricBtn = mimita.gui.button({ id = "audioAddLyricButton", text = "Add Lyric", x = 438, y = 952, w = 84, h = 28,
-    color = { r = 0.38, g = 0.30, b = 0.46, a = 1 }, font_size = 0.20 })
+    color = { r = 0.38, g = 0.30, b = 0.46, a = 1 }, font_role = "label" })
   clicked.audioBpmDown = bpmDownBtn.clicked
   clicked.audioBpmUp = bpmUpBtn.clicked
   clicked.audioApplyBpm = applyBpmBtn.clicked
@@ -3789,41 +3789,41 @@ mimita.on_tick(function()
   local audioInfoText = string.format("BPM %s  beats %d  lyrics %d  keys %d  |  last: %s",
     tostring(bpmInputText), audioControlBeats, audioControlLyrics, audioControlKeyCount, tostring(lastAction))
   mimita.gui.label({ id = "audioControlsInfo", text = audioInfoText, x = 532, y = 958, w = 1310,
-    font_size = 0.19, text_color = { r = 0.76, g = 0.86, b = 0.92, a = 1 } })
+    font_role = "label", text_color = { r = 0.76, g = 0.86, b = 0.92, a = 1 } })
 
   -- Visible audio file-picker overlay (WAV-first; Browse uses native dialog).
   if pickerOpen then
     mimita.gui.panel({ id = "audioPickerPanel", x = 560, y = 240, w = 800, h = 420,
       color = { r = 0.09, g = 0.11, b = 0.15, a = 0.98 } })
     mimita.gui.label({ id = "audioPickerTitle", text = "IMPORT AUDIO (WAV-FIRST) - pick a recent WAV, type a path, or Browse",
-      x = 584, y = 258, w = 752, font_size = 0.25, text_color = { r = 0.74, g = 0.94, b = 0.84, a = 1 } })
+      x = 584, y = 258, w = 752, font_role = "body", text_color = { r = 0.74, g = 0.94, b = 0.84, a = 1 } })
     local pickerPathBox = mimita.gui.text_input({ id = "audioPickerPathInput", x = 584, y = 300, w = 590, h = 36,
       text = pickerPathText, placeholder = "path/to/music.wav" })
     if type(pickerPathBox) == "table" and pickerPathBox.focused and type(pickerPathBox.text) == "string" and pickerPathBox.text ~= pickerPathText then
       pickerPathText = pickerPathBox.text
     end
     local pickerImportPathBtn = mimita.gui.button({ id = "audioPickerImportPathButton", text = "Import Path",
-      x = 1186, y = 300, w = 150, h = 36, color = { r = 0.22, g = 0.44, b = 0.36, a = 1 }, font_size = 0.22 })
+      x = 1186, y = 300, w = 150, h = 36, color = { r = 0.22, g = 0.44, b = 0.36, a = 1 }, font_role = "label" })
     local pickerBrowseBtn = mimita.gui.button({ id = "audioPickerBrowseButton", text = "Browse WAV...",
-      x = 584, y = 348, w = 150, h = 34, color = { r = 0.24, g = 0.34, b = 0.52, a = 1 }, font_size = 0.21 })
+      x = 584, y = 348, w = 150, h = 34, color = { r = 0.24, g = 0.34, b = 0.52, a = 1 }, font_role = "label" })
     local pickerCancelBtn = mimita.gui.button({ id = "audioPickerCancelButton", text = "Cancel",
-      x = 748, y = 348, w = 104, h = 34, color = { r = 0.34, g = 0.26, b = 0.28, a = 1 }, font_size = 0.21 })
+      x = 748, y = 348, w = 104, h = 34, color = { r = 0.34, g = 0.26, b = 0.28, a = 1 }, font_role = "label" })
     clicked.pickerImportPath = pickerImportPathBtn.clicked
     clicked.pickerBrowse = pickerBrowseBtn.clicked
     clicked.pickerCancel = pickerCancelBtn.clicked
     mimita.gui.label({ id = "audioPickerCandidatesTitle", text = "RECENT / PROJECT WAV FILES",
-      x = 584, y = 390, font_size = 0.20, text_color = { r = 0.68, g = 0.80, b = 0.96, a = 1 } })
+      x = 584, y = 390, font_role = "label", text_color = { r = 0.68, g = 0.80, b = 0.96, a = 1 } })
     local candidateRows = math.min(#pickerCandidates, 6)
     for i = 1, candidateRows do
       local row = mimita.gui.button({ id = "audioPickerCandidateButton" .. tostring(i),
         text = tostring(pickerCandidates[i]), x = 584, y = 414 + (i - 1) * 36, w = 752, h = 32,
-        color = { r = 0.16, g = 0.24, b = 0.30, a = 1 }, font_size = 0.20 })
+        color = { r = 0.16, g = 0.24, b = 0.30, a = 1 }, font_role = "label" })
       if row.clicked then clicked["pickerCandidate" .. tostring(i)] = true end
     end
     if candidateRows == 0 then
       mimita.gui.label({ id = "audioPickerNoCandidates",
         text = "No recent WAV yet: drop a WAV on the media panel or type its path above.",
-        x = 584, y = 422, w = 752, font_size = 0.20, text_color = { r = 0.84, g = 0.72, b = 0.62, a = 1 } })
+        x = 584, y = 422, w = 752, font_role = "label", text_color = { r = 0.84, g = 0.72, b = 0.62, a = 1 } })
     end
   end
 
@@ -3833,24 +3833,24 @@ mimita.on_tick(function()
     mimita.gui.panel({ id = "exportPanel", x = 500, y = 200, w = 920, h = 420,
       color = { r = 0.09, g = 0.11, b = 0.15, a = 0.98 } })
     mimita.gui.label({ id = "exportTitle", text = "EXPORT SETTINGS (C09 REAL 3D EXPORT)",
-      x = 524, y = 214, w = 860, font_size = 0.26, text_color = { r = 0.76, g = 0.90, b = 1.0, a = 1 } })
+      x = 524, y = 214, w = 860, font_role = "body", text_color = { r = 0.76, g = 0.90, b = 1.0, a = 1 } })
     local p1080 = mimita.gui.button({ id = "exportPreset1080Button", text = "1080p 60fps",
-      x = 524, y = 252, w = 160, h = 38, color = (c07.exportWidth == 1920 and c07.exportHeight == 1080 and c07.exportFps == "60") and { r = 0.22, g = 0.46, b = 0.60, a = 1 } or { r = 0.20, g = 0.26, b = 0.36, a = 1 }, font_size = 0.21 })
+      x = 524, y = 252, w = 160, h = 38, color = (c07.exportWidth == 1920 and c07.exportHeight == 1080 and c07.exportFps == "60") and { r = 0.22, g = 0.46, b = 0.60, a = 1 } or { r = 0.20, g = 0.26, b = 0.36, a = 1 }, font_role = "label" })
     local p720 = mimita.gui.button({ id = "exportPreset720Button", text = "720p 30fps",
-      x = 692, y = 252, w = 160, h = 38, color = (c07.exportWidth == 1280 and c07.exportHeight == 720 and c07.exportFps == "30") and { r = 0.22, g = 0.46, b = 0.60, a = 1 } or { r = 0.20, g = 0.26, b = 0.36, a = 1 }, font_size = 0.21 })
+      x = 692, y = 252, w = 160, h = 38, color = (c07.exportWidth == 1280 and c07.exportHeight == 720 and c07.exportFps == "30") and { r = 0.22, g = 0.46, b = 0.60, a = 1 } or { r = 0.20, g = 0.26, b = 0.36, a = 1 }, font_role = "label" })
     local p480 = mimita.gui.button({ id = "exportPreset480Button", text = "480p 30fps",
-      x = 860, y = 252, w = 160, h = 38, color = (c07.exportWidth == 854 and c07.exportHeight == 480 and c07.exportFps == "30") and { r = 0.22, g = 0.46, b = 0.60, a = 1 } or { r = 0.20, g = 0.26, b = 0.36, a = 1 }, font_size = 0.21 })
+      x = 860, y = 252, w = 160, h = 38, color = (c07.exportWidth == 854 and c07.exportHeight == 480 and c07.exportFps == "30") and { r = 0.22, g = 0.46, b = 0.60, a = 1 } or { r = 0.20, g = 0.26, b = 0.36, a = 1 }, font_role = "label" })
     local containerBtn = mimita.gui.button({ id = "exportContainerButton", text = "Format: " .. string.upper(c07.exportContainer),
-      x = 1028, y = 252, w = 160, h = 38, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_size = 0.21 })
+      x = 1028, y = 252, w = 160, h = 38, color = { r = 0.30, g = 0.28, b = 0.42, a = 1 }, font_role = "label" })
     local audioBtn = mimita.gui.button({ id = "exportAudioButton", text = c07.exportAudio and "Audio: ON" or "Audio: OFF",
-      x = 1196, y = 252, w = 160, h = 38, color = c07.exportAudio and { r = 0.22, g = 0.42, b = 0.34, a = 1 } or { r = 0.32, g = 0.24, b = 0.26, a = 1 }, font_size = 0.21 })
+      x = 1196, y = 252, w = 160, h = 38, color = c07.exportAudio and { r = 0.22, g = 0.42, b = 0.34, a = 1 } or { r = 0.32, g = 0.24, b = 0.26, a = 1 }, font_role = "label" })
     clicked.exportPreset1080 = p1080.clicked
     clicked.exportPreset720 = p720.clicked
     clicked.exportPreset480 = p480.clicked
     clicked.exportContainer = containerBtn.clicked
     clicked.exportAudio = audioBtn.clicked
     mimita.gui.label({ id = "exportCrfLabel", text = string.format("CRF quality: %d (lower is higher quality)", c07.exportCrf),
-      x = 524, y = 304, w = 500, font_size = 0.20, text_color = { r = 0.84, g = 0.90, b = 0.98, a = 1 } })
+      x = 524, y = 304, w = 500, font_role = "label", text_color = { r = 0.84, g = 0.90, b = 0.98, a = 1 } })
     local crfSlider = mimita.gui.slider({ id = "exportCrfSlider", text = "CRF",
       x = 524, y = 330, w = 500, h = 26, value = c07.exportCrf, min = 12, max = 30 })
     if type(crfSlider) == "table" and type(crfSlider.value) == "number" then
@@ -3863,16 +3863,16 @@ mimita.on_tick(function()
     mimita.gui.label({ id = "exportSummaryLabel",
       text = string.format("Output: %dx%d @ %s fps | %s | CRF %d | audio %s",
         c07.exportWidth, c07.exportHeight, c07.exportFps, string.upper(c07.exportContainer), c07.exportCrf, c07.exportAudio and "on" or "off"),
-      x = 524, y = 366, w = 840, font_size = 0.20, text_color = { r = 0.76, g = 0.92, b = 0.84, a = 1 } })
+      x = 524, y = 366, w = 840, font_role = "label", text_color = { r = 0.76, g = 0.92, b = 0.84, a = 1 } })
     local pathBox = mimita.gui.text_input({ id = "exportPathInput",
       x = 524, y = 398, w = 600, h = 32, text = c07.exportPathText, placeholder = "default: replays/exports/<project>-<job>.mp4" })
     if type(pathBox) == "table" and pathBox.focused and type(pathBox.text) == "string" and pathBox.text ~= c07.exportPathText then
       c07.exportPathText = pathBox.text
     end
     local browseOutBtn = mimita.gui.button({ id = "exportBrowsePathButton", text = "Choose Output...",
-      x = 1132, y = 398, w = 132, h = 32, color = { r = 0.24, g = 0.34, b = 0.52, a = 1 }, font_size = 0.19 })
+      x = 1132, y = 398, w = 132, h = 32, color = { r = 0.24, g = 0.34, b = 0.52, a = 1 }, font_role = "label" })
     local clearOutBtn = mimita.gui.button({ id = "exportClearPathButton", text = "Default Path",
-      x = 1272, y = 398, w = 116, h = 32, color = { r = 0.28, g = 0.28, b = 0.36, a = 1 }, font_size = 0.18 })
+      x = 1272, y = 398, w = 116, h = 32, color = { r = 0.28, g = 0.28, b = 0.36, a = 1 }, font_role = "label" })
     clicked.exportBrowsePath = browseOutBtn.clicked
     clicked.exportClearPath = clearOutBtn.clicked
     local exportStateText = "Export: idle"
@@ -3883,19 +3883,19 @@ mimita.on_tick(function()
       exportStateText = exportSuccess and ("Export DONE: " .. exportPath) or ("Export failed/cancelled: " .. tostring(lastAction))
     end
     mimita.gui.label({ id = "exportStateLabel", text = exportStateText,
-      x = 524, y = 446, w = 860, font_size = 0.20, text_color = { r = 0.94, g = 0.86, b = 0.72, a = 1 } })
+      x = 524, y = 446, w = 860, font_role = "label", text_color = { r = 0.94, g = 0.86, b = 0.72, a = 1 } })
     local startBtn = mimita.gui.button({ id = "exportStartButton", text = "Start Export",
-      x = 524, y = 488, w = 150, h = 40, color = (exportStarted and not exportFinished) and { r = 0.26, g = 0.26, b = 0.30, a = 1 } or { r = 0.24, g = 0.48, b = 0.36, a = 1 }, font_size = 0.22 })
+      x = 524, y = 488, w = 150, h = 40, color = (exportStarted and not exportFinished) and { r = 0.26, g = 0.26, b = 0.30, a = 1 } or { r = 0.24, g = 0.48, b = 0.36, a = 1 }, font_role = "label" })
     local cancelBtn = mimita.gui.button({ id = "exportCancelButton", text = "Cancel Export",
-      x = 686, y = 488, w = 150, h = 40, color = (exportStarted and not exportFinished) and { r = 0.52, g = 0.22, b = 0.22, a = 1 } or { r = 0.28, g = 0.22, b = 0.26, a = 1 }, font_size = 0.22 })
+      x = 686, y = 488, w = 150, h = 40, color = (exportStarted and not exportFinished) and { r = 0.52, g = 0.22, b = 0.22, a = 1 } or { r = 0.28, g = 0.22, b = 0.26, a = 1 }, font_role = "label" })
     local closeBtn = mimita.gui.button({ id = "exportCloseButton", text = "Close",
-      x = 848, y = 488, w = 120, h = 40, color = { r = 0.28, g = 0.32, b = 0.42, a = 1 }, font_size = 0.22 })
+      x = 848, y = 488, w = 120, h = 40, color = { r = 0.28, g = 0.32, b = 0.42, a = 1 }, font_role = "label" })
     clicked.exportStart = startBtn.clicked
     clicked.exportCancel = cancelBtn.clicked
     clicked.exportClose = closeBtn.clicked
     mimita.gui.label({ id = "exportHelpLabel",
       text = "Choose settings, then Start Export. Cancel Export requests C09 job cancellation; output uses the real 3D frame provider.",
-      x = 524, y = 548, w = 860, font_size = 0.17, text_color = { r = 0.66, g = 0.74, b = 0.84, a = 1 } })
+      x = 524, y = 548, w = 860, font_role = "label", text_color = { r = 0.66, g = 0.74, b = 0.84, a = 1 } })
   end
 
   if clicked.mediaRefresh then

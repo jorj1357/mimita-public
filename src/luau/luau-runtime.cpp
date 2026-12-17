@@ -2,6 +2,8 @@
 
 #include "creative/creative-lua.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
+#include <cstdio>
 #include "replay/replay-world.h"
 #include "debug/structured-log.h"
 
@@ -188,6 +190,58 @@ int rawUiSetScale(lua_State* state)
     return 1;
 }
 
+int rawUiGetTypography(lua_State* state)
+{
+    const nlohmann::json s = UiTypography::status();
+    lua_newtable(state);
+    lua_pushnumber(state, s.value("text_scale", 1.0)); lua_setfield(state, -2, "text_scale");
+    lua_pushnumber(state, s.value("dpi_scale", 1.0)); lua_setfield(state, -2, "dpi_scale");
+    lua_pushstring(state, s.value("font_family", "default").c_str()); lua_setfield(state, -2, "font_family");
+    const auto& typo = s["typography"];
+    lua_pushnumber(state, typo.value("body_size", 16.0)); lua_setfield(state, -2, "body_size");
+    lua_pushnumber(state, typo.value("label_size", 16.0)); lua_setfield(state, -2, "label_size");
+    lua_pushnumber(state, typo.value("button_size", 16.0)); lua_setfield(state, -2, "button_size");
+    lua_pushnumber(state, typo.value("heading_size", 24.0)); lua_setfield(state, -2, "heading_size");
+    lua_pushnumber(state, typo.value("small_text_size", 14.0)); lua_setfield(state, -2, "small_text_size");
+    lua_pushnumber(state, typo.value("minimum_readable_size", 14.0)); lua_setfield(state, -2, "minimum_readable_size");
+    return 1;
+}
+
+int rawUiSetTypography(lua_State* state)
+{
+    if (!lua_istable(state, 1)) {
+        lua_pushnil(state);
+        return 1;
+    }
+    auto field = [&](const char* key) -> double {
+        lua_getfield(state, 1, key);
+        double v = lua_isnumber(state, -1) ? lua_tonumber(state, -1) : 0.0;
+        lua_pop(state, 1);
+        return v;
+    };
+    lua_getfield(state, 1, "text_scale");
+    if (lua_isnumber(state, -1)) UiTypography::setTextScale(static_cast<float>(lua_tonumber(state, -1)), "luau_eval", true);
+    lua_pop(state, 1);
+    const char* roles[] = {"body", "label", "button", "heading", "small", nullptr};
+    for (int i = 0; roles[i]; ++i) {
+        char key[32];
+        std::snprintf(key, sizeof(key), "%s_size", roles[i]);
+        const double v = field(key);
+        if (v > 0.0) UiTypography::setRoleSize(roles[i], static_cast<float>(v), "luau_eval", true);
+    }
+    lua_getfield(state, 1, "font_family");
+    bool familyOk = true;
+    if (lua_isstring(state, -1))
+        familyOk = UiTypography::setFontFamily(lua_tostring(state, -1), "luau_eval", true);
+    lua_pop(state, 1);
+    if (!familyOk) {
+        lua_pushnil(state);
+        return 1;
+    }
+    lua_pushnumber(state, UiTypography::textScale());
+    return 1;
+}
+
 void installUiBindings(lua_State* state)
 {
     lua_newtable(state);
@@ -199,6 +253,14 @@ void installUiBindings(lua_State* state)
     lua_pushcfunction(state, rawUiSetScale, "ui.set_scale");
     lua_pushcclosure(state, gatedCreativeCall, "ui.set_scale", 2);
     lua_setfield(state, -2, "set_scale");
+    lua_pushstring(state, "ui.get_typography");
+    lua_pushcfunction(state, rawUiGetTypography, "ui.get_typography");
+    lua_pushcclosure(state, gatedCreativeCall, "ui.get_typography", 2);
+    lua_setfield(state, -2, "get_typography");
+    lua_pushstring(state, "ui.set_typography");
+    lua_pushcfunction(state, rawUiSetTypography, "ui.set_typography");
+    lua_pushcclosure(state, gatedCreativeCall, "ui.set_typography", 2);
+    lua_setfield(state, -2, "set_typography");
     lua_setglobal(state, "ui");
 }
 

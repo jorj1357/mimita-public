@@ -14,6 +14,7 @@
 #include "gui/gui-media.h"
 #include "gui/gui-coord.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "world/texture-store.h"
 #include "audio/audio.h"
 #include "gui/font-stuff/font-loader.h"
@@ -434,8 +435,10 @@ void uiDrawText(const char* text, float x, float y, float scale, glm::vec4 color
                 float italicShear)
 {
     if (!text) return;
-    // Global UI scale applies to text pixel size as well as design geometry.
-    scale *= UiScale::current();
+    // Global UI scale, independent text scale, DPI and minimum readable size
+    // are resolved together so measured and rendered text always agree.
+    scale = UiTypography::resolveLegacyScale(scale, UiScale::geometryScale(),
+                                             (float)fontLineHeight);
 
     if (fontReady())
     {

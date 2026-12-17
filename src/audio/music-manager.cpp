@@ -22,6 +22,7 @@
 #include "utils/thread-name.h"
 #include "replay/replay-export.h"
 #include "perf/perf-spike.h"
+#include "config/runtime-paths.h"
 
 using json = nlohmann::json;
 
@@ -891,19 +892,54 @@ std::string MusicManager::currentTrackInfo() const
     return displayName(mCurrentFilename);
 }
 
+void MusicManager::setPopupEnabled(bool enabled)
+{
+    mPopupEnabled = enabled;
+    mPopupDismissed = false;
+    if (!enabled) mWidgetPanelOpen = false;
+    saveConfig();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Audio, StructuredLevel::Important,
+        "music.popup.preference", "MUSIC",
+        "music player popup visibility changed", 0,
+        nlohmann::json{{"enabled", mPopupEnabled}, {"playing", isPlaying()}},
+        __FILE__, __LINE__, __func__);
+}
+
+void MusicManager::dismissPopup()
+{
+    mWidgetPanelOpen = false;
+    mPopupDismissed = !mPopupEnabled;
+    saveConfig();
+}
+
+void MusicManager::restorePopup()
+{
+    mPopupEnabled = true;
+    mPopupDismissed = false;
+    mWidgetPanelOpen = false;
+    saveConfig();
+}
+
 void MusicManager::loadConfig()
 {
     const PlaylistMode previousPlaylistMode = mPlaylistMode;
     const bool previousPersonalMusic = mPersonalMusicOverride;
-    std::ifstream file(mConfigPath);
-    if (!file.is_open()) {
-        // First launch: save defaults, then load is skipped
+    const std::string profilePath =
+        MimitaPaths::profilePath("audio/music-settings.json");
+    const std::string legacyPath = mConfigPath;
+    std::string text;
+    bool usedLegacy = false;
+    const bool loaded = MimitaPaths::readProfileOrDefault(
+        "audio/music-settings.json", legacyPath, text, &usedLegacy);
+    mConfigPath = profilePath;
+    if (!loaded) {
+        // First launch for this profile: persist defaults in the profile only.
         saveConfig();
         return;
     }
     try {
-        json j;
-        j = nlohmann::json::parse(file, nullptr, true, true);
+        json j = nlohmann::json::parse(text, nullptr, true, true);
         if (j.contains("musicEnabled")) {
             bool enabled = j["musicEnabled"];
             mMuted = !enabled;
@@ -930,6 +966,10 @@ void MusicManager::loadConfig()
             mPersonalMusicOverride = j["personalMusic"].get<bool>();
         if (j.contains("firstBootComplete"))
             mFirstBootComplete = j["firstBootComplete"];
+        if (j.contains("popupEnabled"))
+            mPopupEnabled = j.value("popupEnabled", true);
+        if (j.contains("popupDismissed"))
+            mPopupDismissed = j.value("popupDismissed", false);
         if (mMode == Mode::Ingame && previousPlaylistMode != mPlaylistMode &&
             (!mModeTrackMode || mPersonalMusicOverride))
             rebuildIngamePlaylist(true);
@@ -953,9 +993,9 @@ void MusicManager::loadConfig()
 void MusicManager::saveConfig()
 {
     try {
-        std::error_code ec;
-        std::filesystem::create_directories(
-            std::filesystem::path(mConfigPath).parent_path(), ec);
+        const std::string target =
+            MimitaPaths::profilePath("audio/music-settings.json");
+        mConfigPath = target;
         json j;
         j["musicEnabled"] = !mMuted;
         j["musicVolume"] = mVolume;
@@ -963,11 +1003,15 @@ void MusicManager::saveConfig()
         j["playlistMode"] = mPlaylistMode == PlaylistMode::Shuffle ? "shuffle" : "linear";
         j["personalMusic"] = mPersonalMusicOverride;
         j["firstBootComplete"] = mFirstBootComplete;
-        std::ofstream file(mConfigPath);
-        if (file.is_open()) {
-            file << j.dump(4);
-            file.close();
-            mConfigLastWrite = std::filesystem::last_write_time(mConfigPath, ec);
+        j["popupEnabled"] = mPopupEnabled;
+        j["popupDismissed"] = mPopupDismissed;
+        std::string error;
+        if (MimitaPaths::writeTextAtomic(target, j.dump(4) + "\n", &error)) {
+            std::error_code ec;
+            mConfigLastWrite = std::filesystem::last_write_time(target, ec);
+        } else {
+            Debug::log(Debug::Category::Audio,
+                "[MUSIC] profile config save error: %s\n", error.c_str());
         }
     } catch (const std::exception& e) {
         Debug::log(Debug::Category::Audio, "[MUSIC] config save error: %s\n", e.what());

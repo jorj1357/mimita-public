@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <nlohmann/json.hpp>
+#include "config/runtime-paths.h"
 
 using json = nlohmann::json;
 
@@ -108,18 +109,22 @@ void VideoSettings::apply()
 
 void VideoSettings::load()
 {
-    const std::string path = "config/video-settings.json";
-    std::ifstream file(path);
-    if (!file.is_open())
+    const std::string path = MimitaPaths::profilePath("video-settings.json");
+    std::string text;
+    bool usedLegacy = false;
+    if (!MimitaPaths::readProfileOrDefault("video-settings.json",
+                                           "config/video-settings.json",
+                                           text, &usedLegacy))
     {
-        printf("[VIDEO] No config file at %s, using defaults\n", path.c_str());
+        printf("[VIDEO] No profile config at %s, using defaults\n", path.c_str());
         return;
     }
+    printf("[VIDEO] Reading profile config %s%s\n", path.c_str(),
+           usedLegacy ? " (migrating legacy config/video-settings.json)" : "");
 
     try
     {
-        json j;
-        j = nlohmann::json::parse(file, nullptr, true, true);
+        json j = nlohmann::json::parse(text, nullptr, true, true);
 
         if (j.contains("resolution_index"))
             mIndex = std::clamp(j["resolution_index"].get<int>(), 1, NUM_RESOLUTIONS);
@@ -165,12 +170,7 @@ void VideoSettings::load()
 
 void VideoSettings::save()
 {
-    const std::string path = "config/video-settings.json";
-
-    std::error_code ec;
-    std::filesystem::path parent = std::filesystem::path(path).parent_path();
-    if (!parent.empty())
-        std::filesystem::create_directories(parent, ec);
+    const std::string path = MimitaPaths::profilePath("video-settings.json");
 
     json j;
     j["resolution_index"] = mIndex;
@@ -180,14 +180,15 @@ void VideoSettings::save()
     j["width"] = width();
     j["height"] = height();
 
-    std::ofstream file(path);
-    if (!file.is_open())
+    std::string error;
+    if (!MimitaPaths::writeTextAtomic(path, j.dump(2) + "\n", &error))
     {
-        printf("[VIDEO] Failed to write %s\n", path.c_str());
+        printf("[VIDEO] Failed to write profile settings %s: %s\n",
+               path.c_str(), error.c_str());
         return;
     }
-    file << j.dump(2);
-    printf("[VIDEO] Saved: resolution=%d (%dx%d) fullscreen=%d (%s)\n",
+    printf("[VIDEO] Saved profile=%s path=%s: resolution=%d (%dx%d) fullscreen=%d (%s)\n",
+           MimitaPaths::runtimeProfileId().c_str(), path.c_str(),
            mIndex, width(), height(), static_cast<int>(mFullscreenMode),
            fullscreenModeName(mFullscreenMode));
 }

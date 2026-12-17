@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "id": "human_usability_v1",
+  "description": "Human usability regression proof: geometry viewport-fit at 150%, independent typography text scale/role size via console and Lua, live config events, music popup preference/dismiss/restore, no crashes or denials.",
+  "proof_grade": false,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Visible native and Lua UI scaling/hitbox proof",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.2
+    }
+  ],
+  "steps": [
+    {
+      "id": "leave_game_mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "ui_scale_initial_reset",
+      "command": "ui_scale",
+      "args": [
+        "reset"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "ui_scale_150",
+      "command": "ui_scale",
+      "args": [
+        "150"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "typography_console_text_scale",
+      "command": "ui_typography",
+      "args": [
+        "text_scale",
+        "125"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "typography_console_body_size",
+      "command": "ui_typography",
+      "args": [
+        "set",
+        "body",
+        "20"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "typography_lua_get_set",
+      "command": "luau_eval",
+      "args": [
+        "local t=ui.get_typography() assert(math.abs(t.text_scale-1.25)<0.01,'text scale '..tostring(t.text_scale)) local r=ui.set_typography({text_scale=1.5, body_size=22}) assert(math.abs(r-1.5)<0.01,'set '..tostring(r))"
+      ],
+      "delay_ms_after": 450
+    },
+    {
+      "id": "music_popup_off",
+      "command": "music_popup",
+      "args": [
+        "off"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "music_popup_dismiss",
+      "command": "music_popup",
+      "args": [
+        "dismiss"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "music_popup_restore",
+      "command": "music_popup",
+      "args": [
+        "restore"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "ui_scale_reset",
+      "command": "ui_scale",
+      "args": [
+        "reset"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "typography_reset",
+      "command": "ui_typography",
+      "args": [
+        "text_scale",
+        "1.0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "typography_body_reset",
+      "command": "ui_typography",
+      "args": [
+        "set",
+        "body",
+        "16"
+      ],
+      "delay_ms_after": 200
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-HUM-SCALE-CONSOLE",
+      "type": "event_present",
+      "event": "ui.scale.changed",
+      "where": {
+        "source": "console",
+        "new_scale": 1.5,
+        "persisted": true
+      }
+    },
+    {
+      "id": "A-HUM-VIEWPORT-FIT",
+      "type": "event_present",
+      "event": "ui.scale.viewport_fit",
+      "where": {
+        "requested_scale": 1.5,
+        "effective_geometry_scale": 1.0
+      }
+    },
+    {
+      "id": "A-HUM-TYPOGRAPHY-LOADED",
+      "type": "event_present",
+      "event": "ui.typography.loaded"
+    },
+    {
+      "id": "A-HUM-TYPOGRAPHY-TEXT-SCALE",
+      "type": "event_present",
+      "event": "ui.typography.changed",
+      "where": {
+        "source": "console",
+        "new_text_scale": 1.25
+      }
+    },
+    {
+      "id": "A-HUM-TYPOGRAPHY-ROLE",
+      "type": "event_present",
+      "event": "ui.typography.role_changed",
+      "where": {
+        "role": "body",
+        "pixels": 20.0
+      }
+    },
+    {
+      "id": "A-HUM-TYPOGRAPHY-LUA",
+      "type": "event_present",
+      "event": "ui.typography.changed",
+      "where": {
+        "source": "luau_eval",
+        "new_text_scale": 1.5
+      }
+    },
+    {
+      "id": "A-HUM-POPUP-PREF",
+      "type": "event_present",
+      "event": "music.popup.preference",
+      "where": {
+        "enabled": false
+      }
+    },
+    {
+      "id": "A-HUM-NO-SCRIPT-FAILED",
+      "type": "event_absent",
+      "event": "luau.script.failed"
+    },
+    {
+      "id": "A-HUM-NO-API-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied"
+    },
+    {
+      "id": "A-HUM-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

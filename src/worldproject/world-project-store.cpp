@@ -973,7 +973,14 @@ bool WorldProjectStore::listProjects(std::vector<WorldProjectSummary>& out,
         return true;
     for (const auto& entry : fs::directory_iterator(directory, ec)) {
         if (ec) return fail(error, ec.message());
-        if (!entry.is_directory()) continue;
+        std::error_code entryEc;
+        if (!entry.is_directory(entryEc)) {
+            // A directory can disappear between iteration and stat (dev-loop
+            // test cleanup). Treat that entry as absent, not as a failed list.
+            if (entryEc && entryEc != std::errc::no_such_file_or_directory)
+                return fail(error, entryEc.message());
+            continue;
+        }
         WorldProjectManifest manifest;
         std::string localError;
         if (!readManifest(entry.path().filename().string(), manifest, &localError))

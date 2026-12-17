@@ -3,6 +3,7 @@
 #include "gui/gui-media.h"
 #include "gui/gui-coord.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "gui/font-stuff/font-loader.h"
 
 using namespace UISys;
@@ -11,7 +12,8 @@ using namespace UISys;
 
 float uiMeasureText(const char* text, float scale)
 {
-    const float scaled = scale * UiScale::current();
+    const float scaled = UiTypography::resolveLegacyScale(
+        scale, UiScale::geometryScale(), (float)fontLineHeight);
     float w = 0.0f;
     for (const char* p = text; *p; ++p)
     {

@@ -63,6 +63,11 @@ public:
     // Music widget debug
     void setWidgetDebug(bool enabled) { mWidgetDebug = enabled; }
     bool widgetDebug() const { return mWidgetDebug; }
+    void setPopupEnabled(bool enabled);
+    bool popupEnabled() const { return mPopupEnabled; }
+    void dismissPopup();
+    void restorePopup();
+    bool popupDismissed() const { return mPopupDismissed; }
 
 private:
     MusicManager() = default;
@@ -144,6 +149,8 @@ private:
     float mWidgetCloseTimer = 0.0f;
     bool mWidgetPanelOpen = false;
     bool mWidgetDebug = false;
+    bool mPopupEnabled = true;
+    bool mPopupDismissed = false;
 
     // Config persistence
     std::string mConfigPath = "config/audio/music-settings.json";

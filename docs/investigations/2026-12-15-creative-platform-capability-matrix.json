@@ -2005,7 +2005,7 @@
       ],
       "existing_assertions": [],
       "runtime_evidence": "Issue-277b35aae756 reports create menu input visibility bug; no runtime proof of Video/Audio/2D create.",
-      "missing_behavior": "Create→Video/Audio/2D/3D workspace entries, ISO-8601 default project naming, one-click defaults, shared project navigation/handoff.",
+      "missing_behavior": "Create\u2192Video/Audio/2D/3D workspace entries, ISO-8601 default project naming, one-click defaults, shared project navigation/handoff.",
       "external_reuse_candidates": [],
       "license_constraints": "MIT project; verify each candidate license and transitive obligations; no GPL copy/link without explicit approved obligation.",
       "implementation_dependencies": [
@@ -5081,7 +5081,7 @@
       "network_exposure": "none",
       "existing_tests": [],
       "existing_events": [
-        "legacy REPLAY_ENCODE_STARTED (Debug/printf; Replay category off by default) — canonical replay.export.* missing"
+        "legacy REPLAY_ENCODE_STARTED (Debug/printf; Replay category off by default) \u2014 canonical replay.export.* missing"
       ],
       "existing_assertions": [],
       "runtime_evidence": "Historical 2026-10-27 export failure screenshot exit code 3 unknown cause (issue-612ce59ed73d); no fresh runtime acceptance journal; no MP4 in replays/exports/ observed by audit.",
@@ -9769,7 +9769,7 @@
       "unresolved_questions": [
         "Concurrent agents owning shared headers/registries/packet schemas; train/batch build scheduling"
       ],
-      "recommended_action": "Follow investigation §12 ownership/coordination and AGENTS.md gates; prefer Lua-only cycles once C03 bindings exist; one builder via root dev-loop only."
+      "recommended_action": "Follow investigation \u00a712 ownership/coordination and AGENTS.md gates; prefer Lua-only cycles once C03 bindings exist; one builder via root dev-loop only."
     },
     {
       "capability_id": "CAP-GATE-VERIFY",
@@ -10258,7 +10258,7 @@
         "R-REQ-01"
       ],
       "repository_commit": "53c5b2fbfb4019b790f942aeec583992dc4e3b4e",
-      "description": "No implementation/events for raising concerns/disputes associated with specific operations/objects, or optional temporary advisory locks; prompt §12 requires both and current specs only sketch general conflict history.",
+      "description": "No implementation/events for raising concerns/disputes associated with specific operations/objects, or optional temporary advisory locks; prompt \u00a712 requires both and current specs only sketch general conflict history.",
       "status": "MISSING",
       "evidence_confidence": "source_and_spec_inspected",
       "source_locations": [
@@ -10505,7 +10505,7 @@
       "candidate": "OpenTimelineIO",
       "upstream": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
       "version": "v0.18.1 @ 44236713c1db295a6ffc66189ae98dbdfd0cb9c4",
-      "license": "Apache-2.0 (LICENSE.txt; CMake calls it Modified Apache 2.0 — confirm)",
+      "license": "Apache-2.0 (LICENSE.txt; CMake calls it Modified Apache 2.0 \u2014 confirm)",
       "relevant_source": [
         "src/opentime/rationalTime.*",
         "src/opentime/timeRange.*",
@@ -11907,5 +11907,139 @@
       "human_gate2_launch_pending": true,
       "evidence": "docs/evidence/creative-c09/c09-preview-stability-20261217.md"
     }
+  },
+  "human_playtesting_2026_12_17": {
+    "investigation": "docs/investigations/2026-12-17-human-playtesting-regression.md",
+    "gate2_status": "not_accepted",
+    "human_run": "20261217_202652_01",
+    "findings": [
+      {
+        "id": "HUM-P0-CRASH",
+        "status": "root_cause_in_progress",
+        "issue": "issue-85df829f545c",
+        "summary": "Generation 1366 client ACCESS_VIOLATION at mimita.exe+0x103b24 in GLFW Win32 poll modifier sync; build lacks symbols."
+      },
+      {
+        "id": "HUM-P0-HOTRELOAD",
+        "status": "fixed_pending_runtime_proof",
+        "issue": "issue-82a323a8ad1d",
+        "summary": "Synchronous 325MB rollback DLL copy caused 5.7s/3.6s stalls; replaced by O(1) hard link and client journal writer lock."
+      },
+      {
+        "id": "HUM-P0-CREATE-FRAME",
+        "status": "partial_runtime_proven_async_open",
+        "issue": "issue-fba85362fc92",
+        "summary": "Create->Video caused 587.9ms main-thread hitch and Lua ticks 96/138ms; video session preparation moved off main thread with correlations. Gen1371 ui_scale_v1 run 20261217_224653 PASS: worker stages 9.42/18.62/91.56ms total 123ms, async launch, one 34ms Lua overrun vs repeated human overruns; C07 export blocked by disk."
+      },
+      {
+        "id": "HUM-P0-SETTINGS",
+        "status": "partial_runtime_profile_files_observed",
+        "issue": "issue-e64a38cd6ccf",
+        "summary": "Shared CWD config files replaced for ui/video/player/music settings with profile-scoped atomic files. Profile files created under LOCALAPPDATA/Mimita/profiles/exe-9f73faf05cf7 after gen1371 run; two-executable isolation runtime proof still open."
+      },
+      {
+        "id": "HUM-P0-STORAGE",
+        "status": "partial",
+        "issue": "issue-a4f235f4261b",
+        "summary": "CWD-relative creative root, legacy video store and AppData WorldProjects aggregated by catalog; automated projects filtered; wall/map/video bootstrap in place."
+      },
+      {
+        "id": "HUM-P1-TYPOGRAPHY",
+        "status": "partial_runtime_proven",
+        "issue": "issue-93bcd7ab37b4",
+        "summary": "UiTypography text_scale/role sizes/minimum readable/DPI/live JSON/console/Lua/settings added; linear atlas filtering; font family limited to bundled default. Gen1371 human_usability_v1 run 20261217_224604 PASS 10/10: console/Lua text scale + role size live and persisted; linear atlas filtering; TTF family rasterization still open."
+      },
+      {
+        "id": "HUM-P1-LAYOUT",
+        "status": "partial",
+        "issue": "issue-5ed6d01cc2c8",
+        "summary": "Viewport-fit guard prevents over-zoom off-screen fixed canvases; full constraint/container layout remains open."
+      },
+      {
+        "id": "HUM-P1-BROWSER",
+        "status": "partial",
+        "issue": "issue-0bba6cbed7c2",
+        "summary": "My Creations reads unified catalog and opens video/map projects; ownership filters/search/sort/duplicate remain open. Added search/type/sort/scope filters; visible browser scenario/restart proof still open."
+      },
+      {
+        "id": "HUM-P1-LIVECONFIG",
+        "status": "partial",
+        "issue": "issue-d1ce4cd6f183",
+        "summary": "Video editor font sizes migrated to semantic font_role tokens; JSON theme/padding/color/layout migration remains open."
+      },
+      {
+        "id": "HUM-P2-OVERLAY",
+        "status": "partial_runtime_proven_preference",
+        "issue": "issue-5ca912cd5921",
+        "summary": "Safe-area placement helper and persistent music popup preference/console command added. Gen1371 human_usability_v1: popup disable emitted enabled=false playing=true, dismiss/restore commands accepted; visual collision screenshot proof still open."
+      },
+      {
+        "id": "HUM-VERIFY",
+        "status": "in_progress",
+        "issue": "issue-ddc439be608c",
+        "summary": "Human-visible verification/mutation harness extension remains open."
+      }
+    ],
+    "traceability": [
+      {
+        "requirement": "Human workflow must survive crash/stall-free project creation and reopening",
+        "issues": [
+          "issue-85df829f545c",
+          "issue-82a323a8ad1d",
+          "issue-fba85362fc92",
+          "issue-a4f235f4261b"
+        ]
+      },
+      {
+        "requirement": "Text must be readable independently from interface geometry",
+        "issues": [
+          "issue-93bcd7ab37b4",
+          "issue-5ed6d01cc2c8"
+        ]
+      },
+      {
+        "requirement": "Projects must remain discoverable across restarts/CWD/profiles",
+        "issues": [
+          "issue-a4f235f4261b",
+          "issue-0bba6cbed7c2",
+          "issue-e64a38cd6ccf"
+        ]
+      },
+      {
+        "requirement": "Executable settings must be independent while projects are shared",
+        "issues": [
+          "issue-e64a38cd6ccf",
+          "issue-a4f235f4261b"
+        ]
+      },
+      {
+        "requirement": "Human-visible verification and mutation tests",
+        "issues": [
+          "issue-ddc439be608c"
+        ]
+      }
+    ],
+    "runtime_evidence": [
+      {
+        "run": "20261217_224604",
+        "scenario": "human_usability_v1",
+        "generation": 1371,
+        "verdict": "PASS 10/10",
+        "result": "docs/evidence/human_usability_v1-gen1371-result.json"
+      },
+      {
+        "run": "20261217_224653",
+        "scenario": "ui_scale_v1",
+        "generation": 1371,
+        "verdict": "PASS 13/13",
+        "result": "docs/evidence/ui_scale_v1-gen1371-result.json"
+      },
+      {
+        "run": "20261217_224812",
+        "scenario": "video_editor_slice_v1",
+        "generation": 1371,
+        "verdict": "incomplete: step 307 reached; final export failed temp-write-failed due disk at frame 58/240"
+      }
+    ]
   }
 }

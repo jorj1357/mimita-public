@@ -43,6 +43,7 @@
 #include "map/map-catalog.h"
 #include "mapeditor/map-editor-projects.h"
 #include "worldproject/world-project-store.h"
+#include "project/project-catalog.h"
 #include "avatar/avatar-editor.h"
 #include "avatar/avatar.h"
 #include "entities/player.h"
@@ -1753,39 +1754,87 @@ struct MyCreationsMenuResult
     bool goBack = false;
 };
 
-static std::vector<MimitaWorldProject::WorldProjectSummary> gMyProjects;
+static std::vector<MimitaProjectCatalog::Project> gMyProjects;
 static std::string gMySelectedProject;
 static std::string gMyStatus;
 static int gMyPage = 0;
 static bool gMyActive = false;
+static bool gMyShowAllOwners = false;
+static std::string gMyTypeFilter = "all";
+static std::string gMySortMode = "updated";
+static std::string gMyScopeFilter = "my";
+static std::string gMyQueryLast;
+static std::string gMyQuery;
 static constexpr int kMyRowsPerPage = 7;
 
-static const MimitaWorldProject::WorldProjectSummary* selectedProjectSummary()
+static const MimitaProjectCatalog::Project* selectedProjectSummary()
 {
     for (const auto& project : gMyProjects)
-        if (project.manifest.projectId == gMySelectedProject)
+        if (project.id == gMySelectedProject)
             return &project;
     return nullptr;
+}
+
+static std::string lowerCopy(std::string value)
+{
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+    return value;
 }
 
 static void refreshMyCreations()
 {
     gMyProjects.clear();
-    std::string error;
-    if (!MimitaWorldProject::WorldProjectStore::instance().listProjects(
-            gMyProjects, &error)) {
-        gMyStatus = "list failed: " + error;
+    MimitaProjectCatalog::ListResult listed = MimitaProjectCatalog::list(false);
+    if (!listed.ok) {
+        gMyStatus = "project list failed: " + listed.error;
         return;
     }
-    if (gMySelectedProject.empty() && !gMyProjects.empty())
-        gMySelectedProject = gMyProjects.front().manifest.projectId;
+    const std::string query = lowerCopy(GuiBindings::instance().get("creator.search_query"));
+    gMyQuery = query;
+    gMyQueryLast = query;
+    for (auto& project : listed.projects) {
+        if (gMyScopeFilter == "my" && project.scope != "my") continue;
+        if (gMyTypeFilter != "all" && project.kind != gMyTypeFilter) continue;
+        if (!query.empty()) {
+            const std::string hay = lowerCopy(project.title + " " + project.sourceId + " " +
+                                              project.kind + " " + project.owner);
+            if (hay.find(query) == std::string::npos) continue;
+        }
+        gMyProjects.push_back(std::move(project));
+    }
+    std::stable_sort(gMyProjects.begin(), gMyProjects.end(),
+                     [](const MimitaProjectCatalog::Project& a,
+                        const MimitaProjectCatalog::Project& b) {
+        if (gMySortMode == "name") return lowerCopy(a.title) < lowerCopy(b.title);
+        if (gMySortMode == "kind") {
+            if (a.kind != b.kind) return a.kind < b.kind;
+            return lowerCopy(a.title) < lowerCopy(b.title);
+        }
+        return a.updatedAtUtc > b.updatedAtUtc;
+    });
+    GuiBindings::instance().set("creator.type_filter_label",
+                                "TYPE: " + (gMyTypeFilter == "all" ? std::string("ALL") : gMyTypeFilter));
+    GuiBindings::instance().set("creator.sort_label",
+                                "SORT: " + (gMySortMode == "updated" ? std::string("UPDATED") :
+                                 (gMySortMode == "name" ? std::string("NAME") : std::string("TYPE"))));
+    GuiBindings::instance().set("creator.scope_filter_label",
+                                "SCOPE: " + (gMyScopeFilter == "all" ? std::string("ALL LOCAL") : std::string("MINE")));
+    if (gMySelectedProject.empty() ||
+        !selectedProjectSummary()) {
+        gMySelectedProject = gMyProjects.empty() ? "" : gMyProjects.front().id;
+    }
     const int pages = std::max(1, ((int)gMyProjects.size() +
                                    kMyRowsPerPage - 1) / kMyRowsPerPage);
     gMyPage = std::clamp(gMyPage, 0, pages - 1);
     if (const auto* selected = selectedProjectSummary())
-        GuiBindings::instance().set("creator.rename_name",
-                                    selected->manifest.title);
-    gMyStatus.clear();
+        GuiBindings::instance().set("creator.rename_name", selected->title);
+    if (listed.rootMissing)
+        gMyStatus = "projects folder was missing; created an empty collection";
+    else if (!listed.warnings.empty() && gMyProjects.empty())
+        gMyStatus = "projects could not be read: " + listed.warnings.front();
+    else
+        gMyStatus.clear();
 }
 
 static void myCreationsMenuSetActive(bool active)
@@ -1796,6 +1845,30 @@ static void myCreationsMenuSetActive(bool active)
         refreshMyCreations();
     }
     gMyActive = active;
+}
+
+static void setCreatorLaunchFromProject(const MimitaProjectCatalog::Project& project,
+                                        const CreatorProjectResult& opened,
+                                        const char* action,
+                                        bool playtest,
+                                        MyCreationsMenuResult& result)
+{
+    CreatorProjectLaunch launch;
+    launch.shouldStart = true;
+    launch.action = action;
+    launch.playtest = playtest;
+    launch.projectId = opened.projectId;
+    launch.mapId = opened.mapId;
+    launch.title = opened.title;
+    launch.workingPath = opened.workingPath;
+    launch.baseMapPath = opened.baseMapPath;
+    launch.initialVersion = opened.initialVersion;
+    launch.manifestHash = opened.manifestHash;
+    launch.floorId = opened.floorId;
+    launch.spawnId = opened.spawnId;
+    requestCreatorProjectLaunch(launch);
+    if (playtest) result.playLocal = true;
+    else result.edit = true;
 }
 
 static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
@@ -1823,66 +1896,56 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
                                            kMyRowsPerPage - 1) / kMyRowsPerPage);
             if (gMyPage + 1 < pages) ++gMyPage;
         } else if (id == "editButton") {
-            if (gMySelectedProject.empty()) gMyStatus = "select a project";
-            else {
-                CreatorProjectResult opened;
-                if (!creatorProjectOpen(gMySelectedProject, "", opened)) {
-                    gMyStatus = opened.error;
-                } else {
-                    CreatorProjectLaunch launch;
-                    launch.shouldStart = true;
-                    launch.action = "edit";
-                    launch.projectId = opened.projectId;
-                    launch.mapId = opened.mapId;
-                    launch.title = opened.title;
-                    launch.workingPath = opened.workingPath;
-                    launch.baseMapPath = opened.baseMapPath;
-                    launch.initialVersion = opened.initialVersion;
-                    launch.manifestHash = opened.manifestHash;
-                    launch.floorId = opened.floorId;
-                    launch.spawnId = opened.spawnId;
-                    requestCreatorProjectLaunch(launch);
-                    result.edit = true;
-                }
-            }
-        } else if (id == "playLocalButton") {
-            if (gMySelectedProject.empty()) gMyStatus = "select a project";
-            else {
-                CreatorProjectResult opened;
-                if (!creatorProjectOpen(gMySelectedProject, "", opened)) {
-                    gMyStatus = opened.error;
-                } else {
-                    CreatorProjectLaunch launch;
-                    launch.shouldStart = true;
-                    launch.action = "play_local";
-                    launch.playtest = true;
-                    launch.projectId = opened.projectId;
-                    launch.mapId = opened.mapId;
-                    launch.title = opened.title;
-                    launch.workingPath = opened.workingPath;
-                    launch.baseMapPath = opened.baseMapPath;
-                    launch.initialVersion = opened.initialVersion;
-                    launch.manifestHash = opened.manifestHash;
-                    launch.floorId = opened.floorId;
-                    launch.spawnId = opened.spawnId;
-                    requestCreatorProjectLaunch(launch);
-                    result.playLocal = true;
-                }
-            }
-        }
-        else if (id == "renameButton") {
             const auto* selected = selectedProjectSummary();
             if (!selected) {
                 gMyStatus = "select a project";
+            } else if (selected->kind == "video") {
+                std::string error;
+                if (!LuauScriptHost::launchVideoEditorProject(
+                        selected->sourceId, selected->title, error)) {
+                    gMyStatus = "open failed: " + error;
+                } else {
+                    gMyStatus.clear();
+                    result.edit = true;
+                }
+            } else if (selected->kind == "map" || selected->kind == "game") {
+                CreatorProjectResult opened;
+                if (!creatorProjectOpen(selected->sourceId, "", opened)) {
+                    gMyStatus = opened.error;
+                } else {
+                    setCreatorLaunchFromProject(*selected, opened, "edit", false, result);
+                }
+            } else {
+                gMyStatus = "no editor is available for this project type yet";
+            }
+        } else if (id == "playLocalButton") {
+            const auto* selected = selectedProjectSummary();
+            if (!selected) {
+                gMyStatus = "select a project";
+            } else if (selected->kind == "map" || selected->kind == "game") {
+                CreatorProjectResult opened;
+                if (!creatorProjectOpen(selected->sourceId, "", opened)) {
+                    gMyStatus = opened.error;
+                } else {
+                    setCreatorLaunchFromProject(*selected, opened, "play_local", true, result);
+                }
+            } else {
+                gMyStatus = "PLAY LOCAL is only available for map/game projects";
+            }
+        } else if (id == "renameButton") {
+            const auto* selected = selectedProjectSummary();
+            if (!selected) {
+                gMyStatus = "select a project";
+            } else if (selected->source != "world") {
+                gMyStatus = "rename is not yet available for " + selected->kind + " projects";
             } else {
                 std::string title =
                     GuiBindings::instance().get("creator.rename_name");
-                if (title.empty()) title = selected->manifest.title;
+                if (title.empty()) title = selected->title;
                 MimitaWorldProject::WorldProjectManifest manifest;
                 std::string error;
                 if (!MimitaWorldProject::WorldProjectStore::instance()
-                         .readManifest(selected->manifest.projectId, manifest,
-                                       &error)) {
+                         .readManifest(selected->sourceId, manifest, &error)) {
                     gMyStatus = "rename failed: " + error;
                 } else {
                     manifest.title = title;
@@ -1897,36 +1960,55 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
                     }
                 }
             }
-        }
-        else if (id == "openFolderButton") {
+        } else if (id == "typeFilterButton") {
+            static const char* kinds[] = {"all", "video", "map", "game", "audio", "image", "animation", "other", nullptr};
+            int next = 1;
+            for (int i = 0; kinds[i]; ++i) if (gMyTypeFilter == kinds[i]) { next = i + 1; break; }
+            if (!kinds[next]) next = 0;
+            gMyTypeFilter = kinds[next];
+            refreshMyCreations();
+        } else if (id == "sortButton") {
+            gMySortMode = gMySortMode == "updated" ? "name" : (gMySortMode == "name" ? "kind" : "updated");
+            refreshMyCreations();
+        } else if (id == "scopeButton") {
+            gMyScopeFilter = gMyScopeFilter == "my" ? "all" : "my";
+            refreshMyCreations();
+        } else if (id == "openFolderButton") {
             const auto* selected = selectedProjectSummary();
             if (!selected) {
                 gMyStatus = "select a project";
             } else {
-                ShellExecuteA(nullptr, "open", selected->directory.c_str(),
+                ShellExecuteA(nullptr, "open", selected->location.c_str(),
                               nullptr, nullptr, SW_SHOWNORMAL);
-                gMyStatus = "opened " + selected->directory;
+                gMyStatus = "opened " + selected->location;
             }
         }
     }
 
+    {
+        const std::string currentQuery =
+            lowerCopy(GuiBindings::instance().get("creator.search_query"));
+        if (currentQuery != gMyQueryLast)
+            refreshMyCreations();
+    }
     const int pages = std::max(1, ((int)gMyProjects.size() +
                                    kMyRowsPerPage - 1) / kMyRowsPerPage);
     const int first = gMyPage * kMyRowsPerPage;
     const int last = std::min(first + kMyRowsPerPage, (int)gMyProjects.size());
-    float y = 210.0f;
+    float y = 230.0f;
     for (int i = first; i < last; ++i) {
-        const auto& project = gMyProjects[i].manifest;
-        const bool selected = project.projectId == gMySelectedProject;
-        const std::string label = project.title + "  [" + project.projectId + "]";
-        if (uiButton(win, label.c_str(), {560.0f, y, 800.0f, 54.0f},
+        const auto& project = gMyProjects[i];
+        const bool selected = project.id == gMySelectedProject;
+        const std::string label = project.title + "  [" + project.kind + " | " +
+            project.owner + " | " + project.sourceId + "]";
+        if (uiButton(win, label.c_str(), {560.0f, y, 800.0f, 48.0f},
                      selected ? glm::vec4(0.35f, 0.58f, 0.95f, 1.0f)
                               : glm::vec4(0.17f, 0.22f, 0.3f, 1.0f)).clicked) {
-            gMySelectedProject = project.projectId;
+            gMySelectedProject = project.id;
             GuiBindings::instance().set("creator.rename_name", project.title);
             gMyStatus.clear();
         }
-        y += 62.0f;
+        y += 56.0f;
     }
 
     char pageText[64];
@@ -1934,16 +2016,15 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
     uiDrawText(pageText, cs.designToScreenX(960.0f), cs.designToScreenY(930.0f),
                0.28f, {0.72f, 0.78f, 0.88f, 1.0f});
     if (const auto* selected = selectedProjectSummary()) {
-        std::vector<MimitaWorldProject::WorldProjectScriptDocument> scripts;
-        std::string scriptError;
-        MimitaWorldProject::WorldProjectStore::instance().readWorkingScripts(
-            selected->manifest.projectId, scripts, &scriptError);
-        const std::string pathLine = "Path: " + selected->directory;
-        char metaLine[256];
+        const std::string pathLine = "Path: " + selected->location;
+        char metaLine[384];
         std::snprintf(metaLine, sizeof(metaLine),
-                      "Scripts: %zu   Versions: %zu   Updated: %s",
-                      scripts.size(), selected->versionCount,
-                      selected->manifest.updatedUtc.c_str());
+                      "Type: %s   Owner: %s   Scope: %s   Sync: %s   Updated: %s%s",
+                      selected->kind.c_str(), selected->owner.c_str(),
+                      selected->scope.c_str(), selected->syncStatus.c_str(),
+                      selected->updatedAtUtc.c_str(),
+                      selected->missingDetail.empty() ? "" :
+                          ("   Missing: " + selected->missingDetail).c_str());
         uiDrawText(pathLine.c_str(), cs.designToScreenX(560.0f),
                    cs.designToScreenY(712.0f), 0.22f,
                    {0.62f, 0.76f, 0.9f, 1.0f});
@@ -1953,11 +2034,11 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
     }
     if (!gMyStatus.empty()) {
         uiDrawText(gMyStatus.c_str(), cs.designToScreenX(560.0f),
-                   cs.designToScreenY(170.0f), 0.3f,
+                   cs.designToScreenY(192.0f), 0.26f,
                    {1.0f, 0.45f, 0.3f, 1.0f});
     } else if (gMyProjects.empty()) {
         uiDrawText("No local projects yet. Use CREATE to make one.",
-                   cs.designToScreenX(560.0f), cs.designToScreenY(170.0f), 0.3f,
+                   cs.designToScreenX(560.0f), cs.designToScreenY(192.0f), 0.26f,
                    {0.75f, 0.8f, 0.9f, 1.0f});
     }
     return result;

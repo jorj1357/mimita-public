@@ -3,6 +3,7 @@
 #include "../gui-element-render.h"
 #include "../ui-system.h"
 #include "../ui-scale.h"
+#include "../ui-typography.h"
 #include "../ui-tooltip.h"
 #include "analytics/analytics-manager.h"
 #include "camera.h"
@@ -370,6 +371,49 @@ static void drawExtraTab(GLFWwindow* win, SettingsMenuResult& r)
         uiDrawText(hint, uiScaleX(60.0f), uiScaleY(y), 0.28f,
                    {0.7f, 0.8f, 0.9f, 1.0f});
         y += 40.0f;
+    }
+    {
+        float textPercent = UiTypography::textScale() * 100.0f;
+        bool textChanged = false;
+        drawSliderWithValue(win, "Text Scale %", y, &textPercent, 50.0f, 300.0f,
+                            textChanged);
+        if (textChanged)
+            UiTypography::setTextScale(textPercent / 100.0f, "settings_slider", true);
+        char hint[160];
+        snprintf(hint, sizeof(hint),
+                 "Independent text size: %d%% (min readable %.0fpx, DPI %.2fx); geometry stays put",
+                 (int)std::round(UiTypography::textScale() * 100.0f),
+                 UiTypography::minimumReadableSize(), UiTypography::dpiScale());
+        y += 40.0f;
+        uiDrawText(hint, uiScaleX(60.0f), uiScaleY(y), 0.28f,
+                   {0.7f, 0.8f, 0.9f, 1.0f});
+        y += 40.0f;
+
+        float bodyPx = UiTypography::rolePixelSize("body");
+        bool bodyChanged = false;
+        drawSliderWithValue(win, "Body Text px", y, &bodyPx, 10.0f, 48.0f,
+                            bodyChanged);
+        if (bodyChanged)
+            UiTypography::setRoleSize("body", bodyPx, "settings_slider", true);
+        y += 40.0f;
+        float smallPx = UiTypography::rolePixelSize("small");
+        bool smallChanged = false;
+        drawSliderWithValue(win, "Small Text px", y, &smallPx, 10.0f, 32.0f,
+                            smallChanged);
+        if (smallChanged)
+            UiTypography::setRoleSize("small", smallPx, "settings_slider", true);
+        y += 40.0f;
+
+        const std::string family = UiTypography::fontFamily();
+        const std::string familyLabel =
+            "Font family: " + family + "  (click to switch)";
+        if (uiButton(win, familyLabel.c_str(), {60.0f, y, 420.0f, 40.0f},
+                     {0.2f, 0.32f, 0.48f, 1.0f}, "settings-font-family").clicked) {
+            UiTypography::setFontFamily(
+                family == "default" ? "noto-serif-cjk" : "default",
+                "settings_font", true);
+        }
+        y += 55.0f;
     }
 
     drawSectionTitle("ANALYTICS", y); y += 50.0f;

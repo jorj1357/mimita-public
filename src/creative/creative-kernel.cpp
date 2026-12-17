@@ -28,6 +28,7 @@
 #endif
 
 #include <nlohmann/json.hpp>
+#include "config/runtime-paths.h"
 
 #include "creative/creative-audio-core.h"
 #include "creative/creative-audio.h"
@@ -656,9 +657,10 @@ bool readSharedTextFile(const fs::path& path, std::string& out)
 
 std::string defaultRoot()
 {
-    if (const char* env = std::getenv("MIMITA_CREATIVE_ROOT"))
-        if (env && *env) return env;
-    return (fs::current_path() / "creative-projects").string();
+    // Canonical, CWD-independent root shared by every runtime profile. In the
+    // dev checkout this resolves to <repo>/creative-projects; installed builds
+    // use LOCALAPPDATA/Mimita/creative-projects. MIMITA_CREATIVE_ROOT overrides.
+    return MimitaPaths::creativeProjectsRoot();
 }
 
 fs::path projectDir(const std::string& root, const std::string& projectId)

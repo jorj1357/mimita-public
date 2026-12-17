@@ -49,6 +49,8 @@
 #include "input/input-frame.h"
 #include "input/input-commands.h"
 #include "input/input-router.h"
+#include "game/game-input-module.h"
+#include "luau/luau-script-host.h"
 #include "game/window-bridge-module.h"
 #include "gui/menus/pause-menu.h"
 #include "render/render-command.h"
@@ -66,6 +68,7 @@
 #include "gui/gui-main.h"
 #include "gui/ui-system.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "gui/gui-coord.h"
 #include "gui/gui-layout.h"
 #include "gui/gui-editor.h"
@@ -992,15 +995,22 @@ void registerAgentCommands()
         "agent.input <look dx dy|key <name> <tap|down|up>|action <name> <tap>|mouse_button <left|right> <click|down|up>|terminal_toggle|menu_toggle|equip <slot>>",
         [](const std::vector<std::string>& args) {
             auto keyCode = [](const std::string& name) -> int {
-                if (name == "W" || name == "w") return GLFW_KEY_W;
-                if (name == "A" || name == "a") return GLFW_KEY_A;
-                if (name == "S" || name == "s") return GLFW_KEY_S;
-                if (name == "D" || name == "d") return GLFW_KEY_D;
+                // Single letters (tool digits, Ctrl+C/V/Z/Y/S/X, etc.) follow
+                // GLFW's contiguous ASCII key-code layout.
+                if (name.size() == 1) {
+                    char c = name[0];
+                    if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+                    if (c >= 'A' && c <= 'Z')
+                        return GLFW_KEY_A + (c - 'A');
+                    if (c >= '0' && c <= '9')
+                        return GLFW_KEY_0 + (c - '0');
+                }
                 if (name == "SPACE" || name == "Space") return GLFW_KEY_SPACE;
                 if (name == "ESCAPE" || name == "Escape") return GLFW_KEY_ESCAPE;
                 if (name == "GRAVE" || name == "Grave") return GLFW_KEY_GRAVE_ACCENT;
-                if (name == "F" || name == "f") return GLFW_KEY_F;
-                if (name == "X" || name == "x") return GLFW_KEY_X;
+                if (name == "ENTER" || name == "Enter") return GLFW_KEY_ENTER;
+                if (name == "TAB" || name == "Tab") return GLFW_KEY_TAB;
+                if (name == "DELETE" || name == "Delete") return GLFW_KEY_DELETE;
                 if (name == "BACKSPACE" || name == "Backspace" ||
                     name == "backspace") return GLFW_KEY_BACKSPACE;
                 if (name == "LEFT_CONTROL" || name == "CONTROL" ||
@@ -1009,12 +1019,33 @@ void registerAgentCommands()
                     return GLFW_KEY_LEFT_SHIFT;
                 if (name == "LEFT_ALT" || name == "ALT")
                     return GLFW_KEY_LEFT_ALT;
-                if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
-                    return GLFW_KEY_0 + (name[0] - '0');
                 return -1;
             };
             if (args.empty()) {
                 Terminal::instance().addLog("[AGENT] Usage: agent.input <look|key|action|mouse_button|terminal_toggle|menu_toggle|equip>");
+                return;
+            }
+            // World-script actor input remains available under the same
+            // normalized command; the earlier Luau-only duplicate registration
+            // is renamed to luau_agent_input so this owner is authoritative.
+            if (args[0] == "attack" || args[0] == "grab" ||
+                args[0] == "interact") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog(
+                        "[AGENT] usage: agent.input attack|grab|interact <0|1>");
+                    return;
+                }
+                if (gpMpContext && gpMpContext->active) {
+                    MimitaNet::mpSendServerCommand(
+                        *gpMpContext, "luau_input " + args[0] + " " + args[1]);
+                } else {
+                    LuauScriptHost::pushInput(
+                        0, args[0], std::atoi(args[1].c_str()));
+                }
+                writeAgentCommandEvent("input.normalized",
+                    "agent.input luau action applied",
+                    {{"source", "agent"}, {"action", args[0]},
+                     {"value", args[1]}});
                 return;
             }
             if (args[0] == "look" && args.size() >= 3) {
@@ -1031,8 +1062,21 @@ void registerAgentCommands()
                 const int key = keyCode(args[1]);
                 if (key < 0) return;
                 const bool down = args[2] != "up";
-                InputRouter::ingestKey(key, 0, down ? GLFW_PRESS : GLFW_RELEASE,
-                                       0, InputRouter::Source::Agent);
+                int mods = 0;
+                if (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
+                    InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL))
+                    mods |= GLFW_MOD_CONTROL;
+                if (InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
+                    InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT))
+                    mods |= GLFW_MOD_SHIFT;
+                if (InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
+                    InputRouter::keyDown(GLFW_KEY_RIGHT_ALT))
+                    mods |= GLFW_MOD_ALT;
+                // Drive the same keyboard owner as host-forwarded keys so
+                // editor shortcuts, text focus and GUI routing match a
+                // physical key event instead of only updating held state.
+                mimita::game::handleAgentKeyInput(
+                    key, down ? GLFW_PRESS : GLFW_RELEASE, mods);
                 writeAgentCommandEvent("input.normalized", "agent.input key applied",
                     {{"source", "agent"}, {"action", "key"}, {"key", args[1]},
                      {"down", down}});
@@ -1497,6 +1541,7 @@ void gameInitSubsystems(Engine& engine)
     registerGuiEditorCommands();
     // R-UI-SCALE-01: global UI scale console/API command owner.
     UiScale::registerCommands();
+    UiTypography::registerCommands();
     registerPostFxCommands();
     mimita::game::registerScreenshotCommands();
     registerLightingCommands();

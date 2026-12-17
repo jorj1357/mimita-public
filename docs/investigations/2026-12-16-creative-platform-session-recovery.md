@@ -754,3 +754,9 @@ working set 254 MB / peak 264 MB. Result:
 navigated Main Menu → Create → Video into a fresh `video-video` editor project;
 it is left online for the owner's structured human testing. This launch is not
 acceptance; record verbatim feedback and failures before claiming Gate 2.
+
+## Addendum — 2026-12-17 human playtesting regression
+
+The owner's real video-editor session exposed reliability, readability, discovery and settings-isolation failures that the prior green scenarios did not detect. Human run `20261217_202652_01` contains a generation 1366 client crash dump (PID 21704), 5.7s and 3.6s hot-reload stalls inside synchronous `std::filesystem::copy_file` rollback copying, a 587.9ms Create→Video frame hitch, Lua ticks of 96ms/138ms, and a second client writing the same journal. Full evidence and the dependency-linked issue map are in `docs/investigations/2026-12-17-human-playtesting-regression.md`; live progress is in `docs/investigations/2026-12-17-human-usability-implementation-progress.md`.
+
+**Gate 2 remains NOT PASSED / unmarked.** No advanced video/DAW/collaboration work should proceed until the P0/P1 human usability issues are verified in visible runtime scenarios and the owner personally confirms the normal workflow.

@@ -641,19 +641,30 @@ void* renderDeviceAcquire(void*, std::int32_t width, std::int32_t height,
             std::getenv("MIMITA_AGENT_HEADLESS_GUI");
         const bool agentHeadless = agentHeadlessEnv &&
                                    std::strcmp(agentHeadlessEnv, "1") == 0;
+        const char* suppressFocusEnv =
+            std::getenv("MIMITA_SUPPRESS_WINDOW_FOCUS");
+        const bool suppressFocus = suppressFocusEnv &&
+                                   std::strcmp(suppressFocusEnv, "1") == 0;
         if (gRenderDevice->window && !agentHeadless) {
-            glfwShowWindow(gRenderDevice->window);
-            glfwFocusWindow(gRenderDevice->window);
-            if (HWND hwnd = glfwGetWin32Window(gRenderDevice->window)) {
-                ShowWindow(hwnd, SW_SHOW);
-                FLASHWINFO flash{};
-                flash.cbSize = sizeof(flash);
-                flash.hwnd = hwnd;
-                flash.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
-                flash.uCount = 3;
-                FlashWindowEx(&flash);
-                SetForegroundWindow(hwnd);
-                SetFocus(hwnd);
+            if (suppressFocus) {
+                // Dev/test launches may show the window without taking the
+                // user's foreground: no activation, focus, or taskbar flash.
+                if (HWND hwnd = glfwGetWin32Window(gRenderDevice->window))
+                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            } else {
+                glfwShowWindow(gRenderDevice->window);
+                glfwFocusWindow(gRenderDevice->window);
+                if (HWND hwnd = glfwGetWin32Window(gRenderDevice->window)) {
+                    ShowWindow(hwnd, SW_SHOW);
+                    FLASHWINFO flash{};
+                    flash.cbSize = sizeof(flash);
+                    flash.hwnd = hwnd;
+                    flash.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
+                    flash.uCount = 3;
+                    FlashWindowEx(&flash);
+                    SetForegroundWindow(hwnd);
+                    SetFocus(hwnd);
+                }
             }
         }
         // The thread that creates the context is the only thread allowed to
@@ -2347,8 +2358,12 @@ void HostRuntime::rollbackPendingGeneration(const std::string& reason) {
     discardPendingLogRotationPolicy();
     LoadedGeneration candidate;
     HostResult loaded = HostResult::NotFound;
-    if (!goodCopy.empty() && std::filesystem::exists(goodCopy)) {
-        loaded = loader_.loadCandidate(widenUtf8(goodCopy.c_str()), &services_,
+    const std::string rollbackPath =
+        (!goodCopy.empty() && std::filesystem::exists(goodCopy))
+            ? goodCopy
+            : goodOriginal;
+    if (!rollbackPath.empty() && std::filesystem::exists(rollbackPath)) {
+        loaded = loader_.loadCandidate(widenUtf8(rollbackPath.c_str()), &services_,
                                        &candidate);
     }
     if (loaded == HostResult::Ok) {
@@ -3236,23 +3251,36 @@ void HostRuntime::poll() {
                    nlohmann::json{{"old_generation", oldGeneration},
                                   {"generation", generation},
                                   {"dll", dll}});
-    // Retain a distinct-path copy of the previous DLL so a post-commit first
-    // tick failure can reload fresh known-good code instead of the retired
-    // in-memory module whose statics were already shut down.
+    // Retain a distinct path to the previous DLL so a post-commit first tick
+    // failure can reload fresh known-good code instead of the retired in-memory
+    // module whose statics were already shut down. A hard link is O(1) and
+    // keeps the hot-swap thread off a synchronous ~325MB copy (human sessions
+    // 20261217_202652_01 stalled 3.6-5.7s in std::filesystem::copy_file here).
     std::string rollbackCopy;
     if (!oldDll.empty()) {
-        std::error_code copyError;
-        const auto rollbackDir = std::filesystem::absolute(".dev/hotswap-rollback", copyError);
-        if (!copyError) {
-            std::filesystem::create_directories(rollbackDir, copyError);
+        std::error_code linkError;
+        const auto rollbackDir = std::filesystem::absolute(".dev/hotswap-rollback", linkError);
+        if (!linkError) {
+            std::filesystem::create_directories(rollbackDir, linkError);
             const auto copyPath = rollbackDir /
                 ("generation-" + std::to_string(oldGeneration) + "-before-" +
                  std::to_string(generation) + ".dll");
-            if (!copyError && std::filesystem::exists(oldDll, copyError)) {
-                std::filesystem::copy_file(
-                    oldDll, copyPath, std::filesystem::copy_options::overwrite_existing,
-                    copyError);
-                if (!copyError) rollbackCopy = copyPath.string();
+            if (!linkError && std::filesystem::exists(oldDll, linkError)) {
+                std::filesystem::remove(copyPath, linkError);
+                linkError.clear();
+                std::filesystem::create_hard_link(oldDll, copyPath, linkError);
+                if (!linkError) {
+                    rollbackCopy = copyPath.string();
+                } else {
+                    emitProbeEvent(
+                        "game.generation.rollback_path_failed",
+                        "could not create O(1) rollback hard link; using original immutable generation path",
+                        0,
+                        nlohmann::json{{"old_generation", oldGeneration},
+                                       {"generation", generation},
+                                       {"old_dll", oldDll},
+                                       {"error", linkError.message()}});
+                }
             }
         }
     }

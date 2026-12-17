@@ -9,15 +9,21 @@
 
 #include "camera.h"
 #include "effects/hit-effects.h"
+#include "config/runtime-paths.h"
 
 using json = nlohmann::json;
 
 namespace {
 PlayerSettings gSettings;
 
-std::string configPath(const std::string& account)
+std::string legacyConfigPath(const std::string& account)
 {
     return "config/accounts/" + account + ".json";
+}
+
+std::string profileRelativePath(const std::string& account)
+{
+    return "accounts/" + account + ".json";
 }
 
 template <typename T>
@@ -35,13 +41,13 @@ PlayerSettings& GetPlayerSettings()
 
 bool LoadPlayerSettings(const std::string& account)
 {
-    std::ifstream file(configPath(account));
-    if (!file.is_open())
+    std::string text;
+    if (!MimitaPaths::readProfileOrDefault(profileRelativePath(account),
+                                           legacyConfigPath(account), text))
         return false;
 
     try {
-        json root;
-        root = json::parse(file, nullptr, true, true);
+        json root = json::parse(text, nullptr, true, true);
         const json& j = root.contains("settings") ? root["settings"] : root;
         readValue(j, "fov", gSettings.fov);
         readValue(j, "master_volume", gSettings.masterVolume);
@@ -80,15 +86,13 @@ bool LoadPlayerSettings(const std::string& account)
 
 bool SavePlayerSettings(const std::string& account)
 {
-    std::error_code ec;
-    std::filesystem::create_directories("config/accounts", ec);
-    const std::string path = configPath(account);
+    const std::string path = MimitaPaths::profilePath(profileRelativePath(account));
     json root = json::object();
 
     {
-        std::ifstream input(path);
-        if (input.is_open()) {
-            try { input >> root; } catch (...) { root = json::object(); }
+        std::string existing;
+        if (MimitaPaths::readText(path, existing)) {
+            try { root = json::parse(existing); } catch (...) { root = json::object(); }
         }
     }
 
@@ -116,18 +120,9 @@ bool SavePlayerSettings(const std::string& account)
     j["resolution"] = gSettings.resolution;
     j["graphics_preset"] = gSettings.graphicsPreset;
 
-    const std::string temporary = path + ".tmp";
-    std::ofstream output(temporary, std::ios::trunc);
-    if (!output.is_open())
-        return false;
-    output << root.dump(2);
-    output.close();
-
-    std::filesystem::remove(path, ec);
-    ec.clear();
-    std::filesystem::rename(temporary, path, ec);
-    if (ec) {
-        printf("[PLAYER SETTINGS] save failed: %s\n", ec.message().c_str());
+    std::string error;
+    if (!MimitaPaths::writeTextAtomic(path, root.dump(2) + "\n", &error)) {
+        printf("[PLAYER SETTINGS] save failed: %s\n", error.c_str());
         return false;
     }
     return true;

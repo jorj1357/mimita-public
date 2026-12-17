@@ -7,6 +7,7 @@
 #include "render/render-command.h"
 #include "gui/gui-coord.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "gui/font-stuff/font-loader.h"
 #include "debug/debug-log.h"
 
@@ -437,10 +438,11 @@ static bool renderTextInput(GLFWwindow* window, const char* id,
     uiDrawRectOutline(screenRect, borderColor, id);
 
     // Padding inside the box. Screen-space callers already provide pixels.
-    const float padX = designSpace ? cs.designToScreenX(10.0f) : 10.0f * UiScale::current();
-    const float padY = designSpace ? cs.designToScreenY(6.0f) : 6.0f * UiScale::current();
+    const float padX = designSpace ? cs.designToScreenX(10.0f) : 10.0f * UiScale::geometryScale();
+    const float padY = designSpace ? cs.designToScreenY(6.0f) : 6.0f * UiScale::geometryScale();
     const float textScale = 0.34f;
-    const float textH = (float)fontLineHeight * textScale * UiScale::current();
+    const float textH = (float)fontLineHeight * UiTypography::resolveLegacyScale(
+        textScale, UiScale::geometryScale(), (float)fontLineHeight);
 
     // Clipping for text area
     float clipX = screenRect.x + padX;

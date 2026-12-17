@@ -6411,6 +6411,81 @@
       "example": "mimita.world.set_labels({{id='vehicle:2', entity_kind='vehicle', entity_id=2, text='Whiskers 1', color={1,0.2,0.2,1}, outline=true}}) ",
       "remote_safe": false,
       "date_added": "2026-12-16"
+    },
+    {
+      "name": "ui.get_typography",
+      "version": "1",
+      "namespace": "ui",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "ui.get_typography",
+      "permission": "ui.get_typography",
+      "args": [],
+      "result": "table",
+      "returns": "table",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/gui/ui-typography.cpp -> UiTypography; src/luau/luau-script-host.cpp -> mimita.ui",
+      "description": "Read effective typography: text_scale, dpi_scale, font_family, role pixel sizes and minimum_readable_size.",
+      "authority": "local presentation / user preference (client or editor)",
+      "failure": "returns nil and emits denial events when not granted or invalid",
+      "side_effects": "none",
+      "reversibility": "none",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.api.call",
+        "creative.capability.called",
+        "creative.capability.denied"
+      ],
+      "example": "mimita.ui.get_typography()",
+      "remote_safe": false,
+      "proof_event": "luau.api.call",
+      "date_added": "2026-12-17"
+    },
+    {
+      "name": "ui.set_typography",
+      "version": "1",
+      "namespace": "ui",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "ui.set_typography",
+      "permission": "ui.set_typography",
+      "args": [
+        {
+          "name": "options",
+          "type": "table",
+          "required": true,
+          "default": null,
+          "description": "text_scale, body_size, label_size, button_size, heading_size, small_text_size, font_family"
+        }
+      ],
+      "result": "text_scale: number|nil",
+      "returns": "text_scale: number|nil",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/gui/ui-typography.cpp -> UiTypography; src/luau/luau-script-host.cpp -> mimita.ui",
+      "description": "Set independent typography overrides live and persist them in the runtime profile.",
+      "authority": "local presentation / user preference (client or editor)",
+      "failure": "returns nil and emits denial events when not granted or invalid",
+      "side_effects": "updates typography immediately; writes profile gui/typography.json",
+      "reversibility": "reversible via ui.set_typography",
+      "persistent_state": true,
+      "emitted_events": [
+        "luau.api.call",
+        "creative.capability.called",
+        "creative.capability.denied",
+        "ui.typography.changed"
+      ],
+      "example": "mimita.ui.set_typography({text_scale=1.25, body_size=22})",
+      "remote_safe": false,
+      "proof_event": "luau.api.call",
+      "date_added": "2026-12-17"
     }
   ]
 }

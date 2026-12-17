@@ -71,6 +71,7 @@
 #include "impact/impact-system.h"
 #include "input/input-router.h"
 #include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "render/post-fx.h"
 #include "replay/replay.h"
 #include "replay/video-project-store.h"
@@ -617,6 +618,8 @@ bool gVideoEditorActive = false;
 bool gVideoEditorCloseRequested = false;
 bool gVideoEditorAudioLoaded = false;
 std::string gVideoEditorProjectId;
+void applyPendingVideoEditorOpen();
+bool videoEditorOpenPending();
 std::atomic<std::uint64_t> gNextJobId{1};
 
 // Non-blocking inline preview client. The C09 provider owns the actual frame
@@ -4107,6 +4110,68 @@ int api_ui_set_scale(lua_State* L)
     return 1;
 }
 
+int api_ui_get_typography(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "ui.get_typography")) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const nlohmann::json s = UiTypography::status();
+    lua_newtable(L);
+    lua_pushnumber(L, s.value("text_scale", 1.0)); lua_setfield(L, -2, "text_scale");
+    lua_pushnumber(L, s.value("dpi_scale", 1.0)); lua_setfield(L, -2, "dpi_scale");
+    lua_pushstring(L, s.value("font_family", "default").c_str()); lua_setfield(L, -2, "font_family");
+    const auto& typo = s["typography"];
+    lua_pushnumber(L, typo.value("body_size", 16.0)); lua_setfield(L, -2, "body_size");
+    lua_pushnumber(L, typo.value("label_size", 16.0)); lua_setfield(L, -2, "label_size");
+    lua_pushnumber(L, typo.value("button_size", 16.0)); lua_setfield(L, -2, "button_size");
+    lua_pushnumber(L, typo.value("heading_size", 24.0)); lua_setfield(L, -2, "heading_size");
+    lua_pushnumber(L, typo.value("small_text_size", 14.0)); lua_setfield(L, -2, "small_text_size");
+    lua_pushnumber(L, typo.value("minimum_readable_size", 14.0)); lua_setfield(L, -2, "minimum_readable_size");
+    return 1;
+}
+
+int api_ui_set_typography(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "ui.set_typography")) {
+        lua_pushnil(L);
+        return 1;
+    }
+    if (!lua_istable(L, 1)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto field = [&](const char* key) -> double {
+        lua_getfield(L, 1, key);
+        double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0.0;
+        lua_pop(L, 1);
+        return v;
+    };
+    lua_getfield(L, 1, "text_scale");
+    if (lua_isnumber(L, -1)) UiTypography::setTextScale(static_cast<float>(lua_tonumber(L, -1)), "lua", true);
+    lua_pop(L, 1);
+    const char* roles[] = {"body", "label", "button", "heading", "small", nullptr};
+    for (int i = 0; roles[i]; ++i) {
+        char key[32]; std::snprintf(key, sizeof(key), "%s_size", roles[i]);
+        double v = field(key);
+        if (v > 0.0) UiTypography::setRoleSize(roles[i], static_cast<float>(v), "lua", true);
+    }
+    lua_getfield(L, 1, "font_family");
+    bool familyOk = true;
+    if (lua_isstring(L, -1)) {
+        familyOk = UiTypography::setFontFamily(lua_tostring(L, -1), "lua", true);
+    }
+    lua_pop(L, 1);
+    if (!familyOk) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushnumber(L, UiTypography::textScale());
+    return 1;
+}
+
 int api_ui_notify(lua_State* L)
 {
     Script* script = t_script;
@@ -5047,6 +5112,9 @@ bool parseWidgetSpec(lua_State* L, int index, const char* type,
     out.reloadImage = fieldBool(L, index, "reload", false);
     out.fontSize = static_cast<float>(fieldNumber(L, index, "font_size",
         fieldNumber(L, index, "fontSize", 0.36)));
+    out.fontRole = fieldString(L, index, "font_role",
+        fieldString(L, index, "role",
+            fieldString(L, index, "text_style", "")));
     out.value = static_cast<float>(fieldNumber(L, index, "value", 0.0));
     out.minValue = static_cast<float>(fieldNumber(L, index, "min",
         fieldNumber(L, index, "min_value", 0.0)));
@@ -7902,6 +7970,8 @@ const ApiFunctionDef kApiFunctions[] = {
     {"actor", "release", api_actor_release},
     {"actor", "throw", api_actor_throw},
     {"ui", "get_scale", api_ui_get_scale},
+    {"ui", "get_typography", api_ui_get_typography},
+    {"ui", "set_typography", api_ui_set_typography},
     {"ui", "set_scale", api_ui_set_scale},
     {"ui", "notify", api_ui_notify},
     {"ui", "damage_number", api_ui_damage_number},
@@ -9842,6 +9912,7 @@ void clientTick(float dt)
 
 void editorTick(float dt)
 {
+    applyPendingVideoEditorOpen();
     if (!gVideoEditorActive)
         return;
     t_runtime = &gEditorRuntime;
@@ -9860,7 +9931,7 @@ void editorTick(float dt)
     t_runtime = nullptr;
 }
 
-bool videoEditorActive() { return gVideoEditorActive; }
+bool videoEditorActive() { return gVideoEditorActive || videoEditorOpenPending(); }
 
 std::string videoEditorProjectId() { return gVideoEditorProjectId; }
 
@@ -11056,77 +11127,84 @@ std::string sanitizeSessionField(std::string value)
     return value;
 }
 
-bool openVideoEditorProjectSession(const std::string& projectId,
-                                   const std::string& title,
-                                   std::string& error)
+// Sits beside the former synchronous openVideoEditorProjectSession flow, now
+// split into launchVideoEditorProject (main thread validation/queue) and this
+// worker-side file preparation.
+struct PendingVideoEditorOpen
 {
-    if (projectId.empty())
-    {
+    std::mutex mutex;
+    std::uint64_t generation = 0;
+    bool ready = false;
+    bool ok = false;
+    bool inFlight = false;
+    std::string projectId;
+    std::string title;
+    std::string sourceHash;
+    std::string error;
+    double totalMs = 0.0;
+};
+
+PendingVideoEditorOpen gPendingVideoOpen;
+std::uint64_t gPendingVideoGeneration = 0;
+
+double videoOpenNowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
+void emitVideoOpenStage(const std::string& projectId, const char* stage,
+                        double startedMs, std::uint64_t generation)
+{
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "video_editor.open.stage", projectId,
+        "video editor project open stage completed", 0,
+        json{{"project_id", projectId},
+             {"correlation_id", projectId + ":open:" + std::to_string(generation)},
+             {"stage", stage},
+             {"duration_ms", std::round((videoOpenNowMs() - startedMs) * 100.0) / 100.0},
+             {"thread", "worker"}},
+        __FILE__, __LINE__, __func__);
+}
+
+bool writePreparedVideoEditorSession(const std::string& projectId,
+                                     const std::string& title,
+                                     std::string& sourceHash,
+                                     std::string& error,
+                                     std::uint64_t generation,
+                                     double startedMs)
+{
+    double stageMs = videoOpenNowMs();
+    if (projectId.empty()) {
         error = "video project id is required";
         return false;
     }
-    MimitaCreative::CreativeKernel& kernel =
-        MimitaCreative::CreativeKernel::instance();
-    const MimitaCreative::ProjectQuery query =
-        kernel.queryProject(projectId, "main");
-    if (!query.found)
-    {
-        const MimitaCreative::OperationResult created = kernel.createProject(
-            projectId, "video", "local",
-            title.empty() ? projectId : title,
-            "gui", "video-editor-menu", "video_editor_menu");
-        if (!created.accepted)
-        {
-            error = created.reason.empty() ? created.reason_code
-                                           : created.reason;
-            return false;
-        }
-    }
-    else if (query.kind != "video")
-    {
-        error = "project is not a video project: " + projectId;
-        return false;
-    }
-
-    CreatorProjectResult runtimeCreated;
-    if (!creatorProjectCreate(kVideoEditorRuntimeProject,
-                              "Video Editor Runtime", runtimeCreated))
-    {
-        MimitaWorldProject::WorldProjectManifest manifest;
-        std::string manifestError;
-        if (!WorldProjectStore::instance().readManifest(
-                kVideoEditorRuntimeProject, manifest, &manifestError))
-        {
-            error = manifestError.empty() ? runtimeCreated.error : manifestError;
-            return false;
-        }
-    }
-
     std::string scriptPath;
-    if (!findVideoEditorScriptSource(scriptPath))
-    {
+    if (!findVideoEditorScriptSource(scriptPath)) {
         error = "missing scripts/apps/video-editor.luau";
         return false;
     }
     std::ifstream scriptInput(scriptPath, std::ios::binary);
-    if (!scriptInput)
-    {
+    if (!scriptInput) {
         error = "cannot open video editor script: " + scriptPath;
         return false;
     }
     std::string source((std::istreambuf_iterator<char>(scriptInput)),
                        std::istreambuf_iterator<char>());
-    if (source.empty())
-    {
+    if (source.empty()) {
         error = "video editor script is empty";
         return false;
     }
+    sourceHash = MimitaWorldProject::sha256Hex(source);
     const ScriptFileHeader header = parseScriptFileHeader(source);
-    if (!header.error.empty())
-    {
+    if (!header.error.empty()) {
         error = "video editor script header: " + header.error;
         return false;
     }
+    emitVideoOpenStage(projectId, "read_script", stageMs, generation);
+    stageMs = videoOpenNowMs();
+
     std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
     docs.push_back(makeDoc("video-editor", "scripts/video-editor.luau",
                            "editor_automation", "editor",
@@ -11134,70 +11212,116 @@ bool openVideoEditorProjectSession(const std::string& projectId,
     if (!WorldProjectStore::instance().writeWorkingScripts(
             kVideoEditorRuntimeProject, docs, &error))
         return false;
+    emitVideoOpenStage(projectId, "write_runtime_scripts", stageMs, generation);
+    stageMs = videoOpenNowMs();
 
     const fs::path working =
         fs::path(WorldProjectStore::instance().root()) /
         kVideoEditorRuntimeProject / "working";
     std::error_code ec;
     fs::create_directories(working, ec);
-    if (ec)
-    {
+    if (ec) {
         error = "cannot create video editor runtime working directory";
         return false;
     }
     const fs::path sessionPath = working / "video-editor-session.txt";
-    std::ofstream session(sessionPath, std::ios::binary | std::ios::trunc);
-    if (!session)
+    const fs::path tempSessionPath =
+        working / ("video-editor-session.tmp." +
+                   std::to_string(static_cast<unsigned long long>(GetCurrentProcessId())));
     {
-        error = "cannot write video editor session file";
-        return false;
-    }
-    session << "project_id\t" << sanitizeSessionField(projectId) << "\n";
-    session << "title\t" << sanitizeSessionField(
-        title.empty() ? projectId : title) << "\n";
-    int replayCount = 0;
-    const json recordings = listVideoRecordings();
-    for (const auto& recording : recordings)
-    {
-        if (replayCount >= 8) break;
-        if (!recording.is_object()) continue;
-        const std::string replayPath =
-            recording.value("path", std::string());
-        if (replayPath.empty()) continue;
-        const std::string replayName =
-            recording.value("filename", fs::path(replayPath).filename().string());
-        const std::uint64_t totalTicks =
-            recording.value("total_ticks", 0ull);
-        const std::uint64_t tickRate =
-            recording.value("tick_rate", 60ull);
-        if (tickRate == 0) continue;
-        std::string categories;
-        if (recording.contains("categories_present") &&
-            recording["categories_present"].is_array())
-        {
-            for (const auto& category : recording["categories_present"])
-            {
-                if (!category.is_string()) continue;
-                if (!categories.empty()) categories += ",";
-                categories += category.get<std::string>();
-            }
+        std::ofstream session(tempSessionPath, std::ios::binary | std::ios::trunc);
+        if (!session) {
+            error = "cannot write video editor session file";
+            return false;
         }
-        session << "replay\t" << sanitizeSessionField(replayPath) << "\t"
-                << sanitizeSessionField(replayName) << "\t"
-                << totalTicks << "\t" << tickRate << "\t"
-                << sanitizeSessionField(recording.value("created_utc", std::string())) << "\t"
-                << recording.value("size_bytes", static_cast<std::uint64_t>(0)) << "\t"
-                << sanitizeSessionField(categories) << "\n";
-        ++replayCount;
+        session << "project_id\t" << sanitizeSessionField(projectId) << "\n";
+        session << "title\t" << sanitizeSessionField(
+            title.empty() ? projectId : title) << "\n";
+        int replayCount = 0;
+        const json recordings = listVideoRecordings();
+        for (const auto& recording : recordings) {
+            if (replayCount >= 8) break;
+            if (!recording.is_object()) continue;
+            const std::string replayPath =
+                recording.value("path", std::string());
+            if (replayPath.empty()) continue;
+            const std::string replayName =
+                recording.value("filename", fs::path(replayPath).filename().string());
+            const std::uint64_t totalTicks =
+                recording.value("total_ticks", 0ull);
+            const std::uint64_t tickRate =
+                recording.value("tick_rate", 60ull);
+            if (tickRate == 0) continue;
+            std::string categories;
+            if (recording.contains("categories_present") &&
+                recording["categories_present"].is_array()) {
+                for (const auto& category : recording["categories_present"]) {
+                    if (!category.is_string()) continue;
+                    if (!categories.empty()) categories += ",";
+                    categories += category.get<std::string>();
+                }
+            }
+            session << "replay\t" << sanitizeSessionField(replayPath) << "\t"
+                    << sanitizeSessionField(replayName) << "\t"
+                    << totalTicks << "\t" << tickRate << "\t"
+                    << sanitizeSessionField(recording.value("created_utc", std::string())) << "\t"
+                    << recording.value("size_bytes", static_cast<std::uint64_t>(0)) << "\t"
+                    << sanitizeSessionField(categories) << "\n";
+            ++replayCount;
+        }
+        session.flush();
+        if (!session.good()) {
+            error = "cannot complete video editor session file";
+            return false;
+        }
     }
-    session.flush();
-    if (!session.good())
-    {
-        error = "cannot complete video editor session file";
+    // Replace the active session atomically so a cancelled/failed open cannot
+    // leave a half-written session for the editor to load.
+    if (!MoveFileExW(tempSessionPath.wstring().c_str(),
+                     sessionPath.wstring().c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::filesystem::remove(tempSessionPath, ec);
+        error = "cannot replace video editor session file";
         return false;
     }
-    session.close();
+    emitVideoOpenStage(projectId, "write_session", stageMs, generation);
+    emitVideoOpenStage(projectId, "prepare_total", startedMs, generation);
+    return true;
+}
 
+void applyPendingVideoEditorOpen()
+{
+    struct State { bool ok=false; std::string projectId, title, sourceHash, error; double totalMs=0.0; };
+    State state;
+    bool apply = false;
+    std::uint64_t generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(gPendingVideoOpen.mutex);
+        if (!gPendingVideoOpen.inFlight || !gPendingVideoOpen.ready) return;
+        gPendingVideoOpen.ready = false;
+        gPendingVideoOpen.inFlight = false;
+        state.ok = gPendingVideoOpen.ok;
+        state.projectId = gPendingVideoOpen.projectId;
+        state.title = gPendingVideoOpen.title;
+        state.sourceHash = gPendingVideoOpen.sourceHash;
+        state.error = gPendingVideoOpen.error;
+        state.totalMs = gPendingVideoOpen.totalMs;
+        generation = gPendingVideoOpen.generation;
+        apply = true;
+    }
+    if (!apply) return;
+    if (!state.ok) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "video_editor.open.failed", state.projectId,
+            "video editor project open failed", 0,
+            json{{"project_id", state.projectId}, {"error", state.error},
+                 {"correlation_id", state.projectId + ":open:" + std::to_string(generation)},
+                 {"total_ms", state.totalMs}},
+            __FILE__, __LINE__, __func__);
+        gVideoEditorCloseRequested = true;
+        return;
+    }
     if (gEditorRuntime.hasLoaded || !gEditorRuntime.scripts.empty())
     {
         ScriptRuntime* previousRuntime = t_runtime;
@@ -11219,20 +11343,26 @@ bool openVideoEditorProjectSession(const std::string& projectId,
     gVideoEditorActive = true;
     gVideoEditorCloseRequested = false;
     gVideoEditorAudioLoaded = false;
-    gVideoEditorProjectId = projectId;
-
+    gVideoEditorProjectId = state.projectId;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "video_editor.app.launched", projectId,
-        "Create -> Video launched Lua-authored video editor", 0,
-        json{{"project_id", projectId},
-             {"title", title.empty() ? projectId : title},
+        "video_editor.app.launched", state.projectId,
+        "Video editor project session prepared asynchronously; loading editor", 0,
+        json{{"project_id", state.projectId},
+             {"title", state.title.empty() ? state.projectId : state.title},
              {"runtime_project", kVideoEditorRuntimeProject},
              {"script_path", "scripts/video-editor.luau"},
-             {"source_hash", MimitaWorldProject::sha256Hex(source)},
-             {"recent_replays", replayCount}},
+             {"source_hash", state.sourceHash},
+             {"correlation_id", state.projectId + ":open:" + std::to_string(generation)},
+             {"prepare_ms", state.totalMs},
+             {"async", true}},
         __FILE__, __LINE__, __func__);
-    return true;
+}
+
+bool videoEditorOpenPending()
+{
+    std::lock_guard<std::mutex> lock(gPendingVideoOpen.mutex);
+    return gPendingVideoOpen.inFlight;
 }
 
 } // namespace
@@ -11242,7 +11372,89 @@ bool launchVideoEditorProject(const std::string& projectId,
                               const std::string& title,
                               std::string& error)
 {
-    return openVideoEditorProjectSession(projectId, title, error);
+    if (projectId.empty()) {
+        error = "video project id is required";
+        return false;
+    }
+    // C01 validation/creation is small (~20ms in the human session); the
+    // expensive runtime-project/script/session preparation runs on a worker.
+    MimitaCreative::CreativeKernel& kernel =
+        MimitaCreative::CreativeKernel::instance();
+    const MimitaCreative::ProjectQuery query =
+        kernel.queryProject(projectId, "main");
+    if (!query.found) {
+        const MimitaCreative::OperationResult created = kernel.createProject(
+            projectId, "video", "local",
+            title.empty() ? projectId : title,
+            "gui", "video-editor-menu", "video_editor_menu");
+        if (!created.accepted) {
+            error = created.reason.empty() ? created.reason_code
+                                           : created.reason;
+            return false;
+        }
+    } else if (query.kind != "video") {
+        error = "project is not a video project: " + projectId;
+        return false;
+    }
+    // Ensure the runtime world project exists before leaving the main thread
+    // (only needed on first use; does not touch the live world when present).
+    MimitaWorldProject::WorldProjectManifest runtimeManifest;
+    if (!WorldProjectStore::instance().readManifest(
+            kVideoEditorRuntimeProject, runtimeManifest, nullptr)) {
+        CreatorProjectResult runtimeCreated;
+        if (!creatorProjectCreate(kVideoEditorRuntimeProject,
+                                  "Video Editor Runtime", runtimeCreated)) {
+            error = runtimeCreated.error.empty()
+                ? "cannot initialize video editor runtime project"
+                : runtimeCreated.error;
+            return false;
+        }
+    }
+    std::uint64_t generation = 0;
+    {
+        std::lock_guard<std::mutex> lock(gPendingVideoOpen.mutex);
+        if (gPendingVideoOpen.inFlight) {
+            error = "video editor is already opening";
+            return false;
+        }
+        generation = ++gPendingVideoGeneration;
+        gPendingVideoOpen.inFlight = true;
+        gPendingVideoOpen.ready = false;
+        gPendingVideoOpen.ok = false;
+        gPendingVideoOpen.generation = generation;
+        gPendingVideoOpen.projectId = projectId;
+        gPendingVideoOpen.title = title;
+        gPendingVideoOpen.sourceHash.clear();
+        gPendingVideoOpen.error.clear();
+        gPendingVideoOpen.totalMs = 0.0;
+    }
+    gVideoEditorProjectId = projectId;
+    gVideoEditorCloseRequested = false;
+    const double startedMs = videoOpenNowMs();
+    try {
+        std::thread([projectId, title, generation, startedMs]() {
+            std::string sourceHash;
+            std::string localError;
+            const bool ok = writePreparedVideoEditorSession(
+                projectId, title, sourceHash, localError, generation, startedMs);
+            {
+                std::lock_guard<std::mutex> lock(gPendingVideoOpen.mutex);
+                if (gPendingVideoOpen.generation == generation) {
+                    gPendingVideoOpen.ok = ok;
+                    gPendingVideoOpen.sourceHash = sourceHash;
+                    gPendingVideoOpen.error = localError;
+                    gPendingVideoOpen.totalMs = videoOpenNowMs() - startedMs;
+                    gPendingVideoOpen.ready = true;
+                }
+            }
+        }).detach();
+    } catch (const std::exception& e) {
+        std::lock_guard<std::mutex> lock(gPendingVideoOpen.mutex);
+        gPendingVideoOpen.inFlight = false;
+        error = std::string("could not start video editor open worker: ") + e.what();
+        return false;
+    }
+    return true;
 }
 } // namespace LuauScriptHost
 
@@ -11489,14 +11701,17 @@ void registerLuauScriptCommands()
             Terminal::instance().addLog("[LUAU] scroll sent");
         }}, CommandCategory::Editor);
 
+    // The shared normalized owner is `agent.input` (registerAgentCommands in
+    // main-systems.cpp). Keep the world-script-only form under its own name
+    // so the two registrations cannot compete for one command.
     Terminal::instance().registerCommand({
-        "agent.input", "Hold or release an agent input action for your player",
-        "agent.input <attack|grab|interact> <0|1>",
+        "luau_agent_input", "Hold or release an agent input action for your player",
+        "luau_agent_input <attack|grab|interact> <0|1>",
         [](const std::vector<std::string>& args) {
             if (args.size() < 2)
             {
                 Terminal::instance().addLog(
-                    "[AGENT] usage: agent.input <attack|grab|interact> <0|1>");
+                    "[AGENT] usage: luau_agent_input <attack|grab|interact> <0|1>");
                 return;
             }
             auto* context = ::mimita::game::mpContextPtr();

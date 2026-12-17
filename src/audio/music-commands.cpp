@@ -11,6 +11,33 @@
 void registerMusicCommands()
 {
     Terminal::instance().registerCommand({
+        "music_popup", "Enable, disable, dismiss or restore the music player popup without stopping playback",
+        "music_popup [on|off|status|dismiss|restore]",
+        [](const std::vector<std::string>& args) {
+            auto& mm = MusicManager::instance();
+            if (args.empty() || args[0] == "status") {
+                Terminal::instance().addLog(
+                    std::string("[MUSIC] popup=") +
+                    (mm.popupEnabled() ? "on" : "off") +
+                    " dismissed=" + (mm.popupDismissed() ? "true" : "false") +
+                    " playing=" + (mm.isPlaying() ? "true" : "false"));
+                return;
+            }
+            const std::string arg = args[0];
+            if (arg == "on" || arg == "restore") mm.restorePopup();
+            else if (arg == "off") mm.setPopupEnabled(false);
+            else if (arg == "dismiss") mm.dismissPopup();
+            else {
+                Terminal::instance().addLog("[MUSIC] usage: music_popup [on|off|status|dismiss|restore]");
+                return;
+            }
+            Terminal::instance().addLog(
+                std::string("[MUSIC] popup=") + (mm.popupEnabled() ? "on" : "off") +
+                " playing=" + (mm.isPlaying() ? "true" : "false"));
+        },
+        "2026-12-17", CommandCategory::Debug
+    });
+    Terminal::instance().registerCommand({
         "music_next", "Skip to next music track", "music_next",
         [](const std::vector<std::string>&) { MusicManager::instance().skip(); },
         "2026-06-14", CommandCategory::Debug

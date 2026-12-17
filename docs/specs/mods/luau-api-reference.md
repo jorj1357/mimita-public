@@ -174,6 +174,8 @@ claim runtime proof.
 | `creative.redo` | creative | lua | server+client+editor | `creative.redo` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `app.now_ms` | app | lua | server+client+editor | `app.now_ms` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `world.set_labels` | world | lua | server | `world.set_labels` | no | `luau.api.call`, `creative.capability.called`, `world.labels.registry_updated`, `world.labels.rejected` |
+| `ui.get_typography` | ui | lua | client+editor | `ui.get_typography` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied` |
+| `ui.set_typography` | ui | lua | client+editor | `ui.set_typography` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.typography.changed` |
 
 ## Descriptions and signatures
 
@@ -3886,4 +3888,48 @@ Publish generic presentation-only world-space label definitions attached to enti
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `labels` | `array<table{id, entity_kind?, entity_id, chassis_network_id?, text, color?, outline?, height_m?, font_scale_near?, font_scale_far?, max_distance_m?, hide_for_actor_id?, visible?, tag?}>` | yes | `` | Generic presentation-only world-space label definitions |
+
+### `ui.get_typography` (v1)
+
+Read effective typography: text_scale, dpi_scale, font_family, role pixel sizes and minimum_readable_size.
+
+`ui.get_typography() -> table`
+
+- Namespace: `ui`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/gui/ui-typography.cpp -> UiTypography; src/luau/luau-script-host.cpp -> mimita.ui`
+- Permission: `ui.get_typography`
+- Remote-safe: no
+- Side effects: none
+- Reversibility: none
+- Persistent state: no
+- Emitted events: `luau.api.call`, `creative.capability.called`, `creative.capability.denied`
+- Example: `mimita.ui.get_typography()`
+- Failure: returns nil and emits denial events when not granted or invalid
+
+### `ui.set_typography` (v1)
+
+Set independent typography overrides live and persist them in the runtime profile.
+
+`ui.set_typography(options: table) -> text_scale: number|nil`
+
+- Namespace: `ui`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/gui/ui-typography.cpp -> UiTypography; src/luau/luau-script-host.cpp -> mimita.ui`
+- Permission: `ui.set_typography`
+- Remote-safe: no
+- Side effects: updates typography immediately; writes profile gui/typography.json
+- Reversibility: reversible via ui.set_typography
+- Persistent state: yes
+- Emitted events: `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.typography.changed`
+- Example: `mimita.ui.set_typography({text_scale=1.25, body_size=22})`
+- Failure: returns nil and emits denial events when not granted or invalid
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `options` | `table` | yes | `` | text_scale, body_size, label_size, button_size, heading_size, small_text_size, font_family |
 

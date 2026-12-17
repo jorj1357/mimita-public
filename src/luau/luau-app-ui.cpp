@@ -3,8 +3,12 @@
 #include "debug/structured-log.h"
 #include "game/window-bridge-module.h"
 #include "gui/gui-coord.h"
+#include "gui/ui-input-ownership.h"
+#include "gui/ui-scale.h"
+#include "gui/ui-typography.h"
 #include "gui/ui-system.h"
 #include "gui/ui-system-internal.h"
+#include "gui/font-stuff/font-loader.h"
 #include "gui/ui-text-input.h"
 #include "input/input-router.h"
 #include "render/render-command.h"
@@ -168,13 +172,25 @@ WidgetResult& resultSlot(ScriptUi& script, const std::string& id)
     return slot;
 }
 
+float widgetTextScale(const Widget& w, float legacyScale)
+{
+    if (!w.fontRole.empty()) {
+        const float geometry = std::max(0.01f, UiScale::geometryScale());
+        // uiDrawText/uiButton apply geometryScale * textScale * dpi and the
+        // minimum-readable clamp; pre-divide so role pixels are exact.
+        return UiTypography::rolePixelSize(w.fontRole) /
+               ((float)fontLineHeight * geometry);
+    }
+    return legacyScale;
+}
+
 void drawLabel(GLFWwindow* window, const Widget& w, const glm::vec4& color,
                const std::string& text, float scale)
 {
     (void)window;
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     uiDrawText(text.c_str(), cs.designToScreenX(w.x), cs.designToScreenY(w.y),
-               scale, color);
+               widgetTextScale(w, scale), color);
 }
 
 void configureRect(const GuiCoordinateSystem& cs, const Widget& w,
@@ -681,6 +697,8 @@ void render(GLFWwindow* window)
                 draw.h = rect.h;
                 UIRect fb{};
                 configureRect(cs, draw, fb);
+                UiInputOwnership::instance().registerRegion(
+                    "luau.window:" + scriptId + ":" + w.id, fb);
                 uiDrawRect(fb, colorOf(draw, false), "luau-app-window");
                 uiDrawRectOutline(fb, {0.45f, 0.65f, 0.95f, 0.9f},
                                   "luau-app-window-border");
@@ -726,6 +744,8 @@ void render(GLFWwindow* window)
                 rslot.h = w.h;
                 UIRect fb{};
                 configureRect(cs, w, fb);
+                UiInputOwnership::instance().registerRegion(
+                    "luau.panel:" + scriptId + ":" + w.id, fb);
                 uiDrawRect(fb, colorOf(w, false), "luau-app-panel");
                 uiDrawRectOutline(fb, {0.35f, 0.42f, 0.55f, 0.85f},
                                   "luau-app-panel-border");
@@ -776,7 +796,7 @@ void render(GLFWwindow* window)
                 const UIButtonState clicked = uiButton(
                     window, w.text.c_str(), {w.x, w.y, w.w, w.h},
                     colorOf(w, false), qualified.c_str(), nullptr, nullptr,
-                    nullptr, nullptr, w.fontSize);
+                    nullptr, nullptr, widgetTextScale(w, w.fontSize));
                 rslot.hovered = clicked.hovered;
                 rslot.pressed = clicked.pressed;
                 rslot.clicked = clicked.clicked;
