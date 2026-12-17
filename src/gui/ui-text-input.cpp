@@ -1,10 +1,12 @@
 #include "gui/ui-text-input.h"
+#include "gui/ui-input-ownership.h"
 #include "input/input-router.h"
 #include "game/window-bridge-module.h"
 #include "gui/ui-system.h"
 #include "gui/ui-system-internal.h"
 #include "render/render-command.h"
 #include "gui/gui-coord.h"
+#include "gui/ui-scale.h"
 #include "gui/font-stuff/font-loader.h"
 #include "debug/debug-log.h"
 
@@ -418,6 +420,9 @@ static bool renderTextInput(GLFWwindow* window, const char* id,
                             bool designSpace)
 {
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+    UiInputOwnership::instance().registerRegion(
+        std::string("ui.text:") + (id ? id : ""), screenRect, 1, true,
+        state.focused);
 
     clampCursor(state);
 
@@ -432,10 +437,10 @@ static bool renderTextInput(GLFWwindow* window, const char* id,
     uiDrawRectOutline(screenRect, borderColor, id);
 
     // Padding inside the box. Screen-space callers already provide pixels.
-    const float padX = designSpace ? cs.designToScreenX(10.0f) : 10.0f;
-    const float padY = designSpace ? cs.designToScreenY(6.0f) : 6.0f;
+    const float padX = designSpace ? cs.designToScreenX(10.0f) : 10.0f * UiScale::current();
+    const float padY = designSpace ? cs.designToScreenY(6.0f) : 6.0f * UiScale::current();
     const float textScale = 0.34f;
-    const float textH = (float)fontLineHeight * textScale;
+    const float textH = (float)fontLineHeight * textScale * UiScale::current();
 
     // Clipping for text area
     float clipX = screenRect.x + padX;

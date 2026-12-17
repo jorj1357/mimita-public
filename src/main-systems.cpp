@@ -65,6 +65,7 @@
 #include "analytics/analytics-manager.h"
 #include "gui/gui-main.h"
 #include "gui/ui-system.h"
+#include "gui/ui-scale.h"
 #include "gui/gui-coord.h"
 #include "gui/gui-layout.h"
 #include "gui/gui-editor.h"
@@ -1002,6 +1003,12 @@ void registerAgentCommands()
                 if (name == "X" || name == "x") return GLFW_KEY_X;
                 if (name == "BACKSPACE" || name == "Backspace" ||
                     name == "backspace") return GLFW_KEY_BACKSPACE;
+                if (name == "LEFT_CONTROL" || name == "CONTROL" ||
+                    name == "CTRL") return GLFW_KEY_LEFT_CONTROL;
+                if (name == "LEFT_SHIFT" || name == "SHIFT")
+                    return GLFW_KEY_LEFT_SHIFT;
+                if (name == "LEFT_ALT" || name == "ALT")
+                    return GLFW_KEY_LEFT_ALT;
                 if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
                     return GLFW_KEY_0 + (name[0] - '0');
                 return -1;
@@ -1488,6 +1495,8 @@ void gameInitSubsystems(Engine& engine)
     registerCoolShotLineCommands();
     registerCameraCommands();
     registerGuiEditorCommands();
+    // R-UI-SCALE-01: global UI scale console/API command owner.
+    UiScale::registerCommands();
     registerPostFxCommands();
     mimita::game::registerScreenshotCommands();
     registerLightingCommands();

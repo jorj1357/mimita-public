@@ -1,5 +1,6 @@
 #include "gui-coord.h"
 #include "ui-system.h"
+#include "gui/ui-scale.h"
 
 GuiCoordinateSystem& GuiCoordinateSystem::instance()
 {
@@ -13,8 +14,9 @@ void GuiCoordinateSystem::update(int fbW, int fbH, int winW, int winH)
     mScreenH = fbH > 0 ? fbH : (int)DESIGN_H;
     mWindowW = winW > 0 ? winW : mScreenW;
     mWindowH = winH > 0 ? winH : mScreenH;
-    mScaleX = (float)mScreenW / DESIGN_W;
-    mScaleY = (float)mScreenH / DESIGN_H;
+    const float userScale = UiScale::current();
+    mScaleX = (float)mScreenW / DESIGN_W * userScale;
+    mScaleY = (float)mScreenH / DESIGN_H * userScale;
 }
 
 void GuiCoordinateSystem::pushTranslate(float designY)

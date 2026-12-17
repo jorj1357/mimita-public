@@ -1,4 +1,5 @@
 #include "gui/ui-system.h"
+#include "gui/ui-input-ownership.h"
 #include "input/input-router.h"
 #include "game/window-bridge-module.h"
 #include "gui/ui-system-internal.h"
@@ -10,6 +11,7 @@
 
 #include <GLFW/glfw3.h>
 #include "gui/gui-coord.h"
+#include "gui/ui-scale.h"
 #include "gui/font-stuff/font-loader.h"
 #include "audio/audio.h"
 #include "debug/debug-log.h"
@@ -36,6 +38,8 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
 
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     UIRect fbR = cs.designToScreen(r);
+    UiInputOwnership::instance().registerRegion(
+        std::string("ui.button:") + (id ? id : (text ? text : "")), fbR);
 
     double mx = 0.0, my = 0.0;
     InputRouter::cursorPos(win, &mx, &my);
@@ -75,10 +79,19 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
     uiDrawRect(fbR, c, text);
     uiDrawRectOutline(fbR, {1.0f, 1.0f, 1.0f, 0.85f}, "button-border");
 
-    // Use provided fontSize or auto-calculate from button height
-    float textScale = fontSize > 0.0f ? fontSize : std::clamp(fbR.h / 110.0f, 0.38f, 1.2f);
+    // Use provided fontSize or auto-calculate from button height. Auto sizing
+    // derives from the already-scaled button height, so compensate before the
+    // shared uiDrawText/uiMeasureText multiplier applies the global UI scale.
+    const float userScale = UiScale::current();
+    float textScale = 0.0f;
+    if (fontSize > 0.0f) {
+        textScale = fontSize;
+    } else {
+        const float rendered = std::clamp(fbR.h / 110.0f, 0.38f, 1.2f);
+        textScale = rendered / std::max(0.01f, userScale);
+    }
     float textW = uiMeasureText(text, textScale);
-    float textH = (float)fontLineHeight * textScale;
+    float textH = (float)fontLineHeight * textScale * userScale;
     float textX = fbR.x + (fbR.w - textW) * 0.5f;
     float textY = fbR.y + (fbR.h - textH) * 0.5f;
     uiDrawText(text, textX, textY, textScale, {1.0f, 1.0f, 1.0f, 1.0f});
@@ -147,6 +160,8 @@ bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float 
 
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     UIRect fbR = cs.designToScreen(r);
+    UiInputOwnership::instance().registerRegion(
+        std::string("ui.slider:") + (label ? label : ""), fbR);
 
     double mx = 0.0, my = 0.0;
     InputRouter::cursorPos(win, &mx, &my);
@@ -165,7 +180,8 @@ bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float 
     uiDrawRectOutline(fbR, {0.9f,0.9f,0.9f,0.9f}, "slider-border");
     char buf[128];
     snprintf(buf, sizeof(buf), "%s %.1f", label, *value);
-    uiDrawText(buf, fbR.x, fbR.y - 28.0f, 0.42f, {0.88f,0.9f,0.94f,1});
+    uiDrawText(buf, fbR.x, fbR.y - 28.0f * UiScale::current(), 0.42f,
+               {0.88f, 0.9f, 0.94f, 1.0f});
     debugWidget("SLIDER", label, fbR, hovered, hovered && gMouseDown);
     return !gUiEditMode && hovered && gMouseDown;
 }
@@ -254,6 +270,7 @@ void handleScrollbarInput(UIRect fbArea, float contentHeight,
 void beginScreenScrollArea(GLFWwindow* win, UIRect area, float contentHeight,
                            UIScrollState& scroll)
 {
+    UiInputOwnership::instance().registerRegion("ui.scroll.screen", area);
     uiFlushBatch();
     namespace r = mimita::game::render;
     r::enable(r::Capability::ScissorTest);
@@ -309,6 +326,7 @@ void uiBeginScrollArea(GLFWwindow* win, UIRect area, float contentHeight, UIScro
 
     uiFlushBatch();
     const UIRect fbArea = cs.designToScreen(area);
+    UiInputOwnership::instance().registerRegion("ui.scroll", fbArea);
     namespace r = mimita::game::render;
     r::enable(r::Capability::ScissorTest);
     r::scissor((int)fbArea.x, (int)(UISys::gFbH - fbArea.y - fbArea.h),

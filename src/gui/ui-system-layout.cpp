@@ -2,6 +2,7 @@
 #include "gui/ui-system-internal.h"
 #include "gui/gui-media.h"
 #include "gui/gui-coord.h"
+#include "gui/ui-scale.h"
 #include "gui/font-stuff/font-loader.h"
 
 using namespace UISys;
@@ -10,12 +11,13 @@ using namespace UISys;
 
 float uiMeasureText(const char* text, float scale)
 {
+    const float scaled = scale * UiScale::current();
     float w = 0.0f;
     for (const char* p = text; *p; ++p)
     {
         Glyph g{};
         if (fontGetGlyph((unsigned char)*p, g))
-            w += g.xadvance * scale;
+            w += g.xadvance * scaled;
     }
     return w;
 }

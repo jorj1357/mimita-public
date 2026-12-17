@@ -57,7 +57,7 @@ void registerLuauCommands()
             // creative.* kernel surface; the scratchpad context stays empty.
             const LuauRuntime::RunResult result = LuauRuntime::execute(
                 source, 8 * 1024 * 1024, 100000, "luau_eval",
-                {"creative.*"});
+                {"creative.*", "ui.get_scale", "ui.set_scale"});
             Terminal::instance().addLog(result.succeeded
                 ? "Luau script completed."
                 : "Luau script failed: " + result.message);

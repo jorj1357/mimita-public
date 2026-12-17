@@ -29,6 +29,8 @@ function mimita.actor.get_state(actor_id) end
 function mimita.actor.apply_damage(actor_id, amount, kx, ky, kz) end
 mimita.ui = mimita.ui or {}
 function mimita.ui.notify(text) end
+function mimita.ui.get_scale() end
+function mimita.ui.set_scale(scale) end
 mimita.sound = mimita.sound or {}
 function mimita.sound.broadcast(name, position, volume) end
 function mimita.sound.play(name, volume) end

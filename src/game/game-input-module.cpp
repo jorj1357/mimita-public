@@ -23,6 +23,7 @@ extern Renderer* gRenderer;
 #include "gui/gui-bindings.h"
 #include "gui/gui-editor.h"
 #include "gui/gui-text-focus.h"
+#include "gui/ui-scale.h"
 #include "gui/ui-system-internal.h"
 #include "gui/hud/chat-window.h"
 #include "gui/menus/sign-in-menu.h"
@@ -149,8 +150,12 @@ void handleGameInputChar(unsigned int codepoint) {
     GuiEditor::instance().handleChar(codepoint);
 }
 
-void handleGameInputScroll(double xOffset, double yOffset) {
+void handleGameInputScroll(double xOffset, double yOffset, int mods) {
     (void)xOffset;
+    if ((mods & GLFW_MOD_CONTROL) != 0) {
+        UiScale::adjustWheel(yOffset, "ctrl_wheel");
+        return;
+    }
     Terminal::instance().handleScroll(yOffset);
     UISys::gScrollYOffset = yOffset;
     // A live world script may use the wheel as a tool input (grab distance).
@@ -187,7 +192,7 @@ void handleGameInputEvent(const mimita::host::GameInputEventV1& event) {
             handleGameInputChar(event.codepoint);
             break;
         case mimita::host::GameInputKind::Scroll:
-            handleGameInputScroll(event.scrollX, event.scrollY);
+            handleGameInputScroll(event.scrollX, event.scrollY, event.mods);
             break;
         case mimita::host::GameInputKind::MouseButton:
             if (event.action == GLFW_PRESS) {

@@ -1,5 +1,6 @@
 #include "gui-element-render.h"
 #include "gui-coord.h"
+#include "ui-scale.h"
 #include "gui-bindings.h"
 #include "ui-text-input.h"
 #include "debug/debug-log.h"
@@ -31,7 +32,7 @@ static float computeTextY(const GuiCoordinateSystem& cs, const UIRect& designRec
                           float fontSize, const std::string& verticalAlign, float paddingY)
 {
     float designCenterY = designRect.y + designRect.h * 0.5f;
-    float textHeight = (float)fontLineHeight * fontSize;
+    float textHeight = (float)fontLineHeight * fontSize * UiScale::current();
     if (verticalAlign == "middle")
     {
         float screenCenterY = cs.designToScreenY(designCenterY);

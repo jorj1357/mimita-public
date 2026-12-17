@@ -1,6 +1,7 @@
 #include "luau/luau-runtime.h"
 
 #include "creative/creative-lua.h"
+#include "gui/ui-scale.h"
 #include "replay/replay-world.h"
 #include "debug/structured-log.h"
 
@@ -173,6 +174,34 @@ void wrapCreativeBindings(lua_State* state)
     lua_pop(state, 1);
 }
 
+int rawUiGetScale(lua_State* state)
+{
+    lua_pushnumber(state, UiScale::current());
+    return 1;
+}
+
+int rawUiSetScale(lua_State* state)
+{
+    const double requested = luaL_checknumber(state, 1);
+    const float actual = UiScale::set(static_cast<float>(requested), "luau_eval", true);
+    lua_pushnumber(state, actual);
+    return 1;
+}
+
+void installUiBindings(lua_State* state)
+{
+    lua_newtable(state);
+    lua_pushstring(state, "ui.get_scale");
+    lua_pushcfunction(state, rawUiGetScale, "ui.get_scale");
+    lua_pushcclosure(state, gatedCreativeCall, "ui.get_scale", 2);
+    lua_setfield(state, -2, "get_scale");
+    lua_pushstring(state, "ui.set_scale");
+    lua_pushcfunction(state, rawUiSetScale, "ui.set_scale");
+    lua_pushcclosure(state, gatedCreativeCall, "ui.set_scale", 2);
+    lua_setfield(state, -2, "set_scale");
+    lua_setglobal(state, "ui");
+}
+
 } // namespace
 
 namespace LuauRuntime {
@@ -216,6 +245,7 @@ RunResult execute(const std::string& source, std::size_t memoryLimitBytes,
     MimitaCreative::installLuauBindings(state);
     ReplayWorld::installLuauBindings(state);
     wrapCreativeBindings(state);
+    installUiBindings(state);
     luaL_sandbox(state);
 
     const int loadStatus = luau_load(state, "=mimita-script", bytecode.data(),

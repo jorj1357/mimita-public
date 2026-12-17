@@ -40,6 +40,7 @@
 #include "analytics/analytics-manager.h"
 #include "gui/gui-main.h"
 #include "gui/ui-system.h"
+#include "gui/ui-scale.h"
 #include "gui/gui-layout.h"
 #include "gui/gui-editor.h"
 #include "mapeditor/map-editor.h"
@@ -230,7 +231,14 @@ void gameInit(int argc, char** argv, Engine& engine)
             Terminal::instance().handleKey(key, mods);
         }
     });
-    glfwSetScrollCallback(engine.window(), [](GLFWwindow*, double, double yOffset) {
+    glfwSetScrollCallback(engine.window(), [](GLFWwindow* win, double, double yOffset) {
+        const bool ctrlHeld =
+            glfwGetKey(win, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS ||
+            glfwGetKey(win, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+        if (ctrlHeld) {
+            UiScale::adjustWheel(yOffset, "ctrl_wheel");
+            return;
+        }
         Terminal::instance().handleScroll(yOffset);
         UISys::gScrollYOffset = yOffset;
     });

@@ -2,6 +2,7 @@
 #include "../gui-layout.h"
 #include "../gui-element-render.h"
 #include "../ui-system.h"
+#include "../ui-scale.h"
 #include "../ui-tooltip.h"
 #include "analytics/analytics-manager.h"
 #include "camera.h"
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <algorithm>
+#include <cmath>
 
 static const char* kOnOff[] = { "OFF", "ON" };
 
@@ -345,11 +347,30 @@ static void drawGameTab(GLFWwindow* win)
 static void drawExtraTab(GLFWwindow* win, SettingsMenuResult& r)
 {
     UIScrollState& scroll = gScrollExtra;
-    float colH = 1000.0f;
+    float colH = 1150.0f;
     UIRect area = {40.0f, CONTENT_Y, 1840.0f, CONTENT_H};
     uiBeginScrollArea(win, area, colH, scroll);
 
     float y = CONTENT_Y;
+
+    drawSectionTitle("INTERFACE", y); y += 50.0f;
+    {
+        float uiPercent = UiScale::current() * 100.0f;
+        bool uiScaleChanged = false;
+        drawSliderWithValue(win, "UI Scale %", y, &uiPercent, 50.0f, 300.0f,
+                            uiScaleChanged);
+        if (uiScaleChanged)
+            UiScale::set(uiPercent / 100.0f, "settings_slider", true);
+        const int shown = static_cast<int>(std::round(UiScale::current() * 100.0f));
+        char hint[128];
+        snprintf(hint, sizeof(hint),
+                 "Live global UI scale: %d%% (Ctrl + Mouse Wheel adjusts 50-300%%)",
+                 shown);
+        y += 40.0f;
+        uiDrawText(hint, uiScaleX(60.0f), uiScaleY(y), 0.28f,
+                   {0.7f, 0.8f, 0.9f, 1.0f});
+        y += 40.0f;
+    }
 
     drawSectionTitle("ANALYTICS", y); y += 50.0f;
     AnalyticsManager::instance().drawSettingsPanel(win);

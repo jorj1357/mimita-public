@@ -30,6 +30,8 @@ claim runtime proof.
 | `actor.get_state` | actor | lua | server | `actor.get_state` | no | `luau.api.call`, `creative.capability.called` |
 | `actor.apply_damage` | actor | lua | server | `actor.apply_damage` | no | `luau.world.actor_damaged`, `creative.capability.called`, `luau.api.call` |
 | `ui.notify` | ui | lua | client | `ui.notify` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
+| `ui.get_scale` | ui | lua | client+editor | `ui.get_scale` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied` |
+| `ui.set_scale` | ui | lua | client+editor | `ui.set_scale` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.scale.changed` |
 | `sound.broadcast` | sound | lua | server | `sound.broadcast` | no | `luau.sound.broadcast`, `luau.sound.received`, `creative.capability.called`, `luau.api.call` |
 | `sound.play` | sound | lua | client | `sound.play` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
 | `game.round` | game | lua | server | `game.round` | yes | `luau.round.phase`, `creative.capability.called`, `luau.api.call` |
@@ -668,6 +670,50 @@ Push a local client notification.
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `text` | `string` | yes | `` |  |
+
+### `ui.get_scale` (v1)
+
+Read the current global UI scale factor (0.5-3.0, 1.0 = 100%).
+
+`ui.get_scale() -> scale: number`
+
+- Namespace: `ui`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/gui/ui-scale.cpp -> UiScale; src/luau/luau-script-host.cpp -> mimita.ui`
+- Permission: `ui.get_scale`
+- Remote-safe: no
+- Side effects: none
+- Reversibility: reversible via ui.set_scale
+- Persistent state: no
+- Emitted events: `luau.api.call`, `creative.capability.called`, `creative.capability.denied`
+- Example: `mimita.ui.get_scale()`
+- Failure: returns nil and emits denial events when not granted or invalid
+
+### `ui.set_scale` (v1)
+
+Set the global UI scale factor (0.5-3.0), apply it live to all native/Lua UI and persist the preference.
+
+`ui.set_scale(scale: number) -> scale: number`
+
+- Namespace: `ui`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/gui/ui-scale.cpp -> UiScale; src/luau/luau-script-host.cpp -> mimita.ui`
+- Permission: `ui.set_scale`
+- Remote-safe: no
+- Side effects: updates global UI scale immediately and writes config/gui/ui-settings.json
+- Reversibility: reversible via ui.set_scale
+- Persistent state: yes
+- Emitted events: `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.scale.changed`
+- Example: `mimita.ui.set_scale(1.5)`
+- Failure: returns nil and emits denial events when not granted or invalid
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `scale` | `number` | yes | `` | 0.5-3.0 (clamped; 1.5 = 150%) |
 
 ### `sound.broadcast` (v1)
 

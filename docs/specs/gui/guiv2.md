@@ -557,6 +557,42 @@ The requirement is:
 
 > Preserve the intended information, usability, hierarchy, and interaction across supported display configurations.
 
+### R-UI-SCALE-01 — Live global UI scale (2026-12-17)
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft-verified | native menus/HUD, shared UI widgets and Lua applications | `UiScale` + `GuiCoordinateSystem` + shared uiDrawText/uiMeasureText | resolution-only design scaling and raw pixel text scale | 2026-12-17 |
+
+**Contract.**
+
+- One global user scale factor owned by `src/gui/ui-scale.cpp`, clamped
+  **0.50–3.00** (50%–300%), persisted to `config/gui/ui-settings.json`.
+  `GuiCoordinateSystem::update` multiplies both design-to-screen scale axes by
+  this factor every frame; `uiDrawText` and `uiMeasureText` multiply text pixel
+  size by the same factor so text, buttons, padding, rectangles and layouts
+  scale consistently and mouse hit-testing remains the inverse
+  screen-to-design transform. No video-editor-specific font overrides.
+- Changes apply immediately without restart or recompilation: settings slider
+  (Settings → Extra → Interface, 50–300% with live preview), console command
+  `ui_scale [50-300|0.5-3.0|status|reset]`, and Lua capability
+  `mimita.ui.set_scale(scale)` / `mimita.ui.get_scale()`. All paths share the
+  same owner and emit `ui.scale.changed` (old/new scale/percent, requested,
+  clamped, source, persisted, config_path); first use emits `ui.scale.loaded`.
+- **Ctrl + Mouse Wheel** adjusts the global scale in 5% steps when Ctrl is
+  held. Normal wheel scrolling is unchanged when Ctrl is not held, so editor
+  timeline/scroll controls keep priority. Scroll paths with no Ctrl conflict:
+  main window GLFW scroll callback and game-DLL host scroll event both route
+  Ctrl+wheel to `UiScale::adjustWheel`, otherwise to Terminal/UI scroll.
+- Console and Lua exposure: console `ui_scale`; registry capabilities
+  `ui.get_scale` and `ui.set_scale` (client+editor contexts, declared-grant
+  required, bounded/clamped, persistent for set); `luau_eval` grants only those
+  two UI capabilities alongside `creative.*`.
+- Verification: static/mutation test `devscripts/quality/test_ui_scale.py` and
+  visible scenario `devscripts/scenarios/ui_scale_v1.json` prove live scale
+  events for console/Lua, persisted config, scaled native Main Menu → Create →
+  Video click path into the Lua editor (accurate hitboxes), and settings/contract
+  wiring. Gate 2 human visual review remains separate.
+
 ---
 
 # **6\. Screen-Space & World-Space GUI**
@@ -1452,3 +1488,14 @@ manager over `GuiLayout`/`GuiEditor`)
   area in gameplay.
 - Evidence: the RPG shop/inventory panels (`rpgPanel`) and `gui.window.*`
   journal events in a pinned run; issue `issue-f671d8d149fd`.
+
+
+## R-GUI-AVATAR-PREVIEW-01 — Main menu avatar inspection
+
+The main menu preview preserves the avatar's proportions at every viewport size. Dragging inside the preview turns the avatar horizontally and pauses automatic rotation until reset. Zoom in and out change camera distance within configured limits. Reset restores the configured view and automatic rotation setting. Controls use the menu JSON layout and never capture presses on other controls.
+
+Existing owners / reuse map: MenuAvatarPreview owns the preview camera and player, drawMainMenu owns menu actions, GuiLayout owns button presentation, and UiInputOwnership owns pointer routing.
+
+Good events: gui.avatar_preview.viewport reports matching projection and viewport dimensions on change, gui.avatar_preview.drag reports completed drag and angle change, and gui.avatar_preview.view reports zoom and reset. Bad conditions: mismatched aspect, zoom outside configured bounds, or a drag started over another control. Projection aspect must match viewport aspect within 0.001; reset restores default zoom and rotation within one frame. Verify on resized and widescreen windows with the live journal and visual review.
+
+Decision log 2026-12-17 — issue-b901e7815787. Add direct preview inspection and zoom/reset controls, and use the viewport dimensions for projection to preserve proportions as requested.

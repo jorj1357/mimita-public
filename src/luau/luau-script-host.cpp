@@ -70,6 +70,7 @@
 #include "game/window-bridge-module.h"
 #include "impact/impact-system.h"
 #include "input/input-router.h"
+#include "gui/ui-scale.h"
 #include "render/post-fx.h"
 #include "replay/replay.h"
 #include "replay/video-project-store.h"
@@ -4082,6 +4083,30 @@ int api_actor_apply_damage(lua_State* L)
     return 2;
 }
 
+int api_ui_get_scale(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "ui.get_scale")) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushnumber(L, UiScale::current());
+    return 1;
+}
+
+int api_ui_set_scale(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "ui.set_scale")) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const double requested = luaL_checknumber(L, 1);
+    const float actual = UiScale::set(static_cast<float>(requested), "lua", true);
+    lua_pushnumber(L, actual);
+    return 1;
+}
+
 int api_ui_notify(lua_State* L)
 {
     Script* script = t_script;
@@ -7876,6 +7901,8 @@ const ApiFunctionDef kApiFunctions[] = {
     {"actor", "grab", api_actor_grab},
     {"actor", "release", api_actor_release},
     {"actor", "throw", api_actor_throw},
+    {"ui", "get_scale", api_ui_get_scale},
+    {"ui", "set_scale", api_ui_set_scale},
     {"ui", "notify", api_ui_notify},
     {"ui", "damage_number", api_ui_damage_number},
     {"ui", "announce", api_ui_announce},

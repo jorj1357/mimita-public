@@ -901,6 +901,81 @@
       "proof_event": "luau.client.presentation"
     },
     {
+      "name": "ui.get_scale",
+      "version": "1",
+      "namespace": "ui",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "ui.get_scale",
+      "permission": "ui.get_scale",
+      "args": [],
+      "result": "scale: number",
+      "returns": "scale: number",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/gui/ui-scale.cpp -> UiScale; src/luau/luau-script-host.cpp -> mimita.ui",
+      "description": "Read the current global UI scale factor (0.5-3.0, 1.0 = 100%).",
+      "authority": "local presentation / user preference (client or editor)",
+      "failure": "returns nil and emits denial events when not granted or invalid",
+      "side_effects": "none",
+      "reversibility": "reversible via ui.set_scale",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.api.call",
+        "creative.capability.called",
+        "creative.capability.denied"
+      ],
+      "example": "mimita.ui.get_scale()",
+      "remote_safe": false,
+      "proof_event": "luau.api.call",
+      "date_added": "2026-12-17"
+    },
+    {
+      "name": "ui.set_scale",
+      "version": "1",
+      "namespace": "ui",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "ui.set_scale",
+      "permission": "ui.set_scale",
+      "args": [
+        {
+          "name": "scale",
+          "type": "number",
+          "required": true,
+          "default": null,
+          "description": "0.5-3.0 (clamped; 1.5 = 150%)"
+        }
+      ],
+      "result": "scale: number",
+      "returns": "scale: number",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/gui/ui-scale.cpp -> UiScale; src/luau/luau-script-host.cpp -> mimita.ui",
+      "description": "Set the global UI scale factor (0.5-3.0), apply it live to all native/Lua UI and persist the preference.",
+      "authority": "local presentation / user preference (client or editor)",
+      "failure": "returns nil and emits denial events when not granted or invalid",
+      "side_effects": "updates global UI scale immediately and writes config/gui/ui-settings.json",
+      "reversibility": "reversible via ui.set_scale",
+      "persistent_state": true,
+      "emitted_events": [
+        "luau.api.call",
+        "creative.capability.called",
+        "creative.capability.denied",
+        "ui.scale.changed"
+      ],
+      "example": "mimita.ui.set_scale(1.5)",
+      "remote_safe": false,
+      "proof_event": "luau.api.call",
+      "date_added": "2026-12-17"
+    },
+    {
       "name": "sound.broadcast",
       "version": "1",
       "namespace": "sound",
