@@ -748,3 +748,9 @@ preview failures, 17 previews completed, max queue depth 1, max outstanding 1,
 max latency 2682 ms, main-thread request max 0.043 ms / poll max 0.257 ms,
 working set 254 MB / peak 264 MB. Result:
 `docs/evidence/creative-c07/video_editor_slice_v1-gen1355-final-result.json`.
+
+**Human Gate 2 launch (in progress).** Visible isolated run **`20261217_102410`**
+(gen 1355, script hash `b1ca9712…644d`) was launched after the clean proofs and
+navigated Main Menu → Create → Video into a fresh `video-video` editor project;
+it is left online for the owner's structured human testing. This launch is not
+acceptance; record verbatim feedback and failures before claiming Gate 2.

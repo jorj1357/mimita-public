@@ -73,4 +73,4 @@ User (`issue-54de55cb8e5e`, `issue-56cb9a62608a`) asked to claim the remaining s
 # Agent handoff context
 
 - Owner: `creative-stability-coordinator` (issues `issue-54de55cb8e5e`, `issue-56cb9a62608a`). Current canonical generation 1355; script hash `b1ca9712346981d1e021a1b8f97526aac8b9c879c0c122a36bf86a2ffdf4644d`. Do not redo root-cause/fix/proofs.
-- Next exact step: launch current-editor visible session for structured human Gate 2 testing; collect verbatim friction and real usage evidence; then continue ranked C07 UX/inspector/gizmo/perf work per recovery report.
+- Next exact step: visible isolated run `20261217_102410` on gen 1355 was launched with the editor open (fresh `video-video` project) and left online for structured human Gate 2 testing; collect verbatim friction and real usage evidence, then continue ranked C07 UX/inspector/gizmo/perf work per recovery report.
