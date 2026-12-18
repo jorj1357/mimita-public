@@ -549,3 +549,12 @@ Decision log (2026-12-07, user context `ctx-f83b660f8d0a`, issue
 Rationale: VS Code and the in-game editor must edit the same understandable
 files without splitting version history or risking existing creations. This
 path is a desired contract and has not been implemented or runtime-proven.
+
+## Map editor authoring cross-reference — 2026-12-18
+
+The canonical consolidated Map Editor requirements ledger lives in
+`docs/specs/entity-editor/entity-editor.md` (“Canonical Map Editor requirements
+ledger — 2026-12-18”). World projects remain the sole persistence/version owner
+for authored map appearance, hierarchy, visibility, deletion overrides and
+folders; editor slices must preserve project revisions, stable IDs and world
+transforms.

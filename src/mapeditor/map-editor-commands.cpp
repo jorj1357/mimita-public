@@ -386,9 +386,16 @@ void registerMapEditorCommands()
                     return;
                 }
                 try {
-                    editor.setSelectedSurfaceColor(glm::vec4(
-                        std::stof(args[1]), std::stof(args[2]),
-                        std::stof(args[3]), std::stof(args[4])));
+                    float r = std::stof(args[1]);
+                    float g = std::stof(args[2]);
+                    float b = std::stof(args[3]);
+                    const float a = std::stof(args[4]);
+                    // Owner-facing RGB is 0..255; keep legacy normalized 0..1
+                    // inputs working when no component exceeds 1.
+                    if (r > 1.0f || g > 1.0f || b > 1.0f) {
+                        r /= 255.0f; g /= 255.0f; b /= 255.0f;
+                    }
+                    editor.setSelectedSurfaceColor(glm::vec4(r, g, b, a));
                 } catch (const std::exception&) {
                     Terminal::instance().addLog("[MAPEDIT] invalid color");
                 }

@@ -12,3 +12,7 @@ Agent: `human-usability-wave`. Wave 2 offline/runtime verification: `test_human_
 ## Wave 2 final proof update — 2026-12-17T19:46:00-05:00
 
 Agent: `human-usability-wave`. Final gen1381 C07 run `20261218_004120` PASS 67/67 confirmed on the final build.
+
+## Map editor Phase A / first slice update — 2026-12-18T04:30:00-05:00
+
+Agent: `human-usability-wave`. Added `devscripts/scenarios/map_editor_slice_v1.json` and `devscripts/quality/test_map_editor_slice.py` (11 mutations) for the first map editor slice; canonical verification matrix remains in the entity-editor ledger `R-MAP-EDITOR-VERIFY-01`.

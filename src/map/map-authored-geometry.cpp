@@ -722,6 +722,7 @@ void appendAuthoredChunkParts(World& world, const MapObjectiveConfig& config)
             block.materialPreset = part.materialPreset;
             block.color = part.color;
             block.opacity = part.opacity;
+            block.visible = part.visible;
             block.collision = part.collision;
             block.anchored = part.anchored;
             for (int face = 0; face < 6; ++face)
@@ -800,6 +801,7 @@ uint64_t authoredGeometrySignatureImpl(const MapObjectiveConfig& config,
         for (const std::string& face : block.faceMaterials)
             hashString(hash, face);
         hashPod(hash, block.enabled);
+        hashPod(hash, block.visible);
     }
 
     for (const AuthoredChunk& chunk : config.chunks) {
@@ -1476,7 +1478,8 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
 
     size_t added = 0;
     for (const AuthoredBlock& block : config.blocks) {
-        if (!block.enabled || !finiteVec(block.position) || !finiteVec(block.size))
+        if (!block.enabled || !block.visible ||
+            !finiteVec(block.position) || !finiteVec(block.size))
             continue;
         if (block.size.x <= 0.0001f || block.size.y <= 0.0001f || block.size.z <= 0.0001f)
             continue;
@@ -1906,7 +1909,8 @@ bool applyAuthoredMapGeometryHeadless(MimitaNet::HeadlessWorld& world,
     gHeadlessBlockTailCount = 0;
     size_t added = 0;
     for (const AuthoredBlock& block : config.blocks) {
-        if (!block.enabled || !finiteVec(block.position) || !finiteVec(block.size))
+        if (!block.enabled || !block.visible ||
+            !finiteVec(block.position) || !finiteVec(block.size))
             continue;
         if (block.size.x <= 0.0001f || block.size.y <= 0.0001f || block.size.z <= 0.0001f)
             continue;

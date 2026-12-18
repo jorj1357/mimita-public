@@ -14,3 +14,7 @@ Implemented MimitaProjectCatalog over C01 creative-projects + WorldProjects + le
 ## Wave 2 verification update — 2026-12-17T19:45:00-05:00
 
 Agent: `human-usability-wave`. Gen1381 `human_usability_v2` run `20261218_003842` PASS 13/13 created and listed probe video/map; fresh-process `persistence_verify_v1` run `20261218_003910` PASS 4/4. `WorldProjectStore::listProjects` snapshots directory names with ENOENT retry to prevent browser list failures during concurrent project changes. Probe entries remain filtered from default human scope and visible with `project_catalog all`.
+
+## Map editor Phase A / first slice update — 2026-12-18T04:30:00-05:00
+
+Agent: `human-usability-wave`. Map editor starter geometry override path fixed for GLB objects: visible and deleted overrides now effective; block visibility persisted and respected in render/collision/picking. Details in `docs/specs/entity-editor/entity-editor.md` ledger and current changelog.

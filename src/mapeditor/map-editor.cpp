@@ -1207,7 +1207,7 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
         }
     }
     for (const auto& block : config.blocks) {
-        if (!block.enabled) continue;
+        if (!block.enabled || !block.visible) continue;
         float distance = 0.0f;
         if (rayOBB(origin, direction, block.position, block.size,
                    block.rotationEuler, distance) && distance < best) {
@@ -1260,6 +1260,10 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
     }
     if (mimita::game::worldPtr()) {
         for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
+            const MapGLBObjectOverride* override =
+                MapConfigRegistry::instance().findGLBObjectOverride(object.id);
+            if (object.hidden || (override && (override->deleted || !override->visible)))
+                continue;
             float distance = 0.0f;
             if (rayAABB(origin, direction, object.boundsMin, object.boundsMax,
                         distance) && distance < best) {
@@ -1510,7 +1514,8 @@ bool MapEditor::rayEditorSurface(const glm::vec3& origin,
     float best = std::numeric_limits<float>::max();
     bool found = false;
     for (const AuthoredBlock& block : MapConfigRegistry::instance().current().blocks) {
-        if (!block.enabled || isSelected({EditorObjectKind::Block, block.id})) continue;
+        if (!block.enabled || !block.visible ||
+            isSelected({EditorObjectKind::Block, block.id})) continue;
         float t = 0.0f;
         if (!rayOBB(origin, direction, block.position, block.size,
                     block.rotationEuler, t) || t < 0.0f || t >= best) continue;
@@ -1585,7 +1590,8 @@ bool MapEditor::findVertexSnap(const glm::vec3& sourceWorld,
         }
     };
     for (const AuthoredBlock& block : MapConfigRegistry::instance().current().blocks) {
-        if (!block.enabled || isSelected({EditorObjectKind::Block, block.id})) continue;
+        if (!block.enabled || !block.visible ||
+            isSelected({EditorObjectKind::Block, block.id})) continue;
         const glm::quat q = MimitaEditor::eulerXyzDegreesToQuat(block.rotationEuler);
         for (int corner = 0; corner < 8; ++corner) {
             const glm::vec3 local((corner & 1 ? 1.0f : -1.0f) * block.size.x * 0.5f,
@@ -1759,10 +1765,21 @@ glm::vec3 MapEditor::nearestWorldVertex(const glm::vec3& nearPoint, float maxDis
     return bestVertex;
 }
 
+static bool mapEditorShiftInvertsSnap()
+{
+    return InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
+           InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT);
+}
+
+static bool mapEditorEffectiveSnap(bool configured)
+{
+    return mapEditorShiftInvertsSnap() ? !configured : configured;
+}
+
 glm::vec3 MapEditor::applySnap(const glm::vec3& position)
 {
     mSnapTargetValid = false;
-    if (mVertexSnap) {
+    if (mapEditorEffectiveSnap(mVertexSnap)) {
         const glm::vec3 vertex = nearestWorldVertex(position, kVertexSnapRadius);
         if (glm::length(vertex - position) < kVertexSnapRadius) {
             mSnapTarget = vertex;
@@ -1773,7 +1790,7 @@ glm::vec3 MapEditor::applySnap(const glm::vec3& position)
     const bool ctrl =
         InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
         InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL);
-    if (mGridSnap || ctrl) {
+    if (mapEditorEffectiveSnap(mGridSnap) || ctrl) {
         const float grid = std::max(0.01f, mSnapGrid);
         const glm::vec3 snapped = glm::round(position / grid) * grid;
         mSnapTarget = snapped;
@@ -1948,7 +1965,7 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
     if (mDrag.mode == DragMode::None) return;
     const auto applyDelta = [&](glm::vec3 delta) {
         bool vertexSnapped = false;
-        if (mDrag.hasSourceVertex && mVertexSnap) {
+        if (mDrag.hasSourceVertex && mapEditorEffectiveSnap(mVertexSnap)) {
             const glm::vec3 tentativeSource = mDrag.originalPositions.front() +
                 delta + mDrag.sourceVertexOffset;
             const glm::vec3 tentativeSourceWorld = tentativeSource;
@@ -2000,7 +2017,7 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
                 mVertexTargetValid = false;
             }
         }
-        if (mGridSnap && !vertexSnapped) {
+        if (mapEditorEffectiveSnap(mGridSnap) && !vertexSnapped) {
             const glm::vec3 target = mDrag.gizmoPivot + delta;
             const float g = std::max(0.001f, mSnapGrid);
             const glm::vec3 snapped = glm::round(target / g) * g;
@@ -2029,7 +2046,7 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
         if (!mDrag.hasSurfacePoint || !haveRay) return;
         glm::vec3 point(0.0f), normal(0.0f);
         bool hit = false;
-        if (mSurfaceSnap &&
+        if (mapEditorEffectiveSnap(mSurfaceSnap) &&
             rayEditorSurface(rayOrigin, rayDir, point, normal)) {
             hit = true;
         } else {
@@ -2058,7 +2075,7 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
         if (mDrag.mode == DragMode::ScaleUniform) {
             const float original = std::max(0.05f, mDrag.originalSizes.front()[axis]);
             float newAxisSize = std::max(0.05f, original + mDrag.axisSign * d);
-            if (mScaleSnap) {
+            if (mapEditorEffectiveSnap(mScaleSnap)) {
                 newAxisSize = std::max(0.05f, MimitaEditor::snapScalar(
                     newAxisSize, mScaleSnapGrid));
             }
@@ -2096,7 +2113,7 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
                                                      sizeDelta, centerShift);
                 }
                 float newSize = std::max(0.05f, size[axis] + sizeDelta);
-                if (mScaleSnap)
+                if (mapEditorEffectiveSnap(mScaleSnap))
                     newSize = std::max(0.05f, MimitaEditor::snapScalar(
                         newSize, mScaleSnapGrid));
                 const float actualDelta = newSize - size[axis];
@@ -2129,8 +2146,17 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
             current - mDrag.rotateLastAngle);
         mDrag.rotateLastAngle = current;
         float degrees = glm::degrees(mDrag.rotateAccumulated);
-        if (mAngleSnap)
+        if (mapEditorEffectiveSnap(mAngleSnap))
             degrees = MimitaEditor::snapScalar(degrees, mAngleSnapDegrees);
+        mDrag.lastRotationDegrees = degrees;
+        {
+            float normalized = std::fmod(degrees, 360.0f);
+            if (normalized < 0.0f) normalized += 360.0f;
+            char feedback[64];
+            std::snprintf(feedback, sizeof(feedback), "rotate %.1f deg",
+                          normalized);
+            mStatus = feedback;
+        }
         const glm::quat dq = glm::angleAxis(
             glm::radians(degrees), glm::normalize(mDrag.gizmoAxis));
         for (size_t i = 0; i < mDrag.refs.size(); ++i) {
@@ -2771,6 +2797,26 @@ void MapEditor::deleteSelection()
         } else if (ref.kind == EditorObjectKind::Block) {
             MapConfigRegistry::instance().deleteBlock(ref.id);
             deleted.push_back({"block", ref.id, "", 0, 0, 0});
+        } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+            MapGLBObject* object = mapObjectFor(ref);
+            if (!object) continue;
+            MapConfigRegistry& reg = MapConfigRegistry::instance();
+            MapGLBObjectOverride* override =
+                reg.findGLBObjectOverrideMutable(ref.id);
+            if (!override) {
+                MapGLBObjectOverride created;
+                created.id = ref.id;
+                created.name = object->name;
+                created.position = glm::vec3(object->transform[3]);
+                reg.glbObjectsMutable().push_back(created);
+                override = &reg.glbObjectsMutable().back();
+            }
+            override->deleted = true;
+            override->visible = false;
+            override->collision = false;
+            object->hidden = true;
+            reg.markChanged();
+            deleted.push_back({"glb", ref.id, "", 0, 0, 0});
         } else if (ref.kind == EditorObjectKind::Vehicle) {
             MapConfigRegistry::instance().deleteVehicle(ref.id);
             deleted.push_back({"vehicle", ref.id, "", 0, 0, 0});
@@ -3048,6 +3094,11 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
     }
     if (mimita::game::worldPtr()) {
         for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
+            const MapGLBObjectOverride* override =
+                MapConfigRegistry::instance().findGLBObjectOverride(object.id);
+            if ((override && override->deleted) ||
+                (!override && object.hidden))
+                continue;
             if (matches(object.id + " " + object.name + " glb"))
                 out.push_back({EditorObjectKind::MapGLBObject, object.id});
         }
@@ -3362,18 +3413,40 @@ bool MapEditor::setSelectedVisible(bool visible)
     if (mSelection.empty()) return false;
     MapConfigRegistry& reg = MapConfigRegistry::instance();
     const EditorObjectRef ref = mSelection.front();
-    if (ChunkPart* part = chunkPartFor(ref)) {
+    bool handled = false;
+    if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
+        block && ref.kind == EditorObjectKind::Block) {
+        block->visible = visible;
+        handled = true;
+    } else if (ChunkPart* part = chunkPartFor(ref)) {
         part->visible = visible;
+        handled = true;
     } else if (ref.kind == EditorObjectKind::Chunk) {
-        bool found = false;
         for (AuthoredChunk& chunk : reg.chunksMutable()) {
             if (chunk.id != ref.id) continue;
             chunk.visible = visible;
-            found = true;
+            handled = true;
             break;
         }
-        if (!found) return false;
-    } else {
+    } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+        if (MapGLBObject* object = mapObjectFor(ref)) {
+            MapGLBObjectOverride* override =
+                reg.findGLBObjectOverrideMutable(ref.id);
+            if (!override) {
+                MapGLBObjectOverride created;
+                created.id = ref.id;
+                created.name = object->name;
+                created.position = glm::vec3(object->transform[3]);
+                reg.glbObjectsMutable().push_back(created);
+                override = &reg.glbObjectsMutable().back();
+            }
+            override->visible = visible;
+            object->hidden = !visible;
+            handled = true;
+        }
+    }
+    if (!handled) {
+        notify("visibility is not editable for this object");
         return false;
     }
     reg.markChanged();
@@ -3383,7 +3456,7 @@ bool MapEditor::setSelectedVisible(bool visible)
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map-editor.chunk.visibility.applied", ref.id,
-        "authored chunk/part visibility applied", 0,
+        "authored object visibility applied", 0,
         {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
          {"kind", kindName(ref.kind)}, {"id", ref.id}, {"visible", visible},
          {"revision", reg.revision()}, {"result", "applied"}},
@@ -3463,23 +3536,28 @@ bool MapEditor::setSelectedSurfaceColor(const glm::vec4& color)
 {
     if (mSelection.empty()) return false;
     MapConfigRegistry& reg = MapConfigRegistry::instance();
-    const EditorObjectRef ref = mSelection.front();
-    if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
-        block && ref.kind == EditorObjectKind::Block) {
-        block->color = color;
-    } else if (ChunkPart* part = chunkPartFor(ref)) {
-        part->color = color;
-    } else {
-        return false;
+    std::vector<std::string> applied;
+    for (const EditorObjectRef& ref : mSelection) {
+        if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
+            block && ref.kind == EditorObjectKind::Block) {
+            block->color = color;
+            applied.push_back(ref.id);
+        } else if (ChunkPart* part = chunkPartFor(ref)) {
+            part->color = color;
+            applied.push_back(ref.id);
+        }
     }
+    if (applied.empty()) return false;
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
     if (dirty()) autosave();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.surface.applied", ref.id, "surface color applied", 0,
+        "map-editor.surface.applied", applied.front(),
+        "surface color applied to compatible selection", 0,
         {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
-         {"kind", kindName(ref.kind)}, {"id", ref.id},
+         {"kind", kindName(mSelection.front().kind)},
+         {"id", applied.front()}, {"applied_count", applied.size()},
          {"color_rgba", {color.r, color.g, color.b, color.a}},
          {"revision", reg.revision()}, {"result", "applied"}},
         __FILE__, __LINE__, __func__);
@@ -3491,23 +3569,29 @@ bool MapEditor::setSelectedOpacity(float opacity)
     if (mSelection.empty()) return false;
     opacity = std::clamp(opacity, 0.0f, 1.0f);
     MapConfigRegistry& reg = MapConfigRegistry::instance();
-    const EditorObjectRef ref = mSelection.front();
-    if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
-        block && ref.kind == EditorObjectKind::Block) {
-        block->opacity = opacity;
-    } else if (ChunkPart* part = chunkPartFor(ref)) {
-        part->opacity = opacity;
-    } else {
-        return false;
+    std::vector<std::string> applied;
+    for (const EditorObjectRef& ref : mSelection) {
+        if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
+            block && ref.kind == EditorObjectKind::Block) {
+            block->opacity = opacity;
+            applied.push_back(ref.id);
+        } else if (ChunkPart* part = chunkPartFor(ref)) {
+            part->opacity = opacity;
+            applied.push_back(ref.id);
+        }
     }
+    if (applied.empty()) return false;
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
     if (dirty()) autosave();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.surface.applied", ref.id, "surface opacity applied", 0,
+        "map-editor.surface.applied", applied.front(),
+        "surface opacity applied to compatible selection", 0,
         {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
-         {"kind", kindName(ref.kind)}, {"id", ref.id}, {"opacity", opacity},
+         {"kind", kindName(mSelection.front().kind)},
+         {"id", applied.front()}, {"applied_count", applied.size()},
+         {"opacity", opacity},
          {"revision", reg.revision()}, {"result", "applied"}},
         __FILE__, __LINE__, __func__);
     return true;
@@ -4555,6 +4639,55 @@ float MapEditor::cameraSpeedMultiplier() const
 void MapEditor::setCameraSpeedMultiplier(float multiplier)
 {
     mCameraSpeedMultiplier = std::clamp(multiplier, 0.01f, 1000.0f);
+}
+
+void MapEditor::handleScroll(double yOffset)
+{
+    if (!mActive || yOffset == 0.0) return;
+    if (wantsTextInput()) return;
+    const bool rightDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
+    if (rightDown) {
+        const float before = cameraSpeedMultiplier();
+        const float factor = std::pow(1.15f, static_cast<float>(yOffset));
+        setCameraSpeedMultiplier(before * factor);
+        const float after = cameraSpeedMultiplier();
+        notify("camera speed " + std::to_string(after).substr(0, 5));
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.camera.speed", mapId(),
+            "RMB + wheel adjusted editor camera movement speed", 0,
+            nlohmann::json{{"wheel_delta", yOffset}, {"before", before},
+                           {"after", after}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+    glm::vec3 rayOrigin(0.0f), rayDir(0.0f);
+    if (!rayFromCursor(rayOrigin, rayDir)) return;
+    glm::vec3 pivot = selectionCenter();
+    float pivotT = glm::dot(pivot - rayOrigin, rayDir);
+    glm::vec3 hitPoint(0.0f), hitNormal(0.0f);
+    if (rayEditorSurface(rayOrigin, rayDir, hitPoint, hitNormal)) {
+        pivot = hitPoint;
+    } else if (!mSelection.empty() && pivotT > 0.05f) {
+        pivot = rayOrigin + rayDir * pivotT;
+    } else {
+        pivot = rayOrigin + rayDir * 10.0f;
+    }
+    const float factor = std::clamp(
+        std::pow(0.85f, static_cast<float>(yOffset)), 0.1f, 10.0f);
+    const glm::vec3 before = THE_CAMERA.pos;
+    THE_CAMERA.pos = pivot + (THE_CAMERA.pos - pivot) * factor;
+    THE_CAMERA.firstMouse = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.camera.zoom", mapId(),
+        "wheel zoom moved editor camera toward cursor pivot", 0,
+        nlohmann::json{{"wheel_delta", yOffset}, {"factor", factor},
+                       {"pivot", {pivot.x, pivot.y, pivot.z}},
+                       {"before", {before.x, before.y, before.z}},
+                       {"after", {THE_CAMERA.pos.x, THE_CAMERA.pos.y,
+                                  THE_CAMERA.pos.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 void MapEditor::setMapTool(int mode)
@@ -7569,15 +7702,70 @@ void MapEditor::updateBoxSelection()
     collectEditorObjects(objects);
     mSelection.clear();
     for (const EditorObjectRef& ref : objects) {
-        float sx = 0.0f;
-        float sy = 0.0f;
-        if (!DebugVis::projectToScreen(THE_CAMERA, objectPosition(ref), sx, sy))
+        const glm::vec3 center = objectPosition(ref);
+        glm::vec3 half(0.5f);
+        if (const AuthoredBlock* block = blockFor(ref)) {
+            half = block->size * 0.5f;
+        } else if (const ChunkPart* part = chunkPartFor(ref)) {
+            half = part->size * 0.5f;
+        } else if (const MapGLBObject* object = mapObjectFor(ref)) {
+            half = glm::max((object->boundsMax - object->boundsMin) * 0.5f,
+                            glm::vec3(0.1f));
+            const glm::vec3 glbCenter = (object->boundsMax + object->boundsMin) * 0.5f;
+            float boxMinX = std::numeric_limits<float>::max();
+            float boxMaxX = std::numeric_limits<float>::lowest();
+            float boxMinY = std::numeric_limits<float>::max();
+            float boxMaxY = std::numeric_limits<float>::lowest();
+            bool anyProjected = false;
+            for (int i = 0; i < 8; ++i) {
+                const glm::vec3 corner = glbCenter + glm::vec3(
+                    (i & 1) ? half.x : -half.x,
+                    (i & 2) ? half.y : -half.y,
+                    (i & 4) ? half.z : -half.z);
+                float sx = 0.0f, sy = 0.0f;
+                if (!DebugVis::projectToScreen(THE_CAMERA, corner, sx, sy)) continue;
+                anyProjected = true;
+                boxMinX = std::min(boxMinX, sx); boxMaxX = std::max(boxMaxX, sx);
+                boxMinY = std::min(boxMinY, sy); boxMaxY = std::max(boxMaxY, sy);
+            }
+            if (anyProjected && boxMaxX >= minX && boxMinX <= maxX &&
+                boxMaxY >= minY && boxMinY <= maxY)
+                mSelection.push_back(ref);
             continue;
-        if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY)
+        } else if (const MapEntity* entity = entityFor(ref)) {
+            half = glm::max(entity->size * 0.5f, glm::vec3(std::max(0.45f, entity->radius)));
+        } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+            half = glm::max(goal->halfExtents, glm::vec3(0.1f));
+        } else if (const MapVehicleSpawn* vehicle = vehicleFor(ref)) {
+            half = glm::vec3(2.5f, 1.5f, 0.75f);
+        }
+        float boxMinX = std::numeric_limits<float>::max();
+        float boxMaxX = std::numeric_limits<float>::lowest();
+        float boxMinY = std::numeric_limits<float>::max();
+        float boxMaxY = std::numeric_limits<float>::lowest();
+        bool anyProjected = false;
+        glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+        if (const AuthoredBlock* block = blockFor(ref))
+            rotation = MimitaEditor::eulerXyzDegreesToQuat(block->rotationEuler);
+        else if (const ChunkPart* part = chunkPartFor(ref))
+            rotation = MimitaEditor::eulerXyzDegreesToQuat(part->rotationEuler);
+        for (int i = 0; i < 8; ++i) {
+            const glm::vec3 local((i & 1) ? half.x : -half.x,
+                                  (i & 2) ? half.y : -half.y,
+                                  (i & 4) ? half.z : -half.z);
+            const glm::vec3 corner = center + MimitaEditor::rotateVector(rotation, local);
+            float sx = 0.0f, sy = 0.0f;
+            if (!DebugVis::projectToScreen(THE_CAMERA, corner, sx, sy)) continue;
+            anyProjected = true;
+            boxMinX = std::min(boxMinX, sx); boxMaxX = std::max(boxMaxX, sx);
+            boxMinY = std::min(boxMinY, sy); boxMaxY = std::max(boxMaxY, sy);
+        }
+        if (!anyProjected) continue;
+        if (boxMaxX >= minX && boxMinX <= maxX &&
+            boxMaxY >= minY && boxMinY <= maxY)
             mSelection.push_back(ref);
     }
 }
-
 void MapEditor::finishBoxSelection()
 {
     updateBoxSelection();
@@ -7738,25 +7926,31 @@ void MapEditor::focusSelection()
 {
     if (mSelection.empty()) return;
     const glm::vec3 center = selectionCenter();
-    float radius = 1.0f;
-    const EditorObjectRef& ref = mSelection.front();
-    if (ref.kind == EditorObjectKind::MapGLBObject) {
-        if (const MapGLBObject* object = mapObjectFor(ref)) {
-            const glm::vec3 extent = (object->boundsMax - object->boundsMin) * 0.5f;
-            radius = std::max({extent.x, extent.y, extent.z, 0.5f});
+    float radius = 0.5f;
+    for (const EditorObjectRef& ref : mSelection) {
+        const glm::vec3 position = objectPosition(ref);
+        float objectRadius = 0.5f;
+        if (ref.kind == EditorObjectKind::MapGLBObject) {
+            if (const MapGLBObject* object = mapObjectFor(ref)) {
+                const glm::vec3 extent = (object->boundsMax - object->boundsMin) * 0.5f;
+                objectRadius = std::max({extent.x, extent.y, extent.z, 0.25f});
+            }
+        } else if (const AuthoredBlock* block = blockFor(ref)) {
+            objectRadius = glm::length(block->size) * 0.5f;
+        } else if (const ChunkPart* part = chunkPartFor(ref)) {
+            objectRadius = glm::length(part->size) * 0.5f;
+        } else if (const MapEntity* entity = entityFor(ref)) {
+            objectRadius = std::max({entity->size.x, entity->size.y,
+                                     entity->size.z, entity->radius, 0.5f});
+        } else if (ref.kind == EditorObjectKind::BombSite) {
+            if (const BombSite* site = MapConfigRegistry::instance().findSite(ref.id))
+                objectRadius = std::max(site->radius, 0.5f);
+        } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+            objectRadius = glm::length(goal->halfExtents) * 0.5f;
+        } else if (const PayloadRoutePoint* route = routeFor(ref)) {
+            objectRadius = std::max(route->radius, 0.5f);
         }
-    } else if (const AuthoredBlock* block = blockFor(ref)) {
-        radius = std::max({block->size.x, block->size.y, block->size.z, 0.5f}) * 0.5f;
-    } else if (const MapEntity* entity = entityFor(ref)) {
-        radius = std::max({entity->size.x, entity->size.y, entity->size.z, entity->radius, 0.5f});
-    } else if (ref.kind == EditorObjectKind::BombSite) {
-        if (const BombSite* site = MapConfigRegistry::instance().findSite(ref.id))
-            radius = std::max(site->radius, 0.5f);
-    } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
-        radius = std::max({goal->halfExtents.x, goal->halfExtents.y,
-                           goal->halfExtents.z, 0.5f});
-    } else if (const PayloadRoutePoint* route = routeFor(ref)) {
-        radius = std::max(route->radius, 0.5f);
+        radius = std::max(radius, glm::length(position - center) + objectRadius);
     }
     const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
     const float halfFov = glm::radians(std::max(1.0f, THE_CAMERA.fov) * 0.5f);
@@ -7764,9 +7958,17 @@ void MapEditor::focusSelection()
         radius / std::max(0.01f, std::tan(halfFov)) * cfg.focusPadding);
     THE_CAMERA.pos = center - THE_CAMERA.front * distance;
     THE_CAMERA.firstMouse = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.camera.focus", mapId(), "camera framed selection bounds", 0,
+        nlohmann::json{{"selection_count", mSelection.size()},
+                       {"center", {center.x, center.y, center.z}},
+                       {"radius_m", radius}, {"distance_m", distance},
+                       {"camera_pos", {THE_CAMERA.pos.x, THE_CAMERA.pos.y,
+                                       THE_CAMERA.pos.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
     notify("framed " + describeSelection());
 }
-
 void MapEditor::handleEscape()
 {
     // One Escape edge can arrive through both the host/agent key dispatch and
@@ -9828,6 +10030,9 @@ void MapEditor::renderWorld(Camera& camera)
 
     if (mimita::game::worldPtr()) {
         for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
+            const MapGLBObjectOverride* override =
+                MapConfigRegistry::instance().findGLBObjectOverride(object.id);
+            if (override && override->deleted) continue;
             const bool selected = isSelected({EditorObjectKind::MapGLBObject, object.id});
             const bool hovered = mHoverValid && mHover.kind == EditorObjectKind::MapGLBObject &&
                                  mHover.id == object.id;
@@ -9848,11 +10053,15 @@ void MapEditor::renderWorld(Camera& camera)
         if (!block.enabled) continue;
         const bool selected = isSelected({EditorObjectKind::Block, block.id});
         const glm::vec4 color = selected ? glm::vec4(1, 0.9f, 0.2f, 1)
-            : withAlpha(glm::vec4(0.3f, 0.85f, 1, cfg.blockWireAlpha),
-                        cfg.blockAlpha);
+            : block.visible
+                ? withAlpha(glm::vec4(0.3f, 0.85f, 1, cfg.blockWireAlpha),
+                            cfg.blockAlpha)
+                : glm::vec4(0.55f, 0.55f, 0.6f, 0.35f);
         drawOrientedBox(camera, block.position, block.size, block.rotationEuler, color);
+        const std::string label = block.visible ? block.id
+                                                : (block.id + " [hidden]");
         DebugVis::drawWorldLabel(block.position + glm::vec3(0, 0, block.size.z * 0.5f + 0.4f),
-            block.id.c_str(), color);
+            label.c_str(), color);
     }
 
     for (const auto& vehicle : config.vehicles) {
@@ -10377,7 +10586,8 @@ void MapEditor::renderUI(GLFWwindow* window)
             rotation = block->rotationEuler;
             scale = block->size;
             details = block->shape + " material=" +
-                (block->material.empty() ? "default" : block->material);
+                (block->material.empty() ? "default" : block->material) +
+                " visible=" + (block->visible ? "1" : "0");
         } else if (const MapVehicleSpawn* vehicle = vehicleFor(ref)) {
             rotation.z = glm::degrees(vehicle->yaw);
             if (const VehicleSpec* spec =
@@ -10428,7 +10638,11 @@ void MapEditor::renderUI(GLFWwindow* window)
             for (int i = 0; i < 3; ++i)
                 if (scale[i] > 1e-5f) rotationBasis[i] /= scale[i];
             rotation = glm::degrees(glm::eulerAngles(glm::quat_cast(rotationBasis)));
-            details = object->name + " verts=" + std::to_string(object->vertexCount);
+            const MapGLBObjectOverride* override =
+                MapConfigRegistry::instance().findGLBObjectOverride(ref.id);
+            const bool glbVisible = override ? override->visible : true;
+            details = object->name + " verts=" + std::to_string(object->vertexCount) +
+                " visible=" + (glbVisible ? "1" : "0");
         } else if (const ChunkPart* part = chunkPartFor(ref)) {
             rotation = part->rotationEuler;
             scale = part->size;
@@ -10514,6 +10728,7 @@ void MapEditor::renderUI(GLFWwindow* window)
             if (const AuthoredBlock* block = blockFor(ref)) {
                 collision = block->collision;
                 anchored = block->anchored;
+                visible = block->visible;
                 materialPreset = block->materialPreset;
             } else if (const ChunkPart* part = chunkPartFor(ref)) {
                 collision = part->collision;
@@ -10528,7 +10743,8 @@ void MapEditor::renderUI(GLFWwindow* window)
                           visible ? "1" : "0",
                           materialPreset.empty() ? "custom" : materialPreset.c_str());
             uiDrawText(flags, px + 12.0f, propY + 197.0f, cfg.rowScale, dim);
-            if (ref.kind == EditorObjectKind::ChunkPart) {
+            if (ref.kind == EditorObjectKind::ChunkPart ||
+                ref.kind == EditorObjectKind::Block) {
                 uiDrawText("uv", px + 12.0f, propY + 221.0f, cfg.rowScale, dim);
                 for (int i = 0; i < 2; ++i) {
                     char id[48];
@@ -10543,8 +10759,42 @@ void MapEditor::renderUI(GLFWwindow* window)
                         window, id, field, mPropertyUvScale[i], options);
                 }
             }
+            glm::vec4 surfaceColor(1.0f);
+            float surfaceOpacity = 1.0f;
+            if (const AuthoredBlock* block = blockFor(ref)) {
+                surfaceColor = block->color;
+                surfaceOpacity = block->opacity;
+            } else if (const ChunkPart* part = chunkPartFor(ref)) {
+                surfaceColor = part->color;
+                surfaceOpacity = part->opacity;
+            }
+            float rgb[3] = {surfaceColor.r * 255.0f,
+                            surfaceColor.g * 255.0f,
+                            surfaceColor.b * 255.0f};
+            const char* rgbLabels[3] = {"R", "G", "B"};
+            const float rgbW = (pw - 44.0f) / 3.0f;
+            bool rgbChanged = false;
+            for (int i = 0; i < 3; ++i) {
+                char sliderId[40];
+                std::snprintf(sliderId, sizeof(sliderId),
+                              "mapeditor_part_rgb_%d", i);
+                if (uiSlider(window, rgbLabels[i],
+                             {px + 10.0f + i * (rgbW + 6.0f), propY + 243.0f,
+                              rgbW, 22.0f}, &rgb[i], 0.0f, 255.0f)) {
+                    rgbChanged = true;
+                }
+            }
+            if (rgbChanged) {
+                setSelectedSurfaceColor({rgb[0] / 255.0f, rgb[1] / 255.0f,
+                                         rgb[2] / 255.0f, surfaceColor.a});
+            }
+            if (uiSlider(window, "Opacity", {px + 10.0f, propY + 269.0f,
+                                             pw - 20.0f, 22.0f},
+                         &surfaceOpacity, 0.0f, 1.0f)) {
+                setSelectedOpacity(surfaceOpacity);
+            }
             const float flagW = (pw - 32.0f) / 3.0f;
-            const float flagY = propY + 247.0f;
+            const float flagY = propY + 299.0f;
             if (uiButton(window, collision ? "Collide: ON" : "Collide: OFF",
                          {px + 8.0f, flagY, flagW, 20.0f},
                          {0.16f, 0.24f, 0.3f, 0.95f}, "mapeditor_collide_toggle",
@@ -10560,6 +10810,25 @@ void MapEditor::renderUI(GLFWwindow* window)
                          {0.16f, 0.24f, 0.3f, 0.95f}, "mapeditor_visible_toggle",
                          nullptr, nullptr, nullptr, nullptr, 0.22f).clicked)
                 setSelectedVisible(!visible);
+        } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+            const MapGLBObject* object = mapObjectFor(ref);
+            const MapGLBObjectOverride* override =
+                MapConfigRegistry::instance().findGLBObjectOverride(ref.id);
+            const bool visible = override ? override->visible : true;
+            uiDrawText("GLB node: visibility and deletion are authored overrides",
+                       px + 10.0f, propY + 169.0f, cfg.rowScale, dim);
+            if (object && uiButton(window, visible ? "Visible: ON" : "Visible: OFF",
+                         {px + 10.0f, propY + 197.0f, (pw - 28.0f) * 0.5f, 24.0f},
+                         {0.16f, 0.24f, 0.3f, 0.95f}, "mapeditor_glb_visible_toggle",
+                         nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                setSelectedVisible(!visible);
+            }
+            if (uiButton(window, "Delete", {px + 18.0f + (pw - 28.0f) * 0.5f,
+                          propY + 197.0f, (pw - 28.0f) * 0.5f, 24.0f},
+                         {0.45f, 0.18f, 0.18f, 0.95f}, "mapeditor_glb_delete",
+                         nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                deleteSelection();
+            }
         } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
             const float buttonY = propY + 166.0f;
             const float buttonW = (pw - 28.0f) * 0.5f;

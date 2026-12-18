@@ -171,6 +171,12 @@ void handleGameInputScroll(double xOffset, double yOffset, int mods) {
     }
     Terminal::instance().handleScroll(yOffset);
     UISys::gScrollYOffset = yOffset;
+    if (yOffset != 0.0 && MapEditor::instance().active() &&
+        !MapEditor::instance().wantsTextInput()) {
+        MapEditor::instance().handleScroll(yOffset);
+        UISys::gScrollYOffset = 0.0;
+        return;
+    }
     // A live world script may use the wheel as a tool input (grab distance).
     if (yOffset != 0.0 && LuauScriptHost::loaded()) {
         auto* context = ::mimita::game::mpContextPtr();

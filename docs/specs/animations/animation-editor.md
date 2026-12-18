@@ -301,3 +301,10 @@ belong in the linked issue.
   the authored limb pose, and its active-phase hitbox, sound, and effect
   references use the same project revision. Context `ctx-1e88c5f7b76c`,
   issue `issue-f671d8d149fd`.
+
+## Map editor integration cross-reference — 2026-12-18
+
+Shared numerical property widgets, gizmo conventions, selection/pivot rules and
+layout tokens introduced for the Map Editor (`docs/specs/entity-editor/entity-editor.md`,
+ledger 2026-12-18) are intended for reuse here. The Animation Editor retains its
+focus-scoped tool controls and does not change the main Map Editor tool.

@@ -88,6 +88,7 @@ public:
     bool wantsTextInput() const;
     float cameraSpeedMultiplier() const;
     void setCameraSpeedMultiplier(float multiplier);
+    void handleScroll(double yOffset);
     void setSnapEnabled(bool enabled);
     void setSnapIncrement(float meters);
     void setGridVisible(bool visible);
@@ -444,6 +445,7 @@ private:
         glm::vec2 rotateCenterScreen{0.0f};
         float rotateLastAngle = 0.0f;
         float rotateAccumulated = 0.0f;
+        float lastRotationDegrees = 0.0f;
         bool hasSurfacePoint = false;
         glm::vec3 surfacePoint{0.0f};
         glm::vec3 surfaceNormal{0.0f, 0.0f, 1.0f};

@@ -239,6 +239,7 @@ struct AuthoredBlock
     bool collision = true;
     bool anchored = true;
     bool enabled = true;
+    bool visible = true;
     std::vector<std::string> tags;
     std::string name;
 

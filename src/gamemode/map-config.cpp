@@ -194,7 +194,8 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
                                block.faceUvScale[5].x, block.faceUvScale[5].y}},
             {"collision", block.collision},
             {"anchored", block.anchored},
-            {"enabled", block.enabled}
+            {"enabled", block.enabled},
+            {"visible", block.visible}
         };
         if (block.shape == "profile")
         {
@@ -774,6 +775,7 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                             block.faceMaterials[face] = item["faces"][face].get<std::string>();
                 }
                 block.enabled = item.value("enabled", true);
+                block.visible = item.value("visible", true);
                 if (item.contains("tags") && item["tags"].is_array()) {
                     for (const auto& tag : item["tags"])
                         if (tag.is_string()) block.tags.push_back(tag.get<std::string>());

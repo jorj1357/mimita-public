@@ -1443,8 +1443,9 @@ void engineTickCamera(Engine& engine, float dt)
         float speed = GetPlayerSettings().freecamSpeed;
         if (MapEditor::instance().active())
             speed *= MapEditor::instance().cameraSpeedMultiplier();
-        if (InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
-            InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT)) speed *= 3.0f;
+        if (!MapEditor::instance().active() &&
+            (InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
+             InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT))) speed *= 3.0f;
         if (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
             InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL)) speed *= 0.3f;
         // Typed digits/letters belong to a focused field, never the camera.

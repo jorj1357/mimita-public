@@ -5,6 +5,12 @@
 **Latest commit:** see `git log -1` for the wave commit (`Implement human usability reliability and typography wave`).  
 **Gate 2:** NOT ACCEPTED
 
+## Map editor requirements wave — Phase A + first slice (2026-12-18)
+
+- **Phase A canonical spec complete:** `docs/specs/entity-editor/entity-editor.md` contains the consolidated Map Editor requirements ledger with 18 stable IDs and independent Specified/Implemented/Runtime verified/Visually verified/Human accepted/Deferred/Blocking dependency fields. Related specs cross-reference it; prior requirements preserved. Owner confirmations recorded: Shift inverts snap state; Alt+click selects child within grouped Model.
+- **First implementation slice (gen 1383):** block `visible` field persisted and respected in render/collision/picking; GLB override visibility/deletion (starter geometry path); inspector RGB/opacity/UV controls and multi-selection color/opacity; camera wheel zoom/RMB+wheel speed; multi-selection focus; partial-intersection box selection; Shift snap inversion; live rotation degree feedback. `map_editor_slice_v1` run `20261218_045002` **PASS 11/11**; `test_map_editor_slice.py` 11 mutations; existing gizmo/human-usability/ui-scale contracts pass. Evidence `docs/evidence/map-editor-phase-a-slice-20261218.md`.
+- **Still open per canonical ledger:** shared numerical widget, full appearance compositing/alpha/UV offset-rotation/repetition, picker thumbnails/search/sort/zoom, material presets/layers/faces and visual UV tool, Model hierarchy/folders/reparenting/lock/grouping/pivots/Alt+click child, actor/animation integration, JSON configurable windows, simulation reset workflows, rendered-pixel appearance matrix and human visual acceptance. Gate 2 NOT ACCEPTED.
+
 ## Wave 2 continuation (after commit `8f6570559`)
 
 - **Export disk/temp ownership**: investigated `temp-write-failed` (raw provider RGB files + composed RGB at 1080p; 1.77 GB at frame 58; prior volume ~1.8 GB free). Added early `insufficient-disk-space` preflight events/checks, RAII cleanup of `_c09/<job>` on every exit path, 24h stale `video-export-*` retention, frame/free-space details in `temp-write-failed`, and investigation doc `docs/investigations/2026-12-17-export-temp-disk-investigation.md`. Full provider-to-FFmpeg streaming still a follow-up; single-provider layers already overwrite in place.

@@ -1518,3 +1518,12 @@ Existing owners / reuse map: MenuAvatarPreview owns the preview camera and playe
 Good events: gui.avatar_preview.viewport reports matching projection and viewport dimensions on change, gui.avatar_preview.drag reports completed drag and angle change, and gui.avatar_preview.view reports zoom and reset. Bad conditions: mismatched aspect, zoom outside configured bounds, or a drag started over another control. Projection aspect must match viewport aspect within 0.001; reset restores default zoom and rotation within one frame. Verify on resized and widescreen windows with the live journal and visual review.
 
 Decision log 2026-12-17 — issue-b901e7815787. Add direct preview inspection and zoom/reset controls, and use the viewport dimensions for projection to preserve proportions as requested.
+
+
+## Map editor configurable GUI cross-reference — 2026-12-18
+
+`R-MAP-EDITOR-GUI-JSON-01` in `docs/specs/entity-editor/entity-editor.md` requires
+JSON-configurable Map Editor/editor window position, size, anchoring, visibility,
+resizing, collapsing and persistence, including the music player, with personal
+UI configuration separate from shared project content. Existing GUI layout
+hot-reload and profile-scoped settings remain the implementation owners.

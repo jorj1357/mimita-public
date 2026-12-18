@@ -176,3 +176,7 @@ Next: wait for build approval and publish
 ## Wave 2 verification update — 2026-12-17T19:45:00-05:00
 
 Agent: `human-usability-wave`. Gen1381 final fixes: UI scale JSON values serialized rounded to two decimals; My Creations rename row stacked and rows shortened to remove overlaps (gen1380 screenshot regression retained; gen1381 inspected). `human_usability_v1` 10/10, `ui_scale_v1` 13/13, v2 13/13 on gen1381.
+
+## Map editor Phase A / first slice update — 2026-12-18T04:30:00-05:00
+
+Agent: `human-usability-wave`. Phase A Map Editor ledger updated with owner-approved Shift snap inversion and Alt+click child selection. My Creations/human-usability evidence remains distinct from map-editor runtime/visual evidence.

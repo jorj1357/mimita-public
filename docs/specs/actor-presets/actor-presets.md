@@ -307,3 +307,10 @@ health = like 3500
 ur weaponset changed
 ur movement mode changes like u get the heavy slower movement 
 u should be bable to chang a lot of things about an actor withthe preset, like everthing should be able to change 
+
+## Map editor integration cross-reference — 2026-12-18
+
+Actor and animation editor integration is Phase G of the canonical Map Editor
+ledger in `docs/specs/entity-editor/entity-editor.md`; reuse the shared
+transform/gizmo, numerical widget and property infrastructure without creating
+a second authoring model.

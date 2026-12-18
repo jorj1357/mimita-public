@@ -1738,3 +1738,54 @@ object state and existing runtime owners remain authoritative. Falsifier: two
 objects sharing a tag share state, a saved selection changes identity, the
 editor claims precision lost by the runtime, or a live-spawned body is absent
 from authoritative physics.
+
+## Canonical Map Editor requirements ledger — 2026-12-18
+
+This section is the single authoritative consolidation of the owner-approved
+map editor requirements. It preserves every earlier requirement and decision
+log in this document; it does not supersede `R-MAP-EDITOR-TRANSFORM-01` or the
+existing precision/authoring rules. Related owners remain authoritative for
+their own details: world persistence `docs/specs/world-projects/world-projects.md`,
+material/texture model `docs/specs/creators/model-and-texture-editor.md` and
+`docs/specs/creators/materials-and-surface-sounds.md`, shared GUI
+`docs/specs/gui/guiv2.md`, animation `docs/specs/animations/animation-editor.md`,
+actors `docs/specs/actor-presets/actor-presets.md`, and Lua
+`docs/specs/mods/luau-scripting.md` / `docs/specs/mods/luau-api-reference.md`.
+
+Owner-confirmed interaction decisions: holding **Shift** inverts the current
+snap state for the active gesture (snap on becomes free; snap off becomes
+snapped). **Alt+click** selects an individual child of a grouped Model without
+ungrouping; Ctrl+click remains additive multi-selection.
+
+Evidence scope is intentionally separate: generation 1372's
+`docs/evidence/map-gizmo/*` is automated Gate 1 evidence (77/77) with human
+visual Gate 2 failure; generation 1381's
+`docs/evidence/human-usability-20261218.md` is a separate human-usability proof.
+Neither establishes completion or human acceptance of the requirements below.
+
+| ID | Approved requirement | Specified | Implemented | Runtime verified | Visually verified | Human accepted | Deferred | Blocking dependency |
+|---|---|---|---|---|---|---|---|---|
+| `R-MAP-EDITOR-TRANSFORM-01` | Existing transform preview/commit/undo/save contract remains in force | yes | partial | gen1372 77/77 Gate 1 | no (Gate 2 failed) | no | no | Gate 2 corrections |
+| `R-MAP-EDITOR-CAMERA-01` | WASD moves editor camera regardless of RMB except GUI text focus; RMB orients; RMB+wheel adjusts speed; wheel zooms toward cursor; `F` frames one or multiple selected objects | yes | partial | older gizmo only | no | no | no | pointer-over-UI and live pixel checks |
+| `R-MAP-EDITOR-PART-PLACEMENT-01` | Adding a Part casts a camera ray and places on an appropriate surface; documented nearest-surface fallback when no direct hit | yes | no | no | no | no | no | placement raycast owner |
+| `R-MAP-EDITOR-SELECTION-01` | Grouped Model selects whole Model; Alt+click selects child without ungrouping; rectangle selection includes partial intersections; paste offsets and selects pasted objects | yes | partial | paste selection code only | no | no | no | durable Model hierarchy |
+| `R-MAP-EDITOR-EXPLORER-01` | Hierarchical folders/objects, drag-drop reparenting preserving references/world transforms, rename, Ctrl+click, Shift+click range, search, context menus, Add Object, visibility, lock | yes | partial | old outliner multi/range/search only | no | no | no | Model hierarchy, folder/lock persistence |
+| `R-MAP-EDITOR-GIZMO-01` | `1/2/3/4`; global/local toggle; screen-constant and world-size modes; live numeric rotation feedback; recognizable rings/active-axis highlight; shared selection-center and individual pivots; visible grid/vertex/surface/rotation/scale snap controls; Shift inverts snapping | yes | partial | gen1372 automated only | no (flipped handles/missing cursor/invisible rings reported) | no | no | pivot/size-mode work and visual Gate 2 |
+| `R-MAP-EDITOR-NUMERIC-01` | Shared numerical property widget: typing, paste, drag, wheel, expressions (`100/3`, `5*10`), Enter/blur commit, Escape cancel, invalid feedback, undo/redo, mixed values applied to all compatible selected objects | yes | no | no | no | no | no | shared GUI widget owner |
+| `R-MAP-EDITOR-APPEARANCE-01` | Part base appearance: solid RGB 0–255, visibility, object opacity | yes | partial | old surface events only | no | no | no | block/GLB visibility and inspector completion |
+| `R-MAP-EDITOR-TEXTURE-01` | Texture asset picker with thumbnails/search/sort/zoom; texture alpha; UV scale U/V, offset U/V, rotation, repetition | yes | partial | block UV scale only | no | no | no | texture picker upgrade and renderer uniforms |
+| `R-MAP-EDITOR-MATERIAL-01` | Material preset, overlay, alpha, UV properties, supported physical/audio associations | yes | partial | material string/preset only | no | no | no | material registry appearance data |
+| `R-MAP-EDITOR-FACES-01` | Dedicated face tool (click, Ctrl+click multi-face, All Faces) with per-face texture/material/UV | yes | partial | face materials/serialization only | no | no | no | face selection UI and per-face renderer |
+| `R-MAP-EDITOR-LAYERS-01` | Reorderable appearance layers where creator controls whether texture/material overlay appears above another layer; shared asset references/property infrastructure | yes | no | no | no | no | no | material layer model |
+| `R-MAP-EDITOR-COMPOSITE-01` | Texture alpha 0 reveals solid color; 1 respects texture alpha; texture alpha independent of object opacity; material alpha independent; UV live-updates; new geometry visible neutral | yes | partial | opacity/tint uniforms only | no | no | no | shader/material compositing contract |
+| `R-MAP-EDITOR-UV-TOOL-01` | Numerical/slider and direct surface visual UV move/stretch/rotate; no general vertex/mesh modeling | yes | no | no | no | no | no | UV geometry investigation and renderer mapping |
+| `R-MAP-EDITOR-STARTER-01` | Starter geometry (including `arena1_base_floor`) is editable/deletable; visibility effective; unsupported controls hidden; new geometry neutral | yes | partial | root cause: GLB override delete/visibility path and block visibility gap | no | no | no | complete override inspect/edit workflow |
+| `R-MAP-EDITOR-GUI-JSON-01` | GUI layouts editable JSON: position, size, anchoring, visibility, resizing, collapsing, persistence; includes music player; personal config separate from project layout | yes | partial | global layout/tokens exist | no | no | no | full window manager config/persistence |
+| `R-MAP-EDITOR-SIM-01` | Pause-all edit, freeze-selected edit, edit-while-running; editor mode required; authored changes independent of transient state; selective and full runtime reset preserve authored edits | yes | partial | freeze flag/ping only | no | no | no | runtime reset/lifecycle ownership |
+| `R-MAP-EDITOR-VERIFY-01` | Requirement-specific scenarios; rendered pixels/geometry not config only; before/during/after frames; deliberate failure mutations; persistence, replication, undo/redo; minimum appearance matrix in verification section | yes | partial | gen1372/1381 separate proofs only | no | no | no | appearance/UV/hierarchy scenarios |
+
+Prioritized implementation order remains: A specification reconciliation;
+B Gate 2 gizmo corrections; C shared numeric widget; D Part appearance
+inspector/compositing; E visual UV/face tool; F hierarchy/pivots/grouping;
+G actor/animation integration. Each slice must ship with independent runtime
+and mutation evidence and must not mark human acceptance automatically.

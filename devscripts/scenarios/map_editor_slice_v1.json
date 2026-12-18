@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "map_editor_slice_v1",
+  "description": "Map editor slice proof: block visibility/color/opacity/UV, GLB visibility/deletion overrides, multi-selection paste selection and camera focus.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1200},
+    {"id": "create", "command": "creator_template", "args": ["map_editor_slice_scene", "gizmo-playground"], "delay_ms_after": 3000},
+    {"id": "select_block", "command": "mapeditor", "args": ["select", "block_small"], "delay_ms_after": 500},
+    {"id": "focus_block", "command": "mapeditor", "args": ["focus"], "delay_ms_after": 500},
+    {"id": "hide_block", "command": "mapeditor", "args": ["visible", "0"], "delay_ms_after": 300},
+    {"id": "show_block", "command": "mapeditor", "args": ["visible", "1"], "delay_ms_after": 300},
+    {"id": "opacity_block", "command": "mapeditor", "args": ["opacity", "0.5"], "delay_ms_after": 300},
+    {"id": "color_block", "command": "mapeditor", "args": ["surface_color", "255", "0", "0", "1"], "delay_ms_after": 300},
+    {"id": "uv_block", "command": "mapeditor", "args": ["chunk_part_uv", "block_small", "2", "3"], "delay_ms_after": 300},
+    {"id": "select_glbs", "command": "mapeditor", "args": ["select_kind", "glb"], "delay_ms_after": 500},
+    {"id": "delete_glbs", "command": "mapeditor", "args": ["delete"], "delay_ms_after": 700},
+    {"id": "select_again", "command": "mapeditor", "args": ["select", "block_small"], "delay_ms_after": 400},
+    {"id": "copy_block", "command": "mapeditor", "args": ["copy"], "delay_ms_after": 300},
+    {"id": "paste_block", "command": "mapeditor", "args": ["paste"], "delay_ms_after": 500},
+    {"id": "tool_move", "command": "mapeditor_gizmo", "args": ["tool", "2"], "delay_ms_after": 300},
+    {"id": "state_move", "command": "mapeditor_gizmo", "args": ["state"], "delay_ms_after": 300}
+  ],
+  "assertions": [
+    {"id": "A-SLICE-TEMPLATE", "type": "event_present", "event": "world-project.template.applied"},
+    {"id": "A-SLICE-HIDE", "type": "event_present", "event": "map-editor.chunk.visibility.applied", "where": {"kind": "block", "visible": false}},
+    {"id": "A-SLICE-SHOW", "type": "event_present", "event": "map-editor.chunk.visibility.applied", "where": {"kind": "block", "visible": true}},
+    {"id": "A-SLICE-OPACITY", "type": "event_present", "event": "map-editor.surface.applied", "where": {"opacity": 0.5}},
+    {"id": "A-SLICE-COLOR", "type": "event_count_at_least", "event": "map-editor.surface.applied", "minimum": 2},
+    {"id": "A-SLICE-UV", "type": "event_present", "event": "map-editor.block-uv", "where": {"u": 2.0, "v": 3.0}},
+    {"id": "A-SLICE-GLB-DELETE", "type": "event_present", "event": "map-editor.object.deleted", "where": {"kind": "glb"}},
+    {"id": "A-SLICE-FOCUS", "type": "event_present", "event": "map-editor.camera.focus"},
+    {"id": "A-SLICE-PASTE", "type": "event_present", "event": "map-editor.paste.completed", "where": {"success": true}},
+    {"id": "A-SLICE-STATE", "type": "event_present", "event": "map-editor.gizmo.state"},
+    {"id": "A-SLICE-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

@@ -412,3 +412,11 @@ target.
   geometry; transform groups own explicit parent-child transforms. Rationale:
   the user requested the practical Blender-style selection and hierarchy flow
   as part of the full editor target. Evidence/context: `issue-f671d8d149fd`.
+
+## Map editor Part appearance cross-reference — 2026-12-18
+
+The Map Editor Part appearance inspector and compositing contract are specified
+in `docs/specs/entity-editor/entity-editor.md` (`R-MAP-EDITOR-APPEARANCE-01`
+through `R-MAP-EDITOR-UV-TOOL-01`). Shared material/asset identity and ordered
+layers remain owned by this model/material surface and the materials spec; the
+map editor must reuse them rather than create parallel appearance storage.
