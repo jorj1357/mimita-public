@@ -264,10 +264,10 @@ if MODE == "release":
         "-MP",
         "-fpch-preprocess",
     ]
-    LINK_FLAGS = []
+    LINK_FLAGS = ["-Wl,-Map=" + os.path.join(ROOT, "build", "mimita-exe.map")]
 else:
     MODE = "debug"
-    LINK_FLAGS = []
+    LINK_FLAGS = ["-Wl,-Map=" + os.path.join(ROOT, "build", "mimita-exe.map")]
 
     # MUCH faster compile times. -g1 keeps line numbers + function names so
     # GDB backtraces/crash triage still work, but drops struct/var debug info.

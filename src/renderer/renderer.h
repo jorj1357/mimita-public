@@ -6,7 +6,9 @@
 #define GLFW_INCLUDE_NONE
 #endif
 #include <GLFW/glfw3.h>
+#include <atomic>
 #include <cstdint>
+#include <thread>
 #include "video/video-mode.h"
 
 struct Renderer {
@@ -35,6 +37,11 @@ struct Renderer {
     void forceVSyncOff(const char* reason);
 
 private:
+    // Window lifetime/thread ownership guard: GLFW polling must never touch a
+    // destroyed/foreign-thread window reference (human session crash
+    // 20261217_202652_01 at mimita.exe+0x103b24 in GLFW modifier sync).
+    std::atomic<bool> mWindowAlive{false};
+    std::thread::id mOwnerThread{};
     bool mVSync = false;
     FullscreenMode mAppliedVideoMode = FullscreenMode::Windowed;
     int mWindowedX = 100;

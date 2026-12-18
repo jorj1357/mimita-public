@@ -21,4 +21,14 @@ struct Glyph
     int yoffset;
     int xadvance;
     int page = 0;
+
+    // Dynamic TTF glyphs keep normalized (48px-base) quad metrics in w/h/etc
+    // while UV lookup uses the raw atlas rectangle below. Zero rawW means the
+    // legacy bitmap atlas path.
+    int rawX = 0;
+    int rawY = 0;
+    int rawW = 0;
+    int rawH = 0;
+    int texW = 0;
+    int texH = 0;
 };

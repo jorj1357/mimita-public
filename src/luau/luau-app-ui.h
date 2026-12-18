@@ -35,6 +35,15 @@ struct Widget {
     float fgR = 0.92f, fgG = 0.94f, fgB = 0.98f, fgA = 1.0f;
     float fontSize = 0.36f;
     std::string fontRole; // semantic typography role: body,label,button,heading,small
+    // Shared layout primitives (anchors, min/max, wrapping). Defaults preserve
+    // existing absolute design-coordinate behavior.
+    std::string anchorX = "left";
+    std::string anchorY = "top";
+    float minW = 0.0f;
+    float maxW = 0.0f;
+    float minH = 0.0f;
+    float maxH = 0.0f;
+    bool wrap = false;
     float value = 0.0f;
     float minValue = 0.0f;
     float maxValue = 1.0f;

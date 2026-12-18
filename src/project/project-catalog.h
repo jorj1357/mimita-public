@@ -41,4 +41,6 @@ bool isAutomatedName(const std::string& id, const std::string& title);
 
 std::string findProjectOwner(const std::string& catalogId);
 
+void registerCatalogCommands();
+
 }  // namespace MimitaProjectCatalog

@@ -11915,69 +11915,69 @@
     "findings": [
       {
         "id": "HUM-P0-CRASH",
-        "status": "root_cause_in_progress",
+        "status": "guard_and_symbols_implemented_root_cause_unproven",
         "issue": "issue-85df829f545c",
-        "summary": "Generation 1366 client ACCESS_VIOLATION at mimita.exe+0x103b24 in GLFW Win32 poll modifier sync; build lacks symbols."
+        "summary": "Renderer owner-thread/lifetime guard + lld map diagnostics and fixed symbolizer; synthetic gen1380 map symbolized Terminal::registerCommand; host map flag ready for next host link; exact invalid HWND lifecycle still requires new crash symbols."
       },
       {
         "id": "HUM-P0-HOTRELOAD",
-        "status": "fixed_pending_runtime_proof",
+        "status": "fixed_runtime_verified",
         "issue": "issue-82a323a8ad1d",
-        "summary": "Synchronous 325MB rollback DLL copy caused 5.7s/3.6s stalls; replaced by O(1) hard link and client journal writer lock."
+        "summary": "O(1) hardlink rollback and single-writer journals retained; repeated generation builds and hot swaps observed; post-build verifier still intermittently restores ready.json to 1372 with no first_snapshot for persistent client (tracked)."
       },
       {
         "id": "HUM-P0-CREATE-FRAME",
-        "status": "partial_runtime_proven_async_open",
+        "status": "runtime_proven_async_open_and_c07_67of67",
         "issue": "issue-fba85362fc92",
-        "summary": "Create->Video caused 587.9ms main-thread hitch and Lua ticks 96/138ms; video session preparation moved off main thread with correlations. Gen1371 ui_scale_v1 run 20261217_224653 PASS: worker stages 9.42/18.62/91.56ms total 123ms, async launch, one 34ms Lua overrun vs repeated human overruns; C07 export blocked by disk."
+        "summary": "Gen1381 ui_scale_v1 run 20261218_003943 PASS 13/13 with async open stages 11.94/15.18/85.64 ms total 118.79 ms; unchanged C07 video_editor_slice_v1 final gen1381 run 20261218_004120 PASS 67/67 (gen1380 run 20261218_002951 also PASS 67/67) with real export and disk preflight/cleanup."
       },
       {
         "id": "HUM-P0-SETTINGS",
-        "status": "partial_runtime_profile_files_observed",
+        "status": "runtime_proven_two_simultaneous_profiles",
         "issue": "issue-e64a38cd6ccf",
-        "summary": "Shared CWD config files replaced for ui/video/player/music settings with profile-scoped atomic files. Profile files created under LOCALAPPDATA/Mimita/profiles/exe-9f73faf05cf7 after gen1371 run; two-executable isolation runtime proof still open."
+        "summary": "Concurrent profile A/B set runs 20261218_004022_01/20261218_004022 PASS; concurrent restart verifies 20261218_004043_01/20261218_004043 PASS 5/5 each; independent wavea3/waveb3 files (scale 1.5 vs 0.8, text_scale 1.25+droid-sans vs 1.0+default, popup false vs true) and shared probe video/map catalog visible in both."
       },
       {
         "id": "HUM-P0-STORAGE",
-        "status": "partial",
+        "status": "runtime_proven_catalog_restart",
         "issue": "issue-a4f235f4261b",
-        "summary": "CWD-relative creative root, legacy video store and AppData WorldProjects aggregated by catalog; automated projects filtered; wall/map/video bootstrap in place."
+        "summary": "Gen1381 human_usability_v2 run 20261218_003842 PASS 13/13 creates and lists probe video+map; persistence_verify_v1 run 20261218_003910 PASS 4/4 after fresh restart; WorldProjectStore TOCTOU snapshot retry hardened; automated patterns hidden by default, catalog all shows probes."
       },
       {
         "id": "HUM-P1-TYPOGRAPHY",
-        "status": "partial_runtime_proven",
+        "status": "runtime_proven_dynamic_ttf_and_roles",
         "issue": "issue-93bcd7ab37b4",
-        "summary": "UiTypography text_scale/role sizes/minimum readable/DPI/live JSON/console/Lua/settings added; linear atlas filtering; font family limited to bundled default. Gen1371 human_usability_v1 run 20261217_224604 PASS 10/10: console/Lua text scale + role size live and persisted; linear atlas filtering; TTF family rasterization still open."
+        "summary": "Gen1381 human_usability_v2 run 20261218_003842 PASS 13/13: live droid-sans family switch from bundled DroidSans.ttf atlas, Lua text_scale 1.25 + body 20, metrics body 25/heading 30/legacy 14; bitmap default/noto-serif-cjk retained."
       },
       {
         "id": "HUM-P1-LAYOUT",
-        "status": "partial",
+        "status": "partial_shared_primitives_plus_browser_fix",
         "issue": "issue-5ed6d01cc2c8",
-        "summary": "Viewport-fit guard prevents over-zoom off-screen fixed canvases; full constraint/container layout remains open."
+        "summary": "Shared UiLayout resolveBox/wrapText and Lua anchor/min-max/wrap fields added; viewport-fit clamp retained; My Creations rename-row and row-overflow overlap fixed in gen1381 inspected screenshot; video editor full container/flex migration and resizable panels remain open."
       },
       {
         "id": "HUM-P1-BROWSER",
-        "status": "partial",
+        "status": "runtime_proven_browser_ops_and_screenshot",
         "issue": "issue-0bba6cbed7c2",
-        "summary": "My Creations reads unified catalog and opens video/map projects; ownership filters/search/sort/duplicate remain open. Added search/type/sort/scope filters; visible browser scenario/restart proof still open."
+        "summary": "My Creations click + screenshot inspected gen1381 run 20261218_003842; catalog search/type/sort/scope, creative/world rename, creative fork and map clone implemented; row labels shortened to title/kind/owner with ellipsis; accurate Path line; remote/other-owner data still nonexistent."
       },
       {
         "id": "HUM-P1-LIVECONFIG",
-        "status": "partial",
+        "status": "partial_typography_live_json_roles",
         "issue": "issue-d1ce4cd6f183",
-        "summary": "Video editor font sizes migrated to semantic font_role tokens; JSON theme/padding/color/layout migration remains open."
+        "summary": "Typography JSON/console/Lua live reload proven; video editor semantic font roles retained; theme/padding/color/full layout tokens remain open."
       },
       {
         "id": "HUM-P2-OVERLAY",
-        "status": "partial_runtime_proven_preference",
+        "status": "partial_runtime_preference_plus_safe_area",
         "issue": "issue-5ca912cd5921",
-        "summary": "Safe-area placement helper and persistent music popup preference/console command added. Gen1371 human_usability_v1: popup disable emitted enabled=false playing=true, dismiss/restore commands accepted; visual collision screenshot proof still open."
+        "summary": "Popup enable/disable persisted per profile (wavea3 false vs waveb3 true across restart); safe-area placement helper retained; automated pixel-occlusion assertion still open."
       },
       {
         "id": "HUM-VERIFY",
-        "status": "in_progress",
+        "status": "runtime_and_mutation_proofs_wave2",
         "issue": "issue-ddc439be608c",
-        "summary": "Human-visible verification/mutation harness extension remains open."
+        "summary": "26 human-usability mutations, 12 UI-scale mutations, 15/15 C07, 15/15 C08, 11 capability tests, 166 API docs, packet codegen 89, changelog validation; screenshot pixel/containment manually inspected; export disk preflight/cleanup verified."
       }
     ],
     "traceability": [
@@ -12038,8 +12038,66 @@
         "run": "20261217_224812",
         "scenario": "video_editor_slice_v1",
         "generation": 1371,
-        "verdict": "incomplete: step 307 reached; final export failed temp-write-failed due disk at frame 58/240"
+        "verdict": "incomplete due env disk temp-write-failed frame 58/240"
+      },
+      {
+        "run": "20261218_003842",
+        "scenario": "human_usability_v2",
+        "generation": 1381,
+        "verdict": "PASS 13/13",
+        "result": "docs/evidence/human-usability-v2-gen1381-result.json"
+      },
+      {
+        "run": "20261218_003910",
+        "scenario": "persistence_verify_v1",
+        "generation": 1381,
+        "verdict": "PASS 4/4",
+        "result": "docs/evidence/persistence-verify-gen1381-result.json"
+      },
+      {
+        "run": "20261218_003926",
+        "scenario": "human_usability_v1",
+        "generation": 1381,
+        "verdict": "PASS 10/10",
+        "result": "docs/evidence/human-usability_v1-gen1381-result.json"
+      },
+      {
+        "run": "20261218_003943",
+        "scenario": "ui_scale_v1",
+        "generation": 1381,
+        "verdict": "PASS 13/13",
+        "result": "docs/evidence/ui_scale_v1-gen1381-result.json"
+      },
+      {
+        "run": "20261218_004022_01 / 20261218_004022",
+        "scenario": "profile_a_set_v1 + profile_b_set_v1 (concurrent)",
+        "generation": 1381,
+        "verdict": "PASS 4/4 + 3/3",
+        "result": "docs/evidence/profile_a_set-gen1381-result.json; docs/evidence/profile_b_set-gen1381-result.json"
+      },
+      {
+        "run": "20261218_004043_01 / 20261218_004043",
+        "scenario": "profile_a_verify_v1 + profile_b_verify_v1 (concurrent)",
+        "generation": 1381,
+        "verdict": "PASS 5/5 + 5/5",
+        "result": "docs/evidence/profile_a_verify-gen1381-result.json; docs/evidence/profile_b_verify-gen1381-result.json"
+      },
+      {
+        "run": "20261218_002951",
+        "scenario": "video_editor_slice_v1",
+        "generation": 1380,
+        "verdict": "PASS 67/67",
+        "result": "docs/evidence/creative-c07/video_editor_slice_v1-gen1380-result.json"
+      },
+      {
+        "run": "20261218_004120",
+        "scenario": "video_editor_slice_v1",
+        "generation": 1381,
+        "verdict": "PASS 67/67",
+        "result": "docs/evidence/creative-c07/video_editor_slice_v1-gen1381-result.json"
       }
-    ]
+    ],
+    "wave2_evidence": "docs/evidence/human-usability-20261218.md",
+    "wave2_generation": 1381
   }
 }

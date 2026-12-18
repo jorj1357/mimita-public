@@ -10,3 +10,7 @@
 ### 2026-12-17T23:01:18.118Z — human-usability-wave
 
 Implemented MimitaProjectCatalog over C01 creative-projects + WorldProjects + legacy replays/video-projects, CWD-independent CreativeKernel root, dedupe, automated filtering, missing-root creation, WorldProject list TOCTOU fix. My Creations reads catalog. Full 12-scenario migration/restart/corrupt-recovery proof still open.
+
+## Wave 2 verification update — 2026-12-17T19:45:00-05:00
+
+Agent: `human-usability-wave`. Gen1381 `human_usability_v2` run `20261218_003842` PASS 13/13 created and listed probe video/map; fresh-process `persistence_verify_v1` run `20261218_003910` PASS 4/4. `WorldProjectStore::listProjects` snapshots directory names with ENOENT retry to prevent browser list failures during concurrent project changes. Probe entries remain filtered from default human scope and visible with `project_catalog all`.

@@ -4,104 +4,364 @@
   "elements": {
     "myCreationsBg": {
       "type": "panel",
-      "x": 0, "y": 0, "width": 1920, "height": 1080,
-      "backgroundColor": [0.035, 0.04, 0.052, 1.0]
+      "x": 0,
+      "y": 0,
+      "width": 1920,
+      "height": 1080,
+      "backgroundColor": [
+        0.035,
+        0.04,
+        0.052,
+        1.0
+      ]
     },
     "myCreationsTitle": {
       "type": "text",
-      "x": 560, "y": 80, "width": 800, "height": 60,
+      "x": 560,
+      "y": 80,
+      "width": 800,
+      "height": 60,
       "text": "MY CREATIONS",
       "fontSize": 0.6,
-      "textColor": [0.85, 0.9, 0.95, 1.0]
+      "textColor": [
+        0.85,
+        0.9,
+        0.95,
+        1.0
+      ]
     },
     "refreshButton": {
       "type": "button",
-      "x": 1240, "y": 84, "width": 120, "height": 48,
+      "x": 1240,
+      "y": 84,
+      "width": 120,
+      "height": 48,
       "text": "REFRESH",
       "fontSize": 0.28,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.2, 0.4, 0.5, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.2,
+        0.4,
+        0.5,
+        1.0
+      ]
     },
     "prevPage": {
       "type": "button",
-      "x": 560, "y": 960, "width": 44, "height": 40,
+      "x": 560,
+      "y": 960,
+      "width": 44,
+      "height": 40,
       "text": "<",
       "fontSize": 0.34,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.12, 0.15, 0.2, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.12,
+        0.15,
+        0.2,
+        1.0
+      ]
     },
     "nextPage": {
       "type": "button",
-      "x": 1316, "y": 960, "width": 44, "height": 40,
+      "x": 1316,
+      "y": 960,
+      "width": 44,
+      "height": 40,
       "text": ">",
       "fontSize": 0.34,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.12, 0.15, 0.2, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.12,
+        0.15,
+        0.2,
+        1.0
+      ]
     },
     "renameLabel": {
       "type": "text",
-      "x": 560, "y": 660, "width": 180, "height": 36,
+      "x": 560,
+      "y": 636,
+      "width": 520,
+      "height": 28,
       "text": "PROJECT NAME",
-      "fontSize": 0.28,
-      "textColor": [0.7, 0.8, 0.9, 1.0]
+      "fontSize": 0.24,
+      "textColor": [
+        0.7,
+        0.8,
+        0.9,
+        1.0
+      ]
     },
     "renameInput": {
       "type": "text_input",
-      "x": 750, "y": 660, "width": 420, "height": 44,
+      "x": 560,
+      "y": 670,
+      "width": 520,
+      "height": 44,
       "text": "",
       "binding": "creator.rename_name",
       "placeholder": "project title",
       "maxLength": 60,
       "fontSize": 0.3,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.12, 0.15, 0.2, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.12,
+        0.15,
+        0.2,
+        1.0
+      ]
     },
     "renameButton": {
       "type": "button",
-      "x": 1180, "y": 660, "width": 120, "height": 44,
+      "x": 1100,
+      "y": 670,
+      "width": 130,
+      "height": 44,
       "text": "RENAME",
       "fontSize": 0.26,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.45, 0.35, 0.65, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.45,
+        0.35,
+        0.65,
+        1.0
+      ]
     },
     "openFolderButton": {
       "type": "button",
-      "x": 1310, "y": 660, "width": 140, "height": 44,
+      "x": 1245,
+      "y": 670,
+      "width": 160,
+      "height": 44,
       "text": "OPEN FOLDER",
       "fontSize": 0.22,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.2, 0.45, 0.55, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.2,
+        0.45,
+        0.55,
+        1.0
+      ]
     },
     "detailsText": {
       "type": "text",
-      "x": 560, "y": 710, "width": 900, "height": 64,
+      "x": 560,
+      "y": 730,
+      "width": 1000,
+      "height": 64,
       "text": "",
       "fontSize": 0.24,
-      "textColor": [0.65, 0.78, 0.9, 1.0]
+      "textColor": [
+        0.65,
+        0.78,
+        0.9,
+        1.0
+      ]
     },
     "editButton": {
       "type": "button",
-      "x": 620, "y": 790, "width": 300, "height": 64,
+      "x": 620,
+      "y": 790,
+      "width": 300,
+      "height": 64,
       "text": "EDIT",
       "fontSize": 0.4,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.28, 0.4, 0.78, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.28,
+        0.4,
+        0.78,
+        1.0
+      ]
     },
     "playLocalButton": {
       "type": "button",
-      "x": 1000, "y": 790, "width": 320, "height": 64,
+      "x": 1000,
+      "y": 790,
+      "width": 320,
+      "height": 64,
       "text": "PLAY LOCAL",
       "fontSize": 0.4,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.14, 0.62, 0.28, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.14,
+        0.62,
+        0.28,
+        1.0
+      ]
     },
     "backButton": {
       "type": "button",
-      "x": 40, "y": 40, "width": 140, "height": 48,
+      "x": 40,
+      "y": 40,
+      "width": 140,
+      "height": 48,
       "text": "BACK",
       "fontSize": 0.36,
-      "textColor": [1, 1, 1, 1],
-      "backgroundColor": [0.7, 0.2, 0.2, 1.0]
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.7,
+        0.2,
+        0.2,
+        1.0
+      ]
+    },
+    "searchInput": {
+      "type": "text_input",
+      "x": 560,
+      "y": 138,
+      "width": 420,
+      "height": 40,
+      "text": "",
+      "binding": "creator.search_query",
+      "placeholder": "search projects",
+      "maxLength": 60,
+      "fontSize": 0.28,
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.12,
+        0.15,
+        0.2,
+        1.0
+      ]
+    },
+    "typeFilterButton": {
+      "type": "button",
+      "x": 1000,
+      "y": 138,
+      "width": 220,
+      "height": 40,
+      "text": "TYPE: ALL",
+      "binding": "creator.type_filter_label",
+      "fontSize": 0.24,
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.2,
+        0.32,
+        0.46,
+        1
+      ]
+    },
+    "sortButton": {
+      "type": "button",
+      "x": 1230,
+      "y": 138,
+      "width": 190,
+      "height": 40,
+      "text": "SORT: UPDATED",
+      "binding": "creator.sort_label",
+      "fontSize": 0.24,
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.24,
+        0.3,
+        0.44,
+        1
+      ]
+    },
+    "scopeButton": {
+      "type": "button",
+      "x": 1430,
+      "y": 138,
+      "width": 170,
+      "height": 40,
+      "text": "SCOPE: MINE",
+      "binding": "creator.scope_filter_label",
+      "fontSize": 0.24,
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.26,
+        0.36,
+        0.42,
+        1
+      ]
+    },
+    "duplicateButton": {
+      "type": "button",
+      "x": 1340,
+      "y": 790,
+      "width": 230,
+      "height": 64,
+      "text": "DUPLICATE",
+      "fontSize": 0.34,
+      "textColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "backgroundColor": [
+        0.24,
+        0.4,
+        0.36,
+        1.0
+      ]
     }
   }
 }

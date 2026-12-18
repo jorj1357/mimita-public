@@ -1,0 +1,1345 @@
+{
+  "test_id": "profile_a_verify_v1",
+  "scenario_revision": 1,
+  "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+  "run_id": "20261218_004043_01",
+  "mode": "82",
+  "map": "grasslands",
+  "client_instance_id": "client-01",
+  "server_instance_id": "server-01",
+  "build_identity": {
+    "build_id": "2026-12-17T19:21:56.702508Z:f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f",
+    "artifact_id": "2026-12-17T19:21:56.702508Z",
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-17T19-21-56.702508Z\\mimita.exe",
+    "sha256": "f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f",
+    "source_generation": 0,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1381,
+      "pinned_exe": false,
+      "requested_agent": ""
+    }
+  },
+  "game_dll_identity": {
+    "generation": 1381,
+    "revision": "",
+    "code_hash": "",
+    "path": "C:\\mimita-v9\\build\\game\\generation-1381\\game-g1381.dll",
+    "sha256": "40934a9a6e0a367e6cbe40fa7348f7e62ff340f93210305afc38d057c4517556",
+    "loaded_by_process": [
+      {
+        "instance_id": "client-01",
+        "status": "verified",
+        "reason": "host load path matches pinned DLL",
+        "path": "C:\\mimita-v9\\build\\game\\generation-1381\\game-g1381.dll",
+        "generation": 1381,
+        "reported_generation": 1381,
+        "sha256": "40934a9a6e0a367e6cbe40fa7348f7e62ff340f93210305afc38d057c4517556",
+        "journal_reference": {
+          "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+          "byte_start": 2681,
+          "byte_end": 3186,
+          "event_id": "GENERAL_4",
+          "instance_id": "client-01",
+          "role": "client",
+          "event": "game.host.probe.started",
+          "run_id": "20261218_004043_01",
+          "tick": 0
+        }
+      },
+      {
+        "instance_id": "server-01",
+        "status": "verified",
+        "reason": "host load path matches pinned DLL",
+        "path": "C:\\mimita-v9\\build\\game\\generation-1381\\game-g1381.dll",
+        "generation": 1381,
+        "reported_generation": 1381,
+        "sha256": "40934a9a6e0a367e6cbe40fa7348f7e62ff340f93210305afc38d057c4517556",
+        "journal_reference": {
+          "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\server-01\\events.jsonl",
+          "byte_start": 2681,
+          "byte_end": 3186,
+          "event_id": "GENERAL_4",
+          "instance_id": "server-01",
+          "role": "server",
+          "event": "game.host.probe.started",
+          "run_id": "20261218_004043_01",
+          "tick": 0
+        }
+      }
+    ],
+    "loaded_generation": 1381,
+    "participating_instances": [
+      "client-01",
+      "server-01"
+    ],
+    "loaded_event": {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 2681,
+      "byte_end": 3186,
+      "event_id": "GENERAL_4",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.host.probe.started",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    }
+  },
+  "initial_state": {
+    "configured": null,
+    "observed": null
+  },
+  "seed": null,
+  "expected_behavior": "Profile A restart loads its persisted independent preferences",
+  "observed_behavior": {
+    "assertions": [
+      {
+        "assertion_id": "A-PVA-SCALE",
+        "assertion_id_generated": false,
+        "assertion_index": 0,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PVA-SCALE",
+          "type": "event_present",
+          "event": "ui.scale.loaded",
+          "where": {
+            "scale": 1.5,
+            "source": "file"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 105071,
+            "byte_end": 105724,
+            "event_id": "GUI_7",
+            "event": "ui.scale.loaded",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "A-PVA-TYPO",
+        "assertion_id_generated": false,
+        "assertion_index": 1,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PVA-TYPO",
+          "type": "event_present",
+          "event": "ui.typography.loaded",
+          "where": {
+            "text_scale": 1.25,
+            "font_family": "droid-sans"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 106251,
+            "byte_end": 106908,
+            "event_id": "GUI_9",
+            "event": "ui.typography.loaded",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "A-PVA-NO-CRASH",
+        "assertion_id_generated": false,
+        "assertion_index": 2,
+        "type": "event_absent",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PVA-NO-CRASH",
+          "type": "event_absent",
+          "event": "process.crash"
+        },
+        "actual": {
+          "count": 0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": []
+      },
+      {
+        "assertion_id": "A-PROFILE-SHARED-VIDEO",
+        "assertion_id_generated": false,
+        "assertion_index": 3,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PROFILE-SHARED-VIDEO",
+          "type": "event_present",
+          "event": "project.catalog.project",
+          "where": {
+            "id": "video:probe_runtime_video"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 585031,
+            "byte_end": 585802,
+            "event_id": "GUI_17",
+            "event": "project.catalog.project",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "A-PROFILE-SHARED-MAP",
+        "assertion_id_generated": false,
+        "assertion_index": 4,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PROFILE-SHARED-MAP",
+          "type": "event_present",
+          "event": "project.catalog.project",
+          "where": {
+            "id": "map:probe_runtime_map"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 584266,
+            "byte_end": 585031,
+            "event_id": "GUI_16",
+            "event": "project.catalog.project",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "step_failures": [],
+    "execution_complete": true
+  },
+  "verdict": "PASS",
+  "supporting_journal_references": [
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 2681,
+      "byte_end": 3186,
+      "event_id": "GENERAL_4",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.host.probe.started",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\server-01\\events.jsonl",
+      "byte_start": 2681,
+      "byte_end": 3186,
+      "event_id": "GENERAL_4",
+      "instance_id": "server-01",
+      "role": "server",
+      "event": "game.host.probe.started",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 105071,
+      "byte_end": 105724,
+      "event_id": "GUI_7",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.scale.loaded",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 7307,
+      "byte_end": 8242,
+      "event_id": "SCENARIO_8fe3acb8c9f8",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 106251,
+      "byte_end": 106908,
+      "event_id": "GUI_9",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.typography.loaded",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 8242,
+      "byte_end": 9202,
+      "event_id": "SCENARIO_06b29096eac5",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 9202,
+      "byte_end": 9842,
+      "event_id": "SCENARIO_c734e7a52e58",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 583519,
+      "byte_end": 584266,
+      "event_id": "GUI_15",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "project.catalog.project",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 625195,
+      "byte_end": 625951,
+      "event_id": "GUI_69",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "project.catalog.project",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 9842,
+      "byte_end": 10821,
+      "event_id": "SCENARIO_b9ac1892c403",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 10821,
+      "byte_end": 11792,
+      "event_id": "SCENARIO_c88e5aedfab5",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 11792,
+      "byte_end": 12766,
+      "event_id": "SCENARIO_464e2295a35a",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.finished",
+      "run_id": null,
+      "tick": null
+    }
+  ],
+  "supporting_event_records": [
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+        "byte_start": 2681,
+        "byte_end": 3186,
+        "event_id": "GENERAL_4",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "game.host.probe.started",
+        "run_id": "20261218_004043_01",
+        "tick": 0
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "game.host.probe.started",
+        "event_id": "GENERAL_4",
+        "fields": {
+          "abi": 2,
+          "dll": "C:\\mimita-v9\\build\\game\\generation-1381\\game-g1381.dll",
+          "generation": 1381
+        },
+        "func": "emitProbeEvent",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-18T00:40:43.055Z",
+        "level": "IMPORTANT",
+        "line": 1637,
+        "pid": 10332,
+        "process": "client",
+        "reason": "generation loaded",
+        "run_id": "20261218_004043_01",
+        "source": "src\\host\\host-runtime.cpp",
+        "t": 0.2736643,
+        "tick": 0,
+        "wall_time": "2026-12-18T00:40:46.057Z",
+        "seq": 8
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\server-01\\events.jsonl",
+        "byte_start": 2681,
+        "byte_end": 3186,
+        "event_id": "GENERAL_4",
+        "instance_id": "server-01",
+        "role": "server",
+        "event": "game.host.probe.started",
+        "run_id": "20261218_004043_01",
+        "tick": 0
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "game.host.probe.started",
+        "event_id": "GENERAL_4",
+        "fields": {
+          "abi": 2,
+          "dll": "C:\\mimita-v9\\build\\game\\generation-1381\\game-g1381.dll",
+          "generation": 1381
+        },
+        "func": "emitProbeEvent",
+        "instance_id": "server-01",
+        "launch_id": "2026-12-18T00:40:43.055Z",
+        "level": "IMPORTANT",
+        "line": 1637,
+        "pid": 18024,
+        "process": "server",
+        "reason": "generation loaded",
+        "run_id": "20261218_004043_01",
+        "source": "src\\host\\host-runtime.cpp",
+        "t": 0.2594499,
+        "tick": 0,
+        "wall_time": "2026-12-18T00:40:43.788Z",
+        "seq": 8
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+        "byte_start": 105071,
+        "byte_end": 105724,
+        "event_id": "GUI_7",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "ui.scale.loaded",
+        "run_id": "20261218_004043_01",
+        "tick": 0
+      },
+      "record": {
+        "category": "GUI",
+        "correlation_id": "UI_SCALE",
+        "event": "ui.scale.loaded",
+        "event_id": "GUI_7",
+        "fields": {
+          "config_found": true,
+          "config_path": "C:\\Users\\guita\\AppData\\Local\\Mimita\\profiles\\wavea3\\gui/ui-settings.json",
+          "legacy_path": "config/gui/ui-settings.json",
+          "percent": 150.0,
+          "profile_id": "wavea3",
+          "scale": 1.5,
+          "source": "file"
+        },
+        "func": "loadOnce",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-18T00:40:43.055Z",
+        "level": "IMPORTANT",
+        "line": 114,
+        "pid": 10332,
+        "process": "client",
+        "reason": "global UI scale preference loaded",
+        "run_id": "20261218_004043_01",
+        "source": "src/gui/ui-scale.cpp",
+        "t": 6.003467,
+        "tick": 0,
+        "wall_time": "2026-12-18T00:40:51.787Z",
+        "seq": 270
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+        "byte_start": 7307,
+        "byte_end": 8242,
+        "event_id": "SCENARIO_8fe3acb8c9f8",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_8fe3acb8c9f8",
+        "fields": {
+          "scenario_id": "profile_a_verify_v1",
+          "assertion_index": 0,
+          "assertion_id": "A-PVA-SCALE",
+          "assertion_id_generated": false,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "id": "A-PVA-SCALE",
+            "type": "event_present",
+            "event": "ui.scale.loaded",
+            "where": {
+              "scale": 1.5,
+              "source": "file"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261218_004043_01",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+              "byte_start": 105071,
+              "byte_end": 105724,
+              "event_id": "GUI_7",
+              "event": "ui.scale.loaded",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-18T00:40:57.074Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+        "byte_start": 106251,
+        "byte_end": 106908,
+        "event_id": "GUI_9",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "ui.typography.loaded",
+        "run_id": "20261218_004043_01",
+        "tick": 0
+      },
+      "record": {
+        "category": "GUI",
+        "correlation_id": "UI_TYPOGRAPHY",
+        "event": "ui.typography.loaded",
+        "event_id": "GUI_9",
+        "fields": {
+          "dpi_scale": 1.0,
+          "font_family": "droid-sans",
+          "ok": true,
+          "text_scale": 1.25,
+          "typography": {
+            "body_size": 16.0,
+            "button_size": 16.0,
+            "heading_size": 24.0,
+            "label_size": 16.0,
+            "minimum_readable_size": 14.0,
+            "small_text_size": 14.0
+          }
+        },
+        "func": "loadAllLocked",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-18T00:40:43.055Z",
+        "level": "IMPORTANT",
+        "line": 183,
+        "pid": 10332,
+        "process": "client",
+        "reason": "typography configuration loaded",
+        "run_id": "20261218_004043_01",
+        "source": "src/gui/ui-typography.cpp",
+        "t": 6.0052543,
+        "tick": 0,
+        "wall_time": "2026-12-18T00:40:51.788Z",
+        "seq": 274
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+        "byte_start": 8242,
+        "byte_end": 9202,
+        "event_id": "SCENARIO_06b29096eac5",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_06b29096eac5",
+        "fields": {
+          "scenario_id": "profile_a_verify_v1",
+          "assertion_index": 1,
+          "assertion_id": "A-PVA-TYPO",
+          "assertion_id_generated": false,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "id": "A-PVA-TYPO",
+            "type": "event_present",
+            "event": "ui.typography.loaded",
+            "where": {
+              "text_scale": 1.25,
+              "font_family": "droid-sans"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261218_004043_01",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+              "byte_start": 106251,
+              "byte_end": 106908,
+              "event_id": "GUI_9",
+              "event": "ui.typography.loaded",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-18T00:40:57.087Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+        "byte_start": 9202,
+        "byte_end": 9842,
+        "event_id": "SCENARIO_c734e7a52e58",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_c734e7a52e58",
+        "fields": {
+          "scenario_id": "profile_a_verify_v1",
+          "assertion_index": 2,
+          "assertion_id": "A-PVA-NO-CRASH",
+          "assertion_id_generated": false,
+          "type": "event_absent",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "id": "A-PVA-NO-CRASH",
+            "type": "event_absent",
+            "event": "process.crash"
+          },
+          "actual": {
+            "count": 0
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": []
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-18T00:40:57.098Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+        "byte_start": 583519,
+        "byte_end": 584266,
+        "event_id": "GUI_15",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "project.catalog.project",
+        "run_id": "20261218_004043_01",
+        "tick": 0
+      },
+      "record": {
+        "category": "GUI",
+        "correlation_id": "video:video-video",
+        "event": "project.catalog.project",
+        "event_id": "GUI_15",
+        "fields": {
+          "automated": false,
+          "id": "video:video-video",
+          "kind": "video",
+          "location": "C:\\mimita-v9\\creative-projects\\video-video",
+          "owner": "local",
+          "scope": "my",
+          "source": "creative",
+          "source_id": "video-video",
+          "sync_status": "local",
+          "title": "2026-12-18T00:39:59Z-video",
+          "updated_at_utc": "2026-12-18T00:39:59Z"
+        },
+        "func": "operator()",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-18T00:40:43.055Z",
+        "level": "IMPORTANT",
+        "line": 39,
+        "pid": 10332,
+        "process": "client",
+        "reason": "catalog project entry",
+        "run_id": "20261218_004043_01",
+        "source": "src/project/project-catalog-commands.cpp",
+        "t": 10.3516592,
+        "tick": 0,
+        "wall_time": "2026-12-18T00:40:56.135Z",
+        "seq": 1020
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+        "byte_start": 625195,
+        "byte_end": 625951,
+        "event_id": "GUI_69",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "project.catalog.project",
+        "run_id": "20261218_004043_01",
+        "tick": 0
+      },
+      "record": {
+        "category": "GUI",
+        "correlation_id": "map:devloop_proj",
+        "event": "project.catalog.project",
+        "event_id": "GUI_69",
+        "fields": {
+          "automated": true,
+          "id": "map:devloop_proj",
+          "kind": "map",
+          "location": "C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\devloop_proj",
+          "owner": "local",
+          "scope": "my",
+          "source": "world",
+          "source_id": "devloop_proj",
+          "sync_status": "local",
+          "title": "devloop-checkpoint",
+          "updated_at_utc": "2026-11-05T22:14:57Z"
+        },
+        "func": "operator()",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-18T00:40:43.055Z",
+        "level": "IMPORTANT",
+        "line": 39,
+        "pid": 10332,
+        "process": "client",
+        "reason": "catalog project entry",
+        "run_id": "20261218_004043_01",
+        "source": "src/project/project-catalog-commands.cpp",
+        "t": 10.3751927,
+        "tick": 0,
+        "wall_time": "2026-12-18T00:40:56.158Z",
+        "seq": 1128
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+        "byte_start": 9842,
+        "byte_end": 10821,
+        "event_id": "SCENARIO_b9ac1892c403",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_b9ac1892c403",
+        "fields": {
+          "scenario_id": "profile_a_verify_v1",
+          "assertion_index": 3,
+          "assertion_id": "A-PROFILE-SHARED-VIDEO",
+          "assertion_id_generated": false,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "id": "A-PROFILE-SHARED-VIDEO",
+            "type": "event_present",
+            "event": "project.catalog.project",
+            "where": {
+              "id": "video:probe_runtime_video"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261218_004043_01",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+              "byte_start": 585031,
+              "byte_end": 585802,
+              "event_id": "GUI_17",
+              "event": "project.catalog.project",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-18T00:40:57.105Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+        "byte_start": 10821,
+        "byte_end": 11792,
+        "event_id": "SCENARIO_c88e5aedfab5",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_c88e5aedfab5",
+        "fields": {
+          "scenario_id": "profile_a_verify_v1",
+          "assertion_index": 4,
+          "assertion_id": "A-PROFILE-SHARED-MAP",
+          "assertion_id_generated": false,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "id": "A-PROFILE-SHARED-MAP",
+            "type": "event_present",
+            "event": "project.catalog.project",
+            "where": {
+              "id": "map:probe_runtime_map"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261218_004043_01",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+              "byte_start": 584266,
+              "byte_end": 585031,
+              "event_id": "GUI_16",
+              "event": "project.catalog.project",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-18T00:40:57.107Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+        "byte_start": 11792,
+        "byte_end": 12766,
+        "event_id": "SCENARIO_464e2295a35a",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.finished",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.finished",
+        "event_id": "SCENARIO_464e2295a35a",
+        "fields": {
+          "scenario_id": "profile_a_verify_v1",
+          "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+          "passed": true,
+          "verdict": "PASS",
+          "execution_complete": true,
+          "assertions_evaluated": true,
+          "failure_kind": "",
+          "first_failed_step": null,
+          "first_failed_step_id": null,
+          "first_failed_assertion": null,
+          "first_failed_assertion_id": null,
+          "assertion_count": 5,
+          "events_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+          "journal_paths": [
+            "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+            "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\server-01\\events.jsonl"
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-profile_a_verify_v1-6fcb199d",
+        "reason": "scenario terminal verdict",
+        "wall_time": "2026-12-18T00:40:57.116Z"
+      }
+    }
+  ],
+  "first_detected_divergence": null,
+  "journal_paths": {
+    "dev_loop": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+    "client": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+    "server": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\server-01\\events.jsonl"
+  },
+  "build_id": "2026-12-17T19:21:56.702508Z:f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f",
+  "game_generation": 1381,
+  "source_revision": 0,
+  "result": "PASS",
+  "expected": {
+    "behavior": "Profile A restart loads its persisted independent preferences",
+    "assertions": [
+      {
+        "id": "A-PVA-SCALE",
+        "type": "event_present",
+        "event": "ui.scale.loaded",
+        "where": {
+          "scale": 1.5,
+          "source": "file"
+        }
+      },
+      {
+        "id": "A-PVA-TYPO",
+        "type": "event_present",
+        "event": "ui.typography.loaded",
+        "where": {
+          "text_scale": 1.25,
+          "font_family": "droid-sans"
+        }
+      },
+      {
+        "id": "A-PVA-NO-CRASH",
+        "type": "event_absent",
+        "event": "process.crash"
+      },
+      {
+        "id": "A-PROFILE-SHARED-VIDEO",
+        "type": "event_present",
+        "event": "project.catalog.project",
+        "where": {
+          "id": "video:probe_runtime_video"
+        }
+      },
+      {
+        "id": "A-PROFILE-SHARED-MAP",
+        "type": "event_present",
+        "event": "project.catalog.project",
+        "where": {
+          "id": "map:probe_runtime_map"
+        }
+      }
+    ]
+  },
+  "observed": {
+    "assertions": [
+      {
+        "assertion_id": "A-PVA-SCALE",
+        "assertion_id_generated": false,
+        "assertion_index": 0,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PVA-SCALE",
+          "type": "event_present",
+          "event": "ui.scale.loaded",
+          "where": {
+            "scale": 1.5,
+            "source": "file"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 105071,
+            "byte_end": 105724,
+            "event_id": "GUI_7",
+            "event": "ui.scale.loaded",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "A-PVA-TYPO",
+        "assertion_id_generated": false,
+        "assertion_index": 1,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PVA-TYPO",
+          "type": "event_present",
+          "event": "ui.typography.loaded",
+          "where": {
+            "text_scale": 1.25,
+            "font_family": "droid-sans"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 106251,
+            "byte_end": 106908,
+            "event_id": "GUI_9",
+            "event": "ui.typography.loaded",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "A-PVA-NO-CRASH",
+        "assertion_id_generated": false,
+        "assertion_index": 2,
+        "type": "event_absent",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PVA-NO-CRASH",
+          "type": "event_absent",
+          "event": "process.crash"
+        },
+        "actual": {
+          "count": 0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": []
+      },
+      {
+        "assertion_id": "A-PROFILE-SHARED-VIDEO",
+        "assertion_id_generated": false,
+        "assertion_index": 3,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PROFILE-SHARED-VIDEO",
+          "type": "event_present",
+          "event": "project.catalog.project",
+          "where": {
+            "id": "video:probe_runtime_video"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 585031,
+            "byte_end": 585802,
+            "event_id": "GUI_17",
+            "event": "project.catalog.project",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "A-PROFILE-SHARED-MAP",
+        "assertion_id_generated": false,
+        "assertion_index": 4,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "id": "A-PROFILE-SHARED-MAP",
+          "type": "event_present",
+          "event": "project.catalog.project",
+          "where": {
+            "id": "map:probe_runtime_map"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261218_004043_01",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+            "byte_start": 584266,
+            "byte_end": 585031,
+            "event_id": "GUI_16",
+            "event": "project.catalog.project",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "step_failures": [],
+    "execution_complete": true
+  },
+  "first_divergence": null,
+  "evidence": [
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 2681,
+      "byte_end": 3186,
+      "event_id": "GENERAL_4",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.host.probe.started",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\server-01\\events.jsonl",
+      "byte_start": 2681,
+      "byte_end": 3186,
+      "event_id": "GENERAL_4",
+      "instance_id": "server-01",
+      "role": "server",
+      "event": "game.host.probe.started",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 105071,
+      "byte_end": 105724,
+      "event_id": "GUI_7",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.scale.loaded",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 7307,
+      "byte_end": 8242,
+      "event_id": "SCENARIO_8fe3acb8c9f8",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 106251,
+      "byte_end": 106908,
+      "event_id": "GUI_9",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.typography.loaded",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 8242,
+      "byte_end": 9202,
+      "event_id": "SCENARIO_06b29096eac5",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 9202,
+      "byte_end": 9842,
+      "event_id": "SCENARIO_c734e7a52e58",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 583519,
+      "byte_end": 584266,
+      "event_id": "GUI_15",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "project.catalog.project",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\client-01\\events.jsonl",
+      "byte_start": 625195,
+      "byte_end": 625951,
+      "event_id": "GUI_69",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "project.catalog.project",
+      "run_id": "20261218_004043_01",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 9842,
+      "byte_end": 10821,
+      "event_id": "SCENARIO_b9ac1892c403",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 10821,
+      "byte_end": 11792,
+      "event_id": "SCENARIO_c88e5aedfab5",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01\\dev-loop\\events.jsonl",
+      "byte_start": 11792,
+      "byte_end": 12766,
+      "event_id": "SCENARIO_464e2295a35a",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.finished",
+      "run_id": null,
+      "tick": null
+    }
+  ],
+  "reproduction": {
+    "scenario_file": "devscripts/scenarios/profile_a_verify_v1.json",
+    "run_id": "20261218_004043_01",
+    "map": "grasslands",
+    "command": "python devscripts/dev-loop.py --scenario-file devscripts/scenarios/profile_a_verify_v1.json"
+  },
+  "map_requirement": "",
+  "cleanup": {
+    "run_id": "20261218_004043_01",
+    "status": "stopped",
+    "stopped_pids": [
+      18024,
+      10332
+    ],
+    "failures": [],
+    "run_dir": "C:\\mimita-v9\\logs\\2026-12-18\\20261218_004043_01"
+  }
+}

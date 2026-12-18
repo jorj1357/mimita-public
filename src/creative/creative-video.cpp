@@ -35,6 +35,12 @@
 
 #include <nlohmann/json.hpp>
 #include <glm/glm.hpp>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
 
@@ -3461,6 +3467,64 @@ bool jobCancelled()
     return gExportJob.cancelled;
 }
 
+std::uint64_t availableDiskBytesNear(const std::filesystem::path& nearPath)
+{
+#ifdef _WIN32
+    std::error_code ec;
+    std::filesystem::path probe = std::filesystem::absolute(nearPath, ec);
+    while (!probe.empty() && !std::filesystem::exists(probe, ec)) {
+        const auto parent = probe.parent_path();
+        if (parent == probe) break;
+        probe = parent;
+    }
+    ULARGE_INTEGER freeBytes{};
+    if (!probe.empty() &&
+        GetDiskFreeSpaceExW(probe.wstring().c_str(), &freeBytes, nullptr, nullptr)) {
+        return static_cast<std::uint64_t>(freeBytes.QuadPart);
+    }
+#else
+    (void)nearPath;
+#endif
+    return std::numeric_limits<std::uint64_t>::max();
+}
+
+std::string formatBytes(std::uint64_t bytes)
+{
+    char buf[64]{};
+    std::snprintf(buf, sizeof(buf), "%.2f GiB",
+                  static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
+    return buf;
+}
+
+// Failed/cancelled exports can leave large raw RGB work dirs behind. Keep
+// recent dirs for post-mortem diagnostics, but automatically retain only 24h.
+void pruneStaleExportWorkDirs(const std::filesystem::path& c09Root)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_directory(c09Root, ec)) return;
+    const auto cutoff = std::filesystem::file_time_type::clock::now() -
+                        std::chrono::hours(24);
+    for (std::filesystem::directory_iterator it(c09Root, ec), end;
+         !ec && it != end; it.increment(ec)) {
+        std::error_code entryEc;
+        const std::string name = it->path().filename().string();
+        if (!it->is_directory(entryEc)) continue;
+        if (name.rfind("video-export-", 0) != 0) continue;
+        const auto mtime = std::filesystem::last_write_time(it->path(), entryEc);
+        if (!entryEc && mtime < cutoff)
+            std::filesystem::remove_all(it->path(), entryEc);
+    }
+}
+
+struct ExportWorkDirGuard {
+    std::filesystem::path path;
+    ~ExportWorkDirGuard() {
+        if (path.empty()) return;
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
 void finishJobFailure(const char* errorCode, const std::string& error,
                       const std::string& stage, const std::string& partialPath)
 {
@@ -3625,7 +3689,9 @@ void runExportWorker(ExportJobInput input)
             return;
         }
         const RenderSummary summary = collectRenderSummary(comp, state, media);
-        const fs::path workDir = fs::path("replays") / "exports" / "_c09" / input.jobId;
+        const fs::path c09Root = fs::path("replays") / "exports" / "_c09";
+        pruneStaleExportWorkDirs(c09Root);
+        const fs::path workDir = c09Root / input.jobId;
         std::error_code ec;
         fs::remove_all(workDir, ec);
         fs::create_directories(workDir, ec);
@@ -3634,8 +3700,58 @@ void runExportWorker(ExportJobInput input)
                              "validate", outputPath);
             return;
         }
+        // Own and clean the temp directory on every exit path (success,
+        // failure, cancellation, exception) so raw-frame temp data cannot leak.
+        ExportWorkDirGuard workDirGuard{workDir};
         if (fs::path(outputPath).has_parent_path())
             fs::create_directories(fs::path(outputPath).parent_path(), ec);
+
+        // Bounded disk-space preflight. Provider passes retain one RGB file per
+        // replay layer until composition; non-in-place compositions add one
+        // composed RGB file. Fail with an explicit, actionable error before
+        // writing instead of exhausting the volume at an arbitrary frame.
+        {
+            const std::uint64_t frameBytes =
+                static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 3ULL;
+            int replayLayerCount = 0;
+            for (const LayerSpec& layer : comp.layers)
+                if (layer.kind == "replay") ++replayLayerCount;
+            const std::uint64_t providerBytes =
+                frameBytes * static_cast<std::uint64_t>(totalFrames) *
+                static_cast<std::uint64_t>(replayLayerCount);
+            const std::uint64_t composedBytes =
+                replayLayerCount == 1 ? 0ULL
+                                      : frameBytes * static_cast<std::uint64_t>(totalFrames);
+            const std::uint64_t audioBytes =
+                input.options.includeAudio && !comp.audio.empty()
+                    ? static_cast<std::uint64_t>(std::max<int64_t>(comp.durationUs, 0)) *
+                          96000ULL / 1000000ULL + 16ULL * 1024ULL * 1024ULL
+                    : 0ULL;
+            const std::uint64_t safetyBytes = 128ULL * 1024ULL * 1024ULL;
+            const std::uint64_t requiredBytes =
+                providerBytes + composedBytes + audioBytes + safetyBytes;
+            const std::uint64_t freeBytes = availableDiskBytesNear(workDir);
+            emitC09("creative.render.disk_preflight", "disk-preflight",
+                    {{"job_id", input.jobId}, {"project_id", input.projectId},
+                     {"temp_root", c09Root.string()},
+                     {"frame_bytes", frameBytes}, {"total_frames", totalFrames},
+                     {"replay_layers", replayLayerCount},
+                     {"estimated_provider_bytes", providerBytes},
+                     {"estimated_composed_bytes", composedBytes},
+                     {"estimated_required_bytes", requiredBytes},
+                     {"available_bytes", freeBytes},
+                     {"sufficient", freeBytes >= requiredBytes}},
+                    input.projectId);
+            if (freeBytes < requiredBytes) {
+                const std::string reason =
+                    "insufficient disk space for export temp frames: need " +
+                    formatBytes(requiredBytes) + ", free " + formatBytes(freeBytes) +
+                    " near " + c09Root.string() +
+                    " (raw RGB frames are required by the offline provider pass)";
+                finishJobFailure("insufficient-disk-space", reason, "validate", outputPath);
+                return;
+            }
+        }
 
         // ── Real 3D replay provider pass ────────────────────────────────
         // Every replay layer is rendered offscreen by the dedicated engine
@@ -3765,6 +3881,22 @@ void runExportWorker(ExportJobInput input)
             ? providerLayers.front().rawPath
             : (workDir / "frames.rgb").string();
         const std::string audioPath = (workDir / "audio.wav").string();
+        {
+            const std::uint64_t frameBytes =
+                static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 3ULL;
+            const std::uint64_t necessary =
+                (inPlaceRaw ? 0ULL : frameBytes * static_cast<std::uint64_t>(totalFrames)) +
+                64ULL * 1024ULL * 1024ULL;
+            const std::uint64_t freeBytes = availableDiskBytesNear(workDir);
+            if (freeBytes < necessary) {
+                const std::string reason =
+                    "insufficient disk space for composed raw frames: need " +
+                    formatBytes(necessary) + ", free " + formatBytes(freeBytes) +
+                    " near " + workDir.string();
+                finishJobFailure("insufficient-disk-space", reason, "render", outputPath);
+                return;
+            }
+        }
         const int midFrame = totalFrames / 2;
         std::vector<std::uint8_t> expectedMidRgb;
         std::string renderError;
@@ -3839,8 +3971,13 @@ void runExportWorker(ExportJobInput input)
                                   static_cast<std::streamsize>(rgb.size()));
                     inPlace.flush();
                     if (!inPlace.good()) {
+                        const std::uint64_t freeAfter = availableDiskBytesNear(workDir);
                         inPlace.close();
-                        finishJobFailure("temp-write-failed", "failed writing composed raw frames",
+                        finishJobFailure("temp-write-failed",
+                                         "failed writing composed raw frames at frame " +
+                                         std::to_string(i + 1) + "/" + std::to_string(totalFrames) +
+                                         "; disk free " + formatBytes(freeAfter) +
+                                         "; temp dir " + workDir.string(),
                                          "render", outputPath);
                         return;
                     }
@@ -3848,8 +3985,14 @@ void runExportWorker(ExportJobInput input)
                     raw.write(reinterpret_cast<const char*>(rgb.data()),
                               static_cast<std::streamsize>(rgb.size()));
                     if (!raw.good()) {
+                        const std::uint64_t freeAfter = availableDiskBytesNear(workDir);
                         raw.close();
-                        finishJobFailure("temp-write-failed", "failed writing raw frames", "render", outputPath);
+                        finishJobFailure("temp-write-failed",
+                                         "failed writing raw frames at frame " +
+                                         std::to_string(i + 1) + "/" + std::to_string(totalFrames) +
+                                         "; disk free " + formatBytes(freeAfter) +
+                                         "; temp dir " + workDir.string(),
+                                         "render", outputPath);
                         return;
                     }
                 }

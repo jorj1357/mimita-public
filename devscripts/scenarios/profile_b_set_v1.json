@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "id": "profile_b_set_v1",
+  "description": "Profile B sets different independent preferences",
+  "proof_grade": false,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Visible native and Lua UI scaling/hitbox proof",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.2
+    }
+  ],
+  "steps": [
+    {
+      "id": "mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "scale_reset",
+      "command": "ui_scale",
+      "args": [
+        "reset"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "scale_set",
+      "command": "ui_scale",
+      "args": [
+        "80"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "typo_set",
+      "command": "ui_typography",
+      "args": [
+        "text_scale",
+        "1.0"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "font_set",
+      "command": "ui_typography",
+      "args": [
+        "font",
+        "default"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "popup_on",
+      "command": "music_popup",
+      "args": [
+        "on"
+      ],
+      "delay_ms_after": 200
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PB-SCALE",
+      "type": "event_present",
+      "event": "ui.scale.changed",
+      "where": {
+        "source": "console",
+        "new_scale": 0.8,
+        "persisted": true
+      }
+    },
+    {
+      "id": "A-PB-FONT",
+      "type": "event_present",
+      "event": "ui.typography.family_changed",
+      "where": {
+        "family": "default"
+      }
+    },
+    {
+      "id": "A-PB-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

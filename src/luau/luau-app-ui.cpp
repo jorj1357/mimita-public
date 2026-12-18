@@ -4,6 +4,7 @@
 #include "game/window-bridge-module.h"
 #include "gui/gui-coord.h"
 #include "gui/ui-input-ownership.h"
+#include "gui/ui-layout-primitives.h"
 #include "gui/ui-scale.h"
 #include "gui/ui-typography.h"
 #include "gui/ui-system.h"
@@ -184,13 +185,38 @@ float widgetTextScale(const Widget& w, float legacyScale)
     return legacyScale;
 }
 
+void applySharedWidgetLayout(Widget& w)
+{
+    if (w.type == "window") return; // windows own drag/resize runtime rect
+    UiLayout::Box box{w.x, w.y, w.w, w.h, w.minW, w.maxW, w.minH, w.maxH,
+                      w.anchorX, w.anchorY};
+    UiLayout::resolveBox(box, 1920.0f, 1080.0f);
+    w.x = box.x; w.y = box.y; w.w = box.w; w.h = box.h;
+}
+
 void drawLabel(GLFWwindow* window, const Widget& w, const glm::vec4& color,
                const std::string& text, float scale)
 {
     (void)window;
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
-    uiDrawText(text.c_str(), cs.designToScreenX(w.x), cs.designToScreenY(w.y),
-               widgetTextScale(w, scale), color);
+    const float drawScale = widgetTextScale(w, scale);
+    const float x = cs.designToScreenX(w.x);
+    const float y = cs.designToScreenY(w.y);
+    if (!w.wrap || w.w <= 8.0f) {
+        uiDrawText(text.c_str(), x, y, drawScale, color);
+        return;
+    }
+    const float linePx = (float)fontLineHeight * UiTypography::resolveLegacyScale(
+        drawScale, UiScale::geometryScale(), (float)fontLineHeight);
+    const float maxWidthPx = cs.designToScreenX(w.w);
+    const std::vector<std::string> lines = UiLayout::wrapText(
+        text, maxWidthPx, drawScale,
+        [](const char* s, float sc) { return uiMeasureText(s, sc); });
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (lines[i].empty()) continue;
+        uiDrawText(lines[i].c_str(), x, y + linePx * static_cast<float>(i),
+                   drawScale, color);
+    }
 }
 
 void configureRect(const GuiCoordinateSystem& cs, const Widget& w,
@@ -574,6 +600,8 @@ void render(GLFWwindow* window)
         ScriptUi& script = scriptEntry.second;
         if (script.widgets.empty())
             continue;
+        for (Widget& widget : script.widgets)
+            applySharedWidgetLayout(widget);
         // Only the active app's widgets are presented.
         std::vector<const Widget*> list;
         list.reserve(script.widgets.size());

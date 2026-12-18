@@ -69,6 +69,7 @@
 #include "gui/ui-system.h"
 #include "gui/ui-scale.h"
 #include "gui/ui-typography.h"
+#include "project/project-catalog.h"
 #include "gui/gui-coord.h"
 #include "gui/gui-layout.h"
 #include "gui/gui-editor.h"
@@ -1548,6 +1549,9 @@ void gameInitSubsystems(Engine& engine)
     registerDynamicLightCommands();
     registerVideoCommands();
     registerMusicCommands();
+    // Register catalog after the core/music/editor surfaces so no later
+    // startup step can reset or shadow the command entry.
+    MimitaProjectCatalog::registerCatalogCommands();
     registerAudioCommands();
     registerNotificationCommands();
     registerDevLogCommands();

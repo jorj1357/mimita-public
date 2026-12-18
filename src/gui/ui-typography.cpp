@@ -76,7 +76,8 @@ void applyJson(const nlohmann::json& doc)
         if (family.empty()) family = "default";
         // Only the bundled bitmap family is currently registered. Unknown
         // families fall back rather than pretending another font is active.
-        if (family != "default" && family != "noto-serif-cjk") {
+        if (family != "default" && family != "noto-serif-cjk" &&
+            family != "droid-sans") {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Gui, StructuredLevel::Important,
                 "ui.typography.font_fallback", "UI_TYPOGRAPHY",
@@ -397,7 +398,8 @@ bool setRoleSize(const std::string& role, float pixels, const char* source,
 bool setFontFamily(const std::string& family, const char* source, bool persist)
 {
     ensureInit();
-    if (family != "default" && family != "noto-serif-cjk") return false;
+    if (family != "default" && family != "noto-serif-cjk" &&
+        family != "droid-sans") return false;
     { std::lock_guard<std::mutex> lock(gFamilyMutex); gFamily = family; }
     const bool saved = persist ? saveProfileOverrides(source) : true;
     StructuredLogger::instance().writeEvent(
@@ -425,7 +427,7 @@ void registerCommands()
     Terminal::instance().registerCommand({
         "ui_typography",
         "Get/set independent typography (text scale, role sizes, font family) live",
-        "ui_typography [status|reload|text_scale <0.5-3.0>|font <name>|set <body|label|button|heading|small> <px>]",
+        "ui_typography [status|metrics|reload|text_scale <0.5-3.0>|font <name>|set <body|label|button|heading|small> <px>]",
         [](const std::vector<std::string>& args) {
             if (args.empty() || args[0] == "status") {
                 Terminal::instance().addLog(
@@ -437,6 +439,16 @@ void registerCommands()
                 Terminal::instance().addLog(ok
                     ? "[UI TYPOGRAPHY] reloaded"
                     : "[UI TYPOGRAPHY] reload rejected; last-known-good retained");
+                return;
+            }
+            if (args[0] == "metrics") {
+                const nlohmann::json s = status();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Gui, StructuredLevel::Important,
+                    "ui.typography.metrics", "UI_TYPOGRAPHY",
+                    "resolved typography metrics snapshot", 0, s,
+                    __FILE__, __LINE__, __func__);
+                Terminal::instance().addLog("[UI TYPOGRAPHY] metrics=" + s.dump());
                 return;
             }
             if (args[0] == "text_scale" && args.size() >= 2) {
@@ -456,7 +468,7 @@ void registerCommands()
                 const bool ok = setFontFamily(args[1], "console", true);
                 Terminal::instance().addLog(ok
                     ? "[UI TYPOGRAPHY] font_family=" + args[1]
-                    : "[UI TYPOGRAPHY] unsupported font family (supported: default, noto-serif-cjk)");
+                    : "[UI TYPOGRAPHY] unsupported font family (supported: default, noto-serif-cjk, droid-sans)");
                 return;
             }
             if (args[0] == "set" && args.size() >= 3) {

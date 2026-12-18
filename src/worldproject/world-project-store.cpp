@@ -971,27 +971,52 @@ bool WorldProjectStore::listProjects(std::vector<WorldProjectSummary>& out,
     std::error_code ec;
     if (!fs::is_directory(directory, ec))
         return true;
-    for (const auto& entry : fs::directory_iterator(directory, ec)) {
-        if (ec) return fail(error, ec.message());
+    // Snapshot directory names first; iterating directory_entry objects while
+    // another process/test creates or removes sibling projects can invalidate
+    // the iterator and surface a transient ENOENT. Retry the snapshot instead
+    // of failing the entire creations browser.
+    std::vector<std::string> names;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        names.clear();
+        ec.clear();
+        bool transient = false;
+        fs::directory_iterator end;
+        for (auto it = fs::directory_iterator(directory, ec);
+             !ec && it != end; it.increment(ec)) {
+            names.push_back(it->path().filename().string());
+        }
+        if (ec) {
+            if (ec == std::errc::no_such_file_or_directory) {
+                transient = true;
+                ec.clear();
+            } else {
+                return fail(error, ec.message());
+            }
+        }
+        if (!transient) break;
+    }
+    for (const std::string& name : names) {
+        const fs::path entryPath = directory / name;
         std::error_code entryEc;
-        if (!entry.is_directory(entryEc)) {
-            // A directory can disappear between iteration and stat (dev-loop
-            // test cleanup). Treat that entry as absent, not as a failed list.
-            if (entryEc && entryEc != std::errc::no_such_file_or_directory)
-                return fail(error, entryEc.message());
+        if (!fs::is_directory(entryPath, entryEc)) {
+            if (entryEc == std::errc::no_such_file_or_directory) continue;
             continue;
         }
         WorldProjectManifest manifest;
         std::string localError;
-        if (!readManifest(entry.path().filename().string(), manifest, &localError))
+        if (!readManifest(name, manifest, &localError))
             continue;
         WorldProjectSummary summary;
         summary.manifest = manifest;
-        summary.directory = entry.path().string();
-        const fs::path versions = entry.path() / kVersionsDir;
-        if (fs::is_directory(versions, ec)) {
-            for (const auto& version : fs::directory_iterator(versions, ec)) {
-                if (version.is_directory()) ++summary.versionCount;
+        summary.directory = entryPath.string();
+        const fs::path versions = entryPath / kVersionsDir;
+        std::error_code versionsEc;
+        if (fs::is_directory(versions, versionsEc)) {
+            fs::directory_iterator vend;
+            for (auto vit = fs::directory_iterator(versions, versionsEc);
+                 !versionsEc && vit != vend; vit.increment(versionsEc)) {
+                std::error_code isDirEc;
+                if (vit->is_directory(isDirEc)) ++summary.versionCount;
             }
         }
         out.push_back(std::move(summary));

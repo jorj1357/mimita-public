@@ -631,3 +631,17 @@ STABILITY FIX + CURRENT-GEN PROOF (2026-12-17, creative-stability-coordinator). 
 ### 2026-12-17T10:23:00.575Z — creative-stability-coordinator
 
 Owner: creative-stability-coordinator v3
+
+## Agent suggestion
+
+### 2026-12-17T22:07:51.727Z — human-usability-wave
+
+2026-12-17 human playtesting regression: run 20261217_202652_01 crash dump generation 1366 at mimita.exe+0x103b24 (GLFW modifier sync), 587.9ms Create->Video hitch, Lua ticks 96/138ms. Wave moved video session preparation to a worker with video_editor.open.stage correlation/atomic session file, migrated 140 font_size constants to font_role tokens, and My Creations now aggregates/opens video projects from catalog. Real GLFW crash root cause still unverified; runtime proof pending. Issues: issue-85df829f545c, issue-fba85362fc92, issue-0bba6cbed7c2, issue-93bcd7ab37b4.
+
+## Wave 2 verification update — 2026-12-17T19:45:00-05:00
+
+Agent: `human-usability-wave`. Export disk safety implemented: `creative.render.disk_preflight`, `insufficient-disk-space`, RAII temp cleanup, 24h stale export retention and explicit `temp-write-failed` frame/free-space details. Gen1380 unchanged C07 run `20261218_002951` PASS 67/67 (preflight available 43.79 GB, required 4.63 GB; final H.264/AAC export validated/completed; no temp dirs left). Provider-to-FFmpeg streaming remains deferred in `docs/investigations/2026-12-17-export-temp-disk-investigation.md`.
+
+## Wave 2 final proof update — 2026-12-17T19:46:00-05:00
+
+Agent: `human-usability-wave`. Final gen1381 C07 run `20261218_004120` PASS 67/67: preflight available 42.91 GB vs required 4.63 GB; cancellation expected; export completed with audio; no temp dirs left.

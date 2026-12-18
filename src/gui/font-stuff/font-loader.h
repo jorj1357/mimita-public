@@ -32,3 +32,9 @@ void fontInit();
 bool fontReady();
 bool fontGetGlyph(unsigned int codepoint, Glyph& out);
 int fontGetKerning(unsigned int first, unsigned int second);
+// Runtime-registered families: "default"/"noto-serif-cjk" (bitmap) and
+// "droid-sans" (dynamic stb_truetype rasterized atlas). Unknown families
+// return false and retain the current family.
+bool fontSetFamily(const char* family);
+const char* fontActiveFamily();
+bool fontFamilySupported(const char* family);

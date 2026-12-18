@@ -36,10 +36,20 @@ FILES = {
     "host": "src/host/host-runtime.cpp",
     "log": "src/debug/structured-log.cpp",
     "luau_host": "src/luau/luau-script-host.cpp",
+    "luau_ui": "src/luau/luau-app-ui.cpp",
+    "layout_primitives": "src/gui/ui-layout-primitives.cpp",
+    "layout_primitives_h": "src/gui/ui-layout-primitives.h",
     "luau_cmd": "src/luau/luau-commands.cpp",
     "luau_runtime": "src/luau/luau-runtime.cpp",
     "settings": "src/gui/menus/settings-menu.cpp",
     "font_loader": "src/gui/font-stuff/font-loader.cpp",
+    "renderer": "src/renderer/renderer.cpp",
+    "renderer_h": "src/renderer/renderer.h",
+    "creative_video": "src/creative/creative-video.cpp",
+    "catalog_cmd": "src/project/project-catalog-commands.cpp",
+    "symbolizer": "devscripts/symbolize_crash.py",
+    "game_worker": "devscripts/game_build_worker.py",
+    "host_build": "build.py",
     "script": "scripts/apps/video-editor.luau",
     "typography_json": "config/gui/typography.json",
     "caps": "config/luau/capabilities.json",
@@ -95,6 +105,15 @@ def check(sources: dict[str, str]) -> list[str]:
     loader = sources["font_loader"]
     if "TextureValue::Linear" not in loader:
         issues.append("font atlas still uses nearest filtering")
+    for token in ("STB_TRUETYPE_IMPLEMENTATION", "buildDynamicFontFamily",
+                  "assets/font/DroidSans.ttf", "droid-sans",
+                  "generateMipmap", "LinearMipmapLinear"):
+        if token not in loader:
+            issues.append(f"dynamic TTF rasterization missing: {token}")
+    if loader.count('gActiveFontFamily == "droid-sans"') < 2:
+        issues.append("dynamic font family selection paths missing")
+    if 'family != "droid-sans"' not in sources["typography"]:
+        issues.append("UiTypography does not register droid-sans family")
 
     script = sources["script"]
     if script.count("font_role") < 40:
@@ -155,7 +174,8 @@ def check(sources: dict[str, str]) -> list[str]:
         issues.append("My Creations does not open video projects in video editor")
     if "MimitaPaths::creativeProjectsRoot()" not in sources["creative"]:
         issues.append("CreativeKernel root is not CWD-independent")
-    if "entryEc != std::errc::no_such_file_or_directory" not in sources["world_store"]:
+    if "entryEc == std::errc::no_such_file_or_directory" not in sources["world_store"] \
+            or "transient ENOENT" not in sources["world_store"]:
         issues.append("world-project list TOCTOU handling missing")
 
     host = sources["host"]
@@ -186,6 +206,39 @@ def check(sources: dict[str, str]) -> list[str]:
         issues.append("music_popup console command missing")
     if "if (!mPopupEnabled) return;" not in widget:
         issues.append("music popup disable does not gate drawing")
+
+    # Export temp ownership, preflight, cleanup, retention.
+    cv = sources["creative_video"]
+    for token in ("availableDiskBytesNear", "pruneStaleExportWorkDirs",
+                  "ExportWorkDirGuard", "creative.render.disk_preflight",
+                  "insufficient-disk-space", "temp-write-failed",
+                  "frameBytes", "if (freeBytes < requiredBytes) {",
+                  "ExportWorkDirGuard workDirGuard{workDir};",
+                  "pruneStaleExportWorkDirs(c09Root);"):
+        if token not in cv:
+            issues.append(f"export temp/disk ownership missing: {token}")
+    # Renderer GLFW lifetime/thread guard and symbolic build diagnostics.
+    if "mWindowAlive" not in sources["renderer_h"] or \
+       "mOwnerThread" not in sources["renderer_h"] or \
+       "foreign_thread_poll_rejected" not in sources["renderer"] or \
+       "if (!window || !mWindowAlive.load(std::memory_order_acquire))" not in sources["renderer"] or \
+       "mWindowAlive.store(false" not in sources["renderer"]:
+        issues.append("GLFW window lifetime/thread ownership guard missing")
+    if "mimita-exe.map" not in sources["host_build"]:
+        issues.append("host link map diagnostics missing")
+    if "Map=" not in sources["game_worker"]:
+        issues.append("game DLL link map diagnostics missing")
+    for token in ("load_map", "resolve", "game-g", "mimita-exe.map",
+                  "split(None, 3)"):
+        if token not in sources["symbolizer"]:
+            issues.append(f"crash symbolizer missing: {token}")
+    # Catalog commands and browser rename/duplicate.
+    if "project.catalog.listed" not in sources["catalog_cmd"]:
+        issues.append("project_catalog listing event missing")
+    for token in ('"duplicateButton"', "renameCreativeCatalogProject",
+                  "forkProject(", "creatorProjectClone("):
+        if token not in sources["gui_main"]:
+            issues.append(f"My Creations rename/duplicate missing: {token}")
     return issues
 
 
@@ -252,6 +305,27 @@ def main() -> int:
         ("M-HUM-19-eval-typography-binding-removed", "luau_runtime",
          "lua_setfield(state, -2, \"get_typography\");",
          "lua_setfield(state, -2, \"get_typography_removed\");"),
+        ("M-HUM-20-disk-preflight-removed", "creative_video",
+         "if (freeBytes < requiredBytes) {",
+         "if (false && freeBytes < requiredBytes) {"),
+        ("M-HUM-21-workdir-cleanup-removed", "creative_video",
+         "ExportWorkDirGuard workDirGuard{workDir};",
+         "/* work dir guard removed */ ExportWorkDirGuard* workDirGuard = nullptr;"),
+        ("M-HUM-22-stale-prune-removed", "creative_video",
+         "pruneStaleExportWorkDirs(c09Root);",
+         "/* stale temp retention removed */"),
+        ("M-HUM-23-glfw-lifetime-guard-removed", "renderer",
+         "if (!window || !mWindowAlive.load(std::memory_order_acquire))",
+         "if (!window) /* lifetime guard removed */"),
+        ("M-HUM-24-dynamic-font-family-removed", "font_loader",
+         "gActiveFontFamily == \"droid-sans\"",
+         "gActiveFontFamily == \"__removed__\""),
+        ("M-HUM-25-catalog-command-unregistered", "catalog_cmd",
+         '"project.catalog.listed", "project_catalog",',
+         '"project.catalog.removed", "project_catalog",'),
+        ("M-HUM-26-duplicate-action-removed", "gui_main",
+         "id == \"duplicateButton\"",
+         "id == \"duplicateButton_removed\""),
         ("M-HUM-18-role-migration-removed", "script",
          'font_role = "small"',
          'font_size = 0.14'),

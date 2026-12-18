@@ -3745,10 +3745,12 @@ def build(args: argparse.Namespace) -> int:
                           total_object_input_bytes=(object_input_bytes +
                                                     extra_object_input_bytes))
 
+    link_map = generation_dir / f"game-g{generation}.map"
     link_command = [cxx]
     if args.linker == "lld":
         link_command.extend(["-fuse-ld=lld", f"-B{linker_path.parent}"])
-    link_command.extend(["-shared", "-o", str(staging), "@" + str(response)])
+    link_command.extend(["-shared", "-o", str(staging), "-Wl,-Map=" + str(link_map),
+                         "@" + str(response)])
     if os.path.isfile(staging):
         os.remove(staging)
     link_start = time.monotonic()

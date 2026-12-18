@@ -5115,6 +5115,19 @@ bool parseWidgetSpec(lua_State* L, int index, const char* type,
     out.fontRole = fieldString(L, index, "font_role",
         fieldString(L, index, "role",
             fieldString(L, index, "text_style", "")));
+    out.anchorX = fieldString(L, index, "anchor_x",
+        fieldString(L, index, "anchorX", "left"));
+    out.anchorY = fieldString(L, index, "anchor_y",
+        fieldString(L, index, "anchorY", "top"));
+    out.minW = static_cast<float>(fieldNumber(L, index, "min_w",
+        fieldNumber(L, index, "minWidth", 0.0)));
+    out.maxW = static_cast<float>(fieldNumber(L, index, "max_w",
+        fieldNumber(L, index, "maxWidth", 0.0)));
+    out.minH = static_cast<float>(fieldNumber(L, index, "min_h",
+        fieldNumber(L, index, "minHeight", 0.0)));
+    out.maxH = static_cast<float>(fieldNumber(L, index, "max_h",
+        fieldNumber(L, index, "maxHeight", 0.0)));
+    out.wrap = fieldBool(L, index, "wrap", false);
     out.value = static_cast<float>(fieldNumber(L, index, "value", 0.0));
     out.minValue = static_cast<float>(fieldNumber(L, index, "min",
         fieldNumber(L, index, "min_value", 0.0)));

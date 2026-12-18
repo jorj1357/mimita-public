@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "id": "profile_a_set_v1",
+  "description": "Profile A sets independent UI scale, typography, font and popup preference",
+  "proof_grade": false,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Visible native and Lua UI scaling/hitbox proof",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.2
+    }
+  ],
+  "steps": [
+    {
+      "id": "mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "scale_set",
+      "command": "ui_scale",
+      "args": [
+        "150"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "typo_set",
+      "command": "ui_typography",
+      "args": [
+        "text_scale",
+        "125"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "font_set",
+      "command": "ui_typography",
+      "args": [
+        "font",
+        "droid-sans"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "popup_off",
+      "command": "music_popup",
+      "args": [
+        "off"
+      ],
+      "delay_ms_after": 200
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PA-SCALE",
+      "type": "event_present",
+      "event": "ui.scale.changed",
+      "where": {
+        "source": "console",
+        "new_scale": 1.5,
+        "persisted": true
+      }
+    },
+    {
+      "id": "A-PA-FONT",
+      "type": "event_present",
+      "event": "ui.typography.family_changed",
+      "where": {
+        "family": "droid-sans"
+      }
+    },
+    {
+      "id": "A-PA-POPUP",
+      "type": "event_present",
+      "event": "music.popup.preference",
+      "where": {
+        "enabled": false
+      }
+    },
+    {
+      "id": "A-PA-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

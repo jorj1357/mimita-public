@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "id": "persistence_verify_v1",
+  "description": "Verify probe video/map projects remain in unified catalog after restart",
+  "proof_grade": false,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Visible native and Lua UI scaling/hitbox proof",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.2
+    }
+  ],
+  "steps": [
+    {
+      "id": "mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "catalog_restart",
+      "command": "project_catalog",
+      "args": [
+        "all"
+      ],
+      "delay_ms_after": 350
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PERSIST-VIDEO",
+      "type": "event_present",
+      "event": "project.catalog.project",
+      "where": {
+        "id": "video:probe_runtime_video"
+      }
+    },
+    {
+      "id": "A-PERSIST-MAP",
+      "type": "event_present",
+      "event": "project.catalog.project",
+      "where": {
+        "id": "map:probe_runtime_map"
+      }
+    },
+    {
+      "id": "A-PERSIST-LISTED",
+      "type": "event_present",
+      "event": "project.catalog.listed"
+    },
+    {
+      "id": "A-PERSIST-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

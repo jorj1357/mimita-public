@@ -62,8 +62,13 @@ Renderer::Renderer(int w, int h, const char* title) {
     const char* agentHeadlessEnv = std::getenv("MIMITA_AGENT_HEADLESS_GUI");
     const bool agentHeadless = agentHeadlessEnv &&
                                std::strcmp(agentHeadlessEnv, "1") == 0;
-    if (gAiLaunchMode || agentHeadless)
+    const char* suppressFocusEnv = std::getenv("MIMITA_SUPPRESS_WINDOW_FOCUS");
+    const bool suppressFocus = suppressFocusEnv &&
+                               std::strcmp(suppressFocusEnv, "1") == 0;
+    if (gAiLaunchMode || agentHeadless || suppressFocus)
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    if (suppressFocus)
+        glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
 
     window = glfwCreateWindow(w, h, title, nullptr, nullptr);
     if (!window) {
@@ -71,6 +76,8 @@ Renderer::Renderer(int w, int h, const char* title) {
         glfwTerminate();
         return;
     }
+    mOwnerThread = std::this_thread::get_id();
+    mWindowAlive.store(true, std::memory_order_release);
     mimita::host::setResidentWindow(window);
     glfwSetWindowFocusCallback(window, [](GLFWwindow*, int focused) {
         StructuredLogger::instance().writeEvent(
@@ -94,7 +101,7 @@ Renderer::Renderer(int w, int h, const char* title) {
 
     // Keep AI/dev launches from taking over the user's desktop. The window is
     // created hidden, then shown minimized so it remains restorable/playable.
-    if (gAiLaunchMode && !agentHeadless) {
+    if (gAiLaunchMode && !agentHeadless && !suppressFocus) {
         glfwShowWindow(window);
         glfwIconifyWindow(window);
     }
@@ -284,7 +291,22 @@ float Renderer::beginFrame() {
 }
 
 void Renderer::endFrame() {
+    if (!window || !mWindowAlive.load(std::memory_order_acquire))
+        return;
+    if (mOwnerThread != std::this_thread::get_id()) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Performance, StructuredLevel::Errors,
+            "render.window.foreign_thread_poll_rejected", "window",
+            "GLFW poll rejected from a non-owner thread", 0,
+            nlohmann::json{{"window", reinterpret_cast<std::uintptr_t>(window)}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
     glfwSwapBuffers(window);
+    // Re-check after swap: teardown may have started on the owner thread only,
+    // but this keeps the invariant explicit and testable.
+    if (!mWindowAlive.load(std::memory_order_acquire) || !window)
+        return;
     glfwPollEvents();
 }
 
@@ -294,6 +316,7 @@ bool Renderer::shouldClose() {
 
 void Renderer::shutdown() {
     destroyCustomCursor();
+    mWindowAlive.store(false, std::memory_order_release);
     // Never leave the desktop cursor clipped to a window that is being
     // destroyed: opening/closing a MiMITA window must not trap the cursor.
     // Resident-owned release only. The game-owned pointer-lock setter

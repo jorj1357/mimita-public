@@ -20,13 +20,20 @@ Call them once at startup.
 #include "font-glyph.h"
 #include "font-loader.h"
 #include "game/gl-resource-bridge-module.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <unordered_map>
+#include <vector>
 #include "render/render-command.h"
+
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"
 
 // do not define stb image implementation here 
 // it only goes in C:\important\quiet\n\mimita-private-v7-a9358d95ca5050b5d062287dd41ee2e63709f9a5\src\utils\stb_image_impl.cpp
@@ -52,6 +59,20 @@ int fontBase = 38;
 static bool gFontReady = false;
 static std::unordered_map<unsigned int, Glyph> gGlyphMap;
 static std::unordered_map<unsigned long long, int> gKerning;
+
+// Runtime font family / dynamic TTF state.
+std::uint32_t gBitmapFontPages[8] = {};
+int gBitmapPageCount = 0;
+int gBitmapAtlasWidth = 0;
+int gBitmapAtlasHeight = 0;
+Glyph gDynamicGlyphs[256];
+bool gDynamicGlyphPresent[256] = {};
+std::uint32_t gDynamicFontTex = 0;
+int gDynamicAtlasW = 1024;
+int gDynamicAtlasH = 1024;
+bool gDynamicFontBuilt = false;
+std::string gActiveFontFamily = "default";
+std::vector<unsigned char> gDroidTtfBytes;
 
 static int readIntField(const char* line, const char* key, int fallback = 0)
 {
@@ -118,16 +139,122 @@ static std::uint32_t loadFontAtlasPage(const char* path, int pageId)
     if (pageId >= 0 && pageId < 8)
     {
         gFontPages[pageId] = tex;
+        gBitmapFontPages[pageId] = tex;
         if (pageId + 1 > gFontPageCount)
             gFontPageCount = pageId + 1;
+        if (pageId + 1 > gBitmapPageCount)
+            gBitmapPageCount = pageId + 1;
     }
     if (pageId == 0)
+    {
         gFontTex = tex;
+        gBitmapAtlasWidth = w;
+        gBitmapAtlasHeight = h;
+    }
 
     atlasWidth = w;
     atlasHeight = h;
     printf("[FONT] Loaded atlas page id=%d tex=%u size=%dx%d\n", pageId, tex, w, h);
     return tex;
+}
+
+bool buildDynamicFontFamily()
+{
+    if (gDynamicFontBuilt) return gDynamicFontTex != 0;
+    gDynamicFontBuilt = true;
+    std::ifstream file("assets/font/DroidSans.ttf", std::ios::binary);
+    if (!file) {
+        printf("[FONT ERROR] dynamic font missing: assets/font/DroidSans.ttf\n");
+        return false;
+    }
+    gDroidTtfBytes.assign(std::istreambuf_iterator<char>(file),
+                          std::istreambuf_iterator<char>());
+    if (gDroidTtfBytes.empty()) return false;
+    stbtt_fontinfo info{};
+    if (!stbtt_InitFont(&info, gDroidTtfBytes.data(),
+                        stbtt_GetFontOffsetForIndex(gDroidTtfBytes.data(), 0))) {
+        printf("[FONT ERROR] DroidSans.ttf could not be parsed\n");
+        return false;
+    }
+    constexpr int kPixelHeight = 64;
+    const float scale = stbtt_ScaleForPixelHeight(&info, static_cast<float>(kPixelHeight));
+    int ascent = 0, descent = 0, lineGap = 0;
+    stbtt_GetFontVMetrics(&info, &ascent, &descent, &lineGap);
+    const float ascentPx = static_cast<float>(ascent) * scale;
+    const float norm = 48.0f / static_cast<float>(kPixelHeight);
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(gDynamicAtlasW) *
+                                      static_cast<std::size_t>(gDynamicAtlasH) * 4, 0);
+    int penX = 1, penY = 1, rowH = 0;
+    for (unsigned int cp = 32; cp <= 126; ++cp) {
+        int advance = 0, lsb = 0;
+        stbtt_GetCodepointHMetrics(&info, static_cast<int>(cp), &advance, &lsb);
+        int bw = 0, bh = 0, xoff = 0, yoff = 0;
+        unsigned char* bitmap = stbtt_GetCodepointBitmap(
+            &info, scale, scale, static_cast<int>(cp), &bw, &bh, &xoff, &yoff);
+        Glyph g{};
+        g.id = static_cast<int>(cp);
+        g.page = 0;
+        g.w = static_cast<int>(std::lround(static_cast<float>(bw) * norm));
+        g.h = static_cast<int>(std::lround(static_cast<float>(bh) * norm));
+        g.xoffset = static_cast<int>(std::lround(static_cast<float>(xoff) * norm));
+        g.yoffset = static_cast<int>(std::lround((ascentPx + static_cast<float>(yoff)) * norm));
+        g.xadvance = static_cast<int>(std::lround(static_cast<float>(advance) * scale * norm));
+        g.texW = gDynamicAtlasW;
+        g.texH = gDynamicAtlasH;
+        if (bw > 0 && bh > 0 && bitmap) {
+            if (penX + bw + 1 > gDynamicAtlasW) {
+                penX = 1;
+                penY += rowH + 1;
+                rowH = 0;
+            }
+            if (penY + bh + 1 > gDynamicAtlasH) {
+                printf("[FONT ERROR] dynamic atlas overflow at codepoint %u\n", cp);
+                stbtt_FreeBitmap(bitmap, nullptr);
+                return false;
+            }
+            for (int row = 0; row < bh; ++row) {
+                for (int col = 0; col < bw; ++col) {
+                    const unsigned char alpha = bitmap[row * bw + col];
+                    const std::size_t idx =
+                        (static_cast<std::size_t>(penY + row) * gDynamicAtlasW +
+                         static_cast<std::size_t>(penX + col)) * 4;
+                    pixels[idx + 0] = 255;
+                    pixels[idx + 1] = 255;
+                    pixels[idx + 2] = 255;
+                    pixels[idx + 3] = alpha;
+                }
+            }
+            g.rawX = penX;
+            g.rawY = penY;
+            g.rawW = bw;
+            g.rawH = bh;
+            penX += bw + 1;
+            rowH = std::max(rowH, bh);
+        }
+        stbtt_FreeBitmap(bitmap, nullptr);
+        gDynamicGlyphs[cp] = g;
+        gDynamicGlyphPresent[cp] = true;
+    }
+    std::uint32_t tex = mimita::game::genTexture();
+    if (!tex) return false;
+    namespace r = mimita::game::render;
+    r::bindTexture(r::TextureTarget::Texture2D, tex);
+    r::texImage2D(r::TextureTarget::Texture2D, 0, r::TextureFormat::RGBA,
+                  gDynamicAtlasW, gDynamicAtlasH, 0, r::PixelFormat::RGBA,
+                  r::PixelType::UnsignedByte, pixels.data());
+    r::generateMipmap(r::TextureTarget::Texture2D);
+    r::texParameteri(r::TextureTarget::Texture2D,
+                     r::TextureParameter::MinFilter, r::TextureValue::LinearMipmapLinear);
+    r::texParameteri(r::TextureTarget::Texture2D,
+                     r::TextureParameter::MagFilter, r::TextureValue::Linear);
+    r::texParameteri(r::TextureTarget::Texture2D,
+                     r::TextureParameter::WrapS, r::TextureValue::ClampToEdge);
+    r::texParameteri(r::TextureTarget::Texture2D,
+                     r::TextureParameter::WrapT, r::TextureValue::ClampToEdge);
+    gDynamicFontTex = tex;
+    printf("[FONT] Dynamic family droid-sans rasterized at %dpx, atlas %dx%d, tex=%u\n",
+           kPixelHeight, gDynamicAtlasW, gDynamicAtlasH, tex);
+    return true;
 }
 
 void fontInit()
@@ -247,6 +374,13 @@ bool fontReady()
 
 bool fontGetGlyph(unsigned int codepoint, Glyph& out)
 {
+    if (gActiveFontFamily == "droid-sans") {
+        if (codepoint < 256 && gDynamicGlyphPresent[codepoint]) {
+            out = gDynamicGlyphs[codepoint];
+            return true;
+        }
+        return false;
+    }
     auto it = gGlyphMap.find(codepoint);
     if (it == gGlyphMap.end())
     {
@@ -264,11 +398,52 @@ bool fontGetGlyph(unsigned int codepoint, Glyph& out)
 
 int fontGetKerning(unsigned int first, unsigned int second)
 {
+    if (gActiveFontFamily == "droid-sans") return 0;
     unsigned long long key = ((unsigned long long)first << 32) | second;
     auto it = gKerning.find(key);
     if (it == gKerning.end())
         return 0;
     return it->second;
+}
+
+bool fontFamilySupported(const char* family)
+{
+    if (!family) return true;
+    return std::strcmp(family, "default") == 0 ||
+           std::strcmp(family, "noto-serif-cjk") == 0 ||
+           std::strcmp(family, "droid-sans") == 0;
+}
+
+bool fontSetFamily(const char* family)
+{
+    const std::string requested = (family && *family) ? family : "default";
+    if (!fontFamilySupported(requested.c_str())) return false;
+    if (requested == "droid-sans") {
+        if (!buildDynamicFontFamily()) return false;
+        if (gActiveFontFamily != "droid-sans") {
+            gFontPages[0] = gDynamicFontTex;
+            gFontPages[1] = 0;
+            gFontPageCount = 1;
+            atlasWidth = gDynamicAtlasW;
+            atlasHeight = gDynamicAtlasH;
+            gActiveFontFamily = "droid-sans";
+        }
+        return true;
+    }
+    if (gActiveFontFamily != requested && gActiveFontFamily != "default") {
+        // restore bitmap pages; "default" and "noto-serif-cjk" share the same atlas
+        for (int i = 0; i < 8; ++i) gFontPages[i] = gBitmapFontPages[i];
+        gFontPageCount = gBitmapPageCount;
+        atlasWidth = gBitmapAtlasWidth;
+        atlasHeight = gBitmapAtlasHeight;
+    }
+    gActiveFontFamily = requested;
+    return true;
+}
+
+const char* fontActiveFamily()
+{
+    return gActiveFontFamily.c_str();
 }
 
 // this version breaks mar 14 2026? because of std:ifstream? idk 

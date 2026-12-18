@@ -17,6 +17,11 @@
 namespace UiScale {
 namespace {
 
+double jsonScale(float value)
+{
+    return std::round(static_cast<double>(value) * 100.0) / 100.0;
+}
+
 constexpr const char* kLegacyConfigPath = "config/gui/ui-settings.json";
 constexpr const char* kProfileConfigRelative = "gui/ui-settings.json";
 std::mutex gMutex;
@@ -43,11 +48,11 @@ void emitChanged(float oldScale, float newScale, float requested,
         "ui.scale.changed", "UI_SCALE",
         "global UI scale changed live", 0,
         nlohmann::json{
-            {"old_scale", oldScale},
-            {"new_scale", newScale},
+            {"old_scale", jsonScale(oldScale)},
+            {"new_scale", jsonScale(newScale)},
             {"old_percent", std::round(oldScale * 100.0f)},
             {"new_percent", std::round(newScale * 100.0f)},
-            {"requested", requested},
+            {"requested", jsonScale(requested)},
             {"clamped", clamped},
             {"source", source ? source : "api"},
             {"persisted", persisted},
@@ -61,7 +66,7 @@ bool saveLocked(float scale, const char* source)
     const std::string path = MimitaPaths::profilePath(kProfileConfigRelative);
     const nlohmann::json doc = {
         {"schema_version", 1},
-        {"ui_scale", scale},
+        {"ui_scale", jsonScale(scale)},
         {"updated_by", source ? source : "api"}};
     return MimitaPaths::writeTextAtomic(path, doc.dump(2) + "\n");
 }
@@ -99,7 +104,7 @@ void loadOnce()
         "ui.scale.loaded", "UI_SCALE",
         "global UI scale preference loaded", 0,
         nlohmann::json{
-            {"scale", loaded},
+            {"scale", jsonScale(loaded)},
             {"percent", std::round(loaded * 100.0f)},
             {"source", gLastSource},
             {"config_found", found},
@@ -138,8 +143,8 @@ void setGeometryScale(float scale)
                 "ui.scale.viewport_fit", "UI_SCALE",
                 "geometry scale clamped to keep fixed design canvas inside viewport",
                 0,
-                nlohmann::json{{"requested_scale", requested},
-                               {"effective_geometry_scale", clamped}},
+                nlohmann::json{{"requested_scale", jsonScale(requested)},
+                               {"effective_geometry_scale", jsonScale(clamped)}},
                 __FILE__, __LINE__, __func__);
         }
     }
@@ -185,11 +190,11 @@ nlohmann::json status()
     const float scale = gScale.load(std::memory_order_acquire);
     return {
         {"ok", true},
-        {"scale", scale},
+        {"scale", jsonScale(scale)},
         {"percent", std::round(scale * 100.0f)},
         {"min_scale", kMinScale},
         {"max_scale", kMaxScale},
-        {"effective_geometry_scale", gGeometryScale.load(std::memory_order_acquire)},
+        {"effective_geometry_scale", jsonScale(gGeometryScale.load(std::memory_order_acquire))},
         {"config_path", MimitaPaths::profilePath(kProfileConfigRelative)},
         {"config_found", gConfigFound},
         {"last_source", gLastSource},

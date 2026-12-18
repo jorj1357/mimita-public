@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "id": "human_usability_v2",
+  "description": "Catalog + live droid-sans TTF/text scaling scenario",
+  "proof_grade": false,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Visible native and Lua UI scaling/hitbox proof",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "await_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "id": "settle_world",
+      "wait_seconds": 1.2
+    }
+  ],
+  "steps": [
+    {
+      "id": "mainmenu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "scale_reset",
+      "command": "ui_scale",
+      "args": [
+        "reset"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "typo_reset",
+      "command": "ui_typography",
+      "args": [
+        "text_scale",
+        "1.0"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "font_reset",
+      "command": "ui_typography",
+      "args": [
+        "font",
+        "default"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "create_probe_video",
+      "command": "creative",
+      "args": [
+        "create",
+        "probe_runtime_video",
+        "video",
+        "local",
+        "Runtime Video Probe"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "create_probe_map",
+      "command": "worldproject",
+      "args": [
+        "create",
+        "probe_runtime_map",
+        "Runtime Map Probe"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "catalog_after_create",
+      "command": "project_catalog",
+      "args": [
+        "all"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "mycreations_hover",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1175",
+        "570"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "mycreations_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "mycreations_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "font_droid_sans",
+      "command": "ui_typography",
+      "args": [
+        "font",
+        "droid-sans"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "typo_lua_set",
+      "command": "luau_eval",
+      "args": [
+        "local t=ui.get_typography() assert(t.font_family=='droid-sans','family '..tostring(t.font_family)) local r=ui.set_typography({text_scale=1.25, body_size=20}) assert(math.abs(r-1.25)<0.01,'text '..tostring(r))"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "typography_metrics",
+      "command": "ui_typography",
+      "args": [
+        "metrics"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "screenshot_my_creations",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "human_usability_my_creations"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "font_reset_end",
+      "command": "ui_typography",
+      "args": [
+        "font",
+        "default"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "typo_reset_end",
+      "command": "ui_typography",
+      "args": [
+        "text_scale",
+        "1.0"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "body_reset_end",
+      "command": "ui_typography",
+      "args": [
+        "set",
+        "body",
+        "16"
+      ],
+      "delay_ms_after": 150
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-V2-VIDEO-CREATED",
+      "type": "event_present",
+      "event": "creative.project.created",
+      "where": {
+        "project_id": "probe_runtime_video"
+      }
+    },
+    {
+      "id": "A-V2-MAP-CREATED",
+      "type": "event_present",
+      "event": "world-project.created",
+      "where": {
+        "project": "probe_runtime_map"
+      }
+    },
+    {
+      "id": "A-V2-CATALOG-VIDEO",
+      "type": "event_present",
+      "event": "project.catalog.project",
+      "where": {
+        "id": "video:probe_runtime_video"
+      }
+    },
+    {
+      "id": "A-V2-CATALOG-MAP",
+      "type": "event_present",
+      "event": "project.catalog.project",
+      "where": {
+        "id": "map:probe_runtime_map"
+      }
+    },
+    {
+      "id": "A-V2-FONT-LIVE",
+      "type": "event_present",
+      "event": "ui.typography.family_changed",
+      "where": {
+        "family": "droid-sans",
+        "source": "console"
+      }
+    },
+    {
+      "id": "A-V2-TYPO-LUA",
+      "type": "event_present",
+      "event": "ui.typography.changed",
+      "where": {
+        "source": "luau_eval",
+        "new_text_scale": 1.25
+      }
+    },
+    {
+      "id": "A-V2-ROLE-LUA",
+      "type": "event_present",
+      "event": "ui.typography.role_changed",
+      "where": {
+        "role": "body",
+        "pixels": 20.0,
+        "source": "luau_eval"
+      }
+    },
+    {
+      "id": "A-V2-NO-FAIL",
+      "type": "event_absent",
+      "event": "luau.script.failed"
+    },
+    {
+      "id": "A-V2-NO-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied"
+    },
+    {
+      "id": "A-V2-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-V2-MYCREATIONS-CLICK",
+      "type": "event_present",
+      "event": "ui.button_input",
+      "where": {
+        "element_id": "myCreationsButton",
+        "decision": "accepted"
+      }
+    },
+    {
+      "id": "A-V2-SCREENSHOT",
+      "type": "event_present",
+      "event": "agent.screenshot.captured"
+    },
+    {
+      "id": "A-V2-TYPO-METRICS",
+      "type": "event_present",
+      "event": "ui.typography.metrics",
+      "where": {
+        "font_family": "droid-sans",
+        "text_scale": 1.25
+      }
+    }
+  ],
+  "timeout_seconds": 300
+}

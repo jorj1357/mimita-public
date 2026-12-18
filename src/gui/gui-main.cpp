@@ -44,6 +44,7 @@
 #include "mapeditor/map-editor-projects.h"
 #include "worldproject/world-project-store.h"
 #include "project/project-catalog.h"
+#include "config/runtime-paths.h"
 #include "avatar/avatar-editor.h"
 #include "avatar/avatar.h"
 #include "entities/player.h"
@@ -1847,6 +1848,38 @@ static void myCreationsMenuSetActive(bool active)
     gMyActive = active;
 }
 
+static bool renameCreativeCatalogProject(const MimitaProjectCatalog::Project& project,
+                                         const std::string& title,
+                                         std::string& error)
+{
+    const std::string manifestPath = project.location + "/project.json";
+    std::ifstream in(manifestPath, std::ios::binary);
+    if (!in.is_open()) {
+        error = "cannot open manifest: " + manifestPath;
+        return false;
+    }
+    nlohmann::json doc;
+    try { in >> doc; } catch (const std::exception& e) {
+        error = std::string("invalid manifest: ") + e.what();
+        return false;
+    }
+    doc["name"] = title.empty() ? project.title : title;
+    if (!MimitaPaths::writeTextAtomic(manifestPath, doc.dump(2) + "\n", &error))
+        return false;
+    return true;
+}
+
+static std::string uniqueCreativeCatalogId(const std::string& sourceId)
+{
+    for (int index = 1; index < 1000; ++index) {
+        const std::string candidate = sourceId + "-copy" +
+            (index == 1 ? std::string() : "-" + std::to_string(index));
+        if (!MimitaCreative::CreativeKernel::instance().projectExists(candidate))
+            return candidate;
+    }
+    return sourceId + "-copy";
+}
+
 static void setCreatorLaunchFromProject(const MimitaProjectCatalog::Project& project,
                                         const CreatorProjectResult& opened,
                                         const char* action,
@@ -1936,29 +1969,79 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
             const auto* selected = selectedProjectSummary();
             if (!selected) {
                 gMyStatus = "select a project";
-            } else if (selected->source != "world") {
-                gMyStatus = "rename is not yet available for " + selected->kind + " projects";
+            } else if (selected->source == "legacy-video") {
+                gMyStatus = "legacy video project: open it once to create its C01 manifest, then rename";
             } else {
                 std::string title =
                     GuiBindings::instance().get("creator.rename_name");
                 if (title.empty()) title = selected->title;
-                MimitaWorldProject::WorldProjectManifest manifest;
                 std::string error;
-                if (!MimitaWorldProject::WorldProjectStore::instance()
-                         .readManifest(selected->sourceId, manifest, &error)) {
-                    gMyStatus = "rename failed: " + error;
-                } else {
-                    manifest.title = title;
-                    manifest.updatedUtc =
-                        MimitaWorldProject::WorldProjectStore::utcNow();
+                bool renamed = false;
+                if (selected->source == "world") {
+                    MimitaWorldProject::WorldProjectManifest manifest;
                     if (!MimitaWorldProject::WorldProjectStore::instance()
-                             .writeManifest(manifest, &error)) {
+                             .readManifest(selected->sourceId, manifest, &error)) {
                         gMyStatus = "rename failed: " + error;
                     } else {
-                        gMyStatus = "renamed to " + title;
-                        refreshMyCreations();
+                        manifest.title = title;
+                        manifest.updatedUtc =
+                            MimitaWorldProject::WorldProjectStore::utcNow();
+                        renamed = MimitaWorldProject::WorldProjectStore::instance()
+                            .writeManifest(manifest, &error);
+                        if (!renamed) gMyStatus = "rename failed: " + error;
                     }
+                } else if (selected->source == "creative") {
+                    renamed = renameCreativeCatalogProject(*selected, title, error);
+                    if (!renamed) gMyStatus = "rename failed: " + error;
+                } else {
+                    gMyStatus = "rename is not available for " + selected->kind + " projects";
                 }
+                if (renamed) {
+                    gMyStatus = "renamed to " + title;
+                    refreshMyCreations();
+                }
+            }
+        } else if (id == "duplicateButton") {
+            const auto* selected = selectedProjectSummary();
+            if (!selected) {
+                gMyStatus = "select a project";
+            } else if (selected->source == "creative") {
+                const std::string newId = uniqueCreativeCatalogId(selected->sourceId);
+                const auto fork = MimitaCreative::CreativeKernel::instance().forkProject(
+                    selected->sourceId, newId, "local", "main", "main",
+                    "gui", "my_creations");
+                if (!fork.accepted) {
+                    gMyStatus = "duplicate failed: " +
+                        (fork.reason.empty() ? fork.reason_code : fork.reason);
+                } else {
+                    // Give the copy a distinguishable human-readable name.
+                    MimitaProjectCatalog::Project copied = *selected;
+                    copied.sourceId = newId;
+                    copied.location = (std::filesystem::path(
+                        MimitaPaths::creativeProjectsRoot()) / newId).string();
+                    std::string renameError;
+                    renameCreativeCatalogProject(copied,
+                        selected->title + " copy", renameError);
+                    gMyStatus = "duplicated as " + newId;
+                    refreshMyCreations();
+                    gMySelectedProject = selected->kind + ":" + newId;
+                }
+            } else if (selected->kind == "map" || selected->kind == "game") {
+                const std::string newId = uniqueCreatorProjectId(selected->sourceId + "-copy");
+                CreatorProjectResult cloned;
+                if (newId.empty() ||
+                    !creatorProjectClone(selected->sourceId, newId,
+                                         selected->title + " copy", cloned)) {
+                    gMyStatus = "duplicate failed: " + cloned.error;
+                } else {
+                    gMyStatus = "duplicated as " + cloned.projectId;
+                    refreshMyCreations();
+                    gMySelectedProject = "map:" + cloned.projectId;
+                }
+            } else if (selected->source == "legacy-video") {
+                gMyStatus = "legacy video project: open it once to create its C01 manifest, then duplicate";
+            } else {
+                gMyStatus = "duplicate is not available for " + selected->kind + " projects";
             }
         } else if (id == "typeFilterButton") {
             static const char* kinds[] = {"all", "video", "map", "game", "audio", "image", "animation", "other", nullptr};
@@ -1999,9 +2082,12 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
     for (int i = first; i < last; ++i) {
         const auto& project = gMyProjects[i];
         const bool selected = project.id == gMySelectedProject;
-        const std::string label = project.title + "  [" + project.kind + " | " +
-            project.owner + " | " + project.sourceId + "]";
-        if (uiButton(win, label.c_str(), {560.0f, y, 800.0f, 48.0f},
+        std::string displayTitle = project.title.empty() ? project.sourceId : project.title;
+        if (displayTitle.size() > 40)
+            displayTitle = displayTitle.substr(0, 37) + "...";
+        const std::string label = displayTitle + "  [" + project.kind + " | " +
+            project.owner + "]";
+        if (uiButton(win, label.c_str(), {360.0f, y, 1200.0f, 48.0f},
                      selected ? glm::vec4(0.35f, 0.58f, 0.95f, 1.0f)
                               : glm::vec4(0.17f, 0.22f, 0.3f, 1.0f)).clicked) {
             gMySelectedProject = project.id;
@@ -2026,10 +2112,10 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
                       selected->missingDetail.empty() ? "" :
                           ("   Missing: " + selected->missingDetail).c_str());
         uiDrawText(pathLine.c_str(), cs.designToScreenX(560.0f),
-                   cs.designToScreenY(712.0f), 0.22f,
+                   cs.designToScreenY(730.0f), 0.22f,
                    {0.62f, 0.76f, 0.9f, 1.0f});
         uiDrawText(metaLine, cs.designToScreenX(560.0f),
-                   cs.designToScreenY(738.0f), 0.22f,
+                   cs.designToScreenY(758.0f), 0.22f,
                    {0.62f, 0.76f, 0.9f, 1.0f});
     }
     if (!gMyStatus.empty()) {
