@@ -128,3 +128,9 @@ Result: blocked
 Build: build-request-edd4c3512a2d generation=0
 Run: 
 Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-17T22:07:53.146Z — human-usability-wave
+
+2026-12-17 human run evidence: hot reload stalls 5.7s/3.6s in synchronous std::filesystem::copy_file rollback copy (host-runtime.cpp). Wave replaces copy with O(1) hard link + immutable fallback; client journals single-writer lock redirects concurrent client to events-pid<PID>.jsonl. Runtime swap timing proof pending (issue-82a323a8ad1d).

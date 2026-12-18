@@ -14,6 +14,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from .process import hidden_subprocess_kwargs
+
 _CACHE_REL = Path(".dev") / "source-hash-cache.json"
 
 
@@ -22,7 +24,8 @@ def _fallback_fingerprint(root: Path) -> str:
     try:
         completed = subprocess.run(
             ["git", "ls-files", "-co", "--exclude-standard"],
-            cwd=root, capture_output=True, text=True, timeout=8, check=False)
+            cwd=root, capture_output=True, text=True, timeout=8, check=False,
+            **hidden_subprocess_kwargs())
         names = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
     except (OSError, subprocess.SubprocessError):
         names = []

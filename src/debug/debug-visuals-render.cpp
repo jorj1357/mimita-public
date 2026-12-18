@@ -404,6 +404,51 @@ void drawFilledBeam(const Camera& camera, glm::vec3 start, glm::vec3 end, float 
         ::drawFilledCylinder(camera, (start + end) * 0.5f, delta / length, thickness * 0.5f, length, color);
 }
 
+void drawOverlayFilledSphere(const Camera&, glm::vec3 center, float radius,
+                             glm::vec4 color)
+{
+    emitFilledSphere(gOverlayTriVerts, center, radius, color, glm::vec3(1.0f));
+}
+
+void drawOverlayFilledBeam(const Camera& camera, glm::vec3 start,
+                           glm::vec3 end, float thickness, glm::vec4 color)
+{
+    (void)camera;
+    const glm::vec3 delta = end - start;
+    const float length = glm::length(delta);
+    if (length <= 0.001f) return;
+    const glm::vec3 center = (start + end) * 0.5f;
+    const float radius = std::max(0.0005f, thickness * 0.5f);
+    const glm::vec3 n = delta / length;
+    const glm::vec3 tangent = glm::normalize(
+        std::fabs(n.z) < 0.9f ? glm::cross(n, glm::vec3(0, 0, 1))
+                              : glm::cross(n, glm::vec3(0, 1, 0)));
+    const glm::vec3 bitangent = glm::normalize(glm::cross(n, tangent));
+    const glm::vec3 topCenter = center + n * (length * 0.5f);
+    const glm::vec3 bottomCenter = center - n * (length * 0.5f);
+    constexpr int kSegments = 12;
+    for (int i = 0; i < kSegments; ++i) {
+        const float a0 = 6.2831853f * (float)i / (float)kSegments;
+        const float a1 = 6.2831853f * (float)(i + 1) / (float)kSegments;
+        const glm::vec3 r0 = (tangent * std::cos(a0) + bitangent * std::sin(a0)) * radius;
+        const glm::vec3 r1 = (tangent * std::cos(a1) + bitangent * std::sin(a1)) * radius;
+        const glm::vec3 top0 = topCenter + r0, top1 = topCenter + r1;
+        const glm::vec3 bottom0 = bottomCenter + r0, bottom1 = bottomCenter + r1;
+        gOverlayTriVerts.push_back({topCenter, color});
+        gOverlayTriVerts.push_back({top0, color});
+        gOverlayTriVerts.push_back({top1, color});
+        gOverlayTriVerts.push_back({bottomCenter, color});
+        gOverlayTriVerts.push_back({bottom1, color});
+        gOverlayTriVerts.push_back({bottom0, color});
+        gOverlayTriVerts.push_back({top0, color});
+        gOverlayTriVerts.push_back({bottom0, color});
+        gOverlayTriVerts.push_back({top1, color});
+        gOverlayTriVerts.push_back({top1, color});
+        gOverlayTriVerts.push_back({bottom0, color});
+        gOverlayTriVerts.push_back({bottom1, color});
+    }
+}
+
 void drawFilledBox(const Camera& camera, glm::vec3 center, glm::vec3 halfSize, glm::vec4 color, glm::vec3 rotationEuler) {
     ::drawFilledBox(camera, center, halfSize, color, rotationEuler);
 }

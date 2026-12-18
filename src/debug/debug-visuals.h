@@ -160,6 +160,13 @@ namespace DebugVis {
                                        float size, float gap, float thickness,
                                        bool showDot, glm::vec4 color);
     void drawFilledCylinder(const Camera& camera, glm::vec3 center, glm::vec3 axis, float radius, float height, glm::vec4 color);
+    // Always-on-top gizmo primitives (depth test disabled). Shared by the map,
+    // actor, animation and camera manipulators so handles never disappear
+    // behind the object they manipulate.
+    void drawOverlayFilledSphere(const Camera& camera, glm::vec3 center,
+                                 float radius, glm::vec4 color);
+    void drawOverlayFilledBeam(const Camera& camera, glm::vec3 start,
+                               glm::vec3 end, float thickness, glm::vec4 color);
     void drawFilledShockwave(const Camera& camera, glm::vec3 center, glm::vec3 normal,
                              float radius, float height, int points, float pointLength,
                              float rotationDegrees, glm::vec4 color);

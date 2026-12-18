@@ -48,6 +48,15 @@ struct MapEditorConfigData
     float gridSpacingM = 1.0f;
     float gridExtentM = 50.0f;
     int gridMajorEvery = 10;
+    bool surfaceSnapEnabled = true;
+    bool vertexSnapEnabled = true;
+    float vertexSnapPixels = 18.0f;
+    float vertexSnapReleasePixels = 28.0f;
+    float vertexSnapHysteresisPixels = 4.0f;
+    bool angleSnapEnabled = true;
+    float angleSnapDegrees = 15.0f;
+    bool scaleSnapEnabled = false;
+    float scaleSnapIncrementM = 0.25f;
     // "all" | "selected" | "hovered" | "off"
     std::string labelMode = "selected";
 };

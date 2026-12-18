@@ -109,3 +109,9 @@ Agent1 coordinator final status (2026-12-16 ~01:52Z):
 ### 2026-12-16T04:17:48.398Z — opencode-creative-platform-agent1
 
 Gen1316/C14 update: dev-loop.py _field_path now prefers event payload fields before colliding journal metadata (reason/result etc), regression test test_payload_field_preferred_over_colliding_journal_metadata added; test_creative_verification.py 18 PASS, creative-verify all PASS. C05 async responsiveness evidence persisted docs/evidence/creative-kernel/stage4-gen1316-c05-async-responsiveness.json: frame thread terminal completed 0-1ms for verify commands, zero stall-watchdog during worker windows. Spec decision log updated in creative-platform-architecture.md.
+
+## Agent suggestion
+
+### 2026-12-17T22:07:54.608Z — human-usability-wave
+
+2026-12-17 human playtesting regression added verification requirements: rendered text pixels/clipping/containment/hitbox alignment, project persistence/restart/CWD/discoverability, profile settings isolation, frame-stage budgets, overlay obstruction, screenshots + mutations. Offline static/mutation test devscripts/quality/test_human_usability.py (18 mutations) added; runtime metric/screenshot harness still open (issue-ddc439be608c).

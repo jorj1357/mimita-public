@@ -409,9 +409,10 @@ static void drawExtraTab(GLFWwindow* win, SettingsMenuResult& r)
             "Font family: " + family + "  (click to switch)";
         if (uiButton(win, familyLabel.c_str(), {60.0f, y, 420.0f, 40.0f},
                      {0.2f, 0.32f, 0.48f, 1.0f}, "settings-font-family").clicked) {
-            UiTypography::setFontFamily(
-                family == "default" ? "noto-serif-cjk" : "default",
-                "settings_font", true);
+            const std::string nextFamily =
+                family == "default" ? "droid-sans" :
+                (family == "droid-sans" ? "noto-serif-cjk" : "default");
+            UiTypography::setFontFamily(nextFamily, "settings_font", true);
         }
         y += 55.0f;
     }

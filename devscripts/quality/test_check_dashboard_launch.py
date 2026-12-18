@@ -258,7 +258,19 @@ class RocketGpuNormalLaunchTests(unittest.TestCase):
         physics = good_physics()
         physics["client_loaded_generation"] = 1263
         failures = self.valid(physics)
-        self.assertTrue(any("expected published generation" in item for item in failures), failures)
+        self.assertTrue(any("expected selected generation" in item for item in failures), failures)
+
+    def test_recorded_fallback_must_match_both_processes(self) -> None:
+        physics = good_physics()
+        physics.update(selected_generation=1263,
+                       selected_dll="build/game/generation-1263/game-g1263.dll",
+                       restored_from_failed=True, fallback_reason="client exit")
+        self.assertTrue(self.valid(physics))
+        physics.update(client_loaded_generation=1263,
+                       client_loaded_dll=physics["selected_dll"], server_generation=1263)
+        self.assertEqual(self.valid(physics), [])
+        physics["fallback_reason"] = ""
+        self.assertTrue(any("failure reason" in item for item in self.valid(physics)))
 
     def test_initialization_failure_event_fails(self) -> None:
         physics = good_physics()

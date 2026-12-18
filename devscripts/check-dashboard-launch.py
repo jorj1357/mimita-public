@@ -26,7 +26,7 @@ Usage:
 Contract: docs/regressions/dev-loop/dashboard-control-rpc-REG-2026-12-06.md
 Spec: docs/specs/dev-loop/launch-feedback.md#gui-launch-regression-check
 
-Rules: R-DEVLOOP-BUILD-VERIFY-01.
+Rules: R-DEVLOOP-BUILD-VERIFY-01, R-LAUNCH-GENERATION-EVIDENCE-01.
 """
 
 from __future__ import annotations
@@ -47,7 +47,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from devscripts.dev_loop import launch_report  # noqa: E402
+from devscripts.dev_loop import hotswap, launch_report  # noqa: E402
+from devscripts.dev_loop.process import hidden_subprocess_kwargs  # noqa: E402
 
 STATE_PATH = ROOT / ".dev" / "state.json"
 LOGS_ROOT = ROOT / "logs"
@@ -414,7 +415,8 @@ def run_normal_launch_gameplay_probe(client_journal: str, timeout: float = 60.0)
         completed = subprocess.run(
             [sys.executable, str(DEV_LOOP_SCRIPT), "--command",
              "rl_regression_probe", "--command-timeout", str(timeout)],
-            cwd=ROOT, capture_output=True, text=True, timeout=timeout + 20)
+            cwd=ROOT, capture_output=True, text=True, timeout=timeout + 20,
+            **hidden_subprocess_kwargs())
         evidence["returncode"] = completed.returncode
         evidence["command_output"] = (
             (completed.stdout or "") + (completed.stderr or ""))[-4000:]
@@ -439,6 +441,7 @@ def gather_rocketgpu_launch_evidence(report: dict, stages: list[dict],
     """Collect backend/identity/fix evidence for a normal dev-loop launch."""
     baseline = read_json(ACCEPTED_BASELINE_PATH)
     current = read_json(CURRENT_GAME_PATH)
+    selected = hotswap.resolve_launch_generation(ROOT, current)
     instances = manifest.get("instances") or []
     client = next((row for row in instances if row.get("role") == "client"), {})
     server = next((row for row in instances if row.get("role") == "server"), {})
@@ -504,6 +507,11 @@ def gather_rocketgpu_launch_evidence(report: dict, stages: list[dict],
         "required": is_rocket_league_launch(report, stages, manifest),
         "published_generation": int(current.get("generation") or 0),
         "published_dll": normalize_repo_path(current.get("dll")),
+        "selected_generation": int(selected.get("generation") or 0),
+        "selected_dll": normalize_repo_path(selected.get("dll")),
+        "restored_from_failed": bool(selected.get("restored_from_failed")),
+        "fallback_unavailable": bool(selected.get("fallback_unavailable")),
+        "fallback_reason": str(selected.get("failure_reason") or ""),
         "client_loaded_dll": normalize_repo_path(client_loaded_dll),
         "client_loaded_generation": client_loaded_gen,
         "server_generation": server_generation,
@@ -542,22 +550,30 @@ def validate_rocketgpu_launch_evidence(evidence: dict | None,
     if not baseline:
         failures.append("accepted RocketGPU baseline config is missing or unreadable")
         baseline = {}
-    generation = evidence.get("published_generation") or 0
-    if generation <= 0:
+    published = evidence.get("published_generation") or 0
+    generation = evidence.get("selected_generation", published) or 0
+    selected_dll = evidence.get("selected_dll", evidence.get("published_dll"))
+    if published <= 0:
         failures.append("published game generation is missing in build/game/current.json")
+    if generation <= 0 or not selected_dll or evidence.get("fallback_unavailable"):
+        failures.append("normal launch has no valid selected game generation")
+    if generation != published and not evidence.get("restored_from_failed"):
+        failures.append("selected generation differs without a recorded rollback")
+    if evidence.get("restored_from_failed") and not evidence.get("fallback_reason"):
+        failures.append("rollback selection has no recorded failure reason")
     if evidence.get("client_loaded_generation") != generation:
         failures.append(
             f"normal launch client loaded generation {evidence.get('client_loaded_generation')!r}, "
-            f"expected published generation {generation!r} "
+            f"expected selected generation {generation!r} "
             f"(dll={evidence.get('client_loaded_dll')!r})")
-    if evidence.get("published_dll") and evidence.get("client_loaded_dll") != evidence.get("published_dll"):
+    if selected_dll and evidence.get("client_loaded_dll") != selected_dll:
         failures.append(
             f"normal launch client DLL {evidence.get('client_loaded_dll')!r} != "
-            f"published DLL {evidence.get('published_dll')!r}")
+            f"selected DLL {selected_dll!r}")
     if evidence.get("server_generation") != generation:
         failures.append(
             f"server hotness generation {evidence.get('server_generation')!r} != "
-            f"published generation {generation!r}")
+            f"selected generation {generation!r}")
 
     for role in ("client", "server"):
         if not evidence.get(f"{role}_selected_found"):
@@ -888,6 +904,9 @@ def gather_and_validate(report: dict, *, rpc_timeout: float = 5.0,
         "physics": {
             "required": bool(physics.get("required")),
             "published_generation": physics.get("published_generation"),
+            "selected_generation": physics.get("selected_generation"),
+            "restored_from_failed": physics.get("restored_from_failed"),
+            "fallback_reason": physics.get("fallback_reason"),
             "client_loaded_generation": physics.get("client_loaded_generation"),
             "server_generation": physics.get("server_generation"),
             "client_backend": (physics.get("client_selected") or {}).get("backend"),
@@ -923,8 +942,11 @@ def print_human(summary: dict) -> None:
     physics = summary.get("physics") or {}
     if physics.get("required"):
         print(f"  generation: published={physics.get('published_generation')} "
+              f"selected={physics.get('selected_generation')} "
               f"client_dll={physics.get('client_loaded_generation')} "
               f"server={physics.get('server_generation')}")
+        if physics.get("restored_from_failed"):
+            print(f"  rollback:   {physics.get('fallback_reason') or 'reason missing'}")
         print(f"  backend: client={physics.get('client_backend') or '-'} "
               f"({physics.get('client_selection_source') or '-'}) "
               f"server={physics.get('server_backend') or '-'} "

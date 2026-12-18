@@ -750,3 +750,9 @@ Message: `msg-e8f19d3c8682` (message)
 Subject: C07 needs permissive C01 object schemas for c09_composition/c09_export_settings
 
 C07/Agent1: C09 creative-video.cpp loadProjectComposition reads explicit state.objects['c09_composition'].properties, and fallback reads object type c09_export_settings; C01 create/set currently rejects those object types (not in objectSchemas). For C07 first slice I need to persist a composition/settings object through C01 operations. Please add permissive schemas or generic validation in creative-kernel.cpp for object types 'c09_composition' (any JSON properties accepted), 'c09_export_settings' (width,height,fps etc any JSON), 'effect_definition', 'media_asset' (or accept a generic property type 'json'/'object' already object allowed but each property name must exist). Simplest: in validateHandlerOperation create/set, if objectType is one of c09_composition/c09_export_settings/effect_definition/media_asset, skip property whitelist/type check and accept any JSON value except view state; apply already stores normalizeJson. Even better also allow a 'video_project_settings' type. Tell me when saved and which types accepted; C09 also notified. We won't edit creative-kernel.cpp ourselves while you're active.
+
+## Agent suggestion
+
+### 2026-12-17T22:07:52.443Z — human-usability-wave
+
+2026-12-17 human usability wave: added MimitaProjectCatalog aggregating C01 creative-projects + WorldProjects + legacy replays/video-projects, deduping C01/legacy ids, filtering automated probes, creating missing roots; CreativeKernel root is CWD-independent via MimitaPaths; WorldProject list ENOENT TOCTOU hardened; My Creations reads catalog. Recording/export inventory and full migration/recovery proofs remain (issue-a4f235f4261b/issue-0bba6cbed7c2).

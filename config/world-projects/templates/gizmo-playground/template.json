@@ -1,0 +1,8 @@
+{
+  "template_id": "gizmo-playground",
+  "version": 1,
+  "title": "Gizmo Playground",
+  "description": "Human test scene for shared map-editor selection, move, scale, rotate, snapping and GUI input ownership.",
+  "map": "scene.json",
+  "scripts": []
+}

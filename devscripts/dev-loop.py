@@ -412,10 +412,18 @@ def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
     from ctypes import wintypes
 
     user32 = ctypes.windll.user32
+    user32.GetWindowThreadProcessId.argtypes = [
+        wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongW.restype = ctypes.c_long
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
     windows: list[dict] = []
-    # Restore a minimized game window as a normal taskbar window. SW_SHOWNA
-    # leaves AI/dev-launched clients minimized and behind the dashboard.
-    show_command = 9 if visible else 0  # SW_RESTORE / SW_HIDE
+    # Show/restore the game window without activating it, or hide it entirely
+    # for headless launches. Never call SetForegroundWindow here.
+    show_command = 4 if visible else 0  # SW_SHOWNOACTIVATE / SW_HIDE
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def enum_window(hwnd, _lparam):
@@ -424,14 +432,23 @@ def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
         if int(owner.value) != int(pid):
             return True
-        if user32.IsWindowVisible(hwnd) or not visible:
-            user32.ShowWindow(hwnd, show_command)
-            windows.append({
-                "hwnd": hwnd_value,
-                "pid": int(pid),
-                "visible_requested": bool(visible),
-                "visible_after": bool(user32.IsWindowVisible(hwnd)),
-            })
+        if visible:
+            ex_style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+            if ex_style & 0x00000080:  # WS_EX_TOOLWINDOW
+                return True
+            if user32.GetWindowTextLengthW(hwnd) <= 0:
+                return True
+        elif not user32.IsWindowVisible(hwnd):
+            return True
+        visible_before = bool(user32.IsWindowVisible(hwnd))
+        user32.ShowWindow(hwnd, show_command)
+        windows.append({
+            "hwnd": hwnd_value,
+            "pid": int(pid),
+            "visible_before": visible_before,
+            "visible_requested": bool(visible),
+            "visible_after": bool(user32.IsWindowVisible(hwnd)),
+        })
         return True
 
     user32.EnumWindows(enum_window, 0)
@@ -3023,15 +3040,8 @@ class DevLoop:
             client_pid, self.launch_visibility == "visible"
         )
         foreground = None
-        if self.launch_visibility == "visible" and os.name == "nt":
-            import ctypes
-            from ctypes import wintypes
-
-            user32 = ctypes.windll.user32
-            for window in windows:
-                hwnd = wintypes.HWND(window["hwnd"])
-                user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                user32.SetForegroundWindow(hwnd)
+        if os.name == "nt":
+            # Showing a dev-launched client must never take desktop focus.
             foreground = _windows_launch_snapshot().get("foreground")
         self.record_runtime_event(
             "dev-loop.launch.visibility",
@@ -6060,6 +6070,11 @@ class DevLoop:
             "MIMITA_BUILD_ID": build_id,
             "MIMITA_RUN_METADATA": json.dumps(self.run_metadata, separators=(",", ":")),
             "MIMITA_PROCESS_ROLE": "client",
+            # Dev-launched clients must not take the user's foreground when
+            # their window appears. Headless launches stay hidden entirely.
+            "MIMITA_AGENT_HEADLESS_GUI": (
+                "1" if self.launch_visibility == "headless" else "0"),
+            "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
         }
         # A launch mode may carry bounded environment overrides for the client
         # as well (for example MIMITA_INPUT_CAPTURE=always for local freeplay).
@@ -6226,8 +6241,7 @@ class DevLoop:
         if self.client_ready:
             visibility_started = time.monotonic()
             self.apply_launch_visibility()
-            if self.launch_visibility != "visible":
-                self.restore_prelaunch_foreground(prelaunch_windows)
+            self.restore_prelaunch_foreground(prelaunch_windows)
             post_ready_timings["visibility_ms"] = round(
                 (time.monotonic() - visibility_started) * 1000.0, 1)
             monitor_started = time.monotonic()
@@ -7504,7 +7518,7 @@ def run_perf_gate_hook(run_dir: Path, scene_id: str, events_path: str,
         "evidence_layers": {"server_rate": "exe", "client_frame": "exe+dll"},
     }
     try:
-        completed = subprocess.run(
+        completed = run_hidden(
             [sys.executable, str(gate), str(run_dir), "--scene", scene_id,
              "--write-report", "--json"],
             cwd=str(ROOT), capture_output=True, text=True, timeout=600)
@@ -7546,7 +7560,7 @@ def run_perf_gate_hook(run_dir: Path, scene_id: str, events_path: str,
 
     if attribution_tool.is_file():
         try:
-            attributed = subprocess.run(
+            attributed = run_hidden(
                 [sys.executable, str(attribution_tool), str(run_dir), "--json"],
                 cwd=str(ROOT), capture_output=True, text=True, timeout=300)
             payload = json.loads(attributed.stdout)

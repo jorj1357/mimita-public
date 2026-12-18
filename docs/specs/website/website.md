@@ -51,3 +51,68 @@ so we nee more storage
 and stuf as time goes on 
 guhhhhughughughg 
 AND FORUms C:\mimita-v9\docs\specs\website\website-forums.md
+## MiMITA Wiki: automatic public documentation
+
+Decision, 2026-12-17, user context `ctx-6c5c797d1f71`. Add a searchable wiki
+under `/wiki` and `/wiki/<slug>` on the existing website. Generate reference
+content from maintained game metadata so new public commands can appear
+without manually writing a page for each one. Use the existing React Router,
+Markdown rendering, Express API and website styling where practical.
+
+### Pages and navigation
+
+- `/wiki` shows categories, search and links to getting started.
+- `/wiki/commands` lists public commands by category.
+- `/wiki/commands/<command>` shows the name, description, usage, aliases and
+  permissions when those fields are available.
+- Add links to guides for game modes, editors and Lua. Keep explanatory guides
+  in reviewed Markdown files and link them to generated reference pages.
+- Support direct links, browser refresh and a useful 404 for unknown pages.
+  Include a sidebar, page titles, related links and copyable command examples.
+
+### Generation
+
+1. Inspect the existing terminal command registration metadata
+   (`Terminal::registerCommand` in `src/`) and identify the public fields.
+   Prefer exporting from the registered command metadata where feasible.
+   Static parsing of C++ source is fragile, so do not assume every registration
+   is a literal. Record any commands unavailable in the export.
+2. Define a versioned JSON export with stable command IDs, name, description,
+   usage, category, aliases, permission and public visibility. Missing optional
+   fields remain absent. Require explicit public visibility and exclude
+   internal, debug-only and privileged commands by default. Never export
+   handler code, credentials or private configuration.
+3. Generate a deterministic public manifest from a pinned game version.
+   Store the version or commit identity with it. Validate unique IDs, valid
+   slugs and required fields. Fail generation on duplicates or invalid public
+   entries. Sort consistently so changes are reviewable.
+4. Wire generation and validation into the website release workflow. Serve
+   the validated manifest with the website. Keep the last valid published
+   version if generation fails and report the failure. Do not require a
+   running game server to serve wiki pages.
+5. Render pages and search from the same manifest. Adding or changing a public
+   command and regenerating must update the index and detail page together.
+   Removed commands should have an explicit redirect when renamed or return
+   404 when removed. Keep guide text separate from generated content.
+
+### Acceptance
+
+- A public command added to the source appears in the generated manifest,
+  search, category list and its own URL after regeneration.
+- A changed usage string appears consistently in the list and detail page.
+- Internal and privileged entries are absent from the public output.
+- Repeated generation on identical input produces identical output.
+- Duplicate IDs, invalid slugs and missing required fields fail validation.
+- Opening and refreshing a nested wiki URL works through the website's
+  production routing configuration. Unknown pages show 404 content.
+- Test generation, visibility filtering, search, routes and the website build.
+  Verify the deployed route separately if a release is performed.
+
+### Scope and open decisions
+
+This section specifies future work. The exporter, wiki routes and publication
+pipeline still need implementation and verification. Start with commands,
+then add other public reference domains only after identifying their owners.
+Choose the export mechanism after inspecting command registration and the
+existing release pipeline. Community editing and page history are outside the
+initial scope.

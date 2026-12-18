@@ -24,8 +24,8 @@
   "positionalStiffness": 1.0,
   // Independent rotation alignment. 1.0 removes rotational lag; use a lower
   // value only when deliberate yaw/pitch trailing is wanted.
-  // "rotationalStiffness": 1.0,
-  "rotationalStiffness": 0.5,
+  "rotationalStiffness": 1.0,
+  // "rotationalStiffness": 0.5,
   // "rotationalStiffness": 0.95,
   // "rotationalStiffness": 0.99,
   // 0 follows the car nose; 1 restores the old velocity-blended look.

@@ -42,3 +42,9 @@ Two additional shared game-DLL attempts after R-ARM attempt game-dll-20261209T05
 ### 2026-12-09T23:09:14.106Z — opencode-rl-evidence-20261209
 
 2026-12-09 occurrence: one-TU RL profile build `build-request-b703d3279a7c` / attempt `game-dll-20261209T225822607211Z-2d2db2` failed in 3.24 s at `codegen:packet_registry_codegen.py` with `codegen check failed: packet_registry_codegen.py` (exit 1, 468.6 ms). No compiler or linker ran; no postmortem publish stage. `python devscripts/packet_registry_codegen.py --check` reproduced `[PACKET CODEGEN] ERROR stale config\hot-reload\packet-ledger.json`; running the canonical generator without `--check` wrote packets=86 and the check then passed. The build attempt did not persist the generator's stderr in the journal, only the summary reason, so the exact stale file was inferred. Suggestion: on this gate, either auto-run the deterministic generator from the pinned source snapshot (the generator is 134 ms here) or persist its full stderr and the stale path in the attempt journal. Do not require a manual regeneration between approval and build. Evidence: request `b703d3279a7c`, note `a54c0237d31e`, current generation 1144, new retry request `e2c3026fa356`.
+
+## Agent suggestion
+
+### 2026-12-17T02:11:05.381Z — forensics-analysis
+
+Forensic evidence closure (2026-12-16): packet ledger gate accounts for 62/258 (24.0%) failures, 15,910 s lifecycle; duplicate issues 73157c0343c2 / eb93e2a0f547 / f8fdbb3f148f track same root cause. Implement once in game_build.py:2002-2042 per issue-73157c0343c2 plan (generate derived outputs from frozen snapshot, persist actionable stderr/stale path), then close duplicates with test evidence. Regression: temp repo stale ledger regenerates deterministically and build proceeds; packet source syntax/reference error still fails with actionable output; no live tree mutation.

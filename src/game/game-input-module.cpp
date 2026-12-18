@@ -48,22 +48,10 @@ namespace {
 bool suppressConsoleToggleCharacter = false;
 }
 
-void handleGameInputKey(int key, int scancode, int action, int mods) {
-    InputCommandSystem::instance().ingestHostKey(key, scancode, action, mods);
-    {
-        static std::uint64_t lastKeyLogMs = 0;
-        const auto nowMs = static_cast<std::uint64_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now().time_since_epoch()).count());
-        if (action == GLFW_PRESS && nowMs - lastKeyLogMs >= 250) {
-            lastKeyLogMs = nowMs;
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::General, StructuredLevel::Important,
-                "input.host-key", "input", "resident key event reached game DLL", 0,
-                nlohmann::json{{"key", key}, {"action", action}, {"mods", mods}},
-                __FILE__, __LINE__, __FUNCTION__);
-        }
-    }
+// One keyboard dispatch owner for host-forwarded, resident and agent-injected
+// key events. Priority: modal terminal/pause, auth/menus, chat, text fields,
+// map editor shortcuts, then GUI bindings.
+void dispatchKeyEventToOwners(int key, int action, int mods) {
     if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
 
     // The hot DLL has its own static GLFW copy, so frame-level key polling
@@ -126,6 +114,31 @@ void handleGameInputKey(int key, int scancode, int action, int mods) {
     }
 
     guiBindingsHandleKey(key, action, mods);
+}
+
+void handleGameInputKey(int key, int scancode, int action, int mods) {
+    InputCommandSystem::instance().ingestHostKey(key, scancode, action, mods);
+    {
+        static std::uint64_t lastKeyLogMs = 0;
+        const auto nowMs = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count());
+        if (action == GLFW_PRESS && nowMs - lastKeyLogMs >= 250) {
+            lastKeyLogMs = nowMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "input.host-key", "input", "resident key event reached game DLL", 0,
+                nlohmann::json{{"key", key}, {"action", action}, {"mods", mods}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+    dispatchKeyEventToOwners(key, action, mods);
+}
+
+void handleAgentKeyInput(int key, int action, int mods) {
+    InputRouter::ingestKey(key, 0, action, mods,
+                           InputRouter::Source::Agent);
+    dispatchKeyEventToOwners(key, action, mods);
 }
 
 void handleGameInputChar(unsigned int codepoint) {

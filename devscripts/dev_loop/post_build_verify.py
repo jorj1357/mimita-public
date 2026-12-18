@@ -7,6 +7,7 @@ gameplay, or (when no live mode-60 pair exists) the normal dashboard
 ``build-or-launch`` path launches it without a physics backend env override.
 """
 
+# R-DEVLOOP-HOTSWAP-CLIENT-LIFECYCLE-01
 from __future__ import annotations
 
 import datetime
@@ -18,6 +19,7 @@ import time
 from pathlib import Path
 
 from . import hotswap
+from .process import hidden_subprocess_kwargs
 
 _REPORT_DIR = Path(".dev") / "post-build-verification"
 _GAMEPLAY_PREFIXES = (
@@ -314,6 +316,45 @@ def _state_journal(state: dict, role: str) -> str:
     return str(state.get(key) or "")
 
 
+def _client_journals(state: dict, pids: list[int]) -> dict[int, str]:
+    """Resolve journals by instance PID. Never share evidence between clients."""
+    journals: dict[int, str] = {}
+    for row in state.get("instances") or []:
+        if not isinstance(row, dict) or row.get("role") != "client":
+            continue
+        try:
+            pid = int(row.get("pid") or 0)
+        except (TypeError, ValueError):
+            continue
+        if pid in pids and row.get("journal_path"):
+            journals[pid] = str(row["journal_path"])
+    if len(pids) == 1 and pids[0] not in journals:
+        path = _state_journal(state, "client")
+        if path:
+            journals[pids[0]] = path
+    return journals
+
+
+def _explicit_client_stop(root: Path, state: dict, pid: int, started: str) -> bool:
+    """Accept only a stop explicitly requested for this run during verification."""
+    intent = _read_json(root / ".dev" / "termination-intents" / f"{pid}.json")
+    try:
+        requested = datetime.datetime.fromisoformat(
+            str(intent.get("requested_utc") or "").replace("Z", "+00:00"))
+        begin = datetime.datetime.fromisoformat(started.replace("Z", "+00:00"))
+        return (int(intent.get("pid") or 0) == pid
+                and intent.get("role") == "client"
+                and intent.get("reason") == "stop_client_instance"
+                and intent.get("requested_by") == "dev-loop-daemon"
+                and bool(state.get("run_id"))
+                and intent.get("run_id") == state.get("run_id")
+                and bool(state.get("daemon_pid"))
+                and int(intent.get("daemon_pid") or 0) == int(state["daemon_pid"])
+                and requested >= begin)
+    except (TypeError, ValueError):
+        return False
+
+
 def _published_identity(root: Path, generation: int) -> dict:
     current = _read_json(root / "build" / "game" / "current.json")
     try:
@@ -413,6 +454,7 @@ def verify_hot_reload(root: Path, state: dict, *, generation: int,
     alive_fn = alive_fn or _pid_alive
     initial_pids = _state_client_pids(state)
     client_journal = _state_journal(state, "client")
+    client_journals = _client_journals(state, initial_pids)
     server_journal = _state_journal(state, "server")
     server_pid = int(state.get("server_pid") or 0)
     published = _published_identity(root, generation)
@@ -430,16 +472,46 @@ def verify_hot_reload(root: Path, state: dict, *, generation: int,
 
     final_eval: dict = {}
     while True:
-        client_rows = journal_rows(client_journal)
         server_rows = journal_rows(server_journal)
         current_pids = [pid for pid in initial_pids if alive_fn(pid)]
-        client_alive = bool(initial_pids) and len(current_pids) == len(initial_pids)
+        stopped_pids = [pid for pid in initial_pids if pid not in current_pids
+                        and _explicit_client_stop(root, state, pid, started_utc)]
+        unexpected_exits = sorted(set(initial_pids) - set(current_pids) - set(stopped_pids))
+        client_alive = bool(current_pids) and not unexpected_exits
         server_alive = not server_pid or alive_fn(server_pid)
-        final_eval = evaluate_hot_reload(
-            client_rows, server_rows, generation=generation,
-            initial_client_pids=initial_pids,
-            current_client_pids=current_pids,
-            client_alive=client_alive, server_alive=server_alive)
+        per_client = {}
+        for pid in current_pids:
+            rows = journal_rows(client_journals.get(pid, ""))
+            # Shared or misassigned journals cannot prove another PID's swap.
+            # Legacy single-client fixtures may omit the PID entirely.
+            rows = [row for row in rows if str(row.get("pid")) == str(pid)
+                    or (len(initial_pids) == 1 and row.get("pid") is None)]
+            per_client[pid] = evaluate_hot_reload(
+                rows, server_rows, generation=generation,
+                initial_client_pids=[pid], current_client_pids=[pid],
+                client_alive=True, server_alive=server_alive)
+        final_eval = dict(next(iter(per_client.values()), {}))
+        failures = [f"client pid={pid}: {failure}"
+                    for pid, evaluation in per_client.items()
+                    for failure in evaluation.get("failures", [])]
+        if not initial_pids:
+            failures.append("no initial live client PID was recorded")
+        if not current_pids:
+            failures.append("client process is not alive after hot reload")
+        if unexpected_exits:
+            failures.append(f"unexpected client PID exit during hot reload: {unexpected_exits}")
+        if not server_alive:
+            failures.append("server process is not alive after hot reload")
+        final_eval.update({
+            "passed": not failures, "failures": failures,
+            "same_pid": bool(initial_pids and current_pids and not unexpected_exits),
+            "client_pid": current_pids[0] if current_pids else 0,
+            "initial_client_pids": initial_pids, "current_client_pids": current_pids,
+            "explicitly_stopped_client_pids": stopped_pids,
+            "unexpected_exit_client_pids": unexpected_exits,
+            "client_verification": per_client,
+            "client_journals": client_journals,
+        })
         if final_eval.get("passed"):
             break
         if not client_alive or not server_alive:
@@ -593,7 +665,8 @@ def verify_normal_launch(root: Path, *, generation: int, attempt_id: str,
     try:
         completed = runner(
             command, cwd=root, env=env, capture_output=True, text=True,
-            timeout=max(10.0, float(timeout) + 45.0), check=False)
+            timeout=max(10.0, float(timeout) + 45.0), check=False,
+            **hidden_subprocess_kwargs())
         returncode = int(completed.returncode)
         stdout = str(completed.stdout or "")
         stderr = str(completed.stderr or "")

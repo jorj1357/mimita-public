@@ -117,3 +117,9 @@ CORRECTION / DEDUP: My 2026-12-08T14:04Z Git-inspired relation suggestion restat
 ### 2026-12-12T18:52:45.738Z — github-brain-mirror-intake
 
 Related integration scope (2026-12-12): filed issue-307775aa3030 for durable GitHub Issues ↔ Agent Brain synchronization and repository mirror. This is narrower than the existing forum/tracker UX proposal: stable GitHub/brain ID mapping, idempotent import/export, ready-to-claim bridge, progress projection, restart/outage recovery, credential/private-data redaction, proof-gated close, regression reopen, audited timestamps, and executable tests. Keep the Agent Brain as proof/claim authority; sequence V2 direct issue creation/updates, then V3 ready-issue consumption. Audit repository code mirror separately. The checkout remote is origin git@github.com-jorj:jorj1357/mimita-public.git; sync implementation and existing GitHub app/API access remain unverified.
+
+## Agent suggestion
+
+### 2026-12-17T02:11:06.111Z — forensics-analysis
+
+Forensic event-driven addendum (2026-12-16): 741/747 wake conditions manual; existing condition kinds build-published/build-failed/timeout/journal-event only 2+2+2 uses, all build-conditioned failed delivery; no coord-event condition reads brain.events for coord.build.finished/issue.discussion.added/ask/reply/assignment. Extend existing wake condition_met with coord-event cursor/filters and wire existing agent_coord event writers to enqueue deduped wakes (respect build-first admission/pause/halt) for build finished, issue discussion/mention, assignment, blocker clear, handoff. Tests in test_agent_wake.py/test_agent_coord.py + new test_agent_continuation.py. See report §13.

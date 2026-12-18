@@ -68,3 +68,9 @@ P0 update: train-build control action + daemon restart
 Next: wait for host pressure to clear, seal a real train and run `train-build` to get the after number; then split map-editor-commands using the inventory.
 
 Validation: py compile pass; spec-lint 0 errors; changelog validated.
+
+## Agent suggestion
+
+### 2026-12-17T02:11:05.671Z — forensics-analysis
+
+Forensic update (2026-12-16): 23/32 recent request-joined attempts carried other agents' changed paths (72 extra paths; 15 failed, 8 published); source_tree_changed_manifest 9 + changed_source_preflight 4 unrequested-file failures + 17/62 codegen drift all show shared-tree integration contamination. Existing agent-train.py and dev-loop.py:3181-3220 verify sealed path hashes only at queue time; actual game_build still snapshots full live tree, so post-seal/unsealed changes can enter or mismatch expected sealed bytes. Next implementation: enforce sealed manifest at build snapshot time using existing overlay/junction snapshot machinery (game_build.py:723-780,1849-1856) from base published generation + exactly sealed paths; emit train.snapshot.mismatch on drift; one sealed train => exactly one integration build; notify all participants (wake continuation); default per-agent verification to preview overlay while train builds. Add test_build_coordinator/test_game_build_snapshot tests for 2 agents + post-seal edit + omitted/mismatch cases. Link new isolation issue.

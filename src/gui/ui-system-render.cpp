@@ -439,6 +439,7 @@ void uiDrawText(const char* text, float x, float y, float scale, glm::vec4 color
     // are resolved together so measured and rendered text always agree.
     scale = UiTypography::resolveLegacyScale(scale, UiScale::geometryScale(),
                                              (float)fontLineHeight);
+    fontSetFamily(UiTypography::fontFamily().c_str());
 
     if (fontReady())
     {
@@ -474,14 +475,23 @@ void uiDrawText(const char* text, float x, float y, float scale, glm::vec4 color
             float x1 = x0 + (float)g.w * scale;
             float y1 = y0 + (float)g.h * scale;
 
-            float u0 = (float)g.x / (float)atlasWidth;
-            float v0 = (float)g.y / (float)atlasHeight;
-            float u1 = (float)(g.x + g.w) / (float)atlasWidth;
-            float v1 = (float)(g.y + g.h) / (float)atlasHeight;
-
+            float u0 = 0.0f, v0 = 0.0f, u1 = 0.0f, v1 = 0.0f;
             std::uint32_t pageTex = 0;
             if (g.page >= 0 && g.page < 8)
                 pageTex = gFontPages[g.page];
+            if (g.texW > 0 && g.texH > 0) {
+                // Dynamic TTF atlas: raw rectangle for UV, normalized w/h for
+                // the crisp pixel-sized quad.
+                u0 = (float)g.rawX / (float)g.texW;
+                v0 = (float)g.rawY / (float)g.texH;
+                u1 = (float)(g.rawX + g.rawW) / (float)g.texW;
+                v1 = (float)(g.rawY + g.rawH) / (float)g.texH;
+            } else {
+                u0 = (float)g.x / (float)atlasWidth;
+                v0 = (float)g.y / (float)atlasHeight;
+                u1 = (float)(g.x + g.w) / (float)atlasWidth;
+                v1 = (float)(g.y + g.h) / (float)atlasHeight;
+            }
             if (!pageTex)
             {
                 uiDrawWarning("[MISSING FONT PAGE]", x0, y0);

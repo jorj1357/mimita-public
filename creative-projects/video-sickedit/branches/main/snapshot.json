@@ -1,0 +1,350 @@
+{
+  "branch_id": "main",
+  "history": [
+    {
+      "accepted_at_utc": "2026-12-17T19:26:03.057Z",
+      "active": true,
+      "after_hash": "9b84419ccd68793ec4fc95ec3cc483edaf5a0d2f88f57c5b4cca328ea95a925c",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": []
+          }
+        }
+      },
+      "args": {
+        "timeline_id": "main"
+      },
+      "author": "local",
+      "base_revision": 1,
+      "before_hash": "52037b4da6cde6e727daf606418f89d2c9f8ca99d1376114b419d981ac50aa58",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": null
+        }
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "0875112fa28c276f1c6a94602475efc730ee24de6e219596be0e58d8d03a5daa",
+      "operation_id": "timeline.create-83362884-1",
+      "operation_type": "timeline.create",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 2,
+      "server_seq": 1,
+      "session_id": "video-editor",
+      "target_object_id": "",
+      "target_property": "",
+      "tick": 2,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-17T19:26:03.067Z",
+      "active": true,
+      "after_hash": "f12f7f1fad7daa9b4c3131bdec864a0f2f6e4b94c761c22d3f6b3285f718297a",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": [
+              {
+                "clips": [],
+                "id": "video",
+                "kind": "video",
+                "properties": []
+              }
+            ]
+          }
+        }
+      },
+      "args": {
+        "kind": "video",
+        "timeline_id": "main",
+        "track_id": "video"
+      },
+      "author": "local",
+      "base_revision": 2,
+      "before_hash": "9b84419ccd68793ec4fc95ec3cc483edaf5a0d2f88f57c5b4cca328ea95a925c",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": []
+          }
+        }
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "c577fb0989b166ee970d90e4ac1c3edb0f314eda991a3e7598072a3efceedafe",
+      "operation_id": "timeline.track-83362895-2",
+      "operation_type": "timeline.track",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 3,
+      "server_seq": 2,
+      "session_id": "video-editor",
+      "target_object_id": "",
+      "target_property": "",
+      "tick": 3,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-17T19:26:03.076Z",
+      "active": true,
+      "after_hash": "87f4c6b643baed424bda87f711655ae29c48970ed016d3c2287465994c350649",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": [
+              {
+                "clips": [],
+                "id": "video",
+                "kind": "video",
+                "properties": []
+              },
+              {
+                "clips": [],
+                "id": "audio",
+                "kind": "audio",
+                "properties": []
+              }
+            ]
+          }
+        }
+      },
+      "args": {
+        "kind": "audio",
+        "timeline_id": "main",
+        "track_id": "audio"
+      },
+      "author": "local",
+      "base_revision": 3,
+      "before_hash": "f12f7f1fad7daa9b4c3131bdec864a0f2f6e4b94c761c22d3f6b3285f718297a",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": [
+              {
+                "clips": [],
+                "id": "video",
+                "kind": "video",
+                "properties": []
+              }
+            ]
+          }
+        }
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "4e965a392bf64c90fd42e604887669e81a622475b2724838fb902745c1cd8832",
+      "operation_id": "timeline.track-83362904-3",
+      "operation_type": "timeline.track",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 4,
+      "server_seq": 3,
+      "session_id": "video-editor",
+      "target_object_id": "",
+      "target_property": "",
+      "tick": 4,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-17T19:26:03.086Z",
+      "active": true,
+      "after_hash": "898bd16206d3937ee2efc808e12d1f859d226664ca1f02e994df6562ae77b781",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": [
+              {
+                "clips": [],
+                "id": "video",
+                "kind": "video",
+                "properties": []
+              },
+              {
+                "clips": [],
+                "id": "audio",
+                "kind": "audio",
+                "properties": []
+              },
+              {
+                "clips": [],
+                "id": "audio2",
+                "kind": "audio",
+                "properties": []
+              }
+            ]
+          }
+        }
+      },
+      "args": {
+        "kind": "audio",
+        "timeline_id": "main",
+        "track_id": "audio2"
+      },
+      "author": "local",
+      "base_revision": 4,
+      "before_hash": "87f4c6b643baed424bda87f711655ae29c48970ed016d3c2287465994c350649",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {},
+        "renders": {},
+        "timelines": {
+          "main": {
+            "markers": [],
+            "remaps": {},
+            "schema_version": 1,
+            "timeline_id": "main",
+            "tracks": [
+              {
+                "clips": [],
+                "id": "video",
+                "kind": "video",
+                "properties": []
+              },
+              {
+                "clips": [],
+                "id": "audio",
+                "kind": "audio",
+                "properties": []
+              }
+            ]
+          }
+        }
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "ad68ce8346613c87b753e32e9f473e6da45c48e66a1930875352b8b37c0e72cd",
+      "operation_id": "timeline.track-83362914-4",
+      "operation_type": "timeline.track",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 5,
+      "server_seq": 4,
+      "session_id": "video-editor",
+      "target_object_id": "",
+      "target_property": "",
+      "tick": 5,
+      "undone_by": ""
+    }
+  ],
+  "kind": "video",
+  "parent": {
+    "branch_id": "",
+    "hash": "",
+    "project_id": "",
+    "revision": 0
+  },
+  "project_id": "video-sickedit",
+  "redo_stacks": {
+    "local": []
+  },
+  "revision": 5,
+  "schema_version": 2,
+  "server_seq": 4,
+  "state": {
+    "assets": {},
+    "audio": {},
+    "objects": {},
+    "properties": {},
+    "renders": {},
+    "schema_version": 2,
+    "timelines": {
+      "main": {
+        "markers": [],
+        "remaps": {},
+        "schema_version": 1,
+        "timeline_id": "main",
+        "tracks": [
+          {
+            "clips": [],
+            "id": "video",
+            "kind": "video",
+            "properties": []
+          },
+          {
+            "clips": [],
+            "id": "audio",
+            "kind": "audio",
+            "properties": []
+          },
+          {
+            "clips": [],
+            "id": "audio2",
+            "kind": "audio",
+            "properties": []
+          }
+        ]
+      }
+    }
+  },
+  "undo_stacks": {
+    "local": [
+      "timeline.create-83362884-1",
+      "timeline.track-83362895-2",
+      "timeline.track-83362904-3",
+      "timeline.track-83362914-4"
+    ]
+  }
+}

@@ -1,0 +1,2735 @@
+{
+  "test_id": "gizmo_move_v1",
+  "scenario_revision": 1,
+  "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+  "run_id": "20261217_230214",
+  "mode": "82",
+  "map": "grasslands",
+  "client_instance_id": "client-01",
+  "server_instance_id": "server-01",
+  "build_identity": {
+    "build_id": "2026-12-17T19:21:56.702508Z:f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f",
+    "artifact_id": "2026-12-17T19:21:56.702508Z",
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-17T19-21-56.702508Z\\mimita.exe",
+    "sha256": "f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f",
+    "source_generation": 0,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1372,
+      "pinned_exe": false,
+      "requested_agent": ""
+    }
+  },
+  "game_dll_identity": {
+    "generation": 1372,
+    "revision": "",
+    "code_hash": "",
+    "path": "C:\\mimita-v9\\build\\game\\generation-1372\\game-g1372.dll",
+    "sha256": "96f12b9ff7334c472e349167bb839580650578e8322cfe9fa1ac8c5947c83c65",
+    "loaded_by_process": [
+      {
+        "instance_id": "client-01",
+        "status": "verified",
+        "reason": "host load path matches pinned DLL",
+        "path": "C:\\mimita-v9\\build\\game\\generation-1372\\game-g1372.dll",
+        "generation": 1372,
+        "reported_generation": 1372,
+        "sha256": "96f12b9ff7334c472e349167bb839580650578e8322cfe9fa1ac8c5947c83c65",
+        "journal_reference": {
+          "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+          "byte_start": 2659,
+          "byte_end": 3161,
+          "event_id": "GENERAL_4",
+          "instance_id": "client-01",
+          "role": "client",
+          "event": "game.host.probe.started",
+          "run_id": "20261217_230214",
+          "tick": 0
+        }
+      },
+      {
+        "instance_id": "server-01",
+        "status": "verified",
+        "reason": "host load path matches pinned DLL",
+        "path": "C:\\mimita-v9\\build\\game\\generation-1372\\game-g1372.dll",
+        "generation": 1372,
+        "reported_generation": 1372,
+        "sha256": "96f12b9ff7334c472e349167bb839580650578e8322cfe9fa1ac8c5947c83c65",
+        "journal_reference": {
+          "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\server-01\\events.jsonl",
+          "byte_start": 2660,
+          "byte_end": 3162,
+          "event_id": "GENERAL_4",
+          "instance_id": "server-01",
+          "role": "server",
+          "event": "game.host.probe.started",
+          "run_id": "20261217_230214",
+          "tick": 0
+        }
+      }
+    ],
+    "loaded_generation": 1372,
+    "participating_instances": [
+      "client-01",
+      "server-01"
+    ],
+    "loaded_event": {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 2659,
+      "byte_end": 3161,
+      "event_id": "GENERAL_4",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.host.probe.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    }
+  },
+  "initial_state": {
+    "configured": null,
+    "observed": null
+  },
+  "seed": null,
+  "expected_behavior": "Move tool: real X-axis arrow drag produces continuous preview, hover/grabbing cursor, one committed undoable gesture, undo and redo.",
+  "observed_behavior": {
+    "assertions": [
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0000",
+        "assertion_id_generated": true,
+        "assertion_index": 0,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.drag.started",
+          "field": "tool",
+          "equals": "move"
+        },
+        "actual": {
+          "value": "move"
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1082894,
+            "byte_end": 1083488,
+            "event_id": "WORLD_60",
+            "event": "map-editor.gizmo.drag.started",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0001",
+        "assertion_id_generated": true,
+        "assertion_index": 1,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.transform.committed",
+          "field": "transform_mode",
+          "equals": "move"
+        },
+        "actual": {
+          "value": "move"
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1201517,
+            "byte_end": 1202281,
+            "event_id": "WORLD_64",
+            "event": "map-editor.transform.committed",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0002",
+        "assertion_id_generated": true,
+        "assertion_index": 2,
+        "type": "event_field_any_at_least",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_any_at_least",
+          "event": "map-editor.transform.committed",
+          "field": "preview_updates",
+          "value": 2
+        },
+        "actual": {
+          "mode": "any",
+          "bound": "least",
+          "samples": 1,
+          "min": 223.0,
+          "max": 223.0,
+          "values": [
+            223.0
+          ],
+          "first_failure": null,
+          "value": 2.0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1201517,
+            "byte_end": 1202281,
+            "event_id": "WORLD_64",
+            "event": "map-editor.transform.committed",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0003",
+        "assertion_id_generated": true,
+        "assertion_index": 3,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_present",
+          "event": "ui.cursor.state",
+          "where": {
+            "state": "hover_handle"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1046434,
+            "byte_end": 1046929,
+            "event_id": "GUI_19",
+            "event": "ui.cursor.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0004",
+        "assertion_id_generated": true,
+        "assertion_index": 4,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_present",
+          "event": "ui.cursor.state",
+          "where": {
+            "state": "grabbing"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1082399,
+            "byte_end": 1082894,
+            "event_id": "GUI_21",
+            "event": "ui.cursor.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0005",
+        "assertion_id_generated": true,
+        "assertion_index": 5,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_present",
+          "event": "ui.cursor.state",
+          "where": {
+            "state": "default"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1211135,
+            "byte_end": 1211621,
+            "event_id": "GUI_25",
+            "event": "ui.cursor.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0006",
+        "assertion_id_generated": true,
+        "assertion_index": 6,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.state",
+          "field": "undo_depth",
+          "equals": 1
+        },
+        "actual": {
+          "value": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 999074,
+            "byte_end": 1000414,
+            "event_id": "WORLD_56",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1139224,
+            "byte_end": 1140630,
+            "event_id": "WORLD_62",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1267674,
+            "byte_end": 1269077,
+            "event_id": "WORLD_69",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1424303,
+            "byte_end": 1425645,
+            "event_id": "WORLD_78",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1591691,
+            "byte_end": 1593094,
+            "event_id": "WORLD_85",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0007",
+        "assertion_id_generated": true,
+        "assertion_index": 7,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.state",
+          "field": "undo_depth",
+          "equals": 0
+        },
+        "actual": {
+          "value": 0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 999074,
+            "byte_end": 1000414,
+            "event_id": "WORLD_56",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1139224,
+            "byte_end": 1140630,
+            "event_id": "WORLD_62",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1267674,
+            "byte_end": 1269077,
+            "event_id": "WORLD_69",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1424303,
+            "byte_end": 1425645,
+            "event_id": "WORLD_78",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1591691,
+            "byte_end": 1593094,
+            "event_id": "WORLD_85",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0008",
+        "assertion_id_generated": true,
+        "assertion_index": 8,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.state",
+          "field": "redo_depth",
+          "equals": 1
+        },
+        "actual": {
+          "value": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 999074,
+            "byte_end": 1000414,
+            "event_id": "WORLD_56",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1139224,
+            "byte_end": 1140630,
+            "event_id": "WORLD_62",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1267674,
+            "byte_end": 1269077,
+            "event_id": "WORLD_69",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1424303,
+            "byte_end": 1425645,
+            "event_id": "WORLD_78",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1591691,
+            "byte_end": 1593094,
+            "event_id": "WORLD_85",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0009",
+        "assertion_id_generated": true,
+        "assertion_index": 9,
+        "type": "event_absent",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_absent",
+          "event": "process.crash"
+        },
+        "actual": {
+          "count": 0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": []
+      }
+    ],
+    "step_failures": [],
+    "execution_complete": true
+  },
+  "verdict": "PASS",
+  "supporting_journal_references": [
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 2659,
+      "byte_end": 3161,
+      "event_id": "GENERAL_4",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.host.probe.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\server-01\\events.jsonl",
+      "byte_start": 2660,
+      "byte_end": 3162,
+      "event_id": "GENERAL_4",
+      "instance_id": "server-01",
+      "role": "server",
+      "event": "game.host.probe.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1082894,
+      "byte_end": 1083488,
+      "event_id": "WORLD_60",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.gizmo.drag.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 32195,
+      "byte_end": 33150,
+      "event_id": "SCENARIO_070cbfec16b0",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1201517,
+      "byte_end": 1202281,
+      "event_id": "WORLD_64",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.transform.committed",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 33150,
+      "byte_end": 34117,
+      "event_id": "SCENARIO_61169f6b49be",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 34117,
+      "byte_end": 35191,
+      "event_id": "SCENARIO_bebf509e5bb4",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1046434,
+      "byte_end": 1046929,
+      "event_id": "GUI_19",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.cursor.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1211135,
+      "byte_end": 1211621,
+      "event_id": "GUI_25",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.cursor.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 35191,
+      "byte_end": 36103,
+      "event_id": "SCENARIO_e9ed2433a4f2",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 36103,
+      "byte_end": 37011,
+      "event_id": "SCENARIO_45b63c28b6bf",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 37011,
+      "byte_end": 37918,
+      "event_id": "SCENARIO_c9fd105a6cd8",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 999074,
+      "byte_end": 1000414,
+      "event_id": "WORLD_56",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.gizmo.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1591691,
+      "byte_end": 1593094,
+      "event_id": "WORLD_85",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.gizmo.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 37918,
+      "byte_end": 39918,
+      "event_id": "SCENARIO_ab59a7acaeb6",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 39918,
+      "byte_end": 41918,
+      "event_id": "SCENARIO_d9c62166f774",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 41918,
+      "byte_end": 43918,
+      "event_id": "SCENARIO_74c8102e0711",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 43918,
+      "byte_end": 44537,
+      "event_id": "SCENARIO_8fa0e4db79ca",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 44537,
+      "byte_end": 45482,
+      "event_id": "SCENARIO_a7c6c6144799",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.finished",
+      "run_id": null,
+      "tick": null
+    }
+  ],
+  "supporting_event_records": [
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 2659,
+        "byte_end": 3161,
+        "event_id": "GENERAL_4",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "game.host.probe.started",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "game.host.probe.started",
+        "event_id": "GENERAL_4",
+        "fields": {
+          "abi": 2,
+          "dll": "C:\\mimita-v9\\build\\game\\generation-1372\\game-g1372.dll",
+          "generation": 1372
+        },
+        "func": "emitProbeEvent",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 1637,
+        "pid": 14056,
+        "process": "client",
+        "reason": "generation loaded",
+        "run_id": "20261217_230214",
+        "source": "src\\host\\host-runtime.cpp",
+        "t": 0.0942115,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:16.809Z",
+        "seq": 8
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\server-01\\events.jsonl",
+        "byte_start": 2660,
+        "byte_end": 3162,
+        "event_id": "GENERAL_4",
+        "instance_id": "server-01",
+        "role": "server",
+        "event": "game.host.probe.started",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "game.host.probe.started",
+        "event_id": "GENERAL_4",
+        "fields": {
+          "abi": 2,
+          "dll": "C:\\mimita-v9\\build\\game\\generation-1372\\game-g1372.dll",
+          "generation": 1372
+        },
+        "func": "emitProbeEvent",
+        "instance_id": "server-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 1637,
+        "pid": 25340,
+        "process": "server",
+        "reason": "generation loaded",
+        "run_id": "20261217_230214",
+        "source": "src\\host\\host-runtime.cpp",
+        "t": 0.0550174,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:15.280Z",
+        "seq": 8
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 1082894,
+        "byte_end": 1083488,
+        "event_id": "WORLD_60",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "map-editor.gizmo.drag.started",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "WORLD",
+        "correlation_id": "block_small",
+        "event": "map-editor.gizmo.drag.started",
+        "event_id": "WORLD_60",
+        "fields": {
+          "handle": 0,
+          "map_id": "gizmo_move_gate",
+          "pivot": [
+            -6.0,
+            0.0,
+            1.5
+          ],
+          "selection_count": 1,
+          "symmetric": false,
+          "tool": "move",
+          "uniform": false
+        },
+        "func": "beginGizmoDrag",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 1942,
+        "pid": 14056,
+        "process": "client",
+        "reason": "viewport gizmo manipulation started",
+        "run_id": "20261217_230214",
+        "source": "src/mapeditor/map-editor.cpp",
+        "t": 17.1421869,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:33.857Z",
+        "seq": 1682
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 32195,
+        "byte_end": 33150,
+        "event_id": "SCENARIO_070cbfec16b0",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_070cbfec16b0",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 0,
+          "assertion_id": "gizmo_move_v1:assertion:0000",
+          "assertion_id_generated": true,
+          "type": "event_field_equals",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_field_equals",
+            "event": "map-editor.gizmo.drag.started",
+            "field": "tool",
+            "equals": "move"
+          },
+          "actual": {
+            "value": "move"
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1082894,
+              "byte_end": 1083488,
+              "event_id": "WORLD_60",
+              "event": "map-editor.gizmo.drag.started",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.679Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 1201517,
+        "byte_end": 1202281,
+        "event_id": "WORLD_64",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "map-editor.transform.committed",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "WORLD",
+        "correlation_id": "block_small",
+        "event": "map-editor.transform.committed",
+        "event_id": "WORLD_64",
+        "fields": {
+          "from_transform": [
+            -6.0,
+            0.0,
+            1.5
+          ],
+          "gesture_id": 1,
+          "id": "block_small",
+          "kind": "block",
+          "map_id": "gizmo_move_gate",
+          "preview_updates": 223,
+          "project_id": "gizmo_move_gate",
+          "result": "applied",
+          "revision": 449,
+          "selection_count": 1,
+          "to_transform": [
+            -6.492190361022949,
+            0.0,
+            1.5
+          ],
+          "transform_mode": "move"
+        },
+        "func": "endDrag",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 2418,
+        "pid": 14056,
+        "process": "client",
+        "reason": "viewport transform committed as one durable undoable edit",
+        "run_id": "20261217_230214",
+        "source": "src/mapeditor/map-editor.cpp",
+        "t": 18.5210927,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:35.236Z",
+        "seq": 1852
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 33150,
+        "byte_end": 34117,
+        "event_id": "SCENARIO_61169f6b49be",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_61169f6b49be",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 1,
+          "assertion_id": "gizmo_move_v1:assertion:0001",
+          "assertion_id_generated": true,
+          "type": "event_field_equals",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_field_equals",
+            "event": "map-editor.transform.committed",
+            "field": "transform_mode",
+            "equals": "move"
+          },
+          "actual": {
+            "value": "move"
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1201517,
+              "byte_end": 1202281,
+              "event_id": "WORLD_64",
+              "event": "map-editor.transform.committed",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.680Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 34117,
+        "byte_end": 35191,
+        "event_id": "SCENARIO_bebf509e5bb4",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_bebf509e5bb4",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 2,
+          "assertion_id": "gizmo_move_v1:assertion:0002",
+          "assertion_id_generated": true,
+          "type": "event_field_any_at_least",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_field_any_at_least",
+            "event": "map-editor.transform.committed",
+            "field": "preview_updates",
+            "value": 2
+          },
+          "actual": {
+            "mode": "any",
+            "bound": "least",
+            "samples": 1,
+            "min": 223.0,
+            "max": 223.0,
+            "values": [
+              223.0
+            ],
+            "first_failure": null,
+            "value": 2.0
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1201517,
+              "byte_end": 1202281,
+              "event_id": "WORLD_64",
+              "event": "map-editor.transform.committed",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.685Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 1046434,
+        "byte_end": 1046929,
+        "event_id": "GUI_19",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "ui.cursor.state",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "GUI",
+        "correlation_id": "editor-cursor",
+        "event": "ui.cursor.state",
+        "event_id": "GUI_19",
+        "fields": {
+          "reason": "gizmo-hover",
+          "state": "hover_handle"
+        },
+        "func": "setCursorState",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 134,
+        "pid": 14056,
+        "process": "client",
+        "reason": "shared editor cursor state changed",
+        "run_id": "20261217_230214",
+        "source": "src/gui/ui-input-ownership.cpp",
+        "t": 16.7192339,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:33.434Z",
+        "seq": 1636
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 1211135,
+        "byte_end": 1211621,
+        "event_id": "GUI_25",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "ui.cursor.state",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "GUI",
+        "correlation_id": "editor-cursor",
+        "event": "ui.cursor.state",
+        "event_id": "GUI_25",
+        "fields": {
+          "reason": "default",
+          "state": "default"
+        },
+        "func": "setCursorState",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 134,
+        "pid": 14056,
+        "process": "client",
+        "reason": "shared editor cursor state changed",
+        "run_id": "20261217_230214",
+        "source": "src/gui/ui-input-ownership.cpp",
+        "t": 18.5253661,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:35.240Z",
+        "seq": 1868
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 35191,
+        "byte_end": 36103,
+        "event_id": "SCENARIO_e9ed2433a4f2",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_e9ed2433a4f2",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 3,
+          "assertion_id": "gizmo_move_v1:assertion:0003",
+          "assertion_id_generated": true,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_present",
+            "event": "ui.cursor.state",
+            "where": {
+              "state": "hover_handle"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1046434,
+              "byte_end": 1046929,
+              "event_id": "GUI_19",
+              "event": "ui.cursor.state",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.686Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 36103,
+        "byte_end": 37011,
+        "event_id": "SCENARIO_45b63c28b6bf",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_45b63c28b6bf",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 4,
+          "assertion_id": "gizmo_move_v1:assertion:0004",
+          "assertion_id_generated": true,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_present",
+            "event": "ui.cursor.state",
+            "where": {
+              "state": "grabbing"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1082399,
+              "byte_end": 1082894,
+              "event_id": "GUI_21",
+              "event": "ui.cursor.state",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.688Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 37011,
+        "byte_end": 37918,
+        "event_id": "SCENARIO_c9fd105a6cd8",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_c9fd105a6cd8",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 5,
+          "assertion_id": "gizmo_move_v1:assertion:0005",
+          "assertion_id_generated": true,
+          "type": "event_present",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_present",
+            "event": "ui.cursor.state",
+            "where": {
+              "state": "default"
+            }
+          },
+          "actual": {
+            "count": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1211135,
+              "byte_end": 1211621,
+              "event_id": "GUI_25",
+              "event": "ui.cursor.state",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.689Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 999074,
+        "byte_end": 1000414,
+        "event_id": "WORLD_56",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "map-editor.gizmo.state",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "WORLD",
+        "correlation_id": "gizmo_move_gate",
+        "event": "map-editor.gizmo.state",
+        "event_id": "WORLD_56",
+        "fields": {
+          "angle_increment_deg": 15.0,
+          "angle_snap": true,
+          "cursor": "default",
+          "dragging": false,
+          "gizmo_length_m": 1.0,
+          "grid_increment_m": 1.0,
+          "grid_snap": false,
+          "grid_visible": false,
+          "handles": [
+            {
+              "handle": 0,
+              "x": 369.7778015136719,
+              "y": 384.0
+            },
+            {
+              "handle": 1,
+              "x": 512.0,
+              "y": 340.3135070800781
+            },
+            {
+              "handle": 2,
+              "x": 512.0,
+              "y": 253.909423828125
+            }
+          ],
+          "has_pivot_screen": true,
+          "hover_handle": -1,
+          "key": 2,
+          "local_axes": true,
+          "pivot": [
+            -6.0,
+            0.0,
+            1.5
+          ],
+          "pivot_screen": [
+            512.0,
+            384.0
+          ],
+          "preview_updates": 0,
+          "redo_depth": 0,
+          "revision": 3,
+          "ring_points": {},
+          "scale_increment_m": 0.25,
+          "scale_snap": false,
+          "selected_id": "block_small",
+          "selected_material": "assets/textureshq/240sx.png",
+          "selected_position": [
+            -6.0,
+            0.0,
+            1.5
+          ],
+          "selected_rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "selected_size": [
+            4.0,
+            3.0,
+            2.0
+          ],
+          "selection_count": 1,
+          "surface_snap": true,
+          "tool": "move",
+          "ui_owner": "",
+          "undo_depth": 0,
+          "vertex_snap": false,
+          "vertex_target": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "vertex_target_valid": false
+        },
+        "func": "operator()",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 1420,
+        "pid": 14056,
+        "process": "client",
+        "reason": "map editor gizmo state snapshot",
+        "run_id": "20261217_230214",
+        "source": "src/mapeditor/map-editor-commands.cpp",
+        "t": 16.2010711,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:32.916Z",
+        "seq": 1564
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+        "byte_start": 1591691,
+        "byte_end": 1593094,
+        "event_id": "WORLD_85",
+        "instance_id": "client-01",
+        "role": "client",
+        "event": "map-editor.gizmo.state",
+        "run_id": "20261217_230214",
+        "tick": 0
+      },
+      "record": {
+        "category": "WORLD",
+        "correlation_id": "gizmo_move_gate",
+        "event": "map-editor.gizmo.state",
+        "event_id": "WORLD_85",
+        "fields": {
+          "angle_increment_deg": 15.0,
+          "angle_snap": true,
+          "cursor": "default",
+          "dragging": false,
+          "gizmo_length_m": 1.0,
+          "grid_increment_m": 1.0,
+          "grid_snap": false,
+          "grid_visible": false,
+          "handles": [
+            {
+              "handle": 0,
+              "x": 439.7781677246094,
+              "y": 384.0
+            },
+            {
+              "handle": 1,
+              "x": 635.825439453125,
+              "y": 340.3135070800781
+            },
+            {
+              "handle": 2,
+              "x": 577.01708984375,
+              "y": 253.909423828125
+            }
+          ],
+          "has_pivot_screen": true,
+          "hover_handle": -1,
+          "key": 2,
+          "local_axes": true,
+          "pivot": [
+            -6.492190361022949,
+            0.0,
+            1.5
+          ],
+          "pivot_screen": [
+            582.0004272460938,
+            384.0
+          ],
+          "preview_updates": 0,
+          "redo_depth": 0,
+          "revision": 451,
+          "ring_points": {},
+          "scale_increment_m": 0.25,
+          "scale_snap": false,
+          "selected_id": "block_small",
+          "selected_material": "assets/textureshq/240sx.png",
+          "selected_position": [
+            -6.492190361022949,
+            0.0,
+            1.5
+          ],
+          "selected_rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "selected_size": [
+            4.0,
+            3.0,
+            2.0
+          ],
+          "selection_count": 1,
+          "surface_snap": true,
+          "tool": "move",
+          "ui_owner": "",
+          "undo_depth": 1,
+          "vertex_snap": false,
+          "vertex_target": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "vertex_target_valid": false
+        },
+        "func": "operator()",
+        "instance_id": "client-01",
+        "launch_id": "2026-12-17T23:02:14.771Z",
+        "level": "IMPORTANT",
+        "line": 1420,
+        "pid": 14056,
+        "process": "client",
+        "reason": "map editor gizmo state snapshot",
+        "run_id": "20261217_230214",
+        "source": "src/mapeditor/map-editor-commands.cpp",
+        "t": 22.5114289,
+        "tick": 0,
+        "wall_time": "2026-12-17T23:02:39.226Z",
+        "seq": 2396
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 37918,
+        "byte_end": 39918,
+        "event_id": "SCENARIO_ab59a7acaeb6",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_ab59a7acaeb6",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 6,
+          "assertion_id": "gizmo_move_v1:assertion:0006",
+          "assertion_id_generated": true,
+          "type": "event_field_equals",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_field_equals",
+            "event": "map-editor.gizmo.state",
+            "field": "undo_depth",
+            "equals": 1
+          },
+          "actual": {
+            "value": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 999074,
+              "byte_end": 1000414,
+              "event_id": "WORLD_56",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1139224,
+              "byte_end": 1140630,
+              "event_id": "WORLD_62",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1267674,
+              "byte_end": 1269077,
+              "event_id": "WORLD_69",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1424303,
+              "byte_end": 1425645,
+              "event_id": "WORLD_78",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1591691,
+              "byte_end": 1593094,
+              "event_id": "WORLD_85",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.690Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 39918,
+        "byte_end": 41918,
+        "event_id": "SCENARIO_d9c62166f774",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_d9c62166f774",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 7,
+          "assertion_id": "gizmo_move_v1:assertion:0007",
+          "assertion_id_generated": true,
+          "type": "event_field_equals",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_field_equals",
+            "event": "map-editor.gizmo.state",
+            "field": "undo_depth",
+            "equals": 0
+          },
+          "actual": {
+            "value": 0
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 999074,
+              "byte_end": 1000414,
+              "event_id": "WORLD_56",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1139224,
+              "byte_end": 1140630,
+              "event_id": "WORLD_62",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1267674,
+              "byte_end": 1269077,
+              "event_id": "WORLD_69",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1424303,
+              "byte_end": 1425645,
+              "event_id": "WORLD_78",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1591691,
+              "byte_end": 1593094,
+              "event_id": "WORLD_85",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.693Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 41918,
+        "byte_end": 43918,
+        "event_id": "SCENARIO_74c8102e0711",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_74c8102e0711",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 8,
+          "assertion_id": "gizmo_move_v1:assertion:0008",
+          "assertion_id_generated": true,
+          "type": "event_field_equals",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_field_equals",
+            "event": "map-editor.gizmo.state",
+            "field": "redo_depth",
+            "equals": 1
+          },
+          "actual": {
+            "value": 1
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": [
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 999074,
+              "byte_end": 1000414,
+              "event_id": "WORLD_56",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1139224,
+              "byte_end": 1140630,
+              "event_id": "WORLD_62",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1267674,
+              "byte_end": 1269077,
+              "event_id": "WORLD_69",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1424303,
+              "byte_end": 1425645,
+              "event_id": "WORLD_78",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            },
+            {
+              "run_id": "20261217_230214",
+              "instance_id": "client-01",
+              "role": "client",
+              "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+              "byte_start": 1591691,
+              "byte_end": 1593094,
+              "event_id": "WORLD_85",
+              "event": "map-editor.gizmo.state",
+              "tick": 0
+            }
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.694Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 43918,
+        "byte_end": 44537,
+        "event_id": "SCENARIO_8fa0e4db79ca",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.assert",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.assert",
+        "event_id": "SCENARIO_8fa0e4db79ca",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "assertion_index": 9,
+          "assertion_id": "gizmo_move_v1:assertion:0009",
+          "assertion_id_generated": true,
+          "type": "event_absent",
+          "scope": "run",
+          "passed": true,
+          "expected": {
+            "type": "event_absent",
+            "event": "process.crash"
+          },
+          "actual": {
+            "count": 0
+          },
+          "tolerance": null,
+          "experiment_boundary": null,
+          "matched_event_refs": []
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario assertion evaluated",
+        "wall_time": "2026-12-17T23:02:39.696Z"
+      }
+    },
+    {
+      "journal_reference": {
+        "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+        "byte_start": 44537,
+        "byte_end": 45482,
+        "event_id": "SCENARIO_a7c6c6144799",
+        "instance_id": null,
+        "role": "scenario-runner",
+        "event": "scenario.finished",
+        "run_id": null,
+        "tick": null
+      },
+      "record": {
+        "category": "GENERAL",
+        "event": "scenario.finished",
+        "event_id": "SCENARIO_a7c6c6144799",
+        "fields": {
+          "scenario_id": "gizmo_move_v1",
+          "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+          "passed": true,
+          "verdict": "PASS",
+          "execution_complete": true,
+          "assertions_evaluated": true,
+          "failure_kind": "",
+          "first_failed_step": null,
+          "first_failed_step_id": null,
+          "first_failed_assertion": null,
+          "first_failed_assertion_id": null,
+          "assertion_count": 10,
+          "events_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+          "journal_paths": [
+            "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+            "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\server-01\\events.jsonl"
+          ]
+        },
+        "level": "IMPORTANT",
+        "process": "dev-loop",
+        "process_role": "scenario-runner",
+        "request_id": "scenario-gizmo_move_v1-6b2a0f2c",
+        "reason": "scenario terminal verdict",
+        "wall_time": "2026-12-17T23:02:39.697Z"
+      }
+    }
+  ],
+  "first_detected_divergence": null,
+  "journal_paths": {
+    "dev_loop": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+    "client": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+    "server": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\server-01\\events.jsonl"
+  },
+  "build_id": "2026-12-17T19:21:56.702508Z:f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f",
+  "game_generation": 1372,
+  "source_revision": 0,
+  "result": "PASS",
+  "expected": {
+    "behavior": "Move tool: real X-axis arrow drag produces continuous preview, hover/grabbing cursor, one committed undoable gesture, undo and redo.",
+    "assertions": [
+      {
+        "type": "event_field_equals",
+        "event": "map-editor.gizmo.drag.started",
+        "field": "tool",
+        "equals": "move"
+      },
+      {
+        "type": "event_field_equals",
+        "event": "map-editor.transform.committed",
+        "field": "transform_mode",
+        "equals": "move"
+      },
+      {
+        "type": "event_field_any_at_least",
+        "event": "map-editor.transform.committed",
+        "field": "preview_updates",
+        "value": 2
+      },
+      {
+        "type": "event_present",
+        "event": "ui.cursor.state",
+        "where": {
+          "state": "hover_handle"
+        }
+      },
+      {
+        "type": "event_present",
+        "event": "ui.cursor.state",
+        "where": {
+          "state": "grabbing"
+        }
+      },
+      {
+        "type": "event_present",
+        "event": "ui.cursor.state",
+        "where": {
+          "state": "default"
+        }
+      },
+      {
+        "type": "event_field_equals",
+        "event": "map-editor.gizmo.state",
+        "field": "undo_depth",
+        "equals": 1
+      },
+      {
+        "type": "event_field_equals",
+        "event": "map-editor.gizmo.state",
+        "field": "undo_depth",
+        "equals": 0
+      },
+      {
+        "type": "event_field_equals",
+        "event": "map-editor.gizmo.state",
+        "field": "redo_depth",
+        "equals": 1
+      },
+      {
+        "type": "event_absent",
+        "event": "process.crash"
+      }
+    ]
+  },
+  "observed": {
+    "assertions": [
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0000",
+        "assertion_id_generated": true,
+        "assertion_index": 0,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.drag.started",
+          "field": "tool",
+          "equals": "move"
+        },
+        "actual": {
+          "value": "move"
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1082894,
+            "byte_end": 1083488,
+            "event_id": "WORLD_60",
+            "event": "map-editor.gizmo.drag.started",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0001",
+        "assertion_id_generated": true,
+        "assertion_index": 1,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.transform.committed",
+          "field": "transform_mode",
+          "equals": "move"
+        },
+        "actual": {
+          "value": "move"
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1201517,
+            "byte_end": 1202281,
+            "event_id": "WORLD_64",
+            "event": "map-editor.transform.committed",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0002",
+        "assertion_id_generated": true,
+        "assertion_index": 2,
+        "type": "event_field_any_at_least",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_any_at_least",
+          "event": "map-editor.transform.committed",
+          "field": "preview_updates",
+          "value": 2
+        },
+        "actual": {
+          "mode": "any",
+          "bound": "least",
+          "samples": 1,
+          "min": 223.0,
+          "max": 223.0,
+          "values": [
+            223.0
+          ],
+          "first_failure": null,
+          "value": 2.0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1201517,
+            "byte_end": 1202281,
+            "event_id": "WORLD_64",
+            "event": "map-editor.transform.committed",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0003",
+        "assertion_id_generated": true,
+        "assertion_index": 3,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_present",
+          "event": "ui.cursor.state",
+          "where": {
+            "state": "hover_handle"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1046434,
+            "byte_end": 1046929,
+            "event_id": "GUI_19",
+            "event": "ui.cursor.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0004",
+        "assertion_id_generated": true,
+        "assertion_index": 4,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_present",
+          "event": "ui.cursor.state",
+          "where": {
+            "state": "grabbing"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1082399,
+            "byte_end": 1082894,
+            "event_id": "GUI_21",
+            "event": "ui.cursor.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0005",
+        "assertion_id_generated": true,
+        "assertion_index": 5,
+        "type": "event_present",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_present",
+          "event": "ui.cursor.state",
+          "where": {
+            "state": "default"
+          }
+        },
+        "actual": {
+          "count": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1211135,
+            "byte_end": 1211621,
+            "event_id": "GUI_25",
+            "event": "ui.cursor.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0006",
+        "assertion_id_generated": true,
+        "assertion_index": 6,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.state",
+          "field": "undo_depth",
+          "equals": 1
+        },
+        "actual": {
+          "value": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 999074,
+            "byte_end": 1000414,
+            "event_id": "WORLD_56",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1139224,
+            "byte_end": 1140630,
+            "event_id": "WORLD_62",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1267674,
+            "byte_end": 1269077,
+            "event_id": "WORLD_69",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1424303,
+            "byte_end": 1425645,
+            "event_id": "WORLD_78",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1591691,
+            "byte_end": 1593094,
+            "event_id": "WORLD_85",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0007",
+        "assertion_id_generated": true,
+        "assertion_index": 7,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.state",
+          "field": "undo_depth",
+          "equals": 0
+        },
+        "actual": {
+          "value": 0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 999074,
+            "byte_end": 1000414,
+            "event_id": "WORLD_56",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1139224,
+            "byte_end": 1140630,
+            "event_id": "WORLD_62",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1267674,
+            "byte_end": 1269077,
+            "event_id": "WORLD_69",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1424303,
+            "byte_end": 1425645,
+            "event_id": "WORLD_78",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1591691,
+            "byte_end": 1593094,
+            "event_id": "WORLD_85",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0008",
+        "assertion_id_generated": true,
+        "assertion_index": 8,
+        "type": "event_field_equals",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_field_equals",
+          "event": "map-editor.gizmo.state",
+          "field": "redo_depth",
+          "equals": 1
+        },
+        "actual": {
+          "value": 1
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": [
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 999074,
+            "byte_end": 1000414,
+            "event_id": "WORLD_56",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1139224,
+            "byte_end": 1140630,
+            "event_id": "WORLD_62",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1267674,
+            "byte_end": 1269077,
+            "event_id": "WORLD_69",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1424303,
+            "byte_end": 1425645,
+            "event_id": "WORLD_78",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          },
+          {
+            "run_id": "20261217_230214",
+            "instance_id": "client-01",
+            "role": "client",
+            "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+            "byte_start": 1591691,
+            "byte_end": 1593094,
+            "event_id": "WORLD_85",
+            "event": "map-editor.gizmo.state",
+            "tick": 0
+          }
+        ]
+      },
+      {
+        "assertion_id": "gizmo_move_v1:assertion:0009",
+        "assertion_id_generated": true,
+        "assertion_index": 9,
+        "type": "event_absent",
+        "scope": "run",
+        "passed": true,
+        "expected": {
+          "type": "event_absent",
+          "event": "process.crash"
+        },
+        "actual": {
+          "count": 0
+        },
+        "tolerance": null,
+        "experiment_boundary": null,
+        "matched_event_refs": []
+      }
+    ],
+    "step_failures": [],
+    "execution_complete": true
+  },
+  "first_divergence": null,
+  "evidence": [
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 2659,
+      "byte_end": 3161,
+      "event_id": "GENERAL_4",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "game.host.probe.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\server-01\\events.jsonl",
+      "byte_start": 2660,
+      "byte_end": 3162,
+      "event_id": "GENERAL_4",
+      "instance_id": "server-01",
+      "role": "server",
+      "event": "game.host.probe.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1082894,
+      "byte_end": 1083488,
+      "event_id": "WORLD_60",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.gizmo.drag.started",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 32195,
+      "byte_end": 33150,
+      "event_id": "SCENARIO_070cbfec16b0",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1201517,
+      "byte_end": 1202281,
+      "event_id": "WORLD_64",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.transform.committed",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 33150,
+      "byte_end": 34117,
+      "event_id": "SCENARIO_61169f6b49be",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 34117,
+      "byte_end": 35191,
+      "event_id": "SCENARIO_bebf509e5bb4",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1046434,
+      "byte_end": 1046929,
+      "event_id": "GUI_19",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.cursor.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1211135,
+      "byte_end": 1211621,
+      "event_id": "GUI_25",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "ui.cursor.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 35191,
+      "byte_end": 36103,
+      "event_id": "SCENARIO_e9ed2433a4f2",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 36103,
+      "byte_end": 37011,
+      "event_id": "SCENARIO_45b63c28b6bf",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 37011,
+      "byte_end": 37918,
+      "event_id": "SCENARIO_c9fd105a6cd8",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 999074,
+      "byte_end": 1000414,
+      "event_id": "WORLD_56",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.gizmo.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\client-01\\events.jsonl",
+      "byte_start": 1591691,
+      "byte_end": 1593094,
+      "event_id": "WORLD_85",
+      "instance_id": "client-01",
+      "role": "client",
+      "event": "map-editor.gizmo.state",
+      "run_id": "20261217_230214",
+      "tick": 0
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 37918,
+      "byte_end": 39918,
+      "event_id": "SCENARIO_ab59a7acaeb6",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 39918,
+      "byte_end": 41918,
+      "event_id": "SCENARIO_d9c62166f774",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 41918,
+      "byte_end": 43918,
+      "event_id": "SCENARIO_74c8102e0711",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 43918,
+      "byte_end": 44537,
+      "event_id": "SCENARIO_8fa0e4db79ca",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.assert",
+      "run_id": null,
+      "tick": null
+    },
+    {
+      "journal_path": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214\\dev-loop\\events.jsonl",
+      "byte_start": 44537,
+      "byte_end": 45482,
+      "event_id": "SCENARIO_a7c6c6144799",
+      "instance_id": null,
+      "role": "scenario-runner",
+      "event": "scenario.finished",
+      "run_id": null,
+      "tick": null
+    }
+  ],
+  "reproduction": {
+    "scenario_file": "devscripts/scenarios/gizmo_move_v1.json",
+    "run_id": "20261217_230214",
+    "map": "grasslands",
+    "command": "python devscripts/dev-loop.py --scenario-file devscripts/scenarios/gizmo_move_v1.json"
+  },
+  "map_requirement": "",
+  "cleanup": {
+    "run_id": "20261217_230214",
+    "status": "stopped",
+    "stopped_pids": [
+      25340,
+      14056
+    ],
+    "failures": [],
+    "run_dir": "C:\\mimita-v9\\logs\\2026-12-17\\20261217_230214"
+  }
+}

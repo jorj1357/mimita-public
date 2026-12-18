@@ -10,7 +10,13 @@
 * DOES NOT replace the shared healthbar or player rendering systems.
 */
 
+// R-GUI-AVATAR-PREVIEW-01
 #include "menu-avatar-preview.h"
+#include "gui/gui-coord.h"
+#include "gui/ui-input-ownership.h"
+#include "debug/structured-log.h"
+#include <algorithm>
+#include <cmath>
 #include "entities/player.h"
 #include "camera.h"
 #include "render/render-player.h"
@@ -166,11 +172,79 @@ void MenuAvatarPreview::computeViewport(int fbW, int fbH, int& vpX, int& vpY, in
     vpX += (int)(mConfig.offsetX * scaleX);
     vpY = (fbH - vpH) / 2 + (int)(mConfig.offsetY * scaleY);
 }
-void MenuAvatarPreview::setupOrbitCamera(Camera& cam) const
+void MenuAvatarPreview::updateMainMenuInput(GLFWwindow* window, int fbW, int fbH)
+{
+    auto& ownership = UiInputOwnership::instance();
+    const std::string owner = "menu.avatar-preview";
+    int x, y, w, h;
+    computeViewport(fbW, fbH, x, y, w, h);
+    // OpenGL viewport coordinates have their origin at the bottom.
+    const UIRect rect{(float)x, (float)(fbH - y - h), (float)w, (float)h};
+    ownership.registerRegion(owner, rect, -1);
+    double wx = 0.0, wy = 0.0, mx = 0.0, my = 0.0;
+    InputRouter::cursorPos(window, &wx, &wy);
+    GuiCoordinateSystem::instance().cursorWindowToScreen(wx, wy, mx, my);
+    const bool down = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT) && InputRouter::focused();
+    const bool over = ownership.topmostAtScreen((float)mx, (float)my) == owner;
+    if (down && !mPreviousMouseDown && over && !uiEditModeEnabled() &&
+        ownership.pointerCaptureOwner().empty()) {
+        mDragging = true;
+        mPreviousMouseX = mx;
+        mDragStartYaw = mUserYaw;
+        ownership.beginPointerCapture(owner);
+    }
+    if (mDragging && down) {
+        const float dx = (float)(mx - mPreviousMouseX);
+        if (dx != 0.0f) {
+            mManualView = true;
+            mUserYaw = std::remainder(mUserYaw + dx * 0.5f, 360.0f);
+        }
+        mPreviousMouseX = mx;
+    }
+    if (mDragging && !down) {
+        mDragging = false;
+        ownership.endPointerCapture(owner);
+        if (mManualView) {
+            StructuredLogger::instance().writeEvent(StructuredCategory::Gui, StructuredLevel::Important,
+                "gui.avatar_preview.drag", "R-GUI-AVATAR-PREVIEW-01", "drag completed",
+                0, {{"start_yaw", mDragStartYaw}, {"end_yaw", mUserYaw}}, __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+    mPreviousMouseDown = down;
+}
+
+void MenuAvatarPreview::zoomMainMenu(float factor)
+{
+    const float base = std::max(0.001f, mConfig.zoom);
+    const float lo = std::max(0.01f, mConfig.minZoom);
+    const float hi = std::max(lo, mConfig.maxZoom);
+    mUserZoom = std::clamp(base * mUserZoom * factor, lo, hi) / base;
+    StructuredLogger::instance().writeEvent(StructuredCategory::Gui, StructuredLevel::Important,
+        "gui.avatar_preview.view", "R-GUI-AVATAR-PREVIEW-01", "zoom",
+        0, {{"action", "zoom"}, {"direction", factor < 1.0f ? "in" : "out"}, {"zoom", base * mUserZoom}}, __FILE__, __LINE__, __FUNCTION__);
+}
+
+void MenuAvatarPreview::resetMainMenuView()
+{
+    mUserYaw = 0.0f;
+    mUserZoom = 1.0f;
+    mRotationAngle = mConfig.rotationStartAngle;
+    mManualView = false;
+    mDragging = false;
+    UiInputOwnership::instance().endPointerCapture("menu.avatar-preview");
+    StructuredLogger::instance().writeEvent(StructuredCategory::Gui, StructuredLevel::Important,
+        "gui.avatar_preview.view", "R-GUI-AVATAR-PREVIEW-01", "reset",
+        0, {{"action", "reset"}, {"zoom", mConfig.zoom}, {"yaw", mUserYaw}}, __FILE__, __LINE__, __FUNCTION__);
+}
+
+void MenuAvatarPreview::setupOrbitCamera(Camera& cam, bool mainMenu) const
 {
     cam.fov = mConfig.cameraFOV;
 
-    float yawRad = glm::radians(mRotationAngle + mConfig.orbitYaw);
+    // In the main menu, rotate the model about Z against a fixed camera.
+    // Rotating both together hides the turntable motion.
+    const float cameraRotation = mainMenu && mConfig.rotationAxis == "z" ? 0.0f : mRotationAngle;
+    float yawRad = glm::radians(cameraRotation + mConfig.orbitYaw);
     float pitchRad = glm::radians(mConfig.orbitPitch);
     float dist = mConfig.orbitDistance * mConfig.zoom;
     glm::vec3 orbitOffset(
@@ -179,11 +253,11 @@ void MenuAvatarPreview::setupOrbitCamera(Camera& cam) const
         std::sin(pitchRad) * dist + mConfig.orbitHeight
     );
 
-    glm::vec3 offset = mConfig.cameraPosition + orbitOffset;
+    glm::vec3 offset = (mConfig.cameraPosition + orbitOffset) * (mainMenu ? mUserZoom : 1.0f);
     glm::vec3 rotationAxis(0.0f, 0.0f, 1.0f);
     if (mConfig.rotationAxis == "x") rotationAxis = glm::vec3(1.0f, 0.0f, 0.0f);
     if (mConfig.rotationAxis == "y") rotationAxis = glm::vec3(0.0f, 1.0f, 0.0f);
-    glm::vec3 rotated = glm::rotate(glm::mat4(1.0f), glm::radians(mRotationAngle), rotationAxis)
+    glm::vec3 rotated = glm::rotate(glm::mat4(1.0f), glm::radians(cameraRotation), rotationAxis)
         * glm::vec4(offset, 1.0f);
 
     cam.pos = mConfig.cameraTarget + rotated;
@@ -258,7 +332,7 @@ void MenuAvatarPreview::updateAvatarFreecamInput(GLFWwindow* window, float dt, b
     if (glm::length(move) > 0.001f)
         mAvatarFreecamCamera.pos += glm::normalize(move) * speed * dt;
 }
-void MenuAvatarPreview::update(float dt, const glm::vec3& camForward)
+void MenuAvatarPreview::update(float dt, const glm::vec3& camForward, bool mainMenu)
 {
     Player* p = ensurePlayer();
     if (!p) return;
@@ -270,7 +344,7 @@ void MenuAvatarPreview::update(float dt, const glm::vec3& camForward)
     float speedDt = dt * mConfig.animationSpeed;
     p->proceduralTime += speedDt * mConfig.idleSpeed;
 
-    if (mConfig.rotationEnabled)
+    if (mConfig.rotationEnabled && (!mainMenu || !mManualView))
     {
         float dir = mConfig.rotationClockwise ? 1.0f : -1.0f;
         float speed = mConfig.rotationDegreesPerSecond;
@@ -353,6 +427,7 @@ void MenuAvatarPreview::draw(int fbW, int fbH)
     float yaw = mConfig.characterRotationDeg.z;
     if (mConfig.rotationAxis == "z") yaw += mRotationAngle;
     if (mConfig.lookAtCamera) yaw = 180.0f + mRotationAngle;
+    yaw += mUserYaw;
 
     p->pos = basePos;
     p->yaw = yaw;
@@ -363,7 +438,7 @@ void MenuAvatarPreview::draw(int fbW, int fbH)
     if (vpW <= 0 || vpH <= 0) return;
 
     Camera previewCam;
-    setupCamera(previewCam, p->pos, vpW, vpH);
+    setupOrbitCamera(previewCam, true);
 
     namespace r = mimita::game::render;
     r::pushState();
@@ -372,8 +447,20 @@ void MenuAvatarPreview::draw(int fbW, int fbH)
     r::scissor(vpX, vpY, vpW, vpH);
     r::enable(r::Capability::DepthTest);
 
+    // renderPlayer projects using sceneWidth/sceneHeight. Match the active
+    // viewport so NDC maps to square pixels in the preview.
     int prevRW = gRenderer->width, prevRH = gRenderer->height;
+    int prevSW = gRenderer->sceneWidth, prevSH = gRenderer->sceneHeight;
     gRenderer->width = vpW; gRenderer->height = vpH;
+    gRenderer->sceneWidth = vpW; gRenderer->sceneHeight = vpH;
+    static int lastVpW = 0, lastVpH = 0;
+    if (lastVpW != vpW || lastVpH != vpH) {
+        lastVpW = vpW; lastVpH = vpH;
+        StructuredLogger::instance().writeEvent(StructuredCategory::Gui, StructuredLevel::Important,
+            "gui.avatar_preview.viewport", "R-GUI-AVATAR-PREVIEW-01", "preview projection",
+            0, {{"viewport_width", vpW}, {"viewport_height", vpH},
+                {"projection_width", vpW}, {"projection_height", vpH}}, __FILE__, __LINE__, __FUNCTION__);
+    }
 
     if (mConfig.backgroundEnabled)
         r::clearColor(mConfig.ambientColor.r, mConfig.ambientColor.g,
@@ -385,9 +472,10 @@ void MenuAvatarPreview::draw(int fbW, int fbH)
     renderPlayer(*p, previewCam);
 
     gRenderer->width = prevRW; gRenderer->height = prevRH;
+    gRenderer->sceneWidth = prevSW; gRenderer->sceneHeight = prevSH;
     r::popState();
 
     if (p->dead || p->currentHp <= 0) return;
-    if (mConfig.drawNameplate) drawNameplateUI(*p, previewCam, vpX, vpY, vpW, vpH);
-    if (mConfig.drawHealthbar) drawHealthbarUI(*p, previewCam, vpX, vpY, vpW, vpH);
+    if (mConfig.drawNameplate) drawNameplateUI(*p, previewCam, vpX, fbH - vpY - vpH, vpW, vpH);
+    if (mConfig.drawHealthbar) drawHealthbarUI(*p, previewCam, vpX, fbH - vpY - vpH, vpW, vpH);
 }

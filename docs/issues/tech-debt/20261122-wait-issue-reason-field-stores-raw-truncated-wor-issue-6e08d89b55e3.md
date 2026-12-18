@@ -989,3 +989,21 @@ Occurrence (build-wait-reviewer wake-e25abc34b816, issue-49896f4102c8, wait game
 ### 2026-12-16T02:56:01.358Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer, wake-0247f5287a04, issue-593f073a4ef8, wait game-dll-build:2026-12-15T15:42:55.776Z): wait issue evidence.reason is the raw 240-char mid-JSON tail `9.316,"build_attempt_id":"game-dll-20261215T154256088612Z-83c101","source_generation":16,"generation":1285,"revision":"3cd66cfb6918adde4933ddbd18ec0a2acadfc5f1a69e07b4ffec109d7892a7ad","progress_write_ms":16.438,"record_overhead_ms":17.572}` captured at trigger 2026-12-15T15:43:56.569Z during attempt game-dll-20261215T154256088612Z-83c101. It is byte-equal to line.rstrip()[-240:] of .dev/build-timings/game-dll-20261215T154256088612Z-83c101.jsonl line 958 (translation_unit.completed build/game/generation-1285/module-identity-provider.cpp, compiled 2.651 s, wall_time 2026-12-15T15:43:29.876Z), produced by devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] and read at check_wait_budget reason=self.game_build_detail. Reason is not a readable stage summary. Same producer as prior reports; build succeeded as generation 1285 in 283.915 s. Dev-loop journal wait event logs/2026-12-15/20261215_154124/dev-loop/events.jsonl line 78 carries the same value.
+
+## Agent suggestion
+
+### 2026-12-18T01:20:29.635Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer wake-2f985804b202, issue-0a220f46aba6, wait game-dll-build:2026-12-15T16:01:44.354Z): issue evidence.reason is an unreadable 240-char mid-JSON tail starting mid-key: `rand scan","raw":"tree operand scan                  :   0.04 (  0%)  7220k (  1%)","wall_seconds":0.04,"wall_percent":0,"ggc":{"value":7220.0,"unit":"k","percent":1}}],"truncated":true},"progress_write_ms":4.994,"record_overhead_ms":5.709}`. Same raw progress tail appears in .dev/dev-loop-console.log lines 1137994-1138344 (GAME BUILD phase=building detail, generation 1285) during attempt game-dll-20261215T160144808698Z-3c4fa7. Wait started 2026-12-15T16:01:44.354Z, elapsed 60.867 s, budget 60.0 s, stage game_build. Primary attempt .jsonl is pruned, so byte-equal line comparison could not be repeated; the console status detail is the corroborating source. Read-only review; no fix claimed.
+
+## Agent suggestion
+
+### 2026-12-18T01:22:56.689Z — build-wait-reviewer
+
+Occurrence from issue-46f20b7c7d71 / wait game-dll-build:2026-12-15T16:16:46.522Z (build attempt game-dll-20261215T161646876289Z-d19c1f), read-only, no fix claimed. evidence.reason is a 240-char mid-JSON tail beginning 493.989,"build_attempt_id":"game-dll-20261215T161646876289Z-d19c1f","source_generation":83,"generation":1289,"revision":"4945d488...","progress_write_ms":4.625,"record_overhead_ms":5.283}. Matches dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] copied into wait reason by check_wait_budget (dev-loop.py:4608-4624). Original .dev/build-timings/game-dll-20261215T161646876289Z-d19c1f.json is pruned; secondary record on issue-76c1a6c2ff82 says attempt failed at 71.1s, compile 60.7s. Smallest check remains acceptance: readable reason from parsed stage/event instead of raw tail.
+
+## Agent suggestion
+
+### 2026-12-18T03:47:36.311Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer wake-81b0811ebd8d, issue-81e30d001c81, wait game-dll-build:2026-12-15T16:55:32.179Z): issue evidence.reason is an unreadable 240-character mid-JSON tail starting mid-key: 009.184,"build_attempt_id":"game-dll-20261215T165532580118Z-0af3da","source_generation":98,"generation":1292,"revision":"4b97cf1253e3e92f9a6ea71b2be24d6a39f163feea518eb0f65ca193b67e84f0","progress_write_ms":5.041,"record_overhead_ms":5.662}. It is byte-equal to the GAME BUILD phase=building status detail in .dev/dev-loop-console.log lines 1176746, 1176760 and 1176774 (generation 1291, attempt game-dll-20261215T165532580118Z-0af3da, captured during active build). Same producer: dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] copied into wait reason by check_wait_budget. Wait started 2026-12-15T16:55:32.179Z, elapsed 60.408s, budget 60.0s, stage game_build; build published generation 1292 at 16:56:36.548Z. Read-only review; no fix claimed.

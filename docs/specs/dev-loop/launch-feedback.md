@@ -107,6 +107,24 @@ the normal automatic issue link. It must never leave that attempt looking
 
 ## One-button launch
 
+### R-LAUNCH-GENERATION-EVIDENCE-01 - Report the selected generation
+
+The published DLL and the normal-launch selection can differ after a failed
+hot swap. Resolve the selection through `hotswap.resolve_launch_generation`.
+Report both identities and the rollback reason. A launch using the fallback
+can pass the launch checks only when both processes prove the selected DLL.
+The latest published candidate remains unverified until it passes its own
+delivery verification. Missing selection or mismatched runtime evidence fails.
+
+Good evidence includes a fresh connected pair, matching selected generation,
+and the fallback reason when applicable. Bad evidence includes claiming the
+failed candidate loaded or silently accepting an arbitrary older DLL.
+
+Decision log 2026-12-17 — Separate stable launch success from candidate
+delivery verification. The 1355 rollback exposed a check that compared the
+runtime against the published pointer despite an explicit 1354 fallback.
+Context issue-601b415c9ecc.
+
 When a build is pending, launch the last known good artifact immediately and
 show that newer source/build is pending. Do not silently wait for a build.
 

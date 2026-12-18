@@ -101,3 +101,35 @@ Correction to my earlier entry: I did not keep a new verifier. devscripts/verify
 ### 2026-12-13T19:58:01.788Z — dev-loop-launch-regression
 
 Current read-only regression observation 2026-12-13: python devscripts/check-dashboard-launch.py --check-only failed against only the old report 2026-12-13T16:02:21.641Z (request dashboard-0805e5c9), so it provides no current launch proof. Persisted daemon PID 26736 is not alive and authenticated status RPC fails; server is stopped, client PID 25856 is dead/offline, visible window absent, journals/manfiest are 2.7 to 3.2 hours stale. This localizes the current dashboard path failure before fresh launch admission to an unavailable dev-loop daemon; do not mislabel it an executable launch failure. Separate current build blocker is tracked on issue-eb93e2a0f547: packet registry ledger stale after src/luau/luau-script-host.cpp edits. Next safe step is recover/reuse one authenticated root dev-loop daemon, then rerun the documented GUI launch check once; preserve this stale-report failure as baseline until a new request/report exists.
+
+## User context
+
+### 2026-12-17T19:08:10.549Z — dashboard-launch-investigation
+
+<!-- user-context:ctx-20ddc31326d7 -->
+Context: `ctx-20ddc31326d7`
+Source reference: `dashboard-launch-investigation-user-20261217`
+
+> how come dev loop launch latest stable mimita exe button not wokring again  do we have like regresison tests or writing what broke and what fixed it for it  canu u tes it and look at the eevnts of it
+
+## Agent suggestion
+
+### 2026-12-17T19:08:50.523Z — dashboard-launch-investigation
+
+Recurrence 2026-12-17: dashboard session 20261216T203804.416057Z-pid7784-deb6666b recorded two build-or-launch failures at 19:02 and 19:04 UTC, no request IDs, reason live after ~2.05 s. Console separately shows daemon PID 22760 crashed at 13:40:54Z on save_state with No space left on device; watcher logged failed writes/restarts. Later recovery referenced a missing dev-loop journal directory. --ensure-running reported startup but check-dashboard-launch.py failed with WinError 10061 for PID 24408. No successful new launch proven. Exact source of live response remains unknown. See regression record for evidence. Recommend verify daemon recovery and fresh GUI launch; investigate bounded log growth and stale journal paths.
+
+## User context
+
+### 2026-12-17T19:12:16.664Z — dashboard-launch-recovery
+
+<!-- user-context:ctx-adc91fb5c7ea -->
+Context: `ctx-adc91fb5c7ea`
+Source reference: `dashboard-launch-recovery-user-20261217`
+
+> whats wrong  how do we fix it
+
+## Agent suggestion
+
+### 2026-12-17T19:21:28.574Z — dashboard-permanent-fix
+
+Source repair completed in post_build_verify.py, hotswap.py and check-dashboard-launch.py. Verification is PID-scoped with explicit stop intent required for exclusions; unexpected exits still fail. Matching failed marker retired only after verified promotion. 63 focused tests passed. Live launch check passed for generation 1357, run 20261217_191951_01, report .dev/launch-reports/2026-12-17T19-19-51.965Z. Historical 1355 was not re-promoted. Live multi-client stop during a swap remains unproven.

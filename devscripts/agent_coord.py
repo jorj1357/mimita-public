@@ -6447,12 +6447,12 @@ class CoordStore:
             raise CoordError(f"{relative} is leased by {active['holder']}", 2)
         check = subprocess.run(
             ["git", "apply", "--check", row["patch_path"]], cwd=ROOT,
-            text=True, capture_output=True)
+            text=True, capture_output=True, **hidden_subprocess_kwargs())
         if check.returncode != 0:
             raise CoordError("patch does not apply: " + (check.stderr or check.stdout), 3)
         apply = subprocess.run(
             ["git", "apply", row["patch_path"]], cwd=ROOT, text=True,
-            capture_output=True)
+            capture_output=True, **hidden_subprocess_kwargs())
         if apply.returncode != 0:
             raise CoordError("patch apply failed: " + (apply.stderr or apply.stdout), 3)
         with self.conn:
@@ -6589,7 +6589,8 @@ class CoordStore:
         if staged:
             result = subprocess.run(
                 ["git", "diff", "--cached", "--name-only", "-z"], cwd=ROOT,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                **hidden_subprocess_kwargs())
             if result.returncode != 0:
                 raise CoordError("cannot read staged files", 4)
             targets.extend(item for item in result.stdout.decode(

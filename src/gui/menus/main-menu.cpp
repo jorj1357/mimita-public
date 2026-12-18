@@ -9,6 +9,7 @@
 * DOES NOT mutate gameplay state except explicit menu actions.
 */
 
+// R-GUI-AVATAR-PREVIEW-01
 #include "main-menu.h"
 #include "account-panel.h"
 #include "menu-avatar-preview.h"
@@ -100,7 +101,8 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
     // ── Avatar preview (right side, configurable) ────────────────
     MenuAvatarPreview& avatarPreview = MenuAvatarPreview::instance();
     avatarPreview.pollHotReload();
-    avatarPreview.update(0.016f, glm::vec3(0.0f, 1.0f, 0.0f));
+    avatarPreview.updateMainMenuInput(win, fbW, fbH);
+    avatarPreview.update(0.016f, glm::vec3(0.0f, 1.0f, 0.0f), true);
     avatarPreview.draw(fbW, fbH);
 
     // Apply current avatar to preview player if it changed (async model + atlas)
@@ -227,6 +229,16 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
                            {0.4f, 0.7f, 0.9f, 0.8f});
             }
         }
+    }
+
+    // Layout owns the controls' labels, placement and colors.
+    for (const char* id : {"avatarZoomIn", "avatarZoomOut", "avatarViewReset"}) {
+        const GuiElement* element = layout.get(id);
+        if (!element || !element->visible) continue;
+        if (!drawGuiElement(win, *element).clicked) continue;
+        if (std::string(id) == "avatarZoomIn") avatarPreview.zoomMainMenu(0.8f);
+        else if (std::string(id) == "avatarZoomOut") avatarPreview.zoomMainMenu(1.25f);
+        else avatarPreview.resetMainMenuView();
     }
 
     return r;

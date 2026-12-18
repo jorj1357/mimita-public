@@ -2613,3 +2613,219 @@ Message: `msg-eb2c4f1c35fa` (info)
 Subject: Creative platform audit announcement
 
 Stage 1-2 audit opencode-creative-platform-audit is reading your live-editing specs/decisions for the creative platform investigation. No edits planned to your files; flag ownership/decisions to preserve.
+
+## Attempt
+
+### 2026-12-17T19:13:11.635Z — map-gizmo-input
+
+Source: build (build-request-58836387dcc6:requested)
+Hypothesis: Gate 1 implementation of shared GUI input ownership and map editor select/move/scale/rotate gizmos
+Result: unknown
+Files: src/gui/ui-input-ownership.cpp, src/gui/ui-input-ownership.h, src/gui/ui-system.cpp, src/gui/ui-system-buttons.cpp, src/gui/ui-text-input.cpp, src/gui/gui-window.cpp, src/audio/music-manager-widget.cpp, src/luau/luau-app-ui.cpp, src/mapeditor/map-editor.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor-config.cpp, src/mapeditor/map-editor-config.h, src/mapeditor/map-editor-commands.cpp, src/engine/engine-tick-camera.cpp, src/editor/gizmo-math.h, config/mapeditor.json
+Build: build-request-58836387dcc6 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T19:15:04.412Z — map-gizmo-input
+
+Source: build (build-request-db5d29cbd5a2:requested)
+Hypothesis: retry build after fixing envText recursion and adding gizmo state/template
+Result: unknown
+Files: src/gui/ui-input-ownership.cpp, src/gui/ui-input-ownership.h, src/gui/ui-system.cpp, src/gui/ui-system-buttons.cpp, src/gui/ui-text-input.cpp, src/gui/gui-window.cpp, src/audio/music-manager-widget.cpp, src/luau/luau-app-ui.cpp, src/mapeditor/map-editor.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor-config.cpp, src/mapeditor/map-editor-config.h, src/mapeditor/map-editor-commands.cpp, src/engine/engine-tick-camera.cpp, src/editor/gizmo-math.h, config/mapeditor.json, config/world-projects/templates/gizmo-playground
+Build: build-request-db5d29cbd5a2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T19:26:34.700Z — map-gizmo-input
+
+Source: build (build-request-ef2b43b86475:requested)
+Hypothesis: enable real pointer drag verification and always-on-top gizmo rendering
+Result: unknown
+Files: src/mapeditor/map-editor.cpp, src/mapeditor/map-editor.h, src/mapeditor/map-editor-commands.cpp, src/debug/debug-visuals.h, src/debug/debug-visuals-render.cpp
+Build: build-request-ef2b43b86475 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T19:59:57.617Z — map-gizmo-input
+
+Source: build (build-request-f6ccb1c2e95d:requested)
+Hypothesis: unblock shared 1359 build and publish final Gate 1 inputs
+Result: unknown
+Files: src/luau/luau-runtime.cpp, src/mapeditor/map-editor.cpp, src/main-systems.cpp, src/audio/audio.cpp, src/gui
+Build: build-request-f6ccb1c2e95d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:08:09.542Z — map-gizmo-input
+
+Source: build (build-request-30bb13f5c7af:requested)
+Hypothesis: force template-map object refresh and publish Gate 1 generation
+Result: unknown
+Files: src/mapeditor/map-editor-commands.cpp
+Build: build-request-30bb13f5c7af generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:16:50.315Z — map-gizmo-input
+
+Source: build (build-request-2f5b7c161bf9:requested)
+Hypothesis: publish final Gate 1 generation
+Result: unknown
+Files: src/mapeditor/map-editor-commands.cpp
+Build: build-request-2f5b7c161bf9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:17:31.153Z — map-gizmo-input
+
+Source: build (build-request-d4701e9350fb:requested)
+Hypothesis: retry after isolated test processes exited; prune old generations and publish final Gate 1 generation
+Result: unknown
+Files: src/mapeditor/map-editor-commands.cpp
+Build: build-request-d4701e9350fb generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:20:03.282Z — map-gizmo-input
+
+Source: build (build-request-c5bfdf3a2b07:requested)
+Hypothesis: publish final Gate 1 generation after freeing build-artifact disk space
+Result: unknown
+Files: src/mapeditor/map-editor-commands.cpp
+Build: build-request-c5bfdf3a2b07 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:25:45.730Z — map-gizmo-input
+
+Source: build (build-request-489b26329a09:requested)
+Hypothesis: publish final Gate 1 generation 1364 after clearing stale swap journal
+Result: unknown
+Files: src/mapeditor/map-editor-commands.cpp
+Build: build-request-489b26329a09 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:32:53.754Z — map-gizmo-input
+
+Source: build (build-request-098f720d24dc:requested)
+Hypothesis: publish shared-input Select/surface fix
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-098f720d24dc generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:40:18.001Z — map-gizmo-input
+
+Source: build (build-request-990e25e4d2b6:requested)
+Hypothesis: publish shared agent keyboard routing for Gate 1
+Result: unknown
+Files: src/main-systems.cpp, src/game/game-input-module.cpp, src/game/game-input-module.h, devscripts/quality/test_map_gizmo_contract.py
+Build: build-request-990e25e4d2b6 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:45:31.356Z — map-gizmo-input
+
+Source: build (build-request-33a749ff1974:requested)
+Hypothesis: publish single agent.input owner for Gate 1 keyboard routing
+Result: unknown
+Files: src/main-systems.cpp, src/luau/luau-script-host.cpp
+Build: build-request-33a749ff1974 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T20:56:42.202Z — map-gizmo-input
+
+Source: build (build-request-11562bc2f801:requested)
+Hypothesis: publish single agent.input owner for Gate 1 keyboard routing (compile fix)
+Result: unknown
+Files: src/main-systems.cpp, src/luau/luau-script-host.cpp
+Build: build-request-11562bc2f801 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T21:11:12.199Z — map-gizmo-input
+
+Source: build (build-request-f31eef259d6d:requested)
+Hypothesis: publish full agent key mapping for Gate 1
+Result: unknown
+Files: src/main-systems.cpp
+Build: build-request-f31eef259d6d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T21:24:45.016Z — map-gizmo-input
+
+Source: build (build-request-bb96c41a8dee:requested)
+Hypothesis: publish camera-navigation cursor fix for Gate 1
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-bb96c41a8dee generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T21:38:44.902Z — map-gizmo-input
+
+Source: build (build-request-88105f64c7ab:requested)
+Hypothesis: publish camera-navigation cursor fix for Gate 1 (retry after freeing disk)
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-88105f64c7ab generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T22:01:36.009Z — map-gizmo-input
+
+Source: build (build-request-f64d1f8f55e1:requested)
+Hypothesis: publish camera-navigation cursor fix for Gate 1 (queue after daemon restart)
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-f64d1f8f55e1 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-17T22:53:01.502Z — map-gizmo-input
+
+Source: build (build-request-2b796f6be709:requested)
+Hypothesis: publish Escape cancel dedupe for Gate 1
+Result: unknown
+Files: src/mapeditor/map-editor.cpp, src/mapeditor/map-editor.h
+Build: build-request-2b796f6be709 generation=0
+Run: 
+Next: wait for build approval and publish

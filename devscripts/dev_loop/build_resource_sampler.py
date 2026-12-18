@@ -34,7 +34,7 @@ def _env_int(name: str, default: int) -> int:
 class BuildResourceAdmission:
     """Asynchronously admit queued builds after two healthy host samples."""
 
-    CPU_LIMIT_PERCENT = 90.0
+    CPU_LIMIT_PERCENT = _env_float("MIMITA_BUILD_MAX_CPU_PERCENT", 90.0)
     MIN_AVAILABLE_RAM_MB = _env_float("MIMITA_BUILD_MIN_FREE_MB", 2048.0)
     MAX_SWAP_PERCENT = _env_float("MIMITA_BUILD_MAX_SWAP_PERCENT", 90.0)
     MIN_SWAP_FREE_MB = _env_float("MIMITA_BUILD_MIN_SWAP_FREE_MB", 512.0)

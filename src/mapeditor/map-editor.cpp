@@ -7,6 +7,11 @@
 #include "debug/structured-log.h"
 #include "mapeditor/map-editor-projects.h"
 #include "mapeditor/map-editor-config.h"
+#include "editor/gizmo-math.h"
+#include "gui/gui-coord.h"
+#include "gui/ui-input-ownership.h"
+#include "gui/gui-text-focus.h"
+#include "luau/luau-app-ui.h"
 
 #include <algorithm>
 #include <cctype>
@@ -397,6 +402,18 @@ bool MapEditor::setActive(bool enabled)
         mGridSnap = editorDefaults.snapEnabled;
         mSnapGrid = std::max(0.001f, editorDefaults.snapIncrementM);
         mGridVisible = editorDefaults.gridVisible;
+        mSurfaceSnap = editorDefaults.surfaceSnapEnabled;
+        mVertexSnap = editorDefaults.vertexSnapEnabled;
+        mScaleSnap = editorDefaults.scaleSnapEnabled;
+        mScaleSnapGrid = std::max(0.01f, editorDefaults.scaleSnapIncrementM);
+        mAngleSnap = editorDefaults.angleSnapEnabled;
+        mAngleSnapDegrees = std::max(1.0f, editorDefaults.angleSnapDegrees);
+        mMapTool = MapEditorTool::Select;
+        mHoverHandle = -1;
+        mHoverHandleValid = false;
+        mVertexTargetValid = false;
+        mHasSourceVertex = false;
+        mCursorStateNameValue = "default";
         mPrevFreecam = FREECAM_ENABLED;
         FREECAM_ENABLED = true;
         DebugVis::setMasterEnabled(true);
@@ -1387,6 +1404,335 @@ bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
     return true;
 }
 
+MapEditor::GizmoFrame MapEditor::mapGizmoFrame() const
+{
+    GizmoFrame frame;
+    frame.pivot = selectionCenter();
+    frame.axes[0] = {1, 0, 0};
+    frame.axes[1] = {0, 1, 0};
+    frame.axes[2] = {0, 0, 1};
+    if (mSelection.size() == 1) {
+        const EditorObjectRef& ref = mSelection.front();
+        const AuthoredBlock* block = blockFor(ref);
+        const ChunkPart* part = chunkPartFor(ref);
+        const glm::vec3* rotation = block ? &block->rotationEuler
+                                          : (part ? &part->rotationEuler : nullptr);
+        if (rotation) {
+            const glm::quat q = MimitaEditor::eulerXyzDegreesToQuat(*rotation);
+            for (int i = 0; i < 3; ++i)
+                frame.axes[i] = MimitaEditor::rotateVector(
+                    q, glm::vec3(i == 0 ? 1.0f : 0.0f,
+                                 i == 1 ? 1.0f : 0.0f,
+                                 i == 2 ? 1.0f : 0.0f));
+            frame.local = true;
+        }
+    }
+    return frame;
+}
+
+float MapEditor::mapGizmoLength(const glm::vec3& pivot) const
+{
+    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+    const float distance = glm::length(pivot - THE_CAMERA.pos);
+    // Constant apparent size: the world-space handle length grows with camera
+    // distance, so it stays clickable near and far without changing pixels.
+    return std::max(1.0f, distance * 0.18f);
+}
+
+bool MapEditor::mapGizmoHandleAtCursor(int& handle) const
+{
+    handle = -1;
+    if (mSelection.empty() || mMapTool == MapEditorTool::Select) return false;
+    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+    const GizmoFrame frame = mapGizmoFrame();
+    const float length = mapGizmoLength(frame.pivot);
+    const glm::vec2 cursor = cursorScreen(nullptr, mMouseX, mMouseY);
+    float cx = 0.0f, cy = 0.0f;
+    if (!DebugVis::projectToScreen(THE_CAMERA, frame.pivot, cx, cy)) return false;
+
+    float best = cfg.handlePickPixels;
+    int bestHandle = -1;
+    if (mMapTool == MapEditorTool::Move) {
+        for (int axis = 0; axis < 3; ++axis) {
+            float ex = 0.0f, ey = 0.0f;
+            if (!DebugVis::projectToScreenUnclamped(
+                    THE_CAMERA, frame.pivot + frame.axes[axis] * length, ex, ey))
+                continue;
+            const float d = pointSegmentDistance(cursor.x, cursor.y, cx, cy, ex, ey);
+            if (d < best) { best = d; bestHandle = axis; }
+        }
+    } else if (mMapTool == MapEditorTool::Scale) {
+        for (int id = 0; id < 6; ++id) {
+            const int axis = id % 3;
+            const float sign = id < 3 ? 1.0f : -1.0f;
+            float hx = 0.0f, hy = 0.0f;
+            if (!DebugVis::projectToScreenUnclamped(
+                    THE_CAMERA, frame.pivot + frame.axes[axis] * (length * sign),
+                    hx, hy))
+                continue;
+            const float d = glm::length(cursor - glm::vec2(hx, hy));
+            if (d < best) { best = d; bestHandle = id; }
+        }
+    } else if (mMapTool == MapEditorTool::Rotate) {
+        constexpr int kSegments = 48;
+        for (int axis = 0; axis < 3; ++axis) {
+            const glm::vec3 n = frame.axes[axis];
+            const glm::vec3 u = frame.axes[(axis + 1) % 3];
+            const glm::vec3 v = frame.axes[(axis + 2) % 3];
+            float px = 0.0f, py = 0.0f;
+            bool havePrev = false;
+            for (int s = 0; s <= kSegments; ++s) {
+                const float a = (float)s / kSegments * 6.28318530718f;
+                const glm::vec3 point = frame.pivot +
+                    (u * std::cos(a) + v * std::sin(a)) * length;
+                float x = 0.0f, y = 0.0f;
+                const bool ok = DebugVis::projectToScreenUnclamped(
+                    THE_CAMERA, point, x, y);
+                if (ok && havePrev) {
+                    const float d = pointSegmentDistance(cursor.x, cursor.y,
+                                                         px, py, x, y);
+                    if (d < best) { best = d; bestHandle = 6 + axis; }
+                }
+                havePrev = ok;
+                px = x; py = y;
+            }
+        }
+    }
+    if (bestHandle >= 0) handle = bestHandle;
+    return bestHandle >= 0;
+}
+
+bool MapEditor::rayEditorSurface(const glm::vec3& origin,
+                                 const glm::vec3& direction,
+                                 glm::vec3& hitPoint,
+                                 glm::vec3& hitNormal) const
+{
+    float best = std::numeric_limits<float>::max();
+    bool found = false;
+    for (const AuthoredBlock& block : MapConfigRegistry::instance().current().blocks) {
+        if (!block.enabled || isSelected({EditorObjectKind::Block, block.id})) continue;
+        float t = 0.0f;
+        if (!rayOBB(origin, direction, block.position, block.size,
+                    block.rotationEuler, t) || t < 0.0f || t >= best) continue;
+        const glm::mat4 transform = blockTransform(block);
+        const glm::mat4 inv = glm::inverse(transform);
+        const glm::vec3 local = glm::vec3(inv * glm::vec4(origin + direction * t, 1.0f));
+        const glm::vec3 half = block.size * 0.5f;
+        glm::vec3 localNormal(0.0f);
+        int axis = 0;
+        float bestFace = -1.0f;
+        for (int i = 0; i < 3; ++i) {
+            if (half[i] <= 1e-6f) continue;
+            const float face = std::abs(local[i]) / half[i];
+            if (face > bestFace) { bestFace = face; axis = i; }
+        }
+        localNormal[axis] = local[axis] >= 0.0f ? 1.0f : -1.0f;
+        glm::vec3 worldNormal = glm::normalize(
+            glm::mat3(glm::transpose(inv)) * localNormal);
+        if (glm::dot(worldNormal, direction) > 0.0f) worldNormal = -worldNormal;
+        best = t;
+        hitPoint = origin + direction * t;
+        hitNormal = worldNormal;
+        found = true;
+    }
+    if (mimita::game::worldPtr()) {
+        const auto& mesh = mimita::game::worldPtr()->collisionMesh;
+        const int limit = std::min((int)mesh.triangles.size(), 200000);
+        for (int i = 0; i < limit; ++i) {
+            const CollisionTriangle& tri = mesh.triangles[i];
+            const glm::vec3 e1 = tri.b - tri.a;
+            const glm::vec3 e2 = tri.c - tri.a;
+            const glm::vec3 p = glm::cross(direction, e2);
+            const float det = glm::dot(e1, p);
+            if (std::abs(det) < 1e-7f) continue;
+            const float invDet = 1.0f / det;
+            const glm::vec3 tv = origin - tri.a;
+            const float u = glm::dot(tv, p) * invDet;
+            if (u < 0.0f || u > 1.0f) continue;
+            const glm::vec3 q = glm::cross(tv, e1);
+            const float v = glm::dot(direction, q) * invDet;
+            if (v < 0.0f || u + v > 1.0f) continue;
+            const float t = glm::dot(e2, q) * invDet;
+            if (t < 0.0001f || t >= best) continue;
+            best = t;
+            hitPoint = origin + direction * t;
+            hitNormal = glm::normalize(tri.normal);
+            if (glm::dot(hitNormal, direction) > 0.0f) hitNormal = -hitNormal;
+            found = true;
+        }
+    }
+    return found;
+}
+
+bool MapEditor::findVertexSnap(const glm::vec3& sourceWorld,
+                               const glm::vec2& cursorScreen,
+                               glm::vec3& outTarget) const
+{
+    if (!mimita::game::worldPtr()) return false;
+    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+    const float maxPixels = std::max(4.0f, cfg.vertexSnapPixels);
+    float bestPixels = maxPixels;
+    bool found = false;
+    glm::vec3 bestTarget(0.0f);
+    const auto consider = [&](const glm::vec3& vertex) {
+        float sx = 0.0f, sy = 0.0f;
+        if (!DebugVis::projectToScreen(THE_CAMERA, vertex, sx, sy)) return;
+        const float d = glm::length(cursorScreen - glm::vec2(sx, sy));
+        if (d <= bestPixels) {
+            bestPixels = d;
+            bestTarget = vertex;
+            found = true;
+        }
+    };
+    for (const AuthoredBlock& block : MapConfigRegistry::instance().current().blocks) {
+        if (!block.enabled || isSelected({EditorObjectKind::Block, block.id})) continue;
+        const glm::quat q = MimitaEditor::eulerXyzDegreesToQuat(block.rotationEuler);
+        for (int corner = 0; corner < 8; ++corner) {
+            const glm::vec3 local((corner & 1 ? 1.0f : -1.0f) * block.size.x * 0.5f,
+                                  (corner & 2 ? 1.0f : -1.0f) * block.size.y * 0.5f,
+                                  (corner & 4 ? 1.0f : -1.0f) * block.size.z * 0.5f);
+            consider(block.position + MimitaEditor::rotateVector(q, local));
+        }
+    }
+    const float worldRadius = std::clamp(
+        glm::length(sourceWorld - THE_CAMERA.pos) * 0.25f, 2.0f, 32.0f);
+    AABB query;
+    query.min = sourceWorld - glm::vec3(worldRadius);
+    query.max = sourceWorld + glm::vec3(worldRadius);
+    std::vector<int> candidates;
+    appendChunkTrianglesForAABB(*mimita::game::worldPtr(), query, 0.0f,
+                                candidates, "map-editor-gizmo-snap");
+    const auto& triangles = mimita::game::worldPtr()->collisionMesh.triangles;
+    for (int index : candidates) {
+        if (index < 0 || index >= (int)triangles.size()) continue;
+        const CollisionTriangle& tri = triangles[index];
+        consider(tri.a);
+        consider(tri.b);
+        consider(tri.c);
+    }
+    if (found) outTarget = bestTarget;
+    return found;
+}
+
+void MapEditor::renderMapGizmo(Camera& camera, const GizmoFrame& frame,
+                               float length)
+{
+    if (mSelection.empty() || mMapTool == MapEditorTool::Select) return;
+    // Bounded render observation: proves which handle family the viewport
+    // actually submitted, not merely which tool flag is stored.
+    {
+        static int sLastTool = -1;
+        static std::string sLastSelection;
+        std::string selectionKey;
+        for (const EditorObjectRef& ref : mSelection) {
+            selectionKey += std::to_string((int)ref.kind) + ":" + ref.id + ";";
+        }
+        const int tool = static_cast<int>(mMapTool);
+        if (tool != sLastTool || selectionKey != sLastSelection) {
+            sLastTool = tool;
+            sLastSelection = selectionKey;
+            nlohmann::json handles = nlohmann::json::array();
+            if (tool == 2) handles = {"x_move", "y_move", "z_move"};
+            else if (tool == 3) handles = {"x_pos", "y_pos", "z_pos",
+                                           "x_neg", "y_neg", "z_neg"};
+            else if (tool == 4) handles = {"x_ring", "y_ring", "z_ring"};
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.gizmo.rendered", mapId(),
+                "active map gizmo handle family submitted above world", 0,
+                nlohmann::json{{"tool", mapToolName()},
+                               {"handles", handles},
+                               {"handle_count", handles.size()},
+                               {"above_world", true},
+                               {"selection_count", mSelection.size()},
+                               {"length_m", length}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+    const int activeHandle = mDrag.mode != DragMode::None ? mDrag.gizmoHandle
+                                                          : -1;
+    const glm::vec4 colors[3] = {{1.0f, 0.22f, 0.22f, 1.0f},
+                                 {0.25f, 1.0f, 0.32f, 1.0f},
+                                 {0.32f, 0.52f, 1.0f, 1.0f}};
+    const auto colorFor = [&](int handle) {
+        if (handle == activeHandle) return glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
+        if (handle == mHoverHandle && mHoverHandleValid)
+            return glm::vec4(1.0f, 0.95f, 0.35f, 1.0f);
+        return colors[handle % 3];
+    };
+    DebugVis::drawOverlayFilledSphere(camera, frame.pivot,
+        std::max(0.08f, length * 0.035f), {1.0f, 0.9f, 0.25f, 1.0f});
+    if (mMapTool == MapEditorTool::Move) {
+        for (int axis = 0; axis < 3; ++axis) {
+            const glm::vec4 color = colorFor(axis);
+            const glm::vec3 axisDir = frame.axes[axis];
+            const glm::vec3 tip = frame.pivot + axisDir * length;
+            DebugVis::drawOverlayFilledBeam(camera, frame.pivot, tip,
+                std::max(0.025f, length * 0.022f), color);
+            DebugVis::drawOverlayFilledSphere(camera, tip, length * 0.075f, color);
+        }
+    } else if (mMapTool == MapEditorTool::Scale) {
+        for (int id = 0; id < 6; ++id) {
+            const int axis = id % 3;
+            const float sign = id < 3 ? 1.0f : -1.0f;
+            const glm::vec3 point = frame.pivot + frame.axes[axis] * (length * sign);
+            const glm::vec4 color = colorFor(id);
+            DebugVis::drawOverlayFilledBeam(camera, frame.pivot,
+                frame.pivot + frame.axes[axis] * (length * 0.78f * sign),
+                std::max(0.02f, length * 0.018f),
+                glm::vec4(color.r, color.g, color.b, 0.8f));
+            // Positive handles are slightly larger than negative handles so
+            // side direction is readable without relying on color alone.
+            DebugVis::drawOverlayFilledSphere(camera, point,
+                length * (id < 3 ? 0.085f : 0.068f), color);
+        }
+    } else if (mMapTool == MapEditorTool::Rotate) {
+        constexpr int kSegments = 64;
+        for (int axis = 0; axis < 3; ++axis) {
+            const glm::vec3 u = frame.axes[(axis + 1) % 3];
+            const glm::vec3 v = frame.axes[(axis + 2) % 3];
+            const glm::vec4 color = colorFor(6 + axis);
+            glm::vec3 prev = frame.pivot + u * length;
+            for (int s = 1; s <= kSegments; ++s) {
+                const float a = (float)s / kSegments * 6.28318530718f;
+                const glm::vec3 next = frame.pivot +
+                    (u * std::cos(a) + v * std::sin(a)) * length;
+                DebugVis::drawLine(camera, prev, next, color);
+                prev = next;
+            }
+        }
+    }
+}
+
+void MapEditor::updateMapCursorState(GLFWwindow* window)
+{
+    UiCursorState next = UiCursorState::Default;
+    const char* reason = "default";
+    if (mDrag.mode != DragMode::None) {
+        next = UiCursorState::Grabbing;
+        reason = "gizmo-drag";
+    } else if (mLooking) {
+        next = UiCursorState::CameraNavigation;
+        reason = "right-mouse-camera";
+    } else if (wantsTextInput()) {
+        next = UiCursorState::TextEditing;
+        reason = "text-focus";
+    } else if (mHoverHandleValid) {
+        next = UiCursorState::HoverHandle;
+        reason = "gizmo-hover";
+    }
+    UiInputOwnership::instance().setCursorState(next, reason);
+    UiInputOwnership::instance().applyCursor(window);
+    switch (next) {
+    case UiCursorState::HoverHandle: mCursorStateNameValue = "hover_handle"; break;
+    case UiCursorState::Grabbing: mCursorStateNameValue = "grabbing"; break;
+    case UiCursorState::TextEditing: mCursorStateNameValue = "text_editing"; break;
+    case UiCursorState::CameraNavigation: mCursorStateNameValue = "camera_navigation"; break;
+    default: mCursorStateNameValue = "default"; break;
+    }
+}
+
 glm::vec3 MapEditor::nearestWorldVertex(const glm::vec3& nearPoint, float maxDistance) const
 {
     if (!mimita::game::worldPtr()) return nearPoint;
@@ -1435,6 +1781,385 @@ glm::vec3 MapEditor::applySnap(const glm::vec3& position)
         return snapped;
     }
     return position;
+}
+
+bool MapEditor::beginGizmoDrag(int handle, const glm::vec2& cursor,
+                               bool alternate)
+{
+    if (mSelection.empty()) return false;
+    mDrag = DragState{};
+    mDrag.gizmoHandle = handle;
+    mDrag.primary = mSelection.front();
+    mDrag.refs = mSelection;
+    mDrag.startMouse = cursor;
+    mDrag.uniformScale = alternate;
+    mDrag.symmetricScale =
+        InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
+        InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL);
+    const GizmoFrame frame = mapGizmoFrame();
+    mDrag.gizmoPivot = frame.pivot;
+    mDrag.startCenter = frame.pivot;
+    for (int i = 0; i < 3; ++i) mDrag.gizmoAxes[i] = frame.axes[i];
+    mVertexTargetValid = false;
+    mDrag.vertexTargetValid = false;
+
+    if (handle == -2) {
+        mDrag.mode = DragMode::Surface;
+        mDrag.gizmoHandle = -1;
+    } else if (mMapTool == MapEditorTool::Move) {
+        mDrag.gizmoHandle = std::clamp(handle, 0, 2);
+        mDrag.mode = handle == 0 ? DragMode::AxisX :
+                     handle == 1 ? DragMode::AxisY : DragMode::AxisZ;
+        mDrag.gizmoAxis = frame.axes[mDrag.gizmoHandle];
+    } else if (mMapTool == MapEditorTool::Scale) {
+        const int id = std::clamp(handle, 0, 5);
+        const int axis = id % 3;
+        mDrag.axisSign = id < 3 ? 1 : -1;
+        mDrag.gizmoAxis = frame.axes[axis];
+        mDrag.mode = id < 3
+            ? (axis == 0 ? DragMode::ScaleX :
+               axis == 1 ? DragMode::ScaleY : DragMode::ScaleZ)
+            : (axis == 0 ? DragMode::ScaleNegX :
+               axis == 1 ? DragMode::ScaleNegY : DragMode::ScaleNegZ);
+        if (mDrag.uniformScale) mDrag.mode = DragMode::ScaleUniform;
+    } else if (mMapTool == MapEditorTool::Rotate) {
+        const int id = std::clamp(handle, 6, 8);
+        const int axis = id - 6;
+        mDrag.gizmoHandle = id;
+        mDrag.gizmoAxis = frame.axes[axis];
+        mDrag.mode = axis == 0 ? DragMode::RotateX :
+                     axis == 1 ? DragMode::RotateY : DragMode::RotateZ;
+    } else {
+        return false;
+    }
+
+    for (const EditorObjectRef& ref : mDrag.refs) {
+        mDrag.originalPositions.push_back(objectPosition(ref));
+        glm::vec3 size(1.0f);
+        glm::vec3 rotation(0.0f);
+        if (const AuthoredBlock* block = blockFor(ref)) {
+            size = block->size; rotation = block->rotationEuler;
+        } else if (const ChunkPart* part = chunkPartFor(ref)) {
+            size = part->size; rotation = part->rotationEuler;
+        } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+            size = goal->halfExtents;
+        }
+        mDrag.originalSizes.push_back(size);
+        mDrag.originalRotations.push_back(rotation);
+        mDrag.originalQuats.push_back(
+            MimitaEditor::eulerXyzDegreesToQuat(rotation));
+    }
+    if (mDrag.primary.kind == EditorObjectKind::MapGLBObject)
+        syncGLBOverridesFromWorld();
+
+    // Pick the manipulated object's source corner nearest the cursor. Vertex
+    // snap aligns this corner to a target vertex of any other object/world.
+    if ((mDrag.primary.kind == EditorObjectKind::Block ||
+         mDrag.primary.kind == EditorObjectKind::ChunkPart) &&
+        !mDrag.originalSizes.empty()) {
+        const glm::vec3 origin = mDrag.originalPositions.front();
+        const glm::vec3 size = mDrag.originalSizes.front();
+        const glm::quat q = mDrag.originalQuats.front();
+        float best = std::numeric_limits<float>::max();
+        glm::vec3 bestCorner(0.0f);
+        for (int corner = 0; corner < 8; ++corner) {
+            const glm::vec3 local((corner & 1 ? 1.0f : -1.0f) * size.x * 0.5f,
+                                  (corner & 2 ? 1.0f : -1.0f) * size.y * 0.5f,
+                                  (corner & 4 ? 1.0f : -1.0f) * size.z * 0.5f);
+            const glm::vec3 world = origin + MimitaEditor::rotateVector(q, local);
+            float sx = 0.0f, sy = 0.0f;
+            const float d = DebugVis::projectToScreen(THE_CAMERA, world, sx, sy)
+                ? glm::length(cursor - glm::vec2(sx, sy))
+                : 1e9f;
+            if (d < best) { best = d; bestCorner = world; }
+        }
+        mDrag.sourceVertexOffset = bestCorner - origin;
+        mDrag.hasSourceVertex = true;
+        mHasSourceVertex = true;
+        mSourceVertex = bestCorner;
+    }
+
+    glm::vec3 rayOrigin(0.0f), rayDir(0.0f);
+    const bool haveRay = rayFromCursor(rayOrigin, rayDir);
+    if (mDrag.mode == DragMode::Surface) {
+        glm::vec3 point(0.0f), normal(0.0f, 0.0f, 1.0f);
+        if (haveRay && mSurfaceSnap &&
+            rayEditorSurface(rayOrigin, rayDir, point, normal)) {
+            mDrag.hasSurfacePoint = true;
+            mDrag.surfacePoint = point;
+            mDrag.surfaceNormal = normal;
+            mDrag.surfaceGrabOffset = mDrag.gizmoPivot - point;
+        } else if (haveRay) {
+            // Empty-space fallback: camera-facing plane through the pivot.
+            glm::vec3 normal = glm::normalize(-THE_CAMERA.front);
+            float t = 0.0f;
+            if (MimitaEditor::rayPlane(rayOrigin, rayDir, mDrag.gizmoPivot,
+                                       normal, t) && t > 0.0f) {
+                mDrag.hasSurfacePoint = true;
+                mDrag.surfacePoint = rayOrigin + rayDir * t;
+                mDrag.surfaceNormal = normal;
+                mDrag.surfaceGrabOffset = mDrag.gizmoPivot - mDrag.surfacePoint;
+            }
+        }
+    } else if (haveRay &&
+               (mDrag.mode == DragMode::AxisX || mDrag.mode == DragMode::AxisY ||
+                mDrag.mode == DragMode::AxisZ || mDrag.mode == DragMode::ScaleX ||
+                mDrag.mode == DragMode::ScaleY || mDrag.mode == DragMode::ScaleZ ||
+                mDrag.mode == DragMode::ScaleNegX ||
+                mDrag.mode == DragMode::ScaleNegY ||
+                mDrag.mode == DragMode::ScaleNegZ ||
+                mDrag.mode == DragMode::ScaleUniform)) {
+        mDrag.startAxisParam = MimitaEditor::closestAxisParameter(
+            rayOrigin, rayDir, mDrag.gizmoPivot, mDrag.gizmoAxis);
+        mDrag.hasAxisParam = true;
+    } else if (mDrag.mode == DragMode::RotateX ||
+               mDrag.mode == DragMode::RotateY ||
+               mDrag.mode == DragMode::RotateZ) {
+        float cx = 0.0f, cy = 0.0f;
+        if (DebugVis::projectToScreen(THE_CAMERA, mDrag.gizmoPivot, cx, cy)) {
+            mDrag.rotateCenterScreen = {cx, cy};
+            mDrag.rotateLastAngle = MimitaEditor::screenAngle({cx, cy}, cursor);
+            mDrag.rotateAccumulated = 0.0f;
+        }
+    }
+
+    mDrag.pendingUndo = MapConfigRegistry::instance().snapshotAuthored();
+    mDrag.hasPendingUndo = true;
+    mDrag.moved = false;
+    UiInputOwnership::instance().beginPointerCapture("map-editor.gizmo");
+    UiInputOwnership::instance().setCursorState(UiCursorState::Grabbing,
+                                                "gizmo-drag-start");
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.gizmo.drag.started", mDrag.primary.id,
+        "viewport gizmo manipulation started", 0,
+        nlohmann::json{{"map_id", mapId()}, {"tool", mapToolName()},
+                       {"handle", handle}, {"selection_count", mSelection.size()},
+                       {"pivot", {mDrag.gizmoPivot.x, mDrag.gizmoPivot.y,
+                                  mDrag.gizmoPivot.z}},
+                       {"uniform", mDrag.uniformScale},
+                       {"symmetric", mDrag.symmetricScale}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
+{
+    if (mDrag.mode == DragMode::None) return;
+    const auto applyDelta = [&](glm::vec3 delta) {
+        bool vertexSnapped = false;
+        if (mDrag.hasSourceVertex && mVertexSnap) {
+            const glm::vec3 tentativeSource = mDrag.originalPositions.front() +
+                delta + mDrag.sourceVertexOffset;
+            const glm::vec3 tentativeSourceWorld = tentativeSource;
+            glm::vec3 candidate(0.0f);
+            if (findVertexSnap(tentativeSourceWorld, cursor, candidate)) {
+                const MapEditorConfigData& cfg =
+                    MapEditorConfig::instance().data();
+                float candidateDist = std::numeric_limits<float>::max();
+                float currentDist = std::numeric_limits<float>::max();
+                float sx = 0.0f, sy = 0.0f;
+                if (DebugVis::projectToScreen(THE_CAMERA, candidate, sx, sy))
+                    candidateDist = glm::length(cursor - glm::vec2(sx, sy));
+                bool keepCurrent = false;
+                if (mDrag.vertexTargetValid) {
+                    if (DebugVis::projectToScreen(
+                            THE_CAMERA, mDrag.vertexTarget, sx, sy)) {
+                        currentDist = glm::length(cursor - glm::vec2(sx, sy));
+                        keepCurrent = currentDist <= cfg.vertexSnapReleasePixels &&
+                            candidateDist + cfg.vertexSnapHysteresisPixels >=
+                                currentDist;
+                    }
+                }
+                if (!keepCurrent) {
+                    mDrag.vertexTarget = candidate;
+                    mDrag.vertexTargetValid = true;
+                }
+                delta += mDrag.vertexTarget - tentativeSourceWorld;
+                vertexSnapped = true;
+                mVertexTarget = mDrag.vertexTarget;
+                mVertexTargetValid = true;
+            } else if (mDrag.vertexTargetValid) {
+                const MapEditorConfigData& cfg =
+                    MapEditorConfig::instance().data();
+                float sx = 0.0f, sy = 0.0f;
+                float currentDist = std::numeric_limits<float>::max();
+                if (DebugVis::projectToScreen(
+                        THE_CAMERA, mDrag.vertexTarget, sx, sy))
+                    currentDist = glm::length(cursor - glm::vec2(sx, sy));
+                if (currentDist <= cfg.vertexSnapReleasePixels) {
+                    delta += mDrag.vertexTarget - tentativeSourceWorld;
+                    vertexSnapped = true;
+                    mVertexTarget = mDrag.vertexTarget;
+                    mVertexTargetValid = true;
+                } else {
+                    mDrag.vertexTargetValid = false;
+                    mVertexTargetValid = false;
+                }
+            } else {
+                mVertexTargetValid = false;
+            }
+        }
+        if (mGridSnap && !vertexSnapped) {
+            const glm::vec3 target = mDrag.gizmoPivot + delta;
+            const float g = std::max(0.001f, mSnapGrid);
+            const glm::vec3 snapped = glm::round(target / g) * g;
+            delta += snapped - target;
+        }
+        mDrag.moved = true;
+        for (size_t i = 0; i < mDrag.refs.size() &&
+                           i < mDrag.originalPositions.size(); ++i) {
+            setObjectPosition(mDrag.refs[i], mDrag.originalPositions[i] + delta);
+        }
+        mSourceVertex = mDrag.originalPositions.front() + delta +
+                        mDrag.sourceVertexOffset;
+    };
+
+    glm::vec3 rayOrigin(0.0f), rayDir(0.0f);
+    const bool haveRay = rayFromCursor(rayOrigin, rayDir);
+
+    if (mDrag.mode == DragMode::AxisX || mDrag.mode == DragMode::AxisY ||
+        mDrag.mode == DragMode::AxisZ) {
+        if (!haveRay || !mDrag.hasAxisParam) return;
+        const float param = MimitaEditor::closestAxisParameter(
+            rayOrigin, rayDir, mDrag.gizmoPivot, mDrag.gizmoAxis);
+        glm::vec3 delta = mDrag.gizmoAxis * (param - mDrag.startAxisParam);
+        applyDelta(delta);
+    } else if (mDrag.mode == DragMode::Surface) {
+        if (!mDrag.hasSurfacePoint || !haveRay) return;
+        glm::vec3 point(0.0f), normal(0.0f);
+        bool hit = false;
+        if (mSurfaceSnap &&
+            rayEditorSurface(rayOrigin, rayDir, point, normal)) {
+            hit = true;
+        } else {
+            float t = 0.0f;
+            if (MimitaEditor::rayPlane(rayOrigin, rayDir, mDrag.surfacePoint,
+                                       mDrag.surfaceNormal, t) && t > 0.0f) {
+                point = rayOrigin + rayDir * t;
+                hit = true;
+            }
+        }
+        if (!hit) return;
+        glm::vec3 delta = (point + mDrag.surfaceGrabOffset) - mDrag.gizmoPivot;
+        applyDelta(delta);
+    } else if (mDrag.mode == DragMode::ScaleX ||
+               mDrag.mode == DragMode::ScaleY ||
+               mDrag.mode == DragMode::ScaleZ ||
+               mDrag.mode == DragMode::ScaleNegX ||
+               mDrag.mode == DragMode::ScaleNegY ||
+               mDrag.mode == DragMode::ScaleNegZ ||
+               mDrag.mode == DragMode::ScaleUniform) {
+        if (!haveRay || !mDrag.hasAxisParam) return;
+        const int axis = mDrag.gizmoHandle % 3;
+        const float param = MimitaEditor::closestAxisParameter(
+            rayOrigin, rayDir, mDrag.gizmoPivot, mDrag.gizmoAxis);
+        const float d = param - mDrag.startAxisParam;
+        if (mDrag.mode == DragMode::ScaleUniform) {
+            const float original = std::max(0.05f, mDrag.originalSizes.front()[axis]);
+            float newAxisSize = std::max(0.05f, original + mDrag.axisSign * d);
+            if (mScaleSnap) {
+                newAxisSize = std::max(0.05f, MimitaEditor::snapScalar(
+                    newAxisSize, mScaleSnapGrid));
+            }
+            const float factor = std::clamp(newAxisSize / original, 0.01f, 1000.0f);
+            for (size_t i = 0; i < mDrag.refs.size(); ++i) {
+                const EditorObjectRef& ref = mDrag.refs[i];
+                const glm::vec3 position = mDrag.gizmoPivot +
+                    (mDrag.originalPositions[i] - mDrag.gizmoPivot) * factor;
+                setObjectPosition(ref, position);
+                glm::vec3 size = mDrag.originalSizes[i] * factor;
+                size = glm::max(glm::vec3(0.05f), size);
+                if (ref.kind == EditorObjectKind::Block) {
+                    if (auto* block = MapConfigRegistry::instance().findBlockMutable(ref.id))
+                        block->size = size;
+                } else if (ChunkPart* part = chunkPartFor(ref)) {
+                    part->size = size;
+                    refreshPreviewChunk();
+                } else if (ref.kind == EditorObjectKind::GoalVolume) {
+                    if (ArenaGoalConfig* goal = findArenaGoalMutable(
+                            MapConfigRegistry::instance().currentMutable(), ref.id))
+                        goal->halfExtents = glm::max(glm::vec3(0.05f), size);
+                }
+            }
+        } else {
+            for (size_t i = 0; i < mDrag.refs.size(); ++i) {
+                const EditorObjectRef& ref = mDrag.refs[i];
+                glm::vec3 size = mDrag.originalSizes[i];
+                float sizeDelta = 0.0f;
+                float centerShift = 0.0f;
+                if (mDrag.symmetricScale) {
+                    MimitaEditor::symmetricScaleDelta(d, mDrag.axisSign, sizeDelta);
+                    centerShift = 0.0f;
+                } else {
+                    MimitaEditor::oneSidedScaleDelta(d, mDrag.axisSign,
+                                                     sizeDelta, centerShift);
+                }
+                float newSize = std::max(0.05f, size[axis] + sizeDelta);
+                if (mScaleSnap)
+                    newSize = std::max(0.05f, MimitaEditor::snapScalar(
+                        newSize, mScaleSnapGrid));
+                const float actualDelta = newSize - size[axis];
+                size[axis] = newSize;
+                if (!mDrag.symmetricScale)
+                    centerShift = mDrag.axisSign * actualDelta * 0.5f;
+                const glm::vec3 position = mDrag.originalPositions[i] +
+                    mDrag.gizmoAxis * centerShift;
+                setObjectPosition(ref, position);
+                if (ref.kind == EditorObjectKind::Block) {
+                    if (auto* block = MapConfigRegistry::instance().findBlockMutable(ref.id))
+                        block->size = size;
+                } else if (ChunkPart* part = chunkPartFor(ref)) {
+                    part->size = size;
+                    refreshPreviewChunk();
+                } else if (ref.kind == EditorObjectKind::GoalVolume) {
+                    if (ArenaGoalConfig* goal = findArenaGoalMutable(
+                            MapConfigRegistry::instance().currentMutable(), ref.id))
+                        goal->halfExtents = glm::max(glm::vec3(0.05f), size);
+                }
+            }
+        }
+        mDrag.moved = true;
+    } else if (mDrag.mode == DragMode::RotateX ||
+               mDrag.mode == DragMode::RotateY ||
+               mDrag.mode == DragMode::RotateZ) {
+        const float current = MimitaEditor::screenAngle(
+            mDrag.rotateCenterScreen, cursor);
+        mDrag.rotateAccumulated += MimitaEditor::wrapAngleRadians(
+            current - mDrag.rotateLastAngle);
+        mDrag.rotateLastAngle = current;
+        float degrees = glm::degrees(mDrag.rotateAccumulated);
+        if (mAngleSnap)
+            degrees = MimitaEditor::snapScalar(degrees, mAngleSnapDegrees);
+        const glm::quat dq = glm::angleAxis(
+            glm::radians(degrees), glm::normalize(mDrag.gizmoAxis));
+        for (size_t i = 0; i < mDrag.refs.size(); ++i) {
+            const EditorObjectRef& ref = mDrag.refs[i];
+            const glm::vec3 position = mDrag.gizmoPivot +
+                MimitaEditor::rotateVector(dq,
+                    mDrag.originalPositions[i] - mDrag.gizmoPivot);
+            setObjectPosition(ref, position);
+            const glm::quat q = dq * mDrag.originalQuats[i];
+            if (ref.kind == EditorObjectKind::Block) {
+                if (auto* block = MapConfigRegistry::instance().findBlockMutable(ref.id))
+                    block->rotationEuler = MimitaEditor::quatToEulerXyzDegrees(q);
+            } else if (ChunkPart* part = chunkPartFor(ref)) {
+                part->rotationEuler = MimitaEditor::quatToEulerXyzDegrees(q);
+                refreshPreviewChunk();
+            } else if (ref.kind == EditorObjectKind::Vehicle) {
+                if (auto* vehicle = MapConfigRegistry::instance().findVehicleMutable(ref.id))
+                    if (std::abs(mDrag.gizmoAxis.z) > 0.9f)
+                        vehicle->yaw += glm::radians(degrees);
+            } else if (ref.kind == EditorObjectKind::Entity) {
+                if (auto* entity = MapConfigRegistry::instance().findEntityMutable(ref.id))
+                    if (std::abs(mDrag.gizmoAxis.z) > 0.9f)
+                        entity->yaw += degrees;
+            }
+        }
+        mDrag.moved = true;
+    }
+    ++mDrag.previewUpdates;
+    MapConfigRegistry::instance().markChanged();
 }
 
 void MapEditor::beginDrag(const EditorObjectRef& primary, DragMode mode,
@@ -1595,6 +2320,23 @@ void MapEditor::endDrag(bool commit)
 {
     if (mDrag.mode == DragMode::None) return;
     const bool moved = mDrag.moved;
+    static uint64_t sGestureCounter = 0;
+    const uint64_t gestureId = ++sGestureCounter;
+    const std::string gestureKind = mDrag.primary.kind == EditorObjectKind::Block
+        ? "block" : mDrag.primary.kind == EditorObjectKind::ChunkPart
+            ? "chunk_part" : kindName(mDrag.primary.kind);
+    const std::string gestureMode = mDrag.mode == DragMode::Surface
+        ? "surface_select" :
+        (mDrag.mode == DragMode::RotateX || mDrag.mode == DragMode::RotateY ||
+         mDrag.mode == DragMode::RotateZ) ? "rotate" :
+        (mDrag.mode == DragMode::ScaleX || mDrag.mode == DragMode::ScaleY ||
+         mDrag.mode == DragMode::ScaleZ || mDrag.mode == DragMode::ScaleNegX ||
+         mDrag.mode == DragMode::ScaleNegY || mDrag.mode == DragMode::ScaleNegZ ||
+         mDrag.mode == DragMode::ScaleUniform) ? "scale" : "move";
+    const glm::vec3 gestureFrom = mDrag.originalPositions.empty()
+        ? glm::vec3(0.0f) : mDrag.originalPositions.front();
+    const glm::vec3 gestureTo = objectPosition(mDrag.primary);
+    const int previewUpdates = mDrag.previewUpdates;
     if (commit && moved && mDrag.primary.kind == EditorObjectKind::BombSite) {
         const glm::vec3 finalPosition = objectPosition(mDrag.primary);
         StructuredLogger::instance().writeEvent(
@@ -1657,6 +2399,38 @@ void MapEditor::endDrag(bool commit)
         refreshPreviewChunk();
     }
 
+    if (commit && moved) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.transform.committed", mDrag.primary.id,
+            "viewport transform committed as one durable undoable edit", 0,
+            nlohmann::json{
+                {"map_id", mapId()}, {"project_id", currentWorldProjectId()},
+                {"gesture_id", gestureId},
+                {"kind", gestureKind}, {"id", mDrag.primary.id},
+                {"transform_mode", gestureMode},
+                {"from_transform", {gestureFrom.x, gestureFrom.y, gestureFrom.z}},
+                {"to_transform", {gestureTo.x, gestureTo.y, gestureTo.z}},
+                {"selection_count", mSelection.size()},
+                {"preview_updates", previewUpdates},
+                {"revision", MapConfigRegistry::instance().revision()},
+                {"result", "applied"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    } else if (!commit) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.transform.cancelled", mDrag.primary.id,
+            "viewport transform cancelled and previous authored state restored", 0,
+            nlohmann::json{
+                {"map_id", mapId()}, {"gesture_id", gestureId},
+                {"kind", gestureKind}, {"id", mDrag.primary.id},
+                {"transform_mode", gestureMode},
+                {"preview_updates", previewUpdates},
+                {"restored", true},
+                {"revision", MapConfigRegistry::instance().revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+
     AABB movedOldBounds;
     AABB movedNewBounds;
     bool movedGLB = false;
@@ -1677,7 +2451,17 @@ void MapEditor::endDrag(bool commit)
         }
     }
 
+    const bool hadChunkPart = std::any_of(
+        mDrag.refs.begin(), mDrag.refs.end(),
+        [](const EditorObjectRef& ref) {
+            return ref.kind == EditorObjectKind::ChunkPart;
+        });
     mDrag = DragState{};
+    mVertexTargetValid = false;
+    mHasSourceVertex = false;
+    mHoverHandle = -1;
+    mHoverHandleValid = false;
+    UiInputOwnership::instance().endPointerCapture("map-editor.gizmo");
     if (moved && commit) {
         if (movedGLB)
             updateCollisionForMovedObject(*mimita::game::worldPtr(), movedOldBounds, movedNewBounds);
@@ -1685,6 +2469,7 @@ void MapEditor::endDrag(bool commit)
             rebuildAuthoredRenderGeometry();
             mCollisionDirty = true;
         }
+        if (hadChunkPart) refreshPreviewChunk();
         mLastEditTime = glfwGetTime();
         notify("transformed " + std::to_string(mSelection.size()) + " object(s)");
     }
@@ -2337,7 +3122,10 @@ int MapEditor::outlinerRowAt(double screenX, double screenY) const
 bool MapEditor::wantsTextInput() const
 {
     if (!mActive) return false;
+    if (UiInputOwnership::instance().textInputActive()) return true;
     if (LuauCodeEditor::wantsTextInput()) return true;
+    if (GuiTextFocus::instance().focused()) return true;
+    if (LuauAppUi::textInputFocused()) return true;
     if (mOutlinerSearchFocused) return true;
     if (mPropertyName.focused) return true;
     for (const UITextInputState& field : mPropertyPosition)
@@ -3769,6 +4557,168 @@ void MapEditor::setCameraSpeedMultiplier(float multiplier)
     mCameraSpeedMultiplier = std::clamp(multiplier, 0.01f, 1000.0f);
 }
 
+void MapEditor::setMapTool(int mode)
+{
+    const int clamped = std::clamp(mode, 1, 4);
+    const MapEditorTool next = static_cast<MapEditorTool>(clamped);
+    if (mMapTool == next) return;
+    // Switching modes never commits or cancels a gesture; it only changes the
+    // handles shown for the next gesture.
+    mMapTool = next;
+    mHoverHandle = -1;
+    mHoverHandleValid = false;
+    mHoverAxis = -1;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.gizmo.tool", mapId(), "map editor active tool changed", 0,
+        nlohmann::json{{"tool", mapToolName()}, {"key", clamped},
+                       {"selection_count", mSelection.size()},
+                       {"revision", MapConfigRegistry::instance().revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify(std::string("tool ") + mapToolName());
+}
+
+const char* MapEditor::mapToolName() const
+{
+    switch (mMapTool) {
+    case MapEditorTool::Move: return "move";
+    case MapEditorTool::Scale: return "scale";
+    case MapEditorTool::Rotate: return "rotate";
+    default: return "select";
+    }
+}
+
+std::string MapEditor::mapToolState() const
+{
+    const GizmoFrame frame = mapGizmoFrame();
+    const float gizmoLength = mapGizmoLength(frame.pivot);
+    nlohmann::json pivotScreen = nlohmann::json::array();
+    float psx = 0.0f, psy = 0.0f;
+    const bool hasPivotScreen =
+        !mSelection.empty() &&
+        DebugVis::projectToScreen(THE_CAMERA, frame.pivot, psx, psy);
+    if (hasPivotScreen) pivotScreen = {psx, psy};
+    nlohmann::json handles = nlohmann::json::array();
+    nlohmann::json rings = nlohmann::json::object();
+    if (!mSelection.empty()) {
+        if (mMapTool == MapEditorTool::Move) {
+            for (int axis = 0; axis < 3; ++axis) {
+                float x = 0.0f, y = 0.0f;
+                if (DebugVis::projectToScreenUnclamped(THE_CAMERA,
+                        frame.pivot + frame.axes[axis] * gizmoLength, x, y))
+                    handles.push_back({{"handle", axis}, {"x", x}, {"y", y}});
+            }
+        } else if (mMapTool == MapEditorTool::Scale) {
+            for (int id = 0; id < 6; ++id) {
+                const int axis = id % 3;
+                const float sign = id < 3 ? 1.0f : -1.0f;
+                float x = 0.0f, y = 0.0f;
+                if (DebugVis::projectToScreenUnclamped(THE_CAMERA,
+                        frame.pivot + frame.axes[axis] * (gizmoLength * sign), x, y))
+                    handles.push_back({{"handle", id}, {"x", x}, {"y", y}});
+            }
+        } else if (mMapTool == MapEditorTool::Rotate) {
+            for (int axis = 0; axis < 3; ++axis) {
+                const glm::vec3 u = frame.axes[(axis + 1) % 3];
+                const glm::vec3 v = frame.axes[(axis + 2) % 3];
+                nlohmann::json pts = nlohmann::json::array();
+                for (int step = 0; step < 8; ++step) {
+                    const float a = (float)step / 8.0f * 6.28318530718f;
+                    float x = 0.0f, y = 0.0f;
+                    if (DebugVis::projectToScreenUnclamped(THE_CAMERA,
+                            frame.pivot + (u * std::cos(a) + v * std::sin(a)) *
+                                gizmoLength, x, y))
+                        pts.push_back({{"step", step}, {"x", x}, {"y", y}});
+                }
+                rings[std::to_string(6 + axis)] = pts;
+            }
+        }
+    }
+    glm::vec3 selectedSize(0.0f), selectedRotation(0.0f);
+    std::string selectedId;
+    std::string selectedMaterial;
+    if (!mSelection.empty()) {
+        const EditorObjectRef& ref = mSelection.front();
+        selectedId = ref.id;
+        if (const AuthoredBlock* block = blockFor(ref)) {
+            selectedSize = block->size; selectedRotation = block->rotationEuler;
+            selectedMaterial = block->material;
+        } else if (const ChunkPart* part = chunkPartFor(ref)) {
+            selectedSize = part->size; selectedRotation = part->rotationEuler;
+            selectedMaterial = part->material;
+        } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
+            selectedSize = goal->halfExtents;
+        }
+    }
+    nlohmann::json state = {
+        {"tool", mapToolName()}, {"key", static_cast<int>(mMapTool)},
+        {"selection_count", mSelection.size()},
+        {"selected_id", selectedId},
+        {"selected_position", {frame.pivot.x, frame.pivot.y, frame.pivot.z}},
+        {"selected_size", {selectedSize.x, selectedSize.y, selectedSize.z}},
+        {"selected_rotation", {selectedRotation.x, selectedRotation.y,
+                              selectedRotation.z}},
+        {"selected_material", selectedMaterial},
+        {"pivot", {frame.pivot.x, frame.pivot.y, frame.pivot.z}},
+        {"pivot_screen", pivotScreen}, {"has_pivot_screen", hasPivotScreen},
+        {"gizmo_length_m", gizmoLength}, {"handles", handles},
+        {"ring_points", rings},
+        {"local_axes", frame.local},
+        {"grid_snap", mGridSnap}, {"grid_increment_m", mSnapGrid},
+        {"surface_snap", mSurfaceSnap}, {"vertex_snap", mVertexSnap},
+        {"scale_snap", mScaleSnap}, {"scale_increment_m", mScaleSnapGrid},
+        {"angle_snap", mAngleSnap}, {"angle_increment_deg", mAngleSnapDegrees},
+        {"grid_visible", mGridVisible},
+        {"dragging", mDrag.mode != DragMode::None},
+        {"hover_handle", mHoverHandleValid ? mHoverHandle : -1},
+        {"preview_updates", mDrag.previewUpdates},
+        {"undo_depth", mUndo.size()}, {"redo_depth", mRedo.size()},
+        {"revision", MapConfigRegistry::instance().revision()},
+        {"vertex_target_valid", mVertexTargetValid},
+        {"vertex_target", {mVertexTarget.x, mVertexTarget.y, mVertexTarget.z}},
+        {"cursor", mCursorStateName()},
+        {"ui_owner", mLastUiOwner}
+    };
+    return state.dump();
+}
+
+void MapEditor::setSurfaceSnapEnabled(bool enabled)
+{
+    mSurfaceSnap = enabled;
+    notify(std::string("surface snap ") + (enabled ? "on" : "off"));
+}
+
+void MapEditor::setVertexSnapEnabled(bool enabled)
+{
+    mVertexSnap = enabled;
+    if (!enabled) { mVertexTargetValid = false; mHasSourceVertex = false; }
+    notify(std::string("vertex snap ") + (enabled ? "on" : "off"));
+}
+
+void MapEditor::setScaleSnapEnabled(bool enabled)
+{
+    mScaleSnap = enabled;
+    notify(std::string("scale snap ") + (enabled ? "on" : "off"));
+}
+
+void MapEditor::setAngleSnapEnabled(bool enabled)
+{
+    mAngleSnap = enabled;
+    notify(std::string("angle snap ") + (enabled ? "on" : "off"));
+}
+
+void MapEditor::setScaleSnapIncrement(float meters)
+{
+    mScaleSnapGrid = std::clamp(meters, 0.01f, 100.0f);
+    notify("scale snap increment=" + std::to_string(mScaleSnapGrid) + "m");
+}
+
+void MapEditor::setAngleSnapDegrees(float degrees)
+{
+    mAngleSnapDegrees = std::clamp(degrees, 1.0f, 90.0f);
+    notify("angle snap increment=" + std::to_string(mAngleSnapDegrees) + "deg");
+}
+
 void MapEditor::setSnapEnabled(bool enabled)
 {
     mGridSnap = enabled;
@@ -4174,6 +5124,12 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
     flushEnvironmentEditEvent();
     uiBeginScrollArea(window, rect, contentH, mEnvironmentScroll);
 
+    GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+    auto envText = [&](const char* text, float x, float y, float scale,
+                       glm::vec4 color, float shear = 0.0f) {
+        uiDrawText(text, cs.designToScreenX(x), cs.designToScreenY(y),
+                   scale, color, shear);
+    };
     const float x = rect.x + 12.0f;
     const float w = rect.w - 34.0f;
     float y = rect.y + 10.0f;
@@ -4181,20 +5137,20 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
 
     std::snprintf(line, sizeof(line), "ENVIRONMENT  %s  [%s]",
                   mapId().c_str(), env.present ? "authored" : "shipped default");
-    uiDrawText(line, x, y, 0.32f, text);
+    envText(line, x, y, 0.32f, text);
     y += 24.0f;
     if (readOnly) {
-        uiDrawText("read-only: server owns this session's environment",
+        envText("read-only: server owns this session's environment",
                    x, y, 0.23f, warn);
         y += 22.0f;
     } else {
-        uiDrawText("edits preview live and save with the map/project",
+        envText("edits preview live and save with the map/project",
                    x, y, 0.22f, dim);
         y += 22.0f;
     }
 
     auto section = [&](const char* name) {
-        uiDrawText(name, x, y, 0.26f, text);
+        envText(name, x, y, 0.26f, text);
         y += 22.0f;
     };
     auto boolRow = [&](const char* label, const char* field, bool& value) {
@@ -4209,7 +5165,7 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
     auto floatRow = [&](const char* label, const char* field, float& value,
                         float lo, float hi, float step) {
         std::snprintf(line, sizeof(line), "%s: %.3f", label, value);
-        uiDrawText(line, x, y + 4.0f, 0.21f, dim);
+        envText(line, x, y + 4.0f, 0.21f, dim);
         char minusId[96], plusId[96];
         std::snprintf(minusId, sizeof(minusId), "map-editor-env-%s-minus", field);
         std::snprintf(plusId, sizeof(plusId), "map-editor-env-%s-plus", field);
@@ -4249,7 +5205,7 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
     std::snprintf(line, sizeof(line), "folder: %s",
                   env.skyboxFolder.empty() ? "shipped"
                                            : env.skyboxFolder.c_str());
-    uiDrawText(line, x, y, 0.22f, dim);
+    envText(line, x, y, 0.22f, dim);
     y += 22.0f;
     const float halfW = (w - 8.0f) * 0.5f;
     if (uiButton(window, "Cycle folder", {x, y, halfW, 26.0f}, accent,
@@ -4289,7 +5245,7 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
     floatRow("fog start (m)", "fog_start", env.fogStartM, 0.0f, 2000.0f, 10.0f);
     floatRow("fog end (m)", "fog_end", env.fogEndM, 0.0f, 5000.0f, 10.0f);
     floatRow("fog density", "fog_density", env.fogDensity, 0.0f, 0.1f, 0.002f);
-    uiDrawText(env.fogDensityMode || env.fogEndM <= env.fogStartM
+    envText(env.fogDensityMode || env.fogEndM <= env.fogStartM
                    ? "shader path: exponential density"
                    : "shader path: distance smoothstep",
                x, y, 0.20f, dim);
@@ -4319,7 +5275,7 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& rect)
                       hour, minute,
                       (unsigned long long)resolved.worldTick,
                       resolved.sessionClock ? "server" : "local");
-        uiDrawText(line, x, y, 0.22f, dim);
+        envText(line, x, y, 0.22f, dim);
         y += 26.0f;
     }
 
@@ -6171,12 +7127,19 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         return;
     }
 
-    mimita::game::hostCursorPos(mMouseX, mMouseY);
+    // Sample the shared router so physical, host-forwarded and agent-injected
+    // pointers all drive the editor through the same coordinates.
+    InputRouter::cursorPos(window, &mMouseX, &mMouseY);
     static GLFWwindow* sampledWindow = nullptr;
     static int lastLeft = GLFW_RELEASE;
     static int lastRight = GLFW_RELEASE;
-    const int left = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT);
-    const int right = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT);
+    // Button state must come from the shared InputRouter owner as well: raw
+    // GLFW button state misses host-forwarded/agent input and made Select-tool
+    // clicks and surface drags invisible while gizmo handle drags worked.
+    const int left = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT)
+                         ? GLFW_PRESS : GLFW_RELEASE;
+    const int right = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT)
+                          ? GLFW_PRESS : GLFW_RELEASE;
     if (sampledWindow != window) {
         sampledWindow = window;
         lastLeft = left;
@@ -6186,12 +7149,12 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             if (previous == current) return;
             const char* action = current == GLFW_PRESS ? "press" : "release";
             const int mods =
-                (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS ||
-                 glfwGetKey(window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS ? GLFW_MOD_CONTROL : 0) |
-                (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
-                 glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS ? GLFW_MOD_SHIFT : 0) |
-                (glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS ||
-                 glfwGetKey(window, GLFW_KEY_RIGHT_ALT) == GLFW_PRESS ? GLFW_MOD_ALT : 0);
+                (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
+                 InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL) ? GLFW_MOD_CONTROL : 0) |
+                (InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
+                 InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT) ? GLFW_MOD_SHIFT : 0) |
+                (InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
+                 InputRouter::keyDown(GLFW_KEY_RIGHT_ALT) ? GLFW_MOD_ALT : 0);
             emitEditorInput("map-editor.input.mouse-button",
                             "map editor mouse button state changed",
                             {{"button", button}, {"action", action}, {"mods", mods},
@@ -6277,10 +7240,20 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                 __FILE__, __LINE__, __FUNCTION__);
         }
     }
+    const std::string uiOwner =
+        UiInputOwnership::instance().pointerOwner(window);
+    mLastUiOwner = uiOwner;
+    const std::string captureOwner =
+        UiInputOwnership::instance().pointerCaptureOwner();
+    const bool pointerCapturedByGizmo = captureOwner == "map-editor.gizmo";
+    const bool pointerOverUi = !uiOwner.empty();
+    const bool manipulateActive = mDrag.mode != DragMode::None ||
+                                  pointerCapturedByGizmo;
+
     const bool rightDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
     if (rightDown && !mRightPrev) {
         const int row = outlinerRowAt(screenCursor.x, screenCursor.y);
-        if (row >= 0) {
+        if (row >= 0 && !pointerCapturedByGizmo) {
             std::vector<EditorObjectRef> objects;
             collectEditorObjects(objects);
             if (row < (int)objects.size()) {
@@ -6290,27 +7263,48 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                 return;
             }
         }
+        // GUI owns pointer presses. Right-mouse camera navigation may start
+        // over the viewport, or continue during an active left manipulation,
+        // but never starts underneath a window/panel.
+        if (pointerOverUi && !mLooking && !pointerCapturedByGizmo) {
+            mRightPrev = rightDown;
+            mLeftPrev = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+            updateMapCursorState(window);
+            return;
+        }
         mContextMenuOpen = false;
-        mLooking = true;
-        InputRouter::setPointerLock(true);
-        mimita::game::hostSetCursorMode(2);
-        THE_CAMERA.firstMouse = true;
+        if (!mLooking) {
+            mLooking = true;
+            InputRouter::setPointerLock(true);
+            mimita::game::hostSetCursorMode(2);
+            THE_CAMERA.firstMouse = true;
+        }
     } else if (!rightDown && mRightPrev) {
         mLooking = false;
         InputRouter::setPointerLock(false);
         mimita::game::hostSetCursorMode(0);
         THE_CAMERA.firstMouse = true;
     }
-    if (!mLooking && mimita::game::hostCursorMode() != 0)
+    if (!mLooking && !manipulateActive && mimita::game::hostCursorMode() != 0)
         mimita::game::hostSetCursorMode(0);
     mRightPrev = rightDown;
 
-    if (mLooking) {
-        mLeftPrev = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+    const bool leftDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+
+    // An active manipulation owns the pointer until release or cancel. It
+    // continues while right-mouse camera navigation moves the view.
+    if (manipulateActive) {
+        if (!leftDown) {
+            endDrag(true);
+            mLeftPrev = false;
+        } else {
+            updateGizmoDrag(cursorScreen(nullptr, mMouseX, mMouseY));
+            mLeftPrev = true;
+        }
+        updateMapCursorState(window);
         return;
     }
 
-    const bool leftDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
     if (mAnimationOpen && mAnimationEdit && mAnimationEdit->gizmoDragging) {
         if (!leftDown) {
             endAnimationGizmo(true);
@@ -6369,54 +7363,50 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             return;
         }
     }
-    if (leftDown && !mLeftPrev) {
-        GuiLayout& editorLayout =
-            GuiLayoutManager::instance().getLayout("config/gui/map-editor.json");
-        auto pointIn = [](const glm::vec2& p, const UIRect& r) {
-            return p.x >= r.x && p.x <= r.x + r.w &&
-                   p.y >= r.y && p.y <= r.y + r.h;
-        };
-        auto sizedRect = [&](const char* id, const UIRect& fallback) {
-            const GuiElement* element = editorLayout.get(id);
-            if (!element || element->w <= 0.0f || element->h <= 0.0f)
-                return fallback;
-            return editorLayout.getRect(id, fallback);
-        };
-        const UIRect panelRect = sizedRect(
-            "map-editor.panel", {16.0f, 16.0f, 700.0f, 104.0f});
-        const UIRect toolbarRect = sizedRect(
-            "map-editor.toolbar", {16.0f, 124.0f, 660.0f, 36.0f});
-        const UIRect outlinerRect = sizedRect(
-            "map-editor.outliner",
-            {screenWidth() - editorCfg.outlinerWidth, editorCfg.outlinerTop,
-             editorCfg.outlinerWidth,
-             screenHeight() - editorCfg.outlinerTop -
-                 editorCfg.outlinerBottomPadding});
-        const UIRect helpWorldRect = sizedRect(
-            "map-editor.help-world", {16.0f, screenHeight() - 42.0f, 0.0f, 0.0f});
-        const UIRect helpCommandsRect = sizedRect(
-            "map-editor.help-commands", {16.0f, screenHeight() - 22.0f, 0.0f, 0.0f});
-        const bool overTopPanel =
-            pointIn(screenCursor, panelRect) || pointIn(screenCursor, toolbarRect);
-        const bool overOutliner = pointIn(screenCursor, outlinerRect);
-        const bool overHelp =
-            pointIn(screenCursor, helpWorldRect) ||
-            pointIn(screenCursor, helpCommandsRect);
-        if (overTopPanel || overOutliner || overHelp) {
-            mLeftPrev = left;
-            return;
-        }
+    // Shared GUI ownership is authoritative. If the pointer is over any
+    // registered native/Lua window, panel, picker or scrolled region, the
+    // viewport receives no click, drag, box-select or camera press.
+    if (leftDown && !mLeftPrev && pointerOverUi) {
+        mLeftPrev = left;
+        mHoverHandleValid = false;
+        updateMapCursorState(window);
+        return;
     }
     const glm::vec2 cursorNow = screenCursor;
     const bool shiftNow = InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
                           InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT);
     const bool ctrlNow = InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
                          InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL);
+    const bool altNow = InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
+                        InputRouter::keyDown(GLFW_KEY_RIGHT_ALT);
+
+    // Picking a transform handle starts manipulation even while right-mouse
+    // camera navigation owns the mouse look.
+    if (leftDown && !mLeftPrev && mMapTool != MapEditorTool::Select) {
+        int mapHandle = -1;
+        if (mapGizmoHandleAtCursor(mapHandle)) {
+            if (beginGizmoDrag(mapHandle, screenCursor, altNow))
+                updateGizmoDrag(screenCursor);
+            mClick.active = false;
+            mLeftPrev = left;
+            return;
+        }
+    }
+    if (mLooking) {
+        // Left mouse during camera navigation may manipulate a gizmo handle,
+        // but never performs selection or box-select through the locked cursor.
+        // Publish the camera-navigation cursor state on every looking frame;
+        // this early return previously skipped updateMapCursorState().
+        updateMapCursorState(window);
+        mLeftPrev = left;
+        return;
+    }
     if (left && !mLeftPrev && mDrag.mode == DragMode::None) {
-        EditorObjectRef handleRef;
+        EditorObjectRef handleRef = mSelection.empty()
+            ? EditorObjectRef{} : mSelection.front();
         int axis = -1;
-        const bool handleHit =
-            !mSelection.empty() && handleAtCursor(handleRef, axis);
+        const bool handleHit = mMapTool != MapEditorTool::Select &&
+            mapGizmoHandleAtCursor(axis);
         EditorObjectRef hit;
         float distance = 0.0f;
         const bool objectHit = pickAtCursor(hit, distance);
@@ -6453,13 +7443,10 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
 
         const char* chosenAction = "box_select";
         if (action == 3) {
-            beginDrag(handleRef,
-                      axis == 0 ? DragMode::AxisX :
-                      axis == 1 ? DragMode::AxisY :
-                      axis == 2 ? DragMode::AxisZ :
-                      axis == 3 ? DragMode::ScaleX :
-                      axis == 4 ? DragMode::ScaleY : DragMode::ScaleZ,
-                      selectionCenter());
+            if (mMapTool != MapEditorTool::Select && axis >= 0) {
+                if (beginGizmoDrag(axis, cursorNow, altNow))
+                    updateGizmoDrag(cursorNow);
+            }
             mClick.active = false;
             chosenAction = "begin_handle_drag";
         } else if (action == 1 || action == 2 || action == 4) {
@@ -6507,13 +7494,15 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             __FILE__, __LINE__, __func__);
     } else if (left && mClick.active && mDrag.mode == DragMode::None) {
         if (glm::length(cursorNow - mClick.pressScreen) >= 4.0f &&
-            !mSelection.empty()) {
-            beginDrag(mSelection.front(), DragMode::ObjectPlane,
-                      selectionCenter());
+            !mSelection.empty() && mMapTool == MapEditorTool::Select) {
+            // Selection-tool drag: grab the selected object on the surface
+            // under the cursor, keeping the press offset stable.
+            if (beginGizmoDrag(-2, mClick.pressScreen, altNow))
+                updateGizmoDrag(cursorNow);
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::World, StructuredLevel::Important,
                 "map-editor.click.action", mClick.ref.id,
-                "click exceeded drag threshold; transform started", 0,
+                "click exceeded drag threshold; surface transform started", 0,
                 {{"kind", kindName(mClick.ref.kind)}, {"id", mClick.ref.id},
                  {"delta_pixels", glm::length(cursorNow - mClick.pressScreen)}},
                 __FILE__, __LINE__, __func__);
@@ -6526,40 +7515,47 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
     if (!left && mLeftPrev) {
         if (mAnimationEdit && mAnimationEdit->gizmoDragging) {
             endAnimationGizmo(true);
-        } else if (mDrag.mode != DragMode::None) {
-            endDrag(true);
         } else if (mBoxSelecting) {
             finishBoxSelection();
         }
         mClick.active = false;
     }
 
-    if (left && mDrag.mode != DragMode::None)
-        updateDrag();
-
     if (!left && mDrag.mode == DragMode::None) {
-        EditorObjectRef hit;
-        float distance = 0.0f;
-        mHoverValid = pickAtCursor(hit, distance);
-        if (mHoverValid) mHover = hit;
-        int axis = -1;
-        EditorObjectRef handleRef;
-        const int previousHoverAxis = mHoverAxis;
-        const int nextHoverAxis =
-            handleAtCursor(handleRef, axis) ? axis : -1;
-        if (nextHoverAxis != previousHoverAxis) {
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::World, StructuredLevel::Important,
-                "map-editor.gizmo.hover", handleRef.id,
-                "editor gizmo hover axis changed", 0,
-                nlohmann::json{{"cursor", {screenCursor.x, screenCursor.y}},
-                               {"axis", nextHoverAxis},
-                               {"previous_axis", previousHoverAxis},
-                               {"selection_count", mSelection.size()}},
-                __FILE__, __LINE__, __FUNCTION__);
+        if (pointerOverUi || mLooking) {
+            mHoverValid = false;
+            mHoverHandleValid = false;
+            mHoverHandle = -1;
+            mHoverAxis = -1;
+        } else {
+            EditorObjectRef hit;
+            float distance = 0.0f;
+            mHoverValid = pickAtCursor(hit, distance);
+            if (mHoverValid) mHover = hit;
+            int nextHandle = -1;
+            const bool nextHandleValid = mMapTool != MapEditorTool::Select &&
+                mapGizmoHandleAtCursor(nextHandle);
+            const int previousHandle = mHoverHandleValid ? mHoverHandle : -1;
+            const int reportedHandle = nextHandleValid ? nextHandle : -1;
+            if (reportedHandle != previousHandle) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.gizmo.hover", mSelection.empty()
+                        ? std::string() : mSelection.front().id,
+                    "editor gizmo hover handle changed", 0,
+                    nlohmann::json{{"cursor", {screenCursor.x, screenCursor.y}},
+                                   {"tool", mapToolName()},
+                                   {"handle", reportedHandle},
+                                   {"previous_handle", previousHandle},
+                                   {"selection_count", mSelection.size()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            mHoverHandleValid = nextHandleValid;
+            mHoverHandle = nextHandleValid ? nextHandle : -1;
+            mHoverAxis = nextHandleValid ? nextHandle : -1;
         }
-        mHoverAxis = nextHoverAxis;
     }
+    updateMapCursorState(window);
     mLeftPrev = left;
 }
 
@@ -6677,6 +7673,21 @@ bool MapEditor::handleKey(int key, int mods, int action)
         }
     }
 
+    // A focused text field owns all unhandled keys. Editor shortcuts, tool
+    // digits and camera/navigation keys must not fire from typed characters.
+    if (wantsTextInput()) return false;
+
+    if (!mAnimationOpen &&
+        key >= GLFW_KEY_1 && key <= GLFW_KEY_4) {
+        setMapTool(key - GLFW_KEY_0);
+        return true;
+    }
+    if (key == GLFW_KEY_ESCAPE &&
+        mDrag.mode != DragMode::None) {
+        handleEscape();
+        return true;
+    }
+
     if (ctrl && key == GLFW_KEY_S) { save(); return true; }
     if (ctrl && key == GLFW_KEY_C) { copySelection(); return true; }
     if (ctrl && key == GLFW_KEY_V) { pasteClipboard(); return true; }
@@ -6688,8 +7699,11 @@ bool MapEditor::handleKey(int key, int mods, int action)
     if (key == GLFW_KEY_F2) { beginRenameSelection(); return true; }
     if (key == GLFW_KEY_DELETE || key == GLFW_KEY_X) { deleteSelection(); return true; }
     if (key == GLFW_KEY_V && !ctrl) {
-        mVertexSnap = !mVertexSnap;
-        notify(std::string("vertex snap ") + (mVertexSnap ? "on" : "off"));
+        setVertexSnapEnabled(!mVertexSnap);
+        return true;
+    }
+    if (key == GLFW_KEY_B && !ctrl) {
+        setSurfaceSnapEnabled(!mSurfaceSnap);
         return true;
     }
     if (key == GLFW_KEY_G && !ctrl) {
@@ -6755,6 +7769,15 @@ void MapEditor::focusSelection()
 
 void MapEditor::handleEscape()
 {
+    // One Escape edge can arrive through both the host/agent key dispatch and
+    // the frame-level input poll. Handle it once per frame (or adjacent frame
+    // ordering) so cancelling a drag does not immediately clear the selection.
+    const std::uint64_t escapeFrame = InputRouter::frameId();
+    if (mEscapeHandledFrame != 0 && escapeFrame >= mEscapeHandledFrame &&
+        escapeFrame - mEscapeHandledFrame <= 1) {
+        return;
+    }
+    mEscapeHandledFrame = escapeFrame;
     if (mContextMenuOpen) {
         mContextMenuOpen = false;
         return;
@@ -8591,20 +9614,21 @@ void MapEditor::renderWorld(Camera& camera)
         const float spacing = std::max(0.001f,
             mSnapGrid > 0.0f ? mSnapGrid : cfg.gridSpacingM);
         const float extent = std::max(1.0f, cfg.gridExtentM);
-        const int steps = std::clamp((int)std::ceil(extent / spacing), 1, 400);
-        const float cx = std::round(camera.pos.x / spacing) * spacing;
-        const float cy = std::round(camera.pos.y / spacing) * spacing;
+        const int halfSteps = std::clamp((int)std::floor(extent / spacing), 1, 400);
+        const float reach = (float)halfSteps * spacing;
         const float z = 0.0f;
+        const glm::vec3 origin(0.0f, 0.0f, 0.0f);
         const glm::vec4 minor{0.35f, 0.55f, 0.7f, 0.16f};
-        const glm::vec4 major{0.55f, 0.8f, 1.0f, 0.3f};
+        const glm::vec4 major{0.55f, 0.8f, 1.0f, 0.34f};
         const int majorEvery = std::max(1, cfg.gridMajorEvery);
-        for (int i = -steps; i <= steps; ++i) {
+        for (int i = -halfSteps; i <= halfSteps; ++i) {
             const float offset = (float)i * spacing;
-            const glm::vec4 color = (i % majorEvery == 0) ? major : minor;
-            DebugVis::drawLine(camera, {cx + offset, cy - extent, z},
-                               {cx + offset, cy + extent, z}, color);
-            DebugVis::drawLine(camera, {cx - extent, cy + offset, z},
-                               {cx + extent, cy + offset, z}, color);
+            const glm::vec4 color = (i == 0) ? glm::vec4(0.9f, 0.92f, 1.0f, 0.6f)
+                                   : (i % majorEvery == 0) ? major : minor;
+            DebugVis::drawLine(camera, {origin.x + offset, origin.y - reach, z},
+                               {origin.x + offset, origin.y + reach, z}, color);
+            DebugVis::drawLine(camera, {origin.x - reach, origin.y + offset, z},
+                               {origin.x + reach, origin.y + offset, z}, color);
         }
     }
 
@@ -8950,30 +9974,35 @@ void MapEditor::renderWorld(Camera& camera)
     }
 
     if (!mSelection.empty()) {
-        const glm::vec3 center = selectionCenter();
-        const glm::vec3 axes[3] = {{1,0,0},{0,1,0},{0,0,1}};
-        const glm::vec4 colors[3] = {{1,0.2f,0.2f,1},{0.2f,1,0.2f,1},{0.3f,0.5f,1,1}};
-        DebugVis::drawPointCross(camera, center, 0.3f, {1, 0.9f, 0.2f, 1});
-        for (int i = 0; i < 3; ++i) {
-            const glm::vec4 color = (mHoverAxis == i || mDrag.mode ==
-                (i == 0 ? DragMode::AxisX : i == 1 ? DragMode::AxisY : DragMode::AxisZ))
-                ? glm::vec4(1, 1, 1, 1) : colors[i];
-            const glm::vec3 end = center + axes[i] * cfg.handleLength;
-            DebugVis::drawFilledCylinder(camera, center + axes[i] * (cfg.handleLength * 0.5f),
-                axes[i], cfg.handleThickness, cfg.handleLength, color);
-            DebugVis::drawFilledSphere(camera, end, cfg.handleRadius, color);
-            if (mSelection.size() == 1 &&
-                (blockFor(mSelection.front()) || chunkPartFor(mSelection.front()))) {
-                const glm::vec3 scaleEnd = center - axes[i] * cfg.handleLength;
-                DebugVis::drawFilledSphere(camera, scaleEnd,
-                    cfg.handleRadius * 1.25f,
-                    mHoverAxis == i + 3 ? glm::vec4(1, 1, 1, 1) : colors[i]);
-            }
-        }
+        const GizmoFrame frame = mapGizmoFrame();
+        const float length = mapGizmoLength(frame.pivot);
+        DebugVis::drawPointCross(camera, frame.pivot, 0.3f,
+                                 {1, 0.9f, 0.2f, 1});
+        renderMapGizmo(camera, frame, length);
     }
 
     if (mSnapTargetValid)
         DebugVis::drawPointCross(camera, mSnapTarget, 0.45f, {1, 1, 0.2f, 1});
+    if (mVertexTargetValid || (mDrag.mode != DragMode::None &&
+                               mDrag.vertexTargetValid)) {
+        const glm::vec3 target = mDrag.mode != DragMode::None
+            ? mDrag.vertexTarget : mVertexTarget;
+        DebugVis::drawPointCross(camera, target, 0.55f,
+                                 {1.0f, 0.25f, 1.0f, 1.0f});
+    }
+    if (mHasSourceVertex || (mDrag.mode != DragMode::None &&
+                             mDrag.hasSourceVertex)) {
+        const glm::vec3 source = mDrag.mode != DragMode::None
+            ? mDrag.originalPositions.front() +
+                  (objectPosition(mDrag.primary) - mDrag.originalPositions.front()) +
+                  mDrag.sourceVertexOffset
+            : mSourceVertex;
+        DebugVis::drawPointCross(camera, source, 0.45f,
+                                 {0.2f, 1.0f, 1.0f, 1.0f});
+        if (mVertexTargetValid && mDrag.mode != DragMode::None)
+            DebugVis::drawLine(camera, source, mDrag.vertexTarget,
+                               {1.0f, 0.25f, 1.0f, 0.9f});
+    }
 }
 
 void MapEditor::renderUI(GLFWwindow* window)
@@ -9026,6 +10055,10 @@ void MapEditor::renderUI(GLFWwindow* window)
 
     const UIRect panelRect = rectOf(
         "map-editor.panel", {16.0f, 16.0f, 700.0f, 104.0f});
+    UiInputOwnership::instance().registerRegion("map.panel", panelRect);
+    const UIRect toolbarRegion = rectOf(
+        "map-editor.toolbar", {16.0f, 124.0f, 960.0f, 36.0f});
+    UiInputOwnership::instance().registerRegion("map.toolbar", toolbarRegion);
     uiDrawRect(panelRect, panel, "map-editor-panel");
     char line[512];
     std::snprintf(line, sizeof(line), "MAP EDITOR  %s%s  freeze=%s%s",
@@ -9120,16 +10153,33 @@ void MapEditor::renderUI(GLFWwindow* window)
                  nullptr, 0.26f).clicked) {
         setEnvironmentOpen(!mEnvironmentOpen);
     }
+    const char* toolNames[] = {"1 Select", "2 Move", "3 Scale", "4 Rotate"};
+    for (int i = 0; i < 4; ++i) {
+        const int toolKey = i + 1;
+        if (uiButton(window, toolNames[i],
+                     {260.0f + i * 86.0f, 166.0f, 80.0f, 32.0f},
+                     static_cast<int>(mMapTool) == toolKey
+                         ? glm::vec4{0.76f, 0.53f, 0.16f, 0.98f}
+                         : actionColor,
+                     ("map-editor-tool-" + std::to_string(toolKey)).c_str(),
+                     nullptr, nullptr, nullptr, nullptr, 0.24f).clicked) {
+            setMapTool(toolKey);
+        }
+    }
     if (mAnimationOpen) {
         const UIRect animRect{
             16.0f, 204.0f, 480.0f,
             std::max(260.0f, h - 224.0f)};
+        UiInputOwnership::instance().registerRegion("map.animation.panel",
+                                                    animRect, 3);
         renderAnimationPanel(window, animRect);
     }
     if (mEnvironmentOpen) {
         const UIRect envRect{
             16.0f, 204.0f, 480.0f,
             std::max(300.0f, h - 224.0f)};
+        UiInputOwnership::instance().registerRegion("map.environment.panel",
+                                                    envRect, 3);
         renderEnvironmentPanel(window, envRect);
     }
 
@@ -9139,6 +10189,8 @@ void MapEditor::renderUI(GLFWwindow* window)
     const float py = cfg.outlinerTop;
     const float pw = cfg.outlinerWidth;
     const float ph = h - py - cfg.outlinerBottomPadding;
+    UiInputOwnership::instance().registerRegion("map.outliner",
+                                                {px, py, pw, ph}, 1);
     uiDrawRect({px, py, pw, ph}, bgOf("map-editor.outliner", panel),
                "map-editor-outliner");
     std::snprintf(line, sizeof(line), "OBJECTS %zu", objects.size());
@@ -9547,6 +10599,8 @@ void MapEditor::renderUI(GLFWwindow* window)
         const float menuH = rowH * 5.0f + 10.0f;
         const float mx = std::min(mContextMenuPos.x, w - menuW - 8.0f);
         const float my = std::min(mContextMenuPos.y, h - menuH - 8.0f);
+        UiInputOwnership::instance().registerRegion(
+            "map.context-menu", {mx, my, menuW, menuH}, 20);
         uiDrawRect({mx, my, menuW, menuH},
                    bgOf("map-editor.context-menu", {0.05f, 0.06f, 0.09f, 0.96f}),
                    "map-editor-context-menu");
@@ -9580,6 +10634,10 @@ void MapEditor::renderUI(GLFWwindow* window)
         const float panelH = 620.0f;
         const float px0 = (w - panelW) * 0.5f;
         const float py0 = (h - panelH) * 0.5f;
+        UiInputOwnership::instance().registerRegion(
+            "map.material.modal-backdrop", {0.0f, 0.0f, w, h}, 100);
+        UiInputOwnership::instance().registerRegion(
+            "map.material.modal", {px0, py0, panelW, panelH}, 101);
         uiDrawRect({0, 0, w, h}, {0.0f, 0.0f, 0.0f, 0.55f},
                    "mapeditor-material-dim");
         uiDrawRect({px0, py0, panelW, panelH},

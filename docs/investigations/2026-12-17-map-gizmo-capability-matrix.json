@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "ledger_id": "map-gizmo-input-2026-12-17",
+  "parent_capability_ledger": "docs/investigations/2026-12-15-creative-platform-capability-matrix.json",
+  "requirement_ref": "R-MAP-EDITOR-TRANSFORM-01",
+  "investigation_date_utc": "2026-12-17",
+  "implementation_report": "docs/investigations/2026-12-17-map-gizmo-implementation.md",
+  "evidence_dir": "docs/evidence/map-gizmo",
+  "gate1_generation": 1372,
+  "gate1_dll": "build/game/generation-1372/game-g1372.dll",
+  "gate1_dll_sha256": "96f12b9ff7334c472e349167bb839580650578e8322cfe9fa1ac8c5947c83c65",
+  "gate1_verdict": "PASS",
+  "gate1_assertions": {"passed": 77, "total": 77},
+  "gate1_scenario_runs": [
+    {"scenario": "gizmo_pilot_v1", "run_id": "20261217_230012", "assertions": "2/2", "verdict": "PASS"},
+    {"scenario": "gizmo_tools_visibility_v1", "run_id": "20261217_230038", "assertions": "12/12", "verdict": "PASS"},
+    {"scenario": "gizmo_input_ownership_v1", "run_id": "20261217_230108", "assertions": "10/10", "verdict": "PASS"},
+    {"scenario": "gizmo_transform_probe_v1", "run_id": "20261217_230137", "assertions": "3/3", "verdict": "PASS"},
+    {"scenario": "gizmo_move_v1", "run_id": "20261217_230214", "assertions": "10/10", "verdict": "PASS"},
+    {"scenario": "gizmo_scale_v1", "run_id": "20261217_230243", "assertions": "5/5", "verdict": "PASS"},
+    {"scenario": "gizmo_rotate_v1", "run_id": "20261217_230311", "assertions": "7/7", "verdict": "PASS"},
+    {"scenario": "gizmo_persistence_v1", "run_id": "20261217_230334", "assertions": "4/4", "verdict": "PASS"},
+    {"scenario": "gizmo_navigation_clipboard_v1", "run_id": "20261217_230403", "assertions": "6/6", "verdict": "PASS"},
+    {"scenario": "gizmo_gate1_final_v1", "run_id": "20261217_230429", "assertions": "18/18", "verdict": "PASS"}
+  ],
+  "human_acceptance_note": "No human acceptance is claimed; Gate 2 is pending owner playtest using config/world-projects/templates/gizmo-playground/README.md.",
+  "classification_definitions": {
+    "VERIFIED": "Pinned-generation isolated visible runtime evidence with real pointer/key events passed all relevant assertions and measured values.",
+    "IMPLEMENTED": "Source and configuration exist and the static contract test passes, but the behavior is not proven by Gate 1 runtime assertions; human Gate 2 checks remain.",
+    "PARTIAL": "Some required behavior is runtime-verified and some is only implemented or deferred.",
+    "DEFERRED": "Deliberately not delivered in this slice with dependency stated.",
+    "FAILED": "Runtime evidence shows the implemented requirement failing."
+  },
+  "capabilities": [
+    {
+      "id": "shared-gui-input-ownership",
+      "requirement": "Foreground GUI owns pointer/scroll/keyboard before viewport; native and Lua interoperability; consistent framebuffer coordinates.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_input_ownership_v1/20261217_230108", "gizmo_gate1_final_v1/20261217_230429", "devscripts/quality/test_map_gizmo_contract.py"],
+      "notes": "Picker backdrop/panel and outliner owned clicks; map-editor pick count 0 for blocked input; Lua/native registration hooks present; GUI buttons share tool state."
+    },
+    {
+      "id": "text-focus-priority",
+      "requirement": "Focused text fields block editor shortcuts and free-camera movement.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_input_ownership_v1/20261217_230108", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "Typing 2 into outliner search kept tool select and cursor text_editing; final run shows all five cursor states and text_editing; freecam guard in engine-tick-camera plus static contract."
+    },
+    {
+      "id": "map-tool-state-1-4",
+      "requirement": "Keys 1/2/3/4 = Select/Move/Scale/Rotate, shared with toolbar buttons; only active tool handles render; Animation editor keeps separate controls.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_tools_visibility_v1/20261217_230038", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "Keyboard and toolbar both produced move/scale/rotate/select; rendered events recorded 3/6/3 handles above world and re-rendered after toolbar switches; static contract verifies map vs Animation mGizmoMode separation. Animation panel runtime interaction not re-exercised in Gate 1."
+    },
+    {
+      "id": "select-surface-drag",
+      "requirement": "Select-tool surface drag with stable grab offset.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_transform_probe_v1/20261217_230137", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "surface_select committed with 254/135 preview updates; position changes under pointer; starts from click-selected object with press-screen offset stored."
+    },
+    {
+      "id": "move-xyz-gizmo",
+      "requirement": "Move XYZ arrows with hover/grabbing cursor, live updates during drag, overlay visibility.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_move_v1/20261217_230214", "gizmo_transform_probe_v1/20261217_230137", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "Move -6 to -6.49219 with 223 preview updates; cursor hover_handle, grabbing, default observed; moved block rendered above world via overlay primitives."
+    },
+    {
+      "id": "scale-six-handles",
+      "requirement": "Six scale handles: one-sided, Ctrl symmetric, Alt uniform, rotated-object local axes.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_scale_v1/20261217_230243", "gizmo_scale_probe_v1/20261217_224950"],
+      "notes": "Measured one-sided 4->3.71875, symmetric 4->3.4375 centered, uniform (4,3,2)->(3.71875,2.78906,1.85937), rotated 30deg local-X 5->5.21746 keeping rotation 0,0,30 and finite values; 4 commits with 311/141/147/161 preview updates."
+    },
+    {
+      "id": "scale-snap",
+      "requirement": "Configurable scale snapping with visible snap target.",
+      "status": "IMPLEMENTED",
+      "evidence": ["config/mapeditor.json", "src/mapeditor/map-editor-config.cpp", "src/editor/gizmo-math.h", "devscripts/quality/test_map_gizmo_contract.py"],
+      "notes": "scale_snap config, scale_step command and snapping helpers exist; Gate 1 runtime did not assert snapped scale increments or target rendering. Covered by Gate 2 README scale_step check."
+    },
+    {
+      "id": "rotate-rings",
+      "requirement": "Rotate rings with quaternion composition from gesture start and angular snapping.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_rotate_v1/20261217_230311", "gizmo_transform_probe_v1/20261217_230137"],
+      "notes": "Ring handle 8 committed 329 preview updates; orientation adopted 75deg then 165deg (15deg snap); multi-select count 6. Multi-object pivot orbit commit value not separately asserted."
+    },
+    {
+      "id": "multi-object-pivot-orbit",
+      "requirement": "Multi-selection transforms share a common pivot including rotation orbit.",
+      "status": "PARTIAL",
+      "evidence": ["gizmo_rotate_v1/20261217_230311", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "Multi-selection count 6 verified; single-object transforms verified. Shared-pivot orbit positions are implemented via selectionCenter/pivot math but not runtime-asserted in Gate 1; human Gate 2 checks multi-select rotation."
+    },
+    {
+      "id": "grid-origin-snap",
+      "requirement": "Origin grid at (0,0,0) and configurable grid/surface snapping.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_gate1_final_v1/20261217_230429", "gizmo_pilot_v1/20261217_230012"],
+      "notes": "grid_visible true in final state; grid snap toggled off/on via mapeditor_gizmo; surface snap used by surface drag; visual origin axes implemented in DebugVis overlay; exact origin pixel position not asserted, verified visually in Gate 2."
+    },
+    {
+      "id": "vertex-snap-hysteresis",
+      "requirement": "Vertex snapping with screen-space acquisition, release/hysteresis thresholds and visible source/target indicator.",
+      "status": "IMPLEMENTED",
+      "evidence": ["src/mapeditor/map-editor.cpp", "config/mapeditor.json", "devscripts/quality/test_map_gizmo_contract.py"],
+      "notes": "Static contract confirms findVertexSnap, vertexSnapReleasePixels and hysteresis config; runtime Gate 1 did not exercise a target cross/hysteresis switch. Gate 2 provides two vertex-snap blocks and instructions."
+    },
+    {
+      "id": "gesture-transaction-undo-cancel",
+      "requirement": "One gesture = one durable transaction; live preview; undo/redo/cancel/save/reopen.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_move_v1/20261217_230214", "gizmo_persistence_v1/20261217_230334", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "Undo depth 1->0 and redo depth 1; save created version 1b2a90df...; reload restored -6.28125; Escape cancel restored -6.28125 and retained block_small selection; final gate retained 13 undo entries and grid state."
+    },
+    {
+      "id": "camera-navigation-coexistence",
+      "requirement": "Right-mouse/WASD camera navigation coexists with captured gizmo manipulation, clipboard and cursor states.",
+      "status": "VERIFIED",
+      "evidence": ["gizmo_navigation_clipboard_v1/20261217_230403", "gizmo_gate1_final_v1/20261217_230429"],
+      "notes": "Paste success true; handle 0 grabbed while right mouse/W active and committed a move with 250 preview updates; cursor states camera_navigation -> grabbing -> camera_navigation observed."
+    },
+    {
+      "id": "agent-keyboard-and-input-unification",
+      "requirement": "Single input owner for physical, host-forwarded and agent pointer/keyboard input.",
+      "status": "VERIFIED",
+      "evidence": ["src/mapeditor/map-editor.cpp", "src/game/game-input-module.cpp", "src/main-systems.cpp", "gizmo_move_v1/20261217_230214", "gizmo_tools_visibility_v1/20261217_230038"],
+      "notes": "Select clicks/surface drag now work with agent pointer injection; agent keys dispatch through shared handleAgentKeyInput with text/modal priority; all letters map including Ctrl+Z/Y/S/C/V."
+    },
+    {
+      "id": "grouping-ctrl-g-u",
+      "requirement": "Ctrl+G group / Ctrl+U ungroup persisted edits.",
+      "status": "DEFERRED",
+      "dependency": "Map/world-project document has no persisted Model/parent hierarchy; grouping is not faked in editor-only state.",
+      "notes": "Multi-selection, transforms and clipboard work without grouping."
+    },
+    {
+      "id": "editable-arbitrary-pivot",
+      "requirement": "User-authored transform pivot.",
+      "status": "DEFERRED",
+      "notes": "Shared selection center and local single-object frame implemented."
+    },
+    {
+      "id": "source-vertex-picker",
+      "requirement": "Explicit source-vertex picker/vertex edit mode.",
+      "status": "DEFERRED",
+      "notes": "Nearest selected-object corner auto-selected at drag start."
+    },
+    {
+      "id": "other-editor-gizmo-wiring",
+      "requirement": "Actor, animation-pose, camera and video-world editor gizmo integration.",
+      "status": "DEFERRED",
+      "notes": "Reusable gizmo math/overlay/input ownership exists; only Map Editor viewport wired; Animation editor keeps existing workflow."
+    },
+    {
+      "id": "animation-track-revolution-counts",
+      "requirement": "Animated pose tracks with complete-revolution rotation counts.",
+      "status": "DEFERRED",
+      "notes": "Stored map rotation uses composed quaternion result converted to Euler; continuous multi-turn track storage is out of scope."
+    },
+    {
+      "id": "muted-isolated-test-audio",
+      "requirement": "Automated test clients muted unless audio is tested.",
+      "status": "VERIFIED",
+      "evidence": ["src/audio/audio.cpp", "devscripts/dev_loop/parallel_test_runs.py", "devscripts/quality/test_map_gizmo_contract.py"],
+      "notes": "Isolated runs default MIMITA_TEST_MUTE_AUDIO=1; audio initialization skips when set."
+    }
+  ]
+}

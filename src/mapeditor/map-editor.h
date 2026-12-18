@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "gamemode/map-config.h"
 #include "combat/attack-definition.h"
@@ -40,6 +41,13 @@ enum class EditorObjectKind {
     Chunk,
     GenerationZone,
     GoalVolume
+};
+
+enum class MapEditorTool {
+    Select = 1,
+    Move = 2,
+    Scale = 3,
+    Rotate = 4
 };
 
 struct EditorObjectRef {
@@ -86,6 +94,24 @@ public:
     bool snapEnabled() const { return mGridSnap; }
     float snapIncrement() const { return mSnapGrid; }
     bool gridVisible() const { return mGridVisible; }
+    // Main Map Editor transform tool. The animation editor keeps its own
+    // mGizmoMode so its focused 1-4 controls cannot change the world tool.
+    void setMapTool(int mode);
+    int mapTool() const { return static_cast<int>(mMapTool); }
+    const char* mapToolName() const;
+    void setSurfaceSnapEnabled(bool enabled);
+    void setVertexSnapEnabled(bool enabled);
+    void setScaleSnapEnabled(bool enabled);
+    void setAngleSnapEnabled(bool enabled);
+    void setScaleSnapIncrement(float meters);
+    void setAngleSnapDegrees(float degrees);
+    bool surfaceSnapEnabled() const { return mSurfaceSnap; }
+    bool vertexSnapEnabled() const { return mVertexSnap; }
+    bool scaleSnapEnabled() const { return mScaleSnap; }
+    bool angleSnapEnabled() const { return mAngleSnap; }
+    float scaleSnapIncrement() const { return mScaleSnapGrid; }
+    float angleSnapDegrees() const { return mAngleSnapDegrees; }
+    std::string mapToolState() const;
     bool setMapMode(const std::string& mode);
     std::string mapMode() const;
 
@@ -308,7 +334,15 @@ private:
         AxisZ,
         ScaleX,
         ScaleY,
-        ScaleZ
+        ScaleZ,
+        Surface,
+        ScaleNegX,
+        ScaleNegY,
+        ScaleNegZ,
+        ScaleUniform,
+        RotateX,
+        RotateY,
+        RotateZ
     };
 
     enum class GizmoMode {
@@ -318,6 +352,9 @@ private:
         Rotate = 4
     };
 
+    // Animation-editor controls remain on mGizmoMode. World manipulation uses
+    // the independent shared tool state below.
+    MapEditorTool mMapTool = MapEditorTool::Select;
     GizmoMode mGizmoMode = GizmoMode::Select;
     bool mAnimationOpen = false;
     bool mEnvironmentOpen = false;
@@ -393,6 +430,29 @@ private:
         std::vector<glm::vec3> originalPositions;
         std::vector<glm::vec3> originalSizes;
         std::vector<glm::vec3> originalRotations;
+        std::vector<glm::quat> originalQuats;
+        // Shared gizmo gesture state.
+        glm::vec3 gizmoPivot{0.0f};
+        glm::vec3 gizmoAxis{1.0f, 0.0f, 0.0f};
+        glm::vec3 gizmoAxes[3]{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        int gizmoHandle = -1;
+        int axisSign = 1;
+        bool hasAxisParam = false;
+        float startAxisParam = 0.0f;
+        bool uniformScale = false;
+        bool symmetricScale = false;
+        glm::vec2 rotateCenterScreen{0.0f};
+        float rotateLastAngle = 0.0f;
+        float rotateAccumulated = 0.0f;
+        bool hasSurfacePoint = false;
+        glm::vec3 surfacePoint{0.0f};
+        glm::vec3 surfaceNormal{0.0f, 0.0f, 1.0f};
+        glm::vec3 surfaceGrabOffset{0.0f};
+        bool hasSourceVertex = false;
+        glm::vec3 sourceVertexOffset{0.0f};
+        bool vertexTargetValid = false;
+        glm::vec3 vertexTarget{0.0f};
+        int previewUpdates = 0;
         MapObjectiveConfig pendingUndo;
         bool hasPendingUndo = false;
         bool moved = false;
@@ -426,12 +486,27 @@ private:
     bool mLooking = false;
     bool mVertexSnap = true;
     bool mGridSnap = false;
+    bool mSurfaceSnap = true;
+    bool mScaleSnap = false;
+    bool mAngleSnap = true;
     float mSnapGrid = 1.0f;
+    float mScaleSnapGrid = 0.25f;
+    float mAngleSnapDegrees = 15.0f;
     bool mGridVisible = false;
+    int mHoverHandle = -1;
+    bool mHoverHandleValid = false;
+    bool mVertexTargetValid = false;
+    glm::vec3 mVertexTarget{0.0f};
+    bool mHasSourceVertex = false;
+    glm::vec3 mSourceVertex{0.0f};
+    std::string mCursorStateNameValue = "default";
+    std::string mLastUiOwner;
+    const char* mCursorStateName() const { return mCursorStateNameValue.c_str(); }
     double mMouseX = 0.0;
     double mMouseY = 0.0;
     bool mLeftPrev = false;
     bool mRightPrev = false;
+    std::uint64_t mEscapeHandledFrame = 0;
     bool mHoverValid = false;
     EditorObjectRef mHover;
     int mHoverAxis = -1;
@@ -539,6 +614,23 @@ private:
 
     bool pickAtCursor(EditorObjectRef& out, float& outDistance) const;
     bool handleAtCursor(EditorObjectRef& out, int& axis) const;
+    struct GizmoFrame {
+        glm::vec3 pivot{0.0f};
+        glm::vec3 axes[3]{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        bool local = false;
+    };
+    GizmoFrame mapGizmoFrame() const;
+    float mapGizmoLength(const glm::vec3& pivot) const;
+    bool mapGizmoHandleAtCursor(int& handle) const;
+    bool beginGizmoDrag(int handle, const glm::vec2& cursor, bool alternate);
+    void updateGizmoDrag(const glm::vec2& cursor);
+    bool rayEditorSurface(const glm::vec3& origin, const glm::vec3& direction,
+                          glm::vec3& hitPoint, glm::vec3& hitNormal) const;
+    bool findVertexSnap(const glm::vec3& sourceWorld,
+                        const glm::vec2& cursorScreen,
+                        glm::vec3& outTarget) const;
+    void renderMapGizmo(Camera& camera, const GizmoFrame& frame, float length);
+    void updateMapCursorState(GLFWwindow* window);
     bool rayFromCursor(glm::vec3& origin, glm::vec3& direction) const;
     bool rayAABB(glm::vec3 origin, glm::vec3 direction, const glm::vec3& mn,
                  const glm::vec3& mx, float& distance) const;

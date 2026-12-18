@@ -73,6 +73,14 @@ static ma_engine gEngine;
 static bool gAudioInit = false;
 static bool gServerMode = false;  // when true, audio is completely disabled
 
+// Automated isolated runs default to a muted client unless a future audio-test
+// policy explicitly opts in. This keeps test processes from playing over a
+// human-owned instance on the same machine.
+static bool gTestAudioMuted = []() {
+    const char* value = std::getenv("MIMITA_TEST_MUTE_AUDIO");
+    return value && value[0] && std::string(value) != "0";
+}();
+
 static glm::vec3 gLastListenerPosition{0.0f};
 static glm::vec3 gLastListenerForward{0.0f, 1.0f, 0.0f};
 static const World* gSpatialWorld = nullptr;
@@ -630,7 +638,7 @@ static void startSound(const std::string& name, float volume, float pitch,
 static void initAudioOnce()
 {
     if (gAudioInit) return;
-    if (gServerMode) return;  // no audio on dedicated server
+    if (gServerMode || gTestAudioMuted) return;  // no audio on server or muted test run
 
     if (ma_engine_init(NULL, &gEngine) != MA_SUCCESS)
     {

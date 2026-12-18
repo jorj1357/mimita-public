@@ -1,6 +1,6 @@
 """Last-known-good generation tracking and failed hot-swap preservation.
 
-Rule: R-DEVLOOP-HOTSWAP-ROLLBACK-01.
+Rules: R-DEVLOOP-HOTSWAP-ROLLBACK-01, R-DEVLOOP-HOTSWAP-CLIENT-LIFECYCLE-01.
 The game DLL build publishes ``build/game/current.json`` before delivery has
 been proven. This module keeps a separate last-known-good pointer that is only
 updated after the normal launch/hot-reload verification passes, and records the
@@ -115,7 +115,21 @@ def record_good_generation(root: Path, *, generation: int, dll: str,
         "previous_generation": int(previous.get("generation") or 0),
         "previous_dll": str(previous.get("dll") or ""),
     }
+    _, failed_path, _ = _paths(root)
+    failed = _read_json(failed_path)
+    resolves_failure = bool(
+        failed and str(failed.get("failed_generation") or "") == str(generation)
+        and normalize_repo_path(root, failed.get("failed_dll")) == normalized)
+    if resolves_failure:
+        record["resolved_failed_swap"] = failed
     _write_json(path, record)
+    # Only successful verification of this exact candidate can retire its
+    # failure marker. Preserve the reason in the good-generation record.
+    if resolves_failure and _read_json(failed_path) == failed:
+        try:
+            failed_path.unlink()
+        except FileNotFoundError:
+            pass
     # A verified generation closes any pending swap marker; a later process exit
     # is not attributed to an old in-flight swap.
     _, _, active_path = _paths(root)

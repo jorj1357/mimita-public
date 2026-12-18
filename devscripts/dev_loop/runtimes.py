@@ -279,6 +279,7 @@ class RuntimeManager:
                     "MIMITA_INSTANCE_ID": "client-01",
                     "MIMITA_EVENTS_FILE": str(client_journal),
                     "MIMITA_PROCESS_ROLE": "client",
+                    "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
                 }
                 client = subprocess.Popen(
                     client_args, cwd=self.root, env=client_env,

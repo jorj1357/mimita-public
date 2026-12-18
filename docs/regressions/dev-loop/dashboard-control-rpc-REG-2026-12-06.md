@@ -226,3 +226,75 @@ prove the game process remained available afterward. Keep the issue open until
 a later matching failure is either prevented by a reviewed change or the
 control path passes repeated GUI checks while the watcher preserves active
 runs/builds.
+# Recurrence — 2026-12-17
+
+The dashboard session `20261216T203804.416057Z-pid7784-deb6666b`
+recorded two `build-or-launch` requests at 19:02:37Z and 19:04:05Z.
+Both failed before launch admission after approximately 2.05 seconds, with
+`daemon_rejected`, no request ID, and the unhelpful reason `live`. A subsequent
+`start-client` also failed. See
+`.dev/dashboard-sessions/20261216T203804.416057Z-pid7784-deb6666b/events.jsonl`.
+
+The daemon console separately records an unhandled `No space left on device`
+exception in `save_state` for PID 22760 at 13:40:54Z. The watcher log records
+failed writes and failed daemon restarts at 13:41Z. This establishes a prior
+daemon crash, though the exact origin of the later `live` response is unknown.
+The watcher later referenced a missing `dev-loop/events.jsonl` directory.
+
+`--ensure-running --no-dashboard` reported startup at 19:06Z, but
+`python devscripts/check-dashboard-launch.py` then failed with WinError 10061
+for daemon PID 24408. No new successful launch was proven. The historical
+successful check is insufficient for this recurrence. Preserve the console and
+watcher logs and verify a fresh successful launch after restoring the daemon.
+The observed watcher log was approximately 1.43 GB. Disk space was available
+at investigation time, so the earlier disk-full condition is historical.
+
+## Recovery investigation — 2026-12-17
+
+After ensuring the daemon and running the check in the same invocation, launch
+`2026-12-17T19:10:30.684Z` reached complete/succeeded with visible client PID
+1904 and server PID 24628. Run `20261217_191030_01` has fresh snapshots. The
+check still failed because both loaded generation 1354 while current.json lists
+1355. The client emitted `game.generation.restored` with reason
+`previous_failed_swap`. The fallback is intentional.
+
+The underlying post-build report
+`.dev/post-build-verification/game-dll-20261217T012223281788Z-681ec1.json`
+shows generation 1355 activated on PID 23624 and produced a first tick and
+snapshot. Verification rejected the attempt because initial client PIDs
+[23624, 25732] became [23624]. It recorded a failed-swap marker, restoring
+1354 as the launch fallback. The reason PID 25732 disappeared is unknown.
+
+Repair requires determining whether 25732 was an intentionally closed client,
+a stale inventory entry, or an unexpected crash. Keep genuine unexpected
+client loss a failure. Verify the intended live clients individually using
+PID-scoped activation and post-activation evidence; handle explicitly recorded
+client exits according to the lifecycle contract. Once 1355 is proven healthy,
+use the normal verified publication/rollback workflow to clear its failure
+marker. The launch check should report the selected fallback and reason while
+still requiring the expected selected generation on both processes.
+
+## Permanent source repair — 2026-12-17
+
+The 1355 verification used one client journal while requiring every initial
+client PID to remain alive. The report showed 23624 activated 1355 and received
+a snapshot; 25732 disappeared. Its exit cause was not established. The verifier
+rolled back to 1354, and the dashboard check compared against published 1355
+without accounting for the recorded rollback. The separate disk-full daemon
+crash remains a resource failure to monitor.
+
+The verifier now checks each live client's PID-scoped journal. An exited client
+is excluded only with a matching daemon/run stop intent issued during the
+verification. Unexpected exits, missing evidence, and zero remaining clients
+still fail. Successful verification retires only the matching failed-swap
+marker and preserves it in the last-known-good record. The launch check reports
+the selected generation and rollback reason and checks both processes against
+that selection. Candidate verification still requires the candidate generation.
+
+Regression tests cover missing per-client evidence, intentional stops, unexpected
+exits, marker retirement and selected fallback identity. The live launch check
+passed at 19:19:51Z with published/selected/client/server generation 1357, visible
+window and five snapshot events. Run `20261217_191951_01`, report
+`.dev/launch-reports/2026-12-17T19-19-51.965Z`. The historical 1355 attempt was
+not re-promoted. A live multi-client hot-swap with a deliberate stop remains
+needed to verify that specific path end to end.

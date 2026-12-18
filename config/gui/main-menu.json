@@ -8,6 +8,9 @@
       "visible": true,
       "backgroundImage": "assets/uitextures/mimita-cover-v1.png"
     },
+    "avatarZoomIn": {"type": "button", "x": 1240, "y": 994, "width": 160, "height": 42, "text": "Zoom in", "fontSize": 0.3, "textColor": [1, 1, 1, 1], "backgroundColor": [0.16, 0.2, 0.28, 1.0]},
+    "avatarZoomOut": {"type": "button", "x": 1408, "y": 994, "width": 160, "height": 42, "text": "Zoom out", "fontSize": 0.3, "textColor": [1, 1, 1, 1], "backgroundColor": [0.16, 0.2, 0.28, 1.0]},
+    "avatarViewReset": {"type": "button", "x": 1576, "y": 994, "width": 160, "height": 42, "text": "Reset view", "fontSize": 0.3, "textColor": [1, 1, 1, 1], "backgroundColor": [0.16, 0.2, 0.28, 1.0]},
     "playButton": {
       "type": "button",
       "x": 480, "y": 524, "width": 354, "height": 93,

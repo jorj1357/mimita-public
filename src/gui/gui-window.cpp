@@ -1,6 +1,7 @@
 #include "gui/gui-window.h"
 
 #include "gui/gui-coord.h"
+#include "gui/ui-input-ownership.h"
 #include "gui/gui-layout.h"
 #include "gui/ui-system.h"
 #include "gui/ui-system-internal.h"
@@ -465,6 +466,8 @@ bool GuiWindowManager::window(GLFWwindow* glfw, const std::string& id)
     ensureLoaded();
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     const UIRect design = rectOf(id);
+    UiInputOwnership::instance().registerDesignRegion(
+        "gui.window:" + id, design, 1);
     const GuiElement* element = mLayout ? mLayout->get(id) : nullptr;
 
     const glm::vec4 bg = element ? element->getBackgroundColorVec()

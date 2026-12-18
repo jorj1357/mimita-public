@@ -1,0 +1,3190 @@
+{
+  "schema_version": 1,
+  "generation": 1372,
+  "date": "2026-12-17",
+  "game_dll": "build/game/generation-1372/game-g1372.dll",
+  "scenarios": {
+    "pilot": {
+      "scenario": "gizmo_pilot_v1",
+      "run_id": "20261217_230012",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 2,
+      "assertions_passed": 2,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_pilot_v1-scenario-gizmo_pilot_v1-ff9aeb95.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move",
+          "scale",
+          "rotate",
+          "scale"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          },
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [],
+        "drag_started": [],
+        "committed": [],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_rotated",
+            "selection_count": 1,
+            "selected_position": [
+              5.0,
+              2.0,
+              2.0
+            ],
+            "selected_size": [
+              5.0,
+              2.0,
+              3.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              30.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ]
+      }
+    },
+    "tools_visibility": {
+      "scenario": "gizmo_tools_visibility_v1",
+      "run_id": "20261217_230038",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 12,
+      "assertions_passed": 12,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_tools_visibility_v1-scenario-gizmo_tools_visibility_v1-5e4b2dab.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move",
+          "scale",
+          "rotate",
+          "select",
+          "move",
+          "scale"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          },
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [],
+        "drag_started": [],
+        "committed": [],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "ui.button:map-editor-tool-2",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "ui.button:map-editor-tool-3",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ]
+      }
+    },
+    "input_ownership": {
+      "scenario": "gizmo_input_ownership_v1",
+      "run_id": "20261217_230108",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 10,
+      "assertions_passed": 10,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_input_ownership_v1-scenario-gizmo_input_ownership_v1-d89cf036.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [],
+        "rendered": [],
+        "cursor_states": [
+          "text_editing",
+          "default"
+        ],
+        "drag_started": [],
+        "committed": [],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "map.material.modal",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "map.material.modal-backdrop",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "map.material.modal-backdrop",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "ui.text:mapeditor_search",
+            "cursor": "text_editing",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "map.outliner",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ],
+        "map_editor_pick_events": 0
+      }
+    },
+    "transform_probe": {
+      "scenario": "gizmo_transform_probe_v1",
+      "run_id": "20261217_230137",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 3,
+      "assertions_passed": 3,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_transform_probe_v1-scenario-gizmo_transform_probe_v1-648a73dc.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move",
+          "scale",
+          "rotate",
+          "select"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          },
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "grabbing",
+          "default"
+        ],
+        "drag_started": [
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "rotate",
+            "handle": 8,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "select",
+            "handle": -2,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "move",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.492190361022949,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 278,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 177,
+            "selection_count": 1
+          },
+          {
+            "mode": "rotate",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 176,
+            "selection_count": 1
+          },
+          {
+            "mode": "surface_select",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.064517021179199,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 254,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.281251907348633,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": true,
+            "preview_updates": 140
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.492190361022949,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.7187483310699463,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 3,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": true,
+            "preview_updates": 122
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.7187483310699463,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 4,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              -0.0,
+              165.0
+            ],
+            "undo_depth": 6,
+            "redo_depth": 0,
+            "ui_owner": "map.outliner",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 8,
+            "dragging": true,
+            "preview_updates": 125
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              -0.0,
+              165.0
+            ],
+            "undo_depth": 7,
+            "redo_depth": 0,
+            "ui_owner": "map.outliner",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.064517021179199,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 7,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": true,
+            "preview_updates": 171
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.064517021179199,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 8,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ]
+      }
+    },
+    "move": {
+      "scenario": "gizmo_move_v1",
+      "run_id": "20261217_230214",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 10,
+      "assertions_passed": 10,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_move_v1-scenario-gizmo_move_v1-6b2a0f2c.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "hover_handle",
+          "grabbing",
+          "default"
+        ],
+        "drag_started": [
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "move",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.492190361022949,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 223,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.281251907348633,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": true,
+            "preview_updates": 108
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.492190361022949,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 1,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.492190361022949,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ]
+      }
+    },
+    "scale": {
+      "scenario": "gizmo_scale_v1",
+      "run_id": "20261217_230243",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 5,
+      "assertions_passed": 5,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_scale_v1-scenario-gizmo_scale_v1-b280846d.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "scale"
+        ],
+        "rendered": [
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "default",
+          "grabbing",
+          "default",
+          "hover_handle"
+        ],
+        "drag_started": [
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": true,
+            "uniform": false
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": true
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 311,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 141,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 147,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_rotated",
+            "from": [
+              5.0,
+              2.0,
+              2.0
+            ],
+            "to": [
+              5.094161510467529,
+              2.0543642044067383,
+              2.0
+            ],
+            "preview_updates": 161,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.070312976837158,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.8593742847442627,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": true,
+            "preview_updates": 172
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.7187483310699463,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.4374966621398926,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 4,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.7187483310699463,
+              2.7890613079071045,
+              1.8593741655349731
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 6,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_rotated",
+            "selection_count": 1,
+            "selected_position": [
+              5.0,
+              2.0,
+              2.0
+            ],
+            "selected_size": [
+              5.0,
+              2.0,
+              3.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              30.0
+            ],
+            "undo_depth": 6,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_rotated",
+            "selection_count": 1,
+            "selected_position": [
+              5.094161510467529,
+              2.0543642044067383,
+              2.0
+            ],
+            "selected_size": [
+              5.217456340789795,
+              2.0,
+              3.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              30.0
+            ],
+            "undo_depth": 7,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 4,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ],
+        "post_state_sizes": [
+          {
+            "size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "size": [
+              3.8593742847442627,
+              3.0,
+              2.0
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "size": [
+              3.7187483310699463,
+              3.0,
+              2.0
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "size": [
+              3.4374966621398926,
+              3.0,
+              2.0
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "size": [
+              3.7187483310699463,
+              2.7890613079071045,
+              1.8593741655349731
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "size": [
+              5.0,
+              2.0,
+              3.0
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              30.0
+            ]
+          },
+          {
+            "size": [
+              5.217456340789795,
+              2.0,
+              3.0
+            ],
+            "rot": [
+              0.0,
+              0.0,
+              30.0
+            ]
+          }
+        ]
+      }
+    },
+    "rotate": {
+      "scenario": "gizmo_rotate_v1",
+      "run_id": "20261217_230311",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 7,
+      "assertions_passed": 7,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_rotate_v1-scenario-gizmo_rotate_v1-28728e59.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "rotate"
+        ],
+        "rendered": [
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "hover_handle",
+          "grabbing",
+          "default"
+        ],
+        "drag_started": [
+          {
+            "tool": "rotate",
+            "handle": 8,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "rotate",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 291,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              -0.0,
+              75.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 8,
+            "dragging": true,
+            "preview_updates": 145
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              -0.0,
+              165.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "map.outliner",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "floor_main",
+            "selection_count": 6,
+            "selected_position": [
+              -0.3333333432674408,
+              -0.1666666716337204,
+              1.7083333730697632
+            ],
+            "selected_size": [
+              80.0,
+              80.0,
+              0.5
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "map.outliner",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": true,
+            "vertex_snap": true,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ],
+        "post_states": [
+          {
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "selection_count": 1
+          },
+          {
+            "rot": [
+              0.0,
+              -0.0,
+              75.0
+            ],
+            "selection_count": 1
+          },
+          {
+            "rot": [
+              0.0,
+              -0.0,
+              165.0
+            ],
+            "selection_count": 1
+          },
+          {
+            "rot": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "selection_count": 6
+          }
+        ]
+      }
+    },
+    "persistence": {
+      "scenario": "gizmo_persistence_v1",
+      "run_id": "20261217_230334",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 4,
+      "assertions_passed": 4,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_persistence_v1-scenario-gizmo_persistence_v1-aa1d0547.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle"
+        ],
+        "drag_started": [
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "move",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.281251907348633,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 104,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [
+          {
+            "mode": "move",
+            "restored": true,
+            "preview_updates": 177
+          }
+        ],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.281251907348633,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.281251907348633,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.562503337860107,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": true,
+            "preview_updates": 122
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.281251907348633,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ],
+        "version_saved": [
+          {
+            "project_id": "gizmo_persist_gate",
+            "version": "1b2a90dff9511d41823ada86d2905750a318a2629772681cc4e17f2dc31927ee",
+            "map_id": "gizmo_persist_gate"
+          }
+        ]
+      }
+    },
+    "navigation_clipboard": {
+      "scenario": "gizmo_navigation_clipboard_v1",
+      "run_id": "20261217_230403",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 6,
+      "assertions_passed": 6,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_navigation_clipboard_v1-scenario-gizmo_navigation_clipboard_v1-c90ffe98.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "camera_navigation",
+          "grabbing",
+          "camera_navigation",
+          "default"
+        ],
+        "drag_started": [
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "move",
+            "id": "block_1",
+            "from": [
+              -5.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -0.015691757202148438,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 250,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_1",
+            "selection_count": 1,
+            "selected_position": [
+              -5.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_1",
+            "selection_count": 1,
+            "selected_position": [
+              -1.5655479431152344,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "grabbing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": true,
+            "preview_updates": 204
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_1",
+            "selection_count": 1,
+            "selected_position": [
+              -0.015691757202148438,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 2,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ],
+        "paste_completed": [
+          {
+            "success": true,
+            "clipboard_count": 1,
+            "pasted_count": 1,
+            "selection_count": 1
+          }
+        ]
+      }
+    },
+    "gate1_final": {
+      "scenario": "gizmo_gate1_final_v1",
+      "run_id": "20261217_230429",
+      "verdict": "PASS",
+      "passed": false,
+      "assertions_total": 18,
+      "assertions_passed": 18,
+      "result_file": "docs/evidence/map-gizmo/results/gizmo_gate1_final_v1-scenario-gizmo_gate1_final_v1-30037b0a.json",
+      "generation_loaded": [
+        1372
+      ],
+      "fallback_events": 0,
+      "crash_events": 0,
+      "step_failures": 0,
+      "game_dll_sha256": null,
+      "observations": {
+        "tools": [
+          "move",
+          "scale",
+          "rotate",
+          "select",
+          "move"
+        ],
+        "rendered": [
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "scale",
+            "handle_count": 6,
+            "above_world": true
+          },
+          {
+            "tool": "rotate",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          },
+          {
+            "tool": "move",
+            "handle_count": 3,
+            "above_world": true
+          }
+        ],
+        "cursor_states": [
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "hover_handle",
+          "grabbing",
+          "default",
+          "grabbing",
+          "default",
+          "text_editing",
+          "default",
+          "camera_navigation",
+          "grabbing",
+          "camera_navigation",
+          "default"
+        ],
+        "drag_started": [
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": true,
+            "uniform": false
+          },
+          {
+            "tool": "scale",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": true
+          },
+          {
+            "tool": "rotate",
+            "handle": 8,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "select",
+            "handle": -2,
+            "symmetric": false,
+            "uniform": false
+          },
+          {
+            "tool": "move",
+            "handle": 0,
+            "symmetric": false,
+            "uniform": false
+          }
+        ],
+        "committed": [
+          {
+            "mode": "move",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.351563930511475,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 90,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 91,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 91,
+            "selection_count": 1
+          },
+          {
+            "mode": "scale",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 77,
+            "selection_count": 1
+          },
+          {
+            "mode": "rotate",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 78,
+            "selection_count": 1
+          },
+          {
+            "mode": "surface_select",
+            "id": "block_small",
+            "from": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 76,
+            "selection_count": 1
+          },
+          {
+            "mode": "move",
+            "id": "block_1",
+            "from": [
+              -5.0,
+              0.0,
+              1.5
+            ],
+            "to": [
+              -1.896770715713501,
+              0.0,
+              1.5
+            ],
+            "preview_updates": 179,
+            "selection_count": 1
+          }
+        ],
+        "cancelled": [],
+        "states": [
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 0,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.351563930511475,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 1,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 2,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.140625953674316,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.7187483310699463,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 3,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.4374966621398926,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 6,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "scale",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              3.7187483310699463,
+              2.7890613079071045,
+              1.8593741655349731
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 8,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 0,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 9,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "hover_handle",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": 8,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "rotate",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              -0.0,
+              165.0
+            ],
+            "undo_depth": 10,
+            "redo_depth": 0,
+            "ui_owner": "map.outliner",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 11,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 11,
+            "redo_depth": 0,
+            "ui_owner": "map.material.modal",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 11,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "select",
+            "selected_id": "block_small",
+            "selection_count": 1,
+            "selected_position": [
+              -6.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 11,
+            "redo_depth": 0,
+            "ui_owner": "ui.text:mapeditor_search",
+            "cursor": "text_editing",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_1",
+            "selection_count": 1,
+            "selected_position": [
+              -5.0,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 12,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_1",
+            "selection_count": 1,
+            "selected_position": [
+              -1.896770715713501,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 13,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": false,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          },
+          {
+            "tool": "move",
+            "selected_id": "block_1",
+            "selection_count": 1,
+            "selected_position": [
+              -1.896770715713501,
+              0.0,
+              1.5
+            ],
+            "selected_size": [
+              4.0,
+              3.0,
+              2.0
+            ],
+            "selected_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "undo_depth": 13,
+            "redo_depth": 0,
+            "ui_owner": "",
+            "cursor": "default",
+            "grid_visible": true,
+            "grid_snap": false,
+            "vertex_snap": false,
+            "scale_snap": false,
+            "angle_snap": true,
+            "hover_handle": -1,
+            "dragging": false,
+            "preview_updates": 0
+          }
+        ],
+        "paste_completed": [
+          {
+            "success": true,
+            "clipboard_count": 1,
+            "pasted_count": 1,
+            "selection_count": 1
+          }
+        ],
+        "map_editor_pick_events": 2
+      }
+    }
+  },
+  "game_dll_sha256": "96f12b9ff7334c472e349167bb839580650578e8322cfe9fa1ac8c5947c83c65",
+  "gate1_assertions": {
+    "passed": 77,
+    "total": 77
+  }
+}

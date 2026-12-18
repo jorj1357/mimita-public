@@ -98,7 +98,7 @@ public:
     void loadConfig(const std::string& path);
     void pollHotReload();
 
-    void update(float dt, const glm::vec3& camForward);
+    void update(float dt, const glm::vec3& camForward, bool mainMenu = false);
     void draw(int fbW, int fbH);
 
     Player* ensurePlayer();
@@ -106,6 +106,11 @@ public:
 
     const MenuCharacterPreviewConfig& config() const { return mConfig; }
     float rotationAngle() const { return mRotationAngle; }
+
+    // R-GUI-AVATAR-PREVIEW-01
+    void updateMainMenuInput(GLFWwindow* window, int fbW, int fbH);
+    void zoomMainMenu(float factor);
+    void resetMainMenuView();
     void setAvatarFreecam(bool enabled);
     bool avatarFreecamEnabled() const { return mAvatarFreecamEnabled; }
     void updateAvatarFreecamInput(GLFWwindow* window, float dt, bool acceptsInput);
@@ -119,7 +124,7 @@ private:
     MenuAvatarPreview() = default;
 
     void computeViewport(int fbW, int fbH, int& vpX, int& vpY, int& vpW, int& vpH) const;
-    void setupOrbitCamera(Camera& cam) const;
+    void setupOrbitCamera(Camera& cam, bool mainMenu = false) const;
     void printChangedConfig(const MenuCharacterPreviewConfig& prev);
 
     Player* mPlayer = nullptr;
@@ -128,6 +133,13 @@ private:
     int64_t mLastModified = 0;
     int64_t mLastCheckTime = 0;
     float mRotationAngle = 0.0f;
+    float mUserYaw = 0.0f;
+    float mUserZoom = 1.0f;
+    bool mManualView = false;
+    bool mDragging = false;
+    bool mPreviousMouseDown = false;
+    double mPreviousMouseX = 0.0;
+    float mDragStartYaw = 0.0f;
     int mHotReloadCount = 0;
     bool mFirstLoad = true;
     bool mAvatarFreecamEnabled = false;

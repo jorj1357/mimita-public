@@ -25,6 +25,7 @@ from pathlib import Path
 from devscripts.dev_loop.instances import (
     RunLayout, create_run_layout, read_run_manifest, write_run_manifest,
 )
+from devscripts.dev_loop.process import hidden_subprocess_kwargs
 from devscripts.source_manifest import OwnerResolver
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -124,6 +125,7 @@ def _git_changed_paths() -> set[str]:
     result = subprocess.run(
         ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
         cwd=ROOT, capture_output=True, check=False,
+        **hidden_subprocess_kwargs(),
     )
     if result.returncode != 0:
         raise RuntimeError("could not audit current compiler inputs with git status")
@@ -493,6 +495,15 @@ def _process_identity(pid: int) -> dict:
         return {}
 
 
+def _startup_timeout(default: float) -> float:
+    """Scale isolated-run startup waits for heavily loaded hosts (default 1x)."""
+    try:
+        scale = float(os.environ.get("MIMITA_TEST_STARTUP_TIMEOUT_SCALE", "1") or "1")
+    except ValueError:
+        scale = 1.0
+    return max(1.0, float(default) * max(0.1, scale))
+
+
 def _wait_event(journal: Path, event_name: str, pid: int, timeout: float,
                 *, role: str = "", field: str = "", value=None,
                 process: subprocess.Popen | None = None) -> dict | None:
@@ -827,11 +838,11 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                       {"instance_id": "server-01", "role": "server", "pid": server.pid,
                        "build_id": metadata["build_id"], "journal_path": str(layout.server_journal)},
                       "isolated test server process created")
-        if _wait_event(layout.server_journal, "logger.started", server.pid, 25.0,
+        if _wait_event(layout.server_journal, "logger.started", server.pid, _startup_timeout(25.0),
                        role="server", process=server) is None:
             raise RuntimeError(f"test server {server.pid} did not report logger.started")
         server_logger_started = True
-        if _wait_event(layout.server_journal, "module.host.started", server.pid, 30.0) is None:
+        if _wait_event(layout.server_journal, "module.host.started", server.pid, _startup_timeout(30.0)) is None:
             raise RuntimeError("test server did not report module.host.started")
         expected_generation = int(game_identity.get("generation") or 0)
         pinned_game = bool(
@@ -844,7 +855,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                 f"test server did not run gameplay policy generation {expected_generation}"
             )
         ready = _wait_event(layout.server_journal, "network.server.local-gameplay-ready",
-                            server.pid, 180.0)
+                            server.pid, _startup_timeout(180.0))
         port = int(((ready or {}).get("fields") or {}).get("port") or 0)
         if not port:
             raise RuntimeError(f"test server {server.pid} did not publish a local gameplay port")
@@ -865,6 +876,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             "MIMITA_INSTANCE_ID": "client-01", "MIMITA_LAUNCH_ID": launch_id,
             "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
             "MIMITA_AGENT_HEADLESS_GUI": "0" if visible else "1",
+            "MIMITA_TEST_MUTE_AUDIO": os.environ.get("MIMITA_TEST_MUTE_AUDIO", "1"),
             "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
             "MIMITA_EXPECTED_RUN_ID": run_id,
             "MIMITA_EXPECTED_BUILD_ID": metadata["build_id"],
@@ -906,7 +918,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                       {"instance_id": "client-01", "role": "client", "pid": client.pid,
                        "build_id": metadata["build_id"], "journal_path": str(layout.client_journal)},
                       "isolated test client process created")
-        if _wait_event(layout.client_journal, "logger.started", client.pid, 25.0,
+        if _wait_event(layout.client_journal, "logger.started", client.pid, _startup_timeout(25.0),
                        role="client") is None:
             raise RuntimeError(f"test client {client.pid} did not report logger.started")
         # Performance overlay on for the whole run (mode 2 = compact 1 Hz sample),
@@ -915,7 +927,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             append_command_queue(queue_path, f"perf-report-{run_id}",
                                  f"perf_report {int(perf_report_mode)}")
         for event_name in ("module.host.started", "game.generation.first_tick"):
-            if _wait_event(layout.client_journal, event_name, client.pid, 30.0) is None:
+            if _wait_event(layout.client_journal, event_name, client.pid, _startup_timeout(30.0)) is None:
                 raise RuntimeError(f"test client did not report {event_name}")
         # Wait for the game-owned reader to finish its one persistent open of
         # the precreated queue file before accepting scenario commands. This
@@ -939,12 +951,12 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             restored_fallback = _client_journal_has("game.generation.restored")
             if (requested_generation >= 1314 and not restored_fallback and
                     _wait_event(layout.client_journal, "dev-loop.command.reader-opened",
-                                client.pid, 45.0) is None and
+                                client.pid, _startup_timeout(45.0)) is None and
                     not _client_journal_has("game.generation.restored")):
                 raise RuntimeError(
                     "test client game command reader did not open precreated queue")
         if _wait_event(layout.client_journal, "network.connection-state.changed",
-                       client.pid, 45.0, field="to", value="Connected") is None:
+                       client.pid, _startup_timeout(45.0), field="to", value="Connected") is None:
             raise RuntimeError(f"test client {client.pid} did not connect to {port}")
         if profile.get("require_mode_start", True):
             active = _wait_mode_active(
@@ -1081,6 +1093,8 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
         "MIMITA_INSTANCE_ID": "client-02", "MIMITA_LAUNCH_ID": launch_id,
         "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
         "MIMITA_AGENT_HEADLESS_GUI": "0",
+        "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
+        "MIMITA_TEST_MUTE_AUDIO": os.environ.get("MIMITA_TEST_MUTE_AUDIO", "1"),
         "MIMITA_EXPECTED_RUN_ID": run_id,
         "MIMITA_EXPECTED_BUILD_ID": str(identity.get("build_id") or ""),
         "MIMITA_BUILD_ID": str(identity.get("build_id") or ""),
@@ -1109,13 +1123,13 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
                       {"instance_id": "client-02", "role": "client", "pid": client.pid,
                        "build_id": info["build_id"], "journal_path": str(journal)},
                       "isolated second test client process created")
-        if _wait_event(journal, "logger.started", client.pid, 25.0, role="client") is None:
+        if _wait_event(journal, "logger.started", client.pid, _startup_timeout(25.0), role="client") is None:
             raise RuntimeError(f"test client {client.pid} did not report logger.started")
         for event_name in ("module.host.started", "game.generation.first_tick"):
-            if _wait_event(journal, event_name, client.pid, 30.0) is None:
+            if _wait_event(journal, event_name, client.pid, _startup_timeout(30.0)) is None:
                 raise RuntimeError(f"second test client did not report {event_name}")
         if _wait_event(journal, "network.connection-state.changed",
-                       client.pid, 45.0, field="to", value="Connected") is None:
+                       client.pid, _startup_timeout(45.0), field="to", value="Connected") is None:
             raise RuntimeError(f"second test client {client.pid} did not connect to {port}")
         profile_cfg = _profile(str(manifest.get("profile") or ""))
         if bool(profile_cfg.get("require_mode_start", True)):
@@ -1231,7 +1245,8 @@ def stop_parallel_run(run_id: str, process_identity) -> dict:
             continue
         if os.name == "nt":
             result = subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
-                                    cwd=ROOT, capture_output=True, text=True, check=False)
+                                    cwd=ROOT, capture_output=True, text=True, check=False,
+                                    **hidden_subprocess_kwargs())
             if result.returncode != 0 and pid_alive(pid):
                 failures.append({"pid": pid, "reason": result.stderr.strip() or result.stdout.strip()})
                 continue

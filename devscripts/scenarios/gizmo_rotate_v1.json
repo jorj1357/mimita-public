@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "id": "gizmo_rotate_v1",
+  "description": "Rotate tool: Z-ring drag uses quaternion composition, continuous preview, angular snapping and a single committed undoable rotation.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "game_generation": 1372,
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "create",
+      "command": "creator_template",
+      "args": [
+        "gizmo_rotate_gate",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 3200
+    },
+    {
+      "id": "select",
+      "command": "mapeditor",
+      "args": [
+        "select",
+        "block_small"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "focus",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "tool_rotate",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "tool",
+        "4"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "angle_on",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "snap",
+        "angle",
+        "1"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "angle_step",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "angle_step",
+        "15"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "state_before",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "steps": [
+    {
+      "id": "hover",
+      "command": "agent.mouse_move",
+      "args": [
+        "367",
+        "359"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "down",
+      "command": "agent.mouse_down",
+      "args": [
+        "367",
+        "359",
+        "left"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "drag_mid",
+      "command": "agent.mouse_move",
+      "args": [
+        "512",
+        "340"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "state_mid",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 180
+    },
+    {
+      "id": "drag_end",
+      "command": "agent.mouse_move",
+      "args": [
+        "657",
+        "359"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "up",
+      "command": "agent.mouse_up",
+      "args": [
+        "left"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_after",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_all",
+      "command": "mapeditor",
+      "args": [
+        "select_kind",
+        "block"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "state_multi",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.drag.started",
+      "field": "tool",
+      "equals": "rotate"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.transform.committed",
+      "field": "transform_mode",
+      "equals": "rotate"
+    },
+    {
+      "type": "event_field_any_at_least",
+      "event": "map-editor.transform.committed",
+      "field": "preview_updates",
+      "value": 2
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "tool",
+      "equals": "rotate"
+    },
+    {
+      "type": "event_present",
+      "event": "ui.cursor.state",
+      "where": {
+        "state": "grabbing"
+      }
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.state",
+      "field": "selection_count",
+      "equals": 6
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

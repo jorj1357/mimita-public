@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "id": "gizmo_pilot_v1",
+  "description": "Pilot: load the deterministic Gizmo Playground project, focus blocks, and record projected gizmo handles for the Gate 1 scenarios.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "game_generation": 1372,
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "create",
+      "command": "creator_template",
+      "args": [
+        "gizmo_pilot_scene",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 3000
+    },
+    {
+      "id": "select_small",
+      "command": "mapeditor",
+      "args": [
+        "select",
+        "block_small"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "focus_small",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "tool_move",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "tool",
+        "2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_move",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "tool_scale",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "tool",
+        "3"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_scale",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "tool_rotate",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "tool",
+        "4"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_rotate",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_rotated",
+      "command": "mapeditor",
+      "args": [
+        "select",
+        "block_rotated"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "focus_rotated",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "tool_scale_rot",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "tool",
+        "3"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_scale_rot",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "world-project.template.applied"
+    },
+    {
+      "type": "event_present",
+      "event": "map-editor.gizmo.state"
+    }
+  ],
+  "timeout_seconds": 180
+}

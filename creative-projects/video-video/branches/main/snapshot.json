@@ -2,7 +2,7 @@
   "branch_id": "main",
   "history": [
     {
-      "accepted_at_utc": "2026-12-16T19:06:05.953Z",
+      "accepted_at_utc": "2026-12-18T00:41:51.197Z",
       "active": true,
       "after_hash": "9b84419ccd68793ec4fc95ec3cc483edaf5a0d2f88f57c5b4cca328ea95a925c",
       "after_touched": {
@@ -40,7 +40,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "386cc70002916485b284bb2e67bf17ee33c1c9e4aafbdade77e83226baeb8327",
-      "operation_id": "timeline.create-101337633-1",
+      "operation_id": "timeline.create-102311025-1",
       "operation_type": "timeline.create",
       "principal_id": "local",
       "redone_by": "",
@@ -53,7 +53,7 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:05.968Z",
+      "accepted_at_utc": "2026-12-18T00:41:51.208Z",
       "active": true,
       "after_hash": "f12f7f1fad7daa9b4c3131bdec864a0f2f6e4b94c761c22d3f6b3285f718297a",
       "after_touched": {
@@ -106,7 +106,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "e00d4e75c3f5660b0e99006f6822edae8ca030de915f601f6ba37ec729a73c03",
-      "operation_id": "timeline.track-101337649-2",
+      "operation_id": "timeline.track-102311036-2",
       "operation_type": "timeline.track",
       "principal_id": "local",
       "redone_by": "",
@@ -119,7 +119,7 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:05.982Z",
+      "accepted_at_utc": "2026-12-18T00:41:51.219Z",
       "active": true,
       "after_hash": "87f4c6b643baed424bda87f711655ae29c48970ed016d3c2287465994c350649",
       "after_touched": {
@@ -185,7 +185,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "7d27a5802c0aeca3720386bc342eea113ced2d51aa7261ab886741a9069c330d",
-      "operation_id": "timeline.track-101337662-3",
+      "operation_id": "timeline.track-102311047-3",
       "operation_type": "timeline.track",
       "principal_id": "local",
       "redone_by": "",
@@ -198,7 +198,7 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:05.994Z",
+      "accepted_at_utc": "2026-12-18T00:41:51.232Z",
       "active": true,
       "after_hash": "898bd16206d3937ee2efc808e12d1f859d226664ca1f02e994df6562ae77b781",
       "after_touched": {
@@ -276,7 +276,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "ad65538ee948f5b2e86edab849dcefb6303950a96e4f3d3f69e362c66efce005",
-      "operation_id": "timeline.track-101337674-4",
+      "operation_id": "timeline.track-102311060-4",
       "operation_type": "timeline.track",
       "principal_id": "local",
       "redone_by": "",
@@ -289,24 +289,24 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:10.652Z",
+      "accepted_at_utc": "2026-12-18T00:41:55.226Z",
       "active": true,
-      "after_hash": "9816322c8152a84822efb147295d9f58fe542c0265805ac8d6932cdba11efdb0",
+      "after_hash": "d10327a520b1b31b40d5f2868b106c017902ca254a91c29ef4c1a5ac69c7ee05",
       "after_touched": {
         "assets": {
           "source1": {
             "direct_import": true,
             "map_name": "mimita",
             "map_path": "assets/maps/grasslands.glb",
-            "path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
-            "record_id": "rpl-20261216_190545-2128-1",
+            "path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
+            "record_id": "rpl-20261218_004131-25504-1",
             "replay_schema_version": 2,
             "source_format": "c05-schema-v2",
-            "source_hash": "3f048f61b43d89f074fbd641681f7f5a2c4b11ecdeb2fc6dd2b08d7abad6c69b",
+            "source_hash": "47eb1fe5f7e561660c10c63db0af3ecc5cf1c73b9ca38c4117e4665109089f99",
             "source_id": "source1",
             "source_kind": "replay",
             "source_tick_rate": 60,
-            "source_total_ticks": 654
+            "source_total_ticks": 644
           }
         },
         "audio": {},
@@ -315,14 +315,14 @@
             "deleted": false,
             "keyframes": {},
             "properties": {
-              "duration_us": 10900000,
+              "duration_us": 10733333,
               "playback_speed": {
                 "denominator": 1,
                 "numerator": 1
               },
               "source_id": "source1",
               "source_in_tick": 0,
-              "source_out_tick": 654,
+              "source_out_tick": 644,
               "start_us": 0,
               "track_id": "video"
             },
@@ -344,19 +344,19 @@
       },
       "applied_value": {
         "clip_id": "clip1",
-        "path": "replays/recordings/20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+        "path": "replays/recordings/20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
         "source_id": "source1",
         "source_in_tick": 0,
-        "source_out_tick": 654,
+        "source_out_tick": 644,
         "start_us": 0,
         "track_id": "video"
       },
       "args": {
         "clip_id": "clip1",
-        "path": "replays/recordings/20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+        "path": "replays/recordings/20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
         "source_id": "source1",
         "source_in_tick": 0,
-        "source_out_tick": 654,
+        "source_out_tick": 644,
         "start_us": 0,
         "track_id": "video"
       },
@@ -378,8 +378,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "2e62b25bf5631779f4549db811e5f1407973eafd2ef5fbe2b66c5858eef5b801",
-      "operation_id": "import-101342275-5",
+      "normalized_hash": "777fdbbd737596b1fd96cae4670a65964b40d9163b0a179f9b4bd2f3cdc362fa",
+      "operation_id": "import-102314905-5",
       "operation_type": "import",
       "principal_id": "local",
       "redone_by": "",
@@ -392,9 +392,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:10.673Z",
+      "accepted_at_utc": "2026-12-18T00:41:55.249Z",
       "active": true,
-      "after_hash": "7a331d791da71d96d30c1f24aabea30aaf2122805ffd9d91c752d111051c48ff",
+      "after_hash": "2b8723206912f591d9969302881b00569e5d3c50607bf30bda79fcf42afe3b70",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -412,9 +412,9 @@
                 "clips": [
                   {
                     "id": "clip1",
-                    "source_end_us": 10900000,
+                    "source_end_us": 10733333,
                     "source_start_us": 0,
-                    "timeline_end_us": 10900000,
+                    "timeline_end_us": 10733333,
                     "timeline_start_us": 0,
                     "track_id": "video"
                   }
@@ -442,16 +442,16 @@
       "args": {
         "action": "add",
         "clip_id": "clip1",
-        "source_end_us": 10900000,
+        "source_end_us": 10733333,
         "source_start_us": 0,
-        "timeline_end_us": 10900000,
+        "timeline_end_us": 10733333,
         "timeline_id": "main",
         "timeline_start_us": 0,
         "track_id": "video"
       },
       "author": "local",
       "base_revision": 6,
-      "before_hash": "9816322c8152a84822efb147295d9f58fe542c0265805ac8d6932cdba11efdb0",
+      "before_hash": "d10327a520b1b31b40d5f2868b106c017902ca254a91c29ef4c1a5ac69c7ee05",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -489,8 +489,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "3ff14f8d1d8a3b2b3d5d09d224628021788db6131bdc77ba6874863e16b72682",
-      "operation_id": "timeline.clip-101342353-6",
+      "normalized_hash": "c57960a37a53b13dfe5d2e6ab53febc65fd9841ec784335f67ed48d211f2ad1e",
+      "operation_id": "timeline.clip-102315073-6",
       "operation_type": "timeline.clip",
       "principal_id": "local",
       "redone_by": "",
@@ -503,9 +503,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:10.687Z",
+      "accepted_at_utc": "2026-12-18T00:41:55.266Z",
       "active": true,
-      "after_hash": "f686c9d2c75439e889098561c1e65260b6cf48e97da22669b6577b49354285c7",
+      "after_hash": "0f2a75c342cf7c6d06f86501e0cb2de13eb61e014ec5e947755a65fcd197bd1b",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -520,14 +520,14 @@
                 "g": 0.03,
                 "r": 0.02
               },
-              "duration_us": 10900000,
+              "duration_us": 10733333,
               "fps": "60",
               "height": 1080,
               "layers": [
                 {
                   "asset_id": "source1",
                   "camera_id": "recorded",
-                  "end_us": 10900000,
+                  "end_us": 10733333,
                   "fov": 70,
                   "id": "camera-main",
                   "kind": "replay",
@@ -537,7 +537,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -560,14 +560,14 @@
           "g": 0.03,
           "r": 0.02
         },
-        "duration_us": 10900000,
+        "duration_us": 10733333,
         "fps": "60",
         "height": 1080,
         "layers": [
           {
             "asset_id": "source1",
             "camera_id": "recorded",
-            "end_us": 10900000,
+            "end_us": 10733333,
             "fov": 70,
             "id": "camera-main",
             "kind": "replay",
@@ -577,7 +577,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -595,14 +595,14 @@
             "g": 0.03,
             "r": 0.02
           },
-          "duration_us": 10900000,
+          "duration_us": 10733333,
           "fps": "60",
           "height": 1080,
           "layers": [
             {
               "asset_id": "source1",
               "camera_id": "recorded",
-              "end_us": 10900000,
+              "end_us": 10733333,
               "fov": 70,
               "id": "camera-main",
               "kind": "replay",
@@ -612,7 +612,7 @@
                 "x": 0,
                 "y": 0
               },
-              "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+              "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
               "source_start_us": 0,
               "speed": "1",
               "start_us": 0,
@@ -624,7 +624,7 @@
       },
       "author": "local",
       "base_revision": 7,
-      "before_hash": "7a331d791da71d96d30c1f24aabea30aaf2122805ffd9d91c752d111051c48ff",
+      "before_hash": "2b8723206912f591d9969302881b00569e5d3c50607bf30bda79fcf42afe3b70",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -637,8 +637,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "e972c95081958172045709421aabefb47b7dc7d6d205e33fa4ce253410c7624d",
-      "operation_id": "create-101342367-7",
+      "normalized_hash": "81c155ef7b4ff72483d643a1d9d92e1cbc37c63dacf2a65d7f2a4bb54ea30e9b",
+      "operation_id": "create-102315091-7",
       "operation_type": "create",
       "principal_id": "local",
       "redone_by": "",
@@ -651,9 +651,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:47.534Z",
+      "accepted_at_utc": "2026-12-18T00:42:22.032Z",
       "active": true,
-      "after_hash": "60b205bce438413cc4f4eea332edec108dbdd98db9947bc942b73ffee0f45e73",
+      "after_hash": "08a8bcb2f3a373e30beeca8d4f501010943aa9893d802d2dd07cfa5d055ed245",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -710,7 +710,7 @@
       },
       "author": "local",
       "base_revision": 8,
-      "before_hash": "f686c9d2c75439e889098561c1e65260b6cf48e97da22669b6577b49354285c7",
+      "before_hash": "0f2a75c342cf7c6d06f86501e0cb2de13eb61e014ec5e947755a65fcd197bd1b",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -728,9 +728,9 @@
                 "clips": [
                   {
                     "id": "clip1",
-                    "source_end_us": 10900000,
+                    "source_end_us": 10733333,
                     "source_start_us": 0,
-                    "timeline_end_us": 10900000,
+                    "timeline_end_us": 10733333,
                     "timeline_start_us": 0,
                     "track_id": "video"
                   }
@@ -758,7 +758,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "a7161ea686dbdae1761e8bceedad4c91b92250f9e6fc62a5961c4e305e67dd01",
-      "operation_id": "timeline.clip-101379213-8",
+      "operation_id": "timeline.clip-102341852-8",
       "operation_type": "timeline.clip",
       "principal_id": "local",
       "redone_by": "",
@@ -771,9 +771,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:47.547Z",
+      "accepted_at_utc": "2026-12-18T00:42:22.074Z",
       "active": true,
-      "after_hash": "8618653c61db753b149403456502db0814ff47124af54015e16b422937df9374",
+      "after_hash": "9986a1a5ae0493916eb85a249c839267cb9f1b3b94424bc6a7f3e2a4c67af5fb",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -782,7 +782,7 @@
             "deleted": false,
             "keyframes": {},
             "properties": {
-              "duration_us": 10900000,
+              "duration_us": 10733333,
               "playback_speed": {
                 "denominator": 1,
                 "numerator": 1
@@ -806,7 +806,7 @@
       },
       "author": "local",
       "base_revision": 9,
-      "before_hash": "60b205bce438413cc4f4eea332edec108dbdd98db9947bc942b73ffee0f45e73",
+      "before_hash": "08a8bcb2f3a373e30beeca8d4f501010943aa9893d802d2dd07cfa5d055ed245",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -815,14 +815,14 @@
             "deleted": false,
             "keyframes": {},
             "properties": {
-              "duration_us": 10900000,
+              "duration_us": 10733333,
               "playback_speed": {
                 "denominator": 1,
                 "numerator": 1
               },
               "source_id": "source1",
               "source_in_tick": 0,
-              "source_out_tick": 654,
+              "source_out_tick": 644,
               "start_us": 0,
               "track_id": "video"
             },
@@ -836,7 +836,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "cfce5372bee724f38b00ad0ebe269e083a0282d5c2708ec88e8bb3f9164cc9f3",
-      "operation_id": "set-101379227-9",
+      "operation_id": "set-102341899-9",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -849,9 +849,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:47.561Z",
+      "accepted_at_utc": "2026-12-18T00:42:22.097Z",
       "active": true,
-      "after_hash": "bab592fddbf0dda0c0bbaf3aa8c604c9273094d98290e66df983790f77dc2d45",
+      "after_hash": "4290ce8574f0a8fc27c36822d26cf101de27e6de2dea3c82e374967cf15262ab",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -884,7 +884,7 @@
       },
       "author": "local",
       "base_revision": 10,
-      "before_hash": "8618653c61db753b149403456502db0814ff47124af54015e16b422937df9374",
+      "before_hash": "9986a1a5ae0493916eb85a249c839267cb9f1b3b94424bc6a7f3e2a4c67af5fb",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -893,7 +893,7 @@
             "deleted": false,
             "keyframes": {},
             "properties": {
-              "duration_us": 10900000,
+              "duration_us": 10733333,
               "playback_speed": {
                 "denominator": 1,
                 "numerator": 1
@@ -914,7 +914,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "c84b9b2c0aa075331d460c0b9a553b0aa3be841055addb809d21e3cedbfe8ce2",
-      "operation_id": "set-101379240-10",
+      "operation_id": "set-102341921-10",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -927,9 +927,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:47.585Z",
+      "accepted_at_utc": "2026-12-18T00:42:22.127Z",
       "active": true,
-      "after_hash": "f919f82568329e9cf7542a2d8760c8488101468bc363d42d17b0aabfcb9a8fab",
+      "after_hash": "c5c6b36bcaaf35feebbec4e1e6f1a202d8d3055fd7d51c2186c638c87552c128",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -951,7 +951,7 @@
                 {
                   "asset_id": "source1",
                   "camera_id": "recorded",
-                  "end_us": 10900000,
+                  "end_us": 10733333,
                   "fov": 70,
                   "id": "camera-main",
                   "kind": "replay",
@@ -961,7 +961,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -983,7 +983,7 @@
       },
       "author": "local",
       "base_revision": 11,
-      "before_hash": "bab592fddbf0dda0c0bbaf3aa8c604c9273094d98290e66df983790f77dc2d45",
+      "before_hash": "4290ce8574f0a8fc27c36822d26cf101de27e6de2dea3c82e374967cf15262ab",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -998,14 +998,14 @@
                 "g": 0.03,
                 "r": 0.02
               },
-              "duration_us": 10900000,
+              "duration_us": 10733333,
               "fps": "60",
               "height": 1080,
               "layers": [
                 {
                   "asset_id": "source1",
                   "camera_id": "recorded",
-                  "end_us": 10900000,
+                  "end_us": 10733333,
                   "fov": 70,
                   "id": "camera-main",
                   "kind": "replay",
@@ -1015,7 +1015,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -1034,7 +1034,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "8788c61536a38b4058dab5877e75eede808773f61b6819d836ab1a59b2ee26c5",
-      "operation_id": "set-101379264-11",
+      "operation_id": "set-102341951-11",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1047,9 +1047,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:47.600Z",
+      "accepted_at_utc": "2026-12-18T00:42:22.147Z",
       "active": true,
-      "after_hash": "d43602ea3abf5d45700b8819e1db154bc68530350a76f00d0efea6c4024635b4",
+      "after_hash": "e95f7abb5312dac633240873bd5c2884f87ddaac071bc7ff729de12f94f37d1a",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1081,7 +1081,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -1111,7 +1111,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 0,
@@ -1133,7 +1133,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -1143,7 +1143,7 @@
       },
       "author": "local",
       "base_revision": 12,
-      "before_hash": "f919f82568329e9cf7542a2d8760c8488101468bc363d42d17b0aabfcb9a8fab",
+      "before_hash": "c5c6b36bcaaf35feebbec4e1e6f1a202d8d3055fd7d51c2186c638c87552c128",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1165,7 +1165,7 @@
                 {
                   "asset_id": "source1",
                   "camera_id": "recorded",
-                  "end_us": 10900000,
+                  "end_us": 10733333,
                   "fov": 70,
                   "id": "camera-main",
                   "kind": "replay",
@@ -1175,7 +1175,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -1193,8 +1193,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "e21e4dd173529cec40384bc0a6078e485e219493660cdf3d734240fe8a9c97ec",
-      "operation_id": "set-101379279-12",
+      "normalized_hash": "ba34929b1371150dc6f8e7770159da70beffb12a6561aa5314c6b960b9295555",
+      "operation_id": "set-102341972-12",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1207,9 +1207,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:49.040Z",
+      "accepted_at_utc": "2026-12-18T00:42:23.662Z",
       "active": true,
-      "after_hash": "f1744895d495909b642589dd58afbe3a62f649166fd58e170ef0c03c95f00f84",
+      "after_hash": "213e7c238fa5d77bd1ff34b392d4b02195247baa3d0653d332dc9b9619363af0",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1262,7 +1262,7 @@
       },
       "author": "local",
       "base_revision": 13,
-      "before_hash": "d43602ea3abf5d45700b8819e1db154bc68530350a76f00d0efea6c4024635b4",
+      "before_hash": "e95f7abb5312dac633240873bd5c2884f87ddaac071bc7ff729de12f94f37d1a",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1310,7 +1310,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "48e7e4fa167f943a435c801074693db7edd9067affba37a70bd7374df7bad298",
-      "operation_id": "timeline.clip-101380718-13",
+      "operation_id": "timeline.clip-102343489-13",
       "operation_type": "timeline.clip",
       "principal_id": "local",
       "redone_by": "",
@@ -1323,9 +1323,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:49.057Z",
+      "accepted_at_utc": "2026-12-18T00:42:23.680Z",
       "active": true,
-      "after_hash": "4bf5dad404f8978e3504daa31f1a6dd4a59e5e1d72f9011d22ed9c2d6cdb8b75",
+      "after_hash": "6e261e24c1475a7f3134e053c633bc628f0f4776364b334091925e3f40638b16",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1358,7 +1358,7 @@
       },
       "author": "local",
       "base_revision": 14,
-      "before_hash": "f1744895d495909b642589dd58afbe3a62f649166fd58e170ef0c03c95f00f84",
+      "before_hash": "213e7c238fa5d77bd1ff34b392d4b02195247baa3d0653d332dc9b9619363af0",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1388,7 +1388,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "47890f5c538e26a13425538e021f52041b03f5a80eb710b1f028bc21032fd20d",
-      "operation_id": "set-101380736-14",
+      "operation_id": "set-102343507-14",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1401,9 +1401,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:49.075Z",
+      "accepted_at_utc": "2026-12-18T00:42:23.695Z",
       "active": true,
-      "after_hash": "d5e07dcd0bded366ffc589998db5395c6b8a26cf0aeda9075fa92d7b0e31f1ad",
+      "after_hash": "4eb18fbfe657e2b9c57065b7615cc2f570ce48fb671270ab5abe2e3b396598ee",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1435,7 +1435,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -1457,7 +1457,7 @@
       },
       "author": "local",
       "base_revision": 15,
-      "before_hash": "4bf5dad404f8978e3504daa31f1a6dd4a59e5e1d72f9011d22ed9c2d6cdb8b75",
+      "before_hash": "6e261e24c1475a7f3134e053c633bc628f0f4776364b334091925e3f40638b16",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1489,7 +1489,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -1508,7 +1508,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "7b4da2d7de7a6f9ad12afe3343039820cfe61aa4f265a437a519e0a57a3dc496",
-      "operation_id": "set-101380754-15",
+      "operation_id": "set-102343522-15",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1521,9 +1521,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:49.091Z",
+      "accepted_at_utc": "2026-12-18T00:42:23.709Z",
       "active": true,
-      "after_hash": "2f1b6cdd1880b48974a8e18dbf6b90d280de89736406aac13a08e32113de8276",
+      "after_hash": "03932a2069f1a7ec82f4c7e13333f6660fcbf3b97b9b0de8ac896b0a8013dcba",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1555,7 +1555,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 1000000,
@@ -1585,7 +1585,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 1000000,
@@ -1607,7 +1607,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 1000000,
@@ -1617,7 +1617,7 @@
       },
       "author": "local",
       "base_revision": 16,
-      "before_hash": "d5e07dcd0bded366ffc589998db5395c6b8a26cf0aeda9075fa92d7b0e31f1ad",
+      "before_hash": "4eb18fbfe657e2b9c57065b7615cc2f570ce48fb671270ab5abe2e3b396598ee",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1649,7 +1649,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -1667,8 +1667,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "6896131290894ba7bd114976360a538cbd3ca7586872e07b0817a876a006f6fe",
-      "operation_id": "set-101380770-16",
+      "normalized_hash": "ad40ab50b04742669bfcdd3d3e2671844184d0c54020ee8ebad80e27bb3063fd",
+      "operation_id": "set-102343536-16",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1681,9 +1681,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:50.350Z",
+      "accepted_at_utc": "2026-12-18T00:42:24.875Z",
       "active": true,
-      "after_hash": "6fd73b1b4fcfbe802a0c29a251464864fe9a5ad47005fbd99da40caa8671823d",
+      "after_hash": "3cc35bf3e61cc26ebbbbe6e385ebb05627d707e4e644c61ef634b9b355c2e74a",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1736,7 +1736,7 @@
       },
       "author": "local",
       "base_revision": 17,
-      "before_hash": "2f1b6cdd1880b48974a8e18dbf6b90d280de89736406aac13a08e32113de8276",
+      "before_hash": "03932a2069f1a7ec82f4c7e13333f6660fcbf3b97b9b0de8ac896b0a8013dcba",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1784,7 +1784,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "c2d76a4485dc5480443b0689dc8356d4ebf802a7e3dd656375e1e9e460049fa4",
-      "operation_id": "timeline.clip-101382025-17",
+      "operation_id": "timeline.clip-102344702-17",
       "operation_type": "timeline.clip",
       "principal_id": "local",
       "redone_by": "",
@@ -1797,9 +1797,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:50.364Z",
+      "accepted_at_utc": "2026-12-18T00:42:24.893Z",
       "active": true,
-      "after_hash": "a47de2838cd24def37adfb2157b16fd17c053f271a78289ba774c25c0d25842f",
+      "after_hash": "3b45ffbbd4360a6c1bde15089127d7d1e3bff2e80de70370dd8a2a935e622b1b",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1832,7 +1832,7 @@
       },
       "author": "local",
       "base_revision": 18,
-      "before_hash": "6fd73b1b4fcfbe802a0c29a251464864fe9a5ad47005fbd99da40caa8671823d",
+      "before_hash": "3cc35bf3e61cc26ebbbbe6e385ebb05627d707e4e644c61ef634b9b355c2e74a",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1862,7 +1862,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "c603e1b4e4c29ce0135629adcdfcab684263c68d0d06870683b69d60b87eea0b",
-      "operation_id": "set-101382043-18",
+      "operation_id": "set-102344718-18",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1875,9 +1875,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:50.378Z",
+      "accepted_at_utc": "2026-12-18T00:42:24.910Z",
       "active": true,
-      "after_hash": "f5176e1642aac46c69d5596d18ee186f074d908d963fb5f07e19176b583c6998",
+      "after_hash": "7552b99c72f7b3cf51acedb97dad759887dfd51952b902007232cea3ceebc70c",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -1909,7 +1909,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 1000000,
@@ -1931,7 +1931,7 @@
       },
       "author": "local",
       "base_revision": 19,
-      "before_hash": "a47de2838cd24def37adfb2157b16fd17c053f271a78289ba774c25c0d25842f",
+      "before_hash": "3b45ffbbd4360a6c1bde15089127d7d1e3bff2e80de70370dd8a2a935e622b1b",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -1963,7 +1963,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 1000000,
@@ -1982,7 +1982,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "1713c4613bbad8e017f217df12fc52287bb3bf5c41064678eeef9dad18d3ea32",
-      "operation_id": "set-101382057-19",
+      "operation_id": "set-102344735-19",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -1995,9 +1995,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:50.390Z",
+      "accepted_at_utc": "2026-12-18T00:42:24.927Z",
       "active": true,
-      "after_hash": "d43602ea3abf5d45700b8819e1db154bc68530350a76f00d0efea6c4024635b4",
+      "after_hash": "e95f7abb5312dac633240873bd5c2884f87ddaac071bc7ff729de12f94f37d1a",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2029,7 +2029,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -2059,7 +2059,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 0,
@@ -2081,7 +2081,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -2091,7 +2091,7 @@
       },
       "author": "local",
       "base_revision": 20,
-      "before_hash": "f5176e1642aac46c69d5596d18ee186f074d908d963fb5f07e19176b583c6998",
+      "before_hash": "7552b99c72f7b3cf51acedb97dad759887dfd51952b902007232cea3ceebc70c",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2123,7 +2123,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 1000000,
@@ -2141,8 +2141,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "70653c122acc5c669fde09e8030993edf40c852f74869755d58ab457b4185602",
-      "operation_id": "set-101382070-20",
+      "normalized_hash": "ef59f7289b662adea623b71ba4e7f4814e1366951ee532420de253ad3e2b4c17",
+      "operation_id": "set-102344752-20",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -2155,9 +2155,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:54.946Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.394Z",
       "active": true,
-      "after_hash": "2a8718689d9db48b935bf1bae890762d76d5fece897efa242af0a93970fd258a",
+      "after_hash": "6d98fe26d4d84da868de9a7f1faf763750a7ffc078e13983a5c20126d7eb0e5e",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2168,9 +2168,9 @@
             "properties": {
               "fov": 100,
               "position": [
-                -2.398712158203125,
-                -62.39875793457031,
-                3.6154072284698486
+                16.194969177246094,
+                -59.02268981933594,
+                3.5788650512695313
               ],
               "rotation": [
                 10,
@@ -2188,9 +2188,9 @@
       "applied_value": {
         "fov": 100,
         "position": [
-          -2.398712158203125,
-          -62.39875793457031,
-          3.6154072284698486
+          16.194969177246094,
+          -59.02268981933594,
+          3.5788650512695313
         ],
         "rotation": [
           10,
@@ -2203,9 +2203,9 @@
         "properties": {
           "fov": 100,
           "position": [
-            -2.398712158203125,
-            -62.39875793457031,
-            3.6154072284698486
+            16.194969177246094,
+            -59.02268981933594,
+            3.5788650512695313
           ],
           "rotation": [
             10,
@@ -2216,7 +2216,7 @@
       },
       "author": "local",
       "base_revision": 21,
-      "before_hash": "d43602ea3abf5d45700b8819e1db154bc68530350a76f00d0efea6c4024635b4",
+      "before_hash": "e95f7abb5312dac633240873bd5c2884f87ddaac071bc7ff729de12f94f37d1a",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2229,8 +2229,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "09e6237ccfd062e579f9aa36947b48bde4393e567df97aff51ac1a8bdf98623f",
-      "operation_id": "create-101386625-21",
+      "normalized_hash": "228eef23834fe17b7a6748457c14652023f6b4d0dc43ec7fa73345c696cb32f0",
+      "operation_id": "create-102350218-21",
       "operation_type": "create",
       "principal_id": "local",
       "redone_by": "",
@@ -2243,9 +2243,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:54.959Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.415Z",
       "active": true,
-      "after_hash": "4f04f422e54be77bdf26db147be7326826190744f4cb4b877bb5b7494c476957",
+      "after_hash": "b42f6118186f64252a28cd5e69e2f776cb1b819dbe96dbf00ef4c672beeac63d",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2267,7 +2267,7 @@
       },
       "author": "local",
       "base_revision": 22,
-      "before_hash": "2a8718689d9db48b935bf1bae890762d76d5fece897efa242af0a93970fd258a",
+      "before_hash": "6d98fe26d4d84da868de9a7f1faf763750a7ffc078e13983a5c20126d7eb0e5e",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2281,7 +2281,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "e802578ce0efb33a4c5a69eb17253c6bc1bf1c55b089e536c8ca8434f04fa33a",
-      "operation_id": "property.define-101386639-22",
+      "operation_id": "property.define-102350241-22",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -2294,9 +2294,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:54.972Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.434Z",
       "active": true,
-      "after_hash": "cffc5856445cf2034b7261c74c26ec2f27f80d13da1f8f53c1716b7bed3e548c",
+      "after_hash": "52071d6061c96e4982fd7fdf25f4482205f3d2045f313b9d136c347c96d4c483",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2309,9 +2309,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               }
             ],
@@ -2330,14 +2330,14 @@
         "keyframe_id": "transform.position-0",
         "time_us": 0,
         "value": [
-          -2.398712158203125,
-          -62.39875793457031,
-          3.6154072284698486
+          16.194969177246094,
+          -59.02268981933594,
+          3.5788650512695313
         ]
       },
       "author": "local",
       "base_revision": 23,
-      "before_hash": "4f04f422e54be77bdf26db147be7326826190744f4cb4b877bb5b7494c476957",
+      "before_hash": "b42f6118186f64252a28cd5e69e2f776cb1b819dbe96dbf00ef4c672beeac63d",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2356,8 +2356,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "2c4ba106be23c1bf136b1a76c23fc235bf126657aacd10ecf119e4bdb06702d6",
-      "operation_id": "property.keyframe-101386652-23",
+      "normalized_hash": "4df5f3b2e3c9f8dba8d47aa3587cd2723b1e181a6f73b1961adf1dab44e00175",
+      "operation_id": "property.keyframe-102350260-23",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -2370,9 +2370,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:54.986Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.454Z",
       "active": true,
-      "after_hash": "2750de6e582d8cf1ce87456393c8af0f31888620fb4b2ef02962f86b11cb0b96",
+      "after_hash": "5b5a8ba7cead4b3946afdc887f7c4a3cf76c2d83c68703d9f50c32606e9c6ed2",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2394,7 +2394,7 @@
       },
       "author": "local",
       "base_revision": 24,
-      "before_hash": "cffc5856445cf2034b7261c74c26ec2f27f80d13da1f8f53c1716b7bed3e548c",
+      "before_hash": "52071d6061c96e4982fd7fdf25f4482205f3d2045f313b9d136c347c96d4c483",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2408,7 +2408,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "c291e8f8a020ef979b74e83ec2aa9186ba6cd8c9ed3603f0e5ba249f78701f03",
-      "operation_id": "property.define-101386666-24",
+      "operation_id": "property.define-102350279-24",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -2421,9 +2421,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.001Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.474Z",
       "active": true,
-      "after_hash": "7a121962de306a1c3b17e2c513d90b084757a249661c9832db7aa27a4ce7237a",
+      "after_hash": "e819263ec412e550d171e205aebcf0bdc79a6fcd695e762cffdf61cc301f53c1",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2466,7 +2466,7 @@
       },
       "author": "local",
       "base_revision": 25,
-      "before_hash": "2750de6e582d8cf1ce87456393c8af0f31888620fb4b2ef02962f86b11cb0b96",
+      "before_hash": "5b5a8ba7cead4b3946afdc887f7c4a3cf76c2d83c68703d9f50c32606e9c6ed2",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2486,7 +2486,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "2b7d8cc323cffcc5d7252223d003abfd263ab41eb3409f0760155ae191dc4e48",
-      "operation_id": "property.keyframe-101386680-25",
+      "operation_id": "property.keyframe-102350299-25",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -2499,9 +2499,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.017Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.492Z",
       "active": true,
-      "after_hash": "c492949cad3a63a7cb7a7a3d118b0e6f261b4b86092f9ee1636230fbc206e597",
+      "after_hash": "f24826402c7e0748a728c466fc77ebfdf8d5eadd4e2468c659fe1987df0e2259",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2523,7 +2523,7 @@
       },
       "author": "local",
       "base_revision": 26,
-      "before_hash": "7a121962de306a1c3b17e2c513d90b084757a249661c9832db7aa27a4ce7237a",
+      "before_hash": "e819263ec412e550d171e205aebcf0bdc79a6fcd695e762cffdf61cc301f53c1",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2537,7 +2537,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "b399393f93ba167574d11d10ceb331ed0080052d69c439630904d64d10e5618a",
-      "operation_id": "property.define-101386696-26",
+      "operation_id": "property.define-102350318-26",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -2550,9 +2550,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.034Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.515Z",
       "active": true,
-      "after_hash": "224516be5816d6e40ddcac2dd041a6cfeb4826a9ef6c10fef7db254b32364833",
+      "after_hash": "99c6ee9968e48b4dd6548ce3ed26614b2c296f605ab9b77df941c5707771ba46",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2585,7 +2585,7 @@
       },
       "author": "local",
       "base_revision": 27,
-      "before_hash": "c492949cad3a63a7cb7a7a3d118b0e6f261b4b86092f9ee1636230fbc206e597",
+      "before_hash": "f24826402c7e0748a728c466fc77ebfdf8d5eadd4e2468c659fe1987df0e2259",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2605,7 +2605,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "48364bb06b9e7b991c42f9e7feb5e47c4f42d6352123455d2506fd3305ac0ba2",
-      "operation_id": "property.keyframe-101386711-27",
+      "operation_id": "property.keyframe-102350339-27",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -2618,9 +2618,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.051Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.533Z",
       "active": true,
-      "after_hash": "aed508ba5566790090f4e93269ea8a9be4a49a8cea441adf07b5af119a69e73c",
+      "after_hash": "2ca9bb3a76e6f8e380688a2fed42829b5820ed3d3b10c9b9d875570f4b5ca436",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2652,7 +2652,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -2682,7 +2682,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 0,
@@ -2704,7 +2704,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -2714,7 +2714,7 @@
       },
       "author": "local",
       "base_revision": 28,
-      "before_hash": "224516be5816d6e40ddcac2dd041a6cfeb4826a9ef6c10fef7db254b32364833",
+      "before_hash": "99c6ee9968e48b4dd6548ce3ed26614b2c296f605ab9b77df941c5707771ba46",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2746,7 +2746,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -2764,8 +2764,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "d5d58c46819202567febea764af86e4d92abad43d9398526374a077ab342e9fc",
-      "operation_id": "set-101386730-28",
+      "normalized_hash": "914ca2d9a8e31ac9a2bf4260f2d4076941bf11d4f277f02e9131da2a3a5f9655",
+      "operation_id": "set-102350358-28",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
@@ -2778,9 +2778,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.070Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.554Z",
       "active": true,
-      "after_hash": "516b1554466083c8f77bd46c29239f8771bbd9deefc8664c9f176d3aa6575d62",
+      "after_hash": "8258e8ce468b60cc148831853adc11cb32e2184234e6352d784d98313ffd3a05",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2793,9 +2793,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -2803,9 +2803,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               }
             ],
@@ -2824,14 +2824,14 @@
         "keyframe_id": "transform.position-2000000",
         "time_us": 2000000,
         "value": [
-          -2.398712158203125,
-          -62.39875793457031,
-          3.6154072284698486
+          16.194969177246094,
+          -59.02268981933594,
+          3.5788650512695313
         ]
       },
       "author": "local",
       "base_revision": 29,
-      "before_hash": "aed508ba5566790090f4e93269ea8a9be4a49a8cea441adf07b5af119a69e73c",
+      "before_hash": "2ca9bb3a76e6f8e380688a2fed42829b5820ed3d3b10c9b9d875570f4b5ca436",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2844,9 +2844,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               }
             ],
@@ -2861,8 +2861,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "b21d3b65f9f19c7a6cd5ff0377725dc23a83a1abd4811757053f9f873a2e90be",
-      "operation_id": "property.keyframe-101386749-29",
+      "normalized_hash": "c38ae5b3cc00295134ad1aa7d9764ea64602ecdb4e2306df555d6b700bcb7b42",
+      "operation_id": "property.keyframe-102350380-29",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -2875,9 +2875,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.092Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.573Z",
       "active": true,
-      "after_hash": "935abe2096e9fe56855dc19454ec1eb38ee259030029fe61b34ce83e00d5806b",
+      "after_hash": "77fe238f33f9d133e6d947bcd770e1aba6014852615dfebbdd5bc6cf54463b87",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -2931,7 +2931,7 @@
       },
       "author": "local",
       "base_revision": 30,
-      "before_hash": "516b1554466083c8f77bd46c29239f8771bbd9deefc8664c9f176d3aa6575d62",
+      "before_hash": "8258e8ce468b60cc148831853adc11cb32e2184234e6352d784d98313ffd3a05",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -2963,7 +2963,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "0135b309b69b807cd015f1efb8cd79fb854cbee897887833946d0380af2a9390",
-      "operation_id": "property.keyframe-101386770-30",
+      "operation_id": "property.keyframe-102350399-30",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -2976,9 +2976,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:55.110Z",
+      "accepted_at_utc": "2026-12-18T00:42:30.594Z",
       "active": true,
-      "after_hash": "f41aa574e6bfa850c0ff25bb6536eafb65e49338ded817bf41041c97c92f0a21",
+      "after_hash": "81c35a04fa9f06e0303d0622939ce883c05a6e888ab357c15d5532c444a01879",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3017,7 +3017,7 @@
       },
       "author": "local",
       "base_revision": 31,
-      "before_hash": "935abe2096e9fe56855dc19454ec1eb38ee259030029fe61b34ce83e00d5806b",
+      "before_hash": "77fe238f33f9d133e6d947bcd770e1aba6014852615dfebbdd5bc6cf54463b87",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3044,7 +3044,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "13960715b704f079a6d2820042fb6570cb50e163159f99dfac6efc6673ef6347",
-      "operation_id": "property.keyframe-101386788-31",
+      "operation_id": "property.keyframe-102350420-31",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3057,9 +3057,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:56.563Z",
+      "accepted_at_utc": "2026-12-18T00:42:31.997Z",
       "active": true,
-      "after_hash": "0a9b31e7d5e8fdaf66027247fda63b7b59de89c7b9a025ff383a50be74387f89",
+      "after_hash": "f54cfcca821d036601677b04c1d92f264c65c43788d6bf92abf39429a44a6307",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3072,9 +3072,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -3082,9 +3082,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -1.898712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.694969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               }
             ],
@@ -3103,14 +3103,14 @@
         "keyframe_id": "transform.position-2000000",
         "time_us": 2000000,
         "value": [
-          -1.898712158203125,
-          -62.39875793457031,
-          3.6154072284698486
+          16.694969177246094,
+          -59.02268981933594,
+          3.5788650512695313
         ]
       },
       "author": "local",
       "base_revision": 32,
-      "before_hash": "f41aa574e6bfa850c0ff25bb6536eafb65e49338ded817bf41041c97c92f0a21",
+      "before_hash": "81c35a04fa9f06e0303d0622939ce883c05a6e888ab357c15d5532c444a01879",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3123,9 +3123,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -3133,9 +3133,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               }
             ],
@@ -3150,8 +3150,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "161cbb13cdfbae23dc0e83726ddfdc0c7d2b71874228eda1adc02aa462b9aaa8",
-      "operation_id": "property.keyframe-101388241-32",
+      "normalized_hash": "e20e20167ef98ca35f8f90bf8a45880be4437d82595321a932ccdcb47ace30d9",
+      "operation_id": "property.keyframe-102351817-32",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3164,9 +3164,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:58.190Z",
+      "accepted_at_utc": "2026-12-18T00:42:33.601Z",
       "active": true,
-      "after_hash": "23be68047143a53d3e3a7fc544832f5e1d9241dd5ca4bb4304dbceb4431fb01c",
+      "after_hash": "68b0cb079970f5a5d00bb985ed5a40c7cda6e15ae00d77068ad49fb799400fc4",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3205,7 +3205,7 @@
       },
       "author": "local",
       "base_revision": 33,
-      "before_hash": "0a9b31e7d5e8fdaf66027247fda63b7b59de89c7b9a025ff383a50be74387f89",
+      "before_hash": "f54cfcca821d036601677b04c1d92f264c65c43788d6bf92abf39429a44a6307",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3238,7 +3238,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "4dbdc994fe5a578ba0c867afd76b35655f6eaf5e5de91894fba9f33c349a4996",
-      "operation_id": "property.keyframe-101389869-33",
+      "operation_id": "property.keyframe-102353419-33",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3251,9 +3251,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:06:59.680Z",
+      "accepted_at_utc": "2026-12-18T00:42:35.028Z",
       "active": true,
-      "after_hash": "24eb239c3a6391b8341c241e1d6b84eef89550ac5f48e0e812237892616f6699",
+      "after_hash": "3a171b5f2d82e1311ddad8a8b7ef88bc79c9856e4028920c29374ea1c565c783",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3307,7 +3307,7 @@
       },
       "author": "local",
       "base_revision": 34,
-      "before_hash": "23be68047143a53d3e3a7fc544832f5e1d9241dd5ca4bb4304dbceb4431fb01c",
+      "before_hash": "68b0cb079970f5a5d00bb985ed5a40c7cda6e15ae00d77068ad49fb799400fc4",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3350,7 +3350,7 @@
       "client_id": "lua-video-editor",
       "interface": "lua",
       "normalized_hash": "56d84feed589dac07dc507531b0303bc3f4cc87a91523afb024f8c0ce8d823f8",
-      "operation_id": "property.keyframe-101391358-34",
+      "operation_id": "property.keyframe-102354849-34",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3363,9 +3363,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:03.679Z",
+      "accepted_at_utc": "2026-12-18T00:42:39.608Z",
       "active": true,
-      "after_hash": "335ebef790d77a3b538ea752f3201246a8540902b54a4e52cfb4eb255e0e961e",
+      "after_hash": "cd21559a7bdb14ee2c963cdc7940c3d3e9cf6f8c27d3bc5b0d1fbb72f20c1b92",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3387,7 +3387,7 @@
       },
       "author": "local",
       "base_revision": 35,
-      "before_hash": "24eb239c3a6391b8341c241e1d6b84eef89550ac5f48e0e812237892616f6699",
+      "before_hash": "3a171b5f2d82e1311ddad8a8b7ef88bc79c9856e4028920c29374ea1c565c783",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3401,7 +3401,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "6f0b3e56c107173a75565822c7557bf265afc70dcaa1fc198e54f23db716ab80",
-      "operation_id": "rpcw-101395358-1",
+      "operation_id": "rpcw-102359433-1",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -3414,9 +3414,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:03.694Z",
+      "accepted_at_utc": "2026-12-18T00:42:39.638Z",
       "active": true,
-      "after_hash": "63b9ef0a5ffe0e83fdb115d7fefb6093ae1c555a6612844b4f742ce1032d4a69",
+      "after_hash": "2dbc13839648bb058dc3249d7aac24af852b35256c604172d074d43fc54aeb4d",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3450,7 +3450,7 @@
       },
       "author": "local",
       "base_revision": 36,
-      "before_hash": "335ebef790d77a3b538ea752f3201246a8540902b54a4e52cfb4eb255e0e961e",
+      "before_hash": "cd21559a7bdb14ee2c963cdc7940c3d3e9cf6f8c27d3bc5b0d1fbb72f20c1b92",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3470,7 +3470,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "08472a29fb0e5b0fe5db5e613201a84a124334b420c08d97695a369a5e774469",
-      "operation_id": "rpcw-101395373-2",
+      "operation_id": "rpcw-102359462-2",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3483,9 +3483,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:03.707Z",
+      "accepted_at_utc": "2026-12-18T00:42:39.673Z",
       "active": true,
-      "after_hash": "aa475f963f64322ed435fd0fb27b793e19fd0cad8c8431afc1dd13bd759e7f41",
+      "after_hash": "42a322edde70f2fcba70466dc47eaeac22960a08204caf9b3ce2592b1bba4ab5",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3507,7 +3507,7 @@
       },
       "author": "local",
       "base_revision": 37,
-      "before_hash": "63b9ef0a5ffe0e83fdb115d7fefb6093ae1c555a6612844b4f742ce1032d4a69",
+      "before_hash": "2dbc13839648bb058dc3249d7aac24af852b35256c604172d074d43fc54aeb4d",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3521,7 +3521,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "1472b6a6eb5d3e276a4b71c455883d8b4a0111480f79b187605641c4d373fdd0",
-      "operation_id": "rpcw-101395387-3",
+      "operation_id": "rpcw-102359498-3",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -3534,9 +3534,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:03.723Z",
+      "accepted_at_utc": "2026-12-18T00:42:39.700Z",
       "active": true,
-      "after_hash": "c5304eb486e08577882a4c486836fa31d1feae4f06bf424199dc265bff37c6f3",
+      "after_hash": "47ada5961b14ffa7a70894efe4133cac1d281f6ce04c5640f7e071176c727bb7",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3578,7 +3578,7 @@
       },
       "author": "local",
       "base_revision": 38,
-      "before_hash": "aa475f963f64322ed435fd0fb27b793e19fd0cad8c8431afc1dd13bd759e7f41",
+      "before_hash": "42a322edde70f2fcba70466dc47eaeac22960a08204caf9b3ce2592b1bba4ab5",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3598,7 +3598,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "80e56004ffb00389af6ec90aa5c8a82845a25106e465fb2463e1e59cdd230499",
-      "operation_id": "rpcw-101395402-4",
+      "operation_id": "rpcw-102359525-4",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3611,9 +3611,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:05.044Z",
+      "accepted_at_utc": "2026-12-18T00:42:41.422Z",
       "active": true,
-      "after_hash": "67691a6cf53ab5630119cc9df72d52943bcf333b5051932fd4a56d68ce7d816d",
+      "after_hash": "36abceeb5fc62b0f6a4884aad80ec8dc7a90446533a1ad6f256d7b22d5d2ee7d",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3635,7 +3635,7 @@
       },
       "author": "local",
       "base_revision": 39,
-      "before_hash": "c5304eb486e08577882a4c486836fa31d1feae4f06bf424199dc265bff37c6f3",
+      "before_hash": "47ada5961b14ffa7a70894efe4133cac1d281f6ce04c5640f7e071176c727bb7",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3649,7 +3649,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "b2fc0903c9945de6807e87a7f2b0db03e12454fd18c35ecfe01a2967a4fbce94",
-      "operation_id": "rpcw-101396723-5",
+      "operation_id": "rpcw-102361247-5",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -3662,9 +3662,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:05.061Z",
+      "accepted_at_utc": "2026-12-18T00:42:41.444Z",
       "active": true,
-      "after_hash": "8ae29b9b2b3f7cf736562cf2c24b6d2e2f9661f6b8d0286afc6164378c79618e",
+      "after_hash": "4e9f768ad9cf1722f377baa2d2a0048617fc4ed22488eb11cbf5722332740450",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3677,9 +3677,9 @@
                 "interpolation": "constant",
                 "time_us": 0,
                 "value": [
-                  0.6012878268957138,
-                  -66.3379898071289,
-                  2.309999942779541
+                  19.195316314697266,
+                  -62.8650016784668,
+                  2.304999828338623
                 ]
               }
             ],
@@ -3699,14 +3699,14 @@
         "replace": true,
         "time_us": 0,
         "value": [
-          0.6012878268957138,
-          -66.3379898071289,
-          2.309999942779541
+          19.195316314697266,
+          -62.8650016784668,
+          2.304999828338623
         ]
       },
       "author": "local",
       "base_revision": 40,
-      "before_hash": "67691a6cf53ab5630119cc9df72d52943bcf333b5051932fd4a56d68ce7d816d",
+      "before_hash": "36abceeb5fc62b0f6a4884aad80ec8dc7a90446533a1ad6f256d7b22d5d2ee7d",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3725,8 +3725,8 @@
       },
       "client_id": "console",
       "interface": "replay_world",
-      "normalized_hash": "a9bfc557b7e64938c56b74cffedd70e2f7c03a7afff2eaee644f86400d684e60",
-      "operation_id": "rpcw-101396740-6",
+      "normalized_hash": "375923f94fff01c7806e95a3ac57c573bfa17c6c8646fe8c510efb4fa5bf9019",
+      "operation_id": "rpcw-102361268-6",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3739,9 +3739,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:06.552Z",
+      "accepted_at_utc": "2026-12-18T00:42:42.782Z",
       "active": true,
-      "after_hash": "84aacac9bdd6268385849213ba56e94ef6679bc4bd6fe1ff25f4f1019b6cc5cd",
+      "after_hash": "5b783ac16265680e9e387df69ca9841ab546d4993ce41c54b1e9b4e9d6bf11e4",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3763,7 +3763,7 @@
       },
       "author": "local",
       "base_revision": 41,
-      "before_hash": "8ae29b9b2b3f7cf736562cf2c24b6d2e2f9661f6b8d0286afc6164378c79618e",
+      "before_hash": "4e9f768ad9cf1722f377baa2d2a0048617fc4ed22488eb11cbf5722332740450",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3777,7 +3777,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "d83c9b028c9f2143031bd983adccd4882978db14e27a9a7a7b0489a5a44e8056",
-      "operation_id": "rpcw-101398230-7",
+      "operation_id": "rpcw-102362606-7",
       "operation_type": "property.define",
       "principal_id": "local",
       "redone_by": "",
@@ -3790,9 +3790,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:06.572Z",
+      "accepted_at_utc": "2026-12-18T00:42:42.804Z",
       "active": true,
-      "after_hash": "bccdc11d1244a191dbcacbdae5f9f93026a91aa1c9e28f04df6c9b40929c3ac4",
+      "after_hash": "0b218d2b11f1a7acc4414c3eb3e0bd4350a88e625e92bc7f2e2bb53250d28035",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3826,7 +3826,7 @@
       },
       "author": "local",
       "base_revision": 42,
-      "before_hash": "84aacac9bdd6268385849213ba56e94ef6679bc4bd6fe1ff25f4f1019b6cc5cd",
+      "before_hash": "5b783ac16265680e9e387df69ca9841ab546d4993ce41c54b1e9b4e9d6bf11e4",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3846,7 +3846,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "8c20a5278fdd9183048accc59ae0c46a533cf3c07b982a5144b4d1d5d9e4e4b2",
-      "operation_id": "rpcw-101398250-8",
+      "operation_id": "rpcw-102362630-8",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3859,9 +3859,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:07.957Z",
+      "accepted_at_utc": "2026-12-18T00:42:43.948Z",
       "active": true,
-      "after_hash": "64e2f0be0d13e60fabb2979638f1b58b672a30a0e007e0817f6ef2ffe599688d",
+      "after_hash": "7076fc7cd3ff96c20b47138e686024ae5538184cf276ca3e0166a9907fb54da1",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3895,7 +3895,7 @@
       },
       "author": "local",
       "base_revision": 43,
-      "before_hash": "bccdc11d1244a191dbcacbdae5f9f93026a91aa1c9e28f04df6c9b40929c3ac4",
+      "before_hash": "0b218d2b11f1a7acc4414c3eb3e0bd4350a88e625e92bc7f2e2bb53250d28035",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -3922,7 +3922,7 @@
       "client_id": "console",
       "interface": "replay_world",
       "normalized_hash": "dcbbd646235d0c21036db47128ad5b4c71d962f8c800ff53ef9fe99443854ee8",
-      "operation_id": "rpcw-101399636-9",
+      "operation_id": "rpcw-102363771-9",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -3935,9 +3935,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:10.556Z",
+      "accepted_at_utc": "2026-12-18T00:42:46.360Z",
       "active": true,
-      "after_hash": "b056586417a8f8a2123651b5c2352926f765871c6bb4eb0cc44fd07071aaaafd",
+      "after_hash": "c2966ee41dfe5394d3321c37cb20116586dc15f2adbc0284dc8204ee4342a1e8",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -3950,9 +3950,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -3960,9 +3960,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -1.843988947511757,
-                  -62.70910876380324,
-                  3.6709746020451606
+                  16.74969238793746,
+                  -59.33304064856887,
+                  3.634432424844843
                 ]
               }
             ],
@@ -3981,14 +3981,14 @@
         "keyframe_id": "transform.position-2000000",
         "time_us": 2000000,
         "value": [
-          -1.843988947511757,
-          -62.70910876380324,
-          3.6709746020451606
+          16.74969238793746,
+          -59.33304064856887,
+          3.634432424844843
         ]
       },
       "author": "local",
       "base_revision": 44,
-      "before_hash": "64e2f0be0d13e60fabb2979638f1b58b672a30a0e007e0817f6ef2ffe599688d",
+      "before_hash": "7076fc7cd3ff96c20b47138e686024ae5538184cf276ca3e0166a9907fb54da1",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4001,9 +4001,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -4011,9 +4011,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -1.898712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.694969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               }
             ],
@@ -4028,8 +4028,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "394ed0858b637431fc47eb95227e8078d21aaba0725f12bdb95f5f77f752c311",
-      "operation_id": "property.keyframe-101402234-35",
+      "normalized_hash": "2cc6245d92b1c174f4e0fdc0b67457562b25c72343caab76a7d00348fe16693b",
+      "operation_id": "property.keyframe-102366180-35",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -4042,9 +4042,9 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:10.638Z",
+      "accepted_at_utc": "2026-12-18T00:42:46.461Z",
       "active": true,
-      "after_hash": "c4d2aad7c4188f4d7797dbae5957f2e977b0f77a21bed46fe4e12f2e93f0f172",
+      "after_hash": "6a262c357414732a817a7dddbad7fb996e8c89e7255fb4d2ae6ab3301d0dab33",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4057,9 +4057,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -4067,9 +4067,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -1.789265736820389,
-                  -63.019459593036174,
-                  3.7265419756204725
+                  16.80441559862883,
+                  -59.6433914778018,
+                  3.689999798420155
                 ]
               }
             ],
@@ -4088,14 +4088,14 @@
         "keyframe_id": "transform.position-2000000",
         "time_us": 2000000,
         "value": [
-          -1.789265736820389,
-          -63.019459593036174,
-          3.7265419756204725
+          16.80441559862883,
+          -59.6433914778018,
+          3.689999798420155
         ]
       },
       "author": "local",
       "base_revision": 45,
-      "before_hash": "b056586417a8f8a2123651b5c2352926f765871c6bb4eb0cc44fd07071aaaafd",
+      "before_hash": "c2966ee41dfe5394d3321c37cb20116586dc15f2adbc0284dc8204ee4342a1e8",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4108,9 +4108,9 @@
                 "interpolation": "linear",
                 "time_us": 0,
                 "value": [
-                  -2.398712158203125,
-                  -62.39875793457031,
-                  3.6154072284698486
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
                 ]
               },
               {
@@ -4118,9 +4118,9 @@
                 "interpolation": "linear",
                 "time_us": 2000000,
                 "value": [
-                  -1.843988947511757,
-                  -62.70910876380324,
-                  3.6709746020451606
+                  16.74969238793746,
+                  -59.33304064856887,
+                  3.634432424844843
                 ]
               }
             ],
@@ -4135,8 +4135,8 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "e8490032380ee896f689b3d86b8da31be3581d243795a2d754dd9ab16ce294d8",
-      "operation_id": "property.keyframe-101402316-36",
+      "normalized_hash": "6597232c4e665d37ce7d130ecd1cca80728d25571634de85d731ae932cadc796",
+      "operation_id": "property.keyframe-102366283-36",
       "operation_type": "property.keyframe",
       "principal_id": "local",
       "redone_by": "",
@@ -4149,9 +4149,651 @@
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:13.894Z",
+      "accepted_at_utc": "2026-12-18T00:42:46.564Z",
       "active": true,
-      "after_hash": "d05fa3fb32a984e5b530bad8d6d1e7bef2efceb39abdc8fe7576b1253bc33d70",
+      "after_hash": "e1c0e96536480877ae0fd448dd5f2e2b6803654d9677d6e69d9e7d23483de3cb",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.859138809320196,
+                  -59.95374230703473,
+                  3.745567171995467
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "args": {
+        "action": "update",
+        "interpolation": "linear",
+        "keyframe_id": "transform.position-2000000",
+        "time_us": 2000000,
+        "value": [
+          16.859138809320196,
+          -59.95374230703473,
+          3.745567171995467
+        ]
+      },
+      "author": "local",
+      "base_revision": 46,
+      "before_hash": "6a262c357414732a817a7dddbad7fb996e8c89e7255fb4d2ae6ab3301d0dab33",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.80441559862883,
+                  -59.6433914778018,
+                  3.689999798420155
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "a373a50bb66051cc724024fcd1d1f7613accf48d069496a77163548d143e7238",
+      "operation_id": "property.keyframe-102366383-37",
+      "operation_type": "property.keyframe",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 47,
+      "server_seq": 46,
+      "session_id": "video-editor",
+      "target_object_id": "camera-main",
+      "target_property": "transform.position",
+      "tick": 48,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-18T00:42:46.669Z",
+      "active": true,
+      "after_hash": "f5dbb58cabf9543492e6d54419a19308fd1da0ad6eb9f76cf4401bce4fc34986",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.913862020011564,
+                  -60.26409313626766,
+                  3.801134545570779
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "args": {
+        "action": "update",
+        "interpolation": "linear",
+        "keyframe_id": "transform.position-2000000",
+        "time_us": 2000000,
+        "value": [
+          16.913862020011564,
+          -60.26409313626766,
+          3.801134545570779
+        ]
+      },
+      "author": "local",
+      "base_revision": 47,
+      "before_hash": "e1c0e96536480877ae0fd448dd5f2e2b6803654d9677d6e69d9e7d23483de3cb",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.859138809320196,
+                  -59.95374230703473,
+                  3.745567171995467
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "843a4b0f799f2152f2a6026a0cc318da6ecc4f4164c9c800ef2e7c258f4c0a64",
+      "operation_id": "property.keyframe-102366490-38",
+      "operation_type": "property.keyframe",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 48,
+      "server_seq": 47,
+      "session_id": "video-editor",
+      "target_object_id": "camera-main",
+      "target_property": "transform.position",
+      "tick": 49,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-18T00:42:46.770Z",
+      "active": true,
+      "after_hash": "6173032eee835eabf8a9fd098c3a14ae134c8d49aba6348ac6ebe191dde611a3",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.96858523070293,
+                  -60.57444396550059,
+                  3.856701919146091
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "args": {
+        "action": "update",
+        "interpolation": "linear",
+        "keyframe_id": "transform.position-2000000",
+        "time_us": 2000000,
+        "value": [
+          16.96858523070293,
+          -60.57444396550059,
+          3.856701919146091
+        ]
+      },
+      "author": "local",
+      "base_revision": 48,
+      "before_hash": "f5dbb58cabf9543492e6d54419a19308fd1da0ad6eb9f76cf4401bce4fc34986",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.913862020011564,
+                  -60.26409313626766,
+                  3.801134545570779
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "c3e58392cc2e1353f1b6c1d013c52ab27d7d88c39cd817be71bc0ccd30d880a3",
+      "operation_id": "property.keyframe-102366593-39",
+      "operation_type": "property.keyframe",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 49,
+      "server_seq": 48,
+      "session_id": "video-editor",
+      "target_object_id": "camera-main",
+      "target_property": "transform.position",
+      "tick": 50,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-18T00:42:46.856Z",
+      "active": true,
+      "after_hash": "3d86c9fe25606de7877fc15d959186f8a0405d1eb9db670a37d66a72efb9bc01",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  17.0233084413943,
+                  -60.88479479473352,
+                  3.912269292721403
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "args": {
+        "action": "update",
+        "interpolation": "linear",
+        "keyframe_id": "transform.position-2000000",
+        "time_us": 2000000,
+        "value": [
+          17.0233084413943,
+          -60.88479479473352,
+          3.912269292721403
+        ]
+      },
+      "author": "local",
+      "base_revision": 49,
+      "before_hash": "6173032eee835eabf8a9fd098c3a14ae134c8d49aba6348ac6ebe191dde611a3",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  16.96858523070293,
+                  -60.57444396550059,
+                  3.856701919146091
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "dcfcf648a4283627468b606cb6bf266f8fe86bcee06fbc9baedd8de9b1e5bbf4",
+      "operation_id": "property.keyframe-102366678-40",
+      "operation_type": "property.keyframe",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 50,
+      "server_seq": 49,
+      "session_id": "video-editor",
+      "target_object_id": "camera-main",
+      "target_property": "transform.position",
+      "tick": 51,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-18T00:42:46.945Z",
+      "active": true,
+      "after_hash": "bb05ca4cfff03f5f2f49492aa4100906dd7171b50c171dafce6b96cff7bc5f8a",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  17.078031652085667,
+                  -61.195145623966454,
+                  3.967836666296715
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "args": {
+        "action": "update",
+        "interpolation": "linear",
+        "keyframe_id": "transform.position-2000000",
+        "time_us": 2000000,
+        "value": [
+          17.078031652085667,
+          -61.195145623966454,
+          3.967836666296715
+        ]
+      },
+      "author": "local",
+      "base_revision": 50,
+      "before_hash": "3d86c9fe25606de7877fc15d959186f8a0405d1eb9db670a37d66a72efb9bc01",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  17.0233084413943,
+                  -60.88479479473352,
+                  3.912269292721403
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "5f89921f90c2d0a5e22e6419ab24f4c18a13a79ece648a54d7535c42d11286e8",
+      "operation_id": "property.keyframe-102366764-41",
+      "operation_type": "property.keyframe",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 51,
+      "server_seq": 50,
+      "session_id": "video-editor",
+      "target_object_id": "camera-main",
+      "target_property": "transform.position",
+      "tick": 52,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-18T00:42:47.035Z",
+      "active": true,
+      "after_hash": "23a5f55d2c64c3f08e24d9ae1cee18bfc735eedb6fde0df64c9dcb9c7e01f2e6",
+      "after_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  17.132754862777034,
+                  -61.505496453199385,
+                  4.023404039872027
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "args": {
+        "action": "update",
+        "interpolation": "linear",
+        "keyframe_id": "transform.position-2000000",
+        "time_us": 2000000,
+        "value": [
+          17.132754862777034,
+          -61.505496453199385,
+          4.023404039872027
+        ]
+      },
+      "author": "local",
+      "base_revision": 51,
+      "before_hash": "bb05ca4cfff03f5f2f49492aa4100906dd7171b50c171dafce6b96cff7bc5f8a",
+      "before_touched": {
+        "assets": {},
+        "audio": {},
+        "objects": {},
+        "properties": {
+          "camera-main/transform.position": {
+            "keyframes": [
+              {
+                "id": "transform.position-0",
+                "interpolation": "linear",
+                "time_us": 0,
+                "value": [
+                  16.194969177246094,
+                  -59.02268981933594,
+                  3.5788650512695313
+                ]
+              },
+              {
+                "id": "transform.position-2000000",
+                "interpolation": "linear",
+                "time_us": 2000000,
+                "value": [
+                  17.078031652085667,
+                  -61.195145623966454,
+                  3.967836666296715
+                ]
+              }
+            ],
+            "property": "transform.position",
+            "schema_version": 1,
+            "target_id": "camera-main",
+            "type": "position"
+          }
+        },
+        "renders": {},
+        "timelines": {}
+      },
+      "client_id": "lua-video-editor",
+      "interface": "lua",
+      "normalized_hash": "0d1013258889b1e5e5ef458591d0507255a6097d3dda0b8e27aa2e33e5da5127",
+      "operation_id": "property.keyframe-102366858-42",
+      "operation_type": "property.keyframe",
+      "principal_id": "local",
+      "redone_by": "",
+      "revision": 52,
+      "server_seq": 51,
+      "session_id": "video-editor",
+      "target_object_id": "camera-main",
+      "target_property": "transform.position",
+      "tick": 53,
+      "undone_by": ""
+    },
+    {
+      "accepted_at_utc": "2026-12-18T00:42:49.542Z",
+      "active": true,
+      "after_hash": "6a25e3f865d411f84cf4cd3b28568698e54ef8b66e51ebad86031dc1dbbd9d75",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4183,7 +4825,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -4213,7 +4855,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 0,
@@ -4235,7 +4877,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -4244,8 +4886,8 @@
         ]
       },
       "author": "local",
-      "base_revision": 46,
-      "before_hash": "c4d2aad7c4188f4d7797dbae5957f2e977b0f77a21bed46fe4e12f2e93f0f172",
+      "base_revision": 52,
+      "before_hash": "23a5f55d2c64c3f08e24d9ae1cee18bfc735eedb6fde0df64c9dcb9c7e01f2e6",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4277,7 +4919,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -4295,23 +4937,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "0c6a54a55ed50899c3ded5766f8b37a1ea6a9b965649adf40c79e13122150fba",
-      "operation_id": "set-101405572-37",
+      "normalized_hash": "b62e7fed274b000402e76a9e83d735f901ee433edb4b8a3700aad04ad853eeb7",
+      "operation_id": "set-102369366-43",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 47,
-      "server_seq": 46,
+      "revision": 53,
+      "server_seq": 52,
       "session_id": "video-editor",
       "target_object_id": "c09_composition",
       "target_property": "layers",
-      "tick": 48,
+      "tick": 54,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:15.537Z",
+      "accepted_at_utc": "2026-12-18T00:42:50.974Z",
       "active": true,
-      "after_hash": "c4d2aad7c4188f4d7797dbae5957f2e977b0f77a21bed46fe4e12f2e93f0f172",
+      "after_hash": "23a5f55d2c64c3f08e24d9ae1cee18bfc735eedb6fde0df64c9dcb9c7e01f2e6",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4343,7 +4985,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -4373,7 +5015,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 0,
@@ -4395,7 +5037,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -4404,8 +5046,8 @@
         ]
       },
       "author": "local",
-      "base_revision": 47,
-      "before_hash": "d05fa3fb32a984e5b530bad8d6d1e7bef2efceb39abdc8fe7576b1253bc33d70",
+      "base_revision": 53,
+      "before_hash": "6a25e3f865d411f84cf4cd3b28568698e54ef8b66e51ebad86031dc1dbbd9d75",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4437,7 +5079,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -4455,23 +5097,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "ae8db5e41cce3c507fba6aca6f0a1a6b9abc987f0ac0fbaa9a515dbd0bdf4144",
-      "operation_id": "set-101407216-38",
+      "normalized_hash": "ec3207250a82275ade62a7da1a048678a5034831fc5cc82d193093a7040d754d",
+      "operation_id": "set-102370799-44",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 48,
-      "server_seq": 47,
+      "revision": 54,
+      "server_seq": 53,
       "session_id": "video-editor",
       "target_object_id": "c09_composition",
       "target_property": "layers",
-      "tick": 49,
+      "tick": 55,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:21.540Z",
+      "accepted_at_utc": "2026-12-18T00:43:02.038Z",
       "active": true,
-      "after_hash": "7963451a4db7d7c8abc4f1874b0f6c8425d7a465e6d7967f69b2f5984e229e7e",
+      "after_hash": "8305a1ab8b17a3e9ec61a292ecf664450f0420146ea5142e457eb7dd1b5d52aa",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4527,8 +5169,8 @@
         "track_id": "video"
       },
       "author": "local",
-      "base_revision": 48,
-      "before_hash": "c4d2aad7c4188f4d7797dbae5957f2e977b0f77a21bed46fe4e12f2e93f0f172",
+      "base_revision": 54,
+      "before_hash": "23a5f55d2c64c3f08e24d9ae1cee18bfc735eedb6fde0df64c9dcb9c7e01f2e6",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4575,23 +5217,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "acc5a94f6e234afdddf6e33b5493cb42d633198a8df7e3c44e2646d5c3a859d4",
-      "operation_id": "timeline.clip-101413217-39",
+      "normalized_hash": "d232a4c6423b58f7736193cfafcd7060549f39dc48c2d0361f44703aa3eddf16",
+      "operation_id": "timeline.clip-102381863-45",
       "operation_type": "timeline.clip",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 49,
-      "server_seq": 48,
+      "revision": 55,
+      "server_seq": 54,
       "session_id": "video-editor",
       "target_object_id": "clip1",
       "target_property": "",
-      "tick": 50,
+      "tick": 56,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:21.558Z",
+      "accepted_at_utc": "2026-12-18T00:43:02.056Z",
       "active": true,
-      "after_hash": "1f7fe6b54d940fdc286a82bfe1c032b954c7bba23346654cb6f0368128f0b4ba",
+      "after_hash": "b160cbdf61b24422e3b21a8b8ace1fd44cbaa13d293962ae4447efba766de587",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4646,8 +5288,8 @@
         }
       },
       "author": "local",
-      "base_revision": 49,
-      "before_hash": "7963451a4db7d7c8abc4f1874b0f6c8425d7a465e6d7967f69b2f5984e229e7e",
+      "base_revision": 55,
+      "before_hash": "8305a1ab8b17a3e9ec61a292ecf664450f0420146ea5142e457eb7dd1b5d52aa",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4660,23 +5302,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "522f062774b9cc7b6780b63e289f9ead4597004f8c57ee88a6af0085e4995651",
-      "operation_id": "create-101413236-40",
+      "normalized_hash": "0f0c1e8aef07cd23358c0f15dcad05ae807db815f81d68e39338fd3db6c18019",
+      "operation_id": "create-102381881-46",
       "operation_type": "create",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 50,
-      "server_seq": 49,
+      "revision": 56,
+      "server_seq": 55,
       "session_id": "video-editor",
       "target_object_id": "clip2",
       "target_property": "",
-      "tick": 51,
+      "tick": 57,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:21.577Z",
+      "accepted_at_utc": "2026-12-18T00:43:02.077Z",
       "active": true,
-      "after_hash": "4f738840c7ebe380a9ace6af011d7108894af9f07494833440339201cb4f73ad",
+      "after_hash": "80b7c294d2d869e79f93b034dce1beebc583e81ff07e9495ce0001c9d7b6aa0f",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4740,8 +5382,8 @@
         "track_id": "video"
       },
       "author": "local",
-      "base_revision": 50,
-      "before_hash": "1f7fe6b54d940fdc286a82bfe1c032b954c7bba23346654cb6f0368128f0b4ba",
+      "base_revision": 56,
+      "before_hash": "b160cbdf61b24422e3b21a8b8ace1fd44cbaa13d293962ae4447efba766de587",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4788,23 +5430,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "80329d9b18ebe2f6fd0e6ba07f067f239ed34bf99f5014e46baab4db8c18f04a",
-      "operation_id": "timeline.clip-101413254-41",
+      "normalized_hash": "5afced50dac101087c60b8c5fcc0e8071f4b38aaaa01e8bef3328367a41af461",
+      "operation_id": "timeline.clip-102381902-47",
       "operation_type": "timeline.clip",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 51,
-      "server_seq": 50,
+      "revision": 57,
+      "server_seq": 56,
       "session_id": "video-editor",
       "target_object_id": "clip2",
       "target_property": "",
-      "tick": 52,
+      "tick": 58,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:21.600Z",
+      "accepted_at_utc": "2026-12-18T00:43:02.098Z",
       "active": true,
-      "after_hash": "f9bbbb35d93d9e5b7f23d42e4a557bc58ac2fe78a96c66715ec3a3f87b662698",
+      "after_hash": "beefacbd487b56f6dd34ef7b3f60acd7fb6ff2469d1cda3b4f8ad231f3e44979",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -4836,7 +5478,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -4855,7 +5497,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 2000000,
                   "speed": "1",
                   "start_us": 2000000,
@@ -4885,7 +5527,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 0,
           "speed": "1",
           "start_us": 0,
@@ -4904,7 +5546,7 @@
             "x": 0,
             "y": 0
           },
-          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+          "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
           "source_start_us": 2000000,
           "speed": "1",
           "start_us": 2000000,
@@ -4926,7 +5568,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 0,
             "speed": "1",
             "start_us": 0,
@@ -4945,7 +5587,7 @@
               "x": 0,
               "y": 0
             },
-            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+            "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
             "source_start_us": 2000000,
             "speed": "1",
             "start_us": 2000000,
@@ -4954,8 +5596,8 @@
         ]
       },
       "author": "local",
-      "base_revision": 51,
-      "before_hash": "4f738840c7ebe380a9ace6af011d7108894af9f07494833440339201cb4f73ad",
+      "base_revision": 57,
+      "before_hash": "80b7c294d2d869e79f93b034dce1beebc583e81ff07e9495ce0001c9d7b6aa0f",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -4987,7 +5629,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -5005,23 +5647,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "7f6ecd9d59e0eafeb902c08c8f116cab2e633c75075c58a6038f4882143dcac3",
-      "operation_id": "set-101413277-42",
+      "normalized_hash": "8213ab8ae1fa64698eccfb1ef6ec7efaf9089c354e943d8499c1bfa5602aa611",
+      "operation_id": "set-102381923-48",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 52,
-      "server_seq": 51,
+      "revision": 58,
+      "server_seq": 57,
       "session_id": "video-editor",
       "target_object_id": "c09_composition",
       "target_property": "layers",
-      "tick": 53,
+      "tick": 59,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:23.681Z",
+      "accepted_at_utc": "2026-12-18T00:43:03.994Z",
       "active": true,
-      "after_hash": "99ca44bbd4ab5de082a2db2079c5c7697307fdca5d46cefb448d500b73e5e76d",
+      "after_hash": "48fb3596f850c49f321f8b674948597e8008125424c3fe13231ea2caa667b5a0",
       "after_touched": {
         "assets": {},
         "audio": {
@@ -5063,8 +5705,8 @@
         "path": "docs/evidence/creative-c07/c07_music.wav"
       },
       "author": "local",
-      "base_revision": 52,
-      "before_hash": "f9bbbb35d93d9e5b7f23d42e4a557bc58ac2fe78a96c66715ec3a3f87b662698",
+      "base_revision": 58,
+      "before_hash": "beefacbd487b56f6dd34ef7b3f60acd7fb6ff2469d1cda3b4f8ad231f3e44979",
       "before_touched": {
         "assets": {},
         "audio": {
@@ -5079,23 +5721,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "a0c9ce1b05a710ef1d04d982c9635a1b5f15d5e4b50393f5865a1220cbc9a2a6",
-      "operation_id": "audio.import-101415329-43",
+      "normalized_hash": "52781adce50111aabd0813b48a61e7060980886611cf0cde37f519c4b97297a8",
+      "operation_id": "audio.import-102383791-49",
       "operation_type": "audio.import",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 53,
-      "server_seq": 52,
+      "revision": 59,
+      "server_seq": 58,
       "session_id": "video-editor",
       "target_object_id": "music1",
       "target_property": "",
-      "tick": 54,
+      "tick": 60,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:23.706Z",
+      "accepted_at_utc": "2026-12-18T00:43:04.016Z",
       "active": true,
-      "after_hash": "e43db4e914fc534722c984428caacec58efdc49a86d087039ff32a5c29ae87d0",
+      "after_hash": "c7dc5815415ae91e12c3eccbecdb9e97a0c3cb8ed955482d48c19c868a4a59e5",
       "after_touched": {
         "assets": {},
         "audio": {
@@ -5188,8 +5830,8 @@
         "volume": 1
       },
       "author": "local",
-      "base_revision": 53,
-      "before_hash": "99ca44bbd4ab5de082a2db2079c5c7697307fdca5d46cefb448d500b73e5e76d",
+      "base_revision": 59,
+      "before_hash": "48fb3596f850c49f321f8b674948597e8008125424c3fe13231ea2caa667b5a0",
       "before_touched": {
         "assets": {},
         "audio": {
@@ -5246,23 +5888,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "94105a9441e2d23d3693850f1accdcaf841352906bc186f6d4c5aec009bfede7",
-      "operation_id": "audio.clip-101415384-44",
+      "normalized_hash": "4cb4c245f97107d124961ac2477a9991353010533b1eff12520722212b2c012f",
+      "operation_id": "audio.clip-102383840-50",
       "operation_type": "audio.clip",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 54,
-      "server_seq": 53,
+      "revision": 60,
+      "server_seq": 59,
       "session_id": "video-editor",
       "target_object_id": "audio1",
       "target_property": "",
-      "tick": 55,
+      "tick": 61,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:23.729Z",
+      "accepted_at_utc": "2026-12-18T00:43:04.038Z",
       "active": true,
-      "after_hash": "9427ae7686fe432d48d4eaa87e38e7ed570688437aa790390b221c212aacceaa",
+      "after_hash": "b4fda9c99e2f5dd499d9d74cb48b3e0ffdbe45767594e4d1e2702fdc746f6292",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -5308,7 +5950,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -5327,7 +5969,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 2000000,
                   "speed": "1",
                   "start_us": 2000000,
@@ -5374,8 +6016,8 @@
         ]
       },
       "author": "local",
-      "base_revision": 54,
-      "before_hash": "e43db4e914fc534722c984428caacec58efdc49a86d087039ff32a5c29ae87d0",
+      "base_revision": 60,
+      "before_hash": "c7dc5815415ae91e12c3eccbecdb9e97a0c3cb8ed955482d48c19c868a4a59e5",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -5407,7 +6049,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 0,
                   "speed": "1",
                   "start_us": 0,
@@ -5426,7 +6068,7 @@
                     "x": 0,
                     "y": 0
                   },
-                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+                  "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
                   "source_start_us": 2000000,
                   "speed": "1",
                   "start_us": 2000000,
@@ -5444,23 +6086,23 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "1b882e04dd3ac8f603d016fe72997025db1aef3e2853f407922f79ea7c2a07d4",
-      "operation_id": "set-101415405-45",
+      "normalized_hash": "6dd8e66c0b1fac0cc4e3ce0a64ea0ccb1d483df2fd55f70b9c60edcb933a4fd6",
+      "operation_id": "set-102383864-51",
       "operation_type": "set",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 55,
-      "server_seq": 54,
+      "revision": 61,
+      "server_seq": 60,
       "session_id": "video-editor",
       "target_object_id": "c09_composition",
       "target_property": "audio",
-      "tick": 56,
+      "tick": 62,
       "undone_by": ""
     },
     {
-      "accepted_at_utc": "2026-12-16T19:07:24.999Z",
+      "accepted_at_utc": "2026-12-18T00:43:05.494Z",
       "active": true,
-      "after_hash": "778da776f36f2a4318f458fcb276cbb463f956a347557cc920d814fbc859e5da",
+      "after_hash": "ba88b66f2ba0e36b25cfb4eb5c79b56875c842c428b8ca3812395246493fd700",
       "after_touched": {
         "assets": {},
         "audio": {},
@@ -5536,8 +6178,8 @@
         "timeline_id": "main"
       },
       "author": "local",
-      "base_revision": 55,
-      "before_hash": "9427ae7686fe432d48d4eaa87e38e7ed570688437aa790390b221c212aacceaa",
+      "base_revision": 61,
+      "before_hash": "b4fda9c99e2f5dd499d9d74cb48b3e0ffdbe45767594e4d1e2702fdc746f6292",
       "before_touched": {
         "assets": {},
         "audio": {},
@@ -5601,17 +6243,17 @@
       },
       "client_id": "lua-video-editor",
       "interface": "lua",
-      "normalized_hash": "503b0598452a2cd8141e8f8a7bcc87a6f03d100bcdc87128f5988ffdfdc4c4aa",
-      "operation_id": "timeline.marker-101416673-46",
+      "normalized_hash": "2dfa36989730497f273b2950d9b12ab47a52cd2fc8b6000c3d49137f3beb3891",
+      "operation_id": "timeline.marker-102385309-52",
       "operation_type": "timeline.marker",
       "principal_id": "local",
       "redone_by": "",
-      "revision": 56,
-      "server_seq": 55,
+      "revision": 62,
+      "server_seq": 61,
       "session_id": "video-editor",
       "target_object_id": "",
       "target_property": "",
-      "tick": 57,
+      "tick": 63,
       "undone_by": ""
     }
   ],
@@ -5626,24 +6268,24 @@
   "redo_stacks": {
     "local": []
   },
-  "revision": 56,
+  "revision": 62,
   "schema_version": 2,
-  "server_seq": 55,
+  "server_seq": 61,
   "state": {
     "assets": {
       "source1": {
         "direct_import": true,
         "map_name": "mimita",
         "map_path": "assets/maps/grasslands.glb",
-        "path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
-        "record_id": "rpl-20261216_190545-2128-1",
+        "path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
+        "record_id": "rpl-20261218_004131-25504-1",
         "replay_schema_version": 2,
         "source_format": "c05-schema-v2",
-        "source_hash": "3f048f61b43d89f074fbd641681f7f5a2c4b11ecdeb2fc6dd2b08d7abad6c69b",
+        "source_hash": "47eb1fe5f7e561660c10c63db0af3ecc5cf1c73b9ca38c4117e4665109089f99",
         "source_id": "source1",
         "source_kind": "replay",
         "source_tick_rate": 60,
-        "source_total_ticks": 654
+        "source_total_ticks": 644
       }
     },
     "audio": {
@@ -5732,7 +6374,7 @@
                 "x": 0,
                 "y": 0
               },
-              "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+              "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
               "source_start_us": 0,
               "speed": "1",
               "start_us": 0,
@@ -5751,7 +6393,7 @@
                 "x": 0,
                 "y": 0
               },
-              "source_path": "C:\\mimita-v9\\replays\\recordings\\20261216_190545-rpl-20261216_190545-2128-1.replaylog.jsonl",
+              "source_path": "C:\\mimita-v9\\replays\\recordings\\20261218_004131-rpl-20261218_004131-25504-1.replaylog.jsonl",
               "source_start_us": 2000000,
               "speed": "1",
               "start_us": 2000000,
@@ -5768,9 +6410,9 @@
         "properties": {
           "fov": 100,
           "position": [
-            -2.398712158203125,
-            -62.39875793457031,
-            3.6154072284698486
+            16.194969177246094,
+            -59.02268981933594,
+            3.5788650512695313
           ],
           "rotation": [
             10,
@@ -5832,9 +6474,9 @@
             "interpolation": "constant",
             "time_us": 0,
             "value": [
-              0.6012878268957138,
-              -66.3379898071289,
-              2.309999942779541
+              19.195316314697266,
+              -62.8650016784668,
+              2.304999828338623
             ]
           }
         ],
@@ -5916,9 +6558,9 @@
             "interpolation": "linear",
             "time_us": 0,
             "value": [
-              -2.398712158203125,
-              -62.39875793457031,
-              3.6154072284698486
+              16.194969177246094,
+              -59.02268981933594,
+              3.5788650512695313
             ]
           },
           {
@@ -5926,9 +6568,9 @@
             "interpolation": "linear",
             "time_us": 2000000,
             "value": [
-              -1.789265736820389,
-              -63.019459593036174,
-              3.7265419756204725
+              17.132754862777034,
+              -61.505496453199385,
+              4.023404039872027
             ]
           }
         ],
@@ -6033,61 +6675,67 @@
   },
   "undo_stacks": {
     "local": [
-      "timeline.create-101337633-1",
-      "timeline.track-101337649-2",
-      "timeline.track-101337662-3",
-      "timeline.track-101337674-4",
-      "import-101342275-5",
-      "timeline.clip-101342353-6",
-      "create-101342367-7",
-      "timeline.clip-101379213-8",
-      "set-101379227-9",
-      "set-101379240-10",
-      "set-101379264-11",
-      "set-101379279-12",
-      "timeline.clip-101380718-13",
-      "set-101380736-14",
-      "set-101380754-15",
-      "set-101380770-16",
-      "timeline.clip-101382025-17",
-      "set-101382043-18",
-      "set-101382057-19",
-      "set-101382070-20",
-      "create-101386625-21",
-      "property.define-101386639-22",
-      "property.keyframe-101386652-23",
-      "property.define-101386666-24",
-      "property.keyframe-101386680-25",
-      "property.define-101386696-26",
-      "property.keyframe-101386711-27",
-      "set-101386730-28",
-      "property.keyframe-101386749-29",
-      "property.keyframe-101386770-30",
-      "property.keyframe-101386788-31",
-      "property.keyframe-101388241-32",
-      "property.keyframe-101389869-33",
-      "property.keyframe-101391358-34",
-      "rpcw-101395358-1",
-      "rpcw-101395373-2",
-      "rpcw-101395387-3",
-      "rpcw-101395402-4",
-      "rpcw-101396723-5",
-      "rpcw-101396740-6",
-      "rpcw-101398230-7",
-      "rpcw-101398250-8",
-      "rpcw-101399636-9",
-      "property.keyframe-101402234-35",
-      "property.keyframe-101402316-36",
-      "set-101405572-37",
-      "set-101407216-38",
-      "timeline.clip-101413217-39",
-      "create-101413236-40",
-      "timeline.clip-101413254-41",
-      "set-101413277-42",
-      "audio.import-101415329-43",
-      "audio.clip-101415384-44",
-      "set-101415405-45",
-      "timeline.marker-101416673-46"
+      "timeline.create-102311025-1",
+      "timeline.track-102311036-2",
+      "timeline.track-102311047-3",
+      "timeline.track-102311060-4",
+      "import-102314905-5",
+      "timeline.clip-102315073-6",
+      "create-102315091-7",
+      "timeline.clip-102341852-8",
+      "set-102341899-9",
+      "set-102341921-10",
+      "set-102341951-11",
+      "set-102341972-12",
+      "timeline.clip-102343489-13",
+      "set-102343507-14",
+      "set-102343522-15",
+      "set-102343536-16",
+      "timeline.clip-102344702-17",
+      "set-102344718-18",
+      "set-102344735-19",
+      "set-102344752-20",
+      "create-102350218-21",
+      "property.define-102350241-22",
+      "property.keyframe-102350260-23",
+      "property.define-102350279-24",
+      "property.keyframe-102350299-25",
+      "property.define-102350318-26",
+      "property.keyframe-102350339-27",
+      "set-102350358-28",
+      "property.keyframe-102350380-29",
+      "property.keyframe-102350399-30",
+      "property.keyframe-102350420-31",
+      "property.keyframe-102351817-32",
+      "property.keyframe-102353419-33",
+      "property.keyframe-102354849-34",
+      "rpcw-102359433-1",
+      "rpcw-102359462-2",
+      "rpcw-102359498-3",
+      "rpcw-102359525-4",
+      "rpcw-102361247-5",
+      "rpcw-102361268-6",
+      "rpcw-102362606-7",
+      "rpcw-102362630-8",
+      "rpcw-102363771-9",
+      "property.keyframe-102366180-35",
+      "property.keyframe-102366283-36",
+      "property.keyframe-102366383-37",
+      "property.keyframe-102366490-38",
+      "property.keyframe-102366593-39",
+      "property.keyframe-102366678-40",
+      "property.keyframe-102366764-41",
+      "property.keyframe-102366858-42",
+      "set-102369366-43",
+      "set-102370799-44",
+      "timeline.clip-102381863-45",
+      "create-102381881-46",
+      "timeline.clip-102381902-47",
+      "set-102381923-48",
+      "audio.import-102383791-49",
+      "audio.clip-102383840-50",
+      "set-102383864-51",
+      "timeline.marker-102385309-52"
     ]
   }
 }

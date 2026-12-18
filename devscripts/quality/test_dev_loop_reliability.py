@@ -568,6 +568,78 @@ class HotswapStateTests(unittest.TestCase):
 
 
 class PostBuildVerificationTests(unittest.TestCase):
+    def test_verified_candidate_retires_only_matching_failure(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT / ".dev" / "tmp") as temp:
+            root = Path(temp)
+            dll = root / "build" / "game" / "generation-2" / "game-g2.dll"
+            dll.parent.mkdir(parents=True)
+            dll.write_bytes(b"dll")
+            hotswap.write_hotswap_failed(root, failed_generation=3,
+                failed_dll="build/game/generation-3/game-g3.dll", reason="other")
+            hotswap.record_good_generation(root, generation=2, dll=str(dll))
+            self.assertEqual(hotswap.read_hotswap_failed(root)["failed_generation"], 3)
+            hotswap.write_hotswap_failed(root, failed_generation=2,
+                failed_dll=str(dll), reason="previous failure")
+            good = hotswap.record_good_generation(root, generation=2, dll=str(dll))
+            self.assertEqual(hotswap.read_hotswap_failed(root), {})
+            self.assertEqual(good["resolved_failed_swap"]["reason"], "previous failure")
+
+    def test_multiple_clients_require_their_own_evidence(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT / ".dev" / "tmp") as temp:
+            root = Path(temp)
+            paths = [root / f"client-{pid}" / "events.jsonl" for pid in (10, 11)]
+            for pid, path in zip((10, 11), paths):
+                rows = self._client_rows()
+                if pid == 11:
+                    rows = rows[:3]
+                make_journal(path, [dict(row, pid=pid) for row in rows])
+            server = root / "server" / "events.jsonl"
+            make_journal(server, self._server_rows())
+            state = {"run_id": "run-1", "daemon_pid": 30, "server_pid": 20,
+                     "client_pids": [10, 11], "server_journal_path": str(server),
+                     "instances": [{"role": "client", "pid": pid,
+                                    "journal_path": str(path)}
+                                   for pid, path in zip((10, 11), paths)]}
+            result = post_build_verify.verify_hot_reload(
+                root, state, generation=2, attempt_id="multi", timeout=0.1,
+                alive_fn=lambda pid: True, sleep_fn=lambda _: None)
+            self.assertFalse(result["passed"])
+            self.assertTrue(any("pid=11" in item for item in result["failures"]))
+
+    def test_scoped_stop_is_allowed_but_unexpected_exit_fails(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT / ".dev" / "tmp") as temp:
+            root = Path(temp)
+            dll = root / "build" / "game" / "generation-2" / "game-g2.dll"
+            dll.parent.mkdir(parents=True)
+            dll.write_bytes(b"dll")
+            write_json(root / "build" / "game" / "current.json", {
+                "generation": 2, "dll": str(dll)})
+            client = root / "client" / "events.jsonl"
+            server = root / "server" / "events.jsonl"
+            make_journal(client, [dict(row, pid=10) for row in self._client_rows()])
+            make_journal(server, self._server_rows())
+            state = {"run_id": "run-1", "daemon_pid": 30, "server_pid": 20,
+                     "client_pids": [10, 11], "server_journal_path": str(server),
+                     "instances": [{"role": "client", "pid": 10,
+                                    "journal_path": str(client)}]}
+            def alive(pid):
+                if pid == 11:
+                    write_termination_intent(
+                        root / ".dev" / "termination-intents", pid=11, role="client",
+                        instance_id="client-02", reason="stop_client_instance",
+                        requested_by="dev-loop-daemon", daemon_pid=30, run_id="run-1")
+                    return False
+                return True
+            failed = post_build_verify.verify_hot_reload(
+                root, state, generation=2, attempt_id="unexpected", timeout=0.1,
+                alive_fn=lambda pid: pid != 11)
+            self.assertFalse(failed["passed"])
+            passed = post_build_verify.verify_hot_reload(
+                root, state, generation=2, attempt_id="stopped", timeout=0.1,
+                alive_fn=alive)
+            self.assertTrue(passed["passed"], passed["failures"])
+            self.assertEqual(passed["explicitly_stopped_client_pids"], [11])
+
     def _client_rows(self, generation: int = 2) -> list[dict]:
         return [
             {"event": "game.generation.swap_begin",

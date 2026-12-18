@@ -2,6 +2,25 @@
 
 ## Purpose
 
+### R-DEVLOOP-HOTSWAP-CLIENT-LIFECYCLE-01 - Verify each client independently
+
+Post-build hot-reload verification must associate activation, first tick,
+snapshot and gameplay evidence with each intended live client's own journal.
+An explicitly stopped client may leave the verification set only with matching
+run, daemon, PID and a stop intent issued during this verification. Unexpected
+exits and missing evidence fail verification. At least one client must remain
+and the server must use the candidate generation. An empty or ambiguous
+inventory must never promote a candidate.
+
+Decision log 2026-12-17 — Verify each client separately and recognize scoped
+explicit stops. The 1355 attempt activated on one client but verification
+failed when a second PID disappeared. The reason for that disappearance was
+not established. Context issue-601b415c9ecc.
+
+Successful verification retires only the failed-swap marker matching the
+verified generation and DLL. Preserve the prior failure in the new
+last-known-good record. A different candidate's failure remains active.
+
 This is the current hot-reload specification. It defines the desired end state,
 the cold/hot boundary, the live-development loop, and the evidence required to
 claim that behavior is hot.

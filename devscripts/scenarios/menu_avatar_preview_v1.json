@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "id": "menu_avatar_preview_v1",
+  "description": "Exercise the main menu avatar drag and zoom/reset controls. Drag coordinates assume the default 1024x768 window.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Verify the main menu avatar interaction and proportions",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "open_menu",
+      "command": "mainmenu",
+      "args": [],
+      "delay_ms_after": 2500
+    }
+  ],
+  "steps": [
+    {
+      "id": "drag_start",
+      "command": "agent.mouse_down",
+      "args": [
+        "790",
+        "380",
+        "left"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "drag_move",
+      "command": "agent.mouse_move",
+      "args": [
+        "860",
+        "380"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "drag_end",
+      "command": "agent.mouse_up",
+      "args": [
+        "left"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "zoom_in",
+      "command": "agent.gui_button",
+      "args": [
+        "avatarZoomIn",
+        "click"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "zoom_out",
+      "command": "agent.gui_button",
+      "args": [
+        "avatarZoomOut",
+        "click"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "reset",
+      "command": "agent.gui_button",
+      "args": [
+        "avatarViewReset",
+        "click"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "gui.avatar_preview.viewport"
+    },
+    {
+      "type": "event_present",
+      "event": "gui.avatar_preview.drag"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "gui.avatar_preview.view",
+      "field": "direction",
+      "equals": "in"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "gui.avatar_preview.view",
+      "field": "direction",
+      "equals": "out"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "gui.avatar_preview.view",
+      "field": "action",
+      "equals": "reset"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

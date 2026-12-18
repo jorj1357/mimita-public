@@ -1,0 +1,12 @@
+{
+  "build_attempt_id": "game-dll-20261218T001449672751Z-5921a9",
+  "failed_dll": "build/game/generation-1378/game-g1378.dll",
+  "failed_generation": 1378,
+  "last_known_good_dll": "build/game/generation-1372/game-g1372.dll",
+  "last_known_good_generation": 1372,
+  "observed_utc": "2026-12-18T00:16:17.205Z",
+  "ready_restored_to_last_known_good": true,
+  "reason": "client pid=3724: client emitted no game.generation.first_snapshot after activating generation 1378",
+  "schema_version": 1,
+  "source": "post-build-verification"
+}

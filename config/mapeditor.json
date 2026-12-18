@@ -33,5 +33,14 @@
   "grid_spacing_m": 1.0,
   "grid_extent_m": 50.0,
   "grid_major_every": 10,
+  "surface_snap_enabled": true,
+  "vertex_snap_enabled": true,
+  "vertex_snap_pixels": 18.0,
+  "vertex_snap_release_pixels": 28.0,
+  "vertex_snap_hysteresis_pixels": 4.0,
+  "angle_snap_enabled": true,
+  "angle_snap_degrees": 15.0,
+  "scale_snap_enabled": false,
+  "scale_snap_increment_m": 0.25,
   "label_mode": "selected"
 }

@@ -123,6 +123,29 @@ bool MapEditorConfig::load(const std::string& path)
             next.gridExtentM, 1.0f, 500.0f);
         next.gridMajorEvery = readInt(root, "grid_major_every",
             next.gridMajorEvery, 1, 100);
+        if (root.contains("surface_snap_enabled") &&
+            root["surface_snap_enabled"].is_boolean())
+            next.surfaceSnapEnabled = root["surface_snap_enabled"].get<bool>();
+        if (root.contains("vertex_snap_enabled") &&
+            root["vertex_snap_enabled"].is_boolean())
+            next.vertexSnapEnabled = root["vertex_snap_enabled"].get<bool>();
+        next.vertexSnapPixels = readFloat(root, "vertex_snap_pixels",
+            next.vertexSnapPixels, 4.0f, 80.0f);
+        next.vertexSnapReleasePixels = readFloat(root, "vertex_snap_release_pixels",
+            next.vertexSnapReleasePixels, next.vertexSnapPixels, 120.0f);
+        next.vertexSnapHysteresisPixels = readFloat(root,
+            "vertex_snap_hysteresis_pixels", next.vertexSnapHysteresisPixels,
+            0.0f, 30.0f);
+        if (root.contains("angle_snap_enabled") &&
+            root["angle_snap_enabled"].is_boolean())
+            next.angleSnapEnabled = root["angle_snap_enabled"].get<bool>();
+        next.angleSnapDegrees = readFloat(root, "angle_snap_degrees",
+            next.angleSnapDegrees, 1.0f, 90.0f);
+        if (root.contains("scale_snap_enabled") &&
+            root["scale_snap_enabled"].is_boolean())
+            next.scaleSnapEnabled = root["scale_snap_enabled"].get<bool>();
+        next.scaleSnapIncrementM = readFloat(root, "scale_snap_increment_m",
+            next.scaleSnapIncrementM, 0.01f, 100.0f);
         if (root.contains("label_mode") && root["label_mode"].is_string())
             next.labelMode = root["label_mode"].get<std::string>();
         if (next.labelMode != "all" && next.labelMode != "selected" &&

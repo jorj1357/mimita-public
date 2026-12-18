@@ -1447,12 +1447,16 @@ void engineTickCamera(Engine& engine, float dt)
             InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT)) speed *= 3.0f;
         if (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
             InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL)) speed *= 0.3f;
-        if (InputRouter::keyDown(GLFW_KEY_W)) move += flatForward;
-        if (InputRouter::keyDown(GLFW_KEY_S)) move -= flatForward;
-        if (InputRouter::keyDown(GLFW_KEY_D)) move += flatRight;
-        if (InputRouter::keyDown(GLFW_KEY_A)) move -= flatRight;
-        if (InputRouter::keyDown(GLFW_KEY_E)) move.z += 1.0f;
-        if (InputRouter::keyDown(GLFW_KEY_Q)) move.z -= 1.0f;
+        // Typed digits/letters belong to a focused field, never the camera.
+        const bool textOwned = MapEditor::instance().wantsTextInput();
+        if (!textOwned) {
+            if (InputRouter::keyDown(GLFW_KEY_W)) move += flatForward;
+            if (InputRouter::keyDown(GLFW_KEY_S)) move -= flatForward;
+            if (InputRouter::keyDown(GLFW_KEY_D)) move += flatRight;
+            if (InputRouter::keyDown(GLFW_KEY_A)) move -= flatRight;
+            if (InputRouter::keyDown(GLFW_KEY_E)) move.z += 1.0f;
+            if (InputRouter::keyDown(GLFW_KEY_Q)) move.z -= 1.0f;
+        }
 
         Debug::log(Debug::Category::Replay,
             "[RPLE INPUT] tick=%d paused=%d freecamEnabled=%d"

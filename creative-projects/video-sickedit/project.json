@@ -1,0 +1,14 @@
+{
+  "created_at_utc": "2026-12-17T19:26:02.726Z",
+  "envelope_schema_version": 2,
+  "kind": "video",
+  "name": "2026-12-17T19:25:54Z-sickedit",
+  "owner_principal": "local",
+  "principals": {
+    "local": [
+      "*"
+    ]
+  },
+  "project_id": "video-sickedit",
+  "schema_version": 2
+}

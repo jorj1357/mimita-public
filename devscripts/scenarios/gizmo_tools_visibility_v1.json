@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "id": "gizmo_tools_visibility_v1",
+  "description": "Main map editor: focused number shortcuts and GUI buttons select Select/Move/Scale/Rotate, exactly one handle family renders, and bounded pointer/keyboard focus does not leak.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "reuse_matching_run": false,
+    "run_scope": "isolated",
+    "game_generation": 1372
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "create",
+      "command": "creator_template",
+      "args": [
+        "gizmo_tools_probe",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 3500
+    },
+    {
+      "id": "select",
+      "command": "mapeditor",
+      "args": [
+        "select",
+        "block_small"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "focus",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 1200
+    }
+  ],
+  "steps": [
+    {
+      "id": "key2_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "2",
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "key2_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "2",
+        "up"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "state_move",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "key3_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "3",
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "key3_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "3",
+        "up"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "state_scale",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "key4_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "4",
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "key4_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "4",
+        "up"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "state_rotate",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "key1_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "1",
+        "down"
+      ],
+      "delay_ms_after": 160
+    },
+    {
+      "id": "key1_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "1",
+        "up"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "state_select",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "gui_move",
+      "command": "agent.gui_button",
+      "args": [
+        "map-editor-tool-2",
+        "click"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "state_gui_move",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "gui_scale",
+      "command": "agent.gui_button",
+      "args": [
+        "map-editor-tool-3",
+        "click"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "state_gui_scale",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "world-project.template.applied",
+      "where": {
+        "project_id": "gizmo_tools_probe"
+      }
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.tool",
+      "field": "tool",
+      "equals": "move"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.tool",
+      "field": "tool",
+      "equals": "scale"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.tool",
+      "field": "tool",
+      "equals": "rotate"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.tool",
+      "field": "tool",
+      "equals": "select"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "tool",
+      "equals": "move"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "handle_count",
+      "equals": 3
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "tool",
+      "equals": "scale"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "handle_count",
+      "equals": 6
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "tool",
+      "equals": "rotate"
+    },
+    {
+      "type": "event_field_equals",
+      "event": "map-editor.gizmo.rendered",
+      "field": "handle_count",
+      "equals": 3
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

@@ -1,3 +1,4 @@
+// 2026-12-17: template maps and shared gizmo configuration share this command owner (g3).
 // 2026-10-23
 #include "mapeditor/map-editor-commands.h"
 
@@ -131,6 +132,34 @@ void creatorTemplateCommand(const std::vector<std::string>& args)
             projectId, docs, &error)) {
         Terminal::instance().addLog("[CREATOR] template scripts failed: " + error);
         return;
+    }
+    const std::string templateMap = manifest.value("map", std::string());
+    if (!templateMap.empty()) {
+        fs::path mapPath = root / templateMap;
+        std::ifstream mapIn(mapPath);
+        if (!mapIn.is_open()) {
+            mapPath = root / (templateMap + ".json");
+            mapIn.open(mapPath);
+        }
+        if (!mapIn.is_open()) {
+            Terminal::instance().addLog("[CREATOR] template map missing: " +
+                                        mapPath.string());
+            return;
+        }
+        std::ostringstream mapSource;
+        mapSource << mapIn.rdbuf();
+        const std::string mapJson = mapSource.str();
+        std::string version;
+        if (!MimitaWorldProject::WorldProjectStore::instance().writeWorking(
+                projectId, mapJson, &error) ||
+            !MimitaWorldProject::WorldProjectStore::instance().saveVersion(
+                projectId, "local", mapJson, result.title, &version, &error)) {
+            Terminal::instance().addLog("[CREATOR] template map failed: " + error);
+            return;
+        }
+        result.initialVersion = version;
+        result.workingPath = MimitaWorldProject::WorldProjectStore::instance().root() +
+            "\\" + projectId + "\\working\\map.json";
     }
     launchCreatorProject(result, "create");
     StructuredLogger::instance().writeEvent(
@@ -1350,6 +1379,53 @@ void registerMapEditorCommands()
             MapEditor::instance().setFreezeWorld(args[0] != "0");
         },
         "2026-10-23",
+        CommandCategory::Editor
+    });
+
+    terminal.registerCommand({
+        "mapeditor_gizmo", "Inspect or configure the shared map editor transform gizmo",
+        "mapeditor_gizmo <tool 1-4|snap grid|surface|vertex|scale|angle <0|1>|scale_step <m>|angle_step <deg>|state>",
+        [](const std::vector<std::string>& args) {
+            MapEditor& editor = MapEditor::instance();
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[MAPEDIT] gizmo " + editor.mapToolState());
+                return;
+            }
+            const std::string& action = args[0];
+            if (action == "tool" && args.size() >= 2) {
+                editor.setMapTool(std::atoi(args[1].c_str()));
+            } else if (action == "snap" && args.size() >= 3) {
+                const bool on = args[2] != "0";
+                if (args[1] == "grid") editor.setSnapEnabled(on);
+                else if (args[1] == "surface") editor.setSurfaceSnapEnabled(on);
+                else if (args[1] == "vertex") editor.setVertexSnapEnabled(on);
+                else if (args[1] == "scale") editor.setScaleSnapEnabled(on);
+                else if (args[1] == "angle") editor.setAngleSnapEnabled(on);
+                else Terminal::instance().addLog(
+                    "[MAPEDIT] gizmo snap expects grid|surface|vertex|scale|angle");
+            } else if (action == "scale_step" && args.size() >= 2) {
+                editor.setScaleSnapIncrement(std::stof(args[1]));
+            } else if (action == "angle_step" && args.size() >= 2) {
+                editor.setAngleSnapDegrees(std::stof(args[1]));
+            } else if (action == "grid" && args.size() >= 2) {
+                editor.setGridVisible(args[1] != "0");
+            } else if (action == "state") {
+                const nlohmann::json state = nlohmann::json::parse(
+                    editor.mapToolState(), nullptr, false);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.gizmo.state", editor.mapId(),
+                    "map editor gizmo state snapshot", 0, state,
+                    __FILE__, __LINE__, __FUNCTION__);
+                Terminal::instance().addLog(
+                    "[MAPEDIT] gizmo " + editor.mapToolState());
+            } else {
+                Terminal::instance().addLog(
+                    "[MAPEDIT] mapeditor_gizmo <tool|snap|scale_step|angle_step|state>");
+            }
+        },
+        "2026-12-17",
         CommandCategory::Editor
     });
 

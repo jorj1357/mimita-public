@@ -138,3 +138,63 @@ Until then, local scores and edits are not globally verified or ranked.
 > “that should be a free mode not gated and just added there for fun”
 
 Interpretation: package MiMITA as one coherent game and creator experience, with its distinct modes available from a shared product entry point. The user's note explicitly leaves the sales model undecided. It does establish that Zombie Tower and the cooperative infinite dungeon should be freely available modes rather than paid gates. This direction does not settle the price of the broader package, storefront strategy, or whether all content ships in one purchase; those remain open product decisions. Modes should feel like part of MiMITA, not a set of unrelated products that fragment the player base.
+
+## Single download, release updates and discovery
+
+Decision, 2026-12-17, user context `ctx-db500acd5e57`. Offer one Windows
+launcher download that installs and launches MiMITA, checks GitHub Releases
+for official updates, and presents release notes and help links. Keep the
+existing launcher as the owner of this flow.
+
+### Installation and updates
+
+- The first run asks for the installation location and shortcut preferences.
+  Default to the user's local application data directory under MiMITA.
+  Subsequent launches use the installed launcher.
+- Resolve the latest eligible stable release from the public GitHub repository
+  `jorj1357/mimita-public`. Publish a versioned manifest and game archive
+  with each release. Include version, asset URL, size, SHA-256, compatibility
+  identity and release notes. Authenticate the manifest with a trusted publisher
+  signature before trusting its hashes or URLs.
+- Stage downloads outside the active version, verify the manifest and archive,
+  validate extracted paths and required files, then activate the new version
+  atomically. Example layout
+  `%LOCALAPPDATA%\MiMITA\versions\v2.0.8\` with an active-version pointer.
+- Preserve user projects and settings across upgrades. Keep the previous
+  working version for rollback. Interrupted downloads, invalid signatures,
+  disk-full errors and unavailable GitHub must leave the active install usable.
+- After a successful update, launch the new game when the user requested play.
+  Do not replace a running game. Offer an explicit restart after closing it.
+  The launcher may check in the background without forcing a restart.
+
+### Release notes and help
+
+- Show the installed version and a concise What is new panel in the launcher.
+  Show unread release notes once in the game main menu after activation, with
+  a dismiss action and a link to full notes. Track the last acknowledged version
+  locally. Sanitize rendered release text and support offline cached notes.
+- Link to `https://mimita.fun/wiki`, getting-started and creator guides,
+  the configured official Discord invite, and the website. Use a visible
+  fallback when a guide or invite is unavailable. Keep a prominent Create a
+  Game entry that opens the creator guide and explains how to start a project.
+- Keep the website wiki as the owner of guides and command reference. Link
+  directly to relevant articles from the launcher and in-game help. Release
+  notes come from the published release metadata, with a link to full history.
+
+### Verification
+
+Exercise a clean install, upgrade, interrupted download, invalid signature,
+unsafe archive path, offline launch, rollback, and game already running.
+Verify the installed version, launch target, preserved user data and notes
+acknowledgment across restarts. Verify website links independently.
+
+Existing source `launcher/main.cpp` contains version folders, GitHub download,
+activation and changelog handling, and `installer/setup.iss` defines an
+optional installer. These source references do not establish release signing,
+successful installation or in-game notes delivery. Audit those gaps before
+implementation. The signature format, key rotation and exact guide URLs remain
+implementation decisions.
+
+The single launcher reuses the existing update owner to avoid competing
+installers. The design fails acceptance if a failed update prevents launching
+the previous version or if help links point to missing destinations.

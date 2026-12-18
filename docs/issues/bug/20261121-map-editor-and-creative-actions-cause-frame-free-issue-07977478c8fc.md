@@ -84,3 +84,9 @@ Second approved attempt game-dll-20261128T030246290451Z-e9f4a7 failed during cha
 ### 2026-11-28T03:06:58.147Z — map-editor-freeze-payload-crash
 
 Approved request build-request-cd65d608cc89 published successfully as generation 808. Attempt game-dll-20261128T030413043291Z-43ce44: 33.371s total, compile 23.775s, link 4.648s, publish 0.277s, compiled 2/skipped 645, no invalidations. Only changed source was src/mapeditor/map-editor.cpp; current.json reports status=ok, generation=808, changed_sources=[src/mapeditor/map-editor.cpp]. Postmortem largest measured concern is host memory pressure: minimum available 282.2 MiB (98% used), CPU peak 83.33%; no dominant build phase. Resource evidence is linked to issue-ca5eb16d9e21. No current game process or fresh Payload runtime proof was available after publish; do not infer this build fixed the reported freeze/crash.
+
+## Agent suggestion
+
+### 2026-12-17T22:07:53.915Z — human-usability-wave
+
+2026-12-17 human run evidence: Create->Video frame 587.9ms (Menus 584ms), Lua over-budget ticks 96ms/138ms; hot reload copy_file stalls 5.7s/3.6s. Video open prep moved async with stage events; hot reload rollback uses hardlink. Full frame-budget proof pending (issue-fba85362fc92, issue-82a323a8ad1d).

@@ -14,6 +14,7 @@ float uiMeasureText(const char* text, float scale)
 {
     const float scaled = UiTypography::resolveLegacyScale(
         scale, UiScale::geometryScale(), (float)fontLineHeight);
+    fontSetFamily(UiTypography::fontFamily().c_str());
     float w = 0.0f;
     for (const char* p = text; *p; ++p)
     {
