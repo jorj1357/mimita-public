@@ -570,3 +570,130 @@ Creative-kernel.cpp now permits c09_composition,c09_export_settings,effect_defin
 ### 2026-12-16T08:01:07.305Z — creative-c02-agent3
 
 Child C09 issue-54de55cb8e5e completed Gate 1 runtime proof on generation 1334, run 20261216_075537 (PASS 53/53; independent verifier docs/measurements/20261216_0757-c09-video-export.json ok=true). C09 spec docs/specs/creator-tools/creative-video-compositor-export.md defines R-C09-COMPOSE/EXPORT/MEDIA/PACKAGE/PERF contracts; decision logs appended to creative-platform-architecture.md and video-editor.md. Also fixed cross-cutting issue-6647edf90f72 (protocol 56 DuelStatePacket 2166 B vs client UdpTransport 2048 B buffer) in generation 1332; documented explicit follow-ups (GL/PostFX offscreen path, imported video decode, full C06 3D replay provider, temporal motion blur, MKV/AVI, package-in-MP4, redistribution compliance, Gate 2/human acceptance). Changelog docs/changelog/2026-12-16/20261216_0800-c09-video-compositor-export.md.
+
+## User context
+
+### 2026-12-19T03:34:28.688Z — codex-creative-roadmap
+
+<!-- user-context:ctx-b1abf5b79a48 -->
+Context: `ctx-b1abf5b79a48`
+Source reference: `codex-creative-roadmap:request-1`
+
+> **Yes. We already have a master issue and dependency-linked subissues.**
+> 
+> ### Existing master issue
+> 
+> `issue-7fa82d2dcce5` — Creative Platform
+> 
+> It already covers much of your intended architecture.
+> ```text
+> Creative Platform (master)
+> ├── C01 Shared operation kernel
+> ├── C02 Capability registry
+> ├── C03 Lua application layer
+> ├── C04 Shared properties, timelines and keyframes
+> ├── C06 3D replay editing
+> ├── C08 Audio editor
+> ├── C09 Video compositor
+> ├── C10 Server modes and asset synchronization
+> ├── C11 Collaboration and conflicts
+> ├── C12 Permissions, requests and undo
+> └── C13 Durability and host migration
+> ```
+> 
+> ### Existing Map Editor issues
+> 
+> | Issue                | Purpose                                   |
+> | -------------------- | ----------------------------------------- |
+> | `issue-565902eed8a7` | End-to-end creator workflow               |
+> | `issue-848a5ba01470` | Map editor features through runtime proof |
+> | `issue-421c5be1669f` | Live collaborative world editing          |
+> | `issue-7c09f9f8bea1` | Shared creative operation kernel          |
+> | `issue-85aa7124fd13` | Collaboration and conflict handling       |
+> | `issue-caa9d07795b2` | Permissions and requests                  |
+> | `issue-e60d14559ef0` | Server modes and asset synchronization   |
+> 
+> ### What you want the hierarchy to look like
+> ```text
+> Creative Platform
+> └── 3D Map Editor
+>     ├── Object hierarchy
+>     │   ├── Define Model / Folder behavior
+>     │   ├── Implement Ctrl+G
+>     │   ├── Implement PrimaryPart
+>     │   └── Verify save/reload
+>     ├── Networking
+>     │   ├── Update collaboration spec
+>     │   ├── Connect shared operation kernel
+>     │   ├── Implement client/server transport
+>     │   ├── Implement permission checks
+>     │   ├── Replicate live previews
+>     │   ├── Commit accepted edits
+>     │   ├── Handle conflicts
+>     │   └── Verify two-client editing
+>     ├── Properties and materials
+>     ├── Luau scripting
+>     ├── NPC authoring
+>     ├── Animation
+>     └── Playable RPG proof
+> ```
+> 
+> ### What is still missing in the tracking?
+> 
+> The master issue has dependency-linked workstreams. I haven't confirmed that **every Map Editor requirement has its own executable child task**, with exact files, required spec changes, dependencies and runtime assertions.
+> 
+> 
+> 
+> That is the next tracking improvement I'd make.
+> 
+> 
+> 
+> Each leaf issue should contain
+> 
+> - Current behavior and evidence
+> - Intended behavior
+> - Spec file and rule ID
+> - Code file and function
+> - Exact proposed change
+> - Dependencies
+> - Acceptance criteria
+> - Runtime events and failure checks
+> - Build and verification results
+> 
+> **Parent completion should depend on verified children and an end-to-end workflow test.** For example, the Map Editor parent passes when two clients can build, edit, script, save and reopen the same RPG world.
+> 
+> The existing issues provide the foundation. The full hierarchy shown above is a proposed organization. I haven't created new issues or changed their dependencies in this turn.
+> 
+> 
+> 
+> 
+> 
+> for this thing, what is left to do  to get the&#x20;
+> 
+> 
+> 
+> createive engine  issue is parent issue
+> 
+> subissue is 3d egnien working proven thru live rpg creation how do we get that to  happen adn be working
+
+## Agent suggestion
+
+### 2026-12-19T03:36:55.287Z — codex-creative-roadmap
+
+Proposed delivery gate for the requested hierarchy (context ctx-b1abf5b79a48): retain Creative Platform as the parent and use the existing creator workflow issue 565902eed8a7 as the 3D/RPG end-to-end delivery owner. Link the 3D editor feature slices and C01/C03/C10/C11/C12/C13 prerequisites by dependency, without duplicating their implementations. The master currently has 0 executable tasks and 0 linked runs in its brief; its existing acceptance describes the investigation. Establish a separate implementation completion gate. Proposed proof: Create/My Creations > 3D > new/open project; place and group parts, author a tagged healing area and NPC dialogue/animation, run live with two clients, edit during play/pause, save, restart and reopen; verify IDs, revisions, permission denial, conflict resolution and journals. Require pinned build/run evidence and human viewport acceptance for each slice and the end-to-end scenario. This is a proposal for review; no proof or completion is claimed.
+
+## User context
+
+### 2026-12-19T03:50:23.330Z — codex-creative-readiness
+
+<!-- user-context:ctx-048724c79e04 -->
+Context: `ctx-048724c79e04`
+Source reference: `codex-creative-readiness:request-1`
+
+> is it doable to give this to an agnet to implement right now ? whts missing? how to make it so  agent can do all the edits and code stuff needed to get it to ba ble to rpg mode made all in the engine
+
+## Task linked
+
+### 2026-12-20T06:51:11.803Z — codex-creative-agent-bridge-issue
+
+Task: creative-agent-acceptance (step 0)

@@ -1372,14 +1372,15 @@
       "returns": "applied: integer",
       "source_location": "src/luau/luau-script-host.cpp",
       "owner": "NpcSystem::requestGoal -> NpcGoal/NpcNavigator",
-      "description": "Request a bounded navigation goal for one or more NPCs.",
-      "authority": "server-only, bounded duration",
-      "failure": "unknown ids ignored; normal goal resumes after duration",
+      "description": "Request a bounded navigation goal for one or more NPCs. Each accepted actor goal gets a unique decision_id joined to npc.goal-changed and npc.goal.outcome.",
+      "authority": "server-only, bounded duration (duration_seconds in (0, 600])",
+      "failure": "malformed request emits luau.world.npc_goal.rejected with reason_code; unknown ids emit a rejection; native mode goal override reports preemption; normal goal resumes after duration",
       "side_effects": "queues NPC navigation goals",
       "reversibility": "reversible by npc.clear_goal",
       "persistent_state": false,
       "emitted_events": [
         "luau.world.npc_goal",
+        "luau.world.npc_goal.rejected",
         "creative.capability.called",
         "luau.api.call"
       ],
@@ -1411,7 +1412,7 @@
       "returns": "cleared: integer",
       "source_location": "src/luau/luau-script-host.cpp",
       "owner": "NpcSystem::clearGoal",
-      "description": "Clear script-requested navigation goals from one or more NPCs.",
+      "description": "Clear script-requested navigation goals from one or more NPCs. Cleared decisions emit npc.goal.outcome with outcome=cleared.",
       "authority": "server-only",
       "failure": "unknown ids ignored",
       "side_effects": "clears NPC navigation goals",
@@ -1425,6 +1426,92 @@
       "example": "mimita.npc.clear_goal(actor_id)",
       "remote_safe": false,
       "proof_event": "luau.world.npc_goal_cleared"
+    },
+    {
+      "name": "npc.set_move_input",
+      "version": "1",
+      "namespace": "npc",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "npc.set_move_input",
+      "permission": "npc.set_move_input",
+      "args": [
+        {
+          "name": "actor_id",
+          "type": "integer|array<integer>",
+          "required": true,
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "input",
+          "type": "{x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, duration_seconds?}",
+          "required": true,
+          "default": null,
+          "description": ""
+        }
+      ],
+      "result": "applied: integer",
+      "returns": "applied: integer",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "npcSetScriptMoveInput -> NpcSystem::updateOneNpc shared movement kernel",
+      "description": "Provide bounded raw server-authored movement input for one or more living NPCs. While active the script input owns the shared movement kernel for the actor and native behavior/navigation policy does not choose its movement; shared physics, collision and ability legality still execute.",
+      "authority": "server-only, bounded duration (duration_seconds in (0, 30]); direction clamped to unit length",
+      "failure": "malformed request emits luau.world.npc_move_input.rejected with reason_code; unknown ids emit a rejection; replaced/expired/cleared decisions emit npc.move-input.outcome",
+      "side_effects": "queues NPC movement input applied by shared physics/collision",
+      "reversibility": "reversible by npc.clear_move_input",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.world.npc_move_input",
+        "luau.world.npc_move_input.rejected",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.npc.set_move_input(actor_id, { x = 1, y = 0, duration_seconds = 2 })",
+      "remote_safe": false,
+      "proof_event": "luau.world.npc_move_input"
+    },
+    {
+      "name": "npc.clear_move_input",
+      "version": "1",
+      "namespace": "npc",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "npc.clear_move_input",
+      "permission": "npc.clear_move_input",
+      "args": [
+        {
+          "name": "actor_id",
+          "type": "integer|array<integer>",
+          "required": true,
+          "default": null,
+          "description": ""
+        }
+      ],
+      "result": "cleared: integer",
+      "returns": "cleared: integer",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "npcClearScriptMoveInput",
+      "description": "Clear script-requested NPC movement input for one or more NPCs. Cleared decisions emit npc.move-input.outcome with outcome=cleared.",
+      "authority": "server-only",
+      "failure": "unknown ids ignored",
+      "side_effects": "clears NPC script movement input; native movement policy resumes next tick",
+      "reversibility": "reversible by npc.set_move_input",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.world.npc_move_input_cleared",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.npc.clear_move_input(actor_id)",
+      "remote_safe": false,
+      "proof_event": "luau.world.npc_move_input_cleared"
     },
     {
       "name": "profile.get",

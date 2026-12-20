@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "id": "fullscreen_full_frame_v1",
+  "description": "R-FULLFRAME-01. Mode 6 composes the world and HUD at 1024x768, with effects off, minimal and full. Run on a widescreen desktop for visible stretch.",
+  "launch": {
+    "profile": "npc-navigation",
+    "launch_mode": "45",
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "ready",
+      "wait_for_event": "state.player-core.created",
+      "delay_ms_after": 1500
+    }
+  ],
+  "steps": [
+    {
+      "id": "fullscreen",
+      "command": "fullscreen",
+      "args": [
+        "6"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "effects_off",
+      "command": "postfx_mode",
+      "args": [
+        "off"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "effects_minimal",
+      "command": "postfx_mode",
+      "args": [
+        "minimal"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "effects_full",
+      "command": "postfx_mode",
+      "args": [
+        "full"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-MODE-6",
+      "type": "event_present",
+      "event": "video.fullscreen.mode_applied",
+      "where": {
+        "applied_mode": 6,
+        "whole_frame_stretched": true,
+        "scene_width": 1024,
+        "scene_height": 768
+      }
+    },
+    {
+      "id": "A-SCENE-UI",
+      "type": "event_present",
+      "event": "ui.scene.presentation",
+      "where": {
+        "framebuffer_width": 1024,
+        "framebuffer_height": 768,
+        "stretched": true
+      }
+    },
+    {
+      "id": "A-SCENE-CROSSHAIR",
+      "type": "event_present",
+      "event": "hud.crosshair.center",
+      "where": {
+        "fullscreen_mode": 6,
+        "hud_space": "scene",
+        "whole_frame": true
+      }
+    },
+    {
+      "id": "A-OFF-BLIT",
+      "type": "event_present",
+      "event": "video.full_frame.verdict",
+      "where": {
+        "fullscreen_mode": 6,
+        "path": "effects-off-blit",
+        "matches": true
+      }
+    },
+    {
+      "id": "A-SHADER",
+      "type": "event_present",
+      "event": "video.full_frame.verdict",
+      "where": {
+        "fullscreen_mode": 6,
+        "path": "shader",
+        "matches": true
+      }
+    },
+    {
+      "id": "A-NO-BAD-PRESENTATION",
+      "type": "event_absent",
+      "event": "video.full_frame.verdict",
+      "where": {
+        "fullscreen_mode": 6,
+        "matches": false
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

@@ -69,3 +69,9 @@ bool creatorProjectOpen(const std::string& projectId,
 
 // Log the locally stored creator projects to the terminal.
 void creatorProjectListCommand();
+
+
+// Shared in-game explorer and terminal script actions.
+bool saveActiveProjectScriptBuffer();
+bool openWorldProjectScript(const std::string& projectId, const std::string& scriptId);
+bool createWorldProjectScript(const std::string& projectId);

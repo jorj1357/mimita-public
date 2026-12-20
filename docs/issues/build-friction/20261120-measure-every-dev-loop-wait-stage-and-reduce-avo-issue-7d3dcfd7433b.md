@@ -689,3 +689,9 @@ Measured from .dev/agent-coord/brain.db: 17 "Wait over budget" build-friction is
 The waited-on attempt game-dll-20261213T195705449841Z-53c3b1 then ran 1913.177s (phase compile 1599894.779ms) and failed in src/vehicles/vehicle-system.cpp:8. Other game-DLL totals in the same window: 242.864s, 40.561s, 13.156s. A 60s threshold therefore fires on essentially every whole-game build while its elapsed value adds no distinguishing signal.
 
 Proposal for human decision (not implemented, shared wait policy): make the budget kind-specific, e.g. game-dll-build >= max(60s, postmortem expected_seconds) or a p50/p95 per changed-source count, and keep 60s for exe-build-queue/build_pending where idling is itself the defect. Candidate metric target: fewer than 1 auto-created game-dll-build wait issue per whole-game build, while still creating one within 60s for a genuinely idle slot. Current mandated behavior is docs/specs/dev-loop/change-to-evidence-latency.md:191-196; docs/specs/dev-loop/agent-build-queue.md:416-418 requires repeated waits to propose a concrete engineering change and a metric target.
+
+## Agent suggestion
+
+### 2026-12-19T15:36:22.460Z — process-container
+
+Resource evidence for issue-f0b932e4c206: 2026-12-19T15:35:30Z, 1.0 s sample, 12 logical CPUs, 985 MiB available. Earlier 15:35:20Z sample reported 100% host CPU and 1044 MiB available. Visible top process pwsh PID 30100 used 3.1% of one CPU, 0.26% of machine. Process enumeration appears limited to this session; competing host workload unknown. No active build in dev-loop status, generation 1392 published stale, own test 20261219_153209 TDM atdm stopped. No FPS sample. Build approval build-request-a58c5b03c354 reported 1086.5 MB and 99.4% CPU, over_limit=true. Inference: avoid starting a heavy build while available RAM is below 1024 MB. Runtime journals logs/2026-12-19/20261219_153209. Recheck admission before building.

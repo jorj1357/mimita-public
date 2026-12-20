@@ -1,3 +1,4 @@
+#include "video/video-presentation.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -284,8 +285,8 @@ void registerPostFxCommands()
             const int sceneH = gRenderer->sceneHeight;
             const int outW = gRenderer->width;
             const int outH = gRenderer->height;
-            const bool wholeFrame = gRenderer->stretchesWholeFrame();
-            const int mode = gRenderer->appliedVideoMode();
+            const bool wholeFrame = videoStretchesWholeFrame();
+            const int mode = videoAppliedMode();
             const double stretchX = sceneW > 0
                 ? static_cast<double>(outW) / sceneW : 0.0;
             const double stretchY = sceneH > 0
@@ -419,7 +420,7 @@ void capturePresentationProbe(const std::string& tag, int requestedMode)
             PostFX& fx = PostFX::instance();
             const int mode = fx.effectiveLensMode();
             const bool configuredScene = uiHudSceneLayer();
-            const bool wholeFrame = gRenderer && gRenderer->stretchesWholeFrame();
+            const bool wholeFrame = gRenderer && videoStretchesWholeFrame();
             // Modes 5/6 compose the whole frame (world + UI) in the scene
             // target; other modes draw the HUD after PostFX.
             const bool uiScene = wholeFrame;

@@ -1224,3 +1224,217 @@ A bounded independent review was queued as wake wake-bfbb8ac6fefa after 2151 com
 Observed: wake wake-bfbb8ac6fefa was persisted but the one-shot wake runner returned an error:  in write_json
     os.replace(temporary, path)
 PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-4e433b71ba18.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-4e433b71ba18.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-18T13:31:54.433Z — dashboard-idle-cpu
+
+A bounded independent review was queued as wake wake-6523c204f51c after 2152 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T01:31:16.326Z — daily-review-20261219
+
+A bounded independent review was queued as wake wake-28daccb7e64d after 2153 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T03:07:08.235Z — editor-decisions
+
+A bounded independent review was queued as wake wake-2e0512dc80e5 after 2155 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T03:37:41.157Z — codex-creative-roadmap
+
+A bounded independent review was queued as wake wake-8c2617a35aec after 2157 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T04:36:28.442Z — projectile-variants
+
+A bounded independent review was queued as wake wake-d701cf4de7e6 after 2158 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T05:31:30.113Z — projectile-variants
+
+A bounded independent review was queued as wake wake-360759fb9007 after 2159 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T06:01:59.672Z — fullscreen-stretch
+
+A bounded independent review was queued as wake wake-69dc565d3f3a after 2160 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T06:02:02.486Z — fullscreen-stretch
+
+Observed: wake wake-69dc565d3f3a was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-657becd07dcc.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-657becd07dcc.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T14:30:04.162Z — opencode-creative-rpg
+
+A bounded independent review was queued as wake wake-7cbce6d64b49 after 2161 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T15:19:35.311Z — runtime-smoothness-investigation
+
+A bounded independent review was queued as wake wake-7cbce6d64b49 after 2164 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T15:19:38.014Z — runtime-smoothness-investigation
+
+Observed: wake wake-7cbce6d64b49 was persisted but the one-shot wake runner returned an error:  in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-e234a79d9d82.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-e234a79d9d82.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T15:53:38.699Z — process-container
+
+A bounded independent review was queued as wake wake-dbfb346bff60 after 2168 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T15:53:41.490Z — process-container
+
+Observed: wake wake-dbfb346bff60 was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-b2c1def9f02f.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-b2c1def9f02f.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T16:24:26.514Z — runtime-performance-owner
+
+A bounded independent review was queued as wake wake-699c43358edd after 2170 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T16:24:28.717Z — runtime-performance-owner
+
+Observed: wake wake-699c43358edd was persisted but the one-shot wake runner returned an error:  in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-e810528798a6.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-e810528798a6.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T17:18:58.937Z — dashboard-icon-format
+
+A bounded independent review was queued as wake wake-699c43358edd after 2174 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T17:19:01.741Z — dashboard-icon-format
+
+Observed: wake wake-699c43358edd was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-b7de05337418.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-b7de05337418.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T18:00:38.229Z — performance-fixer
+
+A bounded independent review was queued as wake wake-3157477629f7 after 2175 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T18:42:52.232Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-c34ddff5cc68 after 2176 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T19:13:20.861Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-43935cc5816f after 2178 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled independent review
+
+### 2026-12-19T19:29:30.433Z — animation-lua
+
+A bounded independent review was queued as wake wake-32841668c68d after 2185 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T19:29:32.662Z — animation-lua
+
+Observed: wake wake-32841668c68d was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-02ce9909f6c7.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-02ce9909f6c7.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T19:54:52.095Z — build-wait-reviewer
+
+A bounded independent review was queued as wake wake-326dc3ca8578 after 2190 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T19:54:55.558Z — build-wait-reviewer
+
+Observed: wake wake-326dc3ca8578 was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-3963cd384542.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-3963cd384542.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T20:37:01.696Z — npc-luau-migration
+
+A bounded independent review was queued as wake wake-24c57cfa3092 after 2192 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T20:37:03.772Z — npc-luau-migration
+
+Observed: wake wake-24c57cfa3092 was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-14d3a3a48091.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-14d3a3a48091.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T21:10:36.802Z — performance-fixer
+
+A bounded independent review was queued as wake wake-5231f59a0a5a after 2193 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T21:10:39.205Z — performance-fixer
+
+Observed: wake wake-5231f59a0a5a was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-1311c36d392b.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-1311c36d392b.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T22:13:08.297Z — spyknife-visibility
+
+A bounded independent review was queued as wake wake-12537c54b5eb after 2194 completed work sessions (trigger=work_end). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.
+
+## Scheduled review launch delayed
+
+### 2026-12-19T22:13:11.485Z — spyknife-visibility
+
+Observed: wake wake-12537c54b5eb was persisted but the one-shot wake runner returned an error: quest)
+  File "C:\mimita-v9\devscripts\agent-wake.py", line 83, in write_json
+    os.replace(temporary, path)
+PermissionError: [WinError 5] Access is denied: 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-12537c54b5eb.json.tmp' -> 'C:\\mimita-v9\\.dev\\agent-wake\\requests\\wake-12537c54b5eb.json'. The request remains queued for the wake daemon; review is still pending.
+
+## Scheduled independent review
+
+### 2026-12-19T22:45:19.348Z — codex-project-script-explorer
+
+A bounded independent review was queued as wake wake-12537c54b5eb after 2195 completed work sessions (trigger=sync). The review is pending; this scheduling event is not evidence that the issue is fixed. The reviewer is instructed to append evidence, counterevidence, and a next check.

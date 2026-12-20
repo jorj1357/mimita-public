@@ -135,8 +135,8 @@
 
   "disagreement_visuals": {
     "comment": "Server-disagree effects (correction indicators, HIT REJECTED pops). Keep off when prediction is trusted; disagreements should be rare and shrinking.",
-    "enabled": true
-    // "enabled": false
+    // "enabled": true
+    "enabled": false
   },
 
   "prediction": {
@@ -213,7 +213,7 @@
   },
 
   "reliable_gameplay_events": {
-    "max_pending_per_player": 256,
+    "max_pending_per_player": 1024,
     "retry_ms": 50,
     "ttl_ms": 60000,
     "max_attempts": 200

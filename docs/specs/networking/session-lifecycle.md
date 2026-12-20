@@ -64,6 +64,35 @@ separate discarded-entry counts. The queue is presentation timing only, not
 authoritative health. Never flush an old queue after a new join; the new
 server's snapshot supplies authoritative health for the new session.
 
+### R-NET-RELIABLE-RETRY-01 — Bounded reliable-event retransmission under bursts
+
+A fixed retry interval applied to every pending reliable event MUST NOT
+amplify a slow receiver into an unbounded packet storm. When the send queue is
+pending, the server retries at most 8 events per player per fixed tick, and
+each event backs off exponentially from `retry_ms` up to one second by attempt
+count. The initial send remains immediate, ordering is not required for this
+event-deduplicated channel, and events remain pending until ACK, `max_attempts`,
+or `ttl_ms`. The configured per-player pending ceiling is 1024 so bursty
+multi-pellet contact bursts are queued instead of dropped while the receiver
+drains. A saturated queue still records delivery degradation and keeps the
+connection slot; it does not erase the player.
+
+Good events: `network.server.reliable-ack.window` with
+`ack_received == ack_matched`, `ack_erased <= ack_matched`, zero
+`ack_*_mismatch` during a healthy run, and bounded `pending`/`resent` counts;
+zero `network.server.reliable-event.delivery-degraded` under the Set 36
+shotgun workload. Bad events: repeated `backlog-saturated` with thousands of
+outbound retry packets per second while ACKs are otherwise matching.
+Result: gen1400 run `20261219_194217` and gen1406 run `20261219_210354`
+recorded zero degraded events, zero ACK mismatches, and bounded queue state
+(max pending 106 and 11, resent 0 in gen1406).
+
+Evidence: run `20261219_184054` saturated at pending 256 with 4,500-5,000
+outbound packets/s and 107/3,551 ticks over 16.667 ms; diagnostic generation
+1398 run `20261219_190518` proved ACK matching/erasing was correct (zero
+mismatches) and isolated the cause to per-event 50 ms retransmission of up to
+256 pending events while the client was still processing a projectile burst.
+
 ## Spawn handshake
 
 1. The server publishes the spawn: generation, transform epoch, health,
@@ -152,6 +181,20 @@ One pinned run with a real player:
 - Whether the server forces Active after the retry budget or reports a
   terminal failure. Default: force Active for a local/listen server and report
   a terminal reason for a remote server.
+
+## Decision log
+
+- 2026-12-19 — Cap reliable-event retransmits to 8 per player per fixed tick
+  and back off each pending event exponentially from `retry_ms` to 1 s, with
+  `max_pending_per_player=1024`
+  (`issue-1c71e7c4bbfa`, runs `20261219_184054`, `20261219_190518`,
+  `20261219_192543`). Chosen over raising the pending ceiling alone (the
+  256-entry queue still saturated in 192543), over keeping 16 retries/tick
+  (too much duplicate ACK/retry load while the client drained), and over
+  removing retries (which would lose critical damage/spawn events). Good
+  events: immediate initial send, matching ACKs erase pending entries,
+  `network.server.reliable-ack.window` stays bounded; bad event:
+  `network.server.reliable-event.delivery-degraded` with a backlog cascade.
 
 ## Spec-first history
 

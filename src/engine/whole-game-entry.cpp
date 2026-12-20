@@ -1,4 +1,5 @@
 // 2026-11-13
+// R-DASHBOARD-CONTAINER-01: respect agent focus policy during game initialization.
 #include "game/window-bridge-module.h"
 #include "game/transport-bridge-module.h"
 #include "engine/whole-game-entry.h"
@@ -370,18 +371,23 @@ bool initializeWholeGameEntry(int width, int height, const char* title) {
     gWholeGameFrameState = EngineFrameState{};
     gameInit(0, nullptr, *gWholeGameEngine);
     if (GLFWwindow* window = gWholeGameEngine->window()) {
+        const char* suppress = std::getenv("MIMITA_SUPPRESS_WINDOW_FOCUS");
+        const char* headless = std::getenv("MIMITA_AGENT_HEADLESS_GUI");
+        const bool focusSuppressed = (suppress && std::string(suppress) == "1") ||
+                                     (headless && std::string(headless) == "1");
         const bool focusedBefore =
             mimita::game::hostWindowFocused();
-        if (!focusedBefore) mimita::game::hostFocusWindow();
+        if (!focusedBefore && !focusSuppressed) mimita::game::hostFocusWindow();
         StructuredLogger::instance().writeEvent(
             StructuredCategory::General, StructuredLevel::Important,
             "input.window-focus", "input",
-            "hot client focused its gameplay window after generation init", 0,
+            focusSuppressed ? "game initialization left window focus unchanged by policy"
+                            : "game initialization requested window focus", 0,
             nlohmann::json{
                 {"focused_before", focusedBefore},
                 {"focused_after", mimita::game::hostWindowFocused()},
                 {"iconified", mimita::game::hostWindowIconified()},
-                {"visible", true}},
+                {"focus_suppressed", focusSuppressed}},
             __FILE__, __LINE__, __FUNCTION__);
     }
     gFirstTickEmitted = false;

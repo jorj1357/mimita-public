@@ -13,11 +13,14 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
+#include <thread>
 #include <windows.h>
 #include <chrono>
 #include <filesystem>
@@ -26,6 +29,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 #include <nlohmann/json.hpp>
 
 namespace {
@@ -460,9 +464,9 @@ SharedLogQuotaState::FileEntry* quotaFileEntry(SharedLogQuotaState& state,
     return empty;
 }
 
-bool runHasJournalSegment(const std::filesystem::path& runDir) {
+bool directoryHasJournalSegment(const std::filesystem::path& dir) {
     std::error_code ec;
-    for (std::filesystem::directory_iterator it(runDir, ec), end; it != end;
+    for (std::filesystem::directory_iterator it(dir, ec), end; it != end;
          it.increment(ec)) {
         if (ec) { ec.clear(); continue; }
         if (!it->is_regular_file(ec) || ec) { ec.clear(); continue; }
@@ -475,13 +479,48 @@ bool runHasJournalSegment(const std::filesystem::path& runDir) {
     return false;
 }
 
+bool runHasJournalSegment(const std::filesystem::path& runDir) {
+    if (directoryHasJournalSegment(runDir))
+        return true;
+    // Current isolated runs keep journals under per-instance folders such as
+    // <run>/server-01/events.jsonl and <run>/client-01/events.jsonl. Check one
+    // instance level so completed multi-instance runs remain eligible for
+    // quota pruning instead of leaking the log tree forever.
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(runDir, ec), end; it != end;
+         it.increment(ec)) {
+        if (ec) { ec.clear(); continue; }
+        if (!it->is_directory(ec) || ec) { ec.clear(); continue; }
+        if (directoryHasJournalSegment(it->path()))
+            return true;
+    }
+    return false;
+}
+
+// Shared stdio buffer for the active journal. The journal is flushed by the
+// bounded tick policy (flushEvents, at most once per 100 ms) and explicitly
+// before rotation/shutdown, so accepted rows are not written one syscall per
+// record on the fixed-tick/render thread.
+constexpr std::size_t kActiveEventsBufferBytes = 64u * 1024u;
+char gActiveEventsFileBuffer[kActiveEventsBufferBytes];
+
+void configureActiveEventsBuffering(FILE* file) {
+    if (!file) return;
+    std::setvbuf(file, gActiveEventsFileBuffer, _IOFBF,
+                 sizeof(gActiveEventsFileBuffer));
+}
+
 // Seal the current events.jsonl as events-NNNN.jsonl and truncate the active
-// file in place. Writers for this journal hold its named mutex and the active
-// file is unbuffered, so records cannot leak into the sealed segment.
+// file in place. Writers for this journal hold its named mutex; buffered rows
+// are flushed before the rotation point so records cannot leak into a sealed
+// segment.
 bool rotateActiveSegment(FILE*& file, const std::string& eventsPath,
                          SharedLogQuotaState& state,
                          SharedLogQuotaState::FileEntry*& entry) {
     if (!file || eventsPath.empty()) return false;
+    // The active journal is buffered; flush rows before reading its size or
+    // sealing it so a rotation decision sees the complete current segment.
+    std::fflush(file);
     const std::filesystem::path active(eventsPath);
     const std::filesystem::path runDir = active.parent_path();
     std::error_code ec;
@@ -503,14 +542,14 @@ bool rotateActiveSegment(FILE*& file, const std::string& eventsPath,
     std::fflush(file);
     if (std::fclose(file) != 0) {
         file = std::fopen(active.string().c_str(), "ab");
-        if (file) std::setvbuf(file, nullptr, _IONBF, 0);
+        if (file) configureActiveEventsBuffering(file);
         return false;
     }
     file = nullptr;
     std::filesystem::rename(active, sealed, ec);
     if (ec) {
         file = std::fopen(active.string().c_str(), "ab");
-        if (file) std::setvbuf(file, nullptr, _IONBF, 0);
+        configureActiveEventsBuffering(file);
         return false;
     }
     file = std::fopen(active.string().c_str(), "ab");
@@ -519,10 +558,10 @@ bool rotateActiveSegment(FILE*& file, const std::string& eventsPath,
         std::error_code restoreError;
         std::filesystem::rename(sealed, active, restoreError);
         file = std::fopen(active.string().c_str(), "ab");
-        if (file) std::setvbuf(file, nullptr, _IONBF, 0);
+        configureActiveEventsBuffering(file);
         return false;
     }
-    std::setvbuf(file, nullptr, _IONBF, 0);
+    configureActiveEventsBuffering(file);
     state.nextSegmentIndex = index + 1u;
     ++state.segmentGeneration;
     if (entry) entry->bytes = 0;
@@ -655,6 +694,201 @@ StructuredLogger& StructuredLogger::instance() {
 
 StructuredLogger::~StructuredLogger() {
     if (mInitialized) shutdown();
+}
+
+// ── Host log queue ──────────────────────────────────────────
+// Game-DLL log calls arrive through hostLogEvent with pre-serialized fields
+// JSON. The hot fixed-tick/render thread must only enqueue the job; parsing the
+// fields, building the final envelope, quota reservation, and journal writes
+// run on this resident worker. Explicit flushes drain the queue first, while
+// the per-tick file flush (gInsideLoggerTick) stays nonblocking.
+namespace {
+constexpr std::size_t kHostLogQueueCapacity = 16384;
+constexpr std::size_t kHostLogWorkerBatch = 128;
+
+struct HostLogJob
+{
+    std::int32_t category = 0;
+    std::int32_t level = 0;
+    std::uint32_t tick = 0;
+    std::int32_t sourceLine = 0;
+    std::string eventName;
+    std::string correlationId;
+    std::string reason;
+    std::string fieldsJson;
+    std::string sourceFile;
+    std::string functionName;
+};
+
+std::mutex gHostLogQueueMutex;
+std::condition_variable gHostLogQueueCv;
+std::deque<HostLogJob> gHostLogQueue;
+std::thread gHostLogWorker;
+bool gHostLogWorkerRunning = false;
+bool gHostLogWorkerBusy = false;
+bool gHostLogStopping = false;
+std::atomic<std::uint64_t> gHostLogQueueDropped{0};
+thread_local bool gInsideLoggerTick = false;
+
+void hostLogWorkerMain()
+{
+    for (;;)
+    {
+        std::deque<HostLogJob> batch;
+        {
+            std::unique_lock<std::mutex> lock(gHostLogQueueMutex);
+            gHostLogQueueCv.wait(lock, [] {
+                return gHostLogStopping || !gHostLogQueue.empty();
+            });
+            if (gHostLogQueue.empty())
+            {
+                if (gHostLogStopping) break;
+                continue;
+            }
+            gHostLogWorkerBusy = true;
+            while (!gHostLogQueue.empty() && batch.size() < kHostLogWorkerBatch)
+            {
+                batch.push_back(std::move(gHostLogQueue.front()));
+                gHostLogQueue.pop_front();
+            }
+        }
+        for (HostLogJob& job : batch)
+        {
+            nlohmann::json fields = nlohmann::json::object();
+            if (!job.fieldsJson.empty() && job.fieldsJson != "{}")
+            {
+                try
+                {
+                    fields = nlohmann::json::parse(job.fieldsJson);
+                }
+                catch (...)
+                {
+                    fields = nlohmann::json{{"raw", job.fieldsJson}};
+                }
+            }
+            StructuredLogger::instance().writeEvent(
+                static_cast<StructuredCategory>(job.category),
+                static_cast<StructuredLevel>(job.level),
+                job.eventName, job.correlationId, job.reason, job.tick, fields,
+                job.sourceFile.empty() ? nullptr : job.sourceFile.c_str(),
+                job.sourceLine,
+                job.functionName.empty() ? nullptr : job.functionName.c_str());
+        }
+        {
+            std::lock_guard<std::mutex> lock(gHostLogQueueMutex);
+            gHostLogWorkerBusy = false;
+        }
+        gHostLogQueueCv.notify_all();
+    }
+    {
+        std::lock_guard<std::mutex> lock(gHostLogQueueMutex);
+        gHostLogWorkerBusy = false;
+    }
+    gHostLogQueueCv.notify_all();
+}
+
+bool ensureHostLogWorker()
+{
+    if (gHostLogWorkerRunning) return true;
+    try
+    {
+        gHostLogStopping = false;
+        gHostLogWorker = std::thread(hostLogWorkerMain);
+        gHostLogWorkerRunning = true;
+        return true;
+    }
+    catch (...)
+    {
+        gHostLogWorkerRunning = false;
+        return false;
+    }
+}
+
+void flushQueuedHostLogFiles()
+{
+    std::unique_lock<std::mutex> lock(gHostLogQueueMutex);
+    if (!gHostLogWorkerRunning) return;
+    gHostLogQueueCv.wait(lock, [] {
+        return gHostLogQueue.empty() && !gHostLogWorkerBusy;
+    });
+}
+
+void stopAndDrainHostLogWorker()
+{
+    {
+        std::lock_guard<std::mutex> lock(gHostLogQueueMutex);
+        if (!gHostLogWorkerRunning) return;
+        gHostLogStopping = true;
+    }
+    gHostLogQueueCv.notify_all();
+    if (gHostLogWorker.joinable()) gHostLogWorker.join();
+    {
+        std::lock_guard<std::mutex> lock(gHostLogQueueMutex);
+        gHostLogWorkerRunning = false;
+        gHostLogWorkerBusy = false;
+        gHostLogStopping = false;
+        gHostLogQueue.clear();
+    }
+}
+} // namespace
+
+void enqueueHostLogEventJson(std::int32_t category, std::int32_t level,
+                             const char* eventName,
+                             const char* correlationId,
+                             const char* reason, std::uint32_t tick,
+                             const char* fieldsJson,
+                             const char* sourceFile,
+                             std::int32_t sourceLine,
+                             const char* functionName)
+{
+    auto& logger = StructuredLogger::instance();
+    const auto cat = static_cast<StructuredCategory>(category);
+    const auto lvl = static_cast<StructuredLevel>(level);
+    if (!logger.shouldLog(cat, lvl)) return;
+
+    HostLogJob job;
+    job.category = category;
+    job.level = level;
+    job.tick = tick;
+    job.sourceLine = sourceLine;
+    job.eventName = eventName ? eventName : "";
+    job.correlationId = correlationId ? correlationId : "";
+    job.reason = reason ? reason : "";
+    job.fieldsJson = (fieldsJson && *fieldsJson) ? fieldsJson : "{}";
+    job.sourceFile = sourceFile ? sourceFile : "";
+    job.functionName = functionName ? functionName : "";
+
+    bool overflow = false;
+    {
+        std::lock_guard<std::mutex> lock(gHostLogQueueMutex);
+        if (!ensureHostLogWorker() ||
+            gHostLogQueue.size() >= kHostLogQueueCapacity)
+        {
+            overflow = true;
+        }
+        else
+        {
+            gHostLogQueue.push_back(std::move(job));
+        }
+    }
+    if (overflow)
+    {
+        // Queue full or worker creation failed: keep the record rather than
+        // dropping an authoritative diagnostic; this is the rare slow path.
+        gHostLogQueueDropped.fetch_add(1, std::memory_order_relaxed);
+        nlohmann::json fields = nlohmann::json::object();
+        if (fieldsJson && *fieldsJson)
+        {
+            try { fields = nlohmann::json::parse(fieldsJson); }
+            catch (...) { fields = nlohmann::json{{"raw", fieldsJson}}; }
+        }
+        logger.writeEvent(cat, lvl, eventName ? eventName : "",
+                          correlationId ? correlationId : "",
+                          reason ? reason : "", tick, fields,
+                          sourceFile, sourceLine, functionName);
+        return;
+    }
+    gHostLogQueueCv.notify_one();
 }
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -1397,12 +1631,17 @@ void StructuredLogger::init() {
         SharedLogQuota& quota = sharedLogQuota(logRoot);
         traceStartup("quota_state_mapped");
         if (quota.state) {
+            const bool hadLiveQuotaState =
+                InterlockedCompareExchange(&quota.state->initialized, 0, 0) != 0;
             initializeQuotaState(*quota.state, logRoot);
             traceStartup("quota_initialized");
-            // Reconcile once so legacy or externally-created files still
-            // count toward the ceiling, then reuse that exact total below.
-            reconcileQuotaState(*quota.state, logRoot);
-            traceStartup("quota_reconciled");
+            if (hadLiveQuotaState) {
+                // Another live process already maintains the shared total in
+                // this mapping. Avoid a second full recursive scan of the log
+                // tree during startup; reserveEventLine reconciles only if the
+                // ceiling is actually exceeded.
+                traceStartup("quota_reused_live_state");
+            }
             const uint64_t startupTarget =
                 mConfig.storageLimits.totalLogTreeBytes >
                     mConfig.storageLimits.perSegmentBytes
@@ -1432,10 +1671,9 @@ void StructuredLogger::init() {
         }
         return;
     }
-    // Rotation truncates the live file under the shared mutex. Unbuffered
-    // writes guarantee another process cannot leave old records in a sealed
-    // segment after the truncation point.
-    std::setvbuf(mEventsFile, nullptr, _IONBF, 0);
+    // Rotation truncates the live file under the shared mutex; flushEvents
+    // flushes buffered rows under that mutex before any rotation point.
+    configureActiveEventsBuffering(mEventsFile);
     mInitialized = true;
     traceStartup("journal_opened");
 
@@ -1485,6 +1723,8 @@ void StructuredLogger::init() {
 
 void StructuredLogger::shutdown() {
     if (!mInitialized) return;
+
+    stopAndDrainHostLogWorker();
 
     writeEvent(StructuredCategory::General, StructuredLevel::Important,
                "logger.stopped", "", "canonical JSONL logger stopped", 0,
@@ -1759,8 +1999,11 @@ void StructuredLogger::writeEvent(StructuredCategory category,
     };
     if (!correlationId.empty()) record["correlation_id"] = correlationId;
     if (!reason.empty()) record["reason"] = reason;
-    writeJsonLine(record, static_cast<int>(level) <=
-                           static_cast<int>(StructuredLevel::Important));
+    // Durability is provided by the bounded flush in tick() (at most once per
+    // 100 ms). Never fflush per row: Important diagnostics such as projectile
+    // contacts occur in bursts and the synchronous flush under the journal
+    // mutex turns them into fixed-tick and frame stalls.
+    writeJsonLine(record, false);
 }
 
 bool StructuredLogger::tryWriteEvent(StructuredCategory category,
@@ -1922,11 +2165,17 @@ static void recordEventTypeBytes(const nlohmann::json& record,
 
 void StructuredLogger::flushEvents()
 {
+    if (!gInsideLoggerTick) flushQueuedHostLogFiles();
     if (!mInitialized || !mEventsFile) return;
     std::lock_guard<std::mutex> lock(gEventsWriteMutex);
+    TimedNamedMutexLock journalLock(eventsFileMutex(mEventsPath),
+                                    mMutexWaitMicroseconds,
+                                    mMutexHoldMicroseconds);
+    if (!journalLock.lock(INFINITE)) return;
     const auto flushStart = std::chrono::steady_clock::now();
     std::fflush(mEventsFile);
     const auto flushEnd = std::chrono::steady_clock::now();
+    journalLock.unlock();
     mFlushCount.fetch_add(1, std::memory_order_relaxed);
     mFlushMicroseconds.fetch_add(static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
@@ -2198,7 +2447,11 @@ void StructuredLogger::tick() {
     if (nowMs - previous >= 100 &&
         lastFlushMs.compare_exchange_strong(previous, nowMs,
                                             std::memory_order_relaxed))
+    {
+        gInsideLoggerTick = true;
         flushEvents();
+        gInsideLoggerTick = false;
+    }
 }
 
 // ── Audio buffer analysis ───────────────────────────────────

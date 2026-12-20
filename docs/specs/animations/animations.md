@@ -1403,7 +1403,10 @@ Detector constants (2026-12-13): the oscillation detector counts direction
 reversals inside an eight fixed-tick window, requires at least three reversals,
 and treats the target as in tolerance at `target_error_deg <= 1.0`. A direction
 reversal counts only when both successive correction rotation vectors are longer
-than `0.05` deg. Camera stillness is a camera-forward step of at most `0.05` deg
+than `0.05` deg, and only while `camera_still` is true with
+`target_error_deg <= 1.0`; leaving either condition resets the reversal window
+so normal convergence and camera motion are not reported (2026-12-19). Camera
+stillness is a camera-forward step of at most `0.05` deg
 per fixed tick. The arm snap budget is `max(5 deg, camera_step_deg + 5 deg)`.
 These are detector thresholds, not pose tuning values; they are emitted in the
 bad events so a sample can be re-evaluated without recompiling.
@@ -2076,3 +2079,125 @@ distant actors, and the near-band/local rows show no over-budget step.
 Evidence/context: user decision in this session; `issue-7c963343e9bf`; culling
 cadence table in `docs/specs/performance/culling-and-work-avoidance.md`.
 
+## Authored NPC idle animation evidence (2026-12-19)
+
+Rule `R-NPC-IDLE-ANIM-01` (see `docs/specs/entity-editor/entity-editor.md`):
+the existing animation override registry and pose pipeline remain the single
+animation owner. An authored override is saved per avatar/clip through
+`anim_editor` commands; runtime NPCs consume it through the existing avatar
+animation set and tick-locked NPC playback. `anim.override.applied` is emitted
+at most 4 Hz per process with actor, avatar, clip, sampled tick and track
+count; it is diagnostic evidence, not a new animation state owner.
+
+
+
+### 2026-12-19 — Ordinary NPC updates advance pose; still-camera arm deadband
+
+Context: `issue-1c71e7c4bbfa`, Set 36 run `20261219_202000` (game generation
+1401). Server emitted 104 `anim.pose.tick_pair_mismatch` events for local NPCs
+whose update ran while the stride/budget skipped animation, and 13 server + 6
+client `anim.arm.oscillation` events where the applied arm correction reversed
+by sub-degree amounts inside the 1° tolerance with the camera still.
+
+Decision: every executed NPC update advances its procedural pose
+(`animateNpc = true` in `src/npc/npc.cpp`); presentation LOD still
+controls how often the actor is updated. Measured animation cost was ~0.7 ms/s
+total across nine NPCs, so skipping pose during an executed update was not a
+meaningful saving. For absolute arm corrections, when the camera is still and
+both the previous and candidate correction remain inside the 1° oscillation
+tolerance, hold the previous correction (deadband) instead of chasing
+sub-degree clip-gait jitter; camera motion, target jumps, and errors above 1°
+bypass the deadband. Remote replication stride remains governed by the
+2026-12-13 decision.
+
+Falsifiable check: a pinned Set 36 run has zero `anim.pose.tick_pair_mismatch`
+and zero `anim.arm.oscillation`, while camera-moving aim still follows the
+target and `anim.arm.snap` remains bounded. Result: gen1406 run
+`20261219_210354` recorded zero of both events (pose mismatch 104→0, arm
+oscillation 18→0) while `anim.pose.snap` remained bounded/diagnostic (264
+server + 386 client samples).
+
+### 2026-12-19 - Luau owns authored animation behavior
+
+Decision: `R-ANIM-LUA-01`. Context `ctx-91038af753f8`. The creator wants
+animation behavior and its composition editable in Luau. C++ supplies the
+reusable mechanisms. JSON can hold optional declarative settings and imported
+asset metadata. A creator must be able to change animation decisions and poses
+in a script without rebuilding C++ or editing a JSON behavior table.
+
+#### R-ANIM-LUA-01 - Scripted animation composition
+
+- Luau owns authored state selection, transitions, clip selection, part masks,
+  layer weights, procedural pose requests, and timing policy. The same script
+  may compose reusable clips and keyframes defined in Luau.
+- C++ owns rig validation, quaternion math, interpolation, pose sampling,
+  rendering, safe execution budgets and the final pose application. Expose
+  reviewed primitives through the existing capability registry and host.
+  Keep one final pose owner in Player::updateProceduralAnimation or its
+  successor. Do not create a second competing pose writer.
+- Locomotion can own legs while a script owns arms. A full arm layer replaces
+  locomotion arm motion in the chosen coordinate space. The shoulder remains
+  attached to its socket. Torso motion cannot silently reintroduce arm sway
+  into a layer that explicitly excludes it. Define layer order and coordinate
+  space explicitly. Blend transitions from the last evaluated pose.
+- Client presentation scripts may choose visual poses from read-only actor
+  state. Shared gameplay state remains server authoritative. Visual scripts
+  cannot change physics, collision or shared state by writing a pose. Any
+  gameplay-relevant pose requires an explicitly validated authoritative path.
+- Scripts are versioned project content. Validate before activation and switch
+  at a safe boundary. Keep the last valid revision on error, identify the
+  source and line, and isolate budget overruns. All clients must resolve the
+  same pinned revision for shared presentation. The engine must retain a
+  documented fallback for actors without a script during migration.
+- JSON remains valid for asset references, import metadata, defaults and simple
+  settings. Do not require JSON state machines or C++ branches to express
+  creator-authored behavior. Existing profiles remain readable until migrated.
+
+#### Observable proof
+
+Proposed event contract for implementation
+
+| Event | Required evidence |
+|---|---|
+| `anim.script.activated` | actor, script id, source hash, tick, previous hash |
+| `anim.script.pose_applied` | actor, script hash, selected layers, part mask, weights, coordinate space, tick |
+| `anim.script.rejected` | script id, source hash, phase, line when available, reason, retained hash |
+| `anim.script.budget_exceeded` | actor, script hash, tick, budget and fallback |
+
+A walking actor with an independent arm layer must retain leg locomotion.
+At layer weight 1, changing only the walk phase must leave the arm's specified
+orientation unchanged in the declared reference space, within 1 degree.
+At weight 0, the base pose must be recovered. A valid script edit must change
+the visible pose without a native rebuild. An invalid edit must retain the
+previous valid revision. Capture the exact run, script hashes, tick samples,
+and visible result. A successful build alone cannot prove this rule.
+
+#### Example of creator intent
+
+The following is illustrative Luau policy, not an existing engine API. The
+native binding must implement and validate the returned layer description.
+
+```lua
+local function compose(state)
+    local layers = {
+        { clip = state.moving and "walk" or "idle", weight = 1 },
+    }
+    if state.independentArms then
+        table.insert(layers, {
+            clip = "arms_rest_forward",
+            parts = { "leftArm", "rightArm" },
+            space = "actor",
+            weight = 1,
+            blendSeconds = 0.15,
+        })
+    end
+    return layers
+end
+
+return { compose = compose }
+```
+
+Implementation evidence and migration work belong in the linked issue.
+The current C++ and JSON paths remain active until the script path is proven.
+
+Migration and runtime proof are tracked in issue-aba1be512746.

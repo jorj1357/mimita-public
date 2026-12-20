@@ -215,6 +215,7 @@
     "objective_only_round_wins": false,
     "destructible_body_parts": false,
     "arcade_collision": true,
+    // "arcade_collision": false,
     "destructible_world": null,
     "destructible_world_reset": "match"
   },

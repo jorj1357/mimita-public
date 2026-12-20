@@ -3,13 +3,23 @@
 #include "debug/structured-log.h"
 #include "game/window-bridge-module.h"
 #include "gui/gui-layout.h"
+#include "gui/gui-coord.h"
 #include "gui/ui-system.h"
 #include "luau/luau-runtime.h"
+#include "mapeditor/map-editor.h"
+#include "mapeditor/map-editor-projects.h"
+#include "input/mouse-lock.h"
+#include "worldproject/world-project-store.h"
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +39,8 @@ struct Snapshot {
 
 bool gOpen = false;
 bool gFocused = false;
+bool gPlaytestCursorOwned = false;
+bool gPreviousMouseLock = false;
 std::string gMapId;
 std::string gProjectId;
 std::string gScriptId;
@@ -48,6 +60,67 @@ bool gRenderSubmitted = false;
 bool gLayoutFailureReported = false;
 std::vector<Snapshot> gUndo;
 std::vector<Snapshot> gRedo;
+
+// R-CODE-EXPLORER-OUTPUT-01: display bounded excerpts from the existing journals.
+std::vector<std::string> gOutput;
+std::vector<std::string> gOutputPaths;
+std::chrono::steady_clock::time_point gNextOutputRead{};
+
+void refreshOutput()
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now < gNextOutputRead) return;
+    gNextOutputRead = now + std::chrono::seconds(1);
+    gOutput.clear();
+    gOutputPaths.clear();
+    std::filesystem::path current(StructuredLogger::instance().eventsPath());
+    if (current.empty()) {
+        if (const char* path = std::getenv("MIMITA_EVENTS_FILE"); path && *path)
+            current = path;
+    }
+    if (current.empty()) return;
+    std::vector<std::filesystem::path> paths{current};
+    if (current.parent_path().filename() == "client-01")
+        paths.push_back(current.parent_path().parent_path() / "server-01" / "events.jsonl");
+    std::vector<std::pair<std::string, std::string>> lines;
+    for (const auto& path : paths) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) continue;
+        gOutputPaths.push_back(path.string());
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        if (!in) continue;
+        const auto end = in.tellg();
+        if (end < 0) continue;
+        const std::streamoff limit = 128 * 1024;
+        const auto start = std::max<std::streamoff>(0, static_cast<std::streamoff>(end) - limit);
+        in.seekg(start);
+        std::string line;
+        if (start) std::getline(in, line);
+        while (std::getline(in, line)) {
+            auto record = nlohmann::json::parse(line, nullptr, false);
+            if (record.is_discarded() || !record.is_object()) continue;
+            const auto ev = record.value("event", std::string());
+            if (ev != "luau.script.print" && ev != "luau.script.log" &&
+                ev != "luau.script.failed" && ev != "luau.api.denied" &&
+                ev != "code_editor.live_reload.rejected" &&
+                ev != "code_editor.live_reload.applied") continue;
+            const auto fields = record.find("fields");
+            if (fields == record.end() || !fields->is_object()) continue;
+            if (!gProjectId.empty() && fields->value("world_id", std::string()) != gProjectId) continue;
+            if (!gScriptId.empty() && fields->value("script_id", std::string()) != gScriptId) continue;
+            std::string message = fields->value("message", std::string());
+            if (message.empty()) message = fields->value("error", std::string());
+            if (message.empty()) message = record.value("reason", std::string());
+            if (message.size() > 170) message.resize(170);
+            lines.emplace_back(record.value("wall_time", std::string()), ev + ": " + message);
+        }
+    }
+    std::stable_sort(lines.begin(), lines.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+    const size_t first = lines.size() > 5 ? lines.size() - 5 : 0;
+    for (size_t i = first; i < lines.size(); ++i) gOutput.push_back(lines[i].second);
+}
+
 
 void emit(const char* event, const char* reason,
           const nlohmann::json& fields)
@@ -233,7 +306,8 @@ void runSource()
           {"safepoints", result.safepoints}});
     gStatus = result.succeeded
         ? "Run succeeded (" + std::to_string(result.safepoints) + " safepoints)."
-        : "Run failed: " + result.message;
+        : "Run failed: " + result.message +
+            ". World APIs require a project script and Play Test.";
 }
 
 void undo()
@@ -416,6 +490,11 @@ void reportProjectDocumentSaveFailure(const std::string& reason)
 
 void close()
 {
+    if (gPlaytestCursorOwned) {
+        if (MapEditor::instance().playtestActive())
+            MouseLock::set(nullptr, gPreviousMouseLock);
+        gPlaytestCursorOwned = false;
+    }
     gOpen = false;
     gFocused = false;
     gRenderSubmitted = false;
@@ -430,8 +509,24 @@ void toggle(const std::string& mapId)
 
 void run()
 {
-    if (gOpen)
+    if (!gOpen) return;
+    if (gProjectId.empty()) {
         runSource();
+        return;
+    }
+    if (!saveActiveProjectScriptBuffer()) return;
+    if (MapEditor::instance().playtestActive()) return;
+    if (!MapEditor::instance().playTest()) {
+        gStatus = "Play Test could not start. Check the editor output.";
+        return;
+    }
+    MimitaWorldProject::WorldProjectManifest manifest;
+    if (MimitaWorldProject::WorldProjectStore::instance().readManifest(gProjectId, manifest, nullptr))
+        markProjectDocumentSaved(gScriptSourceHash, manifest.head);
+    gPreviousMouseLock = MouseLock::locked();
+    gPlaytestCursorOwned = true;
+    MouseLock::set(nullptr, false);
+    gStatus = "Play Test running. Ctrl+S saves and reloads the script.";
 }
 
 bool wantsTextInput()
@@ -473,9 +568,13 @@ bool handleKey(int key, int mods, int action)
     }
     if (ctrl) {
         switch (key) {
+        case GLFW_KEY_S:
+            if (gProjectId.empty()) gStatus = "Open a project script to save it.";
+            else saveActiveProjectScriptBuffer();
+            return true;
         case GLFW_KEY_ENTER:
         case GLFW_KEY_KP_ENTER:
-            runSource();
+            run();
             return true;
         case GLFW_KEY_A:
             gSelection = 0;
@@ -684,6 +783,31 @@ void render(GLFWwindow* window, const std::string& mapId)
         }
     }
 
+    refreshOutput();
+    const UIRect outputRect = scaledRect(layout, "code-editor.output");
+    const UIRect outputText = scaledRect(layout, "code-editor.output-text");
+    uiDrawRect(outputRect, colorOf(layout, "code-editor.output", false), "code-editor-output");
+    const float outputFont = fontOf(layout, "code-editor.output-text");
+    const glm::vec4 outputColor = colorOf(layout, "code-editor.output-text", true);
+    const float outputStep = 22.0f * scaleY;
+    uiDrawText("Output", outputText.x, outputText.y, outputFont, outputColor);
+    float outputY = outputText.y + outputStep;
+    for (const auto& path : gOutputPaths) {
+        const std::string label = "Journal: " + path;
+        uiDrawText(label.c_str(), outputText.x, outputY, outputFont, outputColor);
+        outputY += outputStep;
+    }
+    if (gOutput.empty()) {
+        uiDrawText(gProjectId.empty() ? "Scratch buffers have no world APIs. Open a project script."
+            : "No script output yet. Run Play Test to execute in the world.",
+            outputText.x, outputY, outputFont, outputColor);
+    } else {
+        for (const auto& line : gOutput) {
+            uiDrawText(line.c_str(), outputText.x, outputY, outputFont, outputColor);
+            outputY += outputStep;
+        }
+    }
+
     const UIRect statusRect = scaledRect(layout, "code-editor.status");
     std::string status = textOf(layout, "code-editor.status");
     replaceToken(status, "{status}", gStatus);
@@ -693,16 +817,18 @@ void render(GLFWwindow* window, const std::string& mapId)
         colorOf(layout, "code-editor.status", true));
 
     const UIRect runRect = scaledRect(layout, "code-editor.run");
-    const std::string runText = textOf(layout, "code-editor.run");
-    if (uiButton(window, runText.c_str(), runRect,
+    const std::string runText = gProjectId.empty()
+        ? textOf(layout, "code-editor.run")
+        : MapEditor::instance().playtestActive() ? "Save / Reload" : "Play Test";
+    if (uiButton(window, runText.c_str(), GuiCoordinateSystem::instance().screenToDesign(runRect),
                  colorOf(layout, "code-editor.run", false),
                  "code-editor.run", nullptr, nullptr, nullptr, nullptr,
                  fontOf(layout, "code-editor.run")).clicked)
-        runSource();
+        run();
 
     const UIRect closeRect = scaledRect(layout, "code-editor.close");
     const std::string closeText = textOf(layout, "code-editor.close");
-    if (uiButton(window, closeText.c_str(), closeRect,
+    if (uiButton(window, closeText.c_str(), GuiCoordinateSystem::instance().screenToDesign(closeRect),
             colorOf(layout, "code-editor.close", false),
             "code-editor.close", nullptr, nullptr, nullptr, nullptr,
             fontOf(layout, "code-editor.close")).clicked)

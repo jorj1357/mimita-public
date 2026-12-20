@@ -375,9 +375,6 @@ bool adoptPredictedProjectile(MultiplayerContext& ctx,
     projectile.projectileId = authoritativeId;
     ctx.networkProjectiles[authoritativeId] = projectile;
     ctx.predictedProjectileIds.insert(authoritativeId);
-    printf("[PROJECTILE ADOPT] requestId=%u provisionalId=%u authoritativeId=%u weapon=%s\n",
-           requestId, provisionalId, authoritativeId,
-           networkWeaponTypeName(projectile.weaponType));
     return true;
 }
 
@@ -781,11 +778,6 @@ uint32_t mpPredictProjectileAttack(
             projectile.velocity.x, projectile.velocity.y, projectile.velocity.z);
     }
 
-    printf("[PROJECTILE CLIENT PREDICT] requestId=%u provisionalId=%u weapon=%s "
-           "pos=(%.2f,%.2f,%.2f) vel=(%.2f,%.2f,%.2f)\n",
-           requestId, provisionalId, networkWeaponTypeName(networkWeapon),
-           projectile.position.x, projectile.position.y, projectile.position.z,
-           projectile.velocity.x, projectile.velocity.y, projectile.velocity.z);
     return provisionalId;
 }
 
@@ -798,11 +790,7 @@ void mpCancelPredictedProjectileAttack(MultiplayerContext& ctx,
 void mpProcessProjectileSpawnEventPacket(MultiplayerContext& ctx, const ProjectileSpawnEventPacket* event)
 {
     if (ctx.projectileTerminals.has(event->projectileId))
-    {
-        printf("[PROJECTILE CLIENT SPAWN] projectileId=%u weapon=%s accepted=0 reason=already-terminated\n",
-               event->projectileId, networkWeaponTypeName(event->weapon));
         return;
-    }
 
     if (event->fireSerial != 0)
     {
@@ -937,10 +925,19 @@ void mpProcessProjectileSpawnEventPacket(MultiplayerContext& ctx, const Projecti
     projectile.hasTargetState = true;
 
     // Muzzle flash on fire for remote shooters (owner already has the
-    // instant client-side muzzle flash from local prediction).
+    // instant client-side muzzle flash from local prediction). Direct
+    // projectile bullets map to NETWORK_WEAPON_PROJECTILE_RIFLE and arrive
+    // once per pellet; their per-shot PelletBlast/Shot event already owns
+    // muzzle flash and sound, so spawning one flash per pellet both
+    // duplicated FX and multiplied alloc/CPU on shotgun volleys.
+    const bool directBulletWeapon =
+        projectile.weaponType == NETWORK_WEAPON_PROJECTILE_RIFLE;
     const bool recordLocalFallback = localOwner && !adoptedPrediction && !ownAlreadyExists;
     if (!localOwner || recordLocalFallback) {
-        EffectPartSystem::instance().spawnMuzzleFlash(serverPosition, "", 1.0f, networkWeaponTypeName(event->weapon));
+        if (!directBulletWeapon) {
+            EffectPartSystem::instance().spawnMuzzleFlash(
+                serverPosition, "", 1.0f, networkWeaponTypeName(event->weapon));
+        }
 
         ReplayEffectEvent replayProjectile;
         replayProjectile.type = "projectile_spawn";
@@ -950,52 +947,65 @@ void mpProcessProjectileSpawnEventPacket(MultiplayerContext& ctx, const Projecti
         replayProjectile.assetId = networkWeaponTypeName(event->weapon);
         replayProjectile.sourceActorId = std::to_string(event->ownerPlayerId);
         captureReplayEffect(replayProjectile);
-        Debug::log(Debug::Category::Replay,
-            "[REPLAY ROCKET RECORD] source=%s fireSerial=%u ownerId=%u "
-            "spawn=(%.2f %.2f %.2f)\n",
-            localOwner ? "authoritative-fallback" : "remote-authority",
-            event->fireSerial, event->ownerPlayerId,
-            serverPosition.x, serverPosition.y, serverPosition.z);
+        if (!directBulletWeapon) {
+            Debug::log(Debug::Category::Replay,
+                "[REPLAY ROCKET RECORD] source=%s fireSerial=%u ownerId=%u "
+                "spawn=(%.2f %.2f %.2f)\n",
+                localOwner ? "authoritative-fallback" : "remote-authority",
+                event->fireSerial, event->ownerPlayerId,
+                serverPosition.x, serverPosition.y, serverPosition.z);
+        }
     }
 
-    // ── Correlation promotion: provisional fireSerial now has authoritative projectileId ──
+    // Direct projectile bullets arrive 15 times per shotgun volley. Their
+    // per-pellet correlation/spawn detail is Verbose; grenades and rockets
+    // keep Important terminal correlation evidence.
+    const StructuredLevel spawnLogLevel = directBulletWeapon
+        ? StructuredLevel::Verbose : StructuredLevel::Important;
+    if (StructuredLogger::instance().shouldLog(
+            StructuredCategory::GrenadeLauncher, spawnLogLevel))
     {
-        bool pendingMatched = (event->fireSerial != 0) &&
-            (ctx.pendingFireRequests.find(event->fireSerial) == ctx.pendingFireRequests.end());
-        std::string provCorr = "GRENADE_P" + std::to_string(projectile.ownerPlayerId)
-            + "_F" + std::to_string(projectile.fireSerial) + "_J0";
-        std::string authCorr = "GRENADE_P" + std::to_string(projectile.ownerPlayerId)
-            + "_F" + std::to_string(projectile.fireSerial) + "_J" + std::to_string(projectile.projectileId);
+        const uint64_t projectileLogId = directBulletWeapon && event->fireSerial != 0
+            ? event->fireSerial : projectile.projectileId;
+        const std::string logCorr = "GRENADE_P" +
+            std::to_string(projectile.ownerPlayerId) + "_F" +
+            std::to_string(projectile.fireSerial) + "_J" +
+            std::to_string(projectileLogId);
+        if (!directBulletWeapon || projectile.fireSerial != 0) {
+            bool pendingMatched = (event->fireSerial != 0) &&
+                (ctx.pendingFireRequests.find(event->fireSerial) == ctx.pendingFireRequests.end());
+            std::string provCorr = "GRENADE_P" + std::to_string(projectile.ownerPlayerId)
+                + "_F" + std::to_string(projectile.fireSerial) + "_J0";
+            logGrenadeEvent(::StructuredCategory::GrenadeLauncher, spawnLogLevel,
+                "GRENADE_CORRELATION_PROMOTE",
+                logCorr,
+                "promote",
+                "ownerId=%u fireSerial=%u authoritativeId=%u provisionalCorr=%s pendingMatched=%d "
+                "predicted=%d provObjectExists=%d "
+                "spawnPos=(%.6f,%.6f,%.6f) spawnVel=(%.6f,%.6f,%.6f)",
+                projectile.ownerPlayerId, projectile.fireSerial, projectile.projectileId,
+                provCorr.c_str(), (int)pendingMatched,
+                (int)projectile.predicted, (int)adoptedPrediction,
+                event->posX, event->posY, event->posZ,
+                event->velX, event->velY, event->velZ);
+        }
 
-        logGrenadeEvent(::StructuredCategory::GrenadeLauncher, ::StructuredLevel::Important,
-            "GRENADE_CORRELATION_PROMOTE",
-            authCorr,
-            "promote",
-            "ownerId=%u fireSerial=%u authoritativeId=%u provisionalCorr=%s pendingMatched=%d "
-            "predicted=%d provObjectExists=%d "
-            "spawnPos=(%.6f,%.6f,%.6f) spawnVel=(%.6f,%.6f,%.6f)",
-            projectile.ownerPlayerId, projectile.fireSerial, projectile.projectileId,
-            provCorr.c_str(), (int)pendingMatched,
-            (int)projectile.predicted, (int)adoptedPrediction,
-            event->posX, event->posY, event->posZ,
-            event->velX, event->velY, event->velZ);
+        logGrenadeEvent(::StructuredCategory::GrenadeLauncher, spawnLogLevel,
+            "GRENADE_CLIENT_SPAWN",
+            logCorr,
+            "authoritative",
+            "projectileId=%u ownerId=%u fireSerial=%u weapon=%s predicted=%d isLocal=%d "
+            "pos=(%.6f,%.6f,%.6f) vel=(%.6f,%.6f,%.6f) angVel=(%.6f,%.6f,%.6f) "
+            "radius=%.6f lifetime=%.6f spawnTick=%u",
+            projectile.projectileId, projectile.ownerPlayerId, projectile.fireSerial,
+            networkWeaponTypeName(projectile.weaponType),
+            (int)projectile.predicted,
+            (int)(projectile.ownerPlayerId == ctx.localPlayerId),
+            projectile.position.x, projectile.position.y, projectile.position.z,
+            projectile.velocity.x, projectile.velocity.y, projectile.velocity.z,
+            projectile.angularVelocity.x, projectile.angularVelocity.y, projectile.angularVelocity.z,
+            projectile.radius, projectile.lifetime, event->spawnTick);
     }
-
-    logGrenadeEvent(::StructuredCategory::GrenadeLauncher, ::StructuredLevel::Important,
-        "GRENADE_CLIENT_SPAWN",
-        "GRENADE_P" + std::to_string(projectile.ownerPlayerId) + "_F" + std::to_string(projectile.fireSerial) + "_J" + std::to_string(projectile.projectileId),
-        "authoritative",
-        "projectileId=%u ownerId=%u fireSerial=%u weapon=%s predicted=%d isLocal=%d "
-        "pos=(%.6f,%.6f,%.6f) vel=(%.6f,%.6f,%.6f) angVel=(%.6f,%.6f,%.6f) "
-        "radius=%.6f lifetime=%.6f spawnTick=%u",
-        projectile.projectileId, projectile.ownerPlayerId, projectile.fireSerial,
-        networkWeaponTypeName(projectile.weaponType),
-        (int)projectile.predicted,
-        (int)(projectile.ownerPlayerId == ctx.localPlayerId),
-        projectile.position.x, projectile.position.y, projectile.position.z,
-        projectile.velocity.x, projectile.velocity.y, projectile.velocity.z,
-        projectile.angularVelocity.x, projectile.angularVelocity.y, projectile.angularVelocity.z,
-        projectile.radius, projectile.lifetime, event->spawnTick);
 
     if (const WeaponDefinition* grenade =
             projectileDefinition(projectile.weaponDefNetworkId, projectile.weaponType);
@@ -1013,14 +1023,6 @@ void mpProcessProjectileSpawnEventPacket(MultiplayerContext& ctx, const Projecti
              {"predicted_projectile_adopted", adoptedPrediction}});
     }
 
-    printf("[PROJECTILE CLIENT SPAWN] projectileId=%u ownerPlayerId=%u "
-           "weapon=%s position=(%.2f,%.2f,%.2f) velocity=(%.2f,%.2f,%.2f) "
-           "spawnTick=%u\n",
-           projectile.projectileId, projectile.ownerPlayerId,
-           networkWeaponTypeName(projectile.weaponType),
-           projectile.position.x, projectile.position.y, projectile.position.z,
-           projectile.velocity.x, projectile.velocity.y, projectile.velocity.z,
-           event->spawnTick);
 }
 
 void mpProcessProjectileStateEventPacket(MultiplayerContext& ctx, const ProjectileStateEventPacket* event)
@@ -1099,10 +1101,6 @@ void mpProcessProjectileStateEventPacket(MultiplayerContext& ctx, const Projecti
         projectile.latestAcceptedTick = event->header.tick;
         projectile.lastTargetReceivedMs = nowMs();
         projectile.hasTargetState = true;
-        printf("[PROJECTILE STATE RECOVER] projectileId=%u weapon=%s "
-               "position=(%.2f,%.2f,%.2f) age=%.2f\n",
-               event->projectileId, networkWeaponTypeName(event->weapon),
-               event->posX, event->posY, event->posZ, event->age);
         return;
     }
     NetworkProjectile& projectile = it->second;
@@ -1159,18 +1157,10 @@ void mpProcessProjectileStateEventPacket(MultiplayerContext& ctx, const Projecti
 void mpProcessProjectileExplodeEventPacket(MultiplayerContext& ctx, const ProjectileExplodeEventPacket* event)
 {
     if (!acceptReliableEventOnce(ctx, event->eventId, event->eventSessionId))
-    {
-        printf("[PROJECTILE CLIENT TERMINAL] eventId=%u projectileId=%u weapon=%s terminal=explode accepted=0 reason=duplicate-event\n",
-               event->eventId, event->projectileId, networkWeaponTypeName(event->weapon));
         return;
-    }
 
     if (!ctx.projectileTerminals.record(event->projectileId))
-    {
-        printf("[PROJECTILE CLIENT TERMINAL] projectileId=%u weapon=%s terminal=explode accepted=0 reason=duplicate\n",
-               event->projectileId, networkWeaponTypeName(event->weapon));
         return;
-    }
 
     const glm::vec3 position(event->posX, event->posY, event->posZ);
     const glm::vec3 surfaceNormal(event->normalX, event->normalY, event->normalZ);
@@ -1334,20 +1324,8 @@ void mpProcessProjectileExplodeEventPacket(MultiplayerContext& ctx, const Projec
     {
         const glm::vec3 predictedPos = predIt->second;
         ctx.predictedExplosions.erase(predIt);
-        if (glm::length(predictedPos - position) <= kExplosionAgreeDistance)
+        if (glm::length(predictedPos - position) > kExplosionAgreeDistance)
         {
-            printf("[EXPLOSION RECONCILE] fireSerial=%u agree predicted=(%.2f,%.2f,%.2f) "
-                   "server=(%.2f,%.2f,%.2f)\n",
-                   event->fireSerial, predictedPos.x, predictedPos.y, predictedPos.z,
-                   position.x, position.y, position.z);
-        }
-        else
-        {
-            printf("[EXPLOSION RECONCILE] fireSerial=%u disagree predicted=(%.2f,%.2f,%.2f) "
-                   "server=(%.2f,%.2f,%.2f) dist=%.2f\n",
-                   event->fireSerial, predictedPos.x, predictedPos.y, predictedPos.z,
-                   position.x, position.y, position.z,
-                   glm::length(predictedPos - position));
             DisagreementEvent de;
             de.timeMs = nowMs();
             de.reason = DISAGREEMENT_POSITION_CORRECTION;
@@ -1378,22 +1356,12 @@ void mpProcessProjectileExplodeEventPacket(MultiplayerContext& ctx, const Projec
             if (selfKb != ctx.predictedSelfKnockbacks.end())
             {
                 ctx.predictedSelfKnockbacks.erase(selfKb);
-                printf("[NET KNOCKBACK APPLY] projectileId=%u victim=local "
-                       "impulse=(%.2f,%.2f,%.2f) source=%s accepted=predicted-supersede\n",
-                       event->projectileId,
-                       victim.knockX, victim.knockY, victim.knockZ,
-                       weaponName.c_str());
             }
             else
             {
                 ctx.pendingKnockbacks.push_back({
                     glm::vec3(victim.knockX, victim.knockY, victim.knockZ),
                     victim.targetSpawnGeneration, 0, weaponName});
-                printf("[NET KNOCKBACK APPLY] projectileId=%u victim=local "
-                       "impulse=(%.2f,%.2f,%.2f) source=%s\n",
-                       event->projectileId,
-                       victim.knockX, victim.knockY, victim.knockZ,
-                       weaponName.c_str());
             }
         }
         else
@@ -1405,21 +1373,11 @@ void mpProcessProjectileExplodeEventPacket(MultiplayerContext& ctx, const Projec
                     victim.knockX, victim.knockY, victim.knockZ);
             }
         }
-        printf("[NET PROJECTILE DAMAGE RECV] projectileId=%u victimPlayerId=%u "
-               "damage=%d healthAfter=%d killed=%d\n",
-               event->projectileId, victim.victimPlayerId,
-               victim.damage, victim.healthAfter, (int)victim.killed);
     }
 
     // Server did not knock the local player back for this fireSerial — drop any
     // phantom predicted self-knockback so it never lingers.
     ctx.predictedSelfKnockbacks.erase(event->fireSerial);
-
-    printf("[PROJECTILE CLIENT EXPLODE] projectileId=%u weapon=%s "
-           "position=(%.2f,%.2f,%.2f) serverTick=%u removedVisual=%d removedLegacy=%d predicted=%d\n",
-           event->projectileId, weaponName.c_str(),
-           position.x, position.y, position.z, event->header.tick,
-           (int)removedVisual, (int)removedLegacy, (int)wasPredicted);
 }
 
 // ── Client-local "server disagree: hit rejected" detection ────────────
@@ -1488,11 +1446,7 @@ void mpProcessDamageConfirmedEventPacket(MultiplayerContext& ctx,
                                          const ConfirmedDamagePresentationSink* sink)
 {
     if (!acceptReliableEventOnce(ctx, event->eventId, event->eventSessionId))
-    {
-        printf("[NET DAMAGE CONFIRMED] eventId=%u target=%u accepted=0 reason=duplicate-or-stale\n",
-               event->eventId, event->targetPlayerId);
         return;
-    }
 
     if (event->contactForce >= 0.0f) {
         const std::string* id = weaponIdForDefNetworkId(event->weaponDefNetworkId);
@@ -1626,17 +1580,6 @@ void mpProcessDamageConfirmedEventPacket(MultiplayerContext& ctx,
                 mpConfirmPredictedDamage(
                     ctx, event->targetPlayerId, event->healthAfter,
                     event->killed != 0, false);
-            }
-            else
-            {
-                uint32_t currentGen = 0;
-                auto victimIt = ctx.remotePlayers.find(event->targetPlayerId);
-                if (victimIt != ctx.remotePlayers.end())
-                    currentGen = victimIt->second.spawnGeneration;
-                printf("[NET PREDICTED DAMAGE SKIP] target=%u eventGen=%u "
-                       "currentGen=%u reason=victim-already-respawned\n",
-                       event->targetPlayerId, (unsigned)event->targetSpawnGeneration,
-                       currentGen);
             }
         }
     }
@@ -1833,10 +1776,6 @@ void mpProcessDamageConfirmedEventPacket(MultiplayerContext& ctx,
         MimitaNet::mpQueueRemoteVictimHealth(ctx, *event, knockback);
     }
 
-    printf("[NET DAMAGE CONFIRMED] eventId=%u source=%u attacker=%u target=%u damage=%d healthBefore=%d healthAfter=%d killed=%d\n",
-           event->eventId, (unsigned)event->source, event->attackerPlayerId,
-           event->targetPlayerId, event->damage, event->healthBefore,
-           event->healthAfter, (int)event->killed);
     {
         char msg[512];
         std::snprintf(msg, sizeof(msg),
@@ -2009,40 +1948,21 @@ void mpProcessAttackResultPacket(MultiplayerContext& ctx, const AttackResultPack
         if (ctx.pendingAttackResults.size() > 64)
             ctx.pendingAttackResults.erase(ctx.pendingAttackResults.begin());
     }
-
-    printf("[ATTACK RESULT RX] playerId=%u requestId=%u accepted=%d "
-           "reason=%d ammo=%d/%d projId=%u projectilePending=%d\n",
-           ctx.localPlayerId, event->requestId, (int)event->accepted,
-           (int)event->reason, event->magazineAmmo, event->reserveAmmo,
-           event->projectileId, (int)projectilePending);
 }
 
 void mpProcessProjectileDespawnEventPacket(MultiplayerContext& ctx, const ProjectileDespawnEventPacket* event)
 {
     if (!acceptReliableEventOnce(ctx, event->eventId, event->eventSessionId))
-    {
-        printf("[PROJECTILE CLIENT TERMINAL] eventId=%u projectileId=%u weapon=%s terminal=despawn accepted=0 reason=duplicate-event\n",
-               event->eventId, event->projectileId, networkWeaponTypeName(event->weapon));
         return;
-    }
 
     if (!ctx.projectileTerminals.record(event->projectileId))
-    {
-        printf("[PROJECTILE CLIENT TERMINAL] projectileId=%u weapon=%s terminal=despawn accepted=0 reason=duplicate\n",
-               event->projectileId, networkWeaponTypeName(event->weapon));
         return;
-    }
+
     const bool removedVisual = ctx.networkProjectiles.erase(event->projectileId) > 0;
     const bool wasPredicted = ctx.predictedProjectileIds.erase(event->projectileId) > 0;
     bool removedLegacy = false;
     if (mimita::game::weaponsPtr())
-    {
         removedLegacy = mimita::game::weaponsPtr()->removeAuthoritativeRocket(event->projectileId);
-    }
-    printf("[PROJECTILE CLIENT DESPAWN] projectileId=%u weapon=%s reason=%u removedVisual=%d removedLegacy=%d predicted=%d\n",
-           event->projectileId, networkWeaponTypeName(event->weapon),
-           (unsigned)event->reason, (int)removedVisual,
-           (int)removedLegacy, (int)wasPredicted);
 }
 
 void mpProcessMeleeHitEventPacket(MultiplayerContext& ctx, const MeleeHitEventPacket* event)
@@ -2640,16 +2560,10 @@ if (step.type == ProjectileCollisionType::EntityImpact &&
                                         dir * kbStrength * knockScale * selfMul;
                                     mimita::game::playerPtr()->externalImpulse += kb;
                                     ctx.predictedSelfKnockbacks[projectile.fireSerial] = kb;
-                                    printf("[PROJECTILE CLIENT PREDICTED SELF-KNOCKBACK] fireSerial=%u impulse=(%.2f,%.2f,%.2f)\n",
-                                           projectile.fireSerial, kb.x, kb.y, kb.z);
                                 }
                             }
                         }
                     }
-                    printf("[PROJECTILE CLIENT PREDICTED EXPLOSION] fireSerial=%u weapon=%s "
-                           "pos=(%.2f,%.2f,%.2f)\n",
-                           projectile.fireSerial, weaponId,
-                           explodePos.x, explodePos.y, explodePos.z);
                 }
             }
         }

@@ -55,6 +55,7 @@
 
 static thread_local std::uint32_t gNpcAnimationBudgetTick =
     std::numeric_limits<std::uint32_t>::max();
+static thread_local std::uint32_t gNpcCurrentSimTick = 0;
 static thread_local std::uint32_t gNpcAnimationStridePhase = 0;
 static thread_local double gNpcAnimationBudgetUsedMs = 0.0;
 static thread_local bool gNpcPresentationBudgetEnabled = false;
@@ -126,6 +127,7 @@ constexpr float kNpcLocalDwellRadiusMeters = 10.0f;
 
 void npcBeginSimulationTick(std::uint32_t tick)
 {
+    gNpcCurrentSimTick = tick;
     gNpcPresentationBudgetEnabled = true;
     gNpcActorPhaseWindowEnabled = true;
     if (tick == gNpcAnimationBudgetTick)
@@ -1368,24 +1370,340 @@ const PlayerMovementEvent* NpcSystem::findPlayerEvent(float targetTime) const
     return bestIdx >= 0 ? &playerHistory[bestIdx] : nullptr;
 }
 
-bool NpcSystem::requestGoal(std::uint32_t npcId, const NpcGoal& goal, int ticks)
+// R-NPC-GOAL-01: side-table identity for the active authored goal, keyed by
+// actor id so the hot-module public Npc layout stays unchanged. The decision
+// ID joins the accepted request event, the native goal change and the outcome.
+namespace {
+struct ScriptGoalTrace
 {
-    for (Npc& npc : npcs)
+    std::uint64_t decisionId = 0;
+    std::string scriptId;
+    std::string sourceHash;
+    std::uint32_t requestTick = 0;
+    bool outcomePending = false;
+    bool preempted = false;
+    int lastKind = -1;
+    std::uint32_t lastActor = 0;
+    glm::vec3 lastPos{0.0f};
+    std::uint64_t lastDecision = 0;
+    int lastSource = 0;
+};
+std::unordered_map<std::uint32_t, ScriptGoalTrace> gScriptGoalTraces;
+
+ScriptGoalTrace& scriptGoalTrace(std::uint32_t id)
+{
+    if (gScriptGoalTraces.size() > 4096)
+        gScriptGoalTraces.clear();
+    return gScriptGoalTraces[id];
+}
+
+// Outcome/goal events prefer the authoritative server tick so they order with
+// the Luau request tick; offline mode falls back to the per-actor clock.
+static std::uint32_t npcGoalEventTick(const Npc& npc)
+{
+    return gNpcCurrentSimTick != 0
+        ? gNpcCurrentSimTick
+        : static_cast<std::uint32_t>(npc.sensors.time * 60.0f);
+}
+
+// One-shot outcome for the active script-goal decision. Edges only, never per
+// tick: reached/expired/superseded/cleared clear the pending flag; preempted is
+// reported once per decision and leaves it pending.
+void emitScriptGoalOutcome(Npc& npc, const char* outcome, const char* reason)
+{
+    ScriptGoalTrace& trace = scriptGoalTrace(npc.id);
+    const glm::vec3& pos = npc.body.pos;
+    const glm::vec3& target = npc.scriptGoal.targetPos;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.goal.outcome", std::to_string(npc.id), reason,
+        npcGoalEventTick(npc),
+        nlohmann::json{
+            {"actor", npc.id},
+            {"outcome", outcome},
+            {"reason", reason},
+            {"decision_id", trace.decisionId},
+            {"script_id", trace.scriptId},
+            {"source_hash", trace.sourceHash},
+            {"request_tick", trace.requestTick},
+            {"goal_kind", (int)npc.scriptGoal.kind},
+            {"goal_pos", {target.x, target.y, target.z}},
+            {"pos", {pos.x, pos.y, pos.z}},
+            {"distance_units", glm::length(target - pos)},
+            {"goal_tolerance", npc.scriptGoal.tolerance},
+            {"team", npc.body.matchTeam},
+            {"profile", npc.behaviorProfileId}},
+        __FILE__, __LINE__, __FUNCTION__);
+    if (std::strcmp(outcome, "preempted") == 0)
+        trace.preempted = true;
+    else
+        trace.outcomePending = false;
+}
+
+// R-NPC-MOVE-01: authored movement-input side table, keyed by actor id so the
+// public Npc layout stays unchanged. Decision identity joins the accepted host
+// request (luau.world.npc_move_input), the native applied row
+// (npc.move-input.applied) and the one-shot outcome (npc.move-input.outcome).
+struct ScriptMoveInputState
+{
+    bool active = false;
+    std::uint64_t decisionId = 0;
+    std::string scriptId;
+    std::string sourceHash;
+    std::uint32_t requestTick = 0;
+    int ticksRemaining = 0;
+    float moveX = 0.0f;
+    float moveY = 0.0f;
+    bool jump = false;
+    bool dash = false;
+    bool downDash = false;
+    bool sprint = false;
+    bool crouch = false;
+    bool prevJump = false;
+    bool prevWish = false;
+    bool prevDash = false;
+    bool prevDownDash = false;
+    bool applied = false;
+    std::uint32_t appliedTicks = 0;
+    std::uint32_t firstAppliedTick = 0;
+    glm::vec3 startPos{0.0f};
+    glm::vec3 lastPos{0.0f};
+    float pathDistance = 0.0f;
+};
+std::unordered_map<std::uint32_t, ScriptMoveInputState> gScriptMoveInputs;
+
+ScriptMoveInputState* scriptMoveInputState(std::uint32_t id)
+{
+    auto it = gScriptMoveInputs.find(id);
+    return it == gScriptMoveInputs.end() ? nullptr : &it->second;
+}
+
+void pruneScriptMoveInputs()
+{
+    if (gScriptMoveInputs.size() > 4096)
+        gScriptMoveInputs.clear();
+}
+
+std::uint32_t npcMoveEventTick(const Npc& npc)
+{
+    return gNpcCurrentSimTick != 0
+        ? gNpcCurrentSimTick
+        : static_cast<std::uint32_t>(npc.sensors.time * 60.0f);
+}
+
+void emitScriptMoveOutcome(Npc& npc, ScriptMoveInputState& state,
+                           const char* outcome, const char* reason)
+{
+    const glm::vec3& pos = npc.body.pos;
+    const glm::vec3 net = pos - state.startPos;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.move-input.outcome", std::to_string(npc.id), reason,
+        npcMoveEventTick(npc),
+        nlohmann::json{
+            {"actor", npc.id},
+            {"outcome", outcome},
+            {"reason", reason},
+            {"decision_id", state.decisionId},
+            {"script_id", state.scriptId},
+            {"source_hash", state.sourceHash},
+            {"request_tick", state.requestTick},
+            {"applied", state.applied},
+            {"applied_ticks", state.appliedTicks},
+            {"first_applied_tick", state.firstAppliedTick},
+            {"path_distance_units", state.pathDistance},
+            {"net_displacement_units", glm::length(net)},
+            {"net_displacement", {net.x, net.y, net.z}},
+            {"start_pos", {state.startPos.x, state.startPos.y,
+                           state.startPos.z}},
+            {"end_pos", {pos.x, pos.y, pos.z}},
+            {"x", state.moveX}, {"y", state.moveY},
+            {"jump", state.jump}, {"dash", state.dash},
+            {"down_dash", state.downDash},
+            {"sprint", state.sprint}, {"crouch", state.crouch},
+            {"team", npc.body.matchTeam}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void markScriptMoveApplied(Npc& npc, ScriptMoveInputState& state,
+                           std::uint32_t tick)
+{
+    if (state.applied)
+        return;
+    state.applied = true;
+    state.firstAppliedTick = tick;
+    state.startPos = npc.body.pos;
+    state.lastPos = npc.body.pos;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        "npc.move-input.applied", std::to_string(npc.id), "script_move_input",
+        tick,
+        nlohmann::json{
+            {"actor", npc.id},
+            {"decision_id", state.decisionId},
+            {"script_id", state.scriptId},
+            {"source_hash", state.sourceHash},
+            {"request_tick", state.requestTick},
+            {"x", state.moveX}, {"y", state.moveY},
+            {"jump", state.jump}, {"dash", state.dash},
+            {"down_dash", state.downDash},
+            {"sprint", state.sprint}, {"crouch", state.crouch},
+            {"ticks_remaining", state.ticksRemaining},
+            {"pos", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}},
+            {"velocity", {npc.body.vel.x, npc.body.vel.y, npc.body.vel.z}},
+            {"on_ground", npc.sensors.touchFloor},
+            {"team", npc.body.matchTeam}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+InputState buildScriptMoveInputState(Npc& npc, ScriptMoveInputState& state)
+{
+    npc.wishMoveDir = glm::vec3(state.moveX, state.moveY, 0.0f);
+    npc.wishJump = state.jump;
+    npc.wishDash = state.dash;
+    npc.wishAttack = false;
+    npc.wishDownDash = state.downDash;
+    const float len = std::sqrt(state.moveX * state.moveX +
+                                state.moveY * state.moveY);
+    const bool moving = len > 0.001f;
+    if (moving)
+    {
+        npc.currentFacing = glm::vec3(state.moveX / len, state.moveY / len,
+                                      0.0f);
+        npc.body.yaw = glm::degrees(
+            std::atan2(npc.currentFacing.y, npc.currentFacing.x));
+    }
+    else if (glm::length(npc.currentFacing) < 0.001f)
+    {
+        npc.currentFacing = glm::vec3(1.0f, 0.0f, 0.0f);
+    }
+    InputState input;
+    input.wishMoveXY = glm::vec2(state.moveX, state.moveY);
+    input.movementPressed = moving;
+    input.movementJustPressed = moving && !state.prevWish;
+    input.jumpHeld = state.jump;
+    input.jumpPressed = state.jump && !state.prevJump;
+    input.dashPressed = state.dash && !state.prevDash;
+    input.downDashPressed = state.downDash && !state.prevDownDash;
+    input.sprintHeld = state.sprint;
+    input.crouchHeld = state.crouch;
+    input.freezeHeld = false;
+    input.freezePressed = false;
+    input.groundReturnPressed = false;
+    input.camForward = npc.currentFacing;
+    state.prevWish = moving;
+    state.prevJump = state.jump;
+    state.prevDash = state.dash;
+    state.prevDownDash = state.downDash;
+    return input;
+}
+
+void finishScriptMoveTick(Npc& npc, ScriptMoveInputState& state)
+{
+    const glm::vec3 delta = npc.body.pos - state.lastPos;
+    state.pathDistance += glm::length(delta);
+    state.lastPos = npc.body.pos;
+    ++state.appliedTicks;
+    state.ticksRemaining = std::max(0, state.ticksRemaining - 1);
+    if (state.ticksRemaining == 0)
+    {
+        emitScriptMoveOutcome(npc, state, "expired", "duration_elapsed");
+        state.active = false;
+    }
+}
+} // namespace
+
+bool npcRequestScriptGoal(NpcSystem& system, std::uint32_t npcId,
+                          const NpcGoal& goal, int ticks,
+                          const NpcScriptGoalOrigin& origin)
+{
+    for (Npc& npc : system.all())
     {
         if (npc.id != npcId)
             continue;
+        ScriptGoalTrace& trace = scriptGoalTrace(npcId);
+        // A replaced goal is reported as superseded, never silently dropped.
+        if (npc.scriptGoalTicks > 0 && trace.outcomePending)
+            emitScriptGoalOutcome(npc, "superseded", "newer_script_goal");
         npc.scriptGoal = goal;
         npc.scriptGoalTicks = std::max(1, ticks);
+        trace.decisionId = origin.decisionId;
+        trace.scriptId = origin.scriptId;
+        trace.sourceHash = origin.sourceHash;
+        trace.requestTick = origin.requestTick;
+        trace.outcomePending = origin.decisionId != 0;
+        trace.preempted = false;
         return true;
     }
     return false;
+}
+
+bool NpcSystem::requestGoal(std::uint32_t npcId, const NpcGoal& goal, int ticks)
+{
+    return npcRequestScriptGoal(*this, npcId, goal, ticks,
+                                NpcScriptGoalOrigin{});
+}
+
+bool npcSetScriptMoveInput(NpcSystem& system, std::uint32_t npcId,
+                           const NpcScriptMoveInputRequest& request)
+{
+    for (Npc& npc : system.all())
+    {
+        if (npc.id != npcId)
+            continue;
+        pruneScriptMoveInputs();
+        ScriptMoveInputState& state = gScriptMoveInputs[npcId];
+        if (state.active)
+            emitScriptMoveOutcome(npc, state, "replaced", "newer_move_input");
+        state = ScriptMoveInputState{};
+        state.active = true;
+        state.decisionId = request.decisionId;
+        state.scriptId = request.scriptId;
+        state.sourceHash = request.sourceHash;
+        state.requestTick = request.requestTick;
+        state.ticksRemaining = std::max(1, request.ticks);
+        state.moveX = request.moveX;
+        state.moveY = request.moveY;
+        state.jump = request.jump;
+        state.dash = request.dash;
+        state.downDash = request.downDash;
+        state.sprint = request.sprint;
+        state.crouch = request.crouch;
+        state.startPos = npc.body.pos;
+        state.lastPos = npc.body.pos;
+        return true;
+    }
+    return false;
+}
+
+void npcClearScriptMoveInput(NpcSystem& system, std::uint32_t npcId)
+{
+    for (Npc& npc : system.all())
+    {
+        if (npc.id != npcId)
+            continue;
+        ScriptMoveInputState* state = scriptMoveInputState(npcId);
+        if (state && state->active)
+            emitScriptMoveOutcome(npc, *state, "cleared",
+                                  "script_clear_move_input");
+        if (state)
+            *state = ScriptMoveInputState{};
+        return;
+    }
 }
 
 void NpcSystem::clearGoal(std::uint32_t npcId)
 {
     for (Npc& npc : npcs)
         if (npc.id == npcId)
+        {
+            ScriptGoalTrace& trace = scriptGoalTrace(npcId);
+            if (npc.scriptGoalTicks > 0 && trace.outcomePending)
+                emitScriptGoalOutcome(npc, "cleared", "script_clear_goal");
             npc.scriptGoalTicks = 0;
+            trace.outcomePending = false;
+            trace.preempted = false;
+        }
 }
 
 void NpcSystem::update(const World& world, Player& player, float dt, const InputFrame& frame)
@@ -1635,17 +1953,45 @@ static void emitNavPlanEvents(Npc& npc, const NpcNavResult& nav,
     }
 }
 
-static void emitGoalChangedEvent(Npc& npc, const NpcGoal& goal)
+static const char* goalSourceName(int source)
+{
+    switch (source)
+    {
+        case 1: return "script";
+        case 2: return "mode";
+        default: return "native";
+    }
+}
+
+static void emitGoalChangedEvent(Npc& npc, const NpcGoal& goal, int source,
+                                 std::uint64_t decisionId,
+                                 const char* sourceHash)
 {
     const int kind = (int)goal.kind;
-    if (kind == npc.lastNavGoalKind && goal.targetActorId == npc.lastNavGoalActor)
+    ScriptGoalTrace& trace = scriptGoalTrace(npc.id);
+    // Native goals can retarget every tick (moving targets); keep their old
+    // kind/actor change edge so this never becomes a per-tick log. Script
+    // goals carry a fresh decision_id per request, so decision identity is the
+    // change edge and a changed destination is always reported.
+    const bool samePosition = source != 1 ||
+        glm::length(goal.targetPos - trace.lastPos) <= 0.01f;
+    if (npc.lastNavGoalKind == kind &&
+        goal.targetActorId == npc.lastNavGoalActor &&
+        source == trace.lastSource &&
+        decisionId == trace.lastDecision &&
+        samePosition)
         return;
     npc.lastNavGoalKind = kind;
     npc.lastNavGoalActor = goal.targetActorId;
+    trace.lastKind = kind;
+    trace.lastActor = goal.targetActorId;
+    trace.lastPos = goal.targetPos;
+    trace.lastSource = source;
+    trace.lastDecision = decisionId;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::NpcMovement, StructuredLevel::Important,
         "npc.goal-changed", std::to_string(npc.id), "goal_changed",
-        (uint32_t)(npc.sensors.time * 60.0f),
+        npcGoalEventTick(npc),
         nlohmann::json{
             {"actor", npc.id},
             {"team", npc.body.matchTeam},
@@ -1653,6 +1999,11 @@ static void emitGoalChangedEvent(Npc& npc, const NpcGoal& goal)
             {"pos", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}},
             {"goal_kind", kind},
             {"target_actor", goal.targetActorId},
+            {"goal_source", goalSourceName(source)},
+            {"goal_decision", decisionId},
+            {"goal_script_hash", sourceHash ? sourceHash : ""},
+            {"goal_pos", {goal.targetPos.x, goal.targetPos.y, goal.targetPos.z}},
+            {"goal_tolerance", goal.tolerance},
             {"state", (int)npc.stateMachine.currentState}},
         __FILE__, __LINE__, __FUNCTION__);
 }
@@ -3037,14 +3388,60 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     bool navHasPathThisTick = false;
     if (!inMirrorPhase)
     {
-        // The mode may own the goal (objective/plant/defuse); otherwise the
-        // shared goal mapping decides. Movement execution is identical either way.
-        const NpcGoal navGoal = context.hasGoalOverride
-            ? context.goalOverride
-            : (npc.scriptGoalTicks > 0
-                ? (--npc.scriptGoalTicks, npc.scriptGoal)
-                : makeNavGoal(npc));
-        emitGoalChangedEvent(npc, navGoal);
+        // R-NPC-GOAL-01: one arbitration point. A mode-owned objective remains
+        // authoritative when explicitly set; it is reported as preempting the
+        // pending script decision instead of silently replacing it. Otherwise
+        // the live script goal wins over the native goal mapping until its
+        // bounded duration expires or the shared arrival test succeeds.
+        NpcGoal navGoal;
+        int goalSource = 0;
+        std::uint64_t goalDecision = 0;
+        const char* goalScriptHash = "";
+        ScriptGoalTrace& goalTrace = scriptGoalTrace(npc.id);
+        if (context.hasGoalOverride)
+        {
+            navGoal = context.goalOverride;
+            goalSource = 2;
+            if (npc.scriptGoalTicks > 0 && goalTrace.outcomePending &&
+                !goalTrace.preempted)
+            {
+                emitScriptGoalOutcome(npc, "preempted", "mode_goal_override");
+            }
+        }
+        else if (npc.scriptGoalTicks > 0)
+        {
+            navGoal = npc.scriptGoal;
+            goalSource = 1;
+            goalDecision = goalTrace.decisionId;
+            goalScriptHash = goalTrace.sourceHash.c_str();
+            --npc.scriptGoalTicks;
+            const bool arrived =
+                npc.scriptGoal.kind == NpcGoalKind::ReachPosition &&
+                npcArrivedAtGoal3D(
+                    npc.body.pos, npc.scriptGoal.targetPos,
+                    npc.scriptGoal.tolerance,
+                    npc.behavior.techniques.navigation.goalArrivalVerticalM);
+            if (arrived)
+            {
+                // R-NPC-GOAL-01: report arrival once; keep the authored goal
+                // committed until its bounded lifetime ends, a new goal
+                // replaces it, or the script clears it, so native chase
+                // movement cannot carry the actor away immediately.
+                if (goalTrace.outcomePending)
+                    emitScriptGoalOutcome(npc, "reached",
+                                          "arrived_within_tolerance");
+            }
+            else if (npc.scriptGoalTicks == 0 && goalTrace.outcomePending)
+            {
+                emitScriptGoalOutcome(npc, "expired", "duration_elapsed");
+            }
+        }
+        else
+        {
+            navGoal = makeNavGoal(npc);
+        }
+        emitGoalChangedEvent(npc, navGoal, goalSource, goalDecision,
+                             goalScriptHash);
         const auto npcNavStart = std::chrono::steady_clock::now();
         const bool replanThisTick = !context.staggerThinking ||
             context.thinkingDue ||
@@ -4272,11 +4669,47 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
     }
 
+    // R-NPC-MOVE-01: authored movement input owns the shared movement kernel
+    // input for this actor. While active it replaces every native movement
+    // decision above (state machine, behavior module, navigator, traversal,
+    // situational dash, recovery, air strafe) and does not consult NpcBrain or
+    // behavior presets. Shared physics, collision and ability legality still
+    // execute below.
+    ScriptMoveInputState* scriptMove = scriptMoveInputState(npc.id);
+    const bool scriptMoveOwnsInput = scriptMove && scriptMove->active &&
+        scriptMove->ticksRemaining > 0;
+    InputState scriptMoveInput;
+    if (scriptMoveOwnsInput)
+    {
+        const std::uint32_t moveTick = npcMoveEventTick(npc);
+        markScriptMoveApplied(npc, *scriptMove, moveTick);
+        scriptMoveInput = buildScriptMoveInputState(npc, *scriptMove);
+        moveDir = glm::vec3(scriptMove->moveX, scriptMove->moveY, 0.0f);
+        jump = scriptMove->jump;
+        dash = scriptMove->dash;
+        attack = false;
+        wantDownDash = scriptMove->downDash;
+        freeze = false;
+        bhopChosen = false;
+        slopeChosen = false;
+        jumpReason = NpcJumpReason::None;
+        npc.rocketJumpRequested = false;
+    }
+
     // One bounded technique record per actor. This is the evidence surface for
     // the profile numbers; it reports the action this tick actually chose.
     {
         const char* chosen = "walk";
-        if (npc.rocketJumpRequested)
+        if (scriptMoveOwnsInput)
+        {
+            if (scriptMoveInput.downDashPressed)
+                chosen = "down_dash";
+            else if (scriptMoveInput.dashPressed)
+                chosen = "dash";
+            else if (scriptMoveInput.jumpPressed)
+                chosen = "jump";
+        }
+        else if (npc.rocketJumpRequested)
             chosen = "rocket_jump";
         else if (wantDownDash)
             chosen = "down_dash";
@@ -4333,7 +4766,13 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     }
 
     InputState input;
-    if (npc.replayControlled && npc.replayUseRecordedIntent && npc.hasReplayInput)
+    if (scriptMoveOwnsInput)
+    {
+        // R-NPC-MOVE-01: direct generic movement input; no NpcBrain/behavior
+        // preset translation is consulted.
+        input = scriptMoveInput;
+    }
+    else if (npc.replayControlled && npc.replayUseRecordedIntent && npc.hasReplayInput)
     {
         // Human-recorded collision replay: the recorded accepted intent is fed
         // through the same shared movement/collision kernel. The actor is not
@@ -4367,29 +4806,17 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         npcThinkMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - npcSlowMark).count();
         npcSlowMark = std::chrono::steady_clock::now();
-        constexpr double kNpcAnimationBudgetMs = 4.0;
-        constexpr std::uint32_t kNpcAnimationStride = 2;
-        // Visible NPCs must keep 60 Hz pose playback; the stride exists to cap
-        // distant presentation cost. Measured on generation 1217: the global
-        // stride made near NPC limbs step over the pose budget (89 over-budget
-        // samples, 215 snaps) while animation cost was a fraction of an NPC
-        // millisecond. Keep the per-tick budget cap in both cases.
-        // Measured on generation 1219: widening this to 300 units (150 m) made
-        // the locally simulated NPC row worse (162 over-budget samples and 286
-        // snaps versus 42/92 at 80 units), so the smaller visible radius is the
-        // measured setting. The remaining over-budget steps are under
-        // investigation, not solved by widening the radius.
-        constexpr float kNpcNearAnimationDistanceUnits = 80.0f;
-        const bool animationBudgetLeft =
-            gNpcAnimationBudgetUsedMs < kNpcAnimationBudgetMs;
-        const bool nearPlayer =
-            glm::length(npc.body.pos - player.pos) < kNpcNearAnimationDistanceUnits;
-        const bool animateNpc =
-            nearPlayer || npc.sensors.hasTarget || !gNpcPresentationBudgetEnabled ||
-            (((gNpcAnimationStridePhase % kNpcAnimationStride) == 0u) &&
-             animationBudgetLeft);
+        // Every executed NPC update advances pose with root. The prior
+        // distance/stride/budget skip left root_tick one ahead of pose_tick on
+        // far NPCs (run 20261219_202000: 104 server anim.pose.tick_pair_mismatch
+        // events), even though measured animation cost was only ~0.7 ms/s total
+        // across all nine NPCs. Presentation LOD still controls how often an
+        // actor is updated; when it is updated, its pose advances.
+        const bool animateNpc = true;
         physicsMainUpdate(npc.body, world, input, safeDt, 1, navMovement,
                           animateNpc);
+        if (scriptMoveOwnsInput && scriptMove)
+            finishScriptMoveTick(npc, *scriptMove);
         const PhysicsStageCost& physicsStages = physicsStageCost();
         npcPhysicsConfigMs = physicsStages.configMs;
         npcMovePreMs = physicsStages.movePreMs;

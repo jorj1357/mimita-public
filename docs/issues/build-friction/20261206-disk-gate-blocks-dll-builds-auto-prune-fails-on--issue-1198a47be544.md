@@ -212,3 +212,15 @@ Separately, `.dev/build-timings` = 3.56 GB across 3426 files has no retention/pr
 Manual mitigation used during this review: removed logs/12-05-2026, 12-06-2026, 12-07-2026 (~493 MB).
 
 Smallest next check: teach `_looks_like_date` to accept both `YYYY-MM-DD` and `MM-DD-YYYY` and add a build-timings keep-count, then run `prune-builds.py --logs-only --dry-run` and show `removed > 0` for the old MM-DD-YYYY folders. Cross-link issue-c182417b64c2 and issue-f5bc06a07c0e.
+
+## Review (occurrences-appended; daemon-enospc-crash-4848-20261216T033214Z; wait-issue-issue-47e13c4276a5)
+
+### 2026-12-19T20:06:13.938Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence evidence for disk exhaustion crashing the dev-loop daemon (related wait review issue-47e13c4276a5, attempt game-dll-20261216T031631606575Z-32fbf5/generation 1314). Read-only; no fix claimed.
+
+- .dev/dev-loop-console.log lines 1613756-1613811 (~2026-12-16T03:32:14Z, right after generation 1314 published at 03:32:05.031Z): `[DEV] unhandled daemon exception; exit report=C:\mimita-v9\.dev\exit-reports\daemon-crash-4848-20261216T033214125115Z.json` followed by Traceback OSError [Errno 28] No space left on device in dev_loop/state.py write_json -> NamedTemporaryFile at save_state (dev-loop.py line 2631), repeated during exception handling.
+- .dev/exit-reports/daemon-4848-20261216T033217464820Z.json: role dev-loop-daemon, pid 4848, observed_utc 2026-12-16T03:32:17.455Z by watchdog, exit_code 1, classification `nonzero process exit; cause unknown`, exit_reason `nonzero process exit; cause unknown`. The console traceback shows the immediate cause was ENOSPC during state save; the exit report's named path does not exist.
+- Post-crash state: .dev/build-timings has no game-dll-20261216T031631606575Z-32fbf5 summary/resource sidecar (retained timings include only 46bacd from 2026-12-16T19:03Z), build/game/generation-1314 is absent, logs/2026-12-16 does not exist. Direct absence observed; exact attribution to crash vs later retention pruning is unknown, but the daemon crash itself is directly observed. No build-friction issue for the daemon crash existed (searched brain.db issues for daemon-crash/No space left/disk full/state save: 0 matches); appended here because this is the disk-exhaustion friction issue already in_review.

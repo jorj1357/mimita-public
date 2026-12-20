@@ -438,7 +438,9 @@ Exposed server API (capability-scoped, all validated):
 | `trigger.on(event, fn)` | receive volume events | registration only |
 | `profile.grant(player, item, qty)` | profile transaction | server-authorized op, idempotent |
 | `world.give_item`, `world.set_flag` | world-scoped state | bounded, persisted with world |
-| `npc.request_goal(actor, target_id)` | provide the NPC's current authored destination to the shared navigation mechanism | server-only, target must belong to the loaded world; Luau owns destination commitment, route choice, route variation, and replan timing; native navigation computes bounded reachable route facts and executes the selected movement |
+| `npc.request_goal(actor, goal)` | provide the NPC's current authored destination to the shared navigation mechanism | server-only, target must belong to the loaded world; goal is bounded (`duration_seconds` in (0, 600]); Luau owns destination commitment, route choice, route variation, and replan timing; native navigation computes bounded reachable route facts and executes the selected movement. One `luau.world.npc_goal` row per accepted actor carries `decision_id`, `actor`, `source_hash`, `kind`, goal position, `tolerance`, `ticks`; they join to `npc.goal-changed` (`goal_decision`, `goal_script_hash`, `goal_source`, `goal_pos`) and `npc.goal.outcome` (`reached`/`expired`/`superseded`/`cleared`/`preempted`). Malformed or unknown-actor requests emit `luau.world.npc_goal.rejected` with `reason_code` and change nothing |
+| `npc.set_move_input(actor, input)` | provide bounded raw movement input (`x`,`y`,`jump`,`dash`,`down_dash`,`sprint`,`crouch`,`duration_seconds` in (0, 30]) for a living NPC; while active the script owns the shared movement kernel input and native behavior presets/navigation policy do not choose movement; shared physics, collision and ability legality execute | server-only; direction finite and clamped to unit length; one `luau.world.npc_move_input` row per accepted actor with `decision_id`, `actor`, `source_hash`, input fields, `ticks`, `tick`; native reports `npc.move-input.applied` and one-shot `npc.move-input.outcome` (`replaced`/`expired`/`cleared`) with `path_distance_units`/`net_displacement_units`; malformed/unknown requests emit `luau.world.npc_move_input.rejected` |
+| `npc.clear_move_input(actor)` | clear script movement input; native movement policy resumes next tick | server-only; emits `luau.world.npc_move_input_cleared` and per-decision `npc.move-input.outcome` `cleared` |
 | `inventory.combine(player, recipe_id, ingredient_counts, event_id)` | validate a configured recipe and atomically consume ingredients/create the result through the existing RPG profile owner | server-authorized, bounded ingredient counts, idempotent event ID; requires an owner extension if no existing transaction supports it |
 | `profile.grant_currency(player, amount, event_id)` | reward money for an accepted authored order through one idempotent profile transaction | server-only, bounded amount, duplicate event ID applies once |
 | `actor.say(actor, text, voice_preset_id)` | submit sanitized authored dialogue to the common actor-chat owner; optional preset uses the voice-generation owner | server-only, phrase/preset validated, rate-limited, fixed-tick call queues work rather than synthesizing audio |
@@ -1007,6 +1009,45 @@ Every capability above remains part of this target independent of issue order.
 
 ## Decision log
 
+### 2026-12-20 — Generic authored NPC movement input
+
+Decision: add `npc.set_move_input(actor_id, input)` and
+`npc.clear_move_input(actor_id)` as bounded server-only capabilities. An
+accepted call allocates one `decision_id` per actor and emits
+`luau.world.npc_move_input` with the active `source_hash` and input fields
+(`x`,`y`,`jump`,`dash`,`down_dash`,`sprint`,`crouch`,`ticks`). While active the
+native movement boundary uses the script input directly through the shared
+movement kernel and skips `NpcBrain::decide`/behavior-preset translation;
+native emits `npc.move-input.applied` on the first applied tick and one
+`npc.move-input.outcome` per decision with actual path/net displacement.
+Malformed or unknown-actor calls emit `luau.world.npc_move_input.rejected` with
+`reason_code`. Rejected alternatives: extending `npc.request_goal` (still
+native navigator/preset policy), adding public `Npc` fields (recompiles ~100
+dependents), and reusing the behavior-module ABI (keeps preset dependency).
+Falsifier: live script edit changes the direction of actual NPC displacement
+under the same living actor without rebuild/respawn; invalid edit keeps the
+old revision moving; mutation fails and restore passes. Rule: R-NPC-MOVE-01.
+
+### 2026-12-19 — Authored NPC goal requests carry decision identity and outcomes
+
+Decision: `npc.request_goal` keeps its name and owner
+(`api_npc_request_goal` -> `NpcSystem::requestGoal` -> `NpcNavigator`) but now
+allocates one `decision_id` per accepted actor request and emits one
+`luau.world.npc_goal` row per accepted actor with the active script
+`source_hash`; malformed fields (unknown `kind`, non-finite position, negative
+tolerance/distance, duration outside `(0, 600]`) and unknown actor ids emit
+`luau.world.npc_goal.rejected` with `reason_code` and apply nothing. Native
+reports the outcome once per decision through `npc.goal.outcome`
+(`reached`/`expired`/`superseded`/`cleared`/`preempted`) and carries
+`goal_decision`/`goal_script_hash`/`goal_source`/`goal_pos` on
+`npc.goal-changed`. Rejected alternatives: a second NPC-decision event name
+(one event one thing and the capability manifest already names
+`luau.world.npc_goal`); implicit clamping of duration/position (hides authored
+mistakes and contradicts the no-silent-clamp rule); ignoring unknown ids as
+before (indistinguishable from success). Falsifier: stale hash after a
+rejected edit, missing outcome, or per-tick goal events. Context:
+`issue-b3d7a9a0efb8`, `ctx-892917164b79`. Rule: R-NPC-GOAL-01.
+
 ### 2026-12-15 — Luau owns NPC route policy; native navigation returns facts
 
 Decision: an NPC Luau policy selects the destination, route candidate,
@@ -1418,3 +1459,35 @@ job cancelled with no post-unload completion, and reload latency <=1500 ms;
 offline `devscripts/quality/test_lua_app_layer.py` validates the static
 contract and 5 mutations; runtime PASS evidence is tracked on the issue. Context:
 `issue-85403918c14e`, `ctx-59a8f7e88486`.
+
+### 2026-12-19 — Script safety quarantine and compile diagnostics (R-LUAU-EDIT-01)
+
+Context: creative RPG handoff item 2 (`issue-565902eed8a7`). Problem observed:
+external malformed script validation used `Luau::compile`, which returns an
+encoded error blob rather than throwing; diagnostics lacked the parse
+line/column, and runtime budget/memory stops emitted only generic
+`luau.script.failed`.
+
+Decision: compile and external-file validation use `Luau::compileOrThrow` with
+`Luau::BytecodeBuilder`, reading `ParseError`/`CompileError` location so
+malformed source emits `luau.script.failed` and
+`code_editor.live_reload.rejected`/`code_editor.external_file.rejected` with
+`script_id`, `phase`, `reason`, `line`, `column`, `error`, and `active_hash`.
+The previous valid VM for that script id stays active, and peers keep running.
+Execution limits quarantine only the offending script: exceeding 250000
+safepoints sets `budgetExceeded`, emits `luau.tick.budget_exceeded` with
+`reason=execution_budget`, `elapsed_ms`, `safepoint_cap`, `tick`, and
+`quarantined=true`; exceeding the 16 MiB VM allocation cap emits
+`luau.memory.cap_exceeded` with `reason=memory_cap`, `bytes`, `cap_bytes`,
+`requested_bytes`, `elapsed_ms`, `tick`, and `quarantined=true`; both also emit
+`luau.script.failed` with `quarantined=true`. Other scripts and the fixed
+server tick continue. Alternatives rejected: regex/source-scanning for
+columns (fragile against comments/strings), whole-runtime shutdown (starves
+peers), and silent allocator fallback without a quota event (masks bad
+scripts). Falsifiable check: `devscripts/scenarios/rpg_script_safety_v1.json`
+writes malformed guard source during playtest (expects line 4 column 17
+rejection and old guard callbacks still announcing), an infinite-loop `spin`
+script (expects execution-budget quarantine while `peer` keeps ticking), and a
+1 MiB-allocation-loop `leak` script (expects memory-cap quarantine while the
+server remains responsive), with no `luau.api.denied`, no authority attempt,
+and no `process.crash`.

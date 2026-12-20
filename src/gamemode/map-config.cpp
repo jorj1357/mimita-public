@@ -3,12 +3,14 @@
 #include "gamemode/map-config.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <cctype>
+#include <random>
 #include <sstream>
 #include <system_error>
 #include <unordered_set>
@@ -331,6 +333,18 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"material_strength", attachment.materialStrength},
         });
     }
+    root["object_groups"] = json::array();
+    for (const auto& group : current.objectGroups) {
+        json members = json::array();
+        for (const auto& member : group.members)
+            members.push_back({{"kind", member.kind}, {"id", member.id}});
+        root["object_groups"].push_back({
+            {"id", group.id}, {"type", group.type}, {"name", group.name},
+            {"primary_kind", group.primaryKind},
+            {"primary_id", group.primaryId},
+            {"members", members},
+        });
+    }
     root["generation_zones"] = json::array();
     for (const auto& zone : current.generationZones) {
         root["generation_zones"].push_back({
@@ -365,7 +379,8 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"weapon_set", preset.weaponSet}, {"appearance", preset.appearance},
             {"animation", preset.animation}, {"reward_gold", preset.rewardGold},
             {"reward_xp", preset.rewardXp}, {"tags", preset.tags},
-            {"enabled", preset.enabled},
+            {"enabled", preset.enabled}, {"revision", preset.revision},
+            {"update_mode", preset.updateMode},
         });
     }
     root["weapon_overrides"] = json::array();
@@ -978,6 +993,34 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
             }
         }
 
+        if (root.contains("object_groups") && root["object_groups"].is_array()) {
+            for (const auto& item : root["object_groups"]) {
+                if (!item.is_object()) continue;
+                MapObjectGroup group;
+                group.id = item.value("id", std::string{});
+                if (group.id.empty()) continue;
+                group.type = item.value("type", std::string{"model"});
+                if (group.type != "model" && group.type != "folder") group.type = "model";
+                group.name = item.value("name", std::string{});
+                group.primaryKind = item.value("primary_kind",
+                    item.value("primaryKind", std::string{}));
+                group.primaryId = item.value("primary_id",
+                    item.value("primaryId", std::string{}));
+                if (item.contains("members") && item["members"].is_array()) {
+                    for (const auto& memberItem : item["members"]) {
+                        if (!memberItem.is_object()) continue;
+                        MapGroupMember member;
+                        member.kind = memberItem.value("kind", std::string{});
+                        member.id = memberItem.value("id", std::string{});
+                        if (!member.kind.empty() && !member.id.empty())
+                            group.members.push_back(std::move(member));
+                    }
+                }
+                if (group.members.empty()) continue;
+                next.objectGroups.push_back(std::move(group));
+            }
+        }
+
         if (root.contains("generation_zones") && root["generation_zones"].is_array()) {
             for (const auto& item : root["generation_zones"]) {
                 if (!item.is_object()) continue;
@@ -1055,6 +1098,9 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 preset.rewardGold = std::max(0, item.value("reward_gold", item.value("rewardGold", preset.rewardGold)));
                 preset.rewardXp = std::max(0, item.value("reward_xp", item.value("rewardXp", preset.rewardXp)));
                 preset.enabled = item.value("enabled", true);
+                preset.revision = std::max(1, item.value("revision", 1));
+                const std::string updateMode = item.value("update_mode", item.value("updateMode", std::string("future")));
+                preset.updateMode = updateMode == "existing" ? "existing" : "future";
                 if (item.contains("tags") && item["tags"].is_array()) {
                     for (const auto& tag : item["tags"])
                         if (tag.is_string()) preset.tags.push_back(tag.get<std::string>());
@@ -1437,29 +1483,137 @@ MapEntity* MapConfigRegistry::findEntityMutable(const std::string& id)
     return nullptr;
 }
 
+const MapObjectGroup* MapConfigRegistry::findObjectGroup(const std::string& id) const
+{
+    for (const auto& group : mCurrent.objectGroups)
+        if (group.id == id) return &group;
+    return nullptr;
+}
+
+MapObjectGroup* MapConfigRegistry::findObjectGroupMutable(const std::string& id)
+{
+    for (auto& group : mCurrent.objectGroups)
+        if (group.id == id) return &group;
+    return nullptr;
+}
+
+std::string MapConfigRegistry::createObjectGroup(
+    const std::string& type, const std::vector<MapGroupMember>& members,
+    const std::string& primaryKind, const std::string& primaryId,
+    const std::string& name)
+{
+    if (members.size() < 2) return {};
+    const std::string normalizedType = type == "folder" ? "folder" : "model";
+    const std::string id = uniqueId(normalizedType);
+    if (id.empty() || findObjectGroup(id)) return {};
+    MapObjectGroup group;
+    group.id = id;
+    group.type = normalizedType;
+    group.name = name.empty() ? (normalizedType == "folder" ? "Folder" : "Model") : name;
+    group.primaryKind = primaryKind.empty() ? members.front().kind : primaryKind;
+    group.primaryId = primaryId.empty() ? members.front().id : primaryId;
+    group.members = members;
+    mCurrent.objectGroups.push_back(group);
+    markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-group.created", id, "model or folder grouping created", 0,
+        nlohmann::json{{"map", mCurrent.mapId}, {"group_id", id},
+                       {"group_type", group.type}, {"name", group.name},
+                       {"primary_kind", group.primaryKind},
+                       {"primary_id", group.primaryId},
+                       {"member_count", group.members.size()},
+                       {"revision", mRevision}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return id;
+}
+
+bool MapConfigRegistry::deleteObjectGroup(const std::string& id)
+{
+    const auto it = std::remove_if(mCurrent.objectGroups.begin(),
+        mCurrent.objectGroups.end(),
+        [&](const MapObjectGroup& group) { return group.id == id; });
+    if (it == mCurrent.objectGroups.end()) return false;
+    mCurrent.objectGroups.erase(it, mCurrent.objectGroups.end());
+    markChanged();
+    return true;
+}
+
+void MapConfigRegistry::pruneObjectGroupMembers(const std::string& kind,
+                                                const std::string& id)
+{
+    bool changed = false;
+    for (auto it = mCurrent.objectGroups.begin();
+         it != mCurrent.objectGroups.end();) {
+        const auto before = it->members.size();
+        it->members.erase(std::remove_if(it->members.begin(), it->members.end(),
+            [&](const MapGroupMember& member) {
+                return member.kind == kind && member.id == id;
+            }), it->members.end());
+        if (it->members.size() != before) changed = true;
+        if (it->members.size() < 2) {
+            it = mCurrent.objectGroups.erase(it);
+            changed = true;
+            continue;
+        }
+        if (it->primaryKind == kind && it->primaryId == id) {
+            it->primaryKind = it->members.front().kind;
+            it->primaryId = it->members.front().id;
+            changed = true;
+        }
+        ++it;
+    }
+    if (changed) markChanged();
+}
+
 std::string MapConfigRegistry::uniqueId(const std::string& prefix) const
 {
     std::string stem = prefix.empty() ? "object" : prefix;
-    for (char& c : stem) if (c == ' ') c = '_';
-    for (int i = 1;; ++i) {
-        const std::string id = stem + "_" + std::to_string(i);
-        bool used = findEntity(id) != nullptr;
-        if (!used) {
-            for (const auto& block : mCurrent.blocks) {
-                if (block.id == id) { used = true; break; }
-            }
+    for (char& c : stem) {
+        if (c == ' ' || c == '/') c = '_';
+    }
+    auto used = [&](const std::string& id) {
+        if (findEntity(id)) return true;
+        if (findBlock(id)) return true;
+        if (findVehicle(id)) return true;
+        if (findPayloadRoutePoint(id)) return true;
+        if (findObjectGroup(id)) return true;
+        for (const auto& site : mCurrent.bombSites)
+            if (site.id == id) return true;
+        for (const auto& goal : mCurrent.arena.goals)
+            if (goal.id == id) return true;
+        for (const auto& object : mCurrent.glbObjects)
+            if (object.id == id) return true;
+        for (const auto& chunk : mCurrent.chunks) {
+            if (chunk.id == id) return true;
+            for (const auto& part : chunk.parts)
+                if (chunk.id + "/" + part.id == id) return true;
         }
-        if (!used) {
-            for (const auto& point : mCurrent.payload.route) {
-                if (point.id == id) { used = true; break; }
-            }
-        }
-        if (!used) {
-            for (const auto& vehicle : mCurrent.vehicles) {
-                if (vehicle.id == id) { used = true; break; }
-            }
-        }
-        if (!used) return id;
+        for (const auto& zone : mCurrent.generationZones)
+            if (zone.id == id) return true;
+        for (const auto& preset : mCurrent.npcPresets)
+            if (preset.id == id) return true;
+        for (const auto& interaction : mCurrent.interactions)
+            if (interaction.id == id) return true;
+        return false;
+    };
+    static std::atomic<uint64_t> allocationCounter{0};
+    std::random_device random;
+    for (;;) {
+        const uint64_t sequence = allocationCounter.fetch_add(1,
+            std::memory_order_relaxed);
+        const uint64_t a = (static_cast<uint64_t>(random()) << 32) ^
+            static_cast<uint64_t>(random());
+        const uint64_t b = (static_cast<uint64_t>(random()) << 32) ^
+            static_cast<uint64_t>(random()) ^ sequence ^
+            static_cast<uint64_t>(std::chrono::steady_clock::now()
+                .time_since_epoch().count());
+        char suffix[33];
+        std::snprintf(suffix, sizeof(suffix), "%016llx%016llx",
+                      static_cast<unsigned long long>(a),
+                      static_cast<unsigned long long>(b));
+        const std::string id = stem + "_" + suffix;
+        if (!used(id)) return id;
     }
 }
 

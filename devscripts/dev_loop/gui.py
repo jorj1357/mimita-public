@@ -3,6 +3,8 @@
 # R-DASHBOARD-CPU-01: reduce idle work and bound diagnostic work.
 # R-DASHBOARD-CONTROL-EVIDENCE-01: persist and stream dashboard control transitions.
 # R-DASHBOARD-FONT-01: select MingLiU when Tk exposes it.
+# R-DASHBOARD-ICON-01: register the dashboard icon.
+# R-DASHBOARD-THEMES-01, R-DASHBOARD-HOST-01: presets and interactive client view.
 
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import simpledialog
 from typing import Callable
+from devscripts.dev_loop import agent_windows
 
 
 BLACK = "#000000"
@@ -29,6 +32,40 @@ GREEN = "#00ff00"
 ACCENT = "#00aaff"
 WHITE = "#ffffff"
 YELLOW = "#ffcc00"
+BORDER = "#ff0000"
+HOVER = "#330000"
+SURFACE = "#260000"
+PANEL = "#180000"
+MUTED = "#aa0000"
+DISABLED = "#660000"
+FONT_SCALE = 1.01
+THEME_PATH = Path(__file__).resolve().parents[2] / "config/dev-loop/dashboard-themes.json"
+
+
+def _theme_presets():
+    """Load only complete, valid palettes. Keep a built-in recovery palette."""
+    keys = ("BLACK", "RED", "GREEN", "ACCENT", "WHITE", "YELLOW", "BORDER",
+            "HOVER", "SURFACE", "PANEL", "MUTED", "DISABLED")
+    fallback = {"id": "black-red", "name": "1 x Black and red",
+                "colors": {key: globals()[key] for key in keys}}
+    try:
+        data = json.loads(THEME_PATH.read_text(encoding="utf-8"))
+        themes = [item for item in data["themes"]
+                  if isinstance(item, dict) and isinstance(item.get("id"), str)
+                  and isinstance(item.get("name"), str)
+                  and isinstance(item.get("colors"), dict)
+                  and all(re.fullmatch(r"#[0-9a-fA-F]{6}", str(item["colors"].get(key, "")))
+                          for key in keys)]
+        if not themes or len({item["id"] for item in themes}) != len(themes):
+            return [fallback]
+        default = next((item for item in themes if item["id"] == data.get("default")), None)
+        return ([default] + [item for item in themes if item is not default]) if default else themes
+    except (OSError, ValueError, KeyError, TypeError):
+        return [fallback]
+
+
+def _scaled_size(size):
+    return max(1, int(size * FONT_SCALE + 0.5))
 FONT_PATH = Path(r"C:\important\mingliu-font\mingliu.ttf")
 MIN_WIDTH = 500
 MIN_HEIGHT = 500
@@ -39,6 +76,7 @@ PANEL_HEIGHT_DEFAULTS = {
     "runtimes": 150, "regression": 260, "coordination": 460, "output": 190,
 }
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DASHBOARD_ICON = Path(__file__).resolve().parent / "assets" / "dev-loop.ico"
 
 
 def _dashboard_resource_policy() -> dict:
@@ -323,7 +361,7 @@ def _primary_work_area() -> tuple[int, int, int, int] | None:
 
 def _recover_disconnected_monitor_position(root) -> bool:
     """Move only a wholly off-screen window onto the primary work area."""
-    if os.name != "nt":
+    if os.name != "nt" or root.state() in ("iconic", "withdrawn"):
         return False
     try:
         from ctypes import wintypes
@@ -842,7 +880,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
                              if isinstance(state_data.get("game_build"), dict) else {})
         if (str(daemon_game_build.get("status") or "").lower() == "building"
                 or state_data.get("active_build_generation") is not None):
-            return ("Game DLL: BUILDING · progress unavailable",
+            return ("Game DLL: BUILDING x progress unavailable",
                     "Dev-loop reports an active build but progress.json is missing or invalid",
                     {"progress_age_s": progress_age_s,
                      "status": "unavailable",
@@ -888,12 +926,12 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
                              and pending_compile_count >= 0 else None)
     percent = min(100, round(completed * 100 / source_count)) if source_count > 0 else None
     if progress.get("no_op") or progress_status == "no_op":
-        headline = "Game DLL: NO-OP · published generation reused"
+        headline = "Game DLL: NO-OP x published generation reused"
     elif resolved_health == "STALE":
-        headline = "Game DLL: IDLE · stale progress record"
+        headline = "Game DLL: IDLE x stale progress record"
     elif scan_phase == "dependency_prepass":
         parsed_text = f"{scan_parsed}/{scan_total}" if scan_total else str(scan_parsed)
-        headline = f"Game DLL: DEPENDENCY PREPASS {parsed_text}  ·  {health}"
+        headline = f"Game DLL: DEPENDENCY PREPASS {parsed_text}  x  {health}"
     elif active and phase == "MANIFEST_SNAPSHOT":
         manifest_subphase_name = str(manifest_subphase.get("subphase") or "starting")
         manifest_done = int(manifest_progress.get("completed") or 0)
@@ -901,21 +939,21 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         manifest_percent = manifest_progress.get("percent")
         if manifest_total > 0 and manifest_percent is not None:
             headline = (f"Game DLL: MANIFEST {manifest_subphase_name} "
-                        f"{manifest_done}/{manifest_total} ({int(manifest_percent)}%)  ·  {health}")
+                        f"{manifest_done}/{manifest_total} ({int(manifest_percent)}%)  x  {health}")
         else:
-            headline = f"Game DLL: MANIFEST {manifest_subphase_name}  ·  {health}"
+            headline = f"Game DLL: MANIFEST {manifest_subphase_name}  x  {health}"
     elif active and phase == "COMPILE" and pending_compile_count is not None:
-        headline = (f"Game DLL: COMPILE · {compiled} compiled / "
-                    f"{pending_compile_count} compile tasks pending · {health}")
+        headline = (f"Game DLL: COMPILE x {compiled} compiled / "
+                    f"{pending_compile_count} compile tasks pending x {health}")
     elif active and percent is not None:
-        headline = f"Game DLL: {phase} {completed}/{source_count} ({percent}%)  ·  {health}"
+        headline = f"Game DLL: {phase} {completed}/{source_count} ({percent}%)  x  {health}"
     else:
-        headline = f"Game DLL: {phase}  ·  {health}"
+        headline = f"Game DLL: {phase}  x  {health}"
 
     details = [
-        f"live: {health} · last progress {progress_age_text} ago",
+        f"live: {health} x last progress {progress_age_text} ago",
         f"source gen {progress.get('source_generation') or state_data.get('source_generation') or '—'}"
-        f" · published gen {current.get('generation') or '—'}",
+        f" x published gen {current.get('generation') or '—'}",
         f"revision {revision[:12]}",
     ]
     if isinstance(progress.get("worker_elapsed_s"), (int, float)):
@@ -932,9 +970,9 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         else:
             subphase_elapsed_s = float(manifest_subphase.get("elapsed_ms") or 0) / 1000.0
         subphase_text = (f"manifest {manifest_subphase.get('subphase', 'unknown')} "
-                         f"· {subphase_elapsed_s:.1f}s")
+                         f"x {subphase_elapsed_s:.1f}s")
         if int(manifest_progress.get("total") or 0) > 0:
-            subphase_text += (f" · {int(manifest_progress.get('completed') or 0)}"
+            subphase_text += (f" x {int(manifest_progress.get('completed') or 0)}"
                               f"/{int(manifest_progress.get('total') or 0)}"
                               f" ({int(manifest_progress.get('percent') or 0)}%)")
         details.append(subphase_text)
@@ -950,19 +988,19 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     elif progress.get("current"):
         details.append("current: " + str(progress["current"]))
     if progress.get("compiled") is not None or progress.get("skipped") is not None:
-        details.append(f"CXX {int(progress.get('compiled') or 0)}  ·  SKIP {int(progress.get('skipped') or 0)}")
+        details.append(f"CXX {int(progress.get('compiled') or 0)}  x  SKIP {int(progress.get('skipped') or 0)}")
     if scan_phase == "dependency_prepass":
         details.append(
             f"dependency prepass {scan_parsed}/{scan_total or '?'} sourced files"
-            f"  ·  {float(progress.get('scan_prepass_elapsed_s') or 0):.1f}s")
+            f"  x  {float(progress.get('scan_prepass_elapsed_s') or 0):.1f}s")
     if isinstance(progress.get("object_scan_s"), (int, float)):
         scan_detail = f"scan {float(progress['object_scan_s']):.3f}s"
         if isinstance(progress.get("scan_unique_dependencies"), int):
-            scan_detail += f"  ·  {progress['scan_unique_dependencies']} unique deps"
+            scan_detail += f"  x  {progress['scan_unique_dependencies']} unique deps"
         if isinstance(progress.get("scan_parse_ms"), (int, float)):
-            scan_detail += f"  ·  parse {float(progress['scan_parse_ms']):.0f} ms"
+            scan_detail += f"  x  parse {float(progress['scan_parse_ms']):.0f} ms"
         if isinstance(progress.get("scan_stat_ms"), (int, float)):
-            scan_detail += f"  ·  stat {float(progress['scan_stat_ms']):.0f} ms"
+            scan_detail += f"  x  stat {float(progress['scan_stat_ms']):.0f} ms"
         details.append(scan_detail)
     file_events = progress.get("file_events")
     if isinstance(file_events, list) and file_events:
@@ -974,7 +1012,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
             seconds = float(item.get("seconds") or 0)
             recent.append(f"{marker} {seconds:.2f}s {item.get('path', '')}")
         if recent:
-            details.append("latest files: " + "  ·  ".join(recent))
+            details.append("latest files: " + "  x  ".join(recent))
     notes = progress.get("notes") if isinstance(progress.get("notes"), list) else []
     if notes:
         details.extend("change note: " + str(item.get("changes", ""))
@@ -982,7 +1020,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     else:
         details.append("change note: none; use devscripts/build-note.py --changes \"...\"")
     if current_revision == revision and current.get("status") == "ok":
-        details.append(f"published generation {current.get('generation')}  ·  DLL SHA256 {str(current.get('code_hash') or '—')[:16]}")
+        details.append(f"published generation {current.get('generation')}  x  DLL SHA256 {str(current.get('code_hash') or '—')[:16]}")
     if str(change_report.get("new_revision") or "") == revision:
         changed = (change_report.get("changed") or []) + (change_report.get("added") or [])
         changed += change_report.get("changed_headers") or []
@@ -990,7 +1028,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
             details.append("changed: " + ", ".join(str(path) for path in changed[:3]))
             if len(changed) > 3:
                 details[-1] += f" (+{len(changed) - 3} more)"
-    details.append("CXX = compiled  ·  SKIP = existing dependency-clean object reused")
+    details.append("CXX = compiled  x  SKIP = existing dependency-clean object reused")
     progress["latest_change_report"] = change_report
     progress["published_generation"] = current.get("generation")
     progress["latest_live_activation"] = activation
@@ -1006,7 +1044,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         live_text = (f"latest live activation G{active_gen} at "
                      f"{activation.get('time_utc') or 'unknown'}")
         if active_gen != published_gen:
-            live_text += f" · published G{published_gen} is not yet proven active"
+            live_text += f" x published G{published_gen} is not yet proven active"
         details.append(live_text)
     elif activation and activation.get("scan_pending"):
         details.append("latest live activation: scanning server journal history")
@@ -1020,15 +1058,15 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
                     f"PID {last_client_exit.get('pid') or '?'}")
         details.append(
             "LAST GAME CLIENT EXIT: "
-            f"{last_client_exit.get('classification') or 'cause unknown'} · "
-            f"{identity} · exit {code_text} · "
+            f"{last_client_exit.get('classification') or 'cause unknown'} x "
+            f"{identity} x exit {code_text} x "
             f"{last_client_exit.get('observed_utc') or 'time unknown'}")
         last_events = last_client_exit.get("last_events")
         if isinstance(last_events, list) and last_events:
             last_event = last_events[-1]
             if isinstance(last_event, dict):
                 details.append(
-                    f"last client event: {last_event.get('event') or 'unknown'} · "
+                    f"last client event: {last_event.get('event') or 'unknown'} x "
                     f"{last_event.get('wall_time') or 'time unknown'}")
         artifacts = last_client_exit.get("crash_artifacts")
         if isinstance(artifacts, list) and artifacts:
@@ -1092,13 +1130,13 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         model.get("active_build_generation"))
     progress_active = progress_status in ("preparing", "running")
     active = int(active)
-    queue_summary = f"{active} active DLL build  ·  {queued} queued generation"
+    queue_summary = f"{active} active DLL build  x  {queued} queued generation"
     jobs = progress.get("jobs")
     resource = progress.get("resource") if isinstance(progress.get("resource"), dict) else {}
     if jobs:
         job_label = (f"{jobs} compile job(s)" if active
                      else f"last build used {jobs} compile job(s)")
-        queue_summary += f"  ·  {job_label}"
+        queue_summary += f"  x  {job_label}"
     available_jobs = resource.get("available_jobs")
     recent_job_counts = {}
     generation_history = progress.get("generation_history")
@@ -1116,19 +1154,19 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     if usual_jobs is not None:
         usual_count = recent_job_counts[usual_jobs]
         sample_size = sum(recent_job_counts.values())
-        queue_summary += (f"  ·  usual capacity {usual_jobs} job(s) "
+        queue_summary += (f"  x  usual capacity {usual_jobs} job(s) "
                           f"({usual_count}/{sample_size} recent builds)")
     elif available_jobs is not None:
-        queue_summary += f"  ·  resource capacity {available_jobs} job(s)"
+        queue_summary += f"  x  resource capacity {available_jobs} job(s)"
     if resource.get("cpu_percent") is not None and resource.get("available_ram_mb") is not None:
-        queue_summary += (f"  ·  host CPU {float(resource['cpu_percent']):.0f}%"
+        queue_summary += (f"  x  host CPU {float(resource['cpu_percent']):.0f}%"
                           f" / free {float(resource['available_ram_mb']):.0f} MB")
     if resource.get("sample_error"):
-        queue_summary += "  ·  host resource sample unavailable"
+        queue_summary += "  x  host resource sample unavailable"
     elif resource.get("over_limit"):
-        queue_summary += "  ·  HOST PRESSURE: compile may feel slower"
+        queue_summary += "  x  HOST PRESSURE: compile may feel slower"
     elif available_jobs is not None:
-        queue_summary += "  ·  memory-aware job capacity"
+        queue_summary += "  x  memory-aware job capacity"
     generation = progress.get("generation") or game_build.get("generation")
     source_total = int(progress.get("total") or 0)
     completed = int(progress.get("completed") or 0)
@@ -1138,30 +1176,30 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     age_text = (f"{float(progress_age):.0f}s" if isinstance(progress_age, (int, float))
                 else "unknown")
     if active:
-        job_title = f"BUILDING game-g{generation}.dll" if generation else "BUILDING game DLL · selecting generation"
+        job_title = f"BUILDING game-g{generation}.dll" if generation else "BUILDING game DLL x selecting generation"
         if scan_phase == "dependency_prepass":
-            job_title += "  ·  DEPENDENCY PREPASS"
+            job_title += "  x  DEPENDENCY PREPASS"
         if health.startswith("NO PROGRESS"):
-            job_title += f"  ·  NO PROGRESS {age_text}"
+            job_title += f"  x  NO PROGRESS {age_text}"
         elif health.startswith("SLOW"):
-            job_title += f"  ·  SLOW {age_text}"
+            job_title += f"  x  SLOW {age_text}"
     elif queued:
-        job_title = "QUEUED · edits coalesce into the next game DLL generation"
+        job_title = "QUEUED x edits coalesce into the next game DLL generation"
     elif not active and activity_health == "STALE" and progress_active:
-        job_title = f"INCOMPLETE · NOT RUNNING · last progress {age_text} ago"
+        job_title = f"INCOMPLETE x NOT RUNNING x last progress {age_text} ago"
     elif daemon_status == "failed" or progress_status == "failed":
         job_title = "LAST GAME DLL BUILD FAILED"
     elif progress_status in ("ok", "published", "success", "succeeded", "no_op") and (
             bool(progress.get("no_op")) or progress_status == "no_op" or
             (source_total > 0 and completed >= source_total)):
-        job_title = (f"PUBLISHED · game-g{generation}.dll · 100%"
-                     if generation else "PUBLISHED · game DLL · 100%")
+        job_title = (f"PUBLISHED x game-g{generation}.dll x 100%"
+                     if generation else "PUBLISHED x game DLL x 100%")
         if progress.get("no_op") or progress_status == "no_op":
-            job_title += " · NO-OP"
+            job_title += " x NO-OP"
     elif generation:
-        job_title = f"IDLE · last published game-g{generation}.dll"
+        job_title = f"IDLE x last published game-g{generation}.dll"
     else:
-        job_title = "IDLE · no game DLL build queued"
+        job_title = "IDLE x no game DLL build queued"
 
     phase = str(progress.get("phase") or daemon_status or "idle").replace("_", " ").upper()
     elapsed = progress.get("elapsed_s")
@@ -1205,23 +1243,23 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
                           and pending_compile_count is not None)
     attempt_display = f"ATTEMPT {total_text}"
     if not active and activity_health == "STALE" and progress_active:
-        attempt_state = f"INCOMPLETE · NOT RUNNING · last progress {age_text} ago"
+        attempt_state = f"INCOMPLETE x NOT RUNNING x last progress {age_text} ago"
     else:
         attempt_state = "RUNNING" if active else "TOTAL"
-    timer = (f"G{generation}  ·  {attempt_display}  ·  {attempt_state}"
-             if generation else f"DLL build  ·  {attempt_display}  ·  {attempt_state}")
-    timer += (f"\nPHASE {phase} {phase_text} · COMPILED {compiled} / "
+    timer = (f"G{generation}  x  {attempt_display}  x  {attempt_state}"
+             if generation else f"DLL build  x  {attempt_display}  x  {attempt_state}")
+    timer += (f"\nPHASE {phase} {phase_text} x COMPILED {compiled} / "
               f"{pending_compile_count} LEFT TO COMPILE" if show_compile_count
               else f"\nPHASE {phase} {phase_text}")
     if subphase:
         subphase_text = (_format_duration(subphase_elapsed)
                          if subphase_elapsed is not None else "duration not reported")
-        timer += f"  ·  SUBPHASE {subphase} {subphase_text}"
+        timer += f"  x  SUBPHASE {subphase} {subphase_text}"
     updated = str(progress.get("last_progress_utc")
                   or progress.get("updated_utc")
                   or model.get("updated_at") or "unknown")
-    stamp = (f"as of {updated}  ·  progress age {age_text}  ·  "
-             f"health {health or 'UNKNOWN'}  ·  phase {phase}")
+    stamp = (f"as of {updated}  x  progress age {age_text}  x  "
+             f"health {health or 'UNKNOWN'}  x  phase {phase}")
     skipped = int(progress.get("skipped") or 0)
     scan_parsed = int(progress.get("scan_parsed") or 0)
     scan_total = int(progress.get("scan_total") or 0)
@@ -1229,25 +1267,25 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     if resource.get("sample_error"):
         resource_tip = "RESOURCE TIP: host sample unavailable; current job limit unknown"
     elif resource.get("low_ram_fallback"):
-        resource_tip = "RESOURCE TIP: critically low RAM · continuing with 1 compile job"
+        resource_tip = "RESOURCE TIP: critically low RAM x continuing with 1 compile job"
     elif (available_jobs is not None
           and float(resource.get("available_ram_mb") or 0) < 1408.0):
-        resource_tip = "RESOURCE TIP: low RAM · continuing with minimum 1 compile job"
+        resource_tip = "RESOURCE TIP: low RAM x continuing with minimum 1 compile job"
     elif resource.get("over_limit"):
         capacity = (f"current resource headroom up to {available_jobs} jobs (10 max)"
                     if available_jobs is not None else "job capacity unavailable")
-        usual = f"usual build size {usual_jobs} job(s) · " if usual_jobs is not None else ""
-        resource_tip = f"RESOURCE TIP: host pressure may slow builds · {usual}{capacity}"
+        usual = f"usual build size {usual_jobs} job(s) x " if usual_jobs is not None else ""
+        resource_tip = f"RESOURCE TIP: host pressure may slow builds x {usual}{capacity}"
     elif available_jobs is not None and resource.get("cpu_percent") is None:
-        usual = f"usual build size {usual_jobs} · " if usual_jobs is not None else ""
-        resource_tip = (f"RESOURCE TIP: CPU sample warming up · "
+        usual = f"usual build size {usual_jobs} x " if usual_jobs is not None else ""
+        resource_tip = (f"RESOURCE TIP: CPU sample warming up x "
                         f"{usual}current headroom up to {available_jobs} jobs (10 max)")
     elif available_jobs is not None:
         cpu_percent = float(resource["cpu_percent"])
         ram_mb = float(resource["available_ram_mb"])
-        usual = f"usual {usual_jobs} job(s) · " if usual_jobs is not None else ""
-        resource_tip = (f"RESOURCE TIP: {usual}current headroom up to {available_jobs} jobs (10 max) · "
-                        f"CPU {cpu_percent:.0f}% · {ram_mb / 1024.0:.1f} GB free")
+        usual = f"usual {usual_jobs} job(s) x " if usual_jobs is not None else ""
+        resource_tip = (f"RESOURCE TIP: {usual}current headroom up to {available_jobs} jobs (10 max) x "
+                        f"CPU {cpu_percent:.0f}% x {ram_mb / 1024.0:.1f} GB free")
     else:
         resource_tip = "RESOURCE TIP: compile capacity is unavailable"
 
@@ -1255,19 +1293,19 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         ratio = (min(1.0, max(0.0, scan_parsed / scan_total))
                  if scan_total else None)
         percent_text = f"{round(ratio * 100)}%" if ratio is not None else "percentage unavailable"
-        text = (f"{scan_parsed}/{scan_total or '?'} depfiles parsed · "
-                f"{percent_text} · DEPENDENCY PREPASS")
+        text = (f"{scan_parsed}/{scan_total or '?'} depfiles parsed x "
+                f"{percent_text} x DEPENDENCY PREPASS")
     elif ((active and source_total > 0 and phase in ("OBJECT CACHE SCAN", "COMPILE"))
           or (not active and progress_status in (
               "ok", "published", "success", "succeeded") and source_total > 0)):
         ratio = min(1.0, max(0.0, completed / source_total))
-        text = (f"{completed}/{source_total} source units · {round(ratio * 100)}% · "
+        text = (f"{completed}/{source_total} source units x {round(ratio * 100)}% x "
                 f"{compiled} compiled / {skipped} reused")
     elif not active and (bool(progress.get("no_op")) or progress_status == "no_op"):
         ratio = 1.0
-        text = "NO-OP generation published · 100%"
+        text = "NO-OP generation published x 100%"
     elif active:
-        text = f"{phase} · completion percentage unavailable for this phase"
+        text = f"{phase} x completion percentage unavailable for this phase"
     else:
         text = job_title
     text += f"\n{resource_tip}"
@@ -1275,7 +1313,8 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
 def run(status_provider: Callable[[], dict],
         control: Callable[..., dict | bool],
         title: str,
-        process_provider: Callable[[], list[dict]] | None = None) -> int:
+        process_provider: Callable[[], list[dict]] | None = None, *,
+        start_minimized: bool = False) -> int:
     policy = _dashboard_resource_policy()
     import tkinter as tk
 
@@ -1299,6 +1338,12 @@ def run(status_provider: Callable[[], dict],
 
     font_library = _private_font()
     saved_ui_state = _load_ui_state()
+    themes = _theme_presets()
+    theme = next((item for item in themes if item["id"] == saved_ui_state.get("theme")),
+                 themes[0])
+    for key in ("BLACK", "RED", "GREEN", "ACCENT", "WHITE", "YELLOW", "BORDER",
+                "HOVER", "SURFACE", "PANEL", "MUTED", "DISABLED"):
+        globals()[key] = theme["colors"][key]
     saved_bounds = saved_ui_state.get("window_bounds")
     saved_geometry = str(saved_ui_state.get("geometry") or "")
     if (isinstance(saved_bounds, dict)
@@ -1312,12 +1357,35 @@ def run(status_provider: Callable[[], dict],
     elif not (re.fullmatch(r"\d+x\d+\+-?\d+\+-?\d+", saved_geometry)
               or re.fullmatch(r"\d+x\d+[+-]\d+[+-]\d+", saved_geometry)):
         saved_geometry = "880x760"
+    dpi_error = ""
+    if os.name == "nt":
+        try:
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            set_dpi = user32.SetThreadDpiAwarenessContext
+            set_dpi.argtypes = [ctypes.c_void_p]
+            set_dpi.restype = ctypes.c_void_p
+            if not set_dpi(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2
+                dpi_error = str(ctypes.WinError(ctypes.get_last_error()))
+        except (AttributeError, OSError) as error:
+            dpi_error = str(error)
     root = tk.Tk()
+    if start_minimized:
+        root.withdraw()
+    icon_error = ""
+    try:
+        if os.name == "nt":
+            root.iconbitmap(default=str(DASHBOARD_ICON))
+        else:
+            dashboard_icon = tk.PhotoImage(file=str(DASHBOARD_ICON.with_suffix(".png")))
+            root.iconphoto(True, dashboard_icon)
+    except tk.TclError as error:
+        icon_error = str(error)
     available_fonts = tuple(str(name) for name in tkfont.families(root))
     family = next((name for name in available_fonts
                    if name.casefold() == "mingliu"), "")
     if not family:
         family = "MingLiU" if font_library else "Courier New"
+    root.option_add("*Font", (family, _scaled_size(11)))
     root.title(title)
     # Keep a normal Windows top-level frame so Win+Arrow and shell snapping work.
     root.overrideredirect(False)
@@ -1335,6 +1403,7 @@ def run(status_provider: Callable[[], dict],
         REPO_ROOT / ".dev" / "dashboard-sessions" / dashboard_session_id
         / "events.jsonl")
     state = {
+        "theme": theme["id"],
         "frozen": False,
         "after_id": None,
         "refresh_after_id": None,
@@ -1592,6 +1661,11 @@ def run(status_provider: Callable[[], dict],
         "dashboard_session_id": dashboard_session_id,
         "journal_path": str(dashboard_events_path),
         "font_family": family,
+        "theme": theme["id"],
+        "font_scale": FONT_SCALE,
+        "icon_path": str(DASHBOARD_ICON),
+        "icon_error": icon_error,
+        "dpi_error": dpi_error,
     })
     def measure_ui_stage(name: str, operation):
         started = time.perf_counter()
@@ -1755,6 +1829,7 @@ def run(status_provider: Callable[[], dict],
 
     def save_ui_state(*, geometry=None, window_bounds=None) -> None:
         _save_ui_state({
+            "theme": state["theme"],
             "collapsed": state["collapsed"],
             "panel_heights": state["panel_heights"],
             "geometry": geometry if geometry is not None else state["window_geometry"],
@@ -1843,13 +1918,13 @@ def run(status_provider: Callable[[], dict],
 
     def frame(parent, *, padx=0, pady=0, **kwargs):
         return tk.Frame(parent, bg=BLACK, highlightthickness=1,
-                        highlightbackground=RED, highlightcolor=RED,
+                        highlightbackground=BORDER, highlightcolor=ACCENT,
                         padx=padx, pady=pady, **kwargs)
 
     def label(parent, text="", *, size=11, bold=False, color=RED, **kwargs):
         weight = "bold" if bold else "normal"
         return tk.Label(parent, text=text, bg=BLACK, fg=color,
-                        font=(family, size, weight), anchor="w",
+                        font=(family, _scaled_size(size), weight), anchor="w",
                         justify="left", **kwargs)
 
     def button(parent, text, callback, *, width=None):
@@ -1858,15 +1933,15 @@ def run(status_provider: Callable[[], dict],
             "command": callback,
             "bg": BLACK,
             "fg": RED,
-            "activebackground": "#330000",
+            "activebackground": HOVER,
             "activeforeground": WHITE,
-            "disabledforeground": "#660000",
-            "relief": "raised",
-            "bd": 2,
+            "disabledforeground": DISABLED,
+            "relief": "flat",
+            "bd": 1,
             "highlightthickness": 1,
-            "highlightbackground": RED,
-            "highlightcolor": RED,
-            "font": (family, 10, "bold"),
+            "highlightbackground": BORDER,
+            "highlightcolor": ACCENT,
+            "font": (family, _scaled_size(10), "bold"),
             "padx": 5,
             "pady": 2,
             "takefocus": True,
@@ -1887,7 +1962,7 @@ def run(status_provider: Callable[[], dict],
         header.grid(row=0, column=0, sticky="ew")
         header.grid_columnconfigure(0, weight=1)
         tk.Label(header, text=title_text, bg=BLACK, fg=RED,
-                 font=(family, 10, "bold"), anchor="w").grid(
+                 font=(family, _scaled_size(10), "bold"), anchor="w").grid(
             row=0, column=0, sticky="w")
         toggle_holder = {}
 
@@ -1899,7 +1974,7 @@ def run(status_provider: Callable[[], dict],
         body_scroll = tk.Scrollbar(
             container, orient="vertical", command=body_canvas.yview,
             bg=BLACK, troughcolor=BLACK, activebackground=RED,
-            highlightbackground=RED, bd=1)
+            highlightbackground=BORDER, bd=1)
         body_scroll.grid(row=1, column=1, sticky="ns", pady=(1, 0))
         body_canvas.configure(yscrollcommand=body_scroll.set)
         body = tk.Frame(body_canvas, bg=BLACK)
@@ -1911,14 +1986,14 @@ def run(status_provider: Callable[[], dict],
                              item, width=event.width))
         state["scroll_canvases"].append(body_canvas)
 
-        resize_bar = tk.Frame(container, bg="#260000", height=10,
+        resize_bar = tk.Frame(container, bg=SURFACE, height=10,
                               cursor="size_ns")
         resize_bar.grid(row=2, column=0, columnspan=2, sticky="ew",
                         pady=(2, 0))
         resize_bar.grid_propagate(False)
         resize_label = tk.Label(resize_bar, text="drag to resize height",
-                                bg="#260000", fg="#aa0000",
-                                font=(family, 8), cursor="size_ns")
+                                bg=SURFACE, fg=MUTED,
+                                font=(family, _scaled_size(8)), cursor="size_ns")
         resize_label.pack()
         resize_drag = {"pointer_y": 0, "height": 0, "active": False}
 
@@ -1968,9 +2043,9 @@ def run(status_provider: Callable[[], dict],
             apply_state()
 
         toggle = tk.Button(header, text="[-]", command=on_toggle, bg=BLACK, fg=RED,
-                           activebackground="#330000", activeforeground=WHITE,
+                           activebackground=HOVER, activeforeground=WHITE,
                            relief="flat", bd=0, highlightthickness=0,
-                           font=(family, 11, "bold"), padx=2, pady=0, takefocus=True)
+                           font=(family, _scaled_size(11), "bold"), padx=2, pady=0, takefocus=True)
         toggle.grid(row=0, column=1, sticky="e")
         toggle_holder["button"] = toggle
         apply_state()
@@ -2007,7 +2082,8 @@ def run(status_provider: Callable[[], dict],
                                     0x0001 | 0x0002 | 0x0004 | 0x0020)
                 # Force Explorer and the task switcher to refresh the frame's
                 # app-window registration after Tk's override-redirect change.
-                user32.ShowWindow(hwnd, 5)
+                if not start_minimized and root.state() != "iconic":
+                    user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
                 if get_long(hwnd, -20) != app_style:
                     state["window_registration_error"] = (
                         "Windows did not retain the taskbar/app-switcher window style")
@@ -2017,7 +2093,7 @@ def run(status_provider: Callable[[], dict],
         root.after(180, mark_as_app_window)
 
     shell = tk.Frame(root, bg=BLACK, highlightthickness=1,
-                     highlightbackground=RED, highlightcolor=RED)
+                     highlightbackground=BORDER, highlightcolor=ACCENT)
     shell.pack(fill="both", expand=True)
     shell.grid_rowconfigure(1, weight=1)
     shell.grid_columnconfigure(0, weight=1)
@@ -2051,6 +2127,8 @@ def run(status_provider: Callable[[], dict],
         maximize_button.configure(text="❐")
 
     def close_view():
+        if not detach_host():
+            return
         state["closing"] = True
         log_dashboard_event("dashboard.session.ended", {
             "dashboard_session_id": state["dashboard_session_id"],
@@ -2168,8 +2246,14 @@ def run(status_provider: Callable[[], dict],
         edge.bind("<ButtonRelease-1>", finish_resize)
 
     # The red labels remain fixed; only emphasized live values cycle hue.
-    heading = label(content, "MiMITA DEV LOOP", size=10, bold=True)
-    heading.grid(row=0, column=0, sticky="w", pady=(0, 4))
+    header_strip = tk.Frame(content, bg=BLACK)
+    header_strip.grid(row=0, column=0, sticky="ew", pady=(0, 4))
+    heading = label(header_strip, "MiMITA DEV LOOP", size=10, bold=True)
+    heading.pack(side="left")
+    client_view_button = button(header_strip, "Client windows", lambda: toggle_client_view())
+    client_view_button.pack(side="right")
+    server_view_button = button(header_strip, "Server output", lambda: toggle_server_view())
+    server_view_button.pack(side="right")
     subtitle = label(content, "Connecting to the build/runtime service…", size=11)
     subtitle.grid(row=1, column=0, sticky="ew", pady=(0, 4))
 
@@ -2177,12 +2261,223 @@ def run(status_provider: Callable[[], dict],
     body_shell.grid(row=2, column=0, sticky="nsew")
     body_shell.grid_rowconfigure(0, weight=1)
     body_shell.grid_columnconfigure(0, weight=1)
+    from devscripts.dev_loop.dashboard_host import (
+        ClientHost, flash_dashboard, foreground_window, is_agent_server, is_hostable_client,
+        same_process_identity, server_output,
+    )
+    client_host = ClientHost()
+    host_state = {"open": False, "choices": {}, "failed": "",
+                  "seen": set() if start_minimized else None}
+    client_view = tk.Frame(content, bg=BLACK)
+    client_view.grid(row=2, column=0, columnspan=2, sticky="nsew")
+    client_view.grid_columnconfigure(0, weight=1)
+    client_view.grid_rowconfigure(2, weight=1)
+    host_choice = tk.StringVar(value="No AI clients")
+    host_menu = tk.OptionMenu(client_view, host_choice, "No AI clients")
+    host_menu.configure(bg=BLACK, fg=RED, font=(family, _scaled_size(10)))
+    host_menu["menu"].configure(bg=BLACK, fg=RED, font=(family, _scaled_size(10)))
+    host_menu.grid(row=0, column=0, sticky="w")
+    host_message = label(client_view, "Select an AI client to view it here.", size=10)
+    host_message.grid(row=1, column=0, sticky="ew", pady=3)
+    host_frame = tk.Frame(client_view, bg=BLACK, bd=0, highlightthickness=0)
+    host_frame.grid(row=2, column=0, sticky="nsew")
+    client_view.grid_remove()
+
+    server_view = tk.Frame(content, bg=BLACK)
+    server_view.grid(row=2, column=0, columnspan=2, sticky="nsew")
+    server_view.grid_columnconfigure(0, weight=1)
+    server_view.grid_rowconfigure(1, weight=1)
+    server_choice = tk.StringVar(value="No AI servers")
+    server_menu = tk.OptionMenu(server_view, server_choice, "No AI servers")
+    server_menu.configure(bg=BLACK, fg=RED, font=(family, _scaled_size(10)))
+    server_menu["menu"].configure(bg=BLACK, fg=RED, font=(family, _scaled_size(10)))
+    server_menu.grid(row=0, column=0, sticky="w")
+    server_text = tk.Text(server_view, bg=BLACK, fg=WHITE, insertbackground=WHITE,
+                          font=(family, _scaled_size(10)), wrap="word", state="disabled")
+    server_text.grid(row=1, column=0, sticky="nsew")
+    server_scroll = tk.Scrollbar(server_view, command=server_text.yview)
+    server_scroll.grid(row=1, column=1, sticky="ns")
+    server_text.configure(yscrollcommand=server_scroll.set)
+    server_view.grid_remove()
+    server_state = {"open": False, "choices": {},
+                    "seen": set() if start_minimized else None, "signature": None}
+
+    def refresh_server_output():
+        if not server_state["open"]:
+            return
+        row = server_state["choices"].get(server_choice.get()) or {}
+        path = str(row.get("journal_path") or "")
+        try:
+            stat = Path(path).stat() if path else None
+            signature = (path, stat.st_size, stat.st_mtime_ns) if stat else (path,)
+        except OSError:
+            signature = (path, "unavailable")
+        if signature == server_state["signature"]:
+            return
+        server_state["signature"] = signature
+        follow = server_text.yview()[1] >= 0.99
+        server_text.configure(state="normal")
+        server_text.delete("1.0", "end")
+        server_text.insert("end", server_output(path) if path else "No server journal available.")
+        server_text.configure(state="disabled")
+        if follow:
+            server_text.see("end")
+
+    def select_server(value):
+        server_choice.set(value)
+        server_state["signature"] = None
+        refresh_server_output()
+
+    def toggle_server_view():
+        show = not server_state["open"]
+        if show and host_state["open"]:
+            toggle_client_view(False)
+            if host_state["open"]:
+                return
+        server_state["open"] = show
+        if show:
+            body_shell.grid_remove()
+            server_view.grid()
+            server_view_button.configure(text="Overview")
+            refresh_server_output()
+        else:
+            server_view.grid_remove()
+            body_shell.grid()
+            server_view_button.configure(text="Server output")
+
+    def update_server_choices(rows):
+        choices = {f"{r.get('instance_id') or 'server'} x PID {r['pid']}": r
+                   for r in rows if is_agent_server(r)}
+        identities = {r.get("process_key") for r in choices.values()}
+        if server_state["seen"] is not None and identities - server_state["seen"]:
+            flash_dashboard(root.winfo_id())
+        server_state["seen"] = identities
+        if list(choices) != list(server_state["choices"]):
+            menu = server_menu["menu"]
+            menu.delete(0, "end")
+            for key in choices:
+                menu.add_command(label=key, command=lambda value=key: select_server(value))
+            if server_choice.get() not in choices:
+                server_choice.set(next(iter(choices), "No AI servers"))
+            server_state["signature"] = None
+        server_state["choices"] = choices
+        server_view_button.configure(text=("Overview" if server_state["open"]
+                                           else f"Server output ({len(choices)})"))
+        refresh_server_output()
+
+    def detach_host():
+        if not client_host.window:
+            return True
+        pid, started = client_host.pid, client_host.started
+        try:
+            client_host.detach()
+        except OSError as error:
+            host_message.configure(text=f"Could not detach client: {error}")
+            action_status.configure(text=f"Client detach failed: {error}")
+            return False
+        log_dashboard_event("dashboard.host.detached", {"pid": pid, "started": started})
+        return True
+
+    def sync_client_host():
+        if not host_state["open"]:
+            return
+        if not host_frame.winfo_ismapped() or min(host_frame.winfo_width(), host_frame.winfo_height()) < 2:
+            return
+        selected = host_choice.get()
+        row = host_state["choices"].get(selected)
+        identity = (int(row["pid"]), str(row["process_started_utc"])) if row else (0, "")
+        if (client_host.pid, client_host.started) == identity and client_host.window:
+            return
+        if not detach_host():
+            return
+        if not row:
+            host_message.configure(text="No verified visible AI clients. Servers are listed in Overview.")
+            return
+        if host_state["failed"] == selected:
+            return
+        foreground_before = foreground_window()
+        try:
+            client_host.attach(*identity, host_frame.winfo_id(),
+                               host_frame.winfo_width(), host_frame.winfo_height())
+        except (OSError, AttributeError) as error:
+            host_state["failed"] = selected
+            host_message.configure(text=f"Cannot host this client yet: {error}. Use Retry.")
+            return
+        host_state["failed"] = ""
+        host_message.configure(text="Click the game to interact. Switch to Overview to hide it.")
+        log_dashboard_event("dashboard.host.attached", {
+            "pid": identity[0], "started": identity[1], "client_hwnd": client_host.window,
+            "foreground_before": foreground_before, "foreground_after": foreground_window(),
+        })
+
+    def select_host(value):
+        host_choice.set(value)
+        host_state["failed"] = ""
+        root.after_idle(sync_client_host)
+
+    def retry_host():
+        host_state["failed"] = ""
+        root.after_idle(sync_client_host)
+
+    button(client_view, "Retry", retry_host).grid(row=0, column=1, sticky="e")
+
+    def toggle_client_view(open_view=None):
+        show = not host_state["open"] if open_view is None else bool(open_view)
+        if show and server_state["open"]:
+            toggle_server_view()
+        if not show and not detach_host():
+            return
+        host_state["open"] = show
+        if show:
+            body_shell.grid_remove()
+            client_view.grid()
+            client_view_button.configure(text="Overview")
+            root.after_idle(sync_client_host)
+        else:
+            client_view.grid_remove()
+            body_shell.grid()
+            client_view_button.configure(text="Client windows")
+
+    def update_host_choices(rows):
+        choices = {}
+        for row in rows:
+            if is_hostable_client(row):
+                key = f"{row.get('instance_id') or 'client'} x PID {row['pid']} x {row['process_started_utc']}"
+                choices[key] = row
+        if host_state["seen"] is not None and set(choices) - host_state["seen"]:
+            flash_dashboard(root.winfo_id())
+        host_state["seen"] = set(choices)
+        if list(choices) != list(host_state["choices"]):
+            menu = host_menu["menu"]
+            menu.delete(0, "end")
+            for key in choices:
+                menu.add_command(label=key, command=lambda value=key: select_host(value))
+            host_state["choices"] = choices
+            if host_choice.get() not in choices:
+                host_choice.set(next(iter(choices), "No AI clients"))
+                host_state["failed"] = ""
+        client_view_button.configure(text=("Overview" if host_state["open"]
+                                           else f"Client windows ({len(choices)})"))
+        update_server_choices(rows)
+        if host_state["open"]:
+            root.after_idle(sync_client_host)
+
+    def resize_host(event):
+        if client_host.window:
+            try:
+                client_host.resize(event.width, event.height)
+            except OSError as error:
+                host_message.configure(text=f"Client resize failed: {error}")
+        elif host_state["open"]:
+            root.after_idle(sync_client_host)
+
+    host_frame.bind("<Configure>", resize_host)
     body_canvas = tk.Canvas(body_shell, background=BLACK, highlightthickness=0, bd=0)
     body_canvas.grid(row=0, column=0, sticky="nsew")
     body_scroll = tk.Scrollbar(
         body_shell, orient="vertical", command=body_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     body_scroll.grid(row=0, column=1, sticky="ns")
     body_canvas.configure(yscrollcommand=body_scroll.set)
     state["scroll_canvases"].append(body_canvas)
@@ -2296,21 +2591,21 @@ def run(status_provider: Callable[[], dict],
     game_queue_summary.grid(row=2, column=0, sticky="ew", pady=(1, 0))
     game_queue_time = label(game_queue_card, "", size=9)
     game_queue_time.grid(row=3, column=0, sticky="ew")
-    game_queue_bar = tk.Canvas(game_queue_card, height=58, background="#180000",
-                               highlightthickness=1, highlightbackground=RED, bd=0)
+    game_queue_bar = tk.Canvas(game_queue_card, height=58, background=PANEL,
+                               highlightthickness=1, highlightbackground=BORDER, bd=0)
     game_queue_bar.grid(row=4, column=0, sticky="ew", pady=(4, 3))
     game_queue_exit = label(game_queue_card, "LAST GAME CLIENT EXIT: no exit recorded",
-                            size=10, bold=True, color="#888888", wraplength=1100)
+                            size=10, bold=True, color=MUTED, wraplength=1100)
     game_queue_exit.grid(row=5, column=0, sticky="ew", pady=(1, 3))
     game_queue_rows = tk.Text(
         game_queue_card, height=12, wrap="word", bg=BLACK, fg=WHITE,
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
-        font=(family, 10), state="disabled", padx=3, pady=2)
+        font=(family, _scaled_size(10)), state="disabled", padx=3, pady=2)
     game_queue_rows.grid(row=6, column=0, sticky="ew")
     game_queue_scroll = tk.Scrollbar(
         game_queue_card, orient="vertical", command=game_queue_rows.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     game_queue_scroll.grid(row=6, column=1, sticky="ns")
     game_queue_rows.configure(yscrollcommand=game_queue_scroll.set)
     runtime_card, runtime_value, runtime_detail = make_card("Runtime and mode/map")
@@ -2325,7 +2620,7 @@ def run(status_provider: Callable[[], dict],
     regression_rows = tk.Text(
         regression_card, height=12, wrap="word", bg=BLACK, fg=WHITE,
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
-        font=(family, 9), state="disabled", padx=3, pady=2)
+        font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     regression_rows.grid(row=1, column=0, sticky="ew")
     checkout_host = collapsible_section(body, 3, "CHECKOUTS AND AGENT LANES", "checkouts")
     checkout_card = frame(checkout_host, padx=5, pady=3)
@@ -2339,7 +2634,7 @@ def run(status_provider: Callable[[], dict],
     checkout_scroll = tk.Scrollbar(
         checkout_card, orient="vertical", command=checkout_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     checkout_scroll.grid(row=1, column=1, sticky="ns")
     checkout_canvas.configure(yscrollcommand=checkout_scroll.set)
     checkout_rows_frame = tk.Frame(checkout_canvas, bg=BLACK)
@@ -2359,6 +2654,17 @@ def run(status_provider: Callable[[], dict],
     process_card.grid_columnconfigure(1, weight=0)
     label(process_card, "Process detail", size=10, bold=True).grid(
         row=0, column=0, sticky="w")
+    display_choices = {agent_windows.AUTO: "Automatic (secondary)"}
+    for display in agent_windows.displays():
+        display_choices[display["device"]] = (
+            display["device"] + (" (primary)" if display["primary"] else ""))
+    display_keys = {label_text: key for key, label_text in display_choices.items()}
+    display_selection = tk.StringVar(value=display_choices.get(
+        agent_windows.selected_display(), "Unavailable display"))
+
+    def select_agent_display(value):
+        agent_windows.save_display(display_keys[value])
+
     process_summary = label(process_card, "Checking for running MiMITA processes…",
                             size=10, wraplength=700)
     process_summary.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(1, 2))
@@ -2368,7 +2674,7 @@ def run(status_provider: Callable[[], dict],
     process_scroll = tk.Scrollbar(
         process_card, orient="vertical", command=process_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     process_scroll.grid(row=2, column=1, sticky="ns")
     process_canvas.configure(yscrollcommand=process_scroll.set)
     process_rows_frame = tk.Frame(process_canvas, bg=BLACK)
@@ -2463,7 +2769,7 @@ def run(status_provider: Callable[[], dict],
     agent_scroll = tk.Scrollbar(
         coordination_card, orient="vertical", command=agent_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     agent_scroll.grid(row=2, column=1, sticky="ns")
     agent_canvas.configure(yscrollcommand=agent_scroll.set)
     agent_rows_frame = tk.Frame(agent_canvas, bg=BLACK)
@@ -2481,12 +2787,12 @@ def run(status_provider: Callable[[], dict],
     coordination_messages = tk.Text(
         coordination_card, height=8, wrap="word", bg=BLACK, fg=WHITE,
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
-        font=(family, 9), state="disabled", padx=3, pady=2)
+        font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     coordination_messages.grid(row=4, column=0, sticky="ew")
     coordination_messages_scroll = tk.Scrollbar(
         coordination_card, orient="vertical", command=coordination_messages.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     coordination_messages_scroll.grid(row=4, column=1, sticky="ns")
     coordination_messages.configure(
         yscrollcommand=coordination_messages_scroll.set)
@@ -2496,12 +2802,12 @@ def run(status_provider: Callable[[], dict],
     coordination_issues = tk.Text(
         coordination_card, height=5, wrap="word", bg=BLACK, fg=RED,
         insertbackground=RED, relief="flat", bd=0, highlightthickness=0,
-        font=(family, 9), state="disabled", padx=3, pady=2)
+        font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     coordination_issues.grid(row=6, column=0, sticky="ew")
     coordination_issues_scroll = tk.Scrollbar(
         coordination_card, orient="vertical", command=coordination_issues.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     coordination_issues_scroll.grid(row=6, column=1, sticky="ns")
     coordination_issues.configure(
         yscrollcommand=coordination_issues_scroll.set)
@@ -2510,12 +2816,12 @@ def run(status_provider: Callable[[], dict],
     coordination_attempts = tk.Text(
         coordination_card, height=5, wrap="word", bg=BLACK, fg=WHITE,
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
-        font=(family, 9), state="disabled", padx=3, pady=2)
+        font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     coordination_attempts.grid(row=8, column=0, sticky="ew")
     coordination_attempts_scroll = tk.Scrollbar(
         coordination_card, orient="vertical", command=coordination_attempts.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
-        highlightbackground=RED, bd=1)
+        highlightbackground=BORDER, bd=1)
     coordination_attempts_scroll.grid(row=8, column=1, sticky="ns")
     coordination_attempts.configure(
         yscrollcommand=coordination_attempts_scroll.set)
@@ -2529,23 +2835,23 @@ def run(status_provider: Callable[[], dict],
     recipient_var = tk.StringVar(value="all")
     recipient_menu = tk.OptionMenu(composer, recipient_var, "all")
     recipient_menu.configure(
-        bg=BLACK, fg=RED, activebackground="#330000", activeforeground=WHITE,
-        highlightthickness=1, highlightbackground=RED, relief="flat",
-        font=(family, 10), width=18)
+        bg=BLACK, fg=RED, activebackground=HOVER, activeforeground=WHITE,
+        highlightthickness=1, highlightbackground=BORDER, relief="flat",
+        font=(family, _scaled_size(10)), width=18)
     recipient_menu["menu"].configure(
-        bg=BLACK, fg=RED, activebackground="#330000",
-        activeforeground=WHITE, font=(family, 10))
+        bg=BLACK, fg=RED, activebackground=HOVER,
+        activeforeground=WHITE, font=(family, _scaled_size(10)))
     recipient_menu.grid(row=0, column=1, sticky="w", padx=(4, 8))
     subject_entry = tk.Entry(
         composer, bg=BLACK, fg=WHITE, insertbackground=WHITE,
-        highlightthickness=1, highlightbackground=RED, relief="flat",
-        font=(family, 10))
+        highlightthickness=1, highlightbackground=BORDER, relief="flat",
+        font=(family, _scaled_size(10)))
     subject_entry.grid(row=0, column=2, sticky="ew", padx=(0, 4))
     composer.grid_columnconfigure(2, weight=1)
     message_entry = tk.Text(
         composer, height=3, wrap="word", bg=BLACK, fg=WHITE,
-        insertbackground=WHITE, highlightthickness=1, highlightbackground=RED,
-        relief="flat", font=(family, 10), padx=3, pady=2)
+        insertbackground=WHITE, highlightthickness=1, highlightbackground=BORDER,
+        relief="flat", font=(family, _scaled_size(10)), padx=3, pady=2)
     message_entry.grid(row=1, column=0, columnspan=3, sticky="ew",
                        pady=(4, 2))
     composer_footer = tk.Frame(composer, bg=BLACK)
@@ -2637,7 +2943,7 @@ def run(status_provider: Callable[[], dict],
             coordination_send_status.configure(text=str(error), fg=RED)
             return
         coordination_send_status.configure(
-            text=f"Sent to {result['recipient']} · {result['message']}", fg=GREEN)
+            text=f"Sent to {result['recipient']} x {result['message']}", fg=GREEN)
         subject_entry.delete(0, "end")
         message_entry.delete("1.0", "end")
         render_coordination()
@@ -2747,7 +3053,7 @@ def run(status_provider: Callable[[], dict],
                 activity = item.get("activity") or {}
                 status = str(item.get("status") or "unknown")
                 color = (GREEN if status == "active" else
-                         "#ffcc00" if status == "stale" else "#888888")
+                         YELLOW if status == "stale" else MUTED)
                 agent_name = str(item.get("agent") or "?")
                 task = _short_text(item.get("task") or activity.get("activity"), 120)
                 issue = _short_text(activity.get("issue_id") or "", 80)
@@ -2760,7 +3066,7 @@ def run(status_provider: Callable[[], dict],
                     paths_text = str(paths)
                 work = work_by_agent.get(agent_name) or {}
                 work_ms = int(work.get("elapsed_ms") or 0)
-                detail = " · ".join(part for part in (
+                detail = " x ".join(part for part in (
                     f"issue {issue}" if issue else "",
                     f"phase {phase}" if phase else "",
                     f"work {work.get('phase')} {work_ms}ms" if work else "",
@@ -2884,38 +3190,38 @@ def run(status_provider: Callable[[], dict],
         metrics = snapshot.get("metrics") or {}
         metric_text = ""
         if metrics.get("issues_with_attempts"):
-            metric_text = (f" · first-try "
+            metric_text = (f" x first-try "
                            f"{metrics.get('first_attempt_success_rate', 0):.0%}"
-                           f" · {metrics.get('attempts_per_issue', 0):.1f} "
+                           f" x {metrics.get('attempts_per_issue', 0):.1f} "
                            f"attempt(s)/issue"
-                           f" · reopen {metrics.get('reopen_rate', 0):.0%}")
+                           f" x reopen {metrics.get('reopen_rate', 0):.0%}")
         if red_invariants:
             coordination_summary.configure(
-                text=(f"RED: {len(red_invariants)} invariant(s) failing · "
-                      f"{len(active)} active · {len(issues)} open issue(s) · "
-                      f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"
+                text=(f"RED: {len(red_invariants)} invariant(s) failing x "
+                      f"{len(active)} active x {len(issues)} open issue(s) x "
+                      f"{len(leases)} lease(s) x {snapshot.get('unread', 0)} unread"
                       f"{metric_text}"),
                 fg=RED)
         elif stale_invariants:
             coordination_summary.configure(
-                text=(f"STALE: {len(stale_invariants)} old invariant alert(s) · "
-                      f"{len(active)} active · {len(issues)} open issue(s) · "
-                      f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"
+                text=(f"STALE: {len(stale_invariants)} old invariant alert(s) x "
+                      f"{len(active)} active x {len(issues)} open issue(s) x "
+                      f"{len(leases)} lease(s) x {snapshot.get('unread', 0)} unread"
                       f"{metric_text}"),
                 fg=YELLOW)
         else:
             coordination_summary.configure(
-                text=(f"{len(active)} active · {len(issues)} open issue(s) · "
-                      f"{len(leases)} lease(s) · {snapshot.get('unread', 0)} unread"
+                text=(f"{len(active)} active x {len(issues)} open issue(s) x "
+                      f"{len(leases)} lease(s) x {snapshot.get('unread', 0)} unread"
                       f"{metric_text}"),
                 fg=GREEN if active else RED)
         focus = snapshot.get("focus") or {}
         if focus:
             coordination_focus.configure(
-                text=f"FOCUS {focus.get('id')} · {focus.get('state')} · "
-                     f"{focus.get('priority')} · {_short_text(focus.get('title'))}")
+                text=f"FOCUS {focus.get('id')} x {focus.get('state')} x "
+                     f"{focus.get('priority')} x {_short_text(focus.get('title'))}")
         else:
-            coordination_focus.configure(text="FOCUS none · no open issue")
+            coordination_focus.configure(text="FOCUS none x no open issue")
         names = ["all"] + [str(item.get("agent")) for item in agents
                            if item.get("agent")]
         if recipient_var.get() not in names:
@@ -2958,13 +3264,13 @@ def run(status_provider: Callable[[], dict],
     gutter.pack(side="left", fill="y")
     output = tk.Text(output_frame, height=5, wrap="word", state="disabled",
                      background=BLACK, foreground=RED, insertbackground=RED,
-                     selectbackground="#660000", selectforeground=WHITE,
+                     selectbackground=DISABLED, selectforeground=WHITE,
                      relief="flat", bd=0, highlightthickness=0,
-                     font=(family, 11), padx=1, pady=1)
+                     font=(family, _scaled_size(11)), padx=1, pady=1)
     output.pack(side="left", fill="both", expand=True)
     output_scroll = tk.Scrollbar(output_frame, orient="vertical", command=output.yview,
                                  bg=BLACK, troughcolor=BLACK, activebackground=RED,
-                                 highlightbackground=RED, bd=1)
+                                 highlightbackground=BORDER, bd=1)
     output_scroll.pack(side="right", fill="y")
 
     def update_gutter(first=None, last=None):
@@ -2988,7 +3294,7 @@ def run(status_provider: Callable[[], dict],
             gutter.delete("all")
             for line_number, line_y in visible_lines:
                 gutter.create_text(25, line_y, text=f"{line_number:02d}", anchor="ne",
-                                   fill=RED, font=(family, 11))
+                                   fill=RED, font=(family, _scaled_size(11)))
         except (tk.TclError, ValueError):
             pass
 
@@ -3016,7 +3322,7 @@ def run(status_provider: Callable[[], dict],
     def send(action: str, **fields) -> None:
         if action == "build-or-launch" and state["launch_timing_status"] == "pending":
             action_status.configure(
-                text="Launch already in progress · duplicate request ignored")
+                text="Launch already in progress x duplicate request ignored")
             return
         state["pending_checkout_id"] = str(fields.get("checkout_id") or "main")
         dashboard_action_id = f"dashboard-action-{uuid.uuid4().hex[:12]}"
@@ -3043,7 +3349,7 @@ def run(status_provider: Callable[[], dict],
             state["launch_timing_status"] = "pending"
             state["launch_timing_message"] = "Waiting for the dev loop"
             fields["dashboard_press_epoch"] = press_epoch
-            action_status.configure(text="Launch request queued · waiting for acknowledgement")
+            action_status.configure(text="Launch request queued x waiting for acknowledgement")
         else:
             action_status.configure(text=f"{action}: queued")
         state["control_queue"].put(
@@ -3078,7 +3384,7 @@ def run(status_provider: Callable[[], dict],
         status = checkout.get("state") or {}
         if not checkout.get("available"):
             availability = str(checkout.get("availability") or "unavailable").upper()
-            headline, color = (f"{availability} · status not available", "#888888")
+            headline, color = (f"{availability} x status not available", MUTED)
         else:
             try:
                 updated = datetime.fromisoformat(
@@ -3087,7 +3393,7 @@ def run(status_provider: Callable[[], dict],
             except (TypeError, ValueError):
                 age = None
             if age is None or age > 6.0:
-                headline, color = "STALE · status has not refreshed", "#ffcc00"
+                headline, color = "STALE x status has not refreshed", YELLOW
             else:
                 build = str(status.get("build_status") or "build unknown").upper()
                 phase = str(status.get("active_build_phase") or "").replace("_", " ")
@@ -3098,8 +3404,8 @@ def run(status_provider: Callable[[], dict],
                               and item.get("state") not in ("offline", "stopped", "failed"))
                 clients = sum(1 for item in instances if item.get("role") == "client"
                               and item.get("state") not in ("offline", "stopped", "failed"))
-                headline = (f"{build}{(' · ' + phase) if phase else ''}{elapsed_text}"
-                            f" · {servers} server(s) / {clients} client(s)")
+                headline = (f"{build}{(' x ' + phase) if phase else ''}{elapsed_text}"
+                            f" x {servers} server(s) / {clients} client(s)")
                 color = RED if build in ("BUILDING", "FAILED", "ERROR") else GREEN
         name_text = str(checkout.get("name") or checkout_id)
         if widgets["name_text"] != name_text:
@@ -3196,6 +3502,24 @@ def run(status_provider: Callable[[], dict],
            lambda: send_instance("restart-instance")).grid(
         row=0, column=3, sticky="ew")
 
+    def watch_selected_agent():
+        row = selected_process()
+        if not row or row.get("role") != "client" or not str(
+                row.get("launch_owner") or "").startswith("AI x "):
+            action_status.configure(text="Select an agent test client to watch")
+            return
+        choice = next((key for key, item in host_state["choices"].items()
+                       if item["pid"] == row["pid"]), None)
+        if choice:
+            select_host(choice)
+            toggle_client_view(True)
+            return
+        action_status.configure(text="This client was launched before dashboard hosting. "
+                                     "Restart it to use Client windows.")
+
+    button(process_buttons, "Watch agent client", watch_selected_agent).grid(
+        row=1, column=0, columnspan=2, sticky="ew", pady=(3, 0))
+
     launch_button = button(controls, "Launch latest stable MiMITA.exe",
                            lambda: send("build-or-launch"))
     launch_button.grid(row=0, column=0, sticky="ew", padx=(0, 3))
@@ -3240,8 +3564,31 @@ def run(status_provider: Callable[[], dict],
             os.environ.pop("MIMITA_DEV_LOOP_GUI_TEST_ACTION", None)
             root.after(250, preset_button.invoke)
     options_menu = tk.Menu(root, tearoff=False, bg=BLACK, fg=RED,
-                           activebackground="#330000", activeforeground=WHITE,
-                           bd=1, relief="raised", font=(family, 10))
+                           activebackground=HOVER, activeforeground=WHITE,
+                           bd=1, relief="raised", font=(family, _scaled_size(10)))
+    theme_menu = tk.Menu(options_menu, tearoff=False, bg=BLACK, fg=RED,
+                         activebackground=HOVER, activeforeground=WHITE)
+    theme_selection = tk.StringVar(value=theme["id"])
+
+    def select_theme():
+        selected = theme_selection.get()
+        if selected == theme["id"]:
+            return
+        state["theme"] = selected
+        save_ui_state()
+        restart_gui()
+
+    for preset in themes:
+        theme_menu.add_radiobutton(label=preset["name"], variable=theme_selection,
+                                   value=preset["id"], command=select_theme)
+    options_menu.add_cascade(label="Theme", menu=theme_menu)
+    external_menu = tk.Menu(options_menu, tearoff=False, bg=BLACK, fg=RED,
+                            activebackground=HOVER, activeforeground=WHITE)
+    for display_label in display_choices.values():
+        external_menu.add_radiobutton(label=display_label, variable=display_selection,
+                                      value=display_label, command=lambda value=display_label:
+                                      select_agent_display(value))
+    options_menu.add_cascade(label="External watch display", menu=external_menu)
     options_menu.add_command(label="Toggle game visibility", command=lambda: send("toggle-visibility"))
     options_menu.add_command(label="Toggle auto-restart", command=lambda: send("toggle-auto-restart"))
     options_menu.add_separator()
@@ -3265,15 +3612,15 @@ def run(status_provider: Callable[[], dict],
         list_frame.grid_rowconfigure(0, weight=1)
         list_frame.grid_columnconfigure(0, weight=1)
         mode_list = tk.Listbox(
-            list_frame, bg=BLACK, fg=RED, selectbackground="#330000",
+            list_frame, bg=BLACK, fg=RED, selectbackground=HOVER,
             selectforeground=WHITE, activestyle="none", selectmode="browse",
             exportselection=False, relief="flat", bd=0, highlightthickness=1,
-            highlightbackground=RED, highlightcolor=RED,
-            font=(family, 10), height=14)
+            highlightbackground=BORDER, highlightcolor=ACCENT,
+            font=(family, _scaled_size(10)), height=14)
         scrollbar = tk.Scrollbar(
             list_frame, orient="vertical", command=mode_list.yview,
             bg=BLACK, troughcolor=BLACK, activebackground=RED,
-            highlightbackground=RED, bd=1)
+            highlightbackground=BORDER, bd=1)
         mode_list.configure(yscrollcommand=scrollbar.set)
         mode_list.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
@@ -3283,7 +3630,7 @@ def run(status_provider: Callable[[], dict],
             mode_id = str(item.get("id", ""))
             name = str(item.get("name", "unnamed"))
             marker = "✓" if mode_id == active_mode else " "
-            mode_list.insert("end", f"{marker}  {mode_id}  ·  {name}")
+            mode_list.insert("end", f"{marker}  {mode_id}  x  {name}")
             if mode_id == active_mode:
                 selected_index = index
         if selected_index is not None:
@@ -3534,15 +3881,18 @@ def run(status_provider: Callable[[], dict],
             }
             instance = managed_by_pid.get(pid)
             role = str(instance.get("role") or "unknown") if instance else (
-                "server" if "--server" in command_flags else
-                "client" if command_flags.intersection({"--connect", "--room"}) else
-                "unverified")
+                process.get("role") or
+                ("server" if "--server" in command_flags else
+                 "client" if command_flags.intersection({"--connect", "--room"}) else
+                 "unverified"))
             started = str(process.get("process_started_utc") or "")
             row = dict(instance or {})
             if instance and (not instance.get("checkout_available", False)
                              or instance.get("checkout_stale", False)):
-                row["state"] = "stale · daemon status unavailable"
+                row["state"] = "stale x daemon status unavailable"
             row.update({
+                "host_identity_verified": (same_process_identity(process, instance) if instance
+                                           else process.get("agent_identity_verified") is True),
                 "source": "managed" if instance else "external",
                 "process_key": f"{pid}:{started}",
                 "pid": pid,
@@ -3552,6 +3902,12 @@ def run(status_provider: Callable[[], dict],
                                    (instance or {}).get("executable") or ""),
                 "command_line": command_line,
                 "process_started_utc": started,
+                "launch_owner": process.get("launch_owner") or row.get("launch_owner") or "",
+                "window_placement": process.get("window_placement") or
+                                    row.get("window_placement") or {},
+                "presentation_policy": process.get("presentation_policy") or
+                                       row.get("presentation_policy") or "",
+                "journal_path": process.get("journal_path") or row.get("journal_path") or "",
                 "run_id": (process.get("run_id") or row.get("run_id") or
                            row.get("checkout_run_id") or ""),
                 "mode": (process.get("mode") or row.get("mode") or
@@ -3575,8 +3931,9 @@ def run(status_provider: Callable[[], dict],
             except (OSError, ValueError):
                 pass
             if not instance:
-                row["instance_id"] = f"external-{pid}"
-                row["label"] = f"external {role}"
+                row["instance_id"] = process.get("instance_id") or f"external-{pid}"
+                row["label"] = (f"agent test {role}" if process.get("run_id")
+                                else f"external {role}")
             purpose_parts = []
             if row.get("purpose") and row["purpose"] != row.get("label"):
                 purpose_parts.append(str(row["purpose"]))
@@ -3594,9 +3951,9 @@ def run(status_provider: Callable[[], dict],
                 purpose_parts.append(str(row["label"]))
             if row.get("launch_reason"):
                 purpose_parts.insert(0, f"reason={row['launch_reason']}")
-            elif not instance:
+            elif not instance and not process.get("run_id"):
                 purpose_parts.append("launch reason unknown; external to active run")
-            row["purpose_display"] = " · ".join(purpose_parts) or "purpose not recorded"
+            row["purpose_display"] = " x ".join(purpose_parts) or "purpose not recorded"
             rows.append(row)
         return sorted(rows, key=lambda row: (
             row.get("role") != "server", row.get("source") != "managed", row.get("pid", 0)))
@@ -3604,6 +3961,7 @@ def run(status_provider: Callable[[], dict],
     def render_process_rows(model):
         rows = live_process_rows(model)
         state["rendered_processes"] = rows
+        update_host_choices(rows)
         count = len(rows)
         daemon_count = model.get("daemon_count")
         if daemon_count is None:
@@ -3611,24 +3969,24 @@ def run(status_provider: Callable[[], dict],
         else:
             daemon_pids = model.get("daemon_pids") or []
             pid_text = ",".join(str(pid) for pid in daemon_pids) or "none"
-            duplicate = " · DUPLICATE DAEMONS" if int(daemon_count) > 1 else ""
+            duplicate = " x DUPLICATE DAEMONS" if int(daemon_count) > 1 else ""
             daemon_summary = (
                 f"main dev-loop daemons: {int(daemon_count)} (expected 1; PID {pid_text})"
                 f"{duplicate}")
         daemon_error = str(model.get("daemon_inventory_error") or "")
         if daemon_error:
-            daemon_summary += f" · daemon scan: {daemon_error[:100]}"
+            daemon_summary += f" x daemon scan: {daemon_error[:100]}"
         if state.get("process_scan_error"):
-            summary = (f"{daemon_summary} · PROCESS SCAN FAILED · showing stale list · "
+            summary = (f"{daemon_summary} x PROCESS SCAN FAILED x showing stale list x "
                        f"{state['process_scan_error'][:100]}")
         else:
             servers = sum(1 for row in rows if row.get("role") == "server")
             clients = sum(1 for row in rows if row.get("role") == "client")
             unverified = count - servers - clients
-            summary = (f"{daemon_summary} · {count} live · {servers} server(s) · "
-                       f"{clients} client(s) · {unverified} unverified")
+            summary = (f"{daemon_summary} x {count} live x {servers} server(s) x "
+                       f"{clients} client(s) x {unverified} unverified")
             if state.get("process_scan_in_flight"):
-                summary += " · scan in progress"
+                summary += " x scan in progress"
         if process_summary.cget("text") != summary:
             process_summary.configure(text=summary)
 
@@ -3664,19 +4022,25 @@ def run(status_provider: Callable[[], dict],
                              if snapshot_age is not None else "")
             target = (row.get("connected_to") or row.get("server_instance_id") or
                       row.get("connection_target") or "")
-            shown_state = ("stale · scan failed" if state.get("process_scan_error")
+            shown_state = ("stale x scan failed" if state.get("process_scan_error")
                            else str(row.get("state") or "running"))
             identity = [str(row.get("checkout_id") or "main"),
                         str(row.get("instance_id") or "MiMITA"),
                         str(row.get("role") or "unknown"), shown_state,
                         f"pid={row['pid']}"]
             runtime_details = [started_text]
+            runtime_details.append(f"started by={row.get('launch_owner') or 'unknown'}")
+            placement = row.get("window_placement") or {}
+            if placement:
+                runtime_details.append("window=" + str(placement.get("display") or
+                                                       placement.get("reason") or
+                                                       placement.get("result")))
             if row.get("run_id"):
                 runtime_details.append(f"run={row['run_id']}")
             runtime_details.extend(value for value in (uptime_text, snapshot_text) if value)
             if target:
                 runtime_details.append(f"-> {target}")
-            text = ("  ".join(identity) + "\n  " + " · ".join(runtime_details) +
+            text = ("  ".join(identity) + "\n  " + " x ".join(runtime_details) +
                     f"\nPurpose: {row.get('purpose_display') or 'purpose not recorded'}")
             wraplength = max(360, process_canvas.winfo_width() - 48)
             if row_state is None:
@@ -3684,8 +4048,8 @@ def run(status_provider: Callable[[], dict],
                 widget = tk.Checkbutton(
                     process_rows_frame, text=text, variable=variable, anchor="w",
                     bg=BLACK, fg=RED, activebackground=BLACK, activeforeground=WHITE,
-                    selectcolor=BLACK, disabledforeground="#660000", relief="flat",
-                    bd=0, highlightthickness=0, font=(family, 11),
+                    selectcolor=BLACK, disabledforeground=DISABLED, relief="flat",
+                    bd=0, highlightthickness=0, font=(family, _scaled_size(11)),
                     wraplength=wraplength, justify="left",
                     command=lambda process_key=key:
                     state.__setitem__("selected_process_key", process_key))
@@ -3742,11 +4106,11 @@ def run(status_provider: Callable[[], dict],
         ratio = snapshot.get("ratio")
         timer = str(snapshot.get("timer") or "DLL build timer unavailable")
         timer_color = (RED if "FAILED" in job_title else
-                       ("#ffcc00" if "BUILDING" in job_title else GREEN))
+                       (YELLOW if "BUILDING" in job_title else GREEN))
         game_queue_timer.configure(text=timer, fg=timer_color)
         game_queue_summary.configure(text=summary)
         job_color = RED if ("FAILED" in job_title or "NO PROGRESS" in job_title) else (
-            "#ffcc00" if "SLOW" in job_title else (GREEN if "IDLE" in job_title else WHITE))
+            YELLOW if "SLOW" in job_title else (GREEN if "IDLE" in job_title else WHITE))
         if job_title.startswith("PUBLISHED"):
             job_color = GREEN
         game_queue_title.configure(text=job_title, fg=job_color)
@@ -3760,21 +4124,21 @@ def run(status_provider: Callable[[], dict],
             code_text = (f"{exit_code}/{exit_report.get('exit_code_hex') or '?'}"
                          if exit_code is not None else "unavailable")
             exit_text = (
-                "LAST GAME CLIENT EXIT · "
+                "LAST GAME CLIENT EXIT x "
                 f"{exit_report.get('instance_id') or 'client'} "
-                f"PID {exit_report.get('pid') or '?'} · "
-                f"{exit_report.get('classification') or 'cause unknown'} · "
-                f"exit {code_text} · last event {event_name or 'unknown'}")
+                f"PID {exit_report.get('pid') or '?'} x "
+                f"{exit_report.get('classification') or 'cause unknown'} x "
+                f"exit {code_text} x last event {event_name or 'unknown'}")
             exit_color = (RED if exit_report.get("exit_kind") != "normal_exit"
-                          else "#ffcc00")
+                          else YELLOW)
         else:
-            exit_text = "LAST GAME CLIENT EXIT · no client exit report yet"
-            exit_color = "#888888"
+            exit_text = "LAST GAME CLIENT EXIT x no client exit report yet"
+            exit_color = MUTED
         game_queue_exit.configure(text=exit_text, fg=exit_color)
 
         game_queue_bar.delete("all")
         game_queue_bar.create_rectangle(1, 1, width - 1, height - 1,
-                                        fill="#180000", outline=RED)
+                                        fill=PANEL, outline=RED)
         if ratio is not None:
             progress_fill = "#008000" if ratio >= 1.0 else RED
             game_queue_bar.create_rectangle(2, 2, max(2, int((width - 2) * ratio)),
@@ -3783,15 +4147,15 @@ def run(status_provider: Callable[[], dict],
         if len(status_lines) >= 2:
             game_queue_bar.create_text(
                 width // 2, height * 0.32, text=status_lines[-2],
-                fill=WHITE, font=(family, 8, "bold"),
+                fill=WHITE, font=(family, _scaled_size(8), "bold"),
                 width=max(1, width - 12), justify="center")
             game_queue_bar.create_text(
                 width // 2, height * 0.70, text=status_lines[-1],
-                fill=WHITE, font=(family, 8, "bold"),
+                fill=WHITE, font=(family, _scaled_size(8), "bold"),
                 width=max(1, width - 12), justify="center")
         elif status_lines:
             game_queue_bar.create_text(width // 2, height // 2, text=status_lines[-1],
-                                       fill=WHITE, font=(family, 8, "bold"),
+                                       fill=WHITE, font=(family, _scaled_size(8), "bold"),
                                        width=max(1, width - 12), justify="center")
 
         lines = []
@@ -3805,14 +4169,14 @@ def run(status_provider: Callable[[], dict],
         age_value = progress.get("progress_age_s")
         age_text = (f"{float(age_value):.0f}s"
                     if isinstance(age_value, (int, float)) else "unknown")
-        lines.append(f"live health {health}  ·  progress age {age_text}")
+        lines.append(f"live health {health}  x  progress age {age_text}")
         if progress.get("published_generation") is not None:
             lines.append(f"published generation {progress.get('published_generation')}")
         activation = progress.get("latest_live_activation")
         if isinstance(activation, dict) and activation.get("generation") is not None:
             lines.append(
-                f"LATEST LIVE ACTIVATION: G{activation.get('generation')} · "
-                f"{activation.get('time_utc') or 'time unknown'} · "
+                f"LATEST LIVE ACTIVATION: G{activation.get('generation')} x "
+                f"{activation.get('time_utc') or 'time unknown'} x "
                 f"{activation.get('dll') or 'DLL path unknown'}")
             if activation.get("generation") != progress.get("published_generation"):
                 lines.append("  published generation is newer; runtime activation is not proven yet")
@@ -3880,10 +4244,10 @@ def run(status_provider: Callable[[], dict],
                           f"{float(item.get('dependency_check_ms') or 0):.1f} ms for this TU dep check")
                 queue_wait = float(item.get("queue_wait_ms") or 0)
                 if queue_wait:
-                    detail += f"  ·  {queue_wait:.0f} ms queued"
+                    detail += f"  x  {queue_wait:.0f} ms queued"
                 destination = str(item.get("object_path") or "object destination unknown")
                 lines.append(f"  {result}  {item.get('path', '')} -> "
-                             f"{destination}  ·  {detail}")
+                             f"{destination}  x  {detail}")
 
         phase = str(progress.get("phase") or "")
         phase_elapsed = float(progress.get("phase_elapsed_ms") or 0) / 1000.0
@@ -3891,20 +4255,20 @@ def run(status_provider: Callable[[], dict],
         subphase = str(progress.get("subphase") or "")
         if subphase:
             subphase_elapsed = float(progress.get("subphase_elapsed_ms") or 0) / 1000.0
-            lines.append(f"active substep: {subphase} · {subphase_elapsed:.2f}s")
+            lines.append(f"active substep: {subphase} x {subphase_elapsed:.2f}s")
         if phase == "no_op" or progress.get("no_op"):
             lines.append(f"NO-OP: reusing published generation "
                          f"{progress.get('generation') or '?'}; no identity, compile, link, or publish")
         elif phase == "changed_source_preflight":
             candidates = int(progress.get("preflight_candidates") or 0)
             lines.append(f"changed-source compile preflight in progress: "
-                         f"{phase_elapsed:.3f}s · {candidates} source(s)")
+                         f"{phase_elapsed:.3f}s x {candidates} source(s)")
         elif phase == "object_cache_scan":
             scanned = int(progress.get("scan_scanned") or 0)
             total = int(progress.get("total") or 0)
             stale = int(progress.get("stale_count") or 0)
-            lines.append(f"object/dependency scan in progress: {phase_elapsed:.3f}s · "
-                         f"{scanned}/{total} checked · {stale} stale")
+            lines.append(f"object/dependency scan in progress: {phase_elapsed:.3f}s x "
+                         f"{scanned}/{total} checked x {stale} stale")
         elif isinstance(progress.get("object_scan_s"), (int, float)):
             lines.append(f"object/dependency scan: {float(progress['object_scan_s']):.3f}s")
         for key, phase_name, label_text in (
@@ -3925,33 +4289,33 @@ def run(status_provider: Callable[[], dict],
             lines.append(f"dependency checks sum: {float(progress['dependency_check_ms']):.1f} ms")
         if progress.get("scan_parse_ms") is not None or progress.get("scan_stat_ms") is not None:
             lines.append(
-                f"scan detail: parse {float(progress.get('scan_parse_ms') or 0):.1f} ms · "
-                f"stat {float(progress.get('scan_stat_ms') or 0):.1f} ms · "
+                f"scan detail: parse {float(progress.get('scan_parse_ms') or 0):.1f} ms x "
+                f"stat {float(progress.get('scan_stat_ms') or 0):.1f} ms x "
                 f"{int(progress.get('scan_unique_dependencies') or 0)} unique deps")
         if progress.get("dependency_prepass_ms") is not None:
             lines.append(
                 "scan subtimers: prepass "
-                f"{float(progress.get('dependency_prepass_ms') or 0) / 1000:.2f}s · "
+                f"{float(progress.get('dependency_prepass_ms') or 0) / 1000:.2f}s x "
                 "path/fanout "
-                f"{float(progress.get('dependency_path_and_fanout_ms') or 0) / 1000:.2f}s · "
+                f"{float(progress.get('dependency_path_and_fanout_ms') or 0) / 1000:.2f}s x "
                 "other prepass "
-                f"{float(progress.get('dependency_prepass_other_ms') or 0) / 1000:.2f}s · "
+                f"{float(progress.get('dependency_prepass_other_ms') or 0) / 1000:.2f}s x "
                 "stat prewarm "
-                f"{float(progress.get('stat_prewarm_ms') or 0) / 1000:.2f}s · "
+                f"{float(progress.get('stat_prewarm_ms') or 0) / 1000:.2f}s x "
                 "object checks "
                 f"{float(progress.get('object_check_wall_ms') or 0) / 1000:.2f}s")
         if progress.get("dependency_path_normalization_ms") is not None:
             lines.append(
                 "dependency path normalization (includes filesystem resolve): "
-                f"{float(progress.get('dependency_path_normalization_ms') or 0) / 1000:.2f}s · "
+                f"{float(progress.get('dependency_path_normalization_ms') or 0) / 1000:.2f}s x "
                 "external path classification "
                 f"{float(progress.get('external_dependency_classification_ms') or 0) / 1000:.2f}s")
         check_count = progress.get("dependency_check_count")
         if isinstance(check_count, int) and check_count:
             lines.append(
-                f"per-TU dependency checks: {check_count} · min "
-                f"{float(progress.get('dependency_check_min_ms') or 0):.2f} ms · "
-                f"avg {float(progress.get('dependency_check_avg_ms') or 0):.2f} ms · "
+                f"per-TU dependency checks: {check_count} x min "
+                f"{float(progress.get('dependency_check_min_ms') or 0):.2f} ms x "
+                f"avg {float(progress.get('dependency_check_avg_ms') or 0):.2f} ms x "
                 f"max {float(progress.get('dependency_check_max_ms') or 0):.2f} ms")
         invalidations = progress.get("cache_invalidations")
         if isinstance(invalidations, list) and invalidations:
@@ -3962,13 +4326,13 @@ def run(status_provider: Callable[[], dict],
         compile_sum_ms = progress.get("compile_sum_ms")
         if isinstance(compile_sum_ms, (int, float)) and compile_sum_ms:
             lines.append(
-                f"compiler time summed across TUs {float(compile_sum_ms) / 1000:.2f}s · "
-                f"min {float(progress.get('compile_min_ms') or 0) / 1000:.2f}s · "
+                f"compiler time summed across TUs {float(compile_sum_ms) / 1000:.2f}s x "
+                f"min {float(progress.get('compile_min_ms') or 0) / 1000:.2f}s x "
                 f"max {float(progress.get('compile_max_ms') or 0) / 1000:.2f}s")
         if progress.get("object_input_count") is not None:
             lines.append(
-                f"link inputs: {int(progress.get('object_input_count') or 0)} objects · "
-                f"{int(progress.get('linker_argument_count') or 0)} response-file entries · "
+                f"link inputs: {int(progress.get('object_input_count') or 0)} objects x "
+                f"{int(progress.get('linker_argument_count') or 0)} response-file entries x "
                 f"{int(progress.get('object_input_bytes') or 0) / (1024 * 1024):.1f} MiB object data")
         if progress.get("cache_record_overhead_ms") is not None:
             lines.append(f"legacy per-skip reporting sum: {float(progress['cache_record_overhead_ms']):.1f} ms")
@@ -3982,8 +4346,8 @@ def run(status_provider: Callable[[], dict],
         recent_generations = progress.get("generation_history")
         if isinstance(recent_generations, list) and recent_generations:
             lines.append(
-                "RECENT DLL GENERATIONS (total · preflight · scan · "
-                "compile · validation · link · publish):")
+                "RECENT DLL GENERATIONS (total x preflight x scan x "
+                "compile x validation x link x publish):")
             for item in recent_generations:
                 metrics = item.get("worker_metrics") if isinstance(item.get("worker_metrics"), dict) else {}
                 phases = item.get("phase_durations_ms") if isinstance(item.get("phase_durations_ms"), dict) else {}
@@ -4005,12 +4369,12 @@ def run(status_provider: Callable[[], dict],
                     if item.get("success") is False
                     else f"G{item.get('generation')}: ")
                 lines.append(
-                    f"  {result_label}{total_seconds:.1f}s · "
-                    f"{phase_text('changed_source_preflight', 'changed_source_preflight_seconds')} · "
-                    f"{phase_text('object_cache_scan', 'object_scan_seconds')} · "
-                    f"{phase_text('compile', 'compile_seconds')} · "
-                    f"{phase_text('coherence_validation', 'validation_seconds')} · "
-                    f"{phase_text('link', 'link_seconds')} · "
+                    f"  {result_label}{total_seconds:.1f}s x "
+                    f"{phase_text('changed_source_preflight', 'changed_source_preflight_seconds')} x "
+                    f"{phase_text('object_cache_scan', 'object_scan_seconds')} x "
+                    f"{phase_text('compile', 'compile_seconds')} x "
+                    f"{phase_text('coherence_validation', 'validation_seconds')} x "
+                    f"{phase_text('link', 'link_seconds')} x "
                     f"{phase_text('publish', 'publish_seconds')}s")
                 changed = item.get("changed_paths") or []
                 pending_compile_tasks = metrics.get("pending_compile_tasks")
@@ -4019,9 +4383,9 @@ def run(status_provider: Callable[[], dict],
                     if isinstance(pending_compile_tasks, int)
                     and pending_compile_tasks >= 0 else "")
                 lines.append(
-                    f"    changed {', '.join(map(str, changed[:2])) or 'unknown'} · "
+                    f"    changed {', '.join(map(str, changed[:2])) or 'unknown'} x "
                     f"compiled {metrics.get('compiled', '?')} / reused {metrics.get('skipped', '?')}"
-                    f"{pending_text} · "
+                    f"{pending_text} x "
                     f"{item.get('build_attempt_id', '')}")
                 postmortem = item.get("postmortem")
                 postmortem = postmortem if isinstance(postmortem, dict) else {}
@@ -4045,16 +4409,16 @@ def run(status_provider: Callable[[], dict],
                         lines.append(
                             f"    request {request.get('request_id')}: "
                             f"created→{terminal_label} "
-                            f"{request_seconds('request_created_to_terminal_ms')} · "
+                            f"{request_seconds('request_created_to_terminal_ms')} x "
                             f"approval wait "
                             f"{request_seconds('request_created_to_approval_ms')}")
                         lines.append(
                             f"      approved→queued "
-                            f"{request_seconds('approval_to_queued_ms')} · "
+                            f"{request_seconds('approval_to_queued_ms')} x "
                             f"queued→building "
-                            f"{request_seconds('queued_to_building_ms')} · "
+                            f"{request_seconds('queued_to_building_ms')} x "
                             f"building→attempt "
-                            f"{request_seconds('building_to_attempt_started_ms')} · "
+                            f"{request_seconds('building_to_attempt_started_ms')} x "
                             f"approved→{terminal_label} "
                             f"{request_seconds('approved_to_terminal_ms')}")
                 resources = postmortem.get("resource")
@@ -4066,7 +4430,7 @@ def run(status_provider: Callable[[], dict],
                        (mean_cpu, peak_cpu, min_free_mb)):
                     lines.append(
                         f"    resources: host CPU mean {float(mean_cpu):.1f}% / "
-                        f"peak {float(peak_cpu):.1f}% · minimum free RAM "
+                        f"peak {float(peak_cpu):.1f}% x minimum free RAM "
                         f"{float(min_free_mb):.0f} MB")
                 else:
                     lines.append("    resources: unavailable")
@@ -4088,7 +4452,7 @@ def run(status_provider: Callable[[], dict],
                             "attempt_timeline_reconstructed"):
                         lines.append(
                             "    per-TU rows reconstructed from this attempt's timeline")
-                    lines.append("    slowest TUs (compile · queue):")
+                    lines.append("    slowest TUs (compile x queue):")
                     for tu in slow_tus[:5]:
                         if not isinstance(tu, dict):
                             continue
@@ -4101,13 +4465,13 @@ def run(status_provider: Callable[[], dict],
                             f"{float(queue_value):.1f} ms"
                             if isinstance(queue_value, (int, float)) else "?")
                         lines.append(
-                            f"      {tu.get('path') or 'source unknown'} · "
-                            f"{compile_text} compile · {queue_text} queued")
+                            f"      {tu.get('path') or 'source unknown'} x "
+                            f"{compile_text} compile x {queue_text} queued")
                         compiler_timing = tu.get("compiler_timing")
                         timing_rows = (compiler_timing.get("rows")
                                        if isinstance(compiler_timing, dict) else None)
                         if isinstance(timing_rows, list) and timing_rows:
-                            profile = " · ".join(
+                            profile = " x ".join(
                                 f"{str(row.get('phase') or 'phase')} "
                                 f"{float(row.get('wall_seconds') or 0):.1f}s"
                                 for row in timing_rows[:3]
@@ -4125,7 +4489,7 @@ def run(status_provider: Callable[[], dict],
                                list(header_fanout.items())[:5]]
                     if len(header_fanout) > 5:
                         entries.append(f"+{len(header_fanout) - 5} headers")
-                    lines.append("    measured header fanout: " + " · ".join(entries))
+                    lines.append("    measured header fanout: " + " x ".join(entries))
                 else:
                     changed_headers = metrics.get("changed_headers")
                     if changed_headers == []:
@@ -4146,7 +4510,7 @@ def run(status_provider: Callable[[], dict],
                               for name, duration in subphases.items()
                               if str(name).startswith(("publish.", "link."))]
                     if nested:
-                        lines.append("    link/publish subtimers: " + " · ".join(nested))
+                        lines.append("    link/publish subtimers: " + " x ".join(nested))
                 invalidations = item.get("cache_invalidations")
                 if isinstance(invalidations, list) and invalidations:
                     reason_counts: dict[str, int] = {}
@@ -4195,7 +4559,7 @@ def run(status_provider: Callable[[], dict],
                     if request_id:
                         state["dashboard_launch_action_ids"][request_id] = dashboard_action_id
                 action_status.configure(text=message or (
-                    f"{action}: queued · request {request_id}" if request_id
+                    f"{action}: queued x request {request_id}" if request_id
                     else f"{action}: accepted"))
             else:
                 action_status.configure(text=str(message or f"{action}: not accepted"))
@@ -4282,18 +4646,18 @@ def run(status_provider: Callable[[], dict],
                     client = state["launch_client_started_elapsed"]
                     ready = state["launch_readiness_elapsed"]
                     ack = state["launch_ack_elapsed"]
-                    ack_text = f"ack {ack * 1000.0:.0f} ms  ·  " if ack is not None else ""
+                    ack_text = f"ack {ack * 1000.0:.0f} ms  x  " if ack is not None else ""
                     if ready is not None:
                         client_text = (f"client {client:.2f}s" if client is not None else
                                        "client reused" if state["launch_client_reused"] else
                                        "client not started")
-                        launch_text = f"Launch: {ack_text}{client_text}  ·  readiness {ready:.2f}s"
+                        launch_text = f"Launch: {ack_text}{client_text}  x  readiness {ready:.2f}s"
                     elif client is not None:
-                        launch_text = f"Launch: {ack_text}client {client:.2f}s  ·  readiness {elapsed:.2f}s…"
+                        launch_text = f"Launch: {ack_text}client {client:.2f}s  x  readiness {elapsed:.2f}s…"
                     elif state["launch_client_reused"]:
-                        launch_text = f"Launch: {ack_text}client reused  ·  readiness {elapsed:.2f}s…"
+                        launch_text = f"Launch: {ack_text}client reused  x  readiness {elapsed:.2f}s…"
                     else:
-                        launch_text = f"Launch: {ack_text}waiting for client  ·  {elapsed:.2f}s"
+                        launch_text = f"Launch: {ack_text}waiting for client  x  {elapsed:.2f}s"
                     action_status.configure(text=launch_text)
                 elif state["launch_timing_status"] in ("succeeded", "failed"):
                     request_id = str(state.get("launch_request_id") or "")
@@ -4319,16 +4683,16 @@ def run(status_provider: Callable[[], dict],
                     client = state["launch_client_started_elapsed"]
                     ready = state["launch_readiness_elapsed"]
                     ack = state["launch_ack_elapsed"]
-                    ack_text = f"ack {ack * 1000.0:.0f} ms  ·  " if ack is not None else ""
+                    ack_text = f"ack {ack * 1000.0:.0f} ms  x  " if ack is not None else ""
                     client_text = (f"client {client:.2f}s" if client is not None else
                                    "client reused" if state["launch_client_reused"] else
                                    "client not started")
                     ready_text = f"readiness {ready:.2f}s" if ready is not None else "readiness unavailable"
                     message = state["launch_timing_message"]
-                    message_text = f"  ·  {message[:100]}" if (
+                    message_text = f"  x  {message[:100]}" if (
                         state["launch_timing_status"] == "failed" and message) else ""
                     action_status.configure(text=(
-                        f"Launch {state['launch_timing_status']}: {ack_text}{client_text}  ·  "
+                        f"Launch {state['launch_timing_status']}: {ack_text}{client_text}  x  "
                         f"{ready_text}{message_text}"))
 
                 persist_error = str(state.get("dashboard_event_persist_error") or "")
@@ -4354,8 +4718,8 @@ def run(status_provider: Callable[[], dict],
                 latest_value.configure(text=artifact)
                 running_full = f"SHA-256 {running_hash}\nBuild ID {running_id}"
                 latest_full = f"SHA-256 {latest_hash}\nBuild ID {latest_id}"
-                running_short = f"SHA-256 {running_hash[:12]}…  ·  click to copy"
-                latest_short = f"SHA-256 {latest_hash[:12]}…  ·  click to copy"
+                running_short = f"SHA-256 {running_hash[:12]}…  x  click to copy"
+                latest_short = f"SHA-256 {latest_hash[:12]}…  x  click to copy"
                 running_detail.full_text, running_detail.short_text = running_full, running_short
                 latest_detail.full_text, latest_detail.short_text = latest_full, latest_short
                 expanded = state["wide"] or not state["compact"]
@@ -4377,7 +4741,7 @@ def run(status_provider: Callable[[], dict],
 
                 phase = str(model.get("phase") or "unknown").lower()
                 if model.get("stale") and phase == "published_current":
-                    phase_text = "SOURCE CHANGED · BUILD NEEDED"
+                    phase_text = "SOURCE CHANGED x BUILD NEEDED"
                     phase_detail.configure(text=model.get("phase_detail") or "Current source is newer than the published build")
                     phase_color = ACCENT
                 elif phase == "published_current" and not model.get("identity_valid", True):
@@ -4390,7 +4754,7 @@ def run(status_provider: Callable[[], dict],
                     phase_detail.configure(text=f"Most recent build: {artifact}")
                     phase_color = GREEN
                 elif phase in ("building", "pending", "queued"):
-                    phase_text = f"{phase.upper()}  ·  {model.get('elapsed') or '00:00:00'}"
+                    phase_text = f"{phase.upper()}  x  {model.get('elapsed') or '00:00:00'}"
                     phase_detail.configure(text=model.get("phase_detail") or "Build is active")
                     phase_color = ACCENT
                 elif "fail" in phase or "error" in phase:
@@ -4417,8 +4781,8 @@ def run(status_provider: Callable[[], dict],
                         f"{inst.get('state', '?')} pid={inst.get('pid') or '-'} "
                         f"snap={age_text}")
                 runtime_detail.configure(text=(
-                    f"{model.get('server_status', 'server unknown')}  ·  "
-                    f"{model.get('client_status', 'client unknown')}  ·  "
+                    f"{model.get('server_status', 'server unknown')}  x  "
+                    f"{model.get('client_status', 'client unknown')}  x  "
                     f"builds {'MATCH' if same_build else 'DIFFER'}"
                     + ("\n" + "\n".join(instance_lines) if instance_lines else "")
                 ))
@@ -4430,15 +4794,15 @@ def run(status_provider: Callable[[], dict],
 
                 scenario = model.get("scenario") or {}
                 scenario_value.configure(
-                    text=f"{scenario.get('verdict', '—')}  ·  {scenario.get('id', '—')}",
+                    text=f"{scenario.get('verdict', '—')}  x  {scenario.get('id', '—')}",
                     fg=ACCENT)
                 scenario_detail.configure(text=(
-                    f"{scenario.get('state', 'No scenario recorded')}  ·  "
-                    f"frame {scenario.get('frame', '—')}  ·  tick {scenario.get('tick', '—')}  ·  "
+                    f"{scenario.get('state', 'No scenario recorded')}  x  "
+                    f"frame {scenario.get('frame', '—')}  x  tick {scenario.get('tick', '—')}  x  "
                     f"checkpoint {scenario.get('checkpoint', '—')} "
-                    f"{scenario.get('checkpoint_progress', '')}  ·  "
+                    f"{scenario.get('checkpoint_progress', '')}  x  "
                     f"capture {scenario.get('complete', 'unknown')}\n"
-                    f"map {scenario.get('map', '—')}  ·  "
+                    f"map {scenario.get('map', '—')}  x  "
                     f"build {scenario.get('build_id', latest_id)}\n"
                     f"journal {model.get('journal') or '(none)'}\n"
                     f"{scenario.get('log_usage', '')}"
@@ -4460,9 +4824,9 @@ def run(status_provider: Callable[[], dict],
                     suite_lines.append("No suite run recorded yet.")
                 else:
                     suite_lines.append(
-                        f"{suite.get('suite', '—')}  ·  {suite.get('state', '—')}  ·  "
-                        f"{suite.get('index', 0)}/{suite.get('total', 0)}  ·  "
-                        f"current {suite.get('current', '—')}  ·  "
+                        f"{suite.get('suite', '—')}  x  {suite.get('state', '—')}  x  "
+                        f"{suite.get('index', 0)}/{suite.get('total', 0)}  x  "
+                        f"current {suite.get('current', '—')}  x  "
                         f"mode {suite.get('mode', 'headless')}"
                         + (f" ({suite.get('visible_reason')})"
                            if suite.get('visible_reason') else ""))
@@ -4485,7 +4849,7 @@ def run(status_provider: Callable[[], dict],
                     regression_rows.configure(state="disabled")
 
                 subtitle.configure(text=(
-                    f"Single coordinator dashboard  ·  {len(model.get('checkouts') or [])} checkout(s)/lane(s)  ·  "
+                    f"Single coordinator dashboard  x  {len(model.get('checkouts') or [])} checkout(s)/lane(s)  x  "
                     f"main daemon {model.get('daemon_pid', '—')}"
                 ))
                 refreshed = state.get("dashboard_refresh_monotonic") or time.monotonic()
@@ -4499,15 +4863,15 @@ def run(status_provider: Callable[[], dict],
                     except (OSError, ValueError):
                         pass
                 refresh_indicator.configure(
-                    text=((f"Status read failed · {state['status_refresh_error'][:100]}  ·  "
+                    text=((f"Status read failed x {state['status_refresh_error'][:100]}  x  "
                            if state["status_refresh_error"] else "")
-                          + f"Updated {refresh_age}s ago  ·  "
-                          f"{state['dashboard_refresh_utc']}  ·  "
+                          + f"Updated {refresh_age}s ago  x  "
+                          f"{state['dashboard_refresh_utc']}  x  "
                           f"GUI refresh #{state['dashboard_refresh_count']:06d}"))
                 source_summary.configure(
                     text=("Build input: main dev-loop status RPC "
                           "(build_output_tail/message)\n"
-                          f"Loop input: {journal_path}  ·  "
+                          f"Loop input: {journal_path}  x  "
                           f"daemon status timestamp: {model.get('updated_at') or '—'}"))
                 build_output = [str(line) for line in (model.get("build_output") or [])]
                 build_lines = [f"[BUILD] {line}" for line in build_output]
@@ -4533,7 +4897,7 @@ def run(status_provider: Callable[[], dict],
                 if (pending_request and last_control.get("request_id") == pending_request
                         and last_control.get("status") in ("completed", "failed", "rejected")):
                     results = last_control.get("results") or []
-                    result_text = " · ".join(
+                    result_text = " x ".join(
                         f"pid={result.get('pid', '?')} "
                         f"{'stopped' if result.get('stopped') else 'failed'}"
                         for result in results[:6] if isinstance(result, dict))
@@ -4542,7 +4906,7 @@ def run(status_provider: Callable[[], dict],
                         action_status.configure(text=last_control.get("message") or
                                                  f"{last_control.get('action', 'action')}: "
                                                  f"{last_control.get('status')}"
-                                                 + (f" · {result_text}" if result_text else ""))
+                                                 + (f" x {result_text}" if result_text else ""))
                     state["pending_request_id"] = ""
                 root.after_idle(lambda: body_canvas.yview_moveto(
                     dashboard_scroll_position))
@@ -4651,6 +5015,8 @@ def run(status_provider: Callable[[], dict],
     root.protocol("WM_DELETE_WINDOW", close_view)
     root.bind("<Destroy>", lambda event: cleanup() if event.widget is root else None, add="+")
     schedule_reflow()
+    if start_minimized:
+        root.iconify()
     state["refresh_after_id"] = root.after(0, refresh)
     root.mainloop()
     return GUI_RESTART_REQUESTED if state["restart_requested"] else 0

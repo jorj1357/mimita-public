@@ -1,3 +1,4 @@
+#include "video/video-presentation.h"
 #include "post-fx.h"
 
 #include <cstdio>
@@ -27,6 +28,57 @@ extern Renderer* gRenderer;
 PostFX gPostFX;
 
 PostFX& PostFX::instance() { return gPostFX; }
+
+// R-FULLFRAME-01 checks the destination viewport after presentation.
+static void reportFullFramePresentation(unsigned int source, int sourceW, int sourceH,
+                                        const char* path)
+{
+    if (!gRenderer || !videoStretchesWholeFrame())
+        return;
+    // Viewport queries can synchronize the driver. Sample once per second
+    // while the presentation inputs are unchanged.
+    static auto lastSample = std::chrono::steady_clock::time_point{};
+    static unsigned int sampledSource = 0;
+    static int sampledW = 0, sampledH = 0, sampledOutputW = 0, sampledOutputH = 0;
+    static int sampledMode = -1;
+    static std::string sampledPath;
+    const auto now = std::chrono::steady_clock::now();
+    if (sampledSource == source && sampledW == sourceW && sampledH == sourceH &&
+        sampledOutputW == gRenderer->width && sampledOutputH == gRenderer->height &&
+        sampledMode == videoAppliedMode() && sampledPath == path &&
+        now - lastSample < std::chrono::seconds(1))
+        return;
+    lastSample = now; sampledSource = source; sampledW = sourceW; sampledH = sourceH;
+    sampledOutputW = gRenderer->width; sampledOutputH = gRenderer->height;
+    sampledMode = videoAppliedMode(); sampledPath = path;
+    std::int32_t viewport[4] = {};
+    r::getViewport(viewport);
+    const bool matches = source != 0 && sourceW == 1024 && sourceH == 768 &&
+        viewport[0] == 0 && viewport[1] == 0 &&
+        viewport[2] == gRenderer->width && viewport[3] == gRenderer->height;
+    static unsigned int lastSource = 0;
+    static int lastW = 0, lastH = 0, lastViewportW = 0, lastViewportH = 0;
+    static bool lastMatches = false;
+    static int lastMode = -1;
+    static std::string lastPath;
+    if (lastSource == source && lastW == sourceW && lastH == sourceH &&
+        lastViewportW == viewport[2] && lastViewportH == viewport[3] &&
+        lastMatches == matches && lastMode == videoAppliedMode() &&
+        lastPath == path)
+        return;
+    lastSource = source; lastW = sourceW; lastH = sourceH;
+    lastViewportW = viewport[2]; lastViewportH = viewport[3];
+    lastMatches = matches; lastMode = videoAppliedMode(); lastPath = path;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Rendering, StructuredLevel::Important,
+        "video.full_frame.verdict", "render", "full-frame presentation dimensions checked", 0,
+        nlohmann::json{{"fullscreen_mode", lastMode}, {"source_fbo", source},
+            {"scene_width", sourceW}, {"scene_height", sourceH},
+            {"viewport", {viewport[0], viewport[1], viewport[2], viewport[3]}},
+            {"output_width", gRenderer->width}, {"output_height", gRenderer->height},
+            {"path", path}, {"matches", matches}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
 
 int PostFX::effectiveLensMode() const
 {
@@ -229,8 +281,9 @@ bool PostFX::initFBO(int width, int height)
 {
     if (width <= 0 || height <= 0)
         return false;
-    if (!mPostShader.valid() && !loadShaders())
-        return false;
+    // Scene composition also works without the effects shader.
+    if (mMode != Mode::Off && !mPostShader.valid())
+        loadShaders();
 
     if (mFbo && width == mFboW && height == mFboH)
         return true;
@@ -290,7 +343,11 @@ void PostFX::bindFBO()
     if (std::getenv("MIMITA_DISABLE_POSTFX")) {
         mMode = Mode::Off;
     }
-    if (mMode == Mode::Off) {
+    // Full-frame modes retain the scene target even when output size matches.
+    const bool outputScaleRequired = gRenderer &&
+        (videoStretchesWholeFrame() || gRenderer->sceneWidth != gRenderer->width ||
+         gRenderer->sceneHeight != gRenderer->height);
+    if (mMode == Mode::Off && !outputScaleRequired) {
         r::bindFramebuffer(r::FramebufferTarget::Framebuffer, 0);
         if (gRenderer) r::viewport(0, 0, gRenderer->width, gRenderer->height);
         return;
@@ -303,9 +360,6 @@ void PostFX::bindFBO()
         r::viewport(0, 0, gRenderer->width, gRenderer->height);
         return;
     }
-    const bool outputScaleRequired = gRenderer &&
-        (gRenderer->sceneWidth != gRenderer->width ||
-         gRenderer->sceneHeight != gRenderer->height);
     if (mBypass && !outputScaleRequired) {
         r::bindFramebuffer(r::FramebufferTarget::Framebuffer, 0);
         return;
@@ -478,10 +532,40 @@ bool PostFX::isActive() const
 
 void PostFX::render()
 {
-    if (mMode == Mode::Off) return;
+    // Full-frame modes retain the scene target even when output size matches.
     const bool outputScaleRequired = gRenderer &&
-        (gRenderer->sceneWidth != gRenderer->width ||
+        (videoStretchesWholeFrame() || gRenderer->sceneWidth != gRenderer->width ||
          gRenderer->sceneHeight != gRenderer->height);
+    if (mMode == Mode::Off) {
+        // R-FULLFRAME-01: disabling effects must retain the scene-to-output
+        // mapping, including GUI and crosshair already drawn into the scene.
+        if (outputScaleRequired && mFbo) {
+            r::bindFramebuffer(r::FramebufferTarget::Read, mFbo);
+            r::bindFramebuffer(r::FramebufferTarget::Draw, 0);
+            r::viewport(0, 0, gRenderer->width, gRenderer->height);
+            r::disable(r::Capability::ScissorTest);
+            r::blitFramebuffer(0, 0, mFboW, mFboH, 0, 0,
+                               gRenderer->width, gRenderer->height,
+                               r::BlitMask::Color, r::BlitFilter::Nearest);
+            r::bindFramebuffer(r::FramebufferTarget::Framebuffer, 0);
+            reportFullFramePresentation(mFbo, mFboW, mFboH, "effects-off-blit");
+            static int lastSceneW = 0, lastSceneH = 0, lastOutputW = 0, lastOutputH = 0;
+            if (lastSceneW != mFboW || lastSceneH != mFboH ||
+                lastOutputW != gRenderer->width || lastOutputH != gRenderer->height) {
+                lastSceneW = mFboW; lastSceneH = mFboH;
+                lastOutputW = gRenderer->width; lastOutputH = gRenderer->height;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Rendering, StructuredLevel::Important,
+                    "postfx.scale.blit", "render",
+                    "scene presented without visual effects", 0,
+                    nlohmann::json{{"scene_width", mFboW}, {"scene_height", mFboH},
+                        {"output_width", lastOutputW}, {"output_height", lastOutputH},
+                        {"source_fbo", mFbo}, {"effects_enabled", false}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+        return;
+    }
     {
         static std::uint64_t lastPassLogMs = 0;
         const auto nowMs = static_cast<std::uint64_t>(
@@ -587,6 +671,7 @@ void PostFX::render()
     setUniforms(mBypass ? PostFXData{} : data, "");
 
     renderQuad(mQuadVao);
+    reportFullFramePresentation(mFbo, mFboW, mFboH, "shader");
 
     // GUI is rendered after this by the caller (PostFX::unbindFBO returns to default FB)
 }

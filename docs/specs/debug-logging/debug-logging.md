@@ -477,6 +477,48 @@ Crash-sensitive paths and scenario stop still flush explicitly. A per-row
 `fflush` under the cross-process journal mutex turned ordinary diagnostics into
 fixed-tick stalls; that is forbidden.
 
+Status update 2026-12-19: the active journal uses a 64 KiB stdio buffer that is
+flushed before rotation and at most ten times per second from `tick()`. Game-DLL
+records arriving through the host log bridge are enqueued as pre-serialized
+field JSON (`enqueueHostLogEventJson`) into a bounded 16,384-record queue; a
+resident logger worker parses fields, builds the canonical envelope, reserves
+quota and writes the journal, so the fixed-tick/render thread does not take the
+quota/journal mutex or run file writes. Explicit `flushEvents()` and shutdown
+drain the queue first; the 100 ms tick flush does not block on it. Queue
+overflow falls back to a synchronous write rather than dropping a record.
+High-volume projectile bursts additionally keep only proof-bearing rows
+Important: one `npc.projectile-created` row per volley, actor-hit
+`server.projectile.contact` Important while world pellets are Verbose,
+direct-bullet `PROJECTILE_POLICY_EVENT` Verbose, `deathball.wall-pass` logs only
+the `deathball` weapon, and client direct-bullet `GRENADE_CLIENT_SPAWN` /
+`GRENADE_CORRELATION_PROMOTE` rows are Verbose. Rocket/grenade terminal proof
+and `network.server.reliable-ack.window` (1 Hz while active) remain Important.
+Evidence: Set 36 run `20261219_184054` showed tick cost increasing with journal
+rows (~0.5 ms/row in bursts); run `20261219_192543` confirmed 59.76 Hz server
+versus 59.66 and client p50 5.62 ms after demotions, with remaining tick spikes
+from row volume driving the worker-queue change.
+
+Status update 2026-12-19 (hot-path stdout): Set 36 run `20261219_194217`
+measured `server.projectile.tick-cost.explosion_ms` at 61–70 ms for two
+15-pellet direct-bullet bursts. The server and captured client route `stdout`
+through unbuffered pipes, and the direct-bullet path still emitted one
+`[PROJECTILE BULLET IMPACT]`/`[PROJECTILE CLIENT EXPLODE]`/`[NET DAMAGE
+CONFIRMED]`/`[NET NPC HIT PRESENT]` line per pellet or contact; the 15 contact
+rows were logged 74 ms apart while `explodeProjectile` accounted for 69.7 ms.
+Per-shot `[PROJECTILE CONFIG]` and per-damage NPC prints also ran on every
+tick. Rule: unbuffered `printf`/stdout writes are forbidden on fixed-tick,
+packet-apply, render, and projectile-impact paths; those paths emit structured
+events (or a rate-limited debug event), never per-pellet console lines.
+Routine projectile/damage printfs were removed in
+`src/network/server-projectiles.cpp`, `src/network/server-npcs.cpp`,
+`src/network/multiplayer-projectiles.cpp`, `src/network/multiplayer-shots.cpp`,
+and `src/network/confirmed-damage-presentation.cpp`; startup/config diagnostics
+and rate-limited summary lines remain. Result: gen1401 run `20261219_202000`
+removed the 61–70 ms explosion bursts (0 `server.projectile.tick-cost`
+records, 1/3631 ticks over 16.667 ms, 0 over 100 ms); gen1406 run
+`20261219_210354` kept 0 projectile cost bursts with 9/3564 residual
+NPC/snapshot/host outlier ticks.
+
 Status: partial implementation. `StructuredLogger` currently enforces
 a 100,000,000
 byte canonical file ceiling and a 1,000,000,000 byte `logs` tree ceiling,

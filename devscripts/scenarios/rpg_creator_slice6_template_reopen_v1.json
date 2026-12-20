@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "id": "rpg_creator_slice6_template_reopen_v1",
+  "description": "Fresh process reopens the saved rpg_template_probe project: template revision 5 and authored idle animation override persist; Play Test spawns two stationary template instances with distinct IDs, idle animation, dialogue interaction, and clean return.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "game_generation": 1399,
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "build_id": "2026-12-17T19:21:56.702508Z"
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open_saved_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "rpg_template_probe"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "await_spawn",
+      "wait_for_event": "npc.template.spawned",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle_spawn",
+      "wait_seconds": 3
+    },
+    {
+      "id": "fire_interact",
+      "command": "luau_fire",
+      "args": [
+        "interact"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_activate",
+      "wait_for_event": "luau.interaction.activate",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "settle_dialogue",
+      "wait_seconds": 1
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "leave_editor",
+      "command": "mapeditor",
+      "args": [
+        "0"
+      ],
+      "delay_ms_after": 700
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-OPENED",
+      "type": "event_present",
+      "event": "creator.project.action.applied",
+      "where": {
+        "action": "edit",
+        "project_id": "rpg_template_probe",
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "rpg_template_probe"
+      }
+    },
+    {
+      "id": "A-TEMPLATE-SPAWNED",
+      "type": "event_count_at_least",
+      "event": "npc.template.spawned",
+      "minimum": 2
+    },
+    {
+      "id": "A-SPAWN-REV5",
+      "type": "event_present",
+      "event": "luau.actor.spawn",
+      "where": {
+        "template": "village_guide_tpl",
+        "template_revision": 5,
+        "avatar": "abusiveboy",
+        "behavior": "idle"
+      }
+    },
+    {
+      "id": "A-NPC-COUNT",
+      "type": "event_count_at_least",
+      "event": "luau.actor.spawn",
+      "minimum": 2
+    },
+    {
+      "id": "A-ANIM-OVERRIDE-LOADED",
+      "type": "event_present",
+      "event": "anim.override.loaded",
+      "where": {
+        "avatar": "abusiveboy",
+        "clip": "mimita_sizing_6_idle_003"
+      }
+    },
+    {
+      "id": "A-ANIM-OVERRIDE-APPLIED",
+      "type": "event_present",
+      "event": "anim.override.applied",
+      "where": {
+        "avatar": "abusiveboy",
+        "clip": "mimita_sizing_6_idle_003"
+      }
+    },
+    {
+      "id": "A-NPC-IDLE-CLIP",
+      "type": "event_present",
+      "event": "anim.npc.ticklocked",
+      "where": {
+        "avatar": "abusiveboy",
+        "clip": "mimita_sizing_6_idle_003"
+      }
+    },
+    {
+      "id": "A-ACTIVATED",
+      "type": "event_count_at_least",
+      "event": "luau.interaction.activate",
+      "minimum": 1
+    },
+    {
+      "id": "A-DIALOGUE",
+      "type": "event_count_at_least",
+      "event": "vehicle.ui.announce",
+      "minimum": 1
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied"
+    },
+    {
+      "id": "A-NO-AUTHORITY",
+      "type": "event_absent",
+      "event": "luau.authority.attempt"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

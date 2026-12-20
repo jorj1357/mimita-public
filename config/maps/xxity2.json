@@ -1,0 +1,306 @@
+{
+  "attachments": [],
+  "blocks": [
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.8749998807907104,
+        0.9196420311927795,
+        0.9732136726379395,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "id": "block_bdf5aea0dfb630825dd13a48dda5d35a",
+      "material": "assets/textureshq/hello2a.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 0.9972220063209534,
+      "position": [
+        742.7639770507813,
+        52.31981658935547,
+        542.3796997070313
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        65.62034606933594,
+        64.12644958496094,
+        17.491779327392578
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.02500000037252903,
+        0.02500000037252903
+      ],
+      "visible": true
+    }
+  ],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boost_pads": [],
+  "chunks": [],
+  "entities": [
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_93dc4635140e55a3b84cb7e49a2b8632",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        788.0,
+        27.0,
+        562.0
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    },
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_ed0799ff12ec0f0e662b9e5ac4ddc098",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        997.0,
+        354.0,
+        605.0
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    },
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_4c71830e9f85fbc3e1fc6602cd4a4c09",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        881.5361938476563,
+        127.77291870117188,
+        591.6233520507813
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    },
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_4deff26fdf88cea0e6a765e699cf88e8",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        485.5892028808594,
+        8.41152572631836,
+        559.9065551757813
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    },
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_1e4d7e89f24d8af7d5fbeb0f286c387b",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        1151.748779296875,
+        -114.87519073486328,
+        767.6314086914063
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    }
+  ],
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:142",
+      "instance_id": "",
+      "material": "",
+      "name": "Cube.184",
+      "position": [
+        743.0,
+        51.0,
+        706.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": false
+    }
+  ],
+  "interactions": [],
+  "npc_presets": [],
+  "object_groups": [],
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

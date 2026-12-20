@@ -44,6 +44,9 @@ struct WindowCapabilityV1 {
     std::int32_t (*clipboard_get)(void* hostUserData, char* out,
                                   std::int32_t capacity);
     std::int32_t (*clipboard_set)(void* hostUserData, const char* text);
+
+    // Optional appended member. Check structSize on older hosts.
+    std::int32_t (*terminate_client)(void* hostUserData);
 };
 
 }  // namespace mimita::host

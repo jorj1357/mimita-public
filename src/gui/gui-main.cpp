@@ -1832,7 +1832,7 @@ static void refreshMyCreations()
         GuiBindings::instance().set("creator.rename_name", selected->title);
     if (listed.rootMissing)
         gMyStatus = "projects folder was missing; created an empty collection";
-    else if (!listed.warnings.empty() && gMyProjects.empty())
+    else if (!listed.warnings.empty())
         gMyStatus = "projects could not be read: " + listed.warnings.front();
     else
         gMyStatus.clear();

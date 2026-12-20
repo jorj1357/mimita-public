@@ -1,6 +1,8 @@
 // 2026-11-05
 #include "gamemode/map-edit-applier.h"
 
+#include "npc/npc-template-runtime.h"
+
 #include <algorithm>
 
 #include "gamemode/map-config.h"
@@ -126,6 +128,8 @@ bool readWorldEditProperty(const WorldEditOperation& operation,
         case MapEditPropertyId::Enabled: out = WorldEditValue::boolean(preset->enabled); break;
         case MapEditPropertyId::RewardGold: out = WorldEditValue::integer(preset->rewardGold); break;
         case MapEditPropertyId::RewardXp: out = WorldEditValue::integer(preset->rewardXp); break;
+        case MapEditPropertyId::Animation: out = WorldEditValue::text(preset->animation); break;
+        case MapEditPropertyId::UpdateMode: out = WorldEditValue::text(preset->updateMode); break;
         default: return false;
         }
         break;
@@ -314,8 +318,22 @@ bool applyWorldEditOperation(const WorldEditOperation& operation,
             if (!requireType(value, WorldEditValueType::Int, reason)) return false;
             preset->rewardXp = static_cast<int>(std::max<int64_t>(0, value.intValue));
             break;
+        case MapEditPropertyId::Animation:
+            if (!requireType(value, WorldEditValueType::String, reason)) return false;
+            preset->animation = value.stringValue;
+            break;
+        case MapEditPropertyId::UpdateMode:
+            if (!requireType(value, WorldEditValueType::String, reason)) return false;
+            if (value.stringValue != "existing" && value.stringValue != "future")
+                return fail(reason, "npc-template-update-mode-invalid");
+            preset->updateMode = value.stringValue;
+            break;
         default: return fail(reason, "npc-preset-property-unsupported");
         }
+        // R-NPC-TEMPLATE-UPDATE-01: every authored template change advances the
+        // template revision and publishes it to the runtime mirror.
+        preset->revision = std::max(1, preset->revision) + 1;
+        MimitaNpcTemplate::upsertTemplate(*preset);
         break;
     }
     case WorldEditTargetKind::GenerationZone: {

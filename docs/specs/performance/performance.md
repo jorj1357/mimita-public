@@ -550,3 +550,100 @@ acceptance remains the 10-minute contract above.
   absolute frame still passes. Rationale: the user explicitly rejected the
   99.99% wording and wants every frame at or below 4.167 ms. Context: user
   directive 2026-12-06; `issue-8bfc1ca56222`; `R-PERF-CLIENT-240-01`.
+
+- 2026-12-19 — Separate startup/loading from active-gameplay assertions in
+  `devscripts/scenarios/tdm_projectile_performance_v1.json` by scoping timing,
+  reliable delivery, projectile-log regression and pose-anomaly checks to
+  `experiment` (boundary at the first step after setup). Startup loading
+  (for example the 2.7 s first-frame spike at tick 27 in run
+  `20261219_190518`) is not active gameplay evidence. Rationale: startup
+  assertions previously masked or mixed with in-game timing failures; the
+  experiment window now also requires `npc.shot >= 10` and
+  `npc.projectile-created` so the measured workload is verified.
+  Context: `issue-1c71e7c4bbfa`, run `20261219_184054`.
+
+### R-PERF-SPIKE-REPORT-BOUND-01 — Spike report stays inside its stack buffer (2026-12-19)
+
+- Owner: `perfWriteSpikeReport` (`perfBoundedAppend`) in
+  `src/perf/perf-spike.cpp`.
+- Good events: a frame at or above the spike threshold emits one
+  `PERFORMANCE_SPIKE`; its `fields.message` is at most 8191 bytes and the
+  client continues rendering without `process.crash`.
+- Bad events: `PERFORMANCE_SPIKE` `fields.message` reaches 8192 bytes or more;
+  stack write past `char msg[8192]`; allocator fault in the
+  `perfAggregateScopes`/`Perf::endFrame` path.
+- Decision log (2026-12-19): Bound every append with the remaining buffer size
+  and stop advancing `pos` once the buffer is full. Chosen over enlarging the
+  buffer or suppressing the report: the profiler is diagnostic, a bounded
+  truncated report still names the frame and top scopes, and memory safety
+  must not depend on the scope count. Falsifiable check: after a pinned run
+  with `PERFORMANCE_SPIKE`, the report text before the appended
+  `Allocation instrumentation:` suffix is at most 8191 bytes and the client
+  has no `process.crash`. Context: `issue-3d8e64aefe02`; gen-1390 journals
+  showed 8320-byte total `fields.message` values (8189-byte report body plus
+  the separately appended 131-byte status suffix), and frames reached 195
+  captured scopes; the guard is required for higher scope counts.
+
+### R-PERF-SCOPE-THREAD-01 — Perf frame scopes belong to one owner thread (2026-12-19)
+
+- Owner: `PerfScopeGuard` (`perfScopeOwnerForCurrentThread`),
+  `perfAggregateScopes`, and `perfBindScopeThreadToCurrent` in
+  `src/perf/perf-spike.cpp`; `Perf::beginFrame` claims ownership and
+  `perfCaptureFrame` snapshots the scope count.
+- Good events: `gPerfScopeCount` is unchanged for the duration of
+  `perfAggregateScopes` and `perfCaptureFrame`; the `childInclusiveSum` vector
+  size and the `entries` vector element count match; scopes created by
+  non-owner threads (the in-process listen-server thread during editor playtest)
+  are ignored; no `process.crash` while a listen server shares the client
+  process.
+- Bad events: scope count differs between vector allocation and aggregation
+  loop; heap write past `childInclusiveSum`; allocator fault in
+  `Perf::endFrame`/`perfAggregateScopes` after a `PERFORMANCE_SPIKE` or
+  gameplay frame.
+- Decision log (2026-12-19): Bind scope capture to the thread calling
+  `Perf::beginFrame()` and drop scope guards, correlation push/pop, and scope
+  data from other threads; snapshot `gPerfScopeCount` once before iterating.
+  Chosen over a mutex around every scope guard (hot-path contention) and over
+  lock-free ring capture (larger refactor with no current consumer): server
+  threads have no frame-scope consumer, and per-thread data would duplicate
+  large fixed arrays per worker. Falsifiable check: a run with an in-process
+  listen server and the same Luau NPC playtest completes without
+  `process.crash`, and the frame's captured scope count matches both the
+  `childInclusiveSum` and `entries` counts. Context: `issue-3d8e64aefe02`
+  06:09:30 crash minidump had `childInclusiveSum` = 157 doubles (1256 bytes)
+  while the `entries` vector held 161 entries (5152 bytes); gen-1391 run
+  20261219_150332 crash minidump had 167 doubles (1336 bytes) vs 170 entries
+  (5440 bytes); both are editor-playtest runs where `listen-server-sim` shares
+  the process.
+
+### R-PERF-CLIENT-AI-NAV-01 — Client AI route work stays off the per-frame critical path (2026-12-19)
+
+- Owner: `PlayerAiController::buildFrame` (`src/actor/player-ai.cpp`) and
+  `NpcNavGraph::findRoutes` / `findOneRoute` (`src/npc/npc-nav-graph.cpp`).
+- Good events: build one client AI input frame per `movementSimulationTick`;
+  `player.ai.navplan` plans at the bounded interval (2/s at 60 Hz) with
+  `maxActiveChunks = 0` (no global chunk build on the render thread), so
+  `player.ai.navplan` `plan_ms` stays near zero and `Networking::BuildInput`
+  never pays a chunk-build spike. Client movement uses the bounded local
+  steering and traversal probes; server NPC navigation keeps its own graph.
+- Bad events: repeated `player.ai.navplan` on the same tick, `plan_ms` above
+  a few ms on the render thread, or `Networking::BuildInput` taking a large
+  fraction of a frame while the client is otherwise idle.
+- Decision log (2026-12-19): In run `20261219_202000` (gen 1401, Set 36),
+  `PlayerAiController` planned 365 routes in 60 s (3.47 s total planning,
+  max `plan_ms` 86.7 ms) because `goalMoved` bypassed the 30-tick interval and
+  the caller was sampled every render frame; `Networking::BuildInput` reached
+  28 ms. Caching the frame per simulation tick, requesting one route, and
+  bounding the interval reduced run `20261219_205716` to 120 plans / 0.90 s
+  (median 2.47 ms), but atomic resumed chunk builds still reached 20-54 ms
+  (BuildInput max 54.7 ms). The final choice disables lazy graph chunk builds
+  for the render-thread client AI (`maxActiveChunks = 0`, early return in
+  `NpcNavGraph::findRoutes`) and uses the bounded local steering/probe fallback
+  already present in `PlayerAiController`. Chosen over a background graph
+  planner (world lifetime and locking require a larger ownership change) and
+  over keeping atomic chunk builds (breaks the 4.167 ms client frame budget).
+  Falsifiable check: next pinned Set 36 run shows `player.ai.navplan` `plan_ms`
+  near zero, no client `BuildInput` chunk-build spikes, and live AI movement
+  and combat workload remain present. Result: gen1406 run `20261219_210354`
+  had 108 plans totaling 0.137 ms (max 0.0051 ms), 0 graph queries/deferred
+  events, max `BuildInput` 7.69 ms, and 111 AI actions / 112 NPC shots.

@@ -838,6 +838,9 @@ int main(int argc, char** argv)
                     launchOptions.agentCommandFile,
                     hostFrameTick);
                 mimita::host::HostRuntime::instance().poll();
+                // The game module's StructuredLogger is the DLL bridge; drive
+                // the resident logger's bounded flush from the host frame loop.
+                StructuredLogger::instance().tick();
             }
             // Rule R-WINDOW-CLOSE-01: a titlebar X must close the window, never
             // leave an unresponsive frame on screen. Record the request before

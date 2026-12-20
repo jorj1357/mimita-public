@@ -356,6 +356,37 @@ sample.
 
 ### v1 editor output and reload (2026-12-10)
 
+#### R-CODE-EXPLORER-OUTPUT-01 — Project explorer and output workflow (2026-12-19)
+
+Decision from context `ctx-71a0cad02c54` on issue-565902eed8a7
+
+- Show the active project in the object explorer with 2D, Audio, Code,
+  Video, 3D and ServerScriptService sections. These are views of existing
+  project resources. Empty sections do not imply a new storage format.
+- ServerScriptService lists the project's server scripts by stable script ID.
+  Double-click opens the same document in the shared code editor. Creating
+  a script through the service uses the world-project script store and a
+  collision-free ID, with the default display name Script.
+- Ctrl+S in a project code document saves its source through the existing
+  project script transaction. Ctrl+S in the world editor saves the project.
+  Preserve unsaved text on conflicts and report the rejection.
+- Show a bounded output pane below the source, including the active journal
+  path, script diagnostics, and the last valid revision when reload fails.
+  Read the canonical journal; do not create a second output file. Display
+  local editor errors immediately even when the script has not run.
+- Scratchpad Run executes in a restricted standalone VM. World scripts need
+  the authoritative world runtime and declared capabilities. Running a
+  project document starts Play Test after saving, or reports why it cannot.
+  Keep the document and output visible during Play Test. Saving again uses
+  the same project transaction for the running server's live reload. Closing
+  the document restores gameplay input.
+
+Proof requires creating and opening a script from the explorer, saving with
+the focused Ctrl+S, running in Play Test, and seeing the diagnostic and journal
+path. Invalid source must show the reason and preserve the last valid runtime
+revision. Reopening the project must retain the script. Human viewport
+acceptance remains separate.
+
 The editor exposes an output pane that reads the same runtime diagnostics as the
 terminal: `script_id`, project-relative path, source hash, line, phase
 (`compile`/`runtime`/`capability`), and message. A rejected revision keeps the
@@ -514,3 +545,22 @@ implementation work tracked by the linked issues.
 - [Actor chat](../npc-behavior/actor-chat-and-emotion.md)
 - [RPG profiles](../data-saving/rpg-world-profile-sync.md)
 
+
+### 2026-12-20 — Code-first agent authoring
+
+Decision for issue `issue-da1892ae15d6`, user context `ctx-f24d680db917`.
+External agents and people should operate on the same open editor documents and
+world operations. The user wants to see agent edits live in the code editor and
+world, including a physical sphere-and-rope scene. Reuse the existing command
+channel, project store, Luau host and editor owners. Disk-only edits leave
+unsaved buffers invisible. Direct arbitrary engine calls bypass revision,
+permission and undo handling. A shared scoped operation interface supports
+both GUI and code callers while preserving those controls.
+
+The proposed contract and ordered proof plan are in
+[the agent handoff](../../handoffs/2026-12-20-creative-agent-authoring-bridge.md).
+The implementation must prove revision-checked live buffer edits, matching
+saved and activated hashes, atomic world operations, and physical rope
+behavior with save/reopen. Reject stale, unauthorized and invalid requests
+without changing the document or world. These are target requirements and
+remain unproven until the linked issue passes its runtime and human gates.

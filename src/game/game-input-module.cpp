@@ -108,9 +108,10 @@ void dispatchKeyEventToOwners(int key, int action, int mods) {
     // Route host-dispatched keyboard events through the same editor owners as
     // the resident callback. A focused field gets text editing priority;
     // otherwise the editor handles its map shortcuts.
-    if (MapEditor::instance().active()) {
+    if (MapEditor::instance().active() || MapEditor::instance().playtestActive()) {
         if (MapEditor::instance().handleTextKey(key, mods, action)) return;
-        if (MapEditor::instance().handleKey(key, mods, action)) return;
+        if (MapEditor::instance().active() &&
+            MapEditor::instance().handleKey(key, mods, action)) return;
     }
 
     guiBindingsHandleKey(key, action, mods);

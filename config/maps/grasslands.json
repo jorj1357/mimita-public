@@ -1,379 +1,1643 @@
 {
+  "attachments": [],
   "blocks": [
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.33000001311302185,
+        0.5799999833106995,
+        0.2800000011920929,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "ground",
+      "material": "concrete",
+      "material_preset": "",
       "name": "grasslands ground",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "shape": "box",
-      "position": [0.0, 0.0, -1.0],
-      "size": [220.0, 220.0, 2.0],
-      "material": "concrete",
-      "color": [0.33, 0.58, 0.28, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "ground"]
+      "size": [
+        220.0,
+        220.0,
+        2.0
+      ],
+      "tags": [
+        "rpg",
+        "ground"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.6200000047683716,
+        0.6000000238418579,
+        0.550000011920929,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "hub_platform",
+      "material": "concrete",
+      "material_preset": "",
       "name": "hub platform",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        -60.0,
+        0.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "shape": "box",
-      "position": [0.0, -60.0, 0.0],
-      "size": [36.0, 30.0, 1.0],
-      "material": "concrete",
-      "color": [0.62, 0.60, 0.55, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "hub"]
+      "size": [
+        36.0,
+        30.0,
+        1.0
+      ],
+      "tags": [
+        "rpg",
+        "hub"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": false,
+      "color": [
+        0.12999999523162842,
+        0.3799999952316284,
+        0.8199999928474426,
+        0.7200000286102295
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "river",
+      "material": "concrete",
+      "material_preset": "",
       "name": "river",
+      "opacity": 0.7200000286102295,
+      "position": [
+        0.0,
+        55.0,
+        -0.3499999940395355
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "shape": "box",
-      "position": [0.0, 55.0, -0.35],
-      "size": [220.0, 26.0, 0.5],
-      "material": "concrete",
-      "color": [0.13, 0.38, 0.82, 0.72],
-      "opacity": 0.72,
-      "collision": false,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "river"]
+      "size": [
+        220.0,
+        26.0,
+        0.5
+      ],
+      "tags": [
+        "rpg",
+        "river"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": false,
+      "color": [
+        0.20000000298023224,
+        0.8500000238418579,
+        0.6200000047683716,
+        0.699999988079071
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "healing_pool_water",
-      "name": "healing pool water",
-      "shape": "box",
-      "position": [42.0, -28.0, -0.3],
-      "size": [18.0, 18.0, 0.6],
       "material": "concrete",
-      "color": [0.20, 0.85, 0.62, 0.70],
-      "opacity": 0.70,
-      "collision": false,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "healing_pool"]
+      "material_preset": "",
+      "name": "healing pool water",
+      "opacity": 0.699999988079071,
+      "position": [
+        42.0,
+        -28.0,
+        -0.30000001192092896
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        18.0,
+        18.0,
+        0.6000000238418579
+      ],
+      "tags": [
+        "rpg",
+        "healing_pool"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.550000011920929,
+        0.36000001430511475,
+        0.18000000715255737,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "shop_stall_floor",
+      "material": "wood",
+      "material_preset": "",
       "name": "shop stall floor",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        -46.0,
+        0.6000000238418579
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "shape": "box",
-      "position": [0.0, -46.0, 0.6],
-      "size": [12.0, 8.0, 0.2],
-      "material": "wood",
-      "color": [0.55, 0.36, 0.18, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "shop"]
+      "size": [
+        12.0,
+        8.0,
+        0.20000000298023224
+      ],
+      "tags": [
+        "rpg",
+        "shop"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.47999998927116394,
+        0.30000001192092896,
+        0.14000000059604645,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "shop_stall_counter",
+      "material": "wood",
+      "material_preset": "",
       "name": "shop counter",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        -49.0,
+        1.399999976158142
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "shape": "box",
-      "position": [0.0, -49.0, 1.4],
-      "size": [10.0, 1.2, 1.4],
-      "material": "wood",
-      "color": [0.48, 0.30, 0.14, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "shop"]
+      "size": [
+        10.0,
+        1.2000000476837158,
+        1.399999976158142
+      ],
+      "tags": [
+        "rpg",
+        "shop"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.8199999928474426,
+        0.6200000047683716,
+        0.23999999463558197,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "shop_keeper",
+      "material": "wood",
+      "material_preset": "",
       "name": "shop keeper",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        -60.0,
+        1.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
       "shape": "box",
-      "position": [0.0, -60.0, 1.0],
-      "size": [0.8, 0.8, 2.0],
-      "material": "wood",
-      "color": [0.82, 0.62, 0.24, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "shop", "interactable"]
+      "size": [
+        0.800000011920929,
+        0.800000011920929,
+        2.0
+      ],
+      "tags": [
+        "rpg",
+        "shop",
+        "interactable"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.36000001430511475,
+        0.23000000417232513,
+        0.11999999731779099,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_1_trunk",
-      "shape": "box",
-      "position": [-48.0, -20.0, 3.0],
-      "size": [2.0, 2.0, 6.0],
       "material": "wood",
-      "color": [0.36, 0.23, 0.12, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -48.0,
+        -20.0,
+        3.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.1599999964237213,
+        0.44999998807907104,
+        0.1599999964237213,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_1_crown",
-      "shape": "box",
-      "position": [-48.0, -20.0, 8.5],
-      "size": [8.0, 8.0, 6.0],
       "material": "wood",
-      "color": [0.16, 0.45, 0.16, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -48.0,
+        -20.0,
+        8.5
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        8.0,
+        8.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.36000001430511475,
+        0.23000000417232513,
+        0.11999999731779099,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_2_trunk",
-      "shape": "box",
-      "position": [54.0, -6.0, 3.0],
-      "size": [2.0, 2.0, 6.0],
       "material": "wood",
-      "color": [0.36, 0.23, 0.12, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        54.0,
+        -6.0,
+        3.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.1599999964237213,
+        0.44999998807907104,
+        0.1599999964237213,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_2_crown",
-      "shape": "box",
-      "position": [54.0, -6.0, 8.5],
-      "size": [8.0, 8.0, 6.0],
       "material": "wood",
-      "color": [0.16, 0.45, 0.16, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        54.0,
+        -6.0,
+        8.5
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        8.0,
+        8.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.36000001430511475,
+        0.23000000417232513,
+        0.11999999731779099,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_3_trunk",
-      "shape": "box",
-      "position": [-62.0, 34.0, 3.0],
-      "size": [2.0, 2.0, 6.0],
       "material": "wood",
-      "color": [0.36, 0.23, 0.12, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -62.0,
+        34.0,
+        3.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.1599999964237213,
+        0.44999998807907104,
+        0.1599999964237213,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_3_crown",
-      "shape": "box",
-      "position": [-62.0, 34.0, 8.5],
-      "size": [8.0, 8.0, 6.0],
       "material": "wood",
-      "color": [0.16, 0.45, 0.16, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -62.0,
+        34.0,
+        8.5
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        8.0,
+        8.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.36000001430511475,
+        0.23000000417232513,
+        0.11999999731779099,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_4_trunk",
-      "shape": "box",
-      "position": [66.0, 30.0, 3.0],
-      "size": [2.0, 2.0, 6.0],
       "material": "wood",
-      "color": [0.36, 0.23, 0.12, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        66.0,
+        30.0,
+        3.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.1599999964237213,
+        0.44999998807907104,
+        0.1599999964237213,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_4_crown",
-      "shape": "box",
-      "position": [66.0, 30.0, 8.5],
-      "size": [8.0, 8.0, 6.0],
       "material": "wood",
-      "color": [0.16, 0.45, 0.16, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        66.0,
+        30.0,
+        8.5
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        8.0,
+        8.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.36000001430511475,
+        0.23000000417232513,
+        0.11999999731779099,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_5_trunk",
-      "shape": "box",
-      "position": [-30.0, 82.0, 3.0],
-      "size": [2.0, 2.0, 6.0],
       "material": "wood",
-      "color": [0.36, 0.23, 0.12, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -30.0,
+        82.0,
+        3.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.1599999964237213,
+        0.44999998807907104,
+        0.1599999964237213,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_5_crown",
-      "shape": "box",
-      "position": [-30.0, 82.0, 8.5],
-      "size": [8.0, 8.0, 6.0],
       "material": "wood",
-      "color": [0.16, 0.45, 0.16, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -30.0,
+        82.0,
+        8.5
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        8.0,
+        8.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.36000001430511475,
+        0.23000000417232513,
+        0.11999999731779099,
+        1.0
+      ],
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
       "id": "tree_6_trunk",
-      "shape": "box",
-      "position": [38.0, 88.0, 3.0],
-      "size": [2.0, 2.0, 6.0],
       "material": "wood",
-      "color": [0.36, 0.23, 0.12, 1.0],
-      "collision": true,
-      "anchored": true,
-      "enabled": true,
-      "tags": ["rpg", "tree"]
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        38.0,
+        88.0,
+        3.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     },
     {
-      "id": "tree_6_crown",
-      "shape": "box",
-      "position": [38.0, 88.0, 8.5],
-      "size": [8.0, 8.0, 6.0],
-      "material": "wood",
-      "color": [0.16, 0.45, 0.16, 1.0],
-      "collision": true,
       "anchored": true,
+      "collision": true,
+      "color": [
+        0.1599999964237213,
+        0.44999998807907104,
+        0.1599999964237213,
+        1.0
+      ],
       "enabled": true,
-      "tags": ["rpg", "tree"]
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "id": "tree_6_crown",
+      "material": "wood",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        38.0,
+        88.0,
+        8.5
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        8.0,
+        8.0,
+        6.0
+      ],
+      "tags": [
+        "rpg",
+        "tree"
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
     }
   ],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boost_pads": [],
+  "chunks": [],
   "entities": [
     {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
       "id": "spawn_1",
-      "type": "spawnpoint",
-      "position": [0.0, -64.0, 2.0],
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        0.0,
+        -64.0,
+        2.0
+      ],
+      "presetId": "",
       "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
       "tag": "",
-      "enabled": true,
-      "visible": false
+      "type": "spawnpoint",
+      "visible": false,
+      "yaw": 0.0
     },
     {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
       "id": "spawn_2",
-      "type": "spawnpoint",
-      "position": [10.0, -64.0, 2.0],
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        10.0,
+        -64.0,
+        2.0
+      ],
+      "presetId": "",
       "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
       "tag": "",
-      "enabled": true,
-      "visible": false
+      "type": "spawnpoint",
+      "visible": false,
+      "yaw": 0.0
     },
     {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
       "id": "spawn_3",
-      "type": "spawnpoint",
-      "position": [-10.0, -64.0, 2.0],
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        -10.0,
+        -64.0,
+        2.0
+      ],
+      "presetId": "",
       "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
       "tag": "",
-      "enabled": true,
-      "visible": false
+      "type": "spawnpoint",
+      "visible": false,
+      "yaw": 0.0
     },
     {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
       "id": "spawn_4",
-      "type": "spawnpoint",
-      "position": [0.0, -54.0, 2.0],
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        0.0,
+        -54.0,
+        2.0
+      ],
+      "presetId": "",
       "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
       "tag": "",
-      "enabled": true,
-      "visible": false
+      "type": "spawnpoint",
+      "visible": false,
+      "yaw": 0.0
     },
     {
-      "id": "healing_pool",
-      "type": "healing_pool",
-      "position": [42.0, -28.0, 0.0],
-      "radius": 8.0,
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
       "damageIntervalTicks": 1,
+      "damageType": "generic",
       "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "healing_pool",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "Healing Pool",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        42.0,
+        -28.0,
+        0.0
+      ],
+      "presetId": "",
+      "radius": 8.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "",
+      "type": "healing_pool",
       "visible": true,
-      "name": "Healing Pool"
+      "yaw": 0.0
     },
     {
-      "id": "goblin_zone_starter",
-      "type": "monster_zone",
-      "position": [0.0, -38.0, 0.0],
-      "radius": 24.0,
       "activationRadius": 120.0,
-      "spawnCount": 6,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "goblin_zone_starter",
+      "interactionId": "",
       "maxAlive": 3,
-      "spawnCooldownTicks": 300,
       "monsterPool": "rpg_grasslands",
+      "name": "Starter Goblin Camp",
+      "oneShot": true,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        0.0,
+        -38.0,
+        0.0
+      ],
+      "presetId": "",
+      "radius": 24.0,
+      "required": false,
       "rewardGold": 25,
       "rewardXp": 40,
-      "enabled": true,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 300,
+      "spawnCount": 6,
+      "tag": "",
+      "type": "monster_zone",
       "visible": false,
-      "name": "Starter Goblin Camp"
+      "yaw": 0.0
     },
     {
+      "activationRadius": 140.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
       "id": "goblin_zone_west",
-      "type": "monster_zone",
-      "position": [-48.0, -10.0, 0.0],
-      "radius": 26.0,
-      "activationRadius": 140.0,
-      "spawnCount": 6,
+      "interactionId": "",
       "maxAlive": 3,
-      "spawnCooldownTicks": 300,
       "monsterPool": "rpg_grasslands",
+      "name": "West Goblin Camp",
+      "oneShot": true,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        -48.0,
+        -10.0,
+        0.0
+      ],
+      "presetId": "",
+      "radius": 26.0,
+      "required": false,
       "rewardGold": 25,
       "rewardXp": 40,
-      "enabled": true,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 300,
+      "spawnCount": 6,
+      "tag": "",
+      "type": "monster_zone",
       "visible": false,
-      "name": "West Goblin Camp"
+      "yaw": 0.0
     },
     {
+      "activationRadius": 140.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
       "id": "goblin_zone_east",
-      "type": "monster_zone",
-      "position": [54.0, 4.0, 0.0],
-      "radius": 26.0,
-      "activationRadius": 140.0,
-      "spawnCount": 6,
+      "interactionId": "",
       "maxAlive": 3,
-      "spawnCooldownTicks": 300,
       "monsterPool": "rpg_grasslands",
+      "name": "East Goblin Camp",
+      "oneShot": true,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        54.0,
+        4.0,
+        0.0
+      ],
+      "presetId": "",
+      "radius": 26.0,
+      "required": false,
       "rewardGold": 25,
       "rewardXp": 40,
-      "enabled": true,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 300,
+      "spawnCount": 6,
+      "tag": "",
+      "type": "monster_zone",
       "visible": false,
-      "name": "East Goblin Camp"
+      "yaw": 0.0
     },
     {
-      "id": "goblin_zone_north",
-      "type": "monster_zone",
-      "position": [-10.0, 78.0, 0.0],
-      "radius": 26.0,
       "activationRadius": 140.0,
-      "spawnCount": 6,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "goblin_zone_north",
+      "interactionId": "",
       "maxAlive": 3,
-      "spawnCooldownTicks": 300,
       "monsterPool": "rpg_grasslands",
+      "name": "North Goblin Camp",
+      "oneShot": true,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        -10.0,
+        78.0,
+        0.0
+      ],
+      "presetId": "",
+      "radius": 26.0,
+      "required": false,
       "rewardGold": 25,
       "rewardXp": 40,
-      "enabled": true,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 300,
+      "spawnCount": 6,
+      "tag": "",
+      "type": "monster_zone",
       "visible": false,
-      "name": "North Goblin Camp"
+      "yaw": 0.0
     }
   ],
   "environment": {
+    "ambient_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ambient_intensity": 1.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "daynight_enabled": false,
+    "fog_color": [
+      0.699999988079071,
+      0.800000011920929,
+      1.0
+    ],
+    "fog_density": 0.0020000000949949026,
+    "fog_density_mode": false,
+    "fog_enabled": false,
+    "fog_end_m": 600.0,
+    "fog_start_m": 80.0,
+    "night_intensity": 0.25,
     "present": true,
-    "skyboxEnabled": false,
-    "fogEnabled": true,
-    "fogColor": [0.72, 0.82, 0.95],
-    "fogStartM": 120.0,
-    "fogEndM": 420.0,
-    "rainEnabled": false,
-    "ambientColor": [0.95, 0.98, 1.0],
-    "ambientIntensity": 1.0,
-    "dayNightEnabled": false
+    "rain_enabled": false,
+    "skybox_enabled": true,
+    "skybox_folder": "",
+    "start_hour": 12.0
   },
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [
+    {
+      "clone": false,
+      "collision": false,
+      "deleted": true,
+      "id": "node:0",
+      "instance_id": "",
+      "material": "",
+      "name": "arena1_base_floor",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": false
+    }
+  ],
   "interactions": [
     {
-      "id": "shop_counter_use",
       "action": "shop.open",
-      "prompt": "Open Shop",
-      "target_kind": "block",
-      "target_id": "shop_keeper",
-      "range": 12.0,
+      "enabled": true,
+      "hold_ticks": 0,
+      "id": "shop_counter_use",
       "mode": "press",
-      "enabled": true
+      "prompt": "Open Shop",
+      "range": 12.0,
+      "required_survival_points": 0,
+      "target_id": "shop_keeper",
+      "target_kind": "block",
+      "tool_id": "",
+      "touch_cooldown_ticks": 120
     }
   ],
   "npcPresets": [],
-  "worldMode": "static"
+  "npc_presets": [],
+  "vehicles": [],
+  "weapon_overrides": [],
+  "worldMode": "static",
+  "world_mode": "static"
 }

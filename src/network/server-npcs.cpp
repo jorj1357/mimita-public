@@ -23,6 +23,7 @@
 
 #include "npc/npc.h"
 #include "npc/npc-internal.h"
+#include "npc/npc-template-runtime.h"
 #include "npc/npc-combat.h"
 #include "npc/npc-difficulty-config.h"
 #include "npc/npc-behavior.h"
@@ -49,6 +50,7 @@
 #include "physics/movement/actor-final-pose.h"
 #include "physics/movement/actor-pair-collision.h"
 #include "combat/weapon-registry.h"
+#include "combat/weapon-execution.h"
 #include "combat/weapon-runtime.h"
 #include "network/network-weapons.h"
 #include "network/packets.h"
@@ -288,10 +290,6 @@ void broadcastNpcDamageEvent(
     queueReliableGameplayEventToAll(
         sock, players, &ev, sizeof(ev), ev.eventId, ev.eventSessionId,
         totalPacketsOut);
-
-    printf("%s [NPC DAMAGE BROADCAST] shooter=%u npc=%u damage=%d health=%d killed=%d weapon=%u\n",
-           serverTimestamp(), shooterPlayerId, npc.entityId, damage, npc.health,
-           (int)killed, (unsigned)weapon);
 }
 
 // Isolated navigation route proof. Runs a bounded set of named queries against
@@ -995,6 +993,9 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
         if (adoptedNpc)
         {
             Npc& n = *adoptedNpc;
+            MimitaNpcTemplate::Binding templateBinding;
+            const bool templateBound =
+                MimitaNpcTemplate::getBinding(n.id, templateBinding);
             // Authoritative team lives on the real body too, so the
             // per-tick mirror rebuild and the local brain both see it.
             n.body.matchTeam = resolvedTeam;
@@ -1011,13 +1012,16 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
             n.movementProfileId = profile.movementPreset;
             n.actorPresetId = profile.actorPresetId;
             serverMarkActorPresetApplied(n.id, profile.actorPresetId);
-            if (!profile.avatarName.empty())
+            if (!templateBound && !profile.avatarName.empty())
                 n.avatarName = profile.avatarName;
-            n.behaviorProfileId = profile.behaviorProfileId;
-            n.behavior = resolveNpcBehavior(profile.behaviorProfileId);
-            npcApplyBehaviorDifficulty(n);
-            if (n.behavior.active && n.behavior.aggression >= 0.0f)
-                n.tuning.aggression = n.behavior.aggression;
+            if (!templateBound)
+            {
+                n.behaviorProfileId = profile.behaviorProfileId;
+                n.behavior = resolveNpcBehavior(profile.behaviorProfileId);
+                npcApplyBehaviorDifficulty(n);
+                if (n.behavior.active && n.behavior.aggression >= 0.0f)
+                    n.tuning.aggression = n.behavior.aggression;
+            }
             if (!profile.weapons.empty())
                 npcApplyLoadout(n, profile.weapons, profile.startingWeapon);
             applyRoleStartingAmmo(n, profile);
@@ -1142,11 +1146,8 @@ static void syncServerNpcDamageToNpc(const std::unordered_map<uint32_t, ServerNp
         for (Npc& n : npcSystem.all())
         {
             if (n.id != kv.first) continue;
-            if (n.body.currentHp != kv.second.health) {
-                printf("[SERVER SYNC NPC DAMAGE] npcId=%u serverHealth=%d npcBodyHp=%d -> syncing to %d\n",
-                       kv.first, kv.second.health, n.body.currentHp, kv.second.health);
+            if (n.body.currentHp != kv.second.health)
                 n.body.currentHp = kv.second.health;
-            }
             if (glm::length(kv.second.knockbackImpulse) > 0.05f)
                 n.body.externalImpulse += kv.second.knockbackImpulse;
             // A killed ServerNpc must stop acting immediately and start its
@@ -1175,6 +1176,29 @@ static void syncServerNpcDamageToNpc(const std::unordered_map<uint32_t, ServerNp
             break;
         }
     }
+}
+
+static bool applyAuthoredNpcTemplateIdentity(Npc& npc)
+{
+    // R-NPC-TEMPLATE-UPDATE-01: the authored template owns the live instance
+    // appearance/movement after shared spawn, adoption, or respawn profile
+    // resolution; explicit script behavior (for example idle) stays on the
+    // instance and is not replaced by a generic combat profile.
+    MimitaNpcTemplate::Binding binding;
+    if (!MimitaNpcTemplate::getBinding(npc.id, binding))
+        return false;
+    MimitaNpcTemplate::TemplateData tmpl;
+    if (!MimitaNpcTemplate::findTemplate(binding.templateId, tmpl) ||
+        !tmpl.enabled)
+        return false;
+    if (!tmpl.appearance.empty())
+    {
+        npc.avatarName = tmpl.appearance;
+        npc.avatarIsPlaceholder = false;
+    }
+    if (!tmpl.movementProfile.empty())
+        npc.movementProfileId = tmpl.movementProfile;
+    return true;
 }
 
 void finalizeServerNpcSpawn(Npc& npc, ActorSpawnReason reason)
@@ -1206,6 +1230,7 @@ void finalizeServerNpcSpawn(Npc& npc, ActorSpawnReason reason)
             assignNpcAvatar(npc);
         npc.avatarIsPlaceholder = false;
     }
+    applyAuthoredNpcTemplateIdentity(npc);
     npc.wakeupTimer = static_cast<float>(
         NpcDifficultyConfig::instance().settings().spawnActionDelayTicks) / 60.0f;
 
@@ -1347,6 +1372,7 @@ static void respawnServerNpc(Npc& npc, const World& world)
     npc.movementProfileId = profile.movementPreset;
     npc.actorPresetId = profile.actorPresetId;
     serverMarkActorPresetApplied(npc.id, profile.actorPresetId);
+    applyAuthoredNpcTemplateIdentity(npc);
     npc.navigator.reset();
     npc.hasStaggeredNavResult = false;
     npc.hasTargetScanSnapshot = false;
@@ -1418,12 +1444,19 @@ static void respawnServerNpc(Npc& npc, const World& world)
     npc.cycleVisitComplete = false;
     npc.hasDecisionGoalDistance = false;
     npc.lastDecisionGoalDistance = 0.0f;
-    // Reapply the role behavior profile for the new life.
-    npc.behaviorProfileId = profile.behaviorProfileId;
-    npc.behavior = resolveNpcBehavior(profile.behaviorProfileId);
-    npcApplyBehaviorDifficulty(npc);
-    if (npc.behavior.active && npc.behavior.aggression >= 0.0f)
-        npc.tuning.aggression = npc.behavior.aggression;
+    // Reapply the role behavior profile for the new life (template-bound
+    // actors keep their scripted behavior profile).
+    {
+        MimitaNpcTemplate::Binding templateBinding;
+        if (!MimitaNpcTemplate::getBinding(npc.id, templateBinding))
+        {
+            npc.behaviorProfileId = profile.behaviorProfileId;
+            npc.behavior = resolveNpcBehavior(profile.behaviorProfileId);
+            npcApplyBehaviorDifficulty(npc);
+            if (npc.behavior.active && npc.behavior.aggression >= 0.0f)
+                npc.tuning.aggression = npc.behavior.aggression;
+        }
+    }
     if (!profile.weapons.empty())
         npcApplyLoadout(npc, profile.weapons, profile.startingWeapon);
     // A declared disaster owns the NPC loadout for this life (data lookup).
@@ -1505,128 +1538,155 @@ static void broadcastNpcFiring(SOCKET sock,
                 return it != wdef->customParams.end() ? it->second : fallback;
             };
 
-            ServerProjectile projectile;
-            projectile.id = nextProjectileId++;
-            if (nextProjectileId == 0) nextProjectileId = 1;
-            projectile.ownerPlayerId = 0; // NPC (not a player)
-            projectile.ownerNpcId = n.id; // the NPC that fired this
-            projectile.fireSerial = 0;
-            projectile.weaponType = netWeapon;
-            projectile.weaponDefNetworkId =
-                MimitaNet::weaponDefNetworkIdFor(wdef->id);
-            projectile.position = origin;
-            projectile.previousPosition = origin;
-
-            float speed = wdef->projectileSpeed > 0.0f ? wdef->projectileSpeed : 40.0f;
-            float upBias = cp("upBias", 0.0f);
-            projectile.velocity = dir * speed + glm::vec3(0.0f, 0.0f, upBias);
-
-            projectile.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-            if (netWeapon == NETWORK_WEAPON_GRENADE_LAUNCHER)
+            // R-PROJECTILE-VARIANTS-01: preserve legacy NPC fire unless opted in.
+            glm::vec3 pelletDirections[MAX_PELLETS_PER_BLAST]{};
+            int pelletCount = 1;
+            pelletDirections[0] = dir;
+            if (cp("npcProjectilePellets", 0.0f) > 0.0f)
             {
-                glm::vec3 forward = glm::length(dir) > 0.0001f ? dir : glm::vec3(1.0f, 0.0f, 0.0f);
-                glm::vec3 refUp = std::fabs(forward.z) < 0.99f
-                    ? glm::vec3(0.0f, 0.0f, 1.0f)
-                    : glm::vec3(1.0f, 0.0f, 0.0f);
-                glm::vec3 right = glm::normalize(glm::cross(forward, refUp));
-                projectile.angularVelocity = right * cp("angSpeed", 6.0f);
+                const int capacity = std::clamp(wdef->pelletCount, 1, MAX_PELLETS_PER_BLAST);
+                pelletCount = WeaponExecution::buildPelletDirections(
+                    *wdef, dir, tick ^ n.id, pelletDirections, capacity);
             }
-
-            projectile.lifetime = weaponGrenadeTimingConfigured(*wdef)
-                ? weaponGrenadeFuseSeconds(*wdef)
-                : (wdef->projectileLifetime > 0.0f ? wdef->projectileLifetime : 5.0f);
-            projectile.radius = wdef->projectileRadius > 0.0f ? wdef->projectileRadius : 0.3f;
-            projectile.splashRadius = cp("splashRadius", 8.0f);
-            projectile.splashDamage = cp("rocketDirectDamage", 150.0f);
-            projectile.splashEdgeDamage = cp("splashEdgeDamage", -1.0f);
-            projectile.splashExponent = cp("splashExponent", 2.0f);
-            projectile.knockbackStrength = cp("knockbackStrength", 160.0f);
-            projectile.selfKnockbackMultiplier = cp("selfKnockbackMultiplier", 1.0f);
-            projectile.gravity = cp("gravity", 20.0f);
-            projectile.drag = cp("drag", 0.15f);
-            projectile.restitution = cp("bounceRestitution", 0.35f);
-            projectile.friction = cp("bounceFriction", 0.5f);
-            projectile.armingDistance = cp("armingDistance", 2.0f);
-            projectile.armingTime = cp("armingTime", 0.0f);
-            projectile.minBounceSpeed = cp("minBounceSpeed", 0.1f);
-            projectile.angularDrag = cp("angularDrag", 0.3f);
-            projectile.maxBounceCount = (int)cp("maxBounceCount", 10.0f);
-            projectile.explodeOnPlayerImpact = cp("explodeOnPlayerImpact", 1.0f) > 0.0f;
-            projectile.explodeOnWorldImpact = cp("explodeOnWorldImpact", 0.0f) > 0.0f;
-            projectile.explodeOnLifetime = cp("explodeOnLifetime", 1.0f) > 0.0f;
-            projectile.splashLineOfSight = true;
-            projectile.spawnTick = tick;
-
-            ProjectileSpawnEventPacket spawn{};
-            spawn.header.type = PACKET_PROJECTILE_SPAWN_EVENT;
-            spawn.header.tick = tick;
-            spawn.projectileId = projectile.id;
-            spawn.ownerPlayerId = 0;
-            spawn.fireSerial = 0;
-            spawn.weapon = netWeapon;
-            spawn.weaponDefNetworkId = projectile.weaponDefNetworkId;
-            spawn.posX = projectile.position.x;
-            spawn.posY = projectile.position.y;
-            spawn.posZ = projectile.position.z;
-            spawn.velX = projectile.velocity.x;
-            spawn.velY = projectile.velocity.y;
-            spawn.velZ = projectile.velocity.z;
-            spawn.rotX = projectile.rotation.x;
-            spawn.rotY = projectile.rotation.y;
-            spawn.rotZ = projectile.rotation.z;
-            spawn.rotW = projectile.rotation.w;
-            spawn.angVelX = projectile.angularVelocity.x;
-            spawn.angVelY = projectile.angularVelocity.y;
-            spawn.angVelZ = projectile.angularVelocity.z;
-            spawn.spawnTick = tick;
-            spawn.lifetime = projectile.lifetime;
-            spawn.radius = projectile.radius;
-
-            projectiles[projectile.id] = projectile;
-
-            if (netWeapon == NETWORK_WEAPON_GRENADE_LAUNCHER) {
-                StructuredLogger::instance().writeEvent(
-                    StructuredCategory::GrenadeLauncher, StructuredLevel::Important,
-                    "npc.grenade-projectile-created", std::to_string(n.id),
-                    "projectile_spawn", tick,
-                    nlohmann::json{{"actor", n.id}, {"projectile_id", projectile.id},
-                                   {"weapon", wdef->id},
-                                   {"position", {projectile.position.x, projectile.position.y,
-                                                  projectile.position.z}},
-                                   {"velocity", {projectile.velocity.x, projectile.velocity.y,
-                                                  projectile.velocity.z}},
-                                   {"lifetime", projectile.lifetime}},
-                    __FILE__, __LINE__, __FUNCTION__);
-            }
-
-            // Broadcast to ALL players (NPC has no "shooter client" to skip)
-            for (const auto& pe : players)
+            for (int pellet = 0; pellet < pelletCount; ++pellet)
             {
-                serverSendToPlayer(sock, pe.second, &spawn, sizeof(spawn));
-                ++totalPacketsOut;
+                ServerProjectile projectile;
+                projectile.id = nextProjectileId++;
+                if (nextProjectileId == 0) nextProjectileId = 1;
+                projectile.ownerPlayerId = 0; // NPC (not a player)
+                projectile.ownerNpcId = n.id; // the NPC that fired this
+                projectile.fireSerial = 0;
+                projectile.weaponType = netWeapon;
+                projectile.weaponDefNetworkId =
+                    MimitaNet::weaponDefNetworkIdFor(wdef->id);
+                projectile.position = origin;
+                projectile.previousPosition = origin;
+
+                float speed = wdef->projectileSpeed > 0.0f ? wdef->projectileSpeed : 40.0f;
+                float upBias = cp("upBias", 0.0f);
+                projectile.velocity = pelletDirections[pellet] * speed + glm::vec3(0.0f, 0.0f, upBias);
+
+                projectile.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+                if (netWeapon == NETWORK_WEAPON_GRENADE_LAUNCHER)
+                {
+                    glm::vec3 forward = glm::length(dir) > 0.0001f ? dir : glm::vec3(1.0f, 0.0f, 0.0f);
+                    glm::vec3 refUp = std::fabs(forward.z) < 0.99f
+                        ? glm::vec3(0.0f, 0.0f, 1.0f)
+                        : glm::vec3(1.0f, 0.0f, 0.0f);
+                    glm::vec3 right = glm::normalize(glm::cross(forward, refUp));
+                    projectile.angularVelocity = right * cp("angSpeed", 6.0f);
+                }
+
+                projectile.lifetime = weaponGrenadeTimingConfigured(*wdef)
+                    ? weaponGrenadeFuseSeconds(*wdef)
+                    : (wdef->projectileLifetime > 0.0f ? wdef->projectileLifetime : 5.0f);
+                projectile.radius = wdef->projectileRadius > 0.0f ? wdef->projectileRadius : 0.3f;
+                projectile.splashRadius = cp("splashRadius", 8.0f);
+                projectile.splashDamage = cp("rocketDirectDamage", 150.0f);
+                projectile.splashEdgeDamage = cp("splashEdgeDamage", -1.0f);
+                projectile.splashExponent = cp("splashExponent", 2.0f);
+                projectile.knockbackStrength = cp("knockbackStrength", 160.0f);
+                projectile.selfKnockbackMultiplier = cp("selfKnockbackMultiplier", 1.0f);
+                projectile.gravity = cp("gravity", 20.0f);
+                projectile.drag = cp("drag", 0.15f);
+                projectile.restitution = cp("bounceRestitution", 0.35f);
+                projectile.friction = cp("bounceFriction", 0.5f);
+                projectile.armingDistance = cp("armingDistance", 2.0f);
+                projectile.armingTime = cp("armingTime", 0.0f);
+                projectile.minBounceSpeed = cp("minBounceSpeed", 0.1f);
+                projectile.angularDrag = cp("angularDrag", 0.3f);
+                projectile.maxBounceCount = (int)cp("maxBounceCount", 10.0f);
+                projectile.explodeOnPlayerImpact = cp("explodeOnPlayerImpact", 1.0f) > 0.0f;
+                projectile.explodeOnWorldImpact = cp("explodeOnWorldImpact", 0.0f) > 0.0f;
+                projectile.explodeOnLifetime = cp("explodeOnLifetime", 1.0f) > 0.0f;
+                projectile.splashLineOfSight = true;
+                projectile.spawnTick = tick;
+
+                ProjectileSpawnEventPacket spawn{};
+                spawn.header.type = PACKET_PROJECTILE_SPAWN_EVENT;
+                spawn.header.tick = tick;
+                spawn.projectileId = projectile.id;
+                spawn.ownerPlayerId = 0;
+                spawn.fireSerial = 0;
+                spawn.weapon = netWeapon;
+                spawn.weaponDefNetworkId = projectile.weaponDefNetworkId;
+                spawn.posX = projectile.position.x;
+                spawn.posY = projectile.position.y;
+                spawn.posZ = projectile.position.z;
+                spawn.velX = projectile.velocity.x;
+                spawn.velY = projectile.velocity.y;
+                spawn.velZ = projectile.velocity.z;
+                spawn.rotX = projectile.rotation.x;
+                spawn.rotY = projectile.rotation.y;
+                spawn.rotZ = projectile.rotation.z;
+                spawn.rotW = projectile.rotation.w;
+                spawn.angVelX = projectile.angularVelocity.x;
+                spawn.angVelY = projectile.angularVelocity.y;
+                spawn.angVelZ = projectile.angularVelocity.z;
+                spawn.spawnTick = tick;
+                spawn.lifetime = projectile.lifetime;
+                spawn.radius = projectile.radius;
+
+                projectiles[projectile.id] = projectile;
+
+                if (netWeapon == NETWORK_WEAPON_GRENADE_LAUNCHER) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::GrenadeLauncher, StructuredLevel::Important,
+                        "npc.grenade-projectile-created", std::to_string(n.id),
+                        "projectile_spawn", tick,
+                        nlohmann::json{{"actor", n.id}, {"projectile_id", projectile.id},
+                                       {"weapon", wdef->id},
+                                       {"position", {projectile.position.x, projectile.position.y,
+                                                      projectile.position.z}},
+                                       {"velocity", {projectile.velocity.x, projectile.velocity.y,
+                                                      projectile.velocity.z}},
+                                       {"lifetime", projectile.lifetime}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+
+                // Broadcast to ALL players (NPC has no "shooter client" to skip)
+                for (const auto& pe : players)
+                {
+                    serverSendToPlayer(sock, pe.second, &spawn, sizeof(spawn));
+                    ++totalPacketsOut;
+                }
+
+                DBG(NpcCombat, "npc=%u weapon=%s projectileId=%u "
+                    "position=(%.2f,%.2f,%.2f) velocity=(%.2f,%.2f,%.2f)",
+                    n.id, wdef->id.c_str(), projectile.id,
+                    projectile.position.x, projectile.position.y, projectile.position.z,
+                    projectile.velocity.x, projectile.velocity.y, projectile.velocity.z);
+
+                // A 15-pellet shotgun volley creates 15 projectiles in one
+                // tick. Keep one Important creation record for the volley
+                // (pellet 0 / single-pellet weapons) and per-pellet detail at
+                // Verbose so the event burst does not serialize and fsync 15
+                // JSON envelopes on the fixed tick (run 20261219_184054).
+                const bool summarizeVolley = pelletCount > 1 && pellet > 0;
+                const StructuredLevel createLevel = summarizeVolley
+                    ? StructuredLevel::Verbose : StructuredLevel::Important;
+                if (!summarizeVolley ||
+                    StructuredLogger::instance().shouldLog(
+                        StructuredCategory::Weapons, createLevel)) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Weapons, createLevel,
+                        "npc.projectile-created", std::to_string(projectile.id),
+                        "authoritative NPC projectile spawned", tick,
+                        nlohmann::json{
+                            {"projectile_id", projectile.id},
+                            {"pellet_index", pellet},
+                            {"pellet_count", pelletCount},
+                            {"owner_npc_id", n.id},
+                            {"weapon", wdef->id},
+                            {"weapon_def_network_id", projectile.weaponDefNetworkId},
+                            {"lifetime", projectile.lifetime},
+                            {"explode_on_world", projectile.explodeOnWorldImpact},
+                            {"explode_on_lifetime", projectile.explodeOnLifetime},
+                            {"pass_through_world", cp("passThroughWorld", 0.0f) > 0.0f},
+                            {"pass_through_actors", cp("passThroughActors", 0.0f) > 0.0f}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
             }
-
-            DBG(NpcCombat, "npc=%u weapon=%s projectileId=%u "
-                "position=(%.2f,%.2f,%.2f) velocity=(%.2f,%.2f,%.2f)",
-                n.id, wdef->id.c_str(), projectile.id,
-                projectile.position.x, projectile.position.y, projectile.position.z,
-                projectile.velocity.x, projectile.velocity.y, projectile.velocity.z);
-
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Weapons, StructuredLevel::Important,
-                "npc.projectile-created", std::to_string(projectile.id),
-                "authoritative NPC projectile spawned", tick,
-                nlohmann::json{
-                    {"projectile_id", projectile.id},
-                    {"owner_npc_id", n.id},
-                    {"weapon", wdef->id},
-                    {"weapon_def_network_id", projectile.weaponDefNetworkId},
-                    {"lifetime", projectile.lifetime},
-                    {"explode_on_world", projectile.explodeOnWorldImpact},
-                    {"explode_on_lifetime", projectile.explodeOnLifetime},
-                    {"pass_through_world", cp("passThroughWorld", 0.0f) > 0.0f},
-                    {"pass_through_actors", cp("passThroughActors", 0.0f) > 0.0f}},
-                __FILE__, __LINE__, __FUNCTION__);
         }
 
         // For multi-pellet weapons (shotgun), broadcast a PelletBlastEventPacket
@@ -1711,9 +1771,6 @@ static void broadcastNpcFiring(SOCKET sock,
             }
 
             n.pelletResultCount = 0; // consumed
-
-            printf("%s [NPC PELLET BLAST] npc=%u weapon=%s pellets=%d\n",
-                   serverTimestamp(), n.id, wdef->id.c_str(), pelletsToSend);
         }
         else
         {
@@ -1752,8 +1809,6 @@ static void broadcastNpcFiring(SOCKET sock,
             ++totalPacketsOut;
         }
 
-        printf("%s [NPC FIRED] npc=%u weapon=%s dir=(%.2f %.2f %.2f)\n",
-               serverTimestamp(), n.id, wdef->id.c_str(), dir.x, dir.y, dir.z);
         } // end else (single-shot weapons)
     }
 }
@@ -2978,6 +3033,66 @@ static void emitNpcObservationWindow(const NpcSystem& npcSystem, uint32_t tick,
     }
 }
 
+static void syncAuthoredNpcTemplates(NpcSystem& npcSystem, uint32_t tick)
+{
+    // R-NPC-TEMPLATE-UPDATE-01: apply authored template revisions according to
+    // the template's update mode. Existing instances keep their actor ID and
+    // only receive updates when mode is "existing"; "future" pins old spawns.
+    const std::vector<MimitaNpcTemplate::Binding> bindings =
+        MimitaNpcTemplate::bindings();
+    if (bindings.empty())
+        return;
+    for (const MimitaNpcTemplate::Binding& binding : bindings)
+    {
+        MimitaNpcTemplate::TemplateData tmpl;
+        if (!MimitaNpcTemplate::findTemplate(binding.templateId, tmpl) ||
+            !tmpl.enabled)
+            continue;
+        if (tmpl.updateMode != "existing" || tmpl.revision == binding.revision)
+            continue;
+        Npc* target = nullptr;
+        for (Npc& candidate : npcSystem.all())
+        {
+            if (candidate.id == binding.actorId)
+            {
+                target = &candidate;
+                break;
+            }
+        }
+        if (!target)
+            continue;
+        const std::string previousAvatar = target->avatarName;
+        if (!tmpl.appearance.empty())
+        {
+            target->avatarName = tmpl.appearance;
+            target->avatarIsPlaceholder = false;
+        }
+        if (!tmpl.movementProfile.empty())
+            target->movementProfileId = tmpl.movementProfile;
+        MimitaNpcTemplate::Binding updated = binding;
+        updated.revision = tmpl.revision;
+        updated.avatar = target->avatarName;
+        updated.animation = tmpl.animation;
+        MimitaNpcTemplate::updateBinding(updated);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "npc.template.applied", std::to_string(target->id),
+            "authored NPC template update applied to existing instance", tick,
+            nlohmann::json{
+                {"actor", target->id},
+                {"template", tmpl.id},
+                {"mode", "existing"},
+                {"update_mode", tmpl.updateMode},
+                {"from_revision", binding.revision},
+                {"revision", tmpl.revision},
+                {"avatar_before", previousAvatar},
+                {"avatar", target->avatarName},
+                {"animation", tmpl.animation},
+                {"movement_profile", target->movementProfileId}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
+
 void simulateSharedNpcs(SOCKET sock,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
                         std::unordered_map<uint32_t, ServerNpc>& npcs,
@@ -2993,6 +3108,7 @@ void simulateSharedNpcs(SOCKET sock,
 {
     pollNpcRecastPrewarm(world);
     validateRecastConnectivity(world, playerWorld);
+    syncAuthoredNpcTemplates(npcSystem, tick);
     // NPC think budget: movement/damage/position stay 60 Hz; decision work is
     // credit-budgeted and deferred when the pool is spent.
     gNpcThinkSpentMs = 0.0f;
@@ -3136,6 +3252,9 @@ void simulateSharedNpcs(SOCKET sock,
         for (Npc& n : npcSystem.all())
         {
             if (!n.actorPresetId.empty())
+                continue;
+            MimitaNpcTemplate::Binding templateBinding;
+            if (MimitaNpcTemplate::getBinding(n.id, templateBinding))
                 continue;
             if (n.behaviorProfileId == modeProfileId)
                 continue;

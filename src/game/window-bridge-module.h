@@ -26,5 +26,6 @@ bool hostMouseDown(int button);
 bool hostKeyDown(int key);
 std::string hostClipboardGet();
 bool hostClipboardSet(const std::string& text);
+bool hostRequestClientExit();
 
 }  // namespace mimita::game

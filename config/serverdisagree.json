@@ -3,7 +3,8 @@
     "comment": "doesnt work 7 16 2026 dont use rejectAllHits ill fix later ",
     "rejectAllHits": false,
     // "minTicksBetweenEffects": 60,
-    "minTicksBetweenEffects": 1,
+    // "minTicksBetweenEffects": 1,
+    "minTicksBetweenEffects": 99999,
 
     "sound": {
         "sample": "serverdisagree",
@@ -15,14 +16,16 @@
     },
 
     "pulse": {
-        "enabled": true,
+        // "enabled": true,
+        "enabled": false,
         "startScale": 0.1,
         "endScale": 1.0,
         "alpha": 0.6
     },
 
     "beam": {
-        "enabled": true,
+        // "enabled": true,
+        "enabled": false,
         "heightMultiplier": 111.3,
         "lifetimeMultiplier": 0.6,
         "startScale": 1.08,
@@ -95,8 +98,11 @@
         "segments": 10,
         "segmentLength": 50.0,
         "thickness": 1.0,
-        "lifetime": 1.4,
-        "alpha": 0.8,
+        // "lifetime": 1.4,
+        "lifetime": 0.01,
+        // "alpha": 0.8,
+        // "alpha": 0.1,
+        "alpha": 0.01,
         "segmentLifetimeStep": 0.03,
         "color": [1.0, 1.0, 1.0],
         "label": "server disagree: damage queue applied",

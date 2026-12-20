@@ -1,0 +1,121 @@
+{
+  "phase": "mutation",
+  "started_utc": "2026-12-19T21:28:44.786Z",
+  "edits": [
+    {
+      "step": "restore_after_mutation",
+      "at": "2026-12-19T21:29:19.729Z",
+      "to_hash": "39604ae27c78601e9ca5feceefdece4ccdf92477a2a37402a200fb46491683bf"
+    }
+  ],
+  "run_id": "20261219_212845",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-19\\20261219_212845",
+  "build_identity": {
+    "run_id": "20261219_212845",
+    "build_id": "2026-12-19T19:36:28.782358Z:00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "artifact_id": "2026-12-19T19:36:28.782358Z",
+    "source_generation": 7,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-19T19-36-28.782358Z\\mimita.exe",
+    "executable_sha256": "00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "game_generation": 1407,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1407\\game-g1407.dll",
+    "game_dll_sha256": "eb5e20d81ad71be649030f0af75f8a984b316d8b9ae4683eaf1e4432346dfe3e",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1407,
+      "pinned_exe": true,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "npc-luau-proof",
+    "launch_mode": "31",
+    "mode": "tdm npc elite",
+    "map": "atdm"
+  },
+  "server_journal": "C:\\mimita-v9\\logs\\2026-12-19\\20261219_212845\\server-01\\events.jsonl",
+  "client_journal": "C:\\mimita-v9\\logs\\2026-12-19\\20261219_212845\\client-01\\events.jsonl",
+  "finished_utc": "2026-12-19T21:29:34.869Z",
+  "journal_bytes": 5714823,
+  "assertions": [
+    {
+      "id": "NPCLUAU-LOAD-01",
+      "passed": true,
+      "expected": "luau.script.loaded script_id=npc-nav-policy source_hash=9fcee2015ac9",
+      "actual": "loaded",
+      "detail": "2026-12-19T21:29:09.613Z"
+    },
+    {
+      "id": "NPCLUAU-DECISION-01",
+      "passed": true,
+      "expected": "accepted script goal row",
+      "actual": {
+        "decision_id": 6,
+        "actor": 200000,
+        "goal": [
+          -5.55,
+          -111.77,
+          340.0
+        ]
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-ACTION-01",
+      "passed": true,
+      "expected": "npc.goal-changed goal_source=script with matching decision/hash",
+      "actual": {
+        "found": true,
+        "goal_source": "script",
+        "goal_script_hash": "9fcee2015ac97f9709713d3c02f03fce1ff0213fce2dc7d6fac7fb4355eea860"
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-MUTATION-REACH-01",
+      "passed": false,
+      "expected": "mutation decision 6 reaches target within 10 s",
+      "actual": {
+        "found": false,
+        "decision_id": 6,
+        "actor": 200000,
+        "note": "deliberate wrong-policy mutation (unreachable target, recovery disabled); expected FAIL"
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-MUTATION-RESTORE-01",
+      "passed": true,
+      "expected": "restored valid H3 policy reloads after mutation",
+      "actual": {
+        "from_hash": "9fcee2015ac97f9709713d3c02f03fce1ff0213fce2dc7d6fac7fb4355eea860",
+        "to_hash": "39604ae27c78601e9ca5feceefdece4ccdf92477a2a37402a200fb46491683bf"
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-MUTATION-RESTORE-02",
+      "passed": true,
+      "expected": "reached outcome for authored target A under restored H3 joined to its accepted goal and goal-changed rows",
+      "actual": {
+        "found": true,
+        "decision_id": 9,
+        "has_goal_row": true,
+        "has_change_row": true,
+        "pos": [
+          -4.168735027313232,
+          -98.8405532836914,
+          282.5852966308594
+        ],
+        "tick": 2305
+      },
+      "detail": ""
+    }
+  ],
+  "verdict": "PASS"
+}

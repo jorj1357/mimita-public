@@ -1,0 +1,161 @@
+{
+  "rule": "R-FULLFRAME-01",
+  "run_id": "20261219_054642",
+  "generation": 1389,
+  "journal": "logs\\2026-12-19\\20261219_054642\\client-01\\events.jsonl",
+  "checks": {
+    "no_generation_fallback": true,
+    "mode6": true,
+    "ui_scene": true,
+    "crosshair_scene": true,
+    "off_blit": true,
+    "shader": true,
+    "no_bad_present": true
+  },
+  "counts": {
+    "video.presentation.policy": 2,
+    "hud.crosshair.center": 267,
+    "hud.crosshair.verdict": 267,
+    "ui.scene.presentation": 1,
+    "video.full_frame.verdict": 3,
+    "video.stretch.verdict": 3,
+    "game.generation.restored": 0
+  },
+  "samples": {
+    "video.presentation.policy": [
+      {
+        "applied_mode": 0,
+        "matches": true,
+        "output_height": 768,
+        "output_width": 1024,
+        "requested_mode": 0,
+        "scene_height": 768,
+        "scene_width": 1024,
+        "whole_frame": false
+      },
+      {
+        "applied_mode": 6,
+        "matches": true,
+        "output_height": 1080,
+        "output_width": 1920,
+        "requested_mode": 6,
+        "scene_height": 768,
+        "scene_width": 1024,
+        "whole_frame": true
+      }
+    ],
+    "hud.crosshair.center": [
+      {
+        "aim_source": "center",
+        "center_offset_x": 0.0,
+        "center_offset_y": 0.0,
+        "centered": true,
+        "dx": 0.0,
+        "dy": 0.0,
+        "expected_center_x": 512.0,
+        "expected_center_y": 384.0,
+        "fullscreen_mode": 0,
+        "hud_space": "output",
+        "lens_mode": 3,
+        "lens_mode_name": "normal",
+        "physical_aim_used": false,
+        "screen_height": 768.0,
+        "screen_width": 1024.0,
+        "whole_frame": false,
+        "x": 512.0,
+        "y": 384.0
+      },
+      {
+        "aim_source": "physical",
+        "center_offset_x": 189.339599609375,
+        "center_offset_y": 389.5191650390625,
+        "centered": false,
+        "dx": 0.0,
+        "dy": 0.0,
+        "expected_center_x": 512.0,
+        "expected_center_y": 384.0,
+        "fullscreen_mode": 0,
+        "hud_space": "output",
+        "lens_mode": 3,
+        "lens_mode_name": "normal",
+        "physical_aim_used": true,
+        "screen_height": 768.0,
+        "screen_width": 1024.0,
+        "whole_frame": false,
+        "x": 701.339599609375,
+        "y": 773.5191650390625
+      }
+    ],
+    "ui.scene.presentation": [
+      {
+        "framebuffer_height": 768,
+        "framebuffer_width": 1024,
+        "output_height": 1080,
+        "output_width": 1920,
+        "pass_name": "game-debug-overlay",
+        "stretched": true
+      }
+    ],
+    "video.full_frame.verdict": [
+      {
+        "fullscreen_mode": 6,
+        "matches": true,
+        "output_height": 1080,
+        "output_width": 1920,
+        "path": "shader",
+        "scene_height": 768,
+        "scene_width": 1024,
+        "source_fbo": 1,
+        "viewport": [
+          0,
+          0,
+          1920,
+          1080
+        ]
+      },
+      {
+        "fullscreen_mode": 6,
+        "matches": true,
+        "output_height": 1080,
+        "output_width": 1920,
+        "path": "effects-off-blit",
+        "scene_height": 768,
+        "scene_width": 1024,
+        "source_fbo": 1,
+        "viewport": [
+          0,
+          0,
+          1920,
+          1080
+        ]
+      }
+    ],
+    "video.stretch.verdict": [
+      {
+        "fullscreen_mode": 6,
+        "matches": true,
+        "output_height": 1080,
+        "output_width": 1920,
+        "scene_height": 768,
+        "scene_width": 1024,
+        "stretch_x": 1.875,
+        "stretch_y": 1.40625,
+        "whole_frame": true
+      },
+      {
+        "fullscreen_mode": 6,
+        "matches": true,
+        "output_height": 1080,
+        "output_width": 1920,
+        "scene_height": 768,
+        "scene_width": 1024,
+        "stretch_x": 1.875,
+        "stretch_y": 1.40625,
+        "whole_frame": true
+      }
+    ]
+  },
+  "limitations": [
+    "One 1920x1080 display; no human visual acceptance or separate 4:3 display proof."
+  ]
+}

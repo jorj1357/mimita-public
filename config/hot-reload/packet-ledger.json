@@ -243,7 +243,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 601,
+      "client_line": 569,
       "client_owner": "game",
       "client_source": "src/network/multiplayer-shots.cpp",
       "id": 14,
@@ -549,7 +549,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 663,
+      "client_line": 623,
       "client_owner": "game",
       "client_source": "src/network/multiplayer-shots.cpp",
       "id": 34,
@@ -1450,7 +1450,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 1859,
+      "client_line": 1966,
       "client_owner": "game",
       "client_source": "src/luau/luau-script-host.cpp",
       "id": 87,
@@ -1509,7 +1509,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 4227,
+      "server_line": 4624,
       "server_owner": "game",
       "server_source": "src/luau/luau-script-host.cpp"
     },
@@ -1533,5 +1533,5 @@
   ],
   "protocol_version": 56,
   "schema_version": 1,
-  "source_sha256": "78383ec07f9e91c6055d476e5158060ecd85d89c0fcc457606106fcc57c430b8"
+  "source_sha256": "f3d5e8efc0ceece6919f332066a5e67da86e83dccaaea16280ecdcd43ec46a8e"
 }

@@ -1,17 +1,27 @@
 #include "video-settings.h"
 #include "renderer/renderer.h"
 #include "render/post-fx.h"
+#include "debug/structured-log.h"
 
 #include <cstdio>
 #include <fstream>
 #include <filesystem>
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <nlohmann/json.hpp>
 #include "config/runtime-paths.h"
 
 using json = nlohmann::json;
 
 extern Renderer* gRenderer;
+
+// R-AGENT-WINDOW-01: this policy belongs to the process, not the profile.
+static bool agentWindowed()
+{
+    const char* value = std::getenv("MIMITA_AGENT_WINDOWED");
+    return value && std::strcmp(value, "1") == 0;
+}
 
 const VideoSettings::Resolution VideoSettings::kResolutions[NUM_RESOLUTIONS] = {
     {800, 600},
@@ -55,6 +65,8 @@ void VideoSettings::setResolution(int index)
 
 bool VideoSettings::setFullscreenMode(int mode)
 {
+    if (agentWindowed() && mode != static_cast<int>(FullscreenMode::Windowed))
+        return false;
     if (mode < static_cast<int>(FullscreenMode::Windowed) ||
         mode > static_cast<int>(FullscreenMode::BorderlessFullFrameStretched)) {
         printf("[VIDEO] Invalid fullscreen mode: %d (must be 0-6)\n", mode);
@@ -96,12 +108,29 @@ void VideoSettings::setVSync(bool on)
 
 void VideoSettings::apply()
 {
+    if (agentWindowed()) mFullscreenMode = FullscreenMode::Windowed;
     if (!gRenderer || !gRenderer->window)
     {
         printf("[VIDEO] Cannot apply: no window\n");
         return;
     }
-    mFullscreenMode = gRenderer->applyVideoMode(width(), height(), mFullscreenMode);
+    const FullscreenMode requested = mFullscreenMode;
+    mFullscreenMode = gRenderer->applyVideoMode(width(), height(), requested);
+    // R-FULLFRAME-01: verify the game-owned policy against the applied window
+    // result and scene size whenever video settings are applied.
+    const bool wholeFrame = fullscreenModeStretchesWholeFrame(mFullscreenMode);
+    const bool matches = mFullscreenMode == requested &&
+        (!wholeFrame || (gRenderer->sceneWidth == 1024 && gRenderer->sceneHeight == 768));
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Rendering, StructuredLevel::Important,
+        "video.presentation.policy", "video", "applied video presentation policy", 0,
+        nlohmann::json{{"requested_mode", static_cast<int>(requested)},
+            {"applied_mode", static_cast<int>(mFullscreenMode)},
+            {"agent_windowed", agentWindowed()},
+            {"whole_frame", wholeFrame}, {"scene_width", gRenderer->sceneWidth},
+            {"scene_height", gRenderer->sceneHeight}, {"output_width", gRenderer->width},
+            {"output_height", gRenderer->height}, {"matches", matches}},
+        __FILE__, __LINE__, __FUNCTION__);
     // applyVideoMode may reset the driver swap interval; restore the config.
     gRenderer->setVSync(mVSync);
     PostFX::instance().initFBO(gRenderer->sceneWidth, gRenderer->sceneHeight);
@@ -170,6 +199,7 @@ void VideoSettings::load()
 
 void VideoSettings::save()
 {
+    if (agentWindowed()) return;
     const std::string path = MimitaPaths::profilePath("video-settings.json");
 
     json j;

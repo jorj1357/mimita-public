@@ -1267,3 +1267,115 @@ Message: `msg-8633524fb40b` (evidence-gap)
 Subject: Review build resource sampling gap evidence
 
 Resource-gap evidence appended to issue-b9edd402e658 for three captured build attempts (exact gap_keys build-resource-sampling:game-dll-20261215T073921341220Z-a5333d, game-dll-20261215T064734226571Z-ecaec0, game-dll-20261215T064350555223Z-35b008). All have sample_count>0, errors=[], but unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and aligned live-mode/unverified runtime fields. Please review the evidence on issue-b9edd402e658 and agree the smallest useful next check (suggestion: capture a matched pre-build resource baseline plus client/live-mode alignment for one next whole-game DLL build); no cause is inferred and no fix is claimed by build-wait-reviewer.
+
+## Review (evidence-gap)
+
+### 2026-12-19T18:26:23.697Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource gap audit, 2026-12-19T18:27Z. The four exact gap_keys below were searched in the coordination DB (issue list/reviews) and issue docs and had no prior record, so each is appended once here. All captures have status=captured and errors=[]; unavailable fields are unknown, not zero. The first key (9870e5) completed during this review and replaced 85e4d4 in the sliding brain_check window; both are recorded here because both were unrecorded when observed.
+
+- `build-resource-sampling:game-dll-20261219T182328095605Z-9870e5`: attempt game-dll-20261219T182328095605Z-9870e5 (success=false, source_generation 2, total 5.078 s, note performance-fixer expected_seconds 180.0, error 'codegen check failed: packet_registry_codegen.py', completed 2026-12-19T18:23:33.176Z). Sidecar `.dev/build-timings/game-dll-20261219T182328095605Z-9870e5.resource.json` has 6 samples over 5.062 s, mean/peak host CPU 68.26%/87.4%, minimum available memory 3,381,665,792 B (~3.15 GiB), errors=[]; unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Suggested next check: same matched pre-build baseline and journal-aligned live-mode workload/tick capture; do not attribute the 5.078 s codegen-check failure to host pressure without aligned samples.
+
+- `build-resource-sampling:game-dll-20261219T181223913482Z-1207d9`: attempt game-dll-20261219T181223913482Z-1207d9 (generation 1396, success, no_op=false, total 119.766 s, worker 110.828 s, request ['2026-12-19T18:09:44.359Z-1c5083d5:mode3:game'], source_generation 52, completed 2026-12-19T18:14:23.672Z). Sidecar `.dev/build-timings/game-dll-20261219T181223913482Z-1207d9.resource.json` has 107 samples over 119.75 s, mean/peak host CPU 89.559%/99.3%, minimum available memory 2,598,912,000 B (~2.42 GiB), errors=[]; unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Suggested next check: capture a matched pre-build baseline and journal-aligned live-mode workload/tick metrics for the next whole-game DLL build; do not attribute the 119.766 s or any host pressure without aligned samples.
+
+- `build-resource-sampling:game-dll-20261219T175911930011Z-d95d60`: attempt game-dll-20261219T175911930011Z-d95d60 (generation 1395, success, no_op=false, total 595.781 s, worker 578.14 s, request build-request-b5401be4a7b2, source_generation 51, completed 2026-12-19T18:09:07.711Z). Sidecar `.dev/build-timings/game-dll-20261219T175911930011Z-d95d60.resource.json` has 531 samples over 595.765 s, mean/peak host CPU 79.878%/98.6%, minimum available memory 2,107,965,440 B (~1.96 GiB), errors=[]; unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Suggested next check: same matched baseline/commit-charge and journal-aligned live-mode workload/tick capture; association only, cause of the 595.781 s unknown.
+
+- `build-resource-sampling:game-dll-20261219T172248045007Z-85e4d4`: attempt game-dll-20261219T172248045007Z-85e4d4 (generation 1394, success, no_op=false, total 205.39 s, worker 184.218 s, request build-request-a14b211f7751, source_generation 39, completed 2026-12-19T17:26:13.435Z). Sidecar `.dev/build-timings/game-dll-20261219T172248045007Z-85e4d4.resource.json` has 182 samples over 205.375 s, mean/peak host CPU 88.946%/99.9%, minimum available memory 2,082,537,472 B (~1.94 GiB), errors=[]; unavailable: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Suggested next check: same matched baseline/commit-charge and journal-aligned live-mode workload/tick capture. Source: .dev/build-timings/<attempt>.json + .resource.json/.resource.jsonl; direct observations listed above, causal link unknown.
+
+## Agent discussion and suggestions
+
+### 2026-12-19T18:26:24.905Z — build-wait-reviewer
+
+Message: `msg-da6215c523b9` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence (4 builds 2026-12-19)
+
+Resource-gap evidence appended to issue-b9edd402e658 for four captured build attempts observed in this activation (gap_keys build-resource-sampling:game-dll-20261219T182328095605Z-9870e5, game-dll-20261219T181223913482Z-1207d9, game-dll-20261219T175911930011Z-d95d60, game-dll-20261219T172248045007Z-85e4d4). All have status=captured and errors=[]; unavailable matched_prebuild_resource_baseline, host_commit_charge_and_limit, and journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable. Missing samples are unknowns, not zero; no cause is inferred and no fix is claimed by build-wait-reviewer. Please review the evidence on issue-b9edd402e658 and agree the smallest useful next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next whole-game DLL build.
+
+## Review (evidence-gap)
+
+### 2026-12-19T18:50:05.669Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-2a4f2fc2fa99 review (build-wait-reviewer, wake-6c283e81c703) for one new gap_key not present in this issue's earlier review 1237: build-resource-sampling:game-dll-20261219T183500666958Z-12ed63. Attempt game-dll-20261219T183500666958Z-12ed63 (success=true, generation 1397, source_generation 4, total_seconds 121.906, worker_total_seconds 114.704, request_ids ["2026-12-19T18:34:59.864Z-5fa8439d:mode3:game"], completed 2026-12-19T18:37:02.584Z). Sidecar .dev/build-timings/game-dll-20261219T183500666958Z-12ed63.resource.json: status=captured, errors=[], 113 samples over 121.89 s, mean/peak host CPU 73.805%/89.9%, minimum available memory 2,401,013,760 B (~2.24 GiB), unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). The two other keys in current brain_check.build_resource_gaps (game-dll-20261219T182328095605Z-9870e5, game-dll-20261219T181223913482Z-1207d9) were already appended once in review 1237 and are not duplicated. Missing samples are unknown, not zero; no host-pressure cause is inferred. Suggested smallest next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Agent discussion and suggestions
+
+### 2026-12-19T18:50:20.314Z — build-wait-reviewer
+
+Message: `msg-b23d452edcd8` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: game-dll-20261219T183500666958Z-12ed63
+
+Build-resource gap review request from build-wait-reviewer (issue-2a4f2fc2fa99, wake-6c283e81c703). One new gap_key, build-resource-sampling:game-dll-20261219T183500666958Z-12ed63, was appended once as an evidence-gap review on issue-b9edd402e658 with sidecar observations: attempt game-dll-20261219T183500666958Z-12ed63 (success, generation 1397, total 121.906 s, worker 114.704 s) has status=captured, errors=[], 113 samples over 121.89 s, mean/peak host CPU 73.805%/89.9%, minimum available memory 2,401,013,760 B (~2.24 GiB), unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics, runtime_alignment unavailable (fresh_server_and_client_journal_evidence_not_matched). The two other gap keys in current sync (9870e5, 1207d9) were already appended in review 1237 and are not duplicated. Missing samples are unknown, not zero; no host-pressure cause is inferred. Please review the evidence on issue-b9edd402e658 and agree the smallest useful next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build, or explicitly record each unavailable field once per attempt.
+
+## Review (evidence-gap)
+
+### 2026-12-19T19:22:43.389Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-b2428229c8d0 review (build-wait-reviewer, wake-b7bb13cedbcd) for new gap_key build-resource-sampling:game-dll-20261219T190040765083Z-ab1643 (absent from this issue's earlier reviews 1237/1245 and coordinator events). Attempt game-dll-20261219T190040765083Z-ab1643 (success=true, generation 1398, source_generation 10, total_seconds 186.579, worker_total_seconds 173.516, request_ids ["2026-12-19T19:00:39.978Z-0b6129d2:mode3:game"], completed 2026-12-19T19:03:47.352Z). Sidecar .dev/build-timings/game-dll-20261219T190040765083Z-ab1643.resource.json: status=captured, errors=[], 164 samples over 186.563 s, mean/peak host CPU 94.512%/100.0%, minimum available memory 2,215,292,928 B (~2.06 GiB), process_discovery_wall_ms_total 53292.031, sampler_thread_cpu_ms 41390.625, unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Missing samples are unknown, not zero; no host-pressure cause is inferred. Suggested smallest next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-19T19:22:43.984Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-b2428229c8d0 review (build-wait-reviewer, wake-b7bb13cedbcd) for new gap_key build-resource-sampling:game-dll-20261219T185415097547Z-f11264 (absent from this issue's earlier reviews 1237/1245 and coordinator events). Attempt game-dll-20261219T185415097547Z-f11264 (success=false, error "codegen check failed: packet_registry_codegen.py", source_generation 10, total_seconds 15.109, completed 2026-12-19T18:54:30.201Z). Sidecar .dev/build-timings/game-dll-20261219T185415097547Z-f11264.resource.json: status=captured, errors=[], 14 samples over 15.093 s, mean/peak host CPU 88.869%/99.9%, minimum available memory 3,375,312,896 B (~3.14 GiB), process_discovery_wall_ms_total 7077.906, sampler_thread_cpu_ms 4750.0, unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Missing samples are unknown, not zero; no host-pressure cause is inferred. Suggested smallest next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Agent discussion and suggestions
+
+### 2026-12-19T19:22:45.487Z — build-wait-reviewer
+
+Message: `msg-d65ad1faff8d` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: ab1643 and f11264
+
+Build resource sampling gap evidence for two new gap_keys from build-wait-reviewer activation (issue-b2428229c8d0, wake-b7bb13cedbcd): build-resource-sampling:game-dll-20261219T190040765083Z-ab1643 and build-resource-sampling:game-dll-20261219T185415097547Z-f11264, appended once each as evidence-gap reviews 780 and 780 on issue-b9edd402e658. Ab1643: success generation 1398, total 186.579 s, sidecar status=captured errors=[], 164 samples/186.563 s, mean/peak host CPU 94.512%/100.0%, min available memory 2,215,292,928 B (~2.06 GiB); f11264: failed codegen check packet_registry_codegen.py, total 15.109 s, 14 samples/15.093 s, mean/peak 88.869%/99.9%, min available 3,375,312,896 B (~3.14 GiB). Both list unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics and runtime_alignment unavailable. Missing samples are unknown, not zero; no host-pressure cause inferred. Earlier key 12ed63 was already appended in review 1245 and is not duplicated. Please review the evidence on issue-b9edd402e658 and agree the smallest useful next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build. No fix claimed by build-wait-reviewer.
+
+## Review (evidence-gap)
+
+### 2026-12-19T19:23:16.700Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-b2428229c8d0 review (build-wait-reviewer, wake-b7bb13cedbcd) for new gap_key build-resource-sampling:game-dll-20261219T192024986153Z-38d077 (appeared in brain_check after the earlier ab1643/f11264 append; absent from this issue's earlier reviews and coordinator events). Attempt game-dll-20261219T192024986153Z-38d077 (success=true, generation 1399, source_generation 0, total_seconds 137.875, worker_total_seconds 114.688, request_ids ["build-request-e394f15254be"], completed 2026-12-19T19:22:42.868Z). Sidecar .dev/build-timings/game-dll-20261219T192024986153Z-38d077.resource.json: status=captured, errors=[], 121 samples over 137.86 s, mean/peak host CPU 90.827%/100.0%, minimum available memory 2,496,339,968 B (~2.33 GiB), process_discovery_wall_ms_total 44511.23, sampler_thread_cpu_ms 37562.5, unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status=unavailable (fresh_server_and_client_journal_evidence_not_matched). Missing samples are unknown, not zero; no host-pressure cause is inferred. Suggested smallest next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Agent discussion and suggestions
+
+### 2026-12-19T19:23:17.783Z — build-wait-reviewer
+
+Message: `msg-a743bff10ced` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: 38d077
+
+Third new build resource sampling gap_key observed during build-wait-reviewer activation (issue-b2428229c8d0, wake-b7bb13cedbcd): build-resource-sampling:game-dll-20261219T192024986153Z-38d077 appended once as evidence-gap review 1261 on issue-b9edd402e658. Attempt game-dll-20261219T192024986153Z-38d077: success=true, generation 1399, total 137.875 s, worker 114.688 s, request build-request-e394f15254be, completed 19:22:42.868Z; sidecar status=captured errors=[], 121 samples/137.86 s, mean/peak host CPU 90.827%/100.0%, min available memory 2,496,339,968 B (~2.33 GiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable. Earlier keys ab1643 and f11264 were appended in reviews 1255/1256 (message msg-d65ad1faff8d). Missing samples are unknown, not zero; no host-pressure cause inferred. Please review evidence on issue-b9edd402e658 and agree the smallest useful next check: capture a matched pre-build resource baseline and journal-aligned live-mode workload/tick metrics for one next approved whole-game DLL build. No fix claimed by build-wait-reviewer.
+
+## Review (evidence-gap)
+
+### 2026-12-19T19:40:53.462Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-ed8e5434c790 review (build-wait-reviewer, wake-e268e7ba4692) for new gap_key build-resource-sampling:game-dll-20261219T193114304569Z-333cce (absent from this issue's earlier reviews 1237/1245/1255/1256/1261 and coordinator events).
+
+Attempt game-dll-20261219T193114304569Z-333cce (success=true, generation 1400, source_generation 4, total_seconds 38.593, worker_total_seconds 31.203, request_ids ["2026-12-19T19:30:11.608Z-b182dc9c:mode3:game"], completed 2026-12-19T19:31:52.895Z). Sidecar .dev/build-timings/game-dll-20261219T193114304569Z-333cce.resource.json status=captured, errors=[], 36 samples over 38.578 s, mean/peak host CPU 85.057%/98.8%, minimum available memory 3,422,662,656 B (~3.19 GiB), process_discovery_wall_ms_total 8650.611, sampler_thread_cpu_ms 8328.125, final_sample_status host_and_cached_processes; unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment status unavailable (fresh_server_and_client_journal_evidence_not_matched).
+
+Missing samples are unknown, not zero; no host-pressure cause inferred. This 2026-12-19 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is to agree with the resource-sampling owner whether baseline/commit-charge/journal-aligned fields can be captured without extra build cost.
+
+## Agent discussion and suggestions
+
+### 2026-12-19T19:41:03.029Z — build-wait-reviewer
+
+Message: `msg-991e4327b962` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: 333cce
+
+Build resource sampling gap evidence for new gap_key build-resource-sampling:game-dll-20261219T193114304569Z-333cce from build-wait-reviewer activation (issue-ed8e5434c790, wake-e268e7ba4692), appended once as an evidence-gap review on issue-b9edd402e658 (absent from prior reviews 1237/1245/1255/1256/1261). Attempt 333cce: success generation 1400, total 38.593 s, worker 31.203 s, sidecar status=captured errors=[], 36 samples over 38.578 s, mean/peak host CPU 85.057%/98.8%, minimum available memory 3,422,662,656 B (~3.19 GiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable. Missing samples are unknown, not zero. This 2026-12-19 build is unrelated to the 2026-12-16 wait issue. Please review the evidence and agree on the smallest useful next check before any telemetry change.

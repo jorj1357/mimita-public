@@ -18,6 +18,10 @@
 #include <vector>
 #include <fstream>
 #include <filesystem>
+
+// Rule R-PERF-SCOPE-THREAD-01: frame scope capture is owned by the thread
+// that begins the frame, even when a listen-server thread shares the process.
+void perfBindScopeThreadToCurrent();
 #include <cstdlib>
 #ifdef _WIN32
 #include <windows.h>
@@ -472,6 +476,7 @@ static void finalizeFrameAccounting(PerfState& s)
 
 void Perf::beginFrame()
 {
+    perfBindScopeThreadToCurrent();
     static bool budgetConfigLoaded = false;
     if (!budgetConfigLoaded) {
         perfLoadBudgetConfig();

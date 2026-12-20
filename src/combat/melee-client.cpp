@@ -1535,3 +1535,4 @@ uint32_t currentActionRevision()
 }
 
 } // namespace MimitaMelee
+// Cache repair 2026-12-19: forced rebuild against the current npc.h layout (issue-b3d7a9a0efb8).

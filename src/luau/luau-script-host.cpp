@@ -45,7 +45,9 @@
 #include <commdlg.h>
 #endif
 
+#include "Luau/BytecodeBuilder.h"
 #include "Luau/Compiler.h"
+#include "Luau/ParseResult.h"
 #include "lua.h"
 #include "lualib.h"
 
@@ -87,6 +89,7 @@
 #include "npc/npc.h"
 #include "npc/npc-behavior.h"
 #include "npc/npc-internal.h"
+#include "npc/npc-template-runtime.h"
 #include "network/actor-lifecycle.h"
 #include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
@@ -135,6 +138,95 @@ std::string extractLine(const std::string& message)
             return message.substr(i + 1, j - i - 1);
     }
     return {};
+}
+
+std::string extractColumn(const std::string& message)
+{
+    // Match the shared message shape "path:line:column: ..." so compile
+    // diagnostics can surface the exact authored column when available.
+    for (std::size_t i = 0; i + 1 < message.size(); ++i)
+    {
+        if (message[i] != ':' || message[i + 1] < '0' || message[i + 1] > '9')
+            continue;
+        std::size_t j = i + 1;
+        while (j < message.size() && message[j] >= '0' && message[j] <= '9')
+            ++j;
+        if (j >= message.size() || message[j] != ':')
+            continue;
+        std::size_t k = j + 1;
+        if (k >= message.size() || message[k] < '0' || message[k] > '9')
+            continue;
+        std::size_t m = k;
+        while (m < message.size() && message[m] >= '0' && message[m] <= '9')
+            ++m;
+        if (m == message.size() || message[m] == ':' ||
+            std::isspace(static_cast<unsigned char>(message[m])))
+            return message.substr(k, m - k);
+    }
+    return {};
+}
+
+struct LuauCompileOutcome
+{
+    bool ok = false;
+    std::string bytecode;
+    std::string error;
+    int line = 0;
+    int column = 0;
+};
+
+LuauCompileOutcome compileLuauSource(const std::string& source,
+                                     const std::string& chunkName,
+                                     const std::string& path)
+{
+    LuauCompileOutcome out;
+    const std::string display = path.empty() ? chunkName : path;
+    auto fail = [&](int line, int column, const std::string& message) {
+        out.line = std::max(1, line);
+        out.column = std::max(1, column);
+        out.error = display + ":" + std::to_string(out.line) + ":" +
+            std::to_string(out.column) + ": " + message;
+        return out;
+    };
+    try
+    {
+        Luau::BytecodeBuilder builder;
+        Luau::compileOrThrow(builder, source);
+        out.bytecode = builder.getBytecode();
+        if (out.bytecode.empty())
+            return fail(1, 1, "Luau compiler produced no bytecode");
+        out.ok = true;
+        return out;
+    }
+    catch (const Luau::ParseErrors& errors)
+    {
+        const auto& list = errors.getErrors();
+        if (!list.empty())
+        {
+            const auto& first = list.front();
+            const auto& begin = first.getLocation().begin;
+            return fail(static_cast<int>(begin.line) + 1,
+                        static_cast<int>(begin.column) + 1,
+                        first.what());
+        }
+        return fail(1, 1, errors.what());
+    }
+    catch (const Luau::ParseError& error)
+    {
+        const auto& begin = error.getLocation().begin;
+        return fail(static_cast<int>(begin.line) + 1,
+                    static_cast<int>(begin.column) + 1, error.what());
+    }
+    catch (const Luau::CompileError& error)
+    {
+        const auto& begin = error.getLocation().begin;
+        return fail(static_cast<int>(begin.line) + 1,
+                    static_cast<int>(begin.column) + 1, error.what());
+    }
+    catch (const std::exception& failure)
+    {
+        return fail(1, 1, failure.what());
+    }
 }
 
 std::string trimCopy(std::string value)
@@ -576,6 +668,10 @@ struct Script
 
     std::size_t memoryUsed = 0;
     std::size_t memoryMax = kScriptMemoryCap;
+    std::size_t memoryDeniedBytes = 0;
+    bool memoryExceeded = false;
+    bool budgetExceeded = false;
+    std::uint64_t execStartedMs = 0;
     std::uint64_t safepoints = 0;
     std::uint64_t safepointMax = kScriptSafepointCap;
 
@@ -661,7 +757,11 @@ void* boundedAllocator(void* userdata, void* pointer, std::size_t oldSize,
     const std::size_t retained = script->memoryUsed
         - std::min(script->memoryUsed, pointer ? oldSize : 0);
     if (newSize > script->memoryMax - std::min(script->memoryMax, retained))
+    {
+        script->memoryExceeded = true;
+        script->memoryDeniedBytes = newSize;
         return nullptr;
+    }
     void* replacement = std::realloc(pointer, newSize);
     if (replacement)
         script->memoryUsed = retained + newSize;
@@ -674,7 +774,10 @@ void interruptThunk(lua_State* state, int)
     if (!script)
         return;
     if (++script->safepoints > script->safepointMax)
+    {
+        script->budgetExceeded = true;
         luaL_error(state, "script exceeded its execution budget");
+    }
 }
 
 std::string stackMessage(lua_State* state)
@@ -944,6 +1047,10 @@ void finishPendingMigration(Script& script)
         lua_settable(script.state, -3);
     }
     script.safepoints = 0;
+    script.budgetExceeded = false;
+    script.memoryExceeded = false;
+    script.memoryDeniedBytes = 0;
+    script.execStartedMs = steadyNowMs();
     t_script = &script;
     const int status = lua_pcall(script.state, 2, 1, 0);
     t_script = nullptr;
@@ -1467,7 +1574,7 @@ int api_log_info(lua_State* L)
         return 0;
     const char* text = luaL_checkstring(L, 1);
     emitScript(*script, "luau.script.print", "print", text,
-               StructuredLevel::Verbose);
+               StructuredLevel::Important); // R-CODE-EXPLORER-OUTPUT-01
     return 0;
 }
 
@@ -2120,17 +2227,41 @@ int api_actor_spawn(lua_State* L)
     }
     // A role is resolved through the same registry native disasters use. The
     // role owns the derived health/team/avatar/movement/starting loadout; the
-    // caller can still override hp/loadout/weapon explicitly.
-    const std::string roleId =
+    // caller can still override hp/loadout/weapon explicitly. An authored
+    // template (map NpcPreset) can supply the role and template-owned defaults.
+    std::string roleId =
         fieldString(L, 1, "role",
                     fieldString(L, 1, "preset", "")).substr(0, 64);
+    const std::string templateId =
+        fieldString(L, 1, "template",
+                    fieldString(L, 1, "npc_template", "")).substr(0, 64);
+    MimitaNpcTemplate::TemplateData npcTemplate;
+    bool hasTemplate = false;
+    if (!templateId.empty())
+    {
+        const bool templateFound =
+            MimitaNpcTemplate::findTemplate(templateId, npcTemplate);
+        if (!templateFound || !npcTemplate.enabled)
+        {
+            emitEffect(*script, "luau.actor.spawn.rejected",
+                       json{{"name", fieldString(L, 1, "name", "luau_npc")},
+                            {"template", templateId},
+                            {"reason", templateFound
+                                ? "template_disabled" : "unknown_template"}});
+            lua_pushinteger(L, 0);
+            return 1;
+        }
+        hasTemplate = true;
+        if (roleId.empty())
+            roleId = npcTemplate.roleId;
+    }
     const MatchRoleDefinition* role = roleId.empty()
         ? nullptr : MatchRoleRegistry::instance().get(roleId);
     if (!roleId.empty() && !role)
     {
         emitEffect(*script, "luau.actor.spawn.rejected",
                    json{{"name", fieldString(L, 1, "name", "luau_npc")},
-                        {"role", roleId},
+                        {"role", roleId}, {"template", templateId},
                         {"reason", "unknown_role"}});
         lua_pushinteger(L, 0);
         return 1;
@@ -2177,6 +2308,10 @@ int api_actor_spawn(lua_State* L)
         npc->behaviorProfileId = behavior;
         npc->behavior = resolveNpcBehavior(behavior);
         npcApplyBehaviorDifficulty(*npc);
+        // The hot NPC behavior module reads tuning.aggression; propagate the
+        // authored profile aggression so zero-aggression idle stays idle.
+        if (npc->behavior.active && npc->behavior.aggression >= 0.0f)
+            npc->tuning.aggression = npc->behavior.aggression;
     }
     const int hp = static_cast<int>(fieldNumber(L, 1, "hp", 0.0));
     if (hp > 0)
@@ -2217,6 +2352,37 @@ int api_actor_spawn(lua_State* L)
             npcApplyLoadout(*npc, {role->startingWeapon},
                             role->startingWeapon);
     }
+    if (hasTemplate)
+    {
+        // R-NPC-TEMPLATE-UPDATE-01 / R-NPC-IDLE-ANIM-01: template fields own
+        // the spawn identity for this instance; existing actors keep their ID
+        // and binding revision for future-mode updates.
+        if (!npcTemplate.appearance.empty())
+        {
+            npc->avatarName = npcTemplate.appearance;
+            npc->avatarIsPlaceholder = false;
+        }
+        if (!npcTemplate.movementProfile.empty())
+            npc->movementProfileId = npcTemplate.movementProfile;
+        MimitaNpcTemplate::Binding binding;
+        binding.actorId = id;
+        binding.templateId = npcTemplate.id;
+        binding.revision = npcTemplate.revision;
+        binding.avatar = npc->avatarName;
+        binding.animation = npcTemplate.animation;
+        MimitaNpcTemplate::bindActor(binding);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "npc.template.spawned", std::to_string(id),
+            "NPC instance spawned from authored template revision", 0,
+            json{{"actor", id}, {"name", name},
+                 {"template", npcTemplate.id},
+                 {"template_revision", npcTemplate.revision},
+                 {"update_mode", npcTemplate.updateMode},
+                 {"avatar", npc->avatarName},
+                 {"animation", npcTemplate.animation}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     if (Npcs* npcs = activeNpcs())
         MimitaNet::admitServerNpc(*npcs, *npc, "luau.actor.spawn");
     emitEffect(*script, "luau.actor.spawn",
@@ -2228,6 +2394,10 @@ int api_actor_spawn(lua_State* L)
                     {"hp", npc->body.currentHp},
                     {"max_hp", npc->body.maxHp},
                     {"avatar", npc->avatarName},
+                    {"template", hasTemplate ? npcTemplate.id : std::string()},
+                    {"template_revision", hasTemplate ? npcTemplate.revision : 0},
+                    {"template_update_mode", hasTemplate ? npcTemplate.updateMode : std::string()},
+                    {"animation", hasTemplate ? npcTemplate.animation : std::string()},
                     {"x", position.x}, {"y", position.y}, {"z", position.z}});
     lua_pushinteger(L, static_cast<lua_Integer>(id));
     return 1;
@@ -2253,6 +2423,7 @@ int api_actor_remove(lua_State* L)
     if (system)
     {
         system->destroySelected({static_cast<std::uint32_t>(id)});
+        MimitaNpcTemplate::unbindActor(static_cast<std::uint32_t>(id));
         removed = true;
     }
     emitEffect(*script, "luau.actor.remove",
@@ -2876,6 +3047,12 @@ int api_log_error(lua_State* L)
     return 0;
 }
 
+// R-NPC-GOAL-01: bounded authored-goal lifetime and unique decision identity.
+// The host rejects malformed requests visibly; the native NpcSystem owns
+// arbitration/acceptance and reports the movement outcome.
+static std::atomic<std::uint64_t> gNpcGoalDecisionSerial{1};
+constexpr double kMaxScriptGoalSeconds = 600.0;
+
 int api_npc_request_goal(lua_State* L)
 {
     Script* script = t_script;
@@ -2886,6 +3063,16 @@ int api_npc_request_goal(lua_State* L)
         ? static_cast<NpcSystem*>(t_runtime->tick->npcSystem) : nullptr;
     if (!system)
         return 0;
+    const std::uint32_t callTick = capabilityTick();
+    auto reject = [&](const char* reasonCode, const std::string& reason,
+                      int actor = 0) {
+        emitEffect(*script, "luau.world.npc_goal.rejected",
+                   json{{"accepted", false}, {"reason_code", reasonCode},
+                        {"reason", reason}, {"actor", actor},
+                        {"tick", callTick}});
+        lua_pushinteger(L, 0);
+        return 1;
+    };
 
     NpcGoal goal;
     const std::string kind = fieldString(L, 2, "kind", "reach");
@@ -2894,20 +3081,57 @@ int api_npc_request_goal(lua_State* L)
     else if (kind == "flee") goal.kind = NpcGoalKind::FleeActor;
     else if (kind == "los") goal.kind = NpcGoalKind::ReachLineOfSight;
     else if (kind == "explore") goal.kind = NpcGoalKind::Explore;
-    else goal.kind = NpcGoalKind::ReachPosition;
-    goal.targetPos = fieldVec3(L, 2, "x", "y", "z", glm::vec3(0.0f));
-    goal.targetActorId = static_cast<std::uint32_t>(
-        fieldNumber(L, 2, "actor_id", 0.0));
-    goal.tolerance = static_cast<float>(fieldNumber(L, 2, "tolerance", 1.0));
-    goal.desiredDistance = static_cast<float>(
-        fieldNumber(L, 2, "desired_distance", 0.0));
+    else if (kind == "reach") goal.kind = NpcGoalKind::ReachPosition;
+    else return reject("invalid_kind", "unknown goal kind " + kind);
+    const double rawX = fieldNumber(L, 2, "x", 0.0);
+    const double rawY = fieldNumber(L, 2, "y", 0.0);
+    const double rawZ = fieldNumber(L, 2, "z", 0.0);
+    if (!std::isfinite(rawX) || !std::isfinite(rawY) || !std::isfinite(rawZ))
+        return reject("invalid_position", "goal position must be finite");
+    goal.targetPos = glm::vec3(static_cast<float>(rawX),
+                               static_cast<float>(rawY),
+                               static_cast<float>(rawZ));
+    const double rawActor = fieldNumber(L, 2, "actor_id", 0.0);
+    if (!std::isfinite(rawActor) || rawActor < 0.0)
+        return reject("invalid_actor", "target actor_id must be non-negative");
+    goal.targetActorId = static_cast<std::uint32_t>(rawActor);
+    const double rawTolerance = fieldNumber(L, 2, "tolerance", 1.0);
+    const double rawDistance = fieldNumber(L, 2, "desired_distance", 0.0);
+    if (!std::isfinite(rawTolerance) || rawTolerance < 0.0)
+        return reject("invalid_tolerance",
+                      "tolerance must be finite and non-negative");
+    if (!std::isfinite(rawDistance) || rawDistance < 0.0)
+        return reject("invalid_distance",
+                      "desired_distance must be finite and non-negative");
+    goal.tolerance = static_cast<float>(rawTolerance);
+    goal.desiredDistance = static_cast<float>(rawDistance);
+    const double seconds = fieldNumber(L, 2, "duration_seconds", 5.0);
+    if (!std::isfinite(seconds) || seconds <= 0.0 ||
+        seconds > kMaxScriptGoalSeconds)
+        return reject("invalid_duration", "duration_seconds must be in (0, 600]");
     const int ticks = std::max(1, static_cast<int>(std::lround(
-        fieldNumber(L, 2, "duration_seconds", 5.0) * kSecondsToTicks)));
+        seconds * kSecondsToTicks)));
 
-    int applied = 0;
+    struct Accepted { std::uint32_t actor; std::uint64_t decisionId; };
+    std::vector<Accepted> accepted;
     auto request = [&](std::uint32_t id) {
-        if (system->requestGoal(id, goal, ticks))
-            ++applied;
+        const std::uint64_t decisionId =
+            gNpcGoalDecisionSerial.fetch_add(1, std::memory_order_relaxed);
+        NpcScriptGoalOrigin origin;
+        origin.decisionId = decisionId;
+        origin.scriptId = script->id;
+        origin.sourceHash = script->hash;
+        origin.requestTick = callTick;
+        if (id != 0 && npcRequestScriptGoal(*system, id, goal, ticks, origin))
+        {
+            accepted.push_back({id, decisionId});
+            return;
+        }
+        emitEffect(*script, "luau.world.npc_goal.rejected",
+                   json{{"actor", id}, {"decision_id", decisionId},
+                        {"accepted", false}, {"reason_code", "unknown_actor"},
+                        {"reason", "no living NPC with this actor id"},
+                        {"kind", kind}, {"tick", callTick}});
     };
     if (lua_istable(L, 1))
     {
@@ -2924,9 +3148,23 @@ int api_npc_request_goal(lua_State* L)
     {
         request(static_cast<std::uint32_t>(lua_tointeger(L, 1)));
     }
-    emitEffect(*script, "luau.world.npc_goal",
-               json{{"count", applied}, {"kind", kind}, {"ticks", ticks}});
-    lua_pushinteger(L, applied);
+    for (const Accepted& item : accepted)
+    {
+        emitEffect(*script, "luau.world.npc_goal",
+                   json{{"actor", item.actor},
+                        {"actor_id", item.actor},
+                        {"decision_id", item.decisionId},
+                        {"accepted", true},
+                        {"count", accepted.size()},
+                        {"kind", kind},
+                        {"ticks", ticks},
+                        {"x", rawX}, {"y", rawY}, {"z", rawZ},
+                        {"tolerance", rawTolerance},
+                        {"desired_distance", rawDistance},
+                        {"target_actor", goal.targetActorId},
+                        {"tick", callTick}});
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(accepted.size()));
     return 1;
 }
 
@@ -2958,6 +3196,165 @@ int api_npc_clear_goal(lua_State* L)
         clear(static_cast<std::uint32_t>(lua_tointeger(L, 1)));
     }
     emitEffect(*script, "luau.world.npc_goal_cleared", json{{"count", cleared}});
+    lua_pushinteger(L, cleared);
+    return 1;
+}
+
+// R-NPC-MOVE-01: bounded raw NPC movement input from server Luau. The host
+// validates/normalizes the request and emits one accepted row per actor with a
+// unique decision_id; the native NpcSystem owns arbitration, application and
+// the one-shot outcome/distance record.
+static std::atomic<std::uint64_t> gNpcMoveInputDecisionSerial{1};
+constexpr double kMaxScriptMoveInputSeconds = 30.0;
+
+int api_npc_set_move_input(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "npc.set_move_input") ||
+        !requireCapability(*script, "npc.set_move_input"))
+        return 0;
+    NpcSystem* system = (t_runtime && t_runtime->tick && t_runtime->tick->npcSystem)
+        ? static_cast<NpcSystem*>(t_runtime->tick->npcSystem) : nullptr;
+    if (!system)
+        return 0;
+    const std::uint32_t callTick = capabilityTick();
+    auto reject = [&](const char* reasonCode, const std::string& reason,
+                      int actor = 0) {
+        emitEffect(*script, "luau.world.npc_move_input.rejected",
+                   json{{"accepted", false}, {"reason_code", reasonCode},
+                        {"reason", reason}, {"actor", actor},
+                        {"tick", callTick}});
+        lua_pushinteger(L, 0);
+        return 1;
+    };
+    if (!lua_istable(L, 2))
+        return reject("invalid_input", "input must be a table");
+    const double rawX = fieldNumber(L, 2, "x", 0.0);
+    const double rawY = fieldNumber(L, 2, "y", 0.0);
+    if (!std::isfinite(rawX) || !std::isfinite(rawY))
+        return reject("invalid_direction", "x and y must be finite");
+    double x = rawX;
+    double y = rawY;
+    const double len = std::sqrt(x * x + y * y);
+    if (len > 1.0)
+    {
+        x /= len;
+        y /= len;
+    }
+    else if (len <= 0.0005)
+    {
+        x = 0.0;
+        y = 0.0;
+    }
+    const bool jump = fieldBool(L, 2, "jump", false);
+    const bool dash = fieldBool(L, 2, "dash", false);
+    const bool downDash = fieldBool(L, 2, "down_dash", false);
+    const bool sprint = fieldBool(L, 2, "sprint", false);
+    const bool crouch = fieldBool(L, 2, "crouch", false);
+    const double seconds = fieldNumber(L, 2, "duration_seconds", 2.0);
+    if (!std::isfinite(seconds) || seconds <= 0.0 ||
+        seconds > kMaxScriptMoveInputSeconds)
+        return reject("invalid_duration",
+                      "duration_seconds must be in (0, 30]");
+    const int ticks = std::max(1, static_cast<int>(std::lround(
+        seconds * kSecondsToTicks)));
+
+    struct Accepted { std::uint32_t actor; std::uint64_t decisionId; };
+    std::vector<Accepted> accepted;
+    auto request = [&](std::uint32_t id) {
+        const std::uint64_t decisionId =
+            gNpcMoveInputDecisionSerial.fetch_add(1, std::memory_order_relaxed);
+        NpcScriptMoveInputRequest req;
+        req.decisionId = decisionId;
+        req.scriptId = script->id;
+        req.sourceHash = script->hash;
+        req.requestTick = callTick;
+        req.moveX = static_cast<float>(x);
+        req.moveY = static_cast<float>(y);
+        req.jump = jump;
+        req.dash = dash;
+        req.downDash = downDash;
+        req.sprint = sprint;
+        req.crouch = crouch;
+        req.ticks = ticks;
+        if (id != 0 && npcSetScriptMoveInput(*system, id, req))
+        {
+            accepted.push_back({id, decisionId});
+            return;
+        }
+        emitEffect(*script, "luau.world.npc_move_input.rejected",
+                   json{{"actor", id}, {"decision_id", decisionId},
+                        {"accepted", false}, {"reason_code", "unknown_actor"},
+                        {"reason", "no living NPC with this actor id"},
+                        {"x", x}, {"y", y}, {"ticks", ticks},
+                        {"tick", callTick}});
+    };
+    if (lua_istable(L, 1))
+    {
+        const int count = static_cast<int>(lua_objlen(L, 1));
+        for (int i = 1; i <= count && i <= 256; ++i)
+        {
+            lua_rawgeti(L, 1, i);
+            if (lua_isnumber(L, -1))
+                request(static_cast<std::uint32_t>(lua_tointeger(L, -1)));
+            lua_pop(L, 1);
+        }
+    }
+    else if (lua_isnumber(L, 1))
+    {
+        request(static_cast<std::uint32_t>(lua_tointeger(L, 1)));
+    }
+    for (const Accepted& item : accepted)
+    {
+        emitEffect(*script, "luau.world.npc_move_input",
+                   json{{"actor", item.actor},
+                        {"actor_id", item.actor},
+                        {"decision_id", item.decisionId},
+                        {"accepted", true},
+                        {"count", accepted.size()},
+                        {"x", x}, {"y", y},
+                        {"jump", jump}, {"dash", dash},
+                        {"down_dash", downDash},
+                        {"sprint", sprint}, {"crouch", crouch},
+                        {"duration_seconds", seconds},
+                        {"ticks", ticks}, {"tick", callTick}});
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(accepted.size()));
+    return 1;
+}
+
+int api_npc_clear_move_input(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "npc.clear_move_input") ||
+        !requireCapability(*script, "npc.clear_move_input"))
+        return 0;
+    NpcSystem* system = (t_runtime && t_runtime->tick && t_runtime->tick->npcSystem)
+        ? static_cast<NpcSystem*>(t_runtime->tick->npcSystem) : nullptr;
+    if (!system)
+        return 0;
+    int cleared = 0;
+    auto clear = [&](std::uint32_t id) {
+        npcClearScriptMoveInput(*system, id);
+        ++cleared;
+    };
+    if (lua_istable(L, 1))
+    {
+        const int count = static_cast<int>(lua_objlen(L, 1));
+        for (int i = 1; i <= count && i <= 256; ++i)
+        {
+            lua_rawgeti(L, 1, i);
+            if (lua_isnumber(L, -1))
+                clear(static_cast<std::uint32_t>(lua_tointeger(L, -1)));
+            lua_pop(L, 1);
+        }
+    }
+    else if (lua_isnumber(L, 1))
+    {
+        clear(static_cast<std::uint32_t>(lua_tointeger(L, 1)));
+    }
+    emitEffect(*script, "luau.world.npc_move_input_cleared",
+               json{{"count", cleared}});
     lua_pushinteger(L, cleared);
     return 1;
 }
@@ -7953,6 +8350,8 @@ const ApiFunctionDef kApiFunctions[] = {
     {"camera", "shake", api_camera_shake},
     {"npc", "request_goal", api_npc_request_goal},
     {"npc", "clear_goal", api_npc_clear_goal},
+    {"npc", "set_move_input", api_npc_set_move_input},
+    {"npc", "clear_move_input", api_npc_clear_move_input},
     {"npc", "set_behavior", api_npc_set_behavior},
     {"npc", "set_loadout", api_npc_set_loadout},
     {"interaction", "add", api_interaction_add},
@@ -8127,6 +8526,10 @@ bool compileScript(Script& script, std::string& error)
     error.clear();
     script.memoryUsed = 0;
     script.memoryMax = kScriptMemoryCap;
+    script.memoryDeniedBytes = 0;
+    script.memoryExceeded = false;
+    script.budgetExceeded = false;
+    script.execStartedMs = 0;
     script.safepoints = 0;
     script.safepointMax = kScriptSafepointCap;
 
@@ -8149,26 +8552,16 @@ bool compileScript(Script& script, std::string& error)
     LuauAppUi::ensureScript(script.id);
     luaL_sandbox(state);
 
-    std::string bytecode;
-    try
+    const std::string chunkName = "@" + script.path;
+    const LuauCompileOutcome compiled =
+        compileLuauSource(script.source, chunkName, script.path);
+    if (!compiled.ok)
     {
-        bytecode = Luau::compile(script.source);
-    }
-    catch (const std::exception& failure)
-    {
-        error = failure.what();
+        error = compiled.error;
         lua_close(state);
         script.state = nullptr;
         return false;
     }
-    if (bytecode.empty())
-    {
-        error = "Luau compiler produced no bytecode";
-        lua_close(state);
-        script.state = nullptr;
-        return false;
-    }
-
     lua_State* thread = lua_newthread(state);
     if (!thread)
     {
@@ -8182,9 +8575,9 @@ bool compileScript(Script& script, std::string& error)
     script.threadRef = lua_ref(state, -1);
     lua_pop(state, 1);
 
-    const std::string chunkName = "@" + script.path;
     const int loadStatus = luau_load(thread, chunkName.c_str(),
-                                     bytecode.data(), bytecode.size(), 0);
+                                     compiled.bytecode.data(),
+                                     compiled.bytecode.size(), 0);
     if (loadStatus != 0)
     {
         error = stackMessage(thread);
@@ -8322,9 +8715,44 @@ void failScript(Script& script, const char* phase, const std::string& error)
     json fields = scriptFields(script);
     fields["phase"] = phase;
     fields["error"] = error;
+    fields["quarantined"] = true;
     const std::string line = extractLine(error);
     if (!line.empty())
         fields["line"] = line;
+    const std::string column = extractColumn(error);
+    if (!column.empty())
+        fields["column"] = column;
+    const bool budget = script.budgetExceeded;
+    const bool memory = script.memoryExceeded;
+    const std::uint64_t now = steadyNowMs();
+    const std::uint64_t elapsedMs =
+        script.execStartedMs > 0 && now >= script.execStartedMs
+            ? now - script.execStartedMs : 0;
+    const std::string quarantineReason = budget
+        ? "execution_budget" : (memory ? "memory_cap" : std::string(phase));
+    fields["reason"] = quarantineReason;
+    if (budget)
+    {
+        script.budgetExceeded = false;
+        json eventFields = fields;
+        eventFields["tick"] = t_runtime ? t_runtime->clock : 0;
+        eventFields["elapsed_ms"] = static_cast<double>(elapsedMs);
+        eventFields["safepoint_cap"] = kScriptSafepointCap;
+        emitEvent("luau.tick.budget_exceeded", "execution_budget", error,
+                  eventFields);
+    }
+    if (memory)
+    {
+        script.memoryExceeded = false;
+        json eventFields = fields;
+        eventFields["tick"] = t_runtime ? t_runtime->clock : 0;
+        eventFields["elapsed_ms"] = static_cast<double>(elapsedMs);
+        eventFields["bytes"] = script.memoryUsed;
+        eventFields["cap_bytes"] = script.memoryMax;
+        eventFields["requested_bytes"] = script.memoryDeniedBytes;
+        emitEvent("luau.memory.cap_exceeded", "memory_cap", error,
+                  eventFields);
+    }
     emitEvent("luau.script.failed", phase, error, fields);
 }
 
@@ -8383,6 +8811,10 @@ void resumeScript(ScriptRuntime& runtime, Script& script)
 {
     t_script = &script;
     script.safepoints = 0;
+    script.budgetExceeded = false;
+    script.memoryExceeded = false;
+    script.memoryDeniedBytes = 0;
+    script.execStartedMs = steadyNowMs();
     script.pendingWaitTicks = 1;
     const int status = lua_resume(script.thread, nullptr, 0);
     t_script = nullptr;
@@ -8416,6 +8848,10 @@ bool callRef(ScriptRuntime& runtime, Script& script, int ref, int argument)
     if (argument >= 0)
         lua_pushinteger(state, static_cast<lua_Integer>(argument));
     script.safepoints = 0;
+    script.budgetExceeded = false;
+    script.memoryExceeded = false;
+    script.memoryDeniedBytes = 0;
+    script.execStartedMs = steadyNowMs();
     t_script = &script;
     const int status = lua_pcall(state, argument >= 0 ? 1 : 0, 0, 0);
     t_script = nullptr;
@@ -8460,6 +8896,10 @@ bool callRefWithTable(ScriptRuntime& runtime, Script& script, int ref,
     lua_newtable(state);
     fill(state);
     script.safepoints = 0;
+    script.budgetExceeded = false;
+    script.memoryExceeded = false;
+    script.memoryDeniedBytes = 0;
+    script.execStartedMs = steadyNowMs();
     t_script = &script;
     const int status = lua_pcall(state, 1, 0, 0);
     t_script = nullptr;
@@ -8600,6 +9040,9 @@ bool checkExternalFiles(
             const std::string line = extractLine(message);
             if (!line.empty())
                 fields["line"] = line;
+            const std::string column = extractColumn(message);
+            if (!column.empty())
+                fields["column"] = column;
             emitEvent("code_editor.external_file.rejected", reason, message,
                       fields);
             emitEvent("code_editor.external_change.rejected", reason, message,
@@ -8628,15 +9071,11 @@ bool checkExternalFiles(
             continue;
         }
 
-        try
+        const LuauCompileOutcome compiled =
+            compileLuauSource(file.text, relativePath, relativePath);
+        if (!compiled.ok)
         {
-            const std::string bytecode = Luau::compile(file.text);
-            if (bytecode.empty())
-                throw std::runtime_error("Luau compiler produced no bytecode");
-        }
-        catch (const std::exception& failure)
-        {
-            reject("external_compile_error", failure.what());
+            reject("external_compile_error", compiled.error);
             continue;
         }
 
@@ -8846,6 +9285,9 @@ bool reloadRuntime(
             const std::string line = extractLine(error);
             if (!line.empty())
                 fields["line"] = line;
+            const std::string column = extractColumn(error);
+            if (!column.empty())
+                fields["column"] = column;
             emitEvent("luau.script.failed", "compile_error", error, fields);
             emitEvent("code_editor.live_reload.rejected", "compile_error",
                       error, fields);
@@ -9740,6 +10182,11 @@ bool ensureVehicleModeProjectAuto(std::uint32_t tick);
 } // namespace
 
 namespace LuauScriptHost {
+
+std::vector<std::string> declaredSourceCapabilities(const std::string& source)
+{
+    return parseScriptFileHeader(source).capabilities;
+}
 
 void notifyRoundPhase(const RoundPhaseContext& phase)
 {

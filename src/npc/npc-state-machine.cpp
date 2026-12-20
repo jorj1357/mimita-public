@@ -188,6 +188,12 @@ NpcState pickNextState(Npc& npc)
     const NpcMovementPolicy* policy = activeMovementPolicy(npc);
     const bool forwardPolicy = policy && policy->travelStyle == "forward";
 
+    // R-NPC-IDLE-ANIM-01: a zero-aggression behavior profile (the authored
+    // "idle" profile) holds the Idle state with zero movement input so the
+    // shared animation owner selects the idle clip instead of Patrol/Walk.
+    if (npc.behavior.active && npc.behavior.aggression == 0.0f)
+        return NpcState::Idle;
+
     if (NpcNavigation::isStuck(npc))
     {
         npc.stateMachine.stuckTimer = std::min(npc.stateMachine.stuckTimer + 0.016f, 1.0f);

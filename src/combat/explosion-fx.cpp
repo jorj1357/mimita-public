@@ -90,7 +90,11 @@ bool spawnExplosionFx(const glm::vec3& position, const std::string& weaponId,
         return false;
     }
 
-    if (weaponId == "projectile_rifle") {
+    const bool directProjectileBullet =
+        weaponId == "projectile_rifle" ||
+        weaponId == "projectile_revolver" ||
+        weaponId == "projectile_shotgun";
+    if (directProjectileBullet) {
         const WeaponDefinition* def = WeaponRegistry::instance().get(weaponId);
         const auto param = [&](const char* key, float fallback) {
             if (!def) return fallback;

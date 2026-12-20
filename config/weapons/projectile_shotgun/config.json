@@ -1,0 +1,162 @@
+{
+  "id": "projectile_shotgun",
+  "display_name": "Projectile Shotgun",
+  "slot": 37,
+  "animation_profile": null,
+  "animation": null,
+  "animations": {
+    "fire": {
+      "duration": 0.14,
+      "position_offset": [
+        -0.08,
+        0.03,
+        -0.18
+      ],
+      "rotation_offset": [
+        -8.0,
+        3.0,
+        2.0
+      ],
+      "recover": true
+    },
+    "reload_pose": {
+      "position": [
+        0.15,
+        -0.35,
+        -0.08
+      ],
+      "rotation": [
+        -32.0,
+        10.0,
+        22.0
+      ]
+    }
+  },
+  "beam_thickness": null,
+  "beam_world_thickness": null,
+  "behavior_type": "projectile",
+  "components": null,
+  "grenade_effect": null,
+  "custom_params": {
+    "distanceFalloffStart": 30.0,
+    "minDamageFraction": 0.02,
+    "falloffExponent": 2.0,
+    "limbDamageMultiplier": 0.75,
+    "minAngleFactor": 0.15,
+    "shootPoseTime": 0.14,
+    "equipPoseTime": 0.22,
+    "splashRadius": 0.0,
+    "gravity": 9.81,
+    "drag": 0.0,
+    "upBias": 0.0,
+    "maxBounceCount": 0.0,
+    "explodeOnPlayerImpact": 1.0,
+    "explodeOnWorldImpact": 1.0,
+    "explodeOnLifetime": 0.0,
+    "projectileVisualSphere": 1.0,
+    "projectileVisualRadius": 0.1,
+    "npcProjectilePellets": 1.0
+  },
+  "damage": 5.0,
+  "damage_animation_mode": null,
+  "damage_scale": null,
+  "enemy_impulse_multiplier": 1.0,
+  "fire_delay": 0.008,
+  "fire_mode": "semi_auto",
+  "headshot_multiplier": 2.0,
+  "hitscan": false,
+  "magazine_size": 2,
+  "melee_contact": {
+    "enabled": false,
+    "use_weapon_collision_hitbox": false,
+    "claim_tolerance_m": 0.75,
+    "target_radius_m": 0.9,
+    "max_reach_m": 0.0,
+    "claim_batch_ticks": 6,
+    "occlusion": true,
+    "damage_scale": 1.0,
+    "force_scale": 1.0
+  },
+  "model": {
+    "path": "assets/objects/weapons/mimita-shotgun-v1.glb"
+  },
+  "network_mode": null,
+  "pellet_count": 15,
+  "penetration_count": null,
+  "penetration_scale": null,
+  "pose_id": "shotgun",
+  "projectile_base_radius": 0.1,
+  // "projectile_base_radius": 1.0,
+  "projectile_density": null,
+  "projectile_lifetime": 2.0,
+  "projectile_mass": 0.03,
+  "projectile_radius": 0.1,
+  // "projectile_radius": 1.0,
+  "projectile_shape": 0,
+  // "projectile_speed": 1000.0,
+  // "projectile_speed": 350.0,
+  "projectile_speed": 100.0,
+  "recoil": 10.0,
+  "recoil_definition": null,
+  "reload_time": 1.0,
+  "render": null,
+  "reserve_ammo": null,
+  "self_impulse_multiplier": null,
+  "shooter_knockback": 20.0,
+  "shooter_knockback_vertical": null,
+  "sound": {
+    "shoot": "shotgunshoot",
+    "reload": "shotgunreload",
+    "hit": "player_hurt",
+    "dry_fire": "ui/click",
+    "equip": "weapon/shotgun/shotgunequip",
+    "pitch": 0.8,
+    "start_seconds": 0.01,
+    "end_seconds": 0.1,
+    "retrigger": true
+  },
+  "spread": 10.0,
+  "square_spread": true,
+  "uses_physics_projectile": true,
+  "victim_knockback": 0.1,
+  "victim_knockback_per_damage": 0.2,
+  "victim_knockback_vertical_fraction": 0.01,
+  "viewmodel": {
+    "enabled": true,
+    "position": [
+      0.0,
+      0.0,
+      0.5
+    ],
+    "rotation_degrees": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "attachment": {
+      "position": [
+        0.0,
+        0.05,
+        -1.5
+      ],
+      "rotation_degrees": [
+        0.0,
+        0.0,
+        -90.0
+      ]
+    },
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "world_impact": {
+    "mass_kg": 0.03,
+    "density_kg_m3": 7800.0,
+    "diameter_m": 0.2,
+    "speed_mps": 1000.0,
+    "penetration_m": 0.0
+  },
+  "world_impact_profile": null
+}

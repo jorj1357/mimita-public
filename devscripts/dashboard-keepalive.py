@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEV_ROOT = ROOT / ".dev"
 STATE_ROOT = DEV_ROOT / "dashboard-keepalive"
 EVENTS_PATH = STATE_ROOT / "events.jsonl"
-DASHBOARD_TITLE = "MiMITA Coordinator Dashboard"
+DASHBOARD_TITLE = "MiMITA dashbaord dashbo  darh dashboarsd dashboard Boom first try"
 WINDOW_WIDTH = 880
 WINDOW_HEIGHT = 760
 
@@ -147,6 +147,9 @@ def restore_window(hwnd: int, *, focus: bool) -> dict:
     if USER32 is None or not hwnd:
         return {}
     state = window_state(hwnd)
+    # Background health checks must preserve the user's minimized dashboard.
+    if not focus:
+        return state
     if state.get("minimized"):
         USER32.ShowWindow(hwnd, 9)
     rect = state.get("rect") or [0, 0, 0, 0]
@@ -163,9 +166,11 @@ def restore_window(hwnd: int, *, focus: bool) -> dict:
     return window_state(hwnd)
 
 
-def start_dashboard() -> int:
+def start_dashboard(*, focus: bool = False) -> int:
     command = [_pythonw(), str(ROOT / "devscripts" / "dev-loop.py"),
                "--dashboard", "--no-terminal-relaunch"]
+    if not focus:
+        command.append("--start-minimized")
     process = subprocess.Popen(
         command, cwd=ROOT,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -180,7 +185,7 @@ def ensure(interval: float = 0.0, focus: bool = False, once: bool = False) -> in
     while True:
         processes = dashboard_processes()
         if not processes:
-            pid = start_dashboard()
+            pid = start_dashboard(focus=focus)
             started += 1
             deadline = time.monotonic() + 10.0
             while time.monotonic() < deadline:

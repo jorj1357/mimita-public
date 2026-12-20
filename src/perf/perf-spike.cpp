@@ -6,6 +6,7 @@
 #include "config.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -67,6 +68,30 @@ void perfRecordThreadAllocation(std::size_t size)
 
 char gPerfCorrelationStack[8][32] = {};
 int gPerfCorrelationDepth = 0;
+
+// Rule R-PERF-SCOPE-THREAD-01: frame scopes belong to one thread. The listen
+// server thread shares this process during editor playtest and also enters
+// perf-guarded functions; without an owner filter it mutated gPerfScopeCount
+// while the main thread was aggregating the frame, sizing childInclusiveSum at
+// one count and writing past it after the count grew.
+static std::atomic<uint32_t> gPerfScopeOwnerThreadId{0};
+
+static uint32_t perfScopeOwnerForCurrentThread()
+{
+    uint32_t owner = gPerfScopeOwnerThreadId.load(std::memory_order_relaxed);
+    if (owner != 0)
+        return owner;
+    const uint32_t current = GetCurrentThreadId();
+    uint32_t expected = 0;
+    gPerfScopeOwnerThreadId.compare_exchange_strong(
+        expected, current, std::memory_order_relaxed, std::memory_order_relaxed);
+    return expected == 0 ? current : expected;
+}
+
+void perfBindScopeThreadToCurrent()
+{
+    gPerfScopeOwnerThreadId.store(GetCurrentThreadId(), std::memory_order_relaxed);
+}
 
 uint64_t gPerfFrameStartCycles = 0;
 uint32_t gPerfCurrentFrameId = 0;
@@ -180,6 +205,9 @@ uint64_t PerfScopeGuard::readCycles()
 PerfScopeGuard::PerfScopeGuard(
     const char* file, int line, const char* func, const char* label)
 {
+    // Rule R-PERF-SCOPE-THREAD-01: ignore scopes created by non-frame threads.
+    if (perfScopeOwnerForCurrentThread() != GetCurrentThreadId())
+        return;
     const int parentIndex = gPerfScopeStackDepth > 0
         ? gPerfScopeStack[gPerfScopeStackDepth - 1] : -1;
     mScopeIndex = -1;
@@ -295,6 +323,8 @@ PerfScopeGuard::~PerfScopeGuard()
 
 void perfSetCorrelation(const char* id)
 {
+    if (perfScopeOwnerForCurrentThread() != GetCurrentThreadId())
+        return;
     if (gPerfCorrelationDepth < 8 && id) {
         std::strncpy(gPerfCorrelationStack[gPerfCorrelationDepth], id, 31);
         gPerfCorrelationStack[gPerfCorrelationDepth][31] = '\0';
@@ -304,6 +334,8 @@ void perfSetCorrelation(const char* id)
 
 void perfClearCorrelation()
 {
+    if (perfScopeOwnerForCurrentThread() != GetCurrentThreadId())
+        return;
     if (gPerfCorrelationDepth > 0)
         gPerfCorrelationDepth--;
 }
@@ -312,14 +344,15 @@ void perfClearCorrelation()
 
 void perfAggregateScopes(double totalFrameMs, double budgetMs, int frameNumber)
 {
-    if (gPerfScopeCount == 0)
+    const int scopeCount = gPerfScopeCount;
+    if (scopeCount == 0)
         return;
 
     // Compute child sums
-    std::vector<double> childInclusiveSum(gPerfScopeCount, 0.0);
-    for (int i = 0; i < gPerfScopeCount; ++i) {
+    std::vector<double> childInclusiveSum(scopeCount, 0.0);
+    for (int i = 0; i < scopeCount; ++i) {
         const PerfScopeCapture& cap = gPerfScopes[i];
-        if (cap.parentIndex >= 0 && cap.parentIndex < gPerfScopeCount) {
+        if (cap.parentIndex >= 0 && cap.parentIndex < scopeCount) {
             double inclMs = (double)cap.cyclesInclusive / 1000000.0;
             childInclusiveSum[cap.parentIndex] += inclMs;
         }
@@ -328,9 +361,9 @@ void perfAggregateScopes(double totalFrameMs, double budgetMs, int frameNumber)
     // Build sorted list
     struct Entry { int index; double inclMs; double selfMs; double pctOfTotal; };
     std::vector<Entry> entries;
-    entries.reserve(gPerfScopeCount);
+    entries.reserve(scopeCount);
 
-    for (int i = 0; i < gPerfScopeCount; ++i) {
+    for (int i = 0; i < scopeCount; ++i) {
         const PerfScopeCapture& cap = gPerfScopes[i];
         double inclMs = (double)cap.cyclesInclusive / 1000000.0;
         double selfMs = inclMs - childInclusiveSum[i];
@@ -349,7 +382,7 @@ void perfAggregateScopes(double totalFrameMs, double budgetMs, int frameNumber)
         recordCrashBreadcrumb("frame-spike",
             "frame=%d totalMs=%.1f budgetMs=%.1f top=%s topMs=%.1f scopes=%d",
             frameNumber, totalFrameMs, budgetMs, topLabel,
-            entries.empty() ? 0.0 : entries[0].selfMs, gPerfScopeCount);
+            entries.empty() ? 0.0 : entries[0].selfMs, scopeCount);
     }
 
     bool isSpike = totalFrameMs >= gPerfBudget.spikeThresholdMs;
@@ -374,21 +407,43 @@ void perfAggregateScopes(double totalFrameMs, double budgetMs, int frameNumber)
 
 // ── Spike report (routed through StructuredLogger) ─────────
 
+// Rule R-PERF-SPIKE-REPORT-BOUND-01: append formatted text without letting
+// pos leave the bounds of msg. Once the buffer is full, further appends are
+// ignored and the string stays terminated at msg[cap - 1].
+static int perfBoundedAppend(char* msg, size_t cap, int pos, const char* fmt, ...)
+{
+    if (!msg || cap == 0)
+        return 0;
+    if (pos < 0 || static_cast<size_t>(pos) >= cap - 1)
+        return static_cast<int>(cap - 1);
+    const size_t remaining = cap - static_cast<size_t>(pos);
+    va_list args;
+    va_start(args, fmt);
+    const int written = std::vsnprintf(msg + pos, remaining, fmt, args);
+    va_end(args);
+    if (written <= 0)
+        return pos;
+    const size_t advance = static_cast<size_t>(written) < remaining
+        ? static_cast<size_t>(written) : remaining - 1;
+    return static_cast<int>(static_cast<size_t>(pos) + advance);
+}
+
 void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
 {
+    const int scopeCount = gPerfScopeCount;
     // Build entries
     struct ScopeEntry { int index; double inclMs; double selfMs; };
     std::vector<ScopeEntry> entries;
-    entries.reserve(gPerfScopeCount);
+    entries.reserve(scopeCount);
 
-    std::vector<double> childSums(gPerfScopeCount, 0.0);
-    for (int i = 0; i < gPerfScopeCount; ++i) {
+    std::vector<double> childSums(scopeCount, 0.0);
+    for (int i = 0; i < scopeCount; ++i) {
         double inclMs = (double)gPerfScopes[i].cyclesInclusive / 1000000.0;
-        if (gPerfScopes[i].parentIndex >= 0 && gPerfScopes[i].parentIndex < gPerfScopeCount) {
+        if (gPerfScopes[i].parentIndex >= 0 && gPerfScopes[i].parentIndex < scopeCount) {
             childSums[gPerfScopes[i].parentIndex] += inclMs;
         }
     }
-    for (int i = 0; i < gPerfScopeCount; ++i) {
+    for (int i = 0; i < scopeCount; ++i) {
         double inclMs = (double)gPerfScopes[i].cyclesInclusive / 1000000.0;
         double selfMs = inclMs - childSums[i];
         if (selfMs < 0.0) selfMs = 0.0;
@@ -439,33 +494,33 @@ void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
     // Build a plain-text report string to send to StructuredLogger
     char msg[8192];
     int pos = 0;
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "SPIKE DETECTED\n");
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Frame: %d\n", frameNumber);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Frame total: %.3f ms\n", totalFrameMs);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Budget: %.3f ms\n", budgetMs);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Over budget: %.3f ms\n", overBy);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Slowdown: %.2fx\n", slowdown);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "FPS equivalent: %.1f\n", totalFrameMs > 0.0 ? 1000.0 / totalFrameMs : 0.0);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Measured top-level work: %.3f ms\n", measuredTopLevel);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Unaccounted: %.3f ms\n", unaccounted);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Accounted: %.1f%%\n", accountedPct);
-    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+    pos = perfBoundedAppend(msg, sizeof(msg), pos,
         "Cross-frame roots: %.3f ms\n\n", measuredTopLevelCrossed);
 
     // Chronological timeline: scopes in order of start time (by entry index order,
     // which follows creation order within the frame)
     {
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "--- TIMELINE ---\n");
         double currentTime = 0.0;
         for (int ti = 0; ti < (int)entries.size() && ti < 30; ++ti) {
@@ -477,7 +532,7 @@ void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
             double endTime = startTime + inclMs;
             currentTime = endTime;
             const char* flag = cap.crossedBoundary ? " [CROSS-FRAME]" : "";
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "  %.2f–%.2fms: %s (%.2fms)%s\n",
                 startTime, endTime, cap.label ? cap.label : "?", inclMs, flag);
         }
@@ -485,11 +540,11 @@ void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
         double timelineTotal = currentTime;
         double gap = totalFrameMs - timelineTotal;
         if (gap > 0.25) {
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "  %.2f–%.2fms: UNACCOUNTED (%.2fms)\n",
                 timelineTotal, totalFrameMs, gap);
         }
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos, "\n");
+        pos = perfBoundedAppend(msg, sizeof(msg), pos, "\n");
     }
 
     // Cross-frame scope summary
@@ -498,19 +553,19 @@ void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
         for (const auto& e : entries) {
             if (gPerfScopes[e.index].crossedBoundary) {
                 if (!hasCrossed) {
-                    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+                    pos = perfBoundedAppend(msg, sizeof(msg), pos,
                         "--- CROSS-FRAME SCOPES ---\n");
                     hasCrossed = true;
                 }
                 const PerfScopeCapture& cap = gPerfScopes[e.index];
-                pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+                pos = perfBoundedAppend(msg, sizeof(msg), pos,
                     "  %s: start=frame %d %.2fms\n",
                     cap.label ? cap.label : "?",
                     cap.beginFrameId, e.inclMs);
             }
         }
         if (hasCrossed)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos, "\n");
+            pos = perfBoundedAppend(msg, sizeof(msg), pos, "\n");
     }
 
     // Allocation consistency check
@@ -524,14 +579,14 @@ void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
             }
         }
         if (allocInconsistent) {
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "--- ALLOCATION WARNING ---\n");
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "Scope(s) with allocCount=0 but allocBytes>0 detected.\n");
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "Allocation deltas may be invalid (counters not monotonic).\n\n");
         } else {
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "Allocation counters: CONSISTENT\n\n");
         }
     }
@@ -567,70 +622,70 @@ void perfWriteSpikeReport(double totalFrameMs, double budgetMs, int frameNumber)
         double inclPct = totalFrameMs > 0.0 ? (e.inclMs / totalFrameMs) * 100.0 : 0.0;
         double selfPct = totalFrameMs > 0.0 ? (e.selfMs / totalFrameMs) * 100.0 : 0.0;
 
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "Function: %s\n", cap.label ? cap.label : "?");
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "  File: %s\n", cap.file ? cap.file : "?");
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "  Line: %d\n", cap.line);
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "  Function: %s\n", cap.func ? cap.func : "?");
         if (cap.correlationId[0])
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "  Correlation: %s\n", cap.correlationId);
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "  Inclusive: %.3f ms (%.1f%%)\n", e.inclMs, inclPct);
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "  Self: %.3f ms (%.1f%%)\n", e.selfMs, selfPct);
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "  Calls: %u\n", cap.callCount);
 
         // Children
         bool hasChildren = false;
-        for (int j = 0; j < gPerfScopeCount; ++j) {
+        for (int j = 0; j < scopeCount; ++j) {
             if (gPerfScopes[j].parentIndex == e.index && gPerfScopes[j].active) {
                 if (!hasChildren) {
-                    pos += std::snprintf(msg + pos, sizeof(msg) - pos, "  Children:\n");
+                    pos = perfBoundedAppend(msg, sizeof(msg), pos, "  Children:\n");
                     hasChildren = true;
                 }
                 double cInclMs = (double)gPerfScopes[j].cyclesInclusive / 1000000.0;
                 if (cInclMs > 0.01) {
-                    pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+                    pos = perfBoundedAppend(msg, sizeof(msg), pos,
                         "    %s: %.3f ms",
                         gPerfScopes[j].label ? gPerfScopes[j].label : "?",
                         cInclMs);
                     if (gPerfScopes[j].correlationId[0])
-                        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+                        pos = perfBoundedAppend(msg, sizeof(msg), pos,
                             " [%s]", gPerfScopes[j].correlationId);
-                    pos += std::snprintf(msg + pos, sizeof(msg) - pos, "\n");
+                    pos = perfBoundedAppend(msg, sizeof(msg), pos, "\n");
                 }
             }
         }
 
         // Measured work
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos, "  Measured work:\n");
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+        pos = perfBoundedAppend(msg, sizeof(msg), pos, "  Measured work:\n");
+        pos = perfBoundedAppend(msg, sizeof(msg), pos,
             "    Allocations: %llu (%llu bytes)\n",
             (unsigned long long)cap.allocCount, (unsigned long long)cap.allocBytes);
         if (cap.assetLoadCount > 0)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "    Asset loads: %u\n", cap.assetLoadCount);
         if (cap.collisionQueryCount > 0)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "    Collision queries: %u\n", cap.collisionQueryCount);
         if (cap.bloodParticlesSpawned > 0)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "    Blood particles: %u\n", cap.bloodParticlesSpawned);
         if (cap.debrisChunksSpawned > 0)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "    Debris chunks: %u\n", cap.debrisChunksSpawned);
         if (cap.bloodDecalsSpawned > 0)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "    Blood decals: %u\n", cap.bloodDecalsSpawned);
         if (cap.replayEventsCreated > 0)
-            pos += std::snprintf(msg + pos, sizeof(msg) - pos,
+            pos = perfBoundedAppend(msg, sizeof(msg), pos,
                 "    Replay events: %u\n", cap.replayEventsCreated);
-        pos += std::snprintf(msg + pos, sizeof(msg) - pos, "\n");
+        pos = perfBoundedAppend(msg, sizeof(msg), pos, "\n");
     }
 
     // Compute allocation status

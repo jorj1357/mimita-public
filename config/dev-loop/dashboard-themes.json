@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "default": "black-red",
+  "themes": [
+    {
+      "id": "black-red",
+      "name": "1 · Black and red",
+      "colors": {
+        "BLACK": "#000000", "RED": "#ff0000", "GREEN": "#00ff00",
+        "ACCENT": "#00aaff", "WHITE": "#ffffff", "YELLOW": "#ffcc00",
+        "BORDER": "#ff0000", "HOVER": "#330000", "SURFACE": "#260000",
+        "PANEL": "#180000", "MUTED": "#aa0000", "DISABLED": "#660000"
+      }
+    },
+    {
+      "id": "dark-blue",
+      "name": "2 · Dark blue",
+      "colors": {
+        "BLACK": "#111a27", "RED": "#ff7885", "GREEN": "#54d6a1",
+        "ACCENT": "#65adff", "WHITE": "#e4edf7", "YELLOW": "#f4c66d",
+        "BORDER": "#34465d", "HOVER": "#28384d", "SURFACE": "#202c3c",
+        "PANEL": "#182230", "MUTED": "#94a8bd", "DISABLED": "#718096"
+      }
+    }
+  ]
+}

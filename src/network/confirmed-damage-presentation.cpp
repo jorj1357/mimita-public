@@ -231,9 +231,6 @@ bool presentConfirmedDamage(MultiplayerContext& ctx,
         // spawn the shared confirmed hit effects (blood, decals, damage number)
         // locally. No hitmarker or hit sound; those stay attacker-owned.
         HitEffects::onHit(hit);
-        printf("[NET DAMAGE PRESENT] eventId=%u attacker=%u target=%u damage=%d weapon=%u remote=1\n",
-               event.eventId, event.attackerPlayerId, event.targetPlayerId,
-               event.damage, (unsigned)event.weapon);
         return true;
     }
 
@@ -285,10 +282,6 @@ bool presentConfirmedDamage(MultiplayerContext& ctx,
         // only presents attacker-side hitmarkers, sound, and damage numbers.
     }
 
-    printf("[NET DAMAGE PRESENT] eventId=%u attacker=%u target=%u damage=%d weapon=%u hitmarker=%d sound=%d damageNumber=%d killed=%d\n",
-           event.eventId, event.attackerPlayerId, event.targetPlayerId,
-           event.damage, (unsigned)event.weapon, (int)presentation.hitmarker,
-           (int)presentation.hitSound, (int)presentation.damageNumber, (int)event.killed);
     return true;
 }
 

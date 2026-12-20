@@ -795,7 +795,13 @@ void decideActorState(mimita_npc_behavior::ActorStateV1& p)
 {
     p.outUseModule = kActorPolicyLive ? 1u : 0u;
     std::uint32_t state = p.currentState;
-    if (p.targetVisible) {
+    if (p.aggression <= 0.0f)
+    {
+        // R-NPC-IDLE-ANIM-01: a zero-aggression profile is passive/idle; it
+        // holds Idle with zero movement input instead of patrolling.
+        state = 0u; // Idle
+    }
+    else if (p.targetVisible) {
         if (p.healthFraction < 0.35f)
             state = 5u; // Retreat
         else if (p.targetDistance > (p.preferredRange > 0.0f
@@ -829,13 +835,14 @@ void decideActorState(mimita_npc_behavior::ActorStateV1& p)
     default: p.outMinTime = 0.2f; p.outMaxTime = 1.5f * base; break;
     }
     p.outAttack =
-        (p.targetVisible && p.attackCooldownReady) ? 1u : 0u;
+        (p.aggression > 0.0f && p.targetVisible && p.attackCooldownReady)
+            ? 1u : 0u;
     p.outJump = 0u;
     p.outDash = 0u;
     float dx = p.targetPos[0] - p.selfPos[0];
     float dy = p.targetPos[1] - p.selfPos[1];
     const float len = std::sqrt(dx * dx + dy * dy);
-    if (p.targetVisible && len > 0.001f) {
+    if (p.aggression > 0.0f && p.targetVisible && len > 0.001f) {
         p.outMoveDir[0] = dx / len;
         p.outMoveDir[1] = dy / len;
         p.outMoveDir[2] = 0.0f;

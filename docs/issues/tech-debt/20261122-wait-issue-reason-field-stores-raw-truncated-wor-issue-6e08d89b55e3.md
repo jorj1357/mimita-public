@@ -1007,3 +1007,80 @@ Occurrence from issue-46f20b7c7d71 / wait game-dll-build:2026-12-15T16:16:46.522
 ### 2026-12-18T03:47:36.311Z — build-wait-reviewer
 
 Occurrence (build-wait-reviewer wake-81b0811ebd8d, issue-81e30d001c81, wait game-dll-build:2026-12-15T16:55:32.179Z): issue evidence.reason is an unreadable 240-character mid-JSON tail starting mid-key: 009.184,"build_attempt_id":"game-dll-20261215T165532580118Z-0af3da","source_generation":98,"generation":1292,"revision":"4b97cf1253e3e92f9a6ea71b2be24d6a39f163feea518eb0f65ca193b67e84f0","progress_write_ms":5.041,"record_overhead_ms":5.662}. It is byte-equal to the GAME BUILD phase=building status detail in .dev/dev-loop-console.log lines 1176746, 1176760 and 1176774 (generation 1291, attempt game-dll-20261215T165532580118Z-0af3da, captured during active build). Same producer: dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] copied into wait reason by check_wait_budget. Wait started 2026-12-15T16:55:32.179Z, elapsed 60.408s, budget 60.0s, stage game_build; build published generation 1292 at 16:56:36.548Z. Read-only review; no fix claimed.
+
+## Review (occurrences-appended)
+
+### 2026-12-19T18:27:58.179Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-50a8b14e6a59, wait game-dll-build:2026-12-16T00:48:22.786Z, wake-6bffe8eb50ec). Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- evidence.reason is a 240-character mid-JSON tail of worker output, not a readable wait reason: `":\"TOTAL\",\"raw\":\"TOTAL                              :  10.49          243M\",\"wall_seconds\":10.49,\"wall_percent\":null,\"ggc\":{\"value\":243.0,\"unit\":\"M\",\"percent\":null}}],\"truncated\":false},\"progress_write_ms\":21.444,\"record_overhead_ms\":23.184}`. It starts mid-key:value and contains no stage/progress phrase.
+- Cause: devscripts/dev-loop.py _record_game_build_output line 3612 `detail = line.rstrip()[-240:]` stored into game_build_detail; check_wait_budget line 4675 copies `reason: self.game_build_detail or self.last_message` into the wait record and build_friction.record_wait_incident stores it as evidence.
+- Underlying waited-on build was game-dll-20261216T004823316459Z-b08bd7 (request build-request-d4421570c000, issue-7fa82d2dcce5, expected_seconds 180), published generation 1304 at 2026-12-16T01:11:16.445Z; post-build verification passed (.dev/post-build-verification/game-dll-20261216T004823316459Z-b08bd7.json, duration 21.801 s). The attempt id never appears in evidence; evidence.build_id is the prior EXE artifact 2026-12-15T15:49:16.422206Z and generation=1299 is the prior game generation (tracked on issue-9a4503f6ed68). No duplicate issue created.
+
+## Review (occurrences-appended)
+
+### 2026-12-19T19:22:41.859Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Raw truncated wait reason reproduced on issue-b2428229c8d0 (wait game-dll-build:2026-12-16T01:45:48.013Z, wake-b7bb13cedbcd). Read-only; no fix claimed.
+
+- evidence.reason is a mid-JSON tail of a worker progress line: '"tree eh","raw":"tree eh ... : 0.11 ( 0%) 9538k ( 1%)","wall_seconds":0.11,"wall_percent":0,"ggc":{"value":9538.0,"unit":"k","percent":1}}],"truncated":true},"progress_write_ms":8.772,"record_overhead_ms":11.116}' (from issue.evidence).
+- It matches .dev/dev-loop-console.log line 1547006 (same progress_write_ms 8.772 / record_overhead_ms 11.116, generation 1306).
+- Cause follows the existing issue summary: check_wait_budget sets reason=self.game_build_detail which holds the last 240 chars of worker output lines.
+- Reviewer: build-wait-reviewer; no source/config edit, no build, no test run, no claim.
+
+## Review (occurrences-appended)
+
+### 2026-12-19T19:22:47.878Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence append for raw-truncated wait-issue reason defect (issue-3c11f7c7d154, wait game-dll-build:2026-12-16T01:33:22.328Z, wake-8c26158b4d8d). Read-only; no fix claimed.
+
+- evidence.reason is a 240-character mid-JSON tail of worker output, not a readable wait reason: `.293,"build_attempt_id":"game-dll-20261216T013322706815Z-bd7766","source_generation":246,"generation":1307,"revision":"4f56d6c5ca045c6e91e293b3bcc21d60cdc568235cdcfeb486cb739770bc8281","progress_write_ms":12.835,"record_overhead_ms":14.626}`. It starts mid-number and contains no stage/progress phrase.
+- Matches .dev/dev-loop-console.log line 1538136 GAME BUILD progress row for generation 1307 source_generation 246 under attempt game-dll-20261216T013322706815Z-bd7766 (request build-request-acd7f1ffed62, issue-7c09f9f8bea1). Cause unchanged: devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] stored into game_build_detail; check_wait_budget line 4677 copies reason=self.game_build_detail or self.last_message into wait record and build_friction.record_wait_incident stores it in evidence.
+- Underlying attempt failed at compile at 2026-12-16T01:35:49.119Z ("compile failed: 1 file(s) in 103.974s"); no generation published.
+
+## Review (occurrences-appended)
+
+### 2026-12-19T19:40:39.509Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Raw truncated wait reason reproduced on issue-ed8e5434c790 (wait game-dll-build:2026-12-16T01:58:36.670Z, wake-e268e7ba4692). Read-only; no fix claimed.
+
+- issue.evidence.reason is a raw mid-JSON tail of a GAME BUILD progress line, starting mid-number: `2.486,"build_attempt_id":"game-dll-20261216T015837444320Z-1097d9","source_generation":288,"generation":1310,"revision":"63441a84987b5fcc5dd8515eee85a9c193fce3e93a828b050ab375436077abbd","progress_write_ms":27.385,"record_overhead_ms":30.32}`.
+- It matches .dev/dev-loop-console.log line 1555183 (`[DEV STATUS] GAME BUILD: phase=building detail=2.486,...progress_write_ms":27.385,"record_overhead_ms":30.32}`) — same progress_write_ms 27.385 / record_overhead_ms 30.32, attempt 1097d9, target generation 1310.
+- Cause path: devscripts/dev-loop.py check_wait_budget supplies self.game_build_detail or last_message as reason, and _record_game_build_output stores detail=line.rstrip()[-240:]. Result is unreadable as a wait reason; a structured stage/status summary is needed instead of a worker JSON tail.
+
+## Review (occurrences-appended)
+
+### 2026-12-19T19:43:39.179Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Raw-truncated wait reason reproduced on issue-7643591122ae (wait game-dll-build:2026-12-16T02:19:53.870Z, wake-a65b7db18812). Read-only; no fix claimed.
+
+- issue.evidence.reason is a raw mid-JSON tail of a GAME BUILD progress line, starting mid-number: `74.922,"build_attempt_id":"game-dll-20261216T021954401013Z-3d2fce","source_generation":301,"generation":1311,"revision":"c836662110f92cdff70d564e43f229f273d7a7f410f89e5a3167adf728902248","progress_write_ms":8.446,"record_overhead_ms":12.08}`.
+- Matches .dev/dev-loop-console.log lines 1568765-1568905 (GAME BUILD progress rows for attempt 3d2fce, generation 1311 source_generation 301, progress_write_ms 8.446).
+- Cause path unchanged: devscripts/dev-loop.py check_wait_budget supplies self.game_build_detail/last_message as reason; _record_game_build_output stores detail=line.rstrip()[-240:].
+- Underlying request build-request-9fdabc81db16 / attempt 3d2fce failed at compile at 2026-12-16T02:26:16.840Z ("compile failed: 1 file(s) in 334.129s", path src/vehicles/vehicle-script-capabilities.cpp); no generation published. Elapsed 61.126s vs 60.0s budget.
+
+## Review (occurrences-appended)
+
+### 2026-12-19T19:53:06.564Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Raw truncated wait reason reproduced on issue-80209b94244d (wait game-dll-build:2026-12-16T02:27:14.829Z, wake-cc3997150b94). Read-only; no fix claimed.
+
+- issue.evidence.reason is a 240-char raw mid-JSON tail, not a readable wait reason: `ncremental","raw":"tree SSA incremental               :   0.08 (  0%)   639k (  0%)","wall_seconds":0.08,"wall_percent":0,"ggc":{"value":639.0,"unit":"k","percent":0}}],"truncated":true},"progress_write_ms":5.924,"record_overhead_ms":6.751}`.
+- Matches .dev/dev-loop-console.log lines 1573457-1573933 (35 repeated GAME BUILD progress status snapshots for attempt game-dll-20261216T022715333540Z-849363, target generation 1312, source_generation 304, same progress_write_ms 5.924 / record_overhead_ms 6.751).
+- Cause path unchanged: devscripts/dev-loop.py _record_game_build_output stores detail=line.rstrip()[-240:] in game_build_detail; check_wait_budget supplies self.game_build_detail or self.last_message as reason; build_friction.record_wait_incident stores it in wait evidence.
+- Underlying attempt succeeded and published generation 1312 at 2026-12-16T02:31:39.343Z (build summary total 261.749s); elapsed 60.691s vs 60.0s budget.

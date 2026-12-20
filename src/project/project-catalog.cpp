@@ -13,6 +13,7 @@
 
 #include "config/runtime-paths.h"
 #include "creative/creative-kernel.h"
+#include "debug/structured-log.h"
 #include "worldproject/world-project-store.h"
 
 namespace MimitaProjectCatalog {
@@ -159,6 +160,7 @@ ListResult list(bool includeAutomated)
     if (!MimitaWorldProject::WorldProjectStore::instance().listProjects(worlds, &worldError)) {
         result.warnings.push_back("world-project scan: " + worldError);
     } else {
+        if (!worldError.empty()) result.warnings.push_back(worldError);
         for (const auto& summary : worlds) {
             const auto& m = summary.manifest;
             Project p;
@@ -216,9 +218,15 @@ ListResult list(bool includeAutomated)
         return a.id < b.id;
     });
     if (result.projects.empty() && !result.warnings.empty()) {
-        result.ok = false;
         result.error = result.warnings.front();
     }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Gui, StructuredLevel::Important,
+        "creator.catalog.scanned", "R-CREATIONS-01",
+        "My Creations catalog scan completed", 0,
+        {{"valid_count", result.projects.size()}, {"warning_count", result.warnings.size()},
+         {"first_warning", result.warnings.empty() ? "" : result.warnings.front()}},
+        __FILE__, __LINE__, __func__);
     return result;
 }
 

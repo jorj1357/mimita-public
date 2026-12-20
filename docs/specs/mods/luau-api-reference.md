@@ -41,8 +41,10 @@ claim runtime proof.
 | `on_attack` | root | lua | server | `on_attack` | no | `luau.api.call` |
 | `world.get_aim_point` | world | lua | server | `world.get_aim_point` | no | `luau.api.call`, `creative.capability.called` |
 | `world.raycast` | world | lua | server | `world.raycast` | no | `luau.world.raycast`, `creative.capability.called`, `luau.api.call` |
-| `npc.request_goal` | npc | lua | server | `npc.request_goal` | no | `luau.world.npc_goal`, `creative.capability.called`, `luau.api.call` |
+| `npc.request_goal` | npc | lua | server | `npc.request_goal` | no | `luau.world.npc_goal`, `luau.world.npc_goal.rejected`, `creative.capability.called`, `luau.api.call` |
 | `npc.clear_goal` | npc | lua | server | `npc.clear_goal` | no | `luau.world.npc_goal_cleared`, `creative.capability.called`, `luau.api.call` |
+| `npc.set_move_input` | npc | lua | server | `npc.set_move_input` | no | `luau.world.npc_move_input`, `luau.world.npc_move_input.rejected`, `creative.capability.called`, `luau.api.call` |
+| `npc.clear_move_input` | npc | lua | server | `npc.clear_move_input` | no | `luau.world.npc_move_input_cleared`, `creative.capability.called`, `luau.api.call` |
 | `profile.get` | profile | lua | server | `profile.get` | no | `luau.profile.read`, `creative.capability.called`, `luau.api.call` |
 | `profile.grant` | profile | lua | server | `profile.grant` | no | `luau.profile.grant`, `creative.capability.called`, `luau.api.call` |
 | `profile.save` | profile | lua | server | `profile.save` | no | `luau.profile.save.complete`, `creative.capability.called`, `luau.api.call` |
@@ -935,7 +937,7 @@ Raycast from a player's view within a metric range.
 
 ### `npc.request_goal` (v1)
 
-Request a bounded navigation goal for one or more NPCs.
+Request a bounded navigation goal for one or more NPCs. Each accepted actor goal gets a unique decision_id joined to npc.goal-changed and npc.goal.outcome.
 
 `npc.request_goal(actor_id: integer|array<integer>, goal: {kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?}) -> applied: integer`
 
@@ -949,9 +951,9 @@ Request a bounded navigation goal for one or more NPCs.
 - Side effects: queues NPC navigation goals
 - Reversibility: reversible by npc.clear_goal
 - Persistent state: no
-- Emitted events: `luau.world.npc_goal`, `creative.capability.called`, `luau.api.call`
+- Emitted events: `luau.world.npc_goal`, `luau.world.npc_goal.rejected`, `creative.capability.called`, `luau.api.call`
 - Example: `mimita.npc.request_goal(actor_id, goal)`
-- Failure: unknown ids ignored; normal goal resumes after duration
+- Failure: malformed request emits luau.world.npc_goal.rejected with reason_code; unknown ids emit a rejection; native mode goal override reports preemption; normal goal resumes after duration
 
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -960,7 +962,7 @@ Request a bounded navigation goal for one or more NPCs.
 
 ### `npc.clear_goal` (v1)
 
-Clear script-requested navigation goals from one or more NPCs.
+Clear script-requested navigation goals from one or more NPCs. Cleared decisions emit npc.goal.outcome with outcome=cleared.
 
 `npc.clear_goal(actor_id: integer|array<integer>) -> cleared: integer`
 
@@ -976,6 +978,55 @@ Clear script-requested navigation goals from one or more NPCs.
 - Persistent state: no
 - Emitted events: `luau.world.npc_goal_cleared`, `creative.capability.called`, `luau.api.call`
 - Example: `mimita.npc.clear_goal(actor_id)`
+- Failure: unknown ids ignored
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer|array<integer>` | yes | `` |  |
+
+### `npc.set_move_input` (v1)
+
+Provide bounded raw server-authored movement input for one or more living NPCs. While active the script input owns the shared movement kernel for the actor and native behavior/navigation policy does not choose its movement; shared physics, collision and ability legality still execute.
+
+`npc.set_move_input(actor_id: integer|array<integer>, input: {x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, duration_seconds?}) -> applied: integer`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `npcSetScriptMoveInput -> NpcSystem::updateOneNpc shared movement kernel`
+- Permission: `npc.set_move_input`
+- Remote-safe: no
+- Side effects: queues NPC movement input applied by shared physics/collision
+- Reversibility: reversible by npc.clear_move_input
+- Persistent state: no
+- Emitted events: `luau.world.npc_move_input`, `luau.world.npc_move_input.rejected`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.npc.set_move_input(actor_id, { x = 1, y = 0, duration_seconds = 2 })`
+- Failure: malformed request emits luau.world.npc_move_input.rejected with reason_code; unknown ids emit a rejection; replaced/expired/cleared decisions emit npc.move-input.outcome
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer|array<integer>` | yes | `` |  |
+| `input` | `{x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, duration_seconds?}` | yes | `` |  |
+
+### `npc.clear_move_input` (v1)
+
+Clear script-requested NPC movement input for one or more NPCs. Cleared decisions emit npc.move-input.outcome with outcome=cleared.
+
+`npc.clear_move_input(actor_id: integer|array<integer>) -> cleared: integer`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `npcClearScriptMoveInput`
+- Permission: `npc.clear_move_input`
+- Remote-safe: no
+- Side effects: clears NPC script movement input; native movement policy resumes next tick
+- Reversibility: reversible by npc.set_move_input
+- Persistent state: no
+- Emitted events: `luau.world.npc_move_input_cleared`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.npc.clear_move_input(actor_id)`
 - Failure: unknown ids ignored
 
 | Arg | Type | Required | Default | Description |

@@ -10,6 +10,20 @@ resident host owns the window, its GLFW state, cursor mode, and clipboard.
 
 ### R-WINDOW-CLOSE-01 — titlebar X closes the window immediately
 
+Decision 2026-12-19, context `dashboard-icon-close-user-20261219`. The user
+requests task-manager-style termination for client X, Alt+F4 and console
+`exit`. These actions terminate the current client process without waiting
+for game teardown. Unsaved state can be lost. Server processes without a
+client window and other MiMITA processes are unaffected. This decision
+supersedes the graceful close requirements below for these three actions.
+
+The resident window procedure handles Windows close requests and the console
+command calls the same resident termination owner through the window
+capability. Acceptance requires the exact client PID to exit within 1000 ms
+after each delivered request. Windows must dispatch the close message for
+the in-process handler to run. A completely hung window may still require
+Windows Task Manager's End task action.
+
 A titlebar close (`glfwWindowShouldClose` via the resident render device, or the
 in-game quit action that sets it) must remove the visible window from the
 desktop before the synchronous unload begins, and the whole close must finish

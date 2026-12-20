@@ -10,6 +10,9 @@
 * stays in npc.cpp through the shared kernel.
 * Does NOT own world collision or movement configuration.
 */
+
+// Header refresh (2026-12-19): update dependent object invalidation when this
+// ABI-visible declaration changes.
 #pragma once
 
 #include <cstdint>

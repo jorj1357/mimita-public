@@ -31,6 +31,8 @@ enum class MapEditPropertyId : uint16_t
     RewardGold = 15,
     RewardXp = 16,
     Value = 17,
+    Animation = 18,
+    UpdateMode = 19,
 };
 
 // Returns false with a stable reason when the target or property is unsupported.

@@ -1,8 +1,10 @@
 // 2026-10-23
 // 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
+#include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
 #include "npc/npc.h"
+#include "npc/npc-template-runtime.h"
 #include "game/resident-state-module.h"
 #include "debug/structured-log.h"
 #include "mapeditor/map-editor-projects.h"
@@ -95,6 +97,90 @@ constexpr float kVertexSnapRadius = 0.85f;
 constexpr float kOutlinerHeaderHeight = 68.0f;
 constexpr float kOutlinerListGap = 8.0f;
 constexpr size_t kMaxHistory = 60;
+
+float screenWidth();
+float screenHeight();
+
+// R-CODE-EXPLORER-OUTPUT-01: virtual project folders share the existing outliner.
+enum class ProjectRowKind { Project, Service, Section, Script };
+struct ProjectRow {
+    ProjectRowKind kind;
+    std::string key;
+    std::string label;
+    int depth;
+    bool expandable;
+};
+std::string explorerProject;
+std::string explorerHead;
+std::vector<MimitaWorldProject::WorldProjectScriptDocument> explorerScripts;
+std::unordered_map<std::string, bool> explorerExpanded;
+double explorerNextRefresh = 0.0;
+double explorerLastClick = -1.0;
+std::string explorerLastScript;
+bool explorerMenu = false;
+glm::vec2 explorerMenuPos{};
+
+bool explorerIsOpen(const std::string& key)
+{
+    const auto it = explorerExpanded.find(key);
+    return it == explorerExpanded.end() || it->second;
+}
+
+std::vector<ProjectRow> projectExplorerRows(bool& showWorld)
+{
+    showWorld = true;
+    const std::string project = currentWorldProjectId();
+    if (project.empty()) return {};
+    const double now = glfwGetTime();
+    if (project != explorerProject) {
+        explorerProject = project;
+        explorerHead.clear();
+        explorerScripts.clear();
+        explorerExpanded.clear();
+        explorerNextRefresh = 0;
+        explorerMenu = false;
+    }
+    if (now >= explorerNextRefresh) {
+        explorerNextRefresh = now + 1.0;
+        MimitaWorldProject::WorldProjectManifest manifest;
+        auto& store = MimitaWorldProject::WorldProjectStore::instance();
+        if (store.readManifest(project, manifest, nullptr) && manifest.head != explorerHead) {
+            std::vector<MimitaWorldProject::WorldProjectScriptDocument> scripts;
+            if (store.readWorkingScripts(project, scripts, nullptr)) {
+                explorerScripts = std::move(scripts);
+                explorerHead = manifest.head;
+            }
+        }
+    }
+    std::vector<ProjectRow> rows;
+    rows.push_back({ProjectRowKind::Project, "project", project + ".mproj", 0, true});
+    if (!explorerIsOpen("project")) { showWorld = false; return rows; }
+    rows.push_back({ProjectRowKind::Service, "server", "ServerScriptService", 1, true});
+    if (explorerIsOpen("server")) {
+        for (const auto& script : explorerScripts)
+            if (script.context == "server")
+                rows.push_back({ProjectRowKind::Script, script.scriptId, script.scriptId, 2, false});
+    }
+    for (const char* section : {"2D", "Audio", "Code", "Video", "3D"})
+        rows.push_back({ProjectRowKind::Section, section, section, 1, std::string(section) == "3D"});
+    showWorld = explorerIsOpen("3D");
+    return rows;
+}
+
+int projectExplorerRowAt(double x, double y, float scrollY)
+{
+    const auto& cfg = MapEditorConfig::instance().data();
+    const float left = screenWidth() - cfg.outlinerWidth;
+    const float top = cfg.outlinerTop + kOutlinerHeaderHeight;
+    const float height = std::max(40.0f, screenHeight() - cfg.outlinerTop -
+        cfg.outlinerBottomPadding - kOutlinerHeaderHeight - cfg.propertiesHeight - kOutlinerListGap);
+    if (x < left + 4 || x > left + cfg.outlinerWidth - 12 || y < top || y > top + height)
+        return -1;
+    bool showWorld;
+    const auto rows = projectExplorerRows(showWorld);
+    const int row = (int)std::floor((y - top + scrollY) / cfg.rowHeight);
+    return row >= 0 && row < (int)rows.size() ? row : -1;
+}
 
 std::string activeMapId();
 
@@ -245,13 +331,13 @@ glm::mat4 blockTransform(const AuthoredBlock& block)
 
 float screenWidth()
 {
-    return gRenderer ? (float)(gRenderer->stretchesWholeFrame()
+    return gRenderer ? (float)(videoStretchesWholeFrame()
         ? gRenderer->sceneWidth : gRenderer->width) : uiScreenW();
 }
 
 float screenHeight()
 {
-    return gRenderer ? (float)(gRenderer->stretchesWholeFrame()
+    return gRenderer ? (float)(videoStretchesWholeFrame()
         ? gRenderer->sceneHeight : gRenderer->height) : uiScreenH();
 }
 
@@ -1509,13 +1595,15 @@ bool MapEditor::mapGizmoHandleAtCursor(int& handle) const
 bool MapEditor::rayEditorSurface(const glm::vec3& origin,
                                  const glm::vec3& direction,
                                  glm::vec3& hitPoint,
-                                 glm::vec3& hitNormal) const
+                                 glm::vec3& hitNormal,
+                                 bool excludeSelected) const
 {
     float best = std::numeric_limits<float>::max();
     bool found = false;
     for (const AuthoredBlock& block : MapConfigRegistry::instance().current().blocks) {
         if (!block.enabled || !block.visible ||
-            isSelected({EditorObjectKind::Block, block.id})) continue;
+            (excludeSelected && isSelected({EditorObjectKind::Block, block.id})))
+            continue;
         float t = 0.0f;
         if (!rayOBB(origin, direction, block.position, block.size,
                     block.rotationEuler, t) || t < 0.0f || t >= best) continue;
@@ -2610,6 +2698,215 @@ std::string MapEditor::describeSelection() const
     return out;
 }
 
+EditorObjectKind MapEditor::objectKindFromName(const std::string& kind)
+{
+    if (kind == "block") return EditorObjectKind::Block;
+    if (kind == "entity") return EditorObjectKind::Entity;
+    if (kind == "vehicle") return EditorObjectKind::Vehicle;
+    if (kind == "bombsite") return EditorObjectKind::BombSite;
+    if (kind == "route") return EditorObjectKind::PayloadRoutePoint;
+    if (kind == "cart") return EditorObjectKind::PayloadCartOrigin;
+    if (kind == "glb") return EditorObjectKind::MapGLBObject;
+    if (kind == "chunk_part") return EditorObjectKind::ChunkPart;
+    if (kind == "chunk_connector") return EditorObjectKind::ChunkConnector;
+    if (kind == "chunk_spawn") return EditorObjectKind::ChunkSpawn;
+    if (kind == "chunk") return EditorObjectKind::Chunk;
+    if (kind == "zone") return EditorObjectKind::GenerationZone;
+    return EditorObjectKind::GoalVolume;
+}
+
+const MapObjectGroup* MapEditor::modelContaining(const EditorObjectRef& ref) const
+{
+    const std::string kind = kindName(ref.kind);
+    for (const auto& group : MapConfigRegistry::instance().objectGroups()) {
+        if (group.type != "model") continue;
+        for (const auto& member : group.members) {
+            if (member.kind == kind && member.id == ref.id)
+                return &group;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<EditorObjectRef> MapEditor::modelMembers(const MapObjectGroup& group) const
+{
+    std::vector<EditorObjectRef> out;
+    out.reserve(group.members.size());
+    for (const auto& member : group.members) {
+        EditorObjectRef ref{objectKindFromName(member.kind), member.id};
+        if (std::find(out.begin(), out.end(), ref) == out.end())
+            out.push_back(ref);
+    }
+    return out;
+}
+
+void MapEditor::selectModelMembers(const MapObjectGroup& group, bool additive)
+{
+    const std::vector<EditorObjectRef> members = modelMembers(group);
+    if (!additive) mSelection.clear();
+    for (const EditorObjectRef& ref : members) {
+        if (!isSelected(ref)) mSelection.push_back(ref);
+        std::string chunkId;
+        std::string itemId;
+        if ((ref.kind == EditorObjectKind::ChunkPart ||
+             ref.kind == EditorObjectKind::ChunkConnector) &&
+            splitChunkRef(ref.id, chunkId, itemId))
+            ensureChunkPreview(chunkId);
+    }
+    mHoverValid = false;
+    mHoverAxis = -1;
+    if (members.size() > 1) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.group.selected", group.id,
+            "model member click expanded selection to the whole model", 0,
+            nlohmann::json{{"map_id", mapId()}, {"group_id", group.id},
+                           {"group_type", group.type},
+                           {"primary_kind", group.primaryKind},
+                           {"primary_id", group.primaryId},
+                           {"member_count", members.size()},
+                           {"selection_count", mSelection.size()},
+                           {"additive", additive}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
+
+std::string MapEditor::groupSelection(const std::string& type,
+                                      const std::string& name)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::vector<EditorObjectRef> uniqueSelection;
+    for (const EditorObjectRef& ref : mSelection)
+        if (std::find(uniqueSelection.begin(), uniqueSelection.end(), ref) ==
+            uniqueSelection.end())
+            uniqueSelection.push_back(ref);
+    if (uniqueSelection.size() < 2) {
+        notify("select at least two objects to group");
+        return {};
+    }
+    std::vector<MapGroupMember> members;
+    members.reserve(uniqueSelection.size());
+    for (const EditorObjectRef& ref : uniqueSelection)
+        members.push_back({kindName(ref.kind), ref.id});
+    pushUndo(type == "folder" ? "create folder" : "group model");
+    const std::string primaryKind = kindName(uniqueSelection.front().kind);
+    const std::string primaryId = uniqueSelection.front().id;
+    const std::string groupId = registry.createObjectGroup(
+        type, members, primaryKind, primaryId, name);
+    if (groupId.empty()) {
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        notify("group failed: could not allocate a unique model id");
+        return {};
+    }
+    mRedo.clear();
+    mRedoLabels.clear();
+    const MapObjectGroup* group = registry.findObjectGroup(groupId);
+    if (group) selectModelMembers(*group, false);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.group.created", groupId,
+        "selected objects grouped into a durable model", 0,
+        nlohmann::json{{"map_id", mapId()}, {"group_id", groupId},
+                       {"group_type", group ? group->type : type},
+                       {"primary_kind", primaryKind},
+                       {"primary_id", primaryId},
+                       {"member_count", members.size()},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("created " + (type == "folder" ? std::string("folder ") :
+                         std::string("model ")) + groupId);
+    return groupId;
+}
+
+bool MapEditor::setPrimaryPart(const std::string& memberId)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    MapObjectGroup* target = nullptr;
+    for (MapObjectGroup& group : registry.objectGroupsMutable()) {
+        if (group.type != "model") continue;
+        bool containsMember = false;
+        for (const auto& member : group.members)
+            if (member.id == memberId) { containsMember = true; break; }
+        if (!containsMember) continue;
+        bool groupSelected = !mSelection.empty();
+        for (const EditorObjectRef& selected : mSelection) {
+            bool inGroup = false;
+            for (const auto& member : group.members)
+                if (member.kind == kindName(selected.kind) &&
+                    member.id == selected.id) { inGroup = true; break; }
+            if (!inGroup) { groupSelected = false; break; }
+        }
+        if (groupSelected || !target) target = &group;
+        if (groupSelected) break;
+    }
+    if (!target) {
+        notify("no model contains member " + memberId);
+        return false;
+    }
+    for (const auto& member : target->members) {
+        if (member.id != memberId) continue;
+        pushUndo("set primary part");
+        target->primaryKind = member.kind;
+        target->primaryId = member.id;
+        registry.markChanged();
+        mRedo.clear();
+        mRedoLabels.clear();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.group.primary.set", target->id,
+            "model primary part selected", 0,
+            nlohmann::json{{"map_id", mapId()}, {"group_id", target->id},
+                           {"primary_kind", target->primaryKind},
+                           {"primary_id", target->primaryId},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify("PrimaryPart " + memberId + " model=" + target->id);
+        return true;
+    }
+    return false;
+}
+
+void MapEditor::selectModelById(const std::string& groupId)
+{
+    const MapObjectGroup* group =
+        MapConfigRegistry::instance().findObjectGroup(groupId);
+    if (!group) {
+        notify("model not found: " + groupId);
+        return;
+    }
+    selectModelMembers(*group, false);
+    notify("selected " + (group->type == "folder" ? std::string("folder ") :
+                          std::string("model ")) + groupId);
+}
+
+glm::vec3 MapEditor::editorPlacementPosition(float fallbackDistance,
+                                             const glm::vec3& halfExtent,
+                                             bool* hitSurface,
+                                             glm::vec3* hitNormal,
+                                             glm::vec3* hitPoint)
+{
+    const glm::vec3 origin = THE_CAMERA.pos;
+    const float frontLength = glm::length(THE_CAMERA.front);
+    const glm::vec3 direction = frontLength > 1e-6f
+        ? THE_CAMERA.front / frontLength
+        : glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 point = origin + direction * std::max(0.0f, fallbackDistance);
+    glm::vec3 normal(0.0f, 0.0f, 1.0f);
+    bool hit = rayEditorSurface(origin, direction, point, normal, false);
+    if (hit) {
+        const glm::vec3 extent = glm::abs(halfExtent);
+        const float support = std::abs(normal.x) * extent.x +
+                              std::abs(normal.y) * extent.y +
+                              std::abs(normal.z) * extent.z;
+        point += normal * support;
+    }
+    if (hitSurface) *hitSurface = hit;
+    if (hitNormal) *hitNormal = normal;
+    if (hitPoint) *hitPoint = point;
+    return point;
+}
+
 std::string MapEditor::objectName(const EditorObjectRef& ref) const
 {
     if (const auto* entity = entityFor(ref)) return entity->name;
@@ -2898,6 +3195,8 @@ void MapEditor::deleteSelection()
                 break;
             }
         }
+        MapConfigRegistry::instance().pruneObjectGroupMembers(
+            kindName(ref.kind), ref.id);
     }
     clearSelection();
     removeChunkPreview();
@@ -3167,14 +3466,17 @@ int MapEditor::outlinerRowAt(double screenX, double screenY) const
     collectEditorObjects(objects);
     const int row = (int)std::floor(
         (cursor.y - listY + mOutlinerScroll.scrollY) / cfg.rowHeight);
-    return (row >= 0 && row < (int)objects.size()) ? row : -1;
+    bool showWorld;
+    const auto projectRows = projectExplorerRows(showWorld);
+    const int objectRow = row - (int)projectRows.size();
+    return showWorld && objectRow >= 0 && objectRow < (int)objects.size() ? objectRow : -1;
 }
 
 bool MapEditor::wantsTextInput() const
 {
+    if ((mActive || mPlaytest.valid) && LuauCodeEditor::wantsTextInput()) return true;
     if (!mActive) return false;
     if (UiInputOwnership::instance().textInputActive()) return true;
-    if (LuauCodeEditor::wantsTextInput()) return true;
     if (GuiTextFocus::instance().focused()) return true;
     if (LuauAppUi::textInputFocused()) return true;
     if (mOutlinerSearchFocused) return true;
@@ -4038,9 +4340,9 @@ bool MapEditor::setGenerationZoneRepeatAxes(const std::string& zoneId,
 
 bool MapEditor::handleChar(unsigned int codepoint)
 {
-    if (!mActive) return false;
-    if (LuauCodeEditor::isOpen())
+    if ((mActive || mPlaytest.valid) && LuauCodeEditor::isOpen())
         return LuauCodeEditor::handleChar(codepoint);
+    if (!mActive) return false;
     if (mOutlinerSearchFocused) {
         UITextInputOptions options;
         options.maxLength = 80;
@@ -4115,9 +4417,9 @@ bool MapEditor::handleChar(unsigned int codepoint)
 
 bool MapEditor::handleTextKey(int key, int mods, int action)
 {
-    if (!mActive) return false;
-    if (LuauCodeEditor::isOpen())
+    if ((mActive || mPlaytest.valid) && LuauCodeEditor::isOpen())
         return LuauCodeEditor::handleKey(key, mods, action);
+    if (!mActive) return false;
     const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
     const bool positionFocused = std::any_of(
         std::begin(mPropertyPosition), std::end(mPropertyPosition),
@@ -7321,7 +7623,7 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         input.uiSize[0] = (int)uiScreenW();
         input.uiSize[1] = (int)uiScreenH();
         input.stretchedWholeFrame =
-            gRenderer && gRenderer->stretchesWholeFrame() ? 1 : 0;
+            gRenderer && videoStretchesWholeFrame() ? 1 : 0;
         if (ModuleHost::instance().mapEditorMapCursor(&input)) {
             screenCursor = glm::vec2(input.mappedCursor[0],
                                      input.mappedCursor[1]);
@@ -7364,7 +7666,7 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                                     gRenderer ? gRenderer->sceneHeight : 0}},
                     {"ui_size", {uiScreenW(), uiScreenH()}},
                     {"stretched_whole_frame",
-                     gRenderer ? gRenderer->stretchesWholeFrame() : false},
+                     gRenderer ? videoStretchesWholeFrame() : false},
                     {"has_gizmo", hasGizmo},
                     {"gizmo_center_screen", {gizmoX, gizmoY}},
                     {"gizmo_axis_screens", axisScreens},
@@ -7385,6 +7687,18 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
 
     const bool rightDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
     if (rightDown && !mRightPrev) {
+        const int projectRow = projectExplorerRowAt(screenCursor.x, screenCursor.y, mOutlinerScroll.scrollY);
+        if (projectRow >= 0 && !pointerCapturedByGizmo) {
+            bool showWorld;
+            const auto rows = projectExplorerRows(showWorld);
+            explorerMenu = rows[(size_t)projectRow].kind == ProjectRowKind::Service;
+            explorerMenuPos = glm::vec2(
+                std::clamp(screenCursor.x, 0.0f, std::max(0.0f, screenWidth() - 150.0f)),
+                std::clamp(screenCursor.y, 0.0f, std::max(0.0f, screenHeight() - 32.0f)));
+            mRightPrev = rightDown;
+            return;
+        }
+        explorerMenu = false;
         const int row = outlinerRowAt(screenCursor.x, screenCursor.y);
         if (row >= 0 && !pointerCapturedByGizmo) {
             std::vector<EditorObjectRef> objects;
@@ -7461,6 +7775,27 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         }
     }
     if (leftDown && !mLeftPrev) {
+        if (explorerMenu && !(screenCursor.x >= explorerMenuPos.x &&
+            screenCursor.x <= explorerMenuPos.x + 150 &&
+            screenCursor.y >= explorerMenuPos.y && screenCursor.y <= explorerMenuPos.y + 32))
+            explorerMenu = false;
+        const int projectRow = projectExplorerRowAt(screenCursor.x, screenCursor.y, mOutlinerScroll.scrollY);
+        if (projectRow >= 0 && !explorerMenu) {
+            bool showWorld;
+            const auto rows = projectExplorerRows(showWorld);
+            const auto& item = rows[(size_t)projectRow];
+            const double now = glfwGetTime();
+            if (item.expandable) {
+                explorerExpanded[item.key] = !explorerIsOpen(item.key);
+            } else if (item.kind == ProjectRowKind::Script) {
+                if (explorerLastScript == item.key && now - explorerLastClick < 0.4)
+                    openWorldProjectScript(explorerProject, item.key);
+                explorerLastScript = item.key;
+                explorerLastClick = now;
+            }
+            mLeftPrev = leftDown;
+            return;
+        }
         const int row = outlinerRowAt(screenCursor.x, screenCursor.y);
         if (row >= 0) {
             std::vector<EditorObjectRef> objects;
@@ -7471,6 +7806,11 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                                   InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL);
                 const bool shift = InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
                                    InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT);
+                const bool alt = InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
+                                 InputRouter::keyDown(GLFW_KEY_RIGHT_ALT);
+                const EditorObjectRef clicked = objects[(size_t)index];
+                const MapObjectGroup* model =
+                    (!alt && !shift) ? modelContaining(clicked) : nullptr;
                 if (shift) {
                     int anchorIndex = -1;
                     for (size_t i = 0; i < objects.size(); ++i)
@@ -7480,17 +7820,35 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                         const int hi = std::max(anchorIndex, index);
                         mSelection.assign(objects.begin() + lo, objects.begin() + hi + 1);
                     } else {
-                        selectOnly(objects[(size_t)index]);
-                        mOutlinerAnchor = objects[(size_t)index];
+                        selectOnly(clicked);
+                        mOutlinerAnchor = clicked;
                     }
                 } else if (ctrl) {
-                    toggleSelection(objects[(size_t)index]);
-                    mOutlinerAnchor = objects[(size_t)index];
+                    if (model) {
+                        const std::vector<EditorObjectRef> members = modelMembers(*model);
+                        const bool allSelected = std::all_of(members.begin(), members.end(),
+                            [&](const EditorObjectRef& ref) { return isSelected(ref); });
+                        if (allSelected) {
+                            for (const EditorObjectRef& ref : members) {
+                                auto it = std::find(mSelection.begin(), mSelection.end(), ref);
+                                if (it != mSelection.end()) mSelection.erase(it);
+                            }
+                        } else {
+                            selectModelMembers(*model, true);
+                        }
+                    } else {
+                        toggleSelection(clicked);
+                    }
+                    mOutlinerAnchor = clicked;
+                } else if (model) {
+                    selectModelMembers(*model, false);
+                    mOutlinerAnchor = clicked;
                 } else {
-                    selectOnly(objects[(size_t)index]);
-                    mOutlinerAnchor = objects[(size_t)index];
+                    selectOnly(clicked);
+                    mOutlinerAnchor = clicked;
                 }
-                notify("selected " + std::to_string(mSelection.size()) + " object(s)");
+                notify("selected " + std::to_string(mSelection.size()) + " object(s)" +
+                       (model ? " (model " + model->id + ")" : std::string()));
             }
             mLeftPrev = left;
             return;
@@ -7583,18 +7941,47 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             mClick.active = false;
             chosenAction = "begin_handle_drag";
         } else if (action == 1 || action == 2 || action == 4) {
-            if (action == 2) toggleSelection(hit);
-            else if (!isSelected(hit)) selectOnly(hit);
+            const MapObjectGroup* model = altNow ? nullptr : modelContaining(hit);
+            if (altNow) {
+                selectOnly(hit);
+                chosenAction = "select_child";
+            } else if (action == 2) {
+                if (model) {
+                    const std::vector<EditorObjectRef> members = modelMembers(*model);
+                    const bool allSelected = std::all_of(members.begin(), members.end(),
+                        [&](const EditorObjectRef& ref) { return isSelected(ref); });
+                    if (allSelected) {
+                        for (const EditorObjectRef& ref : members) {
+                            auto it = std::find(mSelection.begin(), mSelection.end(), ref);
+                            if (it != mSelection.end()) mSelection.erase(it);
+                        }
+                    } else {
+                        selectModelMembers(*model, true);
+                    }
+                } else {
+                    toggleSelection(hit);
+                }
+                chosenAction = model ? "toggle_model" : "toggle_object";
+            } else if (model) {
+                selectModelMembers(*model, false);
+                chosenAction = "select_model";
+            } else if (!isSelected(hit)) {
+                selectOnly(hit);
+                chosenAction = "select_object";
+            } else {
+                chosenAction = "select_object";
+            }
             mClick.active = true;
             mClick.ref = hit;
             mClick.pressScreen = cursorNow;
             mClick.shift = shiftNow;
-            chosenAction = "select_object";
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::World, StructuredLevel::Important,
                 "map-editor.pick", hit.id, "viewport object picked", 0,
                 {{"kind", kindName(hit.kind)}, {"id", hit.id},
                  {"distance", distance},
+                 {"alt", altNow},
+                 {"model_id", model ? model->id : std::string()},
                  {"selection_count", mSelection.size()},
                  {"cursor", {cursorNow.x, cursorNow.y}}},
                 __FILE__, __LINE__, __func__);
@@ -7884,6 +8271,7 @@ bool MapEditor::handleKey(int key, int mods, int action)
     if (ctrl && key == GLFW_KEY_Z) { shift ? redo() : undo(); return true; }
     if (ctrl && key == GLFW_KEY_Y) { redo(); return true; }
     if (ctrl && key == GLFW_KEY_A) { selectAllEdit(); return true; }
+    if (ctrl && key == GLFW_KEY_G) { groupSelection("model"); return true; }
     if (key == GLFW_KEY_F2) { beginRenameSelection(); return true; }
     if (key == GLFW_KEY_DELETE || key == GLFW_KEY_X) { deleteSelection(); return true; }
     if (key == GLFW_KEY_V && !ctrl) {
@@ -8123,6 +8511,10 @@ bool MapEditor::playTest()
     settings.gameMode = "sandbox";
     settings.startupNpcsEnabled = false;
     settings.startupNpcCount = 0;
+    // R-NPC-TEMPLATE-UPDATE-01: snapshot the authored NPC templates for the
+    // listen-server simulation before the background server thread starts.
+    MimitaNpcTemplate::syncFromRegistry(
+        MapConfigRegistry::instance().current().npcPresets);
 
     bool started = false;
     uint16_t playtestPort = MimitaNet::DEFAULT_PORT;
@@ -8295,18 +8687,36 @@ std::string MapEditor::addEntity(const std::string& type, const std::string& id)
 std::string MapEditor::addBlock(const std::string& id,
                                const std::string& shape)
 {
+    const auto started = std::chrono::steady_clock::now();
     pushUndo("add block");
-    const glm::vec3 position = THE_CAMERA.pos + THE_CAMERA.front * 8.0f;
+    bool surfaceHit = false;
+    glm::vec3 hitNormal(0.0f, 0.0f, 1.0f);
+    glm::vec3 snapPoint(0.0f);
+    const glm::vec3 blockSize(2.0f);
+    const glm::vec3 position = editorPlacementPosition(
+        10.0f, blockSize * 0.5f, &surfaceHit, &hitNormal, &snapPoint);
     const std::string created = MapConfigRegistry::instance().createBlock(
-        position, glm::vec3(2.0f), id, shape);
+        position, blockSize, id, shape);
     if (created.empty()) {
         notify("add block failed: id exists or is invalid");
         return {};
     }
     selectOnly({EditorObjectKind::Block, created});
     rebuildGeometry();
+    emitEditorOperation("map-editor.placement.applied", mapId(),
+        surfaceHit ? "part placed on surface hit"
+                   : "part placed 10m forward on no-hit fallback",
+        started,
+        {{"block_id", created}, {"surface_hit", surfaceHit},
+         {"fallback_distance_m", 10.0f},
+         {"camera_pos", {THE_CAMERA.pos.x, THE_CAMERA.pos.y, THE_CAMERA.pos.z}},
+         {"ray_front", {THE_CAMERA.front.x, THE_CAMERA.front.y, THE_CAMERA.front.z}},
+         {"hit_point", {snapPoint.x, snapPoint.y, snapPoint.z}},
+         {"hit_normal", {hitNormal.x, hitNormal.y, hitNormal.z}},
+         {"position", {position.x, position.y, position.z}},
+         {"size", {blockSize.x, blockSize.y, blockSize.z}}});
     logEditorScene(currentWorldProjectId(), mapId(), "add-block");
-    notify("added block " + created);
+    notify("added block " + created + (surfaceHit ? " on surface" : " 10m forward"));
     return created;
 }
 
@@ -9348,8 +9758,14 @@ bool MapEditor::selectObject(const std::string& id)
     collectEditorObjects(objects);
     for (const EditorObjectRef& ref : objects) {
         if (ref.id == id) {
-            selectOnly(ref);
-            notify("selected " + describeRef(ref));
+            if (const MapObjectGroup* model = modelContaining(ref)) {
+                selectModelMembers(*model, false);
+                notify("selected model " + model->id + " (" +
+                       std::to_string(mSelection.size()) + " objects)");
+            } else {
+                selectOnly(ref);
+                notify("selected " + describeRef(ref));
+            }
             return true;
         }
     }
@@ -9380,6 +9796,21 @@ bool MapEditor::selectObject(const std::string& id)
         {{"id", id}, {"objects", objects.size()}, {"chunks", chunkCount},
          {"parts", partCount}},
         __FILE__, __LINE__, __func__);
+    notify("no object with id " + id);
+    return false;
+}
+
+bool MapEditor::selectObjectChild(const std::string& id)
+{
+    std::vector<EditorObjectRef> objects;
+    collectEditorObjects(objects);
+    for (const EditorObjectRef& ref : objects) {
+        if (ref.id == id) {
+            selectOnly(ref);
+            notify("selected child " + describeRef(ref));
+            return true;
+        }
+    }
     notify("no object with id " + id);
     return false;
 }
@@ -10216,22 +10647,11 @@ void MapEditor::renderWorld(Camera& camera)
 
 void MapEditor::renderUI(GLFWwindow* window)
 {
-    static bool scratchpadBlockReported = false;
     if (!mActive) {
-        if (LuauCodeEditor::isOpen() && !scratchpadBlockReported) {
-            StructuredLogger::instance().writeEvent(
-                StructuredCategory::Gui, StructuredLevel::Important,
-                "code_editor.scratchpad.render_blocked", "code-editor",
-                "open scratchpad skipped because the map editor is inactive", 0,
-                {{"map_id", mapId()}, {"map_editor_active", false},
-                 {"reason", "map-editor-inactive"}},
-                __FILE__, __LINE__, __func__);
-            scratchpadBlockReported = true;
-        }
-        if (!LuauCodeEditor::isOpen()) scratchpadBlockReported = false;
+        if (mPlaytest.valid && LuauCodeEditor::isOpen())
+            LuauCodeEditor::render(window, mapId());
         return;
     }
-    scratchpadBlockReported = false;
     const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
     const float w = uiScreenW();
     const float h = uiScreenH();
@@ -10426,8 +10846,12 @@ void MapEditor::renderUI(GLFWwindow* window)
         ph - kOutlinerHeaderHeight - cfg.propertiesHeight - kOutlinerListGap);
     const UIRect listRect{px + 4.0f, listY, pw - 8.0f, listH};
     const float scrollbarSpace = cfg.scrollbarWidth + cfg.scrollbarInset + 6.0f;
+    bool showWorld;
+    const auto projectRows = projectExplorerRows(showWorld);
+    const int projectRowCount = (int)projectRows.size();
+    const int totalRows = projectRowCount + (showWorld ? (int)objects.size() : 0);
     const float contentHeight = std::max(listH,
-        (float)objects.size() * cfg.rowHeight + 4.0f);
+        (float)totalRows * cfg.rowHeight + 4.0f);
     const double now = glfwGetTime();
     if (now - mLastLayoutLogTime >= 5.0 ||
         (int)objects.size() != mLastLayoutObjectCount) {
@@ -10453,10 +10877,18 @@ void MapEditor::renderUI(GLFWwindow* window)
     const int firstRow = std::max(0, (int)(mOutlinerScroll.scrollY / cfg.rowHeight) - 1);
     const int visibleRows = (int)(listH / cfg.rowHeight) + 3;
     for (int row = firstRow; row < firstRow + visibleRows; ++row) {
-        if (row < 0 || row >= (int)objects.size()) break;
-        const EditorObjectRef& ref = objects[(size_t)row];
-        const bool selected = isSelected(ref);
+        if (row < 0 || row >= totalRows) break;
         const float rowY = listY + row * cfg.rowHeight - mOutlinerScroll.scrollY;
+        if (row < projectRowCount) {
+            const auto& item = projectRows[(size_t)row];
+            const std::string prefix = item.expandable ? (explorerIsOpen(item.key) ? "[-] " : "[+] ") : "    ";
+            const std::string label = prefix + item.label;
+            uiDrawText(label.c_str(), px + 12.0f + item.depth * 14.0f,
+                rowY + 5.0f, cfg.rowScale, text);
+            continue;
+        }
+        const EditorObjectRef& ref = objects[(size_t)(row - projectRowCount)];
+        const bool selected = isSelected(ref);
         if (selected) {
             uiDrawRect({px + 8.0f, rowY, listRect.w - scrollbarSpace - 8.0f,
                 cfg.rowHeight - 2.0f},
@@ -10513,10 +10945,21 @@ void MapEditor::renderUI(GLFWwindow* window)
                     kindName(ref.kind).c_str(), name.c_str(), ref.id.c_str());
             }
         }
-        uiDrawText(rowText, px + 12.0f, rowY + 5.0f, cfg.rowScale, color);
+        uiDrawText(rowText, px + 12.0f + (projectRowCount ? 28.0f : 0.0f),
+            rowY + 5.0f, cfg.rowScale, color);
     }
     uiEndScreenScrollArea(listRect, contentHeight, mOutlinerScroll,
         cfg.scrollbarWidth, cfg.scrollbarInset);
+    if (explorerMenu && !explorerProject.empty()) {
+        const UIRect menuRect{explorerMenuPos.x, explorerMenuPos.y, 150.0f, 32.0f};
+        UiInputOwnership::instance().registerRegion("map.project-explorer-menu", menuRect);
+        if (uiButton(window, "Add Script", GuiCoordinateSystem::instance().screenToDesign(menuRect), glm::vec4(0.15f, 0.24f, 0.35f, 1),
+            "map.project-explorer-add-script").clicked) {
+            explorerMenu = false;
+            createWorldProjectScript(explorerProject);
+            explorerNextRefresh = 0;
+        }
+    }
 
     const float propY = listY + listH + kOutlinerListGap;
     const float propH = std::max(0.0f, py + ph - propY);

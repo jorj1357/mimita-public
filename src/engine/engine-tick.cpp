@@ -1,3 +1,4 @@
+#include "video/video-presentation.h"
 #include "engine/engine-tick.h"
 #include "npc/npc.h"
 #include "game/window-bridge-module.h"
@@ -402,7 +403,7 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
       MIMITA_PERF_SCOPE("Setup"); engineTickSetup(engine, dt, worldPassRan); }
     { MIMITA_PERF_PROGRESS("PostFX::FrameBind");
       MIMITA_PERF_SCOPE("PostFX::FrameBind");
-      if (engine.renderer && engine.renderer->stretchesWholeFrame())
+      if (engine.renderer && videoStretchesWholeFrame())
           PostFX::instance().bindFBO(); }
     { MIMITA_PERF_PROGRESS("Audio");
       MIMITA_PERF_SCOPE("Audio"); engineTickAudio(dt); }
@@ -485,7 +486,7 @@ void engineTickRenderFrame(Engine& engine, EngineFrameState& state)
         (getReplayExportJob().state == ReplayExportJob::Capturing ||
          getReplayExportJob().state == ReplayExportJob::Encoding) && WORLD_LOADED;
     const bool wholeFrame = engine.renderer &&
-        engine.renderer->stretchesWholeFrame();
+        videoStretchesWholeFrame();
     const int lensMode = PostFX::instance().effectiveLensMode();
     // Modes 5/6 compose the whole game frame (world, GUI, HUD, crosshair) at
     // 1024x768 and stretch it together (graphics-resolution.md). Lens modes

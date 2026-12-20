@@ -1,0 +1,19 @@
+{
+  "name": "npc-luau-move-proof",
+  "launch_mode": 31,
+  "launch_visibility": "visible",
+  "map": "atdm",
+  "map_selection": "configured",
+  "mode": "team_deathmatch",
+  "gamemode": "tdm",
+  "weapon_set": 15,
+  "npc_count": 1,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "NPC Move Proof",
+  "server_name": "NPC Move Proof Server",
+  "server_bind": "127.0.0.1:0",
+  "max_mimita_processes": 1,
+  "luau_project": "npc-luau-move-proof"
+}

@@ -7,6 +7,7 @@
 * Does NOT own replay export framebuffer capture or encoder state.
 * Does NOT implement replay controls, timeline, or info panels.
 */
+#include "video/video-presentation.h"
 #include "engine/engine-tick-ui.h"
 #include "game/resident-state-module.h"
 #include "engine/engine.h"
@@ -208,7 +209,7 @@ void engineTickUIGameHUD(Engine& engine, float dt)
         if (!arenaPresentation && currentWeaponHasCrosshair && uiHudShowCrosshair()) {
             updateCrosshairDynamic(dt, glm::length(glm::vec2(vel)), grounded, didDash, shooting);
             const bool fullScreenStretch = engine.renderer &&
-                engine.renderer->stretchesWholeFrame();
+                videoStretchesWholeFrame();
             const int lensMode = PostFX::instance().effectiveLensMode();
             // Whole-frame modes draw the HUD into the 1024x768 scene target.
             const bool sceneHud = fullScreenStretch;
@@ -247,7 +248,7 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 const std::uint64_t nowMs =
                     static_cast<std::uint64_t>(glfwGetTime() * 1000.0);
                 const int fullscreenMode = engine.renderer
-                    ? engine.renderer->appliedVideoMode() : -1;
+                    ? videoAppliedMode() : -1;
                 const float screenW = uiScreenW();
                 const float screenH = uiScreenH();
                 const float centerX = screenW * 0.5f;

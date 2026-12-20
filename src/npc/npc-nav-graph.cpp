@@ -404,17 +404,23 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
     std::vector<NpcNavRoute> routes;
     mLastQueryDeferred = false;
 
-    // Cap the total global-graph work spent in one fixed tick across every
-    // actor. Without this, several actors replanning on the same tick can each
-    // consume the whole 16.67 ms budget. Actors that miss the budget simply
-    // keep their previous route or fall back to the local planner this tick.
-    constexpr double kPerTickNavGraphBudgetMs = 8.0;
+    // A zero chunk budget is an explicit "no lazy graph on this thread" query:
+    // callers such as the render-thread client AI fall back to local steering
+    // instead of paying an atomic chunk build (15-50 ms measured).
+    if (settings.maxActiveChunks <= 0)
+        return routes;
+
     // Budget window: one fixed 60 Hz tick of wall time. The caller's
     // movementSimulationTick is not advanced per server NPC (it is 0 or actor
     // specific), so resetting on it let every actor believe it had a fresh
     // budget: a 99-actor roster wave spent ~96 x 7 ms in one tick (measured
     // 651 ms and 314 ms ticks on gen 975). A wall-clock window is shared by
     // every actor in the same tick and is never looser than a 16.667 ms tick.
+    // Client AI shares this render-thread graph owner, so keep the window well
+    // below the 4.167 ms 240 FPS budget: 2 ms caps graph work and defers the
+    // rest to later ticks/local steering (run 20261219_202000 spent up to
+    // 86.7 ms in one client plan over 365 plans/60s).
+    constexpr double kPerTickNavGraphBudgetMs = 2.0;
     constexpr double kBudgetWindowMs = 1000.0 / 60.0;
     static thread_local std::chrono::steady_clock::time_point sBudgetWindowStart;
     static thread_local double sBudgetUsedMs = 0.0;
@@ -743,7 +749,7 @@ bool NpcNavGraph::findOneRoute(const World& world, const NpcNavGraphSettings& s,
     // of milliseconds inside one fixed tick. Bounding it here (and telling the
     // caller so it does not expand the chunk ring) keeps navigation inside the
     // 60 Hz tick budget; the caller still has the local planner fallback.
-    constexpr double kRouteSearchBudgetMs = 6.0;  // bounded A* per query [ms] cache
+    constexpr double kRouteSearchBudgetMs = 1.5;  // bounded A* per query [ms] cache
     const auto searchBudgetStart = std::chrono::steady_clock::now();
     if (budgetExceeded) *budgetExceeded = false;
     auto overBudget = [&]() {

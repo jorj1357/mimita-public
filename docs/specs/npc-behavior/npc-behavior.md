@@ -165,6 +165,128 @@ Strike actors, a high-skill 1v1 opponent, flying and rolling archetypes, and
 large coordinated swarms. No mode-, role-, weapon-, or archetype-specific
 decision branch is added to C++ during migration.
 
+### R-NPC-GOAL-01 — Script goal arbitration and causal goal outcome (2026-12-19)
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | all server NPCs with an authored Luau goal | npc-behavior; `NpcSystem::requestGoal`, `NpcSystem::clearGoal`, `NpcSystem::updateOneNpc` in `src/npc/npc.cpp`; `api_npc_request_goal` in `src/luau/luau-script-host.cpp` | - | 2026-12-19 |
+
+Intent: make the authored-goal path provable end to end for the first
+navigation slice before broader policy ownership is migrated. Issue
+`issue-b3d7a9a0efb8`; checklist
+`docs/handoffs/2026-12-19-npc-luau-execution-plan.md` phases 2-3.
+
+Arbitration (one point, `NpcSystem::updateOneNpc` before `navigator.update`):
+
+1. A mode-owned objective (`NpcMovementContext::hasGoalOverride`) stays
+   authoritative when explicitly set. While it overrides an active script
+   decision, native emits exactly one `npc.goal.outcome` with
+   `outcome="preempted"`, `reason="mode_goal_override"`, so the replacement is
+   never silent. The script decision stays pending until it later resolves,
+   is superseded or is cleared.
+2. Otherwise an active script goal wins over the native goal mapping
+   (`makeNavGoal`). The script goal is bounded by `duration_seconds` in
+   `(0, 600]`; there is no unbounded or infinite authored goal.
+3. Otherwise the native mapping decides, as before.
+
+Decision identity and outcome edges (no per-tick events):
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `luau.world.npc_goal` | one row per accepted actor goal request | `world_id`, `script_id`, `source_hash`, `actor`, `decision_id`, `accepted=true`, `count`, `kind`, `ticks`, `x`,`y`,`z`, `tolerance`, `tick`, `since_reload_ms` (first effect) | the active script revision requested this actor goal |
+| `luau.world.npc_goal.rejected` | malformed request, unknown/non-living actor, or unauthorized call | `script_id`, `source_hash`, `accepted=false`, `actor`, `decision_id` when allocated, `reason_code`, `tick` | invalid requests are visible and have no effect |
+| `npc.goal-changed` | goal kind, target actor, source, decision or position (0.01 m) changed | `actor`, `goal_kind`, `goal_source` (`script`/`mode`/`native`), `goal_decision`, `goal_script_hash`, `goal_pos`, `goal_tolerance`, `pos`, `state` | the accepted goal reached native arbitration |
+| `npc.goal.outcome` | one row per accepted script decision | `actor`, `decision_id`, `script_id`, `source_hash`, `outcome`, `reason`, `goal_kind`, `goal_pos`, `pos`, `distance_units`, `goal_tolerance` | the goal reached (`reached`), its bounded lifetime ended (`expired`), a newer goal replaced it (`superseded`), the script cleared it (`cleared`), or a mode override preempted it (`preempted`) |
+
+Arrival semantics: `reached` is reported once per decision when the shared 3D
+arrival test succeeds. The authored goal then stays committed and holds the
+destination until its bounded `duration_seconds` elapses, a newer goal
+replaces it, `npc.clear_goal` removes it, or a mode override preempts it. The
+policy therefore observes its own arrival from actor state and stops renewing;
+native chase movement must not take the actor away in the gap after arrival.
+
+Numbers: `reached` uses the one shared `npcArrivedAtGoal3D` test (planar
+`<= goal.tolerance`, vertical `<= goalArrivalVerticalM`);
+`duration_seconds` defaults to 5 and is rejected outside `(0, 600]`;
+`tolerance` and `desired_distance` must be finite and non-negative; goal
+positions must be finite; `decision_id` is unique per accepted actor request
+within a process. Unknown actor ids are rejected, never silently ignored.
+
+Good events: `luau.script.loaded`/`luau.script.reloaded` (old/new hash, tick)
+then `luau.world.npc_goal` with the new `source_hash` and a `decision_id`, then
+`npc.goal-changed` with the same `goal_decision`/`goal_script_hash`, then
+`npc.goal.outcome` `reached` with actual position inside tolerance.
+Bad events: a decision is used after its hash was rejected, an unknown actor
+request has no `luau.world.npc_goal.rejected`, a mode override replaces a
+script goal with no `preempted` outcome, a script decision emits two outcomes,
+or accepted requests produce per-tick goal events.
+
+Falsifier: a live edit to the script changes the accepted goal/decision and the
+following native goal change and reached outcome for the same living NPC
+without a rebuild or respawn; a rejected/malformed edit leaves the prior
+`source_hash` continuing; a deliberate wrong-goal script mutation fails the
+goal-reached assertion.
+
+### R-NPC-MOVE-01 — Script movement input owns the shared movement kernel (2026-12-20)
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| draft | all server NPCs with an active authored movement input | npc-behavior; `npcSetScriptMoveInput`/`npcClearScriptMoveInput` and `NpcSystem::updateOneNpc` in `src/npc/npc.cpp`; `api_npc_set_move_input` in `src/luau/luau-script-host.cpp` | - | 2026-12-20 |
+
+Intent: a server Luau script can attach raw generic movement input to one
+living NPC without depending on any behavior profile or preset, edit that
+script while the NPC lives, and change its movement without rebuilding or
+respawning. Issue `issue-b3d7a9a0efb8`; movement slice requested 2026-12-20.
+
+Authority: `npc.set_move_input(actor_id, input)` and
+`npc.clear_move_input(actor_id)` (server-only, registered in
+`config/luau/capabilities.json`). While an input decision is active, the script
+input owns the shared movement kernel input for that actor: native state
+machine, behavior module, navigator, traversal, situational dash, recovery,
+air strafe and facing policies do not choose movement, and `NpcBrain::decide`,
+`ActorIntentAdapter` and behavior presets are not consulted. Shared native
+physics, collision, ground/air motion, jump/dash/down-dash legality, damage and
+contact remain authoritative and execute unchanged.
+
+Input contract:
+
+- `x`, `y`: world-planar wish direction; must be finite; length > 1 is
+  normalized to unit, length <= 0.0005 is zero (`stop`).
+- `jump`: held jump (`jumpHeld`; first active tick is a press edge).
+- `dash`, `down_dash`: edge-triggered once per decision (held true does not
+  re-press). `sprint`, `crouch`: held flags.
+- `duration_seconds` in `(0, 30]`, default 2.0; `ticks = round(seconds*60)`.
+  A newer call replaces the active decision.
+- Unknown/non-living actor ids, non-table input, non-finite direction and
+  invalid duration are rejected and change nothing.
+- `npc.clear_move_input` removes the active input; native movement policy
+  resumes next tick.
+
+| Event | When | Required fields | Proves |
+|---|---|---|---|
+| `luau.world.npc_move_input` | one row per accepted actor call | `world_id`, `script_id`, `source_hash`, `actor`, `decision_id`, `accepted=true`, `count`, `x`, `y`, `jump`, `dash`, `down_dash`, `sprint`, `crouch`, `duration_seconds`, `ticks`, `tick`, `since_reload_ms` (first effect) | the active script revision requested this movement input |
+| `luau.world.npc_move_input.rejected` | malformed request or unknown/non-living actor | `script_id`, `source_hash`, `actor`, `decision_id` when allocated, `accepted=false`, `reason_code`, `tick` | rejection is visible and has no effect |
+| `npc.move-input.applied` | first native tick a decision is applied | `actor`, `decision_id`, `script_id`, `source_hash`, `x`, `y`, `jump`, `dash`, `down_dash`, `sprint`, `crouch`, `ticks_remaining`, `pos`, `velocity`, `on_ground`, `tick` | the accepted input reached the shared movement execution boundary |
+| `npc.move-input.outcome` | one row per accepted decision | `actor`, `decision_id`, `script_id`, `source_hash`, `outcome` (`replaced`/`expired`/`cleared`), `reason`, `applied`, `applied_ticks`, `first_applied_tick`, `path_distance_units`, `net_displacement_units`, `net_displacement`, `start_pos`, `end_pos`, `x`, `y`, `jump`, `dash`, `down_dash`, `sprint`, `crouch`, `tick` | actual movement executed under that decision and why it ended |
+| `luau.world.npc_move_input_cleared` | clear call | `count` | clear request recorded |
+
+Good events: `luau.script.loaded`/`reloaded` (hash, old/new) then accepted
+`luau.world.npc_move_input` decision_id, then `npc.move-input.applied` with the
+same `decision_id`/actor/source_hash, then `npc.movement-decision`/
+`npc.move-input.outcome` displacement consistent with `x`/`y`. A live edit
+changes the movement direction for the same living actor (no respawn) with a
+new decision_id; a rejected edit leaves the prior hash running.
+Bad events: native movement input chosen while script input is active (missing
+applied row for the decision), input applied after expiry/clear, a rejected
+hash used, actor respawn or id change across the proof, displacement opposite to
+the requested direction, or per-tick input events.
+
+Falsifier: editing a live NPC movement script during play changes the direction
+of its actual displacement under the same actor id without a rebuild or
+respawn; an invalid edit keeps the prior revision moving; a deliberate
+wrong-policy mutation (zero movement) fails the displacement assertion and the
+restored script passes.
+
 ## Live numeric tuning and decision ownership (2026-12-13)
 
 > **NPC decision logic and character behavior live in Luau. The native C++ base
@@ -2458,6 +2580,41 @@ the cart from z=843.1 to z=882.9 (checkpoint 8 of 20) with 251
 
 ## Decision log
 
+- 2026-12-20 — R-NPC-MOVE-01: generic server-Luau NPC movement input.
+  `npc.set_move_input(actor_id, input)` accepts bounded raw input (`x`,`y`,
+  `jump`, `dash`, `down_dash`, `sprint`, `crouch`, `duration_seconds` in
+  (0, 30]) and a unique `decision_id`; while active the script input replaces
+  the native movement decision boundary in `updateOneNpc` without calling
+  `NpcBrain::decide`/behavior presets, and native reports `npc.move-input.applied`
+  plus a one-shot `npc.move-input.outcome` with path/net displacement.
+  Rejected alternatives: reusing `npc.request_goal` (a goal only picks a
+  destination through the native navigator and still depends on preset
+  navigation policy; it cannot express raw per-tick movement, jump, dash or
+  direct displacement), adding fields to the public `Npc` struct (requires
+  recompiling ~100 hot-module dependents; a per-actor side table in `npc.cpp`
+  keeps the hot header stable), and putting input as attack/action bytes on the
+  existing behavior module (keeps the legacy preset contract). Falsifier: live
+  movement-script edit changes the direction of actual displacement for the
+  same living actor id without rebuild/respawn; mutation fails; restore passes.
+  Context: `issue-b3d7a9a0efb8`, user context 2026-12-20.
+- 2026-12-19 — R-NPC-GOAL-01: the first proven migration slice is one live
+  Luau navigation goal on one living NPC. Kept the existing
+  `npc.request_goal` capability and native `NpcSystem::requestGoal` owner,
+  added per-actor decision identity (`decision_id`, `source_hash`), visible
+  rejection (`luau.world.npc_goal.rejected`), one arbitration point that reports
+  mode-goal preemption (`npc.goal.outcome` `preempted`) instead of silently
+  replacing a script goal, expansion of the `npc.goal-changed` change edge to
+  source/decision/position, and a one-shot `npc.goal.outcome`
+  (`reached`/`expired`/`superseded`/`cleared`/`preempted`). Rejected
+  alternatives: a new parallel decision event/API (duplicates the existing
+  capability and registry entry); letting the script override an explicit mode
+  objective (breaks objective authority); clearing a mode override silently
+  (hides stale script intent); logging per-tick goals (event flood, and 1 Hz
+  movement snapshots already exist). Falsifier: a live script edit changes the
+  accepted goal, native goal change and reached outcome for the same living
+  NPC without rebuild/respawn, invalid edits keep the prior hash, and a wrong
+  goal mutation fails the reached assertion. Context:
+  `issue-b3d7a9a0efb8`, `ctx-892917164b79`.
 - 2026-12-15 — Human movement recordings are fixed-tick demonstrations and
   regression references, not absolute input/position scripts for live NPCs.
   Luau uses annotated intent and varied demonstration contexts to author

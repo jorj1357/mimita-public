@@ -138,6 +138,11 @@ struct NpcPreset
     int rewardXp = 0;
     std::vector<std::string> tags;
     bool enabled = true;
+    // R-NPC-TEMPLATE-UPDATE-01: authored template revision and whether an edit
+    // applies to existing instances live ("existing") or only new spawns
+    // ("future"). Default pins existing instances.
+    int revision = 1;
+    std::string updateMode = "future";
 };
 
 struct WorldWeaponOverride
@@ -432,6 +437,25 @@ struct MapAttachment
     float materialStrength = 100.0f;
 };
 
+// Durable Model/Folder organization over editor object references. Membership
+// is stored by stable kind + id so grouping never rewrites or duplicates the
+// member objects themselves. Kind strings match MapEditor::kindName().
+struct MapGroupMember
+{
+    std::string kind;
+    std::string id;
+};
+
+struct MapObjectGroup
+{
+    std::string id;
+    std::string type = "model"; // model | folder
+    std::string name;
+    std::string primaryKind;
+    std::string primaryId;
+    std::vector<MapGroupMember> members;
+};
+
 // Per-map environment authoring. Values live in the map document so they save,
 // version, and replicate with the rest of the authored map. `present` is false
 // until the author edits a field; the runtime then keeps the shipped defaults.
@@ -482,6 +506,7 @@ struct MapObjectiveConfig
     std::vector<MapGLBObjectOverride> glbObjects;
     std::vector<AuthoredChunk> chunks;
     std::vector<MapAttachment> attachments;
+    std::vector<MapObjectGroup> objectGroups;
     std::vector<GenerationZone> generationZones;
     std::vector<NpcPreset> npcPresets;
     std::vector<WorldWeaponOverride> weaponOverrides;
@@ -593,6 +618,17 @@ public:
     const std::vector<AuthoredChunk>& chunks() const { return mCurrent.chunks; }
     std::vector<MapAttachment>& attachmentsMutable() { return mCurrent.attachments; }
     const std::vector<MapAttachment>& attachments() const { return mCurrent.attachments; }
+    std::vector<MapObjectGroup>& objectGroupsMutable() { return mCurrent.objectGroups; }
+    const std::vector<MapObjectGroup>& objectGroups() const { return mCurrent.objectGroups; }
+    const MapObjectGroup* findObjectGroup(const std::string& id) const;
+    MapObjectGroup* findObjectGroupMutable(const std::string& id);
+    std::string createObjectGroup(const std::string& type,
+                                  const std::vector<MapGroupMember>& members,
+                                  const std::string& primaryKind,
+                                  const std::string& primaryId,
+                                  const std::string& name = "");
+    bool deleteObjectGroup(const std::string& id);
+    void pruneObjectGroupMembers(const std::string& kind, const std::string& id);
     std::vector<GenerationZone>& generationZonesMutable() { return mCurrent.generationZones; }
     const std::vector<GenerationZone>& generationZones() const { return mCurrent.generationZones; }
     std::vector<NpcPreset>& npcPresetsMutable() { return mCurrent.npcPresets; }

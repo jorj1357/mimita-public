@@ -224,3 +224,38 @@ also shows recurrent physics/collision outliers and expensive Recast/local
 planning, so avoiding the custom graph alone cannot meet the 60 Hz target. New
 rate-limited sub-stage diagnostics are awaiting a loaded module generation;
 retain the exact mode/map/roster and repeat the one-minute journal measurement.
+
+## Occurrence 2026-12-19 — Set 36 TDM projectile contact/logging burst
+
+Status: CONFIRMED RUNTIME STALL; the projectile-contact/logging burst is
+resolved in generation 1401, while sporadic NPC/snapshot/host outliers remain
+and are tracked in `issue-1c71e7c4bbfa`.
+
+- Scene: isolated visible TDM, `dust2cyberiav4`, weapon set 36, AI-controlled
+  client, nine active NPCs; pinned EXE artifact
+  `2026-12-19T19:36:28.782358Z` (SHA-256 `00ee343b...`). Runs
+  `20261219_192543` (gen1399), `20261219_194217` (gen1400),
+  `20261219_202000` (gen1401), `20261219_205716` (gen1405), and
+  `20261219_210354` (gen1406); journals under `logs/2026-12-19/<run>/`.
+- Gen1399 still had 28/3563 ticks over 16.667 ms; gen1400 had 41/3569
+  including one 124.9 ms tick. `server.projectile.tick-cost` measured 61–70 ms
+  of `explosion_ms` for two 15-pellet direct-bullet contact bursts, and the 15
+  contact rows were logged 74 ms apart. The server/client `stdout` is an
+  unbuffered pipe and each pellet/contact emitted duplicate `printf` lines
+  (`[PROJECTILE BULLET IMPACT]`, `[PROJECTILE CLIENT EXPLODE]`,
+  `[NET DAMAGE CONFIRMED]`, etc.) in addition to structured logging.
+- Fix: removed per-pellet/per-hit console prints from the projectile/damage hot
+  paths while retaining structured contact/damage evidence, plus bounded
+  reliable retry backoff (max 8/player/tick, 1 s cap, pending ceiling 1024) and
+  the resident host-log queue. Gen1401 run `20261219_202000` measured 0
+  projectile tick-cost bursts, 1/3631 ticks over 16.667 ms, 0 >100 ms, aggregate
+  60.015 Hz, zero reliable degraded events; gen1406 run `20261219_210354`
+  measured 9/3564 ticks over 16.667 ms, 0 >100 ms, aggregate 59.918 Hz, with
+  remaining >16.667 ms ticks in NPC/snapshot phases (max 47.8 ms) under
+  low-memory/shared-host pressure.
+- The same pass eliminated pose tick-pair mismatches (104→0) and reported arm
+  oscillation (18→0) in gen1406; client median frame average fell from 5.65 ms
+  (gen1399) to 4.22 ms, while 40/61 one-second client gates still exceeded
+  8.334 ms max due distributed render/preemption spikes. Human visual review
+  remains open; do not treat the build or aggregate rate as full 240 FPS or
+  animation acceptance.

@@ -525,3 +525,11 @@ generalization keeps useful ideas reusable and correctable.
 Evidence/context: user request and build-measurement gap, issue
 `issue-136d4553ff92`. This is a process principle; no automatic principle
 inference implementation is claimed.
+
+## Live performance investigations
+
+For gameplay performance work, follow the [agent live performance loop](../../workflows/runtime-scenario-validation.md#agent-live-performance-loop). Reuse the root dev-loop's isolated scenarios and client AI controller, inspect matching journals, and repeat a pinned run after an evidence-backed fix. Keep runtime proof and human acceptance separate.
+
+### Decision 2026-12-19 — Live performance evidence
+
+For gameplay performance investigations, reuse an isolated dev-loop scenario, drive the client with the existing AI controller, compare expected and actual journal values, fix the first evidenced divergence, and repeat with regression assertions. The [workflow](../../workflows/runtime-scenario-validation.md#agent-live-performance-loop) describes the sequence. This follows the user request linked to issue-1c71e7c4bbfa. Keep visual acceptance separate from timing assertions.

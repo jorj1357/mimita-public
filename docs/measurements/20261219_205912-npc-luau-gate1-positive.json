@@ -1,0 +1,187 @@
+{
+  "phase": "positive",
+  "started_utc": "2026-12-19T20:59:12.261Z",
+  "edits": [
+    {
+      "step": "edit_valid_B",
+      "at": "2026-12-19T20:59:36.619Z",
+      "to_hash": "7e1d8f802f01bc9c7f52b5319c023650db63b862e1265ce55c301d374362287d"
+    },
+    {
+      "step": "edit_invalid_syntax",
+      "at": "2026-12-19T21:00:16.716Z",
+      "new_hash": "199d8e2b4d694fea454495317e5df94a4ea8314c81ff3d072e175f3f96ab3658"
+    },
+    {
+      "step": "edit_repaired_A",
+      "at": "2026-12-19T21:00:56.796Z",
+      "to_hash": "69e0af4c5ddd5f46a6cbe06cb40443ad57b740f5fb895476e07f5d26985439f7"
+    }
+  ],
+  "run_id": "20261219_205912",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-19\\20261219_205912",
+  "build_identity": {
+    "run_id": "20261219_205912",
+    "build_id": "2026-12-19T19:36:28.782358Z:00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "artifact_id": "2026-12-19T19:36:28.782358Z",
+    "source_generation": 7,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-19T19-36-28.782358Z\\mimita.exe",
+    "executable_sha256": "00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "game_generation": 1405,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1405\\game-g1405.dll",
+    "game_dll_sha256": "0be02ee41dfbfdd7e44f4da3d761e34916fdfab905493caf78d570942ebd3913",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1405,
+      "pinned_exe": true,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "npc-luau-proof",
+    "launch_mode": "31",
+    "mode": "tdm npc elite",
+    "map": "atdm"
+  },
+  "server_journal": "C:\\mimita-v9\\logs\\2026-12-19\\20261219_205912\\server-01\\events.jsonl",
+  "client_journal": "C:\\mimita-v9\\logs\\2026-12-19\\20261219_205912\\client-01\\events.jsonl",
+  "finished_utc": "2026-12-19T21:01:17.390Z",
+  "journal_bytes": 24779601,
+  "assertions": [
+    {
+      "id": "NPCLUAU-LOAD-01",
+      "passed": true,
+      "expected": "luau.script.loaded script_id=npc-nav-policy source_hash=f7fda7e21139",
+      "actual": "loaded",
+      "detail": "2026-12-19T20:59:35.959Z"
+    },
+    {
+      "id": "NPCLUAU-DECISION-01",
+      "passed": true,
+      "expected": "accepted script goal row",
+      "actual": {
+        "decision_id": 2,
+        "actor": 200000,
+        "goal": [
+          -18.289439829487073,
+          -113.04913959311004,
+          282.8
+        ]
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-ACTION-01",
+      "passed": true,
+      "expected": "npc.goal-changed goal_source=script with matching decision/hash",
+      "actual": {
+        "found": true,
+        "goal_source": "script",
+        "goal_script_hash": "f7fda7e211399e11e6ca6b72979801c710d702194ef9110b7133ae62ca224666"
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-OUTCOME-01",
+      "passed": true,
+      "expected": "npc.goal.outcome reached under initial script hash with joined goal/change rows",
+      "actual": {
+        "found": true,
+        "decision_id": 2,
+        "has_goal_row": true,
+        "has_change_row": true,
+        "pos": [
+          -17.86724281311035,
+          -114.7769775390625,
+          283.1796569824219
+        ],
+        "distance_units": 1.8187408447265625,
+        "tick": 863
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-EDIT-01",
+      "passed": false,
+      "expected": "luau.script.reloaded H1->H2",
+      "actual": "timeout",
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-EDIT-DECISION-02",
+      "passed": false,
+      "expected": "accepted goal B H2",
+      "actual": "timeout",
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-EDIT-ACTION-02",
+      "passed": false,
+      "expected": "goal-changed d2",
+      "actual": "skipped",
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-EDIT-OUTCOME-02",
+      "passed": false,
+      "expected": "reached d2",
+      "actual": "skipped",
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-ROLLBACK-01",
+      "passed": false,
+      "expected": "code_editor.live_reload.rejected new_hash=Hbad active_hash=H2; no goal uses Hbad",
+      "actual": {
+        "rejected": false,
+        "reason": null,
+        "active_hash": null,
+        "error": null,
+        "bad_hash_goals": 0
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-ROLLBACK-02",
+      "passed": false,
+      "expected": "active H2 revision continues emitting events after rejected edit",
+      "actual": {
+        "event": null,
+        "source_hash": null,
+        "tick": null
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-REPAIR-01",
+      "passed": false,
+      "expected": "luau.script.reloaded H2->H3 after repair",
+      "actual": {
+        "from_hash": null,
+        "to_hash": null,
+        "reload_latency_ms": null
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCLUAU-REPAIR-02",
+      "passed": false,
+      "expected": "reached outcome under repaired H3 joined to its accepted goal and goal-changed rows",
+      "actual": {
+        "found": false,
+        "decision_id": null,
+        "has_goal_row": false,
+        "has_change_row": false,
+        "pos": null,
+        "tick": null
+      },
+      "detail": ""
+    }
+  ],
+  "verdict": "FAIL"
+}

@@ -67,8 +67,10 @@ Renderer::Renderer(int w, int h, const char* title) {
                                std::strcmp(suppressFocusEnv, "1") == 0;
     if (gAiLaunchMode || agentHeadless || suppressFocus)
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-    if (suppressFocus)
+    if (suppressFocus) {
+        glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
         glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
+    }
 
     window = glfwCreateWindow(w, h, title, nullptr, nullptr);
     if (!window) {
@@ -121,7 +123,8 @@ Renderer::Renderer(int w, int h, const char* title) {
         "[VSYNC] forced OFF: glfwSwapInterval(0) after context creation\n");
 
     // this might go here idk ? mar 6 2026
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    glfwSetInputMode(window, GLFW_CURSOR,
+                     suppressFocus ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
 
     // this just to test
     printf("[WINDOW] focused=%d\n", glfwGetWindowAttrib(window, GLFW_FOCUSED));
@@ -338,6 +341,12 @@ FullscreenMode Renderer::applyVideoMode(int gameWidth, int gameHeight, Fullscree
 {
     if (!window) return mAppliedVideoMode;
 
+    // R-AGENT-WINDOW-01: the resident window must never enter fullscreen
+    // for an agent launch, including requests from a loaded profile.
+    const char* agentWindowed = std::getenv("MIMITA_AGENT_WINDOWED");
+    const bool forceWindowed = agentWindowed && std::strcmp(agentWindowed, "1") == 0;
+    if (forceWindowed) mode = FullscreenMode::Windowed;
+
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
     const GLFWvidmode* desktopMode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     if (monitor && desktopMode && mAppliedVideoMode == FullscreenMode::Windowed) {
@@ -380,7 +389,9 @@ FullscreenMode Renderer::applyVideoMode(int gameWidth, int gameHeight, Fullscree
             glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE);
             int x = mHasWindowedPosition ? mWindowedX : monitorX + 100;
             int y = mHasWindowedPosition ? mWindowedY : monitorY + 100;
-            if (desktopWidth > 0 && desktopHeight > 0) {
+            if (forceWindowed && mAppliedVideoMode == FullscreenMode::Windowed)
+                glfwGetWindowPos(window, &x, &y);
+            if (!forceWindowed && desktopWidth > 0 && desktopHeight > 0) {
                 x = std::clamp(x, monitorX, monitorX + std::max(0, desktopWidth - gameWidth));
                 y = std::clamp(y, monitorY, monitorY + std::max(0, desktopHeight - gameHeight));
             }

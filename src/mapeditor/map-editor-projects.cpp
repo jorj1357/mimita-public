@@ -13,6 +13,7 @@
 #include "devtools/terminal.h"
 #include "gamemode/map-config.h"
 #include "luau/luau-code-editor.h"
+#include "luau/luau-script-host.h"
 #include "mapeditor/map-editor.h"
 #include "worldproject/world-project-sha256.h"
 #include "worldproject/world-project-store.h"
@@ -131,7 +132,8 @@ bool persistProjectScriptDocument(
     const std::string& expectedProjectRevision,
     ScriptSaveResult& out,
     std::string& phase,
-    std::string& error)
+    std::string& error,
+    bool replaceCapabilities = false)
 {
     WorldProjectStore& store = WorldProjectStore::instance();
     error.clear();
@@ -163,7 +165,8 @@ bool persistProjectScriptDocument(
         document.kind = existing->kind;
         document.context = existing->context;
         document.apiVersion = existing->apiVersion;
-        document.capabilities = existing->capabilities;
+        if (!replaceCapabilities)
+            document.capabilities = existing->capabilities;
     }
     document.byteLength = document.source.size();
     document.sourceSha256 = out.sourceHash;
@@ -269,6 +272,134 @@ bool openProject(const std::string& projectId, const std::string& version,
 }
 
 } // namespace
+
+// R-CODE-EXPLORER-OUTPUT-01: use the same project transaction for UI and commands.
+bool saveActiveProjectScriptBuffer()
+{
+    using MimitaWorldProject::WorldProjectScriptDocument;
+    std::string error;
+    LuauCodeEditor::ProjectDocumentSnapshot snapshot;
+    if (!LuauCodeEditor::getProjectDocumentSnapshot(snapshot)) {
+        const std::string reason = "no project script is open in the Luau editor";
+        event("code_editor.script.save_rejected", "",
+              {{"world_id", ""}, {"script_id", ""},
+               {"source_hash", ""}, {"phase", "snapshot"},
+               {"reason", reason}});
+        log("[WORLDPROJECT] " + reason);
+        return false;
+    }
+    WorldProjectScriptDocument document;
+    document.scriptId = snapshot.scriptId;
+    document.path = snapshot.path;
+    document.kind = "world";
+    document.context = "server";
+    document.apiVersion = "1";
+    document.source = snapshot.source;
+    document.capabilities = LuauScriptHost::declaredSourceCapabilities(document.source);
+    ScriptSaveResult result;
+    std::string phase;
+    if (!persistProjectScriptDocument(snapshot.projectId,
+            std::move(document), snapshot.baseSourceHash,
+            snapshot.baseProjectRevision, result, phase, error, true)) {
+        const std::string sourceHash =
+            MimitaWorldProject::sha256Hex(snapshot.source);
+        event("code_editor.script.save_rejected", snapshot.projectId,
+              {{"world_id", snapshot.projectId},
+               {"script_id", snapshot.scriptId},
+               {"source_hash", sourceHash}, {"phase", phase},
+               {"reason", error},
+               {"active_revision", snapshot.baseProjectRevision},
+               {"rollback_result", result.rollbackSucceeded}});
+        LuauCodeEditor::reportProjectDocumentSaveFailure(error);
+        log("[WORLDPROJECT] script save rejected: " + error);
+        return false;
+    }
+    if (!LuauCodeEditor::markProjectDocumentSaved(
+            result.sourceHash, result.projectRevision)) {
+        log("[WORLDPROJECT] source was saved but the editor could not refresh its baseline");
+        return false;
+    }
+    log(result.alreadyCurrent
+        ? "[WORLDPROJECT] editor buffer is already saved"
+        : "[WORLDPROJECT] editor script saved @" +
+            result.projectRevision.substr(0, 12));
+    return true;
+}
+
+bool openWorldProjectScript(const std::string& projectId, const std::string& scriptId)
+{
+    using MimitaWorldProject::WorldProjectScriptDocument;
+    WorldProjectStore& store = WorldProjectStore::instance();
+    std::string error;
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!store.readWorkingScripts(projectId, scripts, &error)) {
+        log("[WORLDPROJECT] script read failed: " + error);
+        return false;
+    }
+    const auto found = std::find_if(scripts.begin(), scripts.end(),
+        [&](const auto& item) { return item.scriptId == scriptId; });
+    if (found == scripts.end()) {
+        log("[WORLDPROJECT] script not found: " + scriptId);
+        return false;
+    }
+    MimitaWorldProject::WorldProjectManifest manifest;
+    if (!store.readManifest(projectId, manifest, &error)) {
+        log("[WORLDPROJECT] script manifest read failed: " + error);
+        return false;
+    }
+    if (!MapEditor::instance().active()) {
+        event("code_editor.script.document.rejected", projectId,
+              {{"world_id", projectId}, {"script_id", found->scriptId},
+               {"source_hash", found->sourceSha256},
+               {"phase", "open"},
+               {"reason", "map editor is not active"},
+               {"active_revision", manifest.head}});
+        log("[WORLDPROJECT] open the map editor before opening a script");
+        return false;
+    }
+    if (!LuauCodeEditor::openProjectDocument(
+            MapEditor::instance().mapId(), projectId, found->scriptId,
+            found->path, found->source, found->sourceSha256,
+            manifest.head)) {
+        log("[WORLDPROJECT] script could not be opened in the editor");
+        return false;
+    }
+    log("[WORLDPROJECT] opened script " + found->scriptId +
+        " in the Luau editor");
+    return true;
+}
+
+bool createWorldProjectScript(const std::string& projectId)
+{
+    WorldProjectStore& store = WorldProjectStore::instance();
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> scripts;
+    std::string error;
+    if (!store.readWorkingScripts(projectId, scripts, &error)) {
+        log("[WORLDPROJECT] script read failed: " + error);
+        return false;
+    }
+    MimitaWorldProject::WorldProjectManifest manifest;
+    if (!store.readManifest(projectId, manifest, &error)) return false;
+    std::string id = "Script";
+    for (int suffix = 2; std::any_of(scripts.begin(), scripts.end(),
+            [&](const auto& doc) { return doc.scriptId == id ||
+                doc.path == "scripts/" + id + ".luau"; }); ++suffix)
+        id = "Script" + std::to_string(suffix);
+    MimitaWorldProject::WorldProjectScriptDocument doc;
+    doc.scriptId = id;
+    doc.path = "scripts/" + id + ".luau";
+    doc.source = "-- @bind world\n-- @capabilities log.info\nmimita.log.info(\"Script started\")\n";
+    doc.capabilities = LuauScriptHost::declaredSourceCapabilities(doc.source);
+    ScriptSaveResult result;
+    std::string phase;
+    if (!persistProjectScriptDocument(projectId, std::move(doc), "", manifest.head,
+                                      result, phase, error, true)) {
+        log("[WORLDPROJECT] script create failed: " + error);
+        return false;
+    }
+    return openWorldProjectScript(projectId, id);
+}
+
 
 std::string currentWorldProjectId()
 {
@@ -652,6 +783,30 @@ void registerWorldProjectCommands()
                     if (!source.empty()) source += " ";
                     source += args[i];
                 }
+                // Terminal commands arrive as one line. Decode explicit escapes
+                // so a creator or scenario can save a multi-line project script
+                // without leaving the in-game command surface.
+                std::string decoded;
+                decoded.reserve(source.size() + 32);
+                for (size_t i = 0; i < source.size(); ++i) {
+                    if (source[i] != '\\' || i + 1 >= source.size()) {
+                        decoded.push_back(source[i]);
+                        continue;
+                    }
+                    const char next = source[++i];
+                    switch (next) {
+                        case 'n': decoded.push_back('\n'); break;
+                        case 'r': decoded.push_back('\r'); break;
+                        case 't': decoded.push_back('\t'); break;
+                        case 's': decoded.push_back(' '); break;
+                        case '\\': decoded.push_back('\\'); break;
+                        default:
+                            decoded.push_back('\\');
+                            decoded.push_back(next);
+                            break;
+                    }
+                }
+                source = std::move(decoded);
                 WorldProjectScriptDocument document;
                 document.scriptId = scriptId;
                 document.path = args[3];
@@ -659,10 +814,12 @@ void registerWorldProjectCommands()
                 document.context = "server";
                 document.apiVersion = "1";
                 document.source = std::move(source);
+                document.capabilities =
+                    LuauScriptHost::declaredSourceCapabilities(document.source);
                 ScriptSaveResult result;
                 std::string phase;
                 if (!persistProjectScriptDocument(projectId, std::move(document),
-                        "", "", result, phase, error)) {
+                        "", "", result, phase, error, true)) {
                     event("code_editor.script.save_rejected", projectId,
                           {{"world_id", projectId}, {"script_id", scriptId},
                            {"source_hash", result.sourceHash},
@@ -678,50 +835,7 @@ void registerWorldProjectCommands()
             }
 
             if (command == "script-save-buffer") {
-                LuauCodeEditor::ProjectDocumentSnapshot snapshot;
-                if (!LuauCodeEditor::getProjectDocumentSnapshot(snapshot)) {
-                    const std::string reason = "no project script is open in the Luau editor";
-                    event("code_editor.script.save_rejected", "",
-                          {{"world_id", ""}, {"script_id", ""},
-                           {"source_hash", ""}, {"phase", "snapshot"},
-                           {"reason", reason}});
-                    log("[WORLDPROJECT] " + reason);
-                    return;
-                }
-                WorldProjectScriptDocument document;
-                document.scriptId = snapshot.scriptId;
-                document.path = snapshot.path;
-                document.kind = "world";
-                document.context = "server";
-                document.apiVersion = "1";
-                document.source = snapshot.source;
-                ScriptSaveResult result;
-                std::string phase;
-                if (!persistProjectScriptDocument(snapshot.projectId,
-                        std::move(document), snapshot.baseSourceHash,
-                        snapshot.baseProjectRevision, result, phase, error)) {
-                    const std::string sourceHash =
-                        MimitaWorldProject::sha256Hex(snapshot.source);
-                    event("code_editor.script.save_rejected", snapshot.projectId,
-                          {{"world_id", snapshot.projectId},
-                           {"script_id", snapshot.scriptId},
-                           {"source_hash", sourceHash}, {"phase", phase},
-                           {"reason", error},
-                           {"active_revision", snapshot.baseProjectRevision},
-                           {"rollback_result", result.rollbackSucceeded}});
-                    LuauCodeEditor::reportProjectDocumentSaveFailure(error);
-                    log("[WORLDPROJECT] script save rejected: " + error);
-                    return;
-                }
-                if (!LuauCodeEditor::markProjectDocumentSaved(
-                        result.sourceHash, result.projectRevision)) {
-                    log("[WORLDPROJECT] source was saved but the editor could not refresh its baseline");
-                    return;
-                }
-                log(result.alreadyCurrent
-                    ? "[WORLDPROJECT] editor buffer is already saved"
-                    : "[WORLDPROJECT] editor script saved @" +
-                        result.projectRevision.substr(0, 12));
+                saveActiveProjectScriptBuffer();
                 return;
             }
 
@@ -730,41 +844,7 @@ void registerWorldProjectCommands()
                     log("[WORLDPROJECT] script-open <project-id> <script-id>");
                     return;
                 }
-                std::vector<WorldProjectScriptDocument> scripts;
-                if (!store.readWorkingScripts(args[1], scripts, &error)) {
-                    log("[WORLDPROJECT] script read failed: " + error);
-                    return;
-                }
-                const auto found = std::find_if(scripts.begin(), scripts.end(),
-                    [&](const auto& item) { return item.scriptId == args[2]; });
-                if (found == scripts.end()) {
-                    log("[WORLDPROJECT] script not found: " + args[2]);
-                    return;
-                }
-                MimitaWorldProject::WorldProjectManifest manifest;
-                if (!store.readManifest(args[1], manifest, &error)) {
-                    log("[WORLDPROJECT] script manifest read failed: " + error);
-                    return;
-                }
-                if (!MapEditor::instance().active()) {
-                    event("code_editor.script.document.rejected", args[1],
-                          {{"world_id", args[1]}, {"script_id", found->scriptId},
-                           {"source_hash", found->sourceSha256},
-                           {"phase", "open"},
-                           {"reason", "map editor is not active"},
-                           {"active_revision", manifest.head}});
-                    log("[WORLDPROJECT] open the map editor before opening a script");
-                    return;
-                }
-                if (!LuauCodeEditor::openProjectDocument(
-                        MapEditor::instance().mapId(), args[1], found->scriptId,
-                        found->path, found->source, found->sourceSha256,
-                        manifest.head)) {
-                    log("[WORLDPROJECT] script could not be opened in the editor");
-                    return;
-                }
-                log("[WORLDPROJECT] opened script " + found->scriptId +
-                    " in the Luau editor");
+                openWorldProjectScript(args[1], args[2]);
                 return;
             }
 

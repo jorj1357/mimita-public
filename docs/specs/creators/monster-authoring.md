@@ -668,6 +668,12 @@ map, mode, monster, and assets resolved.
 
 ## Create, My Creations, and Community launch surface
 
+**R-CREATIONS-01** My Creations must open even when a saved project manifest
+contains null or incorrectly typed fields. Skip invalid entries without changing
+their files, show a warning, and keep valid projects available. Log the rejected
+manifest path and reason on refresh. The menu must remain responsive.
+The catalog success event must include the valid entry and warning counts.
+
 The executable exposes three direct destinations from its home/play surface:
 **Create**, **My Creations**, and **Community**. The in-game Community screen
 keeps two clearly separate lists under one navigation surface:
@@ -796,6 +802,11 @@ evidence.
 - [Procedural Infinite World and XXITY](../procedural-infinite-world/procedural-infinite-world.md)
 
 ## Decision log
+
+- 2026-12-19 — Isolate invalid world manifests during catalog reads and keep
+  My Creations available with a warning. The click produced repeated JSON type
+  errors in run `20261219_221939`. Context `ctx-0fdaaac70ec3`, issue
+  `issue-a4f235f4261b`.
 
 - 2026-12-14 — this specification describes the complete monster-authoring
   outcome from the start; implementation order must not narrow the desired

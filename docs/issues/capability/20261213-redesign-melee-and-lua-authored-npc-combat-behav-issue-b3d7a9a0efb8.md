@@ -627,3 +627,282 @@ Source reference: `codex-npc-audit-fast-20261215`
 ### 2026-12-15T17:58:24.649Z — codex-npc-audit-fast
 
 Added devscripts/npc-audit-queue.py to accelerate the remaining source audit. Run python devscripts/npc-audit-queue.py --summary or --file src/npc/npc.cpp --limit 1 --rows 8. It groups 4306 candidates into 387 heuristic groups with current source context, review hints and pagination. 174 excerpts require source checks. All semantic reviews remain unverified; trace callers and overrides before accepting a row.
+
+## User context
+
+### 2026-12-19T19:06:51.951Z — codex-npc-tracker
+
+<!-- user-context:ctx-319636667991 -->
+Context: `ctx-319636667991`
+Source reference: `codex-npc-tracker:20261219:request-1`
+
+> do we have a issue tracker about whats missing right now  
+> i want to do  this and make ti sonpc behavior is much more  expressive adn difficult to pla against
+
+## Agent suggestion
+
+### 2026-12-19T19:07:23.583Z — codex-npc-tracker
+
+User requests a discoverable tracker for the standalone Luau TDM migration and more expressive, challenging game NPCs. Existing issue covers NPC policy migration; issue-2b0780a4d20c covers a distinct TDM variant. Recommend tracking standalone base TDM separately with dependency links, and evaluating NPC expressiveness through observable state transitions, varied routes, bounded stuck recovery, consistent reaction delays and human play review. Verify script ownership by changing a policy live without a native rebuild. These are proposed acceptance dimensions, not completed proof.
+
+## User context
+
+### 2026-12-19T19:18:32.834Z — codex-npc-execution-plan
+
+<!-- user-context:ctx-43645d4e8e57 -->
+Context: `ctx-43645d4e8e57`
+Source reference: `codex-npc-execution-plan:20261219:request-1`
+
+> does the issue or plan or sometihng already track this? should i wrtie a  spec or a plan
+> doissues evenhelp
+> like i inteded fro that to b e a more stable area method for  agents to trackwahts wrong but i idk  i feel like i ahve asked for this before but matbe not
+> or just havent  defined good enouhg 
+> 
+> how do we  make ti  so the entire plan is somewhere and an agent can follow it and then do it entirely
+
+## Agent suggestion
+
+### 2026-12-19T19:19:34.068Z — codex-npc-execution-plan
+
+Execution checklist for the full Luau NPC migration and standalone TDM proof: docs/handoffs/2026-12-19-npc-luau-execution-plan.md. The existing NPC and Luau specs remain the behavior authority. Start at phase 1, recheck source and live evidence, then record each phase's proof and blockers here. The TDM variant remains tracked separately under issue-2b0780a4d20c.
+
+## Attempt
+
+### 2026-12-19T20:08:07.340Z — npc-luau-migration
+
+Source: build (build-request-b8abe25b7eca:requested)
+Hypothesis: R-NPC-GOAL-01 NPC Luau goal decision identity/outcome for phase 2-3 live proof
+Result: unknown
+Files: src/npc/npc.cpp, src/npc/npc-internal.h, src/npc/npc-navigator.cpp, src/luau/luau-script-host.cpp, config/luau/capabilities.json
+Build: build-request-b8abe25b7eca generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-19T20:09:09.512Z — opencode
+
+<!-- user-context:ctx-8a0b07a7730c -->
+Context: `ctx-8a0b07a7730c`
+Source reference: `ses_d7013d59fffe3aW6xxtwkZ4heR:msg_28fec2b23001ipyuYOWZmYoXFo`
+
+> You are a subagent spawned by another session.
+> You are a build-wait helper for agent `npc-luau-migration` in repository C:\mimita-v9. Do NOT edit any source files, do NOT invoke a compiler or build.py directly, and do NOT start a second dev-loop.
+> 
+> Context: another agent (`performance-fixer`) has a game-DLL build in progress (`build-request-721631855f02`, attempt `game-dll-20261219T200557197076Z-e97489`, generation 1401). Agent `npc-luau-migration` has build request `build-request-b8abe25b7eca` (status `proposed` because a build was already in progress). The root dev-loop is the only builder.
+> 
+> Your job, in order:
+> 1. Wait until the in-progress build is finished. Poll every 20-30 seconds using:
+>    - `python devscripts/agent-coord.py build list --agent npc-luau-migration` (look for status `building` on any request)
+>    - `python devscripts/agent-coord.py sync --agent npc-luau-migration` or `python devscripts/dev-loop.py --status --json` (look for `active_build_generation`, `build_status`, `build_pending`, `batch_pending`).
+>    Use Start-Sleep in your own tool calls; do not busy-loop.
+> 2. Once no build is active/building, try to get approval+build for `npc-luau-migration`:
+>    a. Run: `python devscripts/agent-coord.py build request --agent npc-luau-migration --auto --kind integration --issue issue-b3d7a9a0efb8 --why "R-NPC-GOAL-01 NPC Luau goal decision identity/outcome for phase 2-3 live proof" --expected-seconds 180 --paths src/npc/npc.cpp src/npc/npc-internal.h src/npc/npc-navigator.cpp src/luau/luau-script-host.cpp config/luau/capabilities.json`
+>       Inspect the JSON result: get the request id and its status/decision. If status is still `proposed` because of build_in_progress or resource pressure, wait 30s and retry (up to 20 attempts). If status is `approved` (or auto-approved) proceed.
+>    b. Start the build with: `python devscripts/dev-loop.py --request agent-build --build-request <request-id>` (omit --wait-for-build). Verify the response was accepted.
+>    c. Poll `python devscripts/dev-loop.py --status --json` and `.dev/build-timings/` until the build attempt reaches a terminal state (`build_succeeded` with a new generation published OR `build_failed`/failed). Do not sleep more than 30s per poll.
+> 3. Return a concise final report: the build request id/status, build attempt id, new game generation if published, build status, wall seconds, the first compile error text if failed (quote it and the file/line), and the path to the postmortem/timings file. If you could not obtain approval after reasonable retries, report the blocking reason and current build/request statuses. Do not attempt source fixes.
+
+## Agent suggestion
+
+### 2026-12-19T20:17:38.542Z — npc-luau-migration
+
+Phase 1-3 slice design (npc-luau-migration, 2026-12-19): reviewed current source for npc.request_goal -> api_npc_request_goal(src/luau/luau-script-host.cpp) -> NpcSystem::requestGoal(src/npc/npc.cpp) -> scriptGoal/scriptGoalTicks -> updateOneNpc goal selection (npc.cpp) -> NpcNavigator::update. Observed gaps verified in source: (1) host emitted one aggregate luau.world.npc_goal with count/kind/ticks and no actor/decision/script hash, silently ignored unknown ids/kind; (2) npc.goal-changed deduped on kind+targetActor only, so a script changing destination with the same ReachPosition kind emitted nothing, and carried no source/decision/hash; (3) mode goal override preempted scriptGoal with no event, and scriptGoalTicks froze while overridden; (4) no outcome event existed for reached/expired/superseded/cleared/preempted. Implemented R-NPC-GOAL-01 as a minimal generic interface change with spec-first updates in npc-behavior.md and luau-scripting.md: per-actor decision_id+source_hash on accepted luau.world.npc_goal rows, luau.world.npc_goal.rejected for malformed/unknown requests (duration in (0,600], finite positions, non-negative tolerance/distance, known kind), npc.goal-changed now fires on source/decision/position change and carries goal_source/goal_decision/goal_script_hash/goal_pos, and one-shot npc.goal.outcome (reached via shared npcArrivedAtGoal3D; expired; superseded; cleared; preempted once per decision when a mode goal override wins). Used a side table in npc.cpp keyed by actor id and declared helpers in npc-internal.h rather than touching npc.h (dependency_graph affected npc.h: 101 sources; npc-internal.h: 12). Gate-1 driver: temp opencode/npc_luau_gate1_driver.py launches an isolated npc-luau-proof run (atdm TDM, project npc-luau-nav-proof), drives live external edits of working/scripts/npc-nav-policy.luau (A -> B -> invalid syntax -> repaired A; mutation run unreachable target with recovery disabled), pins actor 200000, and writes docs/measurements/<run>-npc-luau-gate1-{positive,mutation}.json. Build-request build-request-b8abe25b7eca queued after an in-flight performance-fixer DLL build; no runtime claim yet.
+
+## Agent discussion and suggestions
+
+### 2026-12-19T20:21:57.697Z — npc-luau-migration
+
+Message: `msg-5c4656999005` (message)
+
+Subject: packet-ledger.json line shift from luau-script-host.cpp edits
+
+npcluau: my R-NPC-GOAL-01 edits in src/luau/luau-script-host.cpp shifted PACKET_IMPACT_SOUND server_line 4461->4465; the game-DLL preflight packet_registry_codegen.py --check failed stale config/hot-reload/packet-ledger.json. I am regenerating only that ledger (single line-number delta) and will record it in issue-b3d7a9a0efb8. No other ledger entries change; if you also regenerate, pick up the current source line.
+
+## Attempt
+
+### 2026-12-19T20:22:14.322Z — npc-luau-migration
+
+Source: build (build-request-e8f13590fb31:requested)
+Hypothesis: R-NPC-GOAL-01 NPC Luau goal decision identity/outcome for phase 2-3 live proof (packet ledger regenerated)
+Result: unknown
+Files: src/npc/npc.cpp, src/npc/npc-internal.h, src/npc/npc-navigator.cpp, src/luau/luau-script-host.cpp, config/luau/capabilities.json, config/hot-reload/packet-ledger.json
+Build: build-request-e8f13590fb31 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-19T20:22:15.202Z — npc-luau-migration
+
+Message: `msg-1f6d800488a1` (build-approval)
+
+Subject: Build approval requested: build-request-e8f13590fb31
+
+Build request build-request-e8f13590fb31 from npc-luau-migration is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp, src/npc/npc-internal.h, src/npc/npc-navigator.cpp, src/luau/luau-script-host.cpp, config/luau/capabilities.json, config/hot-reload/packet-ledger.json
+Expected seconds: 180
+Why: R-NPC-GOAL-01 NPC Luau goal decision identity/outcome for phase 2-3 live proof (packet ledger regenerated)
+
+Reply with `agent-coord.py build approve build-request-e8f13590fb31` or `agent-coord.py build reject build-request-e8f13590fb31 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-19T20:22:24.603Z — npc-luau-migration
+
+Message: `msg-18d7ad65a644` (question)
+
+Subject: (no subject)
+
+Please release the config/hot-reload/packet-ledger.json lease (I regenerated it: only PACKET_IMPACT_SOUND server_line 4461->4465 from my luau-script-host.cpp edit) or approve my build request build-request-e8f13590fb31 so the R-NPC-GOAL-01 game DLL can compile. Reply or release; I will proceed after one short window if no response.
+
+## Attempt
+
+### 2026-12-19T20:27:34.622Z — npc-luau-migration
+
+Source: build (build-request-d44986a82d14:requested)
+Hypothesis: R-NPC-GOAL-01 follow-up: keep native goal-changed change-edge bounded (no per-tick moving-target spam) + authoritative server tick on goal events; packet ledger already regenerated
+Result: unknown
+Files: src/npc/npc.cpp, src/npc/npc-internal.h, src/npc/npc-navigator.cpp, src/luau/luau-script-host.cpp, config/luau/capabilities.json
+Build: build-request-d44986a82d14 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-19T20:36:00.116Z — npc-luau-migration
+
+Cache fault + fix (npc-luau-migration, 2026-12-19 20:33Z): generation 1402 crashed server startup at tick 0 in NpcSystem::updateOneNpc at npc.cycleWeapon.clear() (game-g1402.dll+0xe4a2d1, write to 0x0; run 20261219_202930; stack updateOneWithTarget). Root cause: gen1401 build (attempt game-dll-20261219T200557197076Z-e97489) compiled three npc.h-dependent TUs (src/actor/player-ai.cpp, src/combat/death-system.cpp, src/combat/melee-client.cpp) starting 20:06:20 while an intermediate npc.h with extra fields was on disk; npc.h was reverted at 20:06:28 and valid at HEAD since, but those objects completed at 20:06:42-45 (newer than the header) so the object cache considered them fresh. gen1402 recompiled npc.cpp with the HEAD Npc layout while those three TUs still used the old Npc layout -> ABI mismatch -> null string pointer. Quarantined the three stale objects to build/game/objects/efd78c1734aaf4da.bak-20261219T2033Z-stale-npc-h/ (not deleted) to force recompile; no source change for the repair. Tracking as build-cache friction: object dependency check must hash header content used at compile time, not only mtime, and a failed preflight attempt (a35d7e snapshot) must not become the change-report baseline for the next build (old_revision a35d7e vs last published 16b2d7e hid the header delta).
+
+## Attempt
+
+### 2026-12-19T20:36:07.057Z — npc-luau-migration
+
+Source: build (build-request-fa80c83c952e:requested)
+Hypothesis: Recompile 3 stale npc.h-dependent objects quarantined after gen1402 cache fault (player-ai, death-system, melee-client); no source delta
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-fa80c83c952e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-19T20:36:09.876Z — npc-luau-migration
+
+Message: `msg-01e6f8a10693` (build-approval)
+
+Subject: Build approval requested: build-request-fa80c83c952e
+
+Build request build-request-fa80c83c952e from npc-luau-migration is waiting for a peer decision.
+
+Paths: src/npc/npc.cpp
+Expected seconds: 120
+Why: Recompile 3 stale npc.h-dependent objects quarantined after gen1402 cache fault (player-ai, death-system, melee-client); no source delta
+
+Reply with `agent-coord.py build approve build-request-fa80c83c952e` or `agent-coord.py build reject build-request-fa80c83c952e --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-19T20:36:39.767Z — npc-luau-migration
+
+Message: `msg-1c2e0e4b72ea` (question)
+
+Subject: (no subject)
+
+I see your lease on src/npc/npc.cpp (20:29Z). My R-NPC-GOAL-01 changes are already in that file/current tree. My build-request-fa80c83c952e is approved-pending solely because I listed src/npc/npc.cpp; it has NO source delta vs gen1402 and only recompiles the 3 stale npc.h-dependent objects I quarantined after the gen1402 cache fault (player-ai.cpp, death-system.cpp, melee-client.cpp) to fix the gen1402 startup crash (npc.cycleWeapon null -> ABI mismatch). Please approve fa80c83c952e (one-click) or confirm you will include/trigger the rebuild, or release the lease. I will not edit your regions.
+
+## Agent discussion and suggestions
+
+### 2026-12-19T20:39:41.003Z — npc-luau-migration
+
+Message: `msg-d070f1d51589` (question)
+
+Subject: (no subject)
+
+Second ask: gen1403 still crashes on TDM startup in both my run 20261219_203810 and your 20261219_203829 (ACCESS_VIOLATION in NpcSystem::updateOneNpc, npc.cycleWeapon.clear, write at 0x0). I quarantined build/game/objects/efd78c1734aaf4da/f0f7ad4da3a5a5867acd.o (death-system.cpp) and 31bf2d5cbe749d83b5f0.o (melee-client.cpp) into build/game/objects/efd78c1734aaf4da.bak-20261219T2033Z-stale-npc-h/ AFTER gen1403 linked, so those two stale npc.h-layout objects are still in gen1403. My build-request-fa80c83c952e (no source delta; forces those two recompiles + link) is blocked only by your lease on src/npc/npc.cpp until 20:59Z. Please approve fa80c83c952e or release the npc.cpp lease; or include them in your next build.
+
+## Attempt
+
+### 2026-12-19T20:41:55.910Z — npc-luau-migration
+
+Source: build (build-request-c923b03c854d:requested)
+Hypothesis: Cache repair: recompile death-system.cpp + melee-client.cpp with current npc.h layout (stale objects quarantined after gen1402/1403 startup ABI crash)
+Result: unknown
+Files: src/combat/death-system.cpp, src/combat/melee-client.cpp
+Build: build-request-c923b03c854d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-19T20:43:33.806Z — npc-luau-migration
+
+Cache repair continuation (npc-luau-migration, 2026-12-19 20:41Z): build-request-fa80c83c952e was rejected at intake as snapshot_already_published (no snapshot delta vs gen1403), so quarantined missing objects alone cannot force a rebuild. Added one trailing comment line to each stale source (src/combat/death-system.cpp, src/combat/melee-client.cpp, stating cache repair against current npc.h layout) to give the build a real snapshot delta and force recompile of both TUs; edit leases taken and committed. New approved build-request-c923b03c854d started. Note generation 1403 built by performance-fixer had recompiled player-ai.cpp (fixing one of the three stale objects) but still skipped death-system.cpp and melee-client.cpp before the quarantine; both perf-fixer's 20261219_203829 and my 20261219_203810 test runs crashed at gen1403 startup in updateOneNpc/cycleWeapon.clear. Keep build-friction follow-up: missing cache objects must count as misses and the failed-preflight snapshot must not become the change baseline.
+
+## Attempt
+
+### 2026-12-19T21:26:11.210Z — npc-luau-migration
+
+Source: build (build-request-e47119682664:requested)
+Hypothesis: R-NPC-GOAL-01: keep authored goal committed after reached outcome (emit reached once, hold destination until expiry/replace/clear) so native chase movement cannot take the actor away right after arrival
+Result: unknown
+Files: src/npc/npc.cpp
+Build: build-request-e47119682664 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-19T21:32:43.219Z — npc-luau-migration
+
+GATE 1 PASSED for the first navigation slice R-NPC-GOAL-01 on pinned candidate gen1407 (game DLL eb5e20d81ad7..., EXE artifact 2026-12-19T19:36:28.782358Z, profile npc-luau-proof, map atdm TDM, project npc-luau-nav-proof script npc-nav-policy, actor 200000). Positive run 20261219_212802 PASS: luau.script.loaded H1=5ee4287a... -> luau.world.npc_goal accepted decision 6 goal A (-5.55,-97.77,282.8) -> npc.goal-changed goal_source=script goal_decision=6 goal_script_hash=H1 -> npc.goal.outcome reached at tick 812; external save at 21:28:28.377Z -> luau.script.reloaded H1->H2=5be47dec... tick 821 reload_latency_ms=9.0 save_to_activation_ms=63.7 -> accepted goal B decision 7 -> goal-changed -> reached at tick 932; invalid syntax edit rejected (external_compile_error, active_hash H2, line 7 col 19) with 0 goals using bad hash and H2 api.call continuing at tick 1001; repair save 21:28:31.657Z -> reloaded H2->H3=39604ae2... reload_latency_ms=10.0 -> decision 8 goal A -> reached at tick 1371. Bounded trace: 3 luau.world.npc_goal, 3 npc.goal.outcome, 2 luau.script.reloaded, 1 live_reload.rejected, 5 luau.world.npc_goal.rejected (unknown_actor ticks 600-604 before NpcSystem adopted actor 200000 listed by world.find_actors), 15 npc.goal-changed. Mutation run 20261219_212845 PASS as designed: unreachable target (-5.55,-111.77,340.0) with recovery disabled accepted as decision 6, NPCLUAU-MUTATION-REACH-01 fails after 10s, restoring H3 policy reloads and decision 9 reaches goal A at tick 2305. Reports: docs/measurements/20261219_212802-npc-luau-gate1-positive.json, docs/measurements/20261219_212845-npc-luau-gate1-mutation.json, summary docs/measurements/20261219-npc-luau-gate1-summary.md, server-tick/goal-events measurement markdowns. Known gaps recorded there: 4ms luau.tick.budget_exceeded twice (tick 931 ms=9.0, tick 1393 ms=5.0; reload compile shares script phase), server tick windows include startup stalls (ticks 40/41 max 5.38s, tick 818 around first reload), world.find_actors vs request_goal adoption visibility mismatch, phases 4-5 still open, Gate 2 human review pending. Driver saved at devscripts/scenarios/npc_luau_gate1_driver.py; profile at devscripts/dev-profiles/npc-luau-proof.json. Changelog docs/changelog/2026-12-19/20261219_2135-npc-luau-goal-gate1.md validated.
+
+## Attempt
+
+### 2026-12-19T21:33:57.041Z — npc-luau-migration
+
+Source: build (build-request-e8f13590fb31:rejected)
+Hypothesis: build build-request-e8f13590fb31 reached rejected
+Result: fail
+Build: build-request-e8f13590fb31 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## User context
+
+### 2026-12-20T06:30:46.168Z — opencode
+
+<!-- user-context:ctx-2bb88d1f5e4c -->
+Context: `ctx-2bb88d1f5e4c`
+Source reference: `ses_d703dc884ffe5tKrjvn85WAoD4:msg_2922541a8001G3jGMZ9PaQs509`
+
+> Continue issue-b3d7a9a0efb8.
+> 
+> Prioritize generic NPC movement input capabilities and
+> live Luau movement policy ownership.
+> 
+> Prove that I can create a new NPC movement script,
+> attach it to a living NPC, edit it during play, and
+> see its movement change without rebuilding or respawning.
+> 
+> Use shared native physics and collision.
+> Avoid legacy behavior preset dependencies.
+> Record script hashes, decision IDs, accepted inputs,
+> actual movement, and live reload evidence.
+> 
+> Keep perception and other policy migrations tracked
+> as subsequent slices.
+
+## Attempt
+
+### 2026-12-20T06:36:47.301Z — npc-luau-migration
+
+Source: build (build-request-a5379e09138e:requested)
+Hypothesis: R-NPC-MOVE-01 live Luau movement policy ownership: generic set_move_input/clear_move_input capabilities with decision identity, applied/outcome displacement trace
+Result: unknown
+Files: src/npc/npc.cpp, src/npc/npc-internal.h, src/luau/luau-script-host.cpp, config/luau/capabilities.json, config/hot-reload/packet-ledger.json
+Build: build-request-a5379e09138e generation=0
+Run: 
+Next: wait for build approval and publish

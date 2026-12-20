@@ -175,11 +175,11 @@ actors; the narrowphase stays per actor. Numbers: proposed:
 `narrowphase_count`. Bad events: per-actor full-chunk rescans over budget.
 Falsifier: broadphase query count scales with actors instead of cells.
 
-### R-SERVER-PROJECTILE-01 - Pass-through projectile fast path
+### R-SERVER-PROJECTILE-01 — Pass-through projectile fast path
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
-| active | server projectile simulation | npc-server-perf; `src/combat/projectile-simulation.cpp`, `src/network/server-projectiles.cpp` | - | 2026-12-06 |
+| active | server projectile simulation | npc-server-perf; `src/combat/projectile-simulation.cpp`, `src/network/server-projectiles.cpp` | - | 2026-12-19 |
 
 A projectile that passes through world geometry and actors (no bounce, no
 collision) MUST NOT run the exact world or entity triangle narrowphase. It
@@ -199,6 +199,17 @@ Bad events: lost actor pass-through damage; `server.world-phase-window` with
 Falsifier: an actor pass-through hit disappears after the fast path.
 
 ## Decision log
+
+- 2026-12-19: Raised the bounded per-tick projectile simulation step cap from
+  12 to 256 in `src/network/server-projectiles.cpp` for Set 36 direct bullets
+  (issue `issue-1c71e7c4bbfa`; run `20261219_184054`). A single 15-pellet NPC
+  shotgun volley already exceeded 12 steps; skipped steps accumulated up to 287
+  active projectiles and flooded state packets. Simulation cost is ~0.03-0.05
+  ms/step, so 256 bounds one concurrent multi-NPC volley burst. Proof:
+  `server.projectile.tick-cost` budget skips disappear; world projectile_ms
+  remains budgeted; per-pellet diagnostics for direct bullets are now Verbose.
+  Chosen over raising the projectile queue cap or dropping pellets, which would
+  change authoritative projectile behavior.
 
 - 2026-12-06: User decision (this chat, `issue-067bf728d818`): far/off-screen
   actors may simulate at a lower cadence (about 1 Hz cold, about 15 Hz warm)

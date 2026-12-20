@@ -106,6 +106,16 @@ extern bool gNetPresentationDebug;
 extern bool gNetDebugEntities;
 extern bool gRoomCodeShow;
 
+// Resident logger queue owner (src/debug/structured-log.cpp). Declared at
+// global scope so the resident host log bridge shares the same symbol.
+void enqueueHostLogEventJson(std::int32_t category, std::int32_t level,
+                             const char* eventName,
+                             const char* correlationId,
+                             const char* reason, std::uint32_t tick,
+                             const char* fieldsJson,
+                             const char* sourceFile,
+                             std::int32_t sourceLine,
+                             const char* functionName);
 
 namespace mimita::host {
 using mimita::render::toGl;
@@ -238,20 +248,12 @@ void hostLogEvent(void*, std::int32_t category, std::int32_t level,
                   const char* reason, std::uint32_t tick, const char* fieldsJson,
                   const char* sourceFile, std::int32_t sourceLine,
                   const char* functionName) {
-    nlohmann::json fields = nlohmann::json::object();
-    if (fieldsJson && *fieldsJson) {
-        try {
-            fields = nlohmann::json::parse(fieldsJson);
-        } catch (...) {
-            fields = nlohmann::json{{"raw", fieldsJson}};
-        }
-    }
-    StructuredLogger::instance().writeEvent(
-        static_cast<StructuredCategory>(category),
-        static_cast<StructuredLevel>(level),
-        eventName ? eventName : "", correlationId ? correlationId : "",
-        reason ? reason : "", tick, fields,
-        sourceFile, sourceLine, functionName);
+    // The game generation already serialized fields to JSON; enqueue the raw
+    // record for the resident logger worker so parse/envelope/quota/journal
+    // work does not run on the fixed-tick or render thread.
+    enqueueHostLogEventJson(category, level, eventName, correlationId, reason,
+                            tick, fieldsJson, sourceFile, sourceLine,
+                            functionName);
 }
 
 std::int32_t hostShouldLog(void*, std::int32_t category, std::int32_t level) {
@@ -630,6 +632,14 @@ std::int32_t globalGetBool(void*, GlobalId id) {
 
 Renderer* gRenderDevice = nullptr;
 
+// R-AGENT-WINDOW-01: background clients must not capture the desktop cursor.
+bool agentWindowUnfocused() {
+    const char* value = std::getenv("MIMITA_AGENT_WINDOWED");
+    return value && std::strcmp(value, "1") == 0 &&
+           (!gRenderDevice || !gRenderDevice->window ||
+            !glfwGetWindowAttrib(gRenderDevice->window, GLFW_FOCUSED));
+}
+
 void* renderDeviceAcquire(void*, std::int32_t width, std::int32_t height,
                           const char* title) {
     if (!gRenderDevice) {
@@ -645,7 +655,7 @@ void* renderDeviceAcquire(void*, std::int32_t width, std::int32_t height,
             std::getenv("MIMITA_SUPPRESS_WINDOW_FOCUS");
         const bool suppressFocus = suppressFocusEnv &&
                                    std::strcmp(suppressFocusEnv, "1") == 0;
-        if (gRenderDevice->window && !agentHeadless) {
+        if (gRenderDevice->window && !agentHeadless && !agentWindowUnfocused()) {
             if (suppressFocus) {
                 // Dev/test launches may show the window without taking the
                 // user's foreground: no activation, focus, or taskbar flash.
@@ -704,7 +714,7 @@ void renderDeviceSetVSync(void*, std::int32_t enabled) {
 void renderDeviceSetCursorVisible(void*, std::int32_t visible) {
     if (!gRenderDevice || !gRenderDevice->window) return;
     glfwSetInputMode(gRenderDevice->window, GLFW_CURSOR,
-                     visible ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+                     visible || agentWindowUnfocused() ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
 }
 
 std::int32_t windowGetSize(void*, std::int32_t* width, std::int32_t* height) {
@@ -733,13 +743,15 @@ std::int32_t windowGetCursorPos(void*, double* x, double* y) {
 }
 
 std::int32_t windowSetCursorPos(void*, double x, double y) {
-    if (!gRenderDevice || !gRenderDevice->window) return 0;
+    if (!gRenderDevice || !gRenderDevice->window || agentWindowUnfocused()) return 0;
     glfwSetCursorPos(gRenderDevice->window, x, y);
     return 1;
 }
 
 std::int32_t windowFocus(void*) {
     if (!gRenderDevice || !gRenderDevice->window) return 0;
+    const char* suppress = std::getenv("MIMITA_SUPPRESS_WINDOW_FOCUS");
+    if (suppress && std::strcmp(suppress, "1") == 0) return 0;
     glfwFocusWindow(gRenderDevice->window);
     return 1;
 }
@@ -765,6 +777,7 @@ std::int32_t windowGetIconified(void*) {
 
 std::int32_t windowSetCursorMode(void*, std::int32_t mode) {
     if (!gRenderDevice || !gRenderDevice->window || mode < 0 || mode > 2) return 0;
+    if (agentWindowUnfocused()) mode = 0;
     const int glfwMode = mode == 2 ? GLFW_CURSOR_DISABLED
                         : mode == 1 ? GLFW_CURSOR_HIDDEN
                                     : GLFW_CURSOR_NORMAL;
@@ -799,6 +812,10 @@ std::int32_t windowClipboardSet(void*, const char* text) {
     if (!gRenderDevice || !gRenderDevice->window || !text) return 0;
     glfwSetClipboardString(gRenderDevice->window, text);
     return 1;
+}
+
+std::int32_t windowTerminateClient(void*) {
+    return terminateClientProcess() ? 1 : 0;
 }
 
 std::int32_t diagnosticsCaptureStack(void*, std::uint32_t threadId, char* out,
@@ -3642,6 +3659,7 @@ void* HostRuntime::getCapabilityThunk(void*, std::uint32_t capability,
             &windowKeyDown,
             &windowClipboardGet,
             &windowClipboardSet,
+            &windowTerminateClient,
         };
         return &windowCapability;
     }

@@ -404,12 +404,23 @@ def _terminal_file_link(path: str | None) -> str:
     return f"\x1b]8;;{target}\x1b\\{absolute}\x1b]8;;\x1b\\"
 
 
+def launch_owner(requester: str) -> str:
+    """Describe the known caller of a launch without guessing for CLI requests."""
+    requester = requester.strip()
+    if requester == "dashboard":
+        return "human · dashboard"
+    if not requester or requester in ("cli", "dev-loop-daemon"):
+        return "unknown"
+    return f"AI · {requester}"
+
+
 def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
     """Hide or show top-level windows owned by one launched child process."""
     if os.name != "nt" or not pid:
         return []
     import ctypes
     from ctypes import wintypes
+    from devscripts.dev_loop.agent_windows import is_game_window
 
     user32 = ctypes.windll.user32
     user32.GetWindowThreadProcessId.argtypes = [
@@ -418,6 +429,8 @@ def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
     user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.GetWindowLongW.restype = ctypes.c_long
     user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.ShowWindow.restype = wintypes.BOOL
     windows: list[dict] = []
@@ -431,6 +444,12 @@ def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
         if int(owner.value) != int(pid):
+            return True
+        class_name = ctypes.create_unicode_buffer(256)
+        title = ctypes.create_unicode_buffer(512)
+        user32.GetClassNameW(hwnd, class_name, len(class_name))
+        user32.GetWindowTextW(hwnd, title, len(title))
+        if not is_game_window(class_name.value, title.value):
             return True
         if visible:
             ex_style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
@@ -461,6 +480,7 @@ def _client_main_window(pid: int) -> tuple[int, str]:
         return 0, ""
     import ctypes
     from ctypes import wintypes
+    from devscripts.dev_loop.agent_windows import is_game_window
 
     user32 = ctypes.windll.user32
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -469,6 +489,7 @@ def _client_main_window(pid: int) -> tuple[int, str]:
     user32.GetWindowLongW.restype = ctypes.c_long
     user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
     user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     candidates: list[tuple[int, int, str]] = []
 
@@ -486,6 +507,10 @@ def _client_main_window(pid: int) -> tuple[int, str]:
             return True
         title = ctypes.create_unicode_buffer(length + 1)
         user32.GetWindowTextW(hwnd, title, length + 1)
+        class_name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, class_name, len(class_name))
+        if not is_game_window(class_name.value, title.value):
+            return True
         rect = wintypes.RECT()
         if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
             return True
@@ -2121,6 +2146,14 @@ class DevLoop:
             "MIMITA_RUN_METADATA": json.dumps(self.run_metadata, separators=(",", ":")),
             "MIMITA_PROCESS_ROLE": "client",
         }
+        requester = self._current_control_requested_by.strip()
+        owner = launch_owner(requester)
+        agent_owner = owner[5:] if owner.startswith("AI · ") else ""
+        if agent_owner:
+            env["MIMITA_AGENT_HEADLESS_GUI"] = "1"
+            env["MIMITA_SUPPRESS_WINDOW_FOCUS"] = "1"
+        from devscripts.dev_loop.agent_windows import apply_agent_policy
+        apply_agent_policy(env, agent=requester != "dashboard")
         if bool(self.hot_client if hot_client is None else hot_client):
             env["MIMITA_GAME_HOT_CLIENT"] = "1"
         try:
@@ -2145,9 +2178,22 @@ class DevLoop:
             "executable": executable,
             "started_ms": time.time() * 1000.0,
             "crash_dir": crash_dir,
+            "launch_owner": owner,
         }
+        if agent_owner:
+            from dev_loop import parallel_test_runs
+            record["process_started_utc"] = parallel_test_runs._process_identity(
+                process.pid).get("process_started_utc", "")
         self.client_instances[iid] = record
         ready = self.wait_for_logger_started("client", process.pid, process=process)
+        if agent_owner and ready and self.launch_visibility == "visible":
+            from dev_loop import parallel_test_runs
+            if parallel_test_runs._wait_event(
+                    journal, "game.generation.first_tick", process.pid, 30.0):
+                record["window_placement"] = {"result": "dashboard_pending"}
+                self.record_runtime_event("dev-loop.agent-window.placement",
+                                          {"pid": process.pid, **record["window_placement"]},
+                                          "managed agent window placement")
         self.client_ready = self.client_ready or ready
         self.record_runtime_event(
             "dev-loop.instance.started",
@@ -2288,6 +2334,7 @@ class DevLoop:
             "uptime_seconds": server_uptime,
             "roster_count": len(self.client_instances) if server_alive else 0,
             "build_match": bool(self.builds_match),
+            "launch_owner": getattr(self, "server_launch_owner", ""),
         }
         clients = []
         for iid, record in sorted(self.client_instances.items()):
@@ -2332,6 +2379,9 @@ class DevLoop:
                 "uptime_seconds": (max(0.0, (now_ms - float(record.get("started_ms", now_ms))) / 1000.0)
                                    if alive else None),
                 "command_queue": record.get("command_queue"),
+                "launch_owner": record.get("launch_owner", ""),
+                "window_placement": record.get("window_placement") or {},
+                "process_started_utc": record.get("process_started_utc", ""),
                 "build_match": (bool(self.builds_match)
                                 if record.get("server_instance_id") else None),
             })
@@ -3007,6 +3057,9 @@ class DevLoop:
         current_foreground = current.get("foreground") or {}
         if not hwnd or hwnd == int(current_foreground.get("hwnd") or 0):
             return
+        launched_pids = {process.pid for process in self.processes}
+        if int(current_foreground.get("pid") or 0) not in launched_pids:
+            return  # The user switched windows during startup. Leave their focus alone.
         import ctypes
 
         user32 = ctypes.windll.user32
@@ -3036,9 +3089,17 @@ class DevLoop:
         if not self.processes:
             return
         client_pid = self.processes[-1].pid
-        windows = _set_process_windows_visible(
-            client_pid, self.launch_visibility == "visible"
-        )
+        primary = self.client_instances.get("client-01") or {}
+        if str(primary.get("launch_owner") or "") != "human · dashboard":
+            from dev_loop import parallel_test_runs
+            if self.launch_visibility == "visible" and parallel_test_runs._wait_event(
+                    Path(self.client_journal_path), "game.generation.first_tick",
+                    client_pid, 30.0):
+                primary["window_placement"] = {"result": "dashboard_pending"}
+            windows = []
+        else:
+            windows = _set_process_windows_visible(
+                client_pid, self.launch_visibility == "visible")
         foreground = None
         if os.name == "nt":
             # Showing a dev-launched client must never take desktop focus.
@@ -3979,6 +4040,28 @@ class DevLoop:
                     )
                     self.save_state("request_rejected")
                     continue
+            # R-AGENT-WINDOW-01: an agent launch must not replace the primary
+            # editor/game session. Give it its own pinned run and command queue.
+            requester = str(request.get("requested_by") or "ai").strip()
+            if action in ("launch", "build-or-launch") and requester != "dashboard":
+                from devscripts.dev_loop import parallel_test_runs
+                try:
+                    run = parallel_test_runs.start_parallel_run(
+                        str(self.profile.get("_path") or "npc-navigation"),
+                        str(request.get("launch_mode") or self.launch_mode_id),
+                        str(request.get("map") or ""), agent=requester,
+                        visible=self.launch_visibility == "visible")
+                    self.last_message = (f"agent launch uses isolated run {run['run_id']}; "
+                                         "primary session preserved")
+                    self.record_runtime_event("dev-loop.agent-launch.isolated",
+                                              {"run_id": run["run_id"], "requester": requester},
+                                              self.last_message)
+                    self.record_control_event(request, "completed", self.last_message)
+                except Exception as error:
+                    self.last_message = f"agent launch failed without replacing primary: {error}"
+                    self.record_control_event(request, "failed", self.last_message)
+                self.save_state("agent_launch_completed")
+                continue
             if action in ("launch", "build-or-launch") and not self.events_path:
                 self._ensure_run_layout()
             if action == "launch":
@@ -5878,6 +5961,7 @@ class DevLoop:
                 return False
             self.server_process = server
             self.server_pid = server.pid
+            self.server_launch_owner = launch_owner(self._current_control_requested_by)
             self.crash_dirs[server.pid] = common_env["MIMITA_CRASH_DIR"]
             self.server_exe = str(launch_exe)
             self.server_build_id = build_id
@@ -6073,13 +6157,18 @@ class DevLoop:
             # Dev-launched clients must not take the user's foreground when
             # their window appears. Headless launches stay hidden entirely.
             "MIMITA_AGENT_HEADLESS_GUI": (
-                "1" if self.launch_visibility == "headless" else "0"),
+                "1" if self.launch_visibility == "headless" or
+                (self._current_control_requested_by.strip() and
+                 self._current_control_requested_by.strip() not in
+                 ("dashboard", "cli", "dev-loop-daemon")) else "0"),
             "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
         }
         # A launch mode may carry bounded environment overrides for the client
         # as well (for example MIMITA_INPUT_CAPTURE=always for local freeplay).
         for key, value in (self.launch_mode.get("env") or {}).items():
             client_env[str(key)] = str(value)
+        from devscripts.dev_loop.agent_windows import apply_agent_policy
+        apply_agent_policy(client_env, agent=self._current_control_requested_by.strip() != "dashboard")
         if self.hot_client:
             client_env["MIMITA_GAME_HOT_CLIENT"] = "1"
         print(f"[DEV] launching build {selected_build} client")
@@ -6116,6 +6205,7 @@ class DevLoop:
             return False
         self.processes.append(client)
         self.crash_dirs[client.pid] = client_env["MIMITA_CRASH_DIR"]
+        from dev_loop import parallel_test_runs
         self.client_instances["client-01"] = {
             "instance_id": "client-01",
             "name": primary_client_name,
@@ -6127,6 +6217,9 @@ class DevLoop:
             "server_instance_id": "server-01",
             "started_ms": time.time() * 1000.0,
             "crash_dir": client_env["MIMITA_CRASH_DIR"],
+            "launch_owner": launch_owner(self._current_control_requested_by),
+            "process_started_utc": parallel_test_runs._process_identity(
+                client.pid).get("process_started_utc", ""),
         }
         self.client_args = list(client_args)
         self.client_launch_ms = time.time() * 1000.0
@@ -8109,6 +8202,8 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
     if run_scope == "isolated":
         from dev_loop import parallel_test_runs
         try:
+            if visibility_mode == "visible" and not getattr(args, "no_dashboard", False):
+                ensure_dashboard(args.profile, args.launch_mode, "visible")
             requested_game_generation = int(launch_cfg.get("game_generation") or 0)
             if requested_game_generation <= 0:
                 published_game = read_json(ROOT / "build" / "game" / "current.json")
@@ -9115,13 +9210,18 @@ def _detached_flags() -> int:
             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
-def _spawn_detached(args: list[str], log_path: Path) -> int:
+def _spawn_detached(args: list[str], log_path: Path, *, minimized: bool = False) -> int:
     DEV_ROOT.mkdir(parents=True, exist_ok=True)
     try:
+        startupinfo = None
+        if minimized and os.name == "nt":
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 7  # SW_SHOWMINNOACTIVE
         with open(log_path, "a", encoding="utf-8") as sink:
             process = subprocess.Popen(
                 args, cwd=str(ROOT), stdout=sink, stderr=subprocess.STDOUT,
-                creationflags=_detached_flags(), close_fds=True)
+                creationflags=_detached_flags(), startupinfo=startupinfo, close_fds=True)
     except OSError:
         return 0
     return process.pid
@@ -9145,7 +9245,7 @@ def start_daemon_detached(profile: str, launch_mode, visibility: str) -> int:
     return _spawn_detached(args, DAEMON_LOG_PATH)
 
 
-def start_dashboard_detached(profile: str, launch_mode, visibility: str) -> int:
+def start_dashboard_detached(profile: str, launch_mode, visibility: str, *, minimized: bool = True) -> int:
     # Serialize dashboard startup across command processes. The child also
     # takes a lifetime lock, so a launcher race cannot leave two dashboard
     # windows running for this checkout.
@@ -9165,10 +9265,12 @@ def start_dashboard_detached(profile: str, launch_mode, visibility: str) -> int:
         args = [sys.executable, str(DEV_LOOP_SCRIPT),
                 "--dev-loop-role=dashboard", "--profile", str(profile),
                 "--no-terminal-relaunch"]
+        if minimized:
+            args.append("--start-minimized")
         if launch_mode is not None:
             args += ["--launch-mode", str(launch_mode)]
         args.append("--headless" if visibility == "headless" else "--visible")
-        started = _spawn_detached(args, DASHBOARD_LOG_PATH)
+        started = _spawn_detached(args, DASHBOARD_LOG_PATH, minimized=minimized)
         if not started:
             return 0
         # Give the dashboard time to acquire its lifetime lock and publish its
@@ -9698,7 +9800,7 @@ def run_dashboard(args: argparse.Namespace) -> int:
     except ImportError:
         term = None
 
-    title = f"MiMITA Coordinator Dashboard — {ROOT.name}"
+    title = f"MiMITA totally sick and epic Dashboard;;;; {ROOT.name}"
     # One dashboard per checkout. A normal/scripted invocation attaches or
     # renders in place; only an explicit opt-in may create a Windows Terminal
     # window. This prevents repeated Python windows from taking over the desk.
@@ -9970,9 +10072,35 @@ def run_dashboard(args: argparse.Namespace) -> int:
                     }
 
                 def gui_processes():
-                    return checkout_mimita_processes(strict=True)
+                    from dev_loop import parallel_test_runs
+                    processes = checkout_mimita_processes(strict=True)
+                    if not processes:
+                        return processes
+                    return parallel_test_runs.annotate_parallel_processes(
+                        processes, parallel_test_runs.list_parallel_runs())
 
                 def gui_control(action: str, **fields):
+                    if action == "watch-agent-window":
+                        from dev_loop import agent_windows, parallel_test_runs
+                        pid = int(fields.get("pid") or 0)
+                        started = str(fields.get("process_started_utc") or "")
+                        runs = parallel_test_runs.list_parallel_runs()
+                        for checkout in checkout_states.values():
+                            for instance in checkout.get("instances", []):
+                                owner = str(instance.get("launch_owner") or "")
+                                if owner.startswith("AI · "):
+                                    runs.append({"agent": owner[5:], "instances": [instance]})
+                        rows = parallel_test_runs.annotate_parallel_processes(
+                            checkout_mimita_processes(strict=True), runs)
+                        target = next((row for row in rows if row.get("pid") == pid
+                                       and row.get("process_started_utc") == started
+                                       and row.get("role") == "client"
+                                       and str(row.get("launch_owner", "")).startswith("AI · ")), None)
+                        if not target:
+                            return {"accepted": False, "message": "Agent client identity changed"}
+                        result = agent_windows.present(pid, watch=True)
+                        return {"accepted": result.get("result") == "shown_noactivate",
+                                "message": str(result)}
                     checkout_id = str(fields.pop("checkout_id", "main") or "main")
                     target = checkout_states.get(checkout_id)
                     if not target:
@@ -9986,7 +10114,7 @@ def run_dashboard(args: argparse.Namespace) -> int:
                     gui_status,
                     gui_control,
                     title,
-                    gui_processes)
+                    gui_processes, start_minimized=bool(args.start_minimized))
                 dashboard_restart_requested = (
                     dashboard_result == dev_loop_gui.GUI_RESTART_REQUESTED)
                 return dashboard_result
@@ -10628,6 +10756,9 @@ def run_control_client(args: argparse.Namespace) -> int:
             return run_ai_match(args)
         return run_scenario_file(args)
 
+    if action in ("launch", "build-or-launch") and not getattr(args, "no_dashboard", False):
+        ensure_dashboard(args.profile, args.launch_mode, "visible")
+
     port = current.get("control_port")
     token = current.get("control_token")
     if not port or not token:
@@ -10640,6 +10771,9 @@ def run_control_client(args: argparse.Namespace) -> int:
         "launch_mode": args.launch_mode,
         "request_id": f"{utc_now()}-{uuid.uuid4().hex[:8]}",
     }
+    if action in ("launch", "build-or-launch", "start-server", "start-client"):
+        request["requested_by"] = (getattr(args, "coord_agent", "") or
+                                   os.environ.get("MIMITA_AGENT_ID", "") or "cli").strip()
     if action in _MANUAL_BUILD_ACTIONS:
         requested_by = (getattr(args, "coord_agent", "") or
                         os.environ.get("MIMITA_AGENT_ID", "") or "ai").strip()

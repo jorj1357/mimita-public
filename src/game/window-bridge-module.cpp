@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <cstring>
 
 #include "host/abi/window-capability.h"
@@ -28,7 +29,7 @@ void initializeHostWindow(const mimita::host::HostServicesV1* services) {
             mimita::host::kWindowCapabilityVersion));
     if (capability &&
         capability->version == mimita::host::kWindowCapabilityVersion &&
-        capability->structSize >= sizeof(mimita::host::WindowCapabilityV1)) {
+        capability->structSize >= offsetof(mimita::host::WindowCapabilityV1, terminate_client)) {
         gWindow = capability;
     }
 }
@@ -125,6 +126,11 @@ std::string hostClipboardGet() {
 bool hostClipboardSet(const std::string& text) {
     return gWindow && gWindow->clipboard_set &&
            gWindow->clipboard_set(gHostData, text.c_str()) != 0;
+}
+
+bool hostRequestClientExit() {
+    return gWindow && gWindow->structSize >= sizeof(mimita::host::WindowCapabilityV1) &&
+           gWindow->terminate_client && gWindow->terminate_client(gHostData) != 0;
 }
 
 }  // namespace mimita::game

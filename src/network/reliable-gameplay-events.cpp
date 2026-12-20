@@ -40,6 +40,28 @@ struct ReliableFailureStats
 
 ReliableFailureStats gFailureStats;
 
+// Bounded one-second ACK/queue evidence for the reliable-event owner. The Set 36
+// projectile load can saturate the per-player queue; these counts separate a
+// receive-side ACK rejection from a genuinely slow peer without logging every
+// packet.
+struct ReliableAckStats
+{
+    uint64_t received = 0;
+    uint64_t tooShort = 0;
+    uint64_t playerMissing = 0;
+    uint64_t authMismatch = 0;
+    uint64_t addressMismatch = 0;
+    uint64_t sessionMismatch = 0;
+    uint64_t matched = 0;
+    uint64_t erased = 0;
+    uint32_t lastAckPlayer = 0;
+    uint32_t lastAckEventId = 0;
+    uint32_t lastAckSession = 0;
+    uint32_t lastExpectedSession = 0;
+};
+
+ReliableAckStats gAckStats;
+
 uint64_t reliableNowMs()
 {
     return gTestNowMs ? gTestNowMs : nowMs();
@@ -341,23 +363,46 @@ void handleReliableEventAck(const char* buffer, int bytes,
                             const sockaddr_in* from,
                             const ServerPlayer* authenticatedPlayer)
 {
+    ++gAckStats.received;
     if (bytes < (int)sizeof(ReliableEventAckPacket))
+    {
+        ++gAckStats.tooShort;
         return;
+    }
     const ReliableEventAckPacket* ack = reinterpret_cast<const ReliableEventAckPacket*>(buffer);
+    gAckStats.lastAckPlayer = ack->header.playerId;
+    gAckStats.lastAckEventId = ack->eventId;
+    gAckStats.lastAckSession = ack->eventSessionId;
     auto playerIt = players.find(ack->header.playerId);
     if (playerIt == players.end())
+    {
+        ++gAckStats.playerMissing;
         return;
+    }
+    gAckStats.lastExpectedSession = playerIt->second.reliableEventSessionId;
     if (authenticatedPlayer && authenticatedPlayer->id != ack->header.playerId)
+    {
+        ++gAckStats.authMismatch;
         return;
+    }
     if (from && !sameReliableAckAddress(playerIt->second.addr, *from))
+    {
+        ++gAckStats.addressMismatch;
         return;
+    }
     if (ack->eventSessionId == 0 || ack->eventSessionId != playerIt->second.reliableEventSessionId)
+    {
+        ++gAckStats.sessionMismatch;
         return;
+    }
+    ++gAckStats.matched;
     auto& pending = playerIt->second.pendingReliableEvents;
+    const size_t before = pending.size();
     pending.erase(std::remove_if(pending.begin(), pending.end(),
         [&](const ServerPlayer::PendingReliableEvent& e) {
             return e.eventId == ack->eventId && e.eventSessionId == ack->eventSessionId;
         }), pending.end());
+    gAckStats.erased += before - pending.size();
 }
 
 void tickReliableGameplayEvents(SOCKET sock,
@@ -370,9 +415,19 @@ void tickReliableGameplayEvents(SOCKET sock,
     uint32_t resentCount = 0;
     uint32_t expiredCount = 0;
 
+    // A 15-pellet shotgun volley can create one reliable terminal event per
+    // pellet in the same tick. Retrying every pending event at `retry_ms`
+    // multiplied a client processing lag into thousands of retransmits per
+    // second (run 20261219_184054: pending=256, ~4,800 outbound packets/s),
+    // which in turn made the client fall further behind. Bound retry work per
+    // player per tick and back off each event exponentially up to one second;
+    // critical events still retry until their ACK or configured TTL.
+    constexpr uint32_t kMaxRetriesPerTick = 8;
+    constexpr uint64_t kMaxRetryBackoffMs = 1000;
     for (auto playerIt = players.begin(); playerIt != players.end(); ++playerIt)
     {
         ServerPlayer& player = playerIt->second;
+        uint32_t retriesThisTick = 0;
         for (auto it = player.pendingReliableEvents.begin(); it != player.pendingReliableEvents.end(); )
         {
             const bool ttlExpired = now - it->createdMs > (uint64_t)cfg.ttlMs;
@@ -395,7 +450,13 @@ void tickReliableGameplayEvents(SOCKET sock,
                 it = player.pendingReliableEvents.erase(it);
                 continue;
             }
-            if (now - it->lastSendMs >= (uint64_t)cfg.retryMs)
+            const uint32_t backoffShift = std::min<uint32_t>(
+                it->attempts > 0 ? it->attempts - 1 : 0, 5);
+            const uint64_t retryDelay = std::min<uint64_t>(
+                kMaxRetryBackoffMs,
+                std::max<uint64_t>(10, (uint64_t)cfg.retryMs) << backoffShift);
+            if (now - it->lastSendMs >= retryDelay &&
+                retriesThisTick < kMaxRetriesPerTick)
             {
                 const bool sent = serverSendToPlayer(sock, player, it->bytes.data(), it->bytes.size());
                 if (!sent)
@@ -417,6 +478,7 @@ void tickReliableGameplayEvents(SOCKET sock,
                     "[DuelPacketSend] type=%u reliable=1 player=%u event=%u session=%u attempt=retry\n",
                     (unsigned)it->packetType, player.id, it->eventId, it->eventSessionId);
                 ++resentCount;
+                ++retriesThisTick;
             }
             ++pendingCount;
             ++it;
@@ -432,6 +494,37 @@ void tickReliableGameplayEvents(SOCKET sock,
                             (unsigned long long)cfg.retryMs,
                             (unsigned long long)cfg.ttlMs);
         lastLogMs = now;
+    }
+
+    static uint64_t lastAckLogMs = 0;
+    if (now - lastAckLogMs >= 1000 &&
+        (gAckStats.received || pendingCount || resentCount || expiredCount))
+    {
+        const uint64_t after = reliableNowMs();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "network.server.reliable-ack.window", "server",
+            "one-second reliable-event acknowledgement and queue evidence",
+            0,
+            nlohmann::json{{"window_ms", after - lastAckLogMs},
+                           {"ack_received", gAckStats.received},
+                           {"ack_too_short", gAckStats.tooShort},
+                           {"ack_player_missing", gAckStats.playerMissing},
+                           {"ack_auth_mismatch", gAckStats.authMismatch},
+                           {"ack_address_mismatch", gAckStats.addressMismatch},
+                           {"ack_session_mismatch", gAckStats.sessionMismatch},
+                           {"ack_matched", gAckStats.matched},
+                           {"ack_erased", gAckStats.erased},
+                           {"last_ack_player", gAckStats.lastAckPlayer},
+                           {"last_ack_event_id", gAckStats.lastAckEventId},
+                           {"last_ack_session", gAckStats.lastAckSession},
+                           {"last_expected_session", gAckStats.lastExpectedSession},
+                           {"pending", pendingCount},
+                           {"resent", resentCount},
+                           {"expired", expiredCount}},
+            __FILE__, __LINE__, __FUNCTION__);
+        gAckStats = ReliableAckStats{};
+        lastAckLogMs = after;
     }
 }
 

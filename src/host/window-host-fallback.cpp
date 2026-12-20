@@ -114,6 +114,10 @@ bool hostClipboardSet(const std::string& text) {
     return true;
 }
 
+bool hostRequestClientExit() {
+    return mimita::host::terminateClientProcess();
+}
+
 void setHostCursorVisible(bool visible) {
     hostSetCursorMode(visible ? 0 : 2);
 }

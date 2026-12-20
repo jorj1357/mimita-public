@@ -7,6 +7,8 @@
 * Does NOT own server-side NPC simulation (see src/network/server-npcs.cpp).
 */
 
+// Layout/ABI-visible header refresh (2026-12-19): any change here must
+// invalidate every dependent object before linking a game DLL.
 #pragma once
 
 #include <cstdint>

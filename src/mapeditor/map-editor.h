@@ -230,6 +230,12 @@ public:
     std::string addEntity(const std::string& type, const std::string& id = {});
     std::string addBlock(const std::string& id = {},
                          const std::string& shape = "box");
+    // R-MAP-EDITOR-SELECTION-01: group selected objects into a durable Model,
+    // expand member clicks to the whole Model, and choose its PrimaryPart.
+    std::string groupSelection(const std::string& type = "model",
+                               const std::string& name = "");
+    bool setPrimaryPart(const std::string& memberId);
+    void selectModelById(const std::string& groupId);
     std::string addPlayerSpawn(const std::string& tag = "player_spawn");
     std::string addMonsterVolume(const std::string& monsterPool = "default");
     std::string addChunk(const std::string& id = {});
@@ -304,6 +310,7 @@ public:
     bool routeStartToCartOrigin();
     void nudgeSelection(const glm::vec3& delta);
     bool selectObject(const std::string& id);
+    bool selectObjectChild(const std::string& id);
     bool selectKind(const std::string& kind);
     bool setSelectedPosition(const glm::vec3& position);
 
@@ -627,7 +634,18 @@ private:
     bool beginGizmoDrag(int handle, const glm::vec2& cursor, bool alternate);
     void updateGizmoDrag(const glm::vec2& cursor);
     bool rayEditorSurface(const glm::vec3& origin, const glm::vec3& direction,
-                          glm::vec3& hitPoint, glm::vec3& hitNormal) const;
+                          glm::vec3& hitPoint, glm::vec3& hitNormal,
+                          bool excludeSelected = true) const;
+    glm::vec3 editorPlacementPosition(float fallbackDistance,
+                                      const glm::vec3& halfExtent,
+                                      bool* hitSurface = nullptr,
+                                      glm::vec3* hitNormal = nullptr,
+                                      glm::vec3* hitPoint = nullptr);
+
+    static EditorObjectKind objectKindFromName(const std::string& kind);
+    const MapObjectGroup* modelContaining(const EditorObjectRef& ref) const;
+    std::vector<EditorObjectRef> modelMembers(const MapObjectGroup& group) const;
+    void selectModelMembers(const MapObjectGroup& group, bool additive);
     bool findVertexSnap(const glm::vec3& sourceWorld,
                         const glm::vec2& cursorScreen,
                         glm::vec3& outTarget) const;

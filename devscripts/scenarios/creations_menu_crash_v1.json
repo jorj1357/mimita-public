@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "creations_menu_crash_v1",
+  "description": "Open My Creations in the running client and check catalog completion and render health.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "run_scope": "isolated",
+    "visibility": "visible",
+    "visible_reason": "Exercise the native My Creations button",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "wait_world", "wait_for_event": "rpg.world.enter", "timeout_seconds": 60},
+    {"id": "await_active", "wait_for_event": "network.mode.start", "where": {"stage": "active"}, "timeout_seconds": 90}
+  ],
+  "steps": [
+    {"id": "mainmenu", "command": "mainmenu", "args": [], "delay_ms_after": 2000},
+    {"id": "hover", "command": "luau_gui_pointer", "args": ["1175", "570"], "delay_ms_after": 150},
+    {"id": "down", "command": "luau_gui_mouse", "args": ["down"], "delay_ms_after": 120},
+    {"id": "up", "command": "luau_gui_mouse", "args": ["up"], "delay_ms_after": 1500}
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "ui.button_input", "where": {"element_id": "myCreationsButton", "decision": "accepted"}},
+    {"type": "event_present", "event": "creator.catalog.scanned"},
+    {"type": "event_absent", "event": "game.frame.render-failed"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

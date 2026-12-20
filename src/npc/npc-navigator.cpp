@@ -107,8 +107,8 @@ float horizontalDistance(const glm::vec3& a, const glm::vec3& b)
     return std::sqrt(dx * dx + dy * dy);
 }
 
-bool npcArrivedAtGoal3D(const glm::vec3& pos, const glm::vec3& goal,
-                        float planarTolerance, float verticalTolerance)
+bool npcArrivedAtGoal3DImpl(const glm::vec3& pos, const glm::vec3& goal,
+                            float planarTolerance, float verticalTolerance)
 {
     return horizontalDistance(pos, goal) <= std::max(0.0f, planarTolerance) &&
            std::fabs(goal.z - pos.z) <= std::max(0.0f, verticalTolerance);
@@ -1036,6 +1036,14 @@ void emitNavBudget(const Npc& npc, const NpcNavigator::OpenDirectionSearch& sear
 }
 
 } // namespace
+
+// Public arrival test (declared in npc-navigator.h): one owner for planar plus
+// vertical arrival, shared by navigation and script-goal outcome reporting.
+bool npcArrivedAtGoal3D(const glm::vec3& pos, const glm::vec3& goal,
+                        float planarTolerance, float verticalTolerance)
+{
+    return npcArrivedAtGoal3DImpl(pos, goal, planarTolerance, verticalTolerance);
+}
 
 glm::vec3 NpcNavigator::chooseBestOpenDirection(
     const Npc& npc, const glm::vec3& forwardDir, const glm::vec3& targetDir,
@@ -2092,8 +2100,8 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
     // blocking wall; it turns, holds, and waits for the next replan instead.
     glm::vec3 toDest(dest.x - npc.body.pos.x, dest.y - npc.body.pos.y, 0.0f);
     const float goalDist = glm::length(toDest);
-    if (npcArrivedAtGoal3D(npc.body.pos, dest, goal.tolerance,
-                           navTuning.goalArrivalVerticalM)) {
+    if (npcArrivedAtGoal3DImpl(npc.body.pos, dest, goal.tolerance,
+                               navTuning.goalArrivalVerticalM)) {
         result.dir = glm::vec3(0.0f);
         return result;
     }

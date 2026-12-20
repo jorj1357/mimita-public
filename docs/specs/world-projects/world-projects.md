@@ -79,6 +79,18 @@ inventory and hash report.
 
 ## 4. Live editing and permissions
 
+Owner decision, 2026-12-18, collaborative editor follow-up to `issue-848a5ba01470`. Each editor uses the shared project operation protocol. Multiple client instances may independently connect to multiple servers and projects, including several projects on one server. A local host uses the same authority path over loopback. Each connection binds an authenticated account and explicit project permissions. The same account may open multiple sessions. Bots and additional sessions do not acquire extra rights.
+
+An editor with contribution rights can create and change their own objects within the allowed scope. Changing another author's existing objects requires explicit permission or a proposal for review. Project-wide deletion requires an owner-authorized request. The host enforces permissions on every operation. The host's local autosave and recoverable snapshots preserve prior revisions.
+
+Live previews may be broadcast while a gesture is in progress, followed by one durable commit. Same-property edits retain their authors, base revisions, values and ordering. Authorized edits can advance the shared value in order, with recurring reversals surfaced as a dispute suggestion. The dashboard shows annotations, proposals, disputes and history. Users can accept a resolution or fork from a shared revision. Exact automatic resolution rules, reversal thresholds, permission escalation and dispute authority remain open. The server must expose the relevant events and preserve both proposals.
+
+Undo affects the author's operation and preserves independent edits. If another author changed that same property, expose a new proposal or dispute with the current value and the requested inverse. Retain history and allow explicit forks. Annotation records identify the object/property and revision so comments survive renames.
+
+New participants should be able to obtain full project history and all authorized assets. Verify content hashes and reuse cached bytes. Offer immediate, rate-limited and deferred transfers with bounded concurrency and visible progress. Offline changes can merge or become a fork at the author's choice. Private drafts and assets require authorization. Keep project identity and permissions separate for every connection.
+
+These decisions apply across 2D, 3D, audio, video and code through the shared creative operation owner. Full-history retention and compaction, default transfer limits, preview cadence, deletion consensus and conflict thresholds require further design. Existing local edit support is described below. This decision does not establish runtime support.
+
 One host server owns the authoritative edit-session state. Each client submits
 an edit intent with an operation ID, author account ID, target project/version,
 base revision, target object/property, and requested change. The host validates

@@ -1,6 +1,9 @@
+// Internal NPC header refresh (2026-12-19): dependent objects must be
+// invalidated with npc.h layout changes.
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include <glm/glm.hpp>
 #include "npc/npc.h"
@@ -108,3 +111,47 @@ bool npcSwitchWeapon(Npc& npc, const std::string& weaponId);
 // Best rocket-family weapon the actor owns with ammo, regardless of what is
 // currently equipped. Used to arm a rocket jump one tick before launch.
 bool npcFindRocketJumpWeapon(const Npc& npc, std::string& outWeaponId);
+
+// R-NPC-GOAL-01: authored-goal decision identity attached to the accepted
+// request and joined to npc.goal-changed / npc.goal.outcome. Kept out of the
+// Npc struct so the hot-module public header stays unchanged.
+struct NpcScriptGoalOrigin
+{
+    std::uint64_t decisionId = 0;
+    std::string scriptId;
+    std::string sourceHash;
+    std::uint32_t requestTick = 0;
+};
+
+bool npcRequestScriptGoal(NpcSystem& system, std::uint32_t npcId,
+                          const NpcGoal& goal, int ticks,
+                          const NpcScriptGoalOrigin& origin);
+
+// Shared 3D arrival test (planar tolerance + vertical band), owned by
+// npc-navigator.cpp and reused by navigation and goal-outcome reporting.
+bool npcArrivedAtGoal3D(const glm::vec3& pos, const glm::vec3& goal,
+                        float planarTolerance, float verticalTolerance);
+
+// R-NPC-MOVE-01: bounded raw movement-input request from server Luau. While
+// active it owns the shared movement kernel input for the actor (native
+// behavior/navigation policy no longer chooses movement) and is bounded by
+// ticks. Shared physics, collision and ability legality still execute.
+struct NpcScriptMoveInputRequest
+{
+    std::uint64_t decisionId = 0;
+    std::string scriptId;
+    std::string sourceHash;
+    std::uint32_t requestTick = 0;
+    float moveX = 0.0f;
+    float moveY = 0.0f;
+    bool jump = false;
+    bool dash = false;
+    bool downDash = false;
+    bool sprint = false;
+    bool crouch = false;
+    int ticks = 1;
+};
+
+bool npcSetScriptMoveInput(NpcSystem& system, std::uint32_t npcId,
+                           const NpcScriptMoveInputRequest& request);
+void npcClearScriptMoveInput(NpcSystem& system, std::uint32_t npcId);

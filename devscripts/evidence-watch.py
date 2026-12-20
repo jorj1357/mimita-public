@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import sys
 import time
 from datetime import datetime, timezone
@@ -99,6 +100,25 @@ def journal_segments(directory: Path) -> list[Path]:
     return sorted(directory.glob("events*.jsonl"), key=key)
 
 
+def last_event(path: Path) -> dict[str, Any] | None:
+    """Read a bounded suffix of a journal for its most recent complete event."""
+    try:
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, stream.tell() - 131072))
+            lines = stream.read().splitlines()
+        for line in reversed(lines):
+            try:
+                value = json.loads(line)
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if isinstance(value, dict):
+                return value
+    except OSError:
+        pass
+    return None
+
+
 def run_manifests() -> list[dict[str, Any]]:
     manifests: list[dict[str, Any]] = []
     if not LOGS.is_dir():
@@ -145,13 +165,73 @@ def logger_started_for_pid(directory: Path, pid: int) -> dict[str, Any] | None:
     return None
 
 
-def discover_processes() -> list[dict[str, Any]]:
-    if windows_process_inventory is None or os.name != "nt":
+def status_instances(state: dict[str, Any], source: str) -> list[dict[str, Any]]:
+    rows = []
+    if not state.get("run_id"):
+        return rows
+    for instance in state.get("instances") or []:
+        if not isinstance(instance, dict) or instance.get("state") != "online":
+            continue
+        pid = int(instance.get("pid") or 0)
+        executable = Path(str(instance.get("executable") or "")).resolve()
+        journal = Path(str(instance.get("journal_path") or "")).resolve()
+        if pid <= 0 or not executable.is_relative_to(ROOT) or not journal.is_relative_to(LOGS):
+            continue
+        rows.append({"pid": pid, "executable": str(executable),
+                     "_daemon_instance": instance, "_daemon_run_id": state["run_id"],
+                     "_source": source, "_state_updated_at": state.get("updated_at")})
+    return rows
+
+
+def recent_state_instances(saved: dict[str, Any], diagnostics: list[str]) -> list[dict[str, Any]]:
+    timestamp = parse_utc(str(saved.get("updated_at") or ""))
+    age = time.time() - timestamp
+    if not timestamp or not 0 <= age <= 15:
+        diagnostics.append("saved dev-loop state is stale or has no timestamp")
         return []
+    try:
+        rows = status_instances(saved, "dev_loop_state_recent")
+    except (OSError, ValueError, TypeError):
+        diagnostics.append("saved dev-loop instance records are invalid")
+        return []
+    if rows:
+        diagnostics.append("using recent dev-loop state; process liveness is unverified")
+    return rows
+
+
+def daemon_instances(diagnostics: list[str]) -> list[dict[str, Any]]:
+    """Read live instance metadata through the existing status endpoint."""
+    saved = read_json(ROOT / ".dev" / "state.json") or {}
+    port, token = saved.get("control_port"), saved.get("control_token")
+    if not port or not token:
+        diagnostics.append("dev-loop status endpoint unavailable")
+        return recent_state_instances(saved, diagnostics)
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=2.0) as connection:
+            connection.sendall((json.dumps({"token": token, "action": "status"}) + "\n").encode())
+            with connection.makefile("rb") as stream:
+                raw = stream.readline(1_048_577)
+        if len(raw) > 1_048_576:
+            raise ValueError("status response too large")
+        response = json.loads(raw)
+        state = response.get("state") if response.get("accepted") else None
+        if not isinstance(state, dict) or not state.get("run_id"):
+            raise ValueError("no active run in status response")
+        return status_instances(state, "dev_loop_status")
+    except (OSError, ValueError, TypeError, AttributeError):
+        diagnostics.append("dev-loop status endpoint could not be verified")
+        return recent_state_instances(saved, diagnostics)
+
+
+def discover_processes(diagnostics: list[str]) -> list[dict[str, Any]]:
+    if windows_process_inventory is None or os.name != "nt":
+        diagnostics.append("native Windows process discovery unavailable")
+        return daemon_instances(diagnostics)
     try:
         rows = windows_process_inventory()
     except OSError:
-        return []
+        diagnostics.append("native Windows process discovery failed")
+        return daemon_instances(diagnostics)
     checkout = ROOT.resolve()
     processes: list[dict[str, Any]] = []
     for row in rows:
@@ -161,6 +241,9 @@ def discover_processes() -> list[dict[str, Any]]:
         except (OSError, ValueError):
             continue
         processes.append(row)
+    if not processes:
+        diagnostics.append("no checkout processes visible to native discovery")
+        return daemon_instances(diagnostics)
     return processes
 
 
@@ -241,9 +324,7 @@ def build_entry(process: dict[str, Any], manifests_index: dict[int, dict[str, An
         entry["journal_bytes"] = sum(path.stat().st_size for path in segments
                                      if path.exists())
         if segments:
-            last = None
-            for event in iter_events(segments[-1]):
-                last = event
+            last = last_event(segments[-1])
             if last:
                 entry["last_event_utc"] = str(last.get("wall_time") or "")
                 entry["last_event"] = str(last.get("event") or "")
@@ -266,8 +347,21 @@ def build_entry(process: dict[str, Any], manifests_index: dict[int, dict[str, An
 def discover(diagnostics: list[str]) -> list[dict[str, Any]]:
     manifests = run_manifests()
     index = manifest_index(manifests)
-    entries = [build_entry(process, index, diagnostics)
-               for process in discover_processes()]
+    entries = []
+    for process in discover_processes(diagnostics):
+        instance = process.get("_daemon_instance")
+        if instance:
+            pid = process["pid"]
+            daemon_index = {pid: {"instance": instance,
+                                  "manifest": {"run_id": process["_daemon_run_id"]}}}
+            entry = build_entry(process, daemon_index, diagnostics)
+            entry["source"] = process["_source"]
+            entry["state_updated_at"] = process.get("_state_updated_at")
+            if process["_source"] == "dev_loop_state_recent":
+                entry["diagnostics"].append("process liveness unverified; based on recent dev-loop state")
+        else:
+            entry = build_entry(process, index, diagnostics)
+        entries.append(entry)
     return sorted(entries, key=lambda row: (row["role"] or "", row["pid"]))
 
 

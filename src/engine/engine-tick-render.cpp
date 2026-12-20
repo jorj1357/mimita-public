@@ -7,6 +7,7 @@
 * Does NOT advance replay export job state or encode video frames.
 * Does NOT own menus, terminal rendering, or UI input.
 */
+#include "video/video-presentation.h"
 #include "engine/engine-tick-render.h"
 #include "game/resident-state-module.h"
 #include "game/gl-resource-bridge-module.h"
@@ -1233,7 +1234,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     } // MIMITA_PERF_SCOPE Rendering
 
     PostFX::instance().advanceTime(dt);
-    const bool fullFrameStretched = engine.renderer->stretchesWholeFrame();
+    const bool fullFrameStretched = videoStretchesWholeFrame();
     if (!fullFrameStretched) {
         PostFX::instance().probeScene("before-postfx");
         PostFX::instance().unbindFBO();

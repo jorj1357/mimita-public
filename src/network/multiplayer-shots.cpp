@@ -222,14 +222,6 @@ void mpProcessShotEventPacket(MultiplayerContext& ctx, const ShotEventPacket* ev
                             std::to_string(event->shotSerial),
                         "reliable shot event delivered", msg);
     }
-    printf("[NET SHOT RECV] shooter=%u serial=%u weapon=%u impact=%u "
-           "flags=0x%03x damageConfirmed=%d visualTick=%u origin=(%.2f %.2f %.2f) "
-           "hit=(%.2f %.2f %.2f)\n",
-           out.shooterPlayerId, out.shotSerial, out.weapon,
-           out.impactType, out.effectFlags, (int)out.damageConfirmed,
-           out.visualServerTick,
-           out.origin.x, out.origin.y, out.origin.z,
-           out.hit.x, out.hit.y, out.hit.z);
 }
 
 void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEventPacket* event)
@@ -237,11 +229,7 @@ void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEvent
     // Reliable delivery: dedup + ACK so the kill-heal/killfeed can never be
     // lost under packet loss (retransmitted until ACKed).
     if (!mpAcceptReliableEventOnce(ctx, event->eventId, event->eventSessionId))
-    {
-        printf("[NET NPC DAMAGE RECV] eventId=%u npc=%u accepted=0 reason=duplicate-or-stale\n",
-               event->eventId, event->npcEntityId);
         return;
-    }
 
     if (event->contactForce >= 0.0f) {
         const auto* definition = WeaponRegistry::instance().get(networkWeaponTypeName(event->weapon));
@@ -281,13 +269,6 @@ void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEvent
         npcPtr = &npcIt->second;
         if (!npcPtr->username.empty())
             npcName = npcPtr->username;
-        printf("[NET NPC DAMAGE RECV] npcId=%u damage=%d health=%d killed=%d\n",
-               event->npcEntityId, event->damage, event->npcHealth,
-               (int)event->killed);
-    }
-    else
-    {
-        printf("[NET NPC DAMAGE RECV] npcId=%u not-found\n", event->npcEntityId);
     }
 
     const glm::vec3 hitPos(event->hitX, event->hitY, event->hitZ);
@@ -422,8 +403,6 @@ void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEvent
             ev.victim = npcName;
             ev.weaponSource = weaponId;
             HitEffects::onHit(ev);
-            printf("[NET NPC HIT PRESENT] shooter=%u npc=%u damage=%d\n",
-                   event->shooterPlayerId, event->npcEntityId, event->damage);
         }
     }
     else if (event->damage > 0)
@@ -443,8 +422,6 @@ void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEvent
         ev.victim = npcName;
         ev.weaponSource = weaponId;
         HitEffects::onHit(ev);
-        printf("[NET NPC HIT PRESENT] shooter=%u npc=%u damage=%d remote=1\n",
-               event->shooterPlayerId, event->npcEntityId, event->damage);
     }
 
     // Server says 0 damage (miss) but client predicted a hit: show disagreement
@@ -466,23 +443,14 @@ void mpProcessNpcDamageEventPacket(MultiplayerContext& ctx, const NpcDamageEvent
 
     if (npcPtr)
     {
-        printf("[NET GODBALL NPC DAMAGE APPLY] npcId=%u healthBefore=%d healthAfter=%d isLocal=%d\n",
-               event->npcEntityId, npcPtr->currentHp, event->npcHealth, (int)isLocalShooter);
         if (isLocalShooter)
             mpConfirmPredictedDamage(ctx, event->npcEntityId, event->npcHealth,
                                      event->killed != 0, true);
         else
             npcPtr->currentHp = event->npcHealth;
-        printf("[NET GODBALL NPC DAMAGE AFTER] npcId=%u currentHp=%d\n",
-               event->npcEntityId, npcPtr->currentHp);
         Debug::warn(Debug::Category::Weapons,
             "[GODBALL_DBG] CLIENT_SERVER_HP_RESULT npc=%u replicaHealthAfter=%d serverHealth=%d",
             event->npcEntityId, npcPtr->currentHp, event->npcHealth);
-    }
-    else
-    {
-        printf("[NET GODBALL NPC DAMAGE SKIP] npcId=%u npcPtr=NULL not-found-in-remoteNpcs\n",
-               event->npcEntityId);
     }
 
     if (event->killed)
@@ -618,12 +586,6 @@ uint32_t mpSendShotEvent(
     packet.normalX = normal.x; packet.normalY = normal.y; packet.normalZ = normal.z;
     packet.knockX = knockbackImpulse.x; packet.knockY = knockbackImpulse.y; packet.knockZ = knockbackImpulse.z;
     mpSendPacket(ctx, &packet, sizeof(packet));
-    printf("[NET SHOT SEND] shooter=%u serial=%u weapon=%u impact=%u "
-           "flags=0x%03x target=%u damage=%d origin=(%.2f %.2f %.2f) "
-           "hit=(%.2f %.2f %.2f)\n",
-           ctx.localPlayerId, packet.shotSerial, weapon, impactType,
-           effectFlags, targetPlayerId, damage,
-           origin.x, origin.y, origin.z, hit.x, hit.y, hit.z);
     return packet.shotSerial;
 }
 
@@ -649,8 +611,6 @@ void mpSendNpcDamageRequest(MultiplayerContext& ctx, uint32_t npcEntityId, int d
     packet.weapon = weapon;
     packet.impactType = SHOT_IMPACT_ENTITY;
     mpSendPacket(ctx, &packet, sizeof(packet));
-    printf("[NET NPC DAMAGE SEND] npcId=%u damage=%d origin=(%.2f,%.2f,%.2f)\n",
-           npcEntityId, damage, origin.x, origin.y, origin.z);
 }
 
 void mpSendPelletBlastRequest(MultiplayerContext& ctx, uint8_t weapon,
@@ -674,14 +634,6 @@ void mpSendPelletBlastRequest(MultiplayerContext& ctx, uint8_t weapon,
     const glm::vec3 dir = glm::normalize(baseDirection);
     packet.baseDirX = dir.x; packet.baseDirY = dir.y; packet.baseDirZ = dir.z;
     mpSendPacket(ctx, &packet, sizeof(packet));
-    printf("[PELLET BLAST CLIENT SEND] shooter=%u serial=%u weapon=%s "
-           "origin=(%.2f,%.2f,%.2f) baseDirection=(%.3f,%.3f,%.3f) "
-           "seed=%u lastServerTick=%u\n",
-           ctx.localPlayerId, packet.shotSerial,
-           networkWeaponTypeName(weapon),
-           origin.x, origin.y, origin.z,
-           dir.x, dir.y, dir.z,
-           spreadSeed, packet.lastServerTick);
 }
 
 void mpProcessPelletBlastEventPacket(MultiplayerContext& ctx, const PelletBlastEventPacket* event)
@@ -698,11 +650,7 @@ void mpProcessPelletBlastEventPacket(MultiplayerContext& ctx, const PelletBlastE
     // Deduplicate by shooter + serial
     uint64_t dedupKey = ((uint64_t)event->shooterPlayerId << 32) | event->shotSerial;
     if (ctx.processedPelletBlastSerials.count(dedupKey))
-    {
-        printf("[PELLET BLAST CLIENT RECV] shooter=%u serial=%u duplicate=1 skipped=1\n",
-               event->shooterPlayerId, event->shotSerial);
         return;
-    }
     ctx.processedPelletBlastSerials.insert(dedupKey);
     if (ctx.processedPelletBlastSerials.size() > 256)
         ctx.processedPelletBlastSerials.clear();
@@ -792,11 +740,6 @@ void applyPelletBlastEventPacket(MultiplayerContext& ctx,
     const bool continueAfterHit = NetworkingConfig::instance().data()
         .combat.beamContinueAfterHit;
 
-    printf("[PELLET BLAST CLIENT RECV] shooter=%u serial=%u weapon=%s "
-           "pelletCount=%u origin=(%.2f,%.2f,%.2f) localShooter=%d\n",
-           event->shooterPlayerId, event->shotSerial, weaponName,
-           event->pelletCount, origin.x, origin.y, origin.z, (int)isLocalShooter);
-
     // For non-shooter: play sound and muzzle flash once
     if (!isLocalShooter)
     {
@@ -860,12 +803,6 @@ void applyPelletBlastEventPacket(MultiplayerContext& ctx,
             ev.attacker = weaponName;
             ev.weaponSource = "pellet_blast";
             HitEffects::onHit(ev);
-
-            auto remote = ctx.remotePlayers.find(pellet.targetPlayerId);
-            if (remote != ctx.remotePlayers.end())
-            {
-                printf("[PELLET HIT] player=%u damage=pending\n", pellet.targetPlayerId);
-            }
         }
     }
 
@@ -895,9 +832,6 @@ void applyPelletBlastEventPacket(MultiplayerContext& ctx,
             {
                 ctx.pendingKnockbacks.push_back({
                     knockback, targetRes.targetSpawnGeneration, 0, weaponName});
-                printf("[PELLET KNOCKBACK APPLY] victim=local "
-                       "impulse=(%.2f,%.2f,%.2f) source=%s\n",
-                       knockback.x, knockback.y, knockback.z, weaponName);
             }
             else
             {
@@ -905,10 +839,6 @@ void applyPelletBlastEventPacket(MultiplayerContext& ctx,
                 if (remote != ctx.remotePlayers.end())
                 {
                     remote->second.externalImpulse += knockback;
-                    printf("[PELLET KNOCKBACK APPLY] player=%u "
-                           "impulse=(%.2f,%.2f,%.2f)\n",
-                           targetRes.targetPlayerId,
-                           knockback.x, knockback.y, knockback.z);
                 }
             }
         }
@@ -935,9 +865,6 @@ void applyPelletBlastEventPacket(MultiplayerContext& ctx,
                 ? glm::normalize(baseDirection) : glm::vec3(0.0f, 0.0f, -1.0f);
             deathEvent.knockback = knockback;
             ctx.shotEvents.push_back(deathEvent);
-
-            printf("[PELLET DEATH] shooter=%u target=%u serial=%u\n",
-                   event->shooterPlayerId, targetRes.targetPlayerId, event->shotSerial);
         }
 
     }

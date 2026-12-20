@@ -377,3 +377,14 @@ unit test cannot replace it.
 
 Build success is compilation and linking only. Human visual or feel acceptance
 is a separate claim.
+
+## Agent live performance loop
+
+1. Reuse or add a dev-loop profile and isolated scenario for the reported mode, map and workload. Explain the scenario before launching it.
+2. Run it through the root dev-loop against a pinned published artifact. Keep the window visible by default without stealing focus.
+3. Enable the client AI with `player_control ai`. Restore human control at the end. Verify the controller actually emitted actions.
+4. Read the server and client journals for the same run. Compare expected budgets with actual tick production in wall time, tick durations, frame-time percentiles, and pose changes. Report missing evidence and identity mismatches.
+5. Find the first stage that deviates. Make one evidence-backed change through the owning system, then build through the approved root dev-loop path if needed.
+6. Repeat the same workload on the new pinned artifact. Add or extend scenario assertions for the observed failure and retain regression coverage. Report before and after measurements and leave human visual acceptance open.
+
+The `tdm-projectile-performance` profile and `tdm_projectile_performance_v1` scenario provide a starting point. A short run checks timing bounds; full acceptance requires the duration and budgets in the owning performance specs. Missing events mean the check is unproven.

@@ -327,17 +327,6 @@ std::optional<ProjectileConfig> projectileConfigFromDefinition(
     if (!valid)
         return std::nullopt;
 
-    printf("[PROJECTILE CONFIG] weapon=%s speed=%.2f radius=%.2f fireDelay=%.2f "
-           "lifetime=%.2f splashRadius=%.2f splashDamage=%.2f gravity=%.2f "
-           "drag=%.2f restitution=%.2f friction=%.2f upBias=%.2f "
-           "armingDistance=%.2f maxBounce=%d minBounceSpeed=%.2f "
-           "angularDrag=%.2f source=weapon-definition\n",
-           networkWeaponTypeName(weapon),
-           cfg.speed, cfg.radius, cfg.fireDelay,
-           cfg.lifetime, cfg.splashRadius, cfg.splashDamage, cfg.gravity,
-           cfg.drag, cfg.restitution, cfg.friction, cfg.upBias,
-           cfg.armingDistance, cfg.maxBounceCount, cfg.minBounceSpeed,
-           cfg.angularDrag);
     return cfg;
 }
 
@@ -1206,26 +1195,33 @@ void explodeProjectile(SOCKET sock,
             }
         }
 
-        printf("%s [PROJECTILE BULLET IMPACT] projectileId=%u targetId=%u damage=%d "
-               "knockback=(%.2f,%.2f,%.2f) position=(%.2f,%.2f,%.2f)\n",
-               serverTimestamp(), projectile.id, directTargetId, damageValue,
-               victimKnockback.x, victimKnockback.y, victimKnockback.z,
-               position.x, position.y, position.z);
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::Weapons, StructuredLevel::Important,
-            "server.projectile.contact", std::to_string(projectile.id),
-            "authoritative projectile contacted an actor or world terminal", tick,
-            {{"projectile_id", projectile.id},
-             {"owner_player_id", projectile.ownerPlayerId},
-             {"owner_npc_id", projectile.ownerNpcId},
-             {"weapon", def ? def->id : ""},
-             {"weapon_def_network_id", projectile.weaponDefNetworkId},
-             {"target_id", directTargetId},
-             {"damage", damageValue},
-             {"impact_speed_mps", impactSpeed},
-             {"position", {position.x, position.y, position.z}},
-             {"direction", {shotDir.x, shotDir.y, shotDir.z}}},
-            __FILE__, __LINE__, __FUNCTION__);
+        // Direct-bullet world contacts are normal terminal impacts and happen
+        // once per pellet (up to 60 in one tick for concurrent shotgun NPCs).
+        // Preserve Important evidence for actor hits; keep world-contact
+        // detail available at Verbose instead of spamming an Important JSON
+        // row + stdout line per pellet (run 20261219_184054).
+        if (directTargetId != 0 ||
+            StructuredLogger::instance().shouldLog(
+                StructuredCategory::Weapons, StructuredLevel::Verbose))
+        {
+            const StructuredLevel contactLevel = directTargetId != 0
+                ? StructuredLevel::Important : StructuredLevel::Verbose;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, contactLevel,
+                "server.projectile.contact", std::to_string(projectile.id),
+                "authoritative projectile contacted an actor or world terminal", tick,
+                {{"projectile_id", projectile.id},
+                 {"owner_player_id", projectile.ownerPlayerId},
+                 {"owner_npc_id", projectile.ownerNpcId},
+                 {"weapon", def ? def->id : ""},
+                 {"weapon_def_network_id", projectile.weaponDefNetworkId},
+                 {"target_id", directTargetId},
+                 {"damage", damageValue},
+                 {"impact_speed_mps", impactSpeed},
+                 {"position", {position.x, position.y, position.z}},
+                 {"direction", {shotDir.x, shotDir.y, shotDir.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
         queueReliableGameplayEventToAll(sock, players, &packet, sizeof(packet),
                                         packet.eventId, packet.eventSessionId,
                                         totalPacketsOut);
@@ -1331,13 +1327,6 @@ void explodeProjectile(SOCKET sock,
         const glm::vec3 knockback =
             dir * projectile.knockbackStrength * knockScale * ownerMul;
 
-        printf("%s [SELF_DAMAGE] ownerId=%u victimId=%u isSelf=%d "
-               "baseDmg=%.1f mul=%.2f finalDmg=%d\n",
-               serverTimestamp(), projectile.ownerPlayerId, victim.id,
-               (int)isSelfDamage, projectile.splashDamage,
-               isSelfDamage ? projectile.selfDamageMultiplier : 1.0f,
-               finalDamage);
-
         ServerContactRequest contact;
         contact.attacker = attackerRef;
         contact.victimId = victim.id;
@@ -1369,12 +1358,7 @@ void explodeProjectile(SOCKET sock,
             resolveServerContact(players, npcs, contact);
         const ServerDamageResult& damage = contactResult.damage;
         if (!contactResult.accepted)
-        {
-            printf("%s [EXPLOSION CONTACT REJECT] projectileId=%u victimPlayerId=%u "
-                   "reason=%s\n", serverTimestamp(), projectile.id, victim.id,
-                   contactResult.rejectionReason.c_str());
             continue;
-        }
 
         {
             MovementLifecycleIdentity lifecycle{
@@ -1405,13 +1389,6 @@ void explodeProjectile(SOCKET sock,
         }
 
         ++victimsLogged;
-        printf("%s [EXPLOSION DAMAGE] projectileId=%u ownerPlayerId=%u "
-               "victimPlayerId=%u distance=%.2f damage=%d healthBefore=%d "
-               "healthAfter=%d knockback=(%.2f,%.2f,%.2f) killed=%d\n",
-               serverTimestamp(), projectile.id, projectile.ownerPlayerId,
-               victim.id, dist, finalDamage, damage.healthBefore,
-               damage.healthAfter, knockback.x, knockback.y, knockback.z,
-               (int)damage.killed);
     }
 
     for (auto& npcEntry : npcs)
@@ -1484,12 +1461,7 @@ void explodeProjectile(SOCKET sock,
             resolveServerContact(players, npcs, contact);
         const ServerDamageResult& damage = contactResult.damage;
         if (!contactResult.accepted)
-        {
-            printf("%s [EXPLOSION NPC CONTACT REJECT] projectileId=%u npcId=%u "
-                   "reason=%s\n", serverTimestamp(), projectile.id, npc.entityId,
-                   contactResult.rejectionReason.c_str());
             continue;
-        }
 
         const bool killed = damage.killed;
         if (killed)
@@ -1508,17 +1480,7 @@ void explodeProjectile(SOCKET sock,
             sock, players, tick, totalPacketsOut, projectile.ownerPlayerId,
             npc, finalDamage, killed,
             position, npcCenter, dir, -dir, projectile.weaponType);
-
-        printf("%s [EXPLOSION NPC DAMAGE] projectileId=%u ownerPlayerId=%u "
-               "npcId=%u distance=%.2f damage=%d healthAfter=%d killed=%d\n",
-               serverTimestamp(), projectile.id, projectile.ownerPlayerId,
-               npc.entityId, dist, finalDamage, damage.healthAfter, (int)killed);
     }
-    printf("%s [PROJECTILE SERVER IMPACT] projectileId=%u weapon=%s "
-           "impactType=%s position=(%.2f,%.2f,%.2f) directTargetId=%u\n",
-           serverTimestamp(), projectile.id,
-           networkWeaponTypeName(projectile.weaponType), impactType,
-           position.x, position.y, position.z, directTargetId);
     {
         auto& _log = ::StructuredLogger::instance();
         if (_log.shouldLog(::StructuredCategory::GrenadeLauncher, ::StructuredLevel::Important)) {
@@ -1540,13 +1502,6 @@ void explodeProjectile(SOCKET sock,
             _log.write(e);
         }
     }
-
-    printf("%s [PROJECTILE SERVER EXPLOSION] projectileId=%u ownerPlayerId=%u "
-           "weapon=%s position=(%.2f,%.2f,%.2f) radius=%.2f victimCount=%u\n",
-           serverTimestamp(), projectile.id, projectile.ownerPlayerId,
-           networkWeaponTypeName(projectile.weaponType),
-           position.x, position.y, position.z, projectile.splashRadius,
-           victimsLogged);
 
     queueReliableGameplayEventToAll(sock, players, &packet, sizeof(packet),
                                     packet.eventId, packet.eventSessionId,
@@ -1829,16 +1784,6 @@ ServerProjectileAttackResult handleGenericProjectileAttack(
                         pelletCount == 1 ? projectile.ownerPlayerId : 0);
     }
 
-    printf("%s [PROJECTILE GENERIC ACCEPT] playerId=%u requestId=%u "
-           "projectileId=%u weapon=%s ammo=%d/%d nextAllowedTick=%llu "
-           "position=(%.2f,%.2f,%.2f) velocity=(%.2f,%.2f,%.2f)\n",
-           serverTimestamp(), shooter.id, requestId, firstProjectileId,
-           networkWeaponTypeName(networkWeapon),
-           runtime.magazineAmmo, runtime.reserveAmmo,
-           (unsigned long long)runtime.nextAllowedFireTick,
-           firstProjectile.position.x, firstProjectile.position.y, firstProjectile.position.z,
-           firstProjectile.velocity.x, firstProjectile.velocity.y, firstProjectile.velocity.z);
-
     result.accepted = true;
     result.reason = 0;
     result.projectileId = firstProjectileId;
@@ -1954,7 +1899,12 @@ void tickServerProjectiles(SOCKET sock,
     uint32_t simulationSteps = 0;
     uint32_t budgetSkipped = 0;
     constexpr uint32_t kMaxStepsPerProjectile = 2;
-    constexpr uint32_t kMaxStepsPerTick = 12;
+    // A single 15-pellet shotgun volley already exceeds the old 12-step cap;
+    // concurrent NPC volleys then skipped simulation steps every tick, letting
+    // active projectiles pile up and flood state packets. Each step is cheap
+    // (~0.03-0.05 ms), so cover a full concurrent volley burst while remaining
+    // bounded.
+    constexpr uint32_t kMaxStepsPerTick = 256;
     uint64_t triangleQueries = 0;
     uint64_t triangleCandidates = 0;
     uint64_t playerCapsuleCandidates = 0;
@@ -2159,20 +2109,26 @@ void tickServerProjectiles(SOCKET sock,
                     const float wallDecay = std::max(1.0f,
                         stepParam("wallDecayMultiplier", 3.0f));
                     projectile.age += tickDt * (wallDecay - 1.0f);
-                    uint32_t& lastLog = sLastDeathballWallLogTick[projectile.id];
-                    if (lastLog == 0 || stepTick >= lastLog + 30) {
-                        lastLog = stepTick;
-                        StructuredLogger::instance().writeEvent(
-                            StructuredCategory::Weapons, StructuredLevel::Important,
-                            "deathball.wall-pass", std::to_string(projectile.id),
-                            "projectile passed through world geometry and lost extra lifetime",
-                            stepTick,
-                            {{"projectile", projectile.id},
-                             {"weapon", stepDef ? stepDef->id : ""},
-                             {"wall_decay_multiplier", wallDecay},
-                             {"age", projectile.age},
-                             {"lifetime", projectile.lifetime},
-                             {"hit", {step.hitPosition.x, step.hitPosition.y, step.hitPosition.z}}});
+                    // Only the named deathball pass-through owns this trace.
+                    // Direct projectile bullets use the same kernel flag but
+                    // are not deathballs; logging them under this event name
+                    // emitted thousands of misleading rows (run 184054).
+                    if (stepDef && stepDef->id == "deathball") {
+                        uint32_t& lastLog = sLastDeathballWallLogTick[projectile.id];
+                        if (lastLog == 0 || stepTick >= lastLog + 30) {
+                            lastLog = stepTick;
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Weapons, StructuredLevel::Important,
+                                "deathball.wall-pass", std::to_string(projectile.id),
+                                "projectile passed through world geometry and lost extra lifetime",
+                                stepTick,
+                                {{"projectile", projectile.id},
+                                 {"weapon", stepDef->id},
+                                 {"wall_decay_multiplier", wallDecay},
+                                 {"age", projectile.age},
+                                 {"lifetime", projectile.lifetime},
+                                 {"hit", {step.hitPosition.x, step.hitPosition.y, step.hitPosition.z}}});
+                        }
                     }
                 }
                 if (step.type == ProjectileCollisionType::PlayerPassThrough &&
@@ -2308,10 +2264,17 @@ void tickServerProjectiles(SOCKET sock,
                     step.type != ProjectileCollisionType::PlayerPassThrough)
                 {
                 auto& _lg = ::StructuredLogger::instance();
-                if (_lg.shouldLog(::StructuredCategory::GrenadeLauncher, ::StructuredLevel::Important)) {
+                // Direct projectile bullets (Set 36 revolver/shotgun/rifle) map
+                // to NETWORK_WEAPON_PROJECTILE_RIFLE and terminate once per
+                // pellet. Keep their policy detail at Verbose; rockets/grenades
+                // retain Important terminal proof.
+                const StructuredLevel policyLevel =
+                    projectile.weaponType == NETWORK_WEAPON_PROJECTILE_RIFLE
+                        ? StructuredLevel::Verbose : StructuredLevel::Important;
+                if (_lg.shouldLog(::StructuredCategory::GrenadeLauncher, policyLevel)) {
                     ::StructuredLogger::Entry e;
                     e.category = ::StructuredCategory::GrenadeLauncher;
-                    e.level = ::StructuredLevel::Important;
+                    e.level = policyLevel;
                     e.eventId = "PROJECTILE_POLICY_EVENT";
                     e.correlationId = "PROJECTILE_" + std::to_string(projectile.id);
                     e.reason =

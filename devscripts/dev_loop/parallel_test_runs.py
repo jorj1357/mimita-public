@@ -26,6 +26,7 @@ from devscripts.dev_loop.instances import (
     RunLayout, create_run_layout, read_run_manifest, write_run_manifest,
 )
 from devscripts.dev_loop.process import hidden_subprocess_kwargs
+from devscripts.dev_loop.agent_windows import apply_agent_policy
 from devscripts.source_manifest import OwnerResolver
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -770,6 +771,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         "build_identity": metadata, "profile": profile_name,
         "launch_mode": str(launch_mode_id), "map": map_name,
         "mode": mode.get("name", launch_mode_id), "status": "starting",
+        "agent": agent, "purpose": scenario_id or profile_name,
+        "presentation_policy": "dashboard",
         "visible": bool(visible),
         "launch_visibility": "visible" if visible else "headless",
         "instances": [],
@@ -875,7 +878,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             **os.environ, "MIMITA_EVENTS_FILE": str(layout.client_journal),
             "MIMITA_INSTANCE_ID": "client-01", "MIMITA_LAUNCH_ID": launch_id,
             "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
-            "MIMITA_AGENT_HEADLESS_GUI": "0" if visible else "1",
+            "MIMITA_AGENT_HEADLESS_GUI": "1",
             "MIMITA_TEST_MUTE_AUDIO": os.environ.get("MIMITA_TEST_MUTE_AUDIO", "1"),
             "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
             "MIMITA_EXPECTED_RUN_ID": run_id,
@@ -900,6 +903,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             **({"MIMITA_RIGID_SETTLE_STATE": rigid_state_json}
                if rigid_state_json is not None else {}),
         }
+        apply_agent_policy(client_env, agent=True)
         client = subprocess.Popen(client_args, cwd=ROOT, env=client_env,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         client_identity = _process_identity(client.pid)
@@ -929,6 +933,12 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         for event_name in ("module.host.started", "game.generation.first_tick"):
             if _wait_event(layout.client_journal, event_name, client.pid, _startup_timeout(30.0)) is None:
                 raise RuntimeError(f"test client did not report {event_name}")
+        if visible:
+            placement = {"result": "dashboard_pending"}
+            client_info["window_placement"] = placement
+            _write_instance_record(layout, manifest, "client-01", client_info)
+            _append_event(layout, "dev-loop.agent-window.placement",
+                          {"pid": client.pid, **placement}, "agent window placement")
         # Wait for the game-owned reader to finish its one persistent open of
         # the precreated queue file before accepting scenario commands. This
         # keeps any OS open latency out of the per-command delivery deadline.
@@ -1092,7 +1102,7 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
         **os.environ, "MIMITA_EVENTS_FILE": str(journal),
         "MIMITA_INSTANCE_ID": "client-02", "MIMITA_LAUNCH_ID": launch_id,
         "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
-        "MIMITA_AGENT_HEADLESS_GUI": "0",
+        "MIMITA_AGENT_HEADLESS_GUI": "1",
         "MIMITA_SUPPRESS_WINDOW_FOCUS": "1",
         "MIMITA_TEST_MUTE_AUDIO": os.environ.get("MIMITA_TEST_MUTE_AUDIO", "1"),
         "MIMITA_EXPECTED_RUN_ID": run_id,
@@ -1101,6 +1111,7 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
         "MIMITA_RUN_METADATA": json.dumps(identity, separators=(",", ":")),
         "MIMITA_PROCESS_ROLE": "client",
     }
+    apply_agent_policy(env, agent=True)
     client = subprocess.Popen(args, cwd=ROOT, env=env,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     append_command_queue(queue_path, f"perf-report-{run_id}-client-02",
@@ -1128,6 +1139,12 @@ def start_second_client(run_id: str, client_name: str = "") -> dict:
         for event_name in ("module.host.started", "game.generation.first_tick"):
             if _wait_event(journal, event_name, client.pid, _startup_timeout(30.0)) is None:
                 raise RuntimeError(f"second test client did not report {event_name}")
+        if manifest.get("visible", True):
+            placement = {"result": "dashboard_pending"}
+            info["window_placement"] = placement
+            _write_instance_record(layout, manifest, "client-02", info)
+            _append_event(layout, "dev-loop.agent-window.placement",
+                          {"pid": client.pid, **placement}, "agent window placement")
         if _wait_event(journal, "network.connection-state.changed",
                        client.pid, _startup_timeout(45.0), field="to", value="Connected") is None:
             raise RuntimeError(f"second test client {client.pid} did not connect to {port}")
@@ -1188,11 +1205,56 @@ def list_parallel_runs() -> list[dict]:
         if payload.get("test_run_kind") != "parallel_agent_test":
             continue
         rows.append({"run_id": payload.get("run_id"), "status": payload.get("status"),
+                     "presentation_policy": payload.get("presentation_policy"),
+                     "agent": payload.get("agent") or
+                              (payload.get("build_identity") or {}).get("agent"),
+                     "purpose": payload.get("purpose") or payload.get("profile"),
                      "build_id": (payload.get("build_identity") or {}).get("build_id"),
                      "mode": payload.get("mode"), "map": payload.get("map"),
                      "run_dir": str(manifest_path.parent),
                      "instances": payload.get("instances", [])})
     return sorted(rows, key=lambda row: str(row.get("run_id") or ""), reverse=True)
+
+
+def annotate_parallel_processes(processes: list[dict], runs: list[dict]) -> list[dict]:
+    """Attach run metadata only when the OS process identity still matches."""
+    def start_milliseconds(value):
+        try:
+            return datetime.datetime.fromisoformat(
+                str(value).replace("Z", "+00:00")).isoformat(timespec="milliseconds")
+        except ValueError:
+            return ""
+
+    by_identity = {}
+    for run in runs:
+        for instance in run.get("instances", []):
+            pid = instance.get("pid")
+            started = instance.get("process_started_utc")
+            if pid and start_milliseconds(started):
+                by_identity[(int(pid), start_milliseconds(started))] = (run, instance)
+    result = []
+    for process in processes:
+        identity = (int(process.get("pid") or 0),
+                    start_milliseconds(process.get("process_started_utc")))
+        match = by_identity.get(identity)
+        if match and str(match[1].get("executable") or "").casefold() != str(
+                process.get("executable") or "").casefold():
+            match = None
+        if not match:
+            result.append(process)
+            continue
+        run, instance = match
+        result.append({
+            **process, "run_id": run.get("run_id"), "role": instance.get("role"),
+            "agent_identity_verified": True,
+            "instance_id": instance.get("instance_id"),
+            "launch_owner": f"AI · {run['agent']}" if run.get("agent") else "unknown",
+            "purpose": run.get("purpose"), "mode": run.get("mode"), "map": run.get("map"),
+            "presentation_policy": run.get("presentation_policy"),
+            "journal_path": instance.get("journal_path"),
+            "window_placement": instance.get("window_placement") or {},
+        })
+    return result
 
 
 def queue_parallel_command(run_id: str, client_id: str, command: str) -> dict:

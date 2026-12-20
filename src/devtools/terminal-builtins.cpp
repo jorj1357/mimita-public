@@ -1,6 +1,7 @@
 #include "devtools/terminal.h"
 #include "devtools/command-search.h"
 #include "debug/debug-log.h"
+#include "game/window-bridge-module.h"
 
 #include <algorithm>
 #include <cctype>
@@ -14,6 +15,15 @@ void registerConfigCommands();
 
 void registerTerminalBuiltins() {
     auto& term = Terminal::instance();
+
+    term.registerCommand({
+        "exit", "Immediately terminate this client and discard unsaved state",
+        "exit",
+        [](const std::vector<std::string>&) {
+            if (!mimita::game::hostRequestClientExit())
+                Terminal::instance().addLog("[EXIT] No client window or termination failed");
+        }
+    });
 
     registerHelpCommands();
     registerDebugToggleCommands();

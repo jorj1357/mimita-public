@@ -62,6 +62,11 @@ void shutdown();
 // True when at least one script revision is active.
 bool loaded();
 
+// Parsed, sorted and de-duplicated capabilities declared by one source file's
+// @capabilities header. Shared by the runtime and project script-save owner so
+// an in-game edit cannot persist a manifest that disagrees with its source.
+std::vector<std::string> declaredSourceCapabilities(const std::string& source);
+
 // Server admin/test entry points. setProject pins the authoritative runtime to
 // one shared project id (used by a dedicated server that did not open the
 // editor). fireForPlayer invokes the registered event callbacks for one player

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "rpg_creator_slice4_healing_pool_v1",
+  "description": "3D RPG creator slice 4: create a 3D project, place and style a pool block, save a bounded Luau tick-healing script from the in-game command surface, play test, and verify fixed-tick healing after authoritative damage.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "game_generation": 1390,
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "create", "command": "mapeditor_create", "args": ["rpg_slice4_probe", "RPG Slice 4 Probe"], "delay_ms_after": 2500},
+    {"id": "add_pool", "command": "mapeditor", "args": ["add", "block", "healing_pool"], "delay_ms_after": 500},
+    {"id": "place_pool", "command": "mapeditor", "args": ["set_position", "0", "0", "0.35"], "delay_ms_after": 400},
+    {"id": "size_pool", "command": "mapeditor", "args": ["set_size", "24", "24", "0.2"], "delay_ms_after": 400},
+    {"id": "opacity_pool", "command": "mapeditor", "args": ["opacity", "0.65"], "delay_ms_after": 300},
+    {"id": "script_save", "command": "worldproject", "args": ["script-save", "rpg_slice4_probe", "main", "scripts/main.luau", "--@bind\\sworld\\n--@capabilities\\sactor.apply_damage,actor.get_state,actor.heal,log.info,world.find_actors\\nlocal\\sdamaged=false\\nlocal\\sage=0\\nlocal\\scx,cy,cz=0,0,0.25\\nlocal\\sradius=30\\nmimita.on_tick(function()\\nage=age+1\\nlocal\\sactors=mimita.world.find_actors({kind=\"player\"})\\nfor\\si=1,#actors\\sdo\\nlocal\\sid=actors[i]\\nlocal\\sstate=mimita.actor.get_state(id)\\nif\\sstate\\sand\\sstate.alive\\sthen\\nif\\snot\\sdamaged\\sand\\sage>=20\\sthen\\ndamaged=true\\nmimita.actor.apply_damage(id,20,0,0,0)\\nelseif\\sdamaged\\sand\\sstate.health<state.max_health\\sthen\\nlocal\\sdx=state.x-cx\\nlocal\\sdy=state.y-cy\\nlocal\\sdz=state.z-cz\\nif\\sdx*dx+dy*dy+dz*dz<=radius*radius\\sthen\\nlocal\\samount=math.max(1,math.floor(state.max_health/100))\\nmimita.actor.heal(id,amount)\\nend\\nend\\nend\\nend\\nend)"], "delay_ms_after": 1000},
+    {"id": "save", "command": "mapeditor", "args": ["save"], "delay_ms_after": 800},
+    {"id": "playtest", "command": "mapeditor", "args": ["playtest"], "delay_ms_after": 5000},
+    {"id": "await_heal", "wait_for_event": "luau.actor.heal", "timeout_seconds": 25},
+    {"id": "settle", "wait_seconds": 2},
+    {"id": "return", "command": "mapeditor", "args": ["return"], "delay_ms_after": 2000}
+  ],
+  "assertions": [
+    {"id": "A-CREATED", "type": "event_present", "event": "world-project.created", "where": {"project_id": "rpg_slice4_probe"}},
+    {"id": "A-SCRIPT-SAVED", "type": "event_present", "event": "code_editor.script.document.persisted", "where": {"world_id": "rpg_slice4_probe", "script_id": "main"}},
+    {"id": "A-PLAYTEST", "type": "event_present", "event": "map-editor.playtest.started", "where": {"project_id": "rpg_slice4_probe"}},
+    {"id": "A-DAMAGED", "type": "event_present", "event": "luau.world.actor_damaged", "where": {"amount": 20}},
+    {"id": "A-HEAL-COUNT", "type": "event_count_at_least", "event": "luau.actor.heal", "minimum": 5},
+    {"id": "A-NO-DENIED", "type": "event_absent", "event": "luau.api.denied"},
+    {"id": "A-NO-AUTHORITY", "type": "event_absent", "event": "luau.authority.attempt"},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

@@ -67,6 +67,17 @@ uint32_t gRecoveryUntilTick = 0;
 glm::vec2 gRecoveryDirection{0.0f};
 uint32_t gFreezeReleaseTick = 0;
 
+// The controller is sampled from the render-thread networking phase every
+// frame, while its decisions and reported tick only change at 60 Hz. Cache the
+// built frame for the current simulation tick so retries within one tick do not
+// repeat world probes, route queries, or logging.
+bool gHasCachedFrame = false;
+bool gCachedFrameConsumed = false;
+uint32_t gCachedFrameTick = 0;
+uint32_t gCachedFramePlayerId = 0;
+uint32_t gCachedFrameSpawnGeneration = 0;
+InputFrame gCachedFrame;
+
 // Client-controller action state. The jump press is a short held pulse because
 // the network transports only the held jump bit and the shared movement kernel
 // derives the press edge from its transition. Hold-scaled charging is a
@@ -405,7 +416,15 @@ NpcNavGraphSettings playerNavGraphSettings(const Player& player)
     NpcNavGraphSettings settings;
     settings.chunkSize = difficulty.navGraphChunkSize;
     settings.cellSize = difficulty.navGraphCellSize;
-    settings.maxRoutes = std::max(1, difficulty.navGraphMaxRoutes);
+    // The client controller consumes only routes.front(). Asking for the
+    // extra equal-cost routes tripled A* work on the render thread with no
+    // gameplay benefit (run 20261219_202000: 365 plans/60s, max 86.7 ms).
+    settings.maxRoutes = 1;
+    // Do not build the lazy global graph on the render thread: even one
+    // atomic chunk build can cost 15-50 ms under load (run 20261219_205716,
+    // BuildInput max 54.7 ms). The bounded local steering/traversal probe path
+    // below owns client movement; the server NPC navigator keeps its own graph.
+    settings.maxActiveChunks = 0;
     settings.maxDropHeight = difficulty.navGraphMaxDropHeight;
     settings.jumpHeight = std::max(0.0f, clientJumpHeight(player, movement));
     return settings;
@@ -418,12 +437,11 @@ void planRouteTo(const Player& player, const glm::vec3& goalPos, uint32_t goalId
                  float goalDistance, bool objectiveGoal, const World& world)
 {
     const uint32_t tick = (uint32_t)player.movementSimulationTick;
-    const bool goalMoved =
-        glm::length(glm::vec2(goalPos.x - gRouteGoal.x,
-                              goalPos.y - gRouteGoal.y)) > 2.5f;
-    const bool need = gRouteTargetId != goalId || goalMoved ||
-        tick >= gRoutePlanTick;
-    if (!need) return;
+    // Replan on target identity change or the bounded interval. The previous
+    // goalMoved bypass made a moving target replan almost every render frame
+    // (365 queries and 3.47 s of main-thread planning in run 20261219_202000).
+    if (gRouteTargetId == goalId && tick < gRoutePlanTick)
+        return;
 
     const auto start = std::chrono::steady_clock::now();
     const std::vector<NpcNavRoute> routes = NpcNavGraph::instance().findRoutes(
@@ -1003,6 +1021,8 @@ bool active() { return gActive; }
 void setActive(bool enabled)
 {
     gActive = enabled;
+    gHasCachedFrame = false;
+    gCachedFrameConsumed = false;
     if (!enabled) {
         gMeleeWeapon.clear();
         gLatchedTargetId = 0;
@@ -1032,6 +1052,8 @@ void setActive(bool enabled)
 void setMeleeWeapon(const std::string& weaponId)
 {
     gMeleeWeapon = weaponId;
+    gHasCachedFrame = false;
+    gCachedFrameConsumed = false;
     gLatchedTargetId = 0;
     resetRoute();
     gExploreGoal = glm::vec3(0.0f);
@@ -1053,12 +1075,33 @@ const std::string& meleeWeapon() { return gMeleeWeapon; }
 InputFrame buildFrame(const Player& player, Camera& camera,
                       const World& world)
 {
-    InputFrame frame;
     const uint32_t tick = (uint32_t)player.movementSimulationTick;
     const uint32_t playerId = MP_CONTEXT.localPlayerId;
+    InputFrame frame;
     if (gActive)
         checkPlayerFall(player, world, tick);
-    if (!gActive || player.dead) return frame;
+    if (!gActive || player.dead) {
+        gHasCachedFrame = false;
+        gCachedFrameConsumed = false;
+        return frame;
+    }
+    if (gHasCachedFrame && gCachedFrameTick == tick &&
+        gCachedFramePlayerId == playerId &&
+        gCachedFrameSpawnGeneration == MP_CONTEXT.lastKnownSpawnGeneration) {
+        InputFrame cached = gCachedFrame;
+        if (gCachedFrameConsumed) {
+            // One-shot edges belong to the fixed tick that created them; keep
+            // held bits for the render frames inside the same tick.
+            cached.jumpPressed = false;
+            cached.dashPressed = false;
+            cached.downDashPressed = false;
+            cached.freezePressed = false;
+            cached.reloadPressed = false;
+        } else {
+            gCachedFrameConsumed = true;
+        }
+        return cached;
+    }
 
     const TargetView target = chooseTarget(player, world);
     const MovementConfig& movement = MovementJsonConfig::instance().config();
@@ -1618,6 +1661,12 @@ InputFrame buildFrame(const Player& player, Camera& camera,
             __FILE__, __LINE__, __FUNCTION__);
     }
 
+    gCachedFrame = frame;
+    gCachedFrameTick = tick;
+    gCachedFramePlayerId = playerId;
+    gCachedFrameSpawnGeneration = MP_CONTEXT.lastKnownSpawnGeneration;
+    gHasCachedFrame = true;
+    gCachedFrameConsumed = true;
     return frame;
 }
 

@@ -1,0 +1,299 @@
+{
+  "phase": "positive",
+  "started_utc": "2026-12-20T06:54:39.620Z",
+  "edits": [
+    {
+      "step": "edit_valid_v2",
+      "at": "2026-12-20T06:55:14.398Z",
+      "to_hash": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5"
+    },
+    {
+      "step": "edit_invalid_syntax",
+      "at": "2026-12-20T06:55:16.023Z",
+      "new_hash": "222147846d3c5bc76f66f4432979f96551e179e7b7e73766607148eae0d553c0"
+    },
+    {
+      "step": "edit_repaired_v3",
+      "at": "2026-12-20T06:55:16.593Z",
+      "to_hash": "e17af24f30e8b3cea8264eeb92127600e6f4a098d2b8e4df9f4a92d501a2da59"
+    }
+  ],
+  "run_id": "20261220_065441",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-20\\20261220_065441",
+  "build_identity": {
+    "run_id": "20261220_065441",
+    "build_id": "2026-12-19T19:36:28.782358Z:00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "artifact_id": "2026-12-19T19:36:28.782358Z",
+    "source_generation": 7,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-19T19-36-28.782358Z\\mimita.exe",
+    "executable_sha256": "00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "game_generation": 1410,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1410\\game-g1410.dll",
+    "game_dll_sha256": "85126b03138b881f4d865eb7dc75bf8441cc979d72ec6da8139a8bc92b59afb2",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1410,
+      "pinned_exe": true,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "npc-luau-move-proof",
+    "launch_mode": "31",
+    "mode": "tdm npc elite",
+    "map": "atdm"
+  },
+  "server_journal": "C:\\mimita-v9\\logs\\2026-12-20\\20261220_065441\\server-01\\events.jsonl",
+  "client_journal": "C:\\mimita-v9\\logs\\2026-12-20\\20261220_065441\\client-01\\events.jsonl",
+  "policy_sources": {
+    "v1": "a62d7b4c4f4472f2fcbdf86bd1e96e32a6a557a325be2382ff9c2bb9f5168568",
+    "v2": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5",
+    "v3": "e17af24f30e8b3cea8264eeb92127600e6f4a098d2b8e4df9f4a92d501a2da59",
+    "invalid": "222147846d3c5bc76f66f4432979f96551e179e7b7e73766607148eae0d553c0",
+    "mutation": "b0a84ba08074f446c781edaa82cc863b908b64d3001d741a14b495679e7d8756"
+  },
+  "finished_utc": "2026-12-20T06:55:19.137Z",
+  "journal_bytes": 2444407,
+  "assertions": [
+    {
+      "id": "NPCMOVE-LOAD-01",
+      "passed": true,
+      "expected": "luau.script.loaded script_id=npc-move-policy source_hash=a62d7b4c4f44",
+      "actual": "loaded",
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-INPUT-01",
+      "passed": true,
+      "expected": "accepted luau.world.npc_move_input with decision_id/source_hash/actor",
+      "actual": {
+        "decision_id": 9,
+        "actor": 200000,
+        "request": [
+          0.0,
+          1.0
+        ],
+        "jump": false,
+        "dash": false
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-APPLIED-01",
+      "passed": true,
+      "expected": "npc.move-input.applied with same decision_id and actor",
+      "actual": {
+        "decision_id": 9,
+        "actor": 200000,
+        "tick": 880,
+        "pos": [
+          -12.689599990844727,
+          -114.35614013671875,
+          283.0195617675781
+        ],
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-MOVE-01",
+      "passed": true,
+      "expected": "actual displacement follows authored direction by >= 4.0 units",
+      "actual": {
+        "decision_id": 9,
+        "outcome": "replaced",
+        "request": [
+          0.0,
+          1.0
+        ],
+        "net_displacement": [
+          9.08682632446289,
+          11.391975402832031
+        ],
+        "dot_with_request": 11.39,
+        "applied_ticks": 19,
+        "path_distance_units": 16.12887191772461,
+        "start_pos": [
+          -12.689599990844727,
+          -114.35614013671875,
+          283.0195617675781
+        ],
+        "end_pos": [
+          -3.602773904800415,
+          -102.96416473388672,
+          283.96734619140625
+        ],
+        "tick": 960
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-EDIT-01",
+      "passed": true,
+      "expected": "luau.script.reloaded H1->H2 with host reload_latency_ms <= 1000 and save-to-activation",
+      "actual": {
+        "from_hash": "a62d7b4c4f4472f2fcbdf86bd1e96e32a6a557a325be2382ff9c2bb9f5168568",
+        "to_hash": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5",
+        "reload_latency_ms": 16.0,
+        "save_to_activation_ms": 68.1,
+        "tick": 1033
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-EDIT-INPUT-02",
+      "passed": true,
+      "expected": "accepted H2 input on same actor with reversed direction (-x) and dash flag",
+      "actual": {
+        "decision_id": 11,
+        "actor": 200000,
+        "request": [
+          -1.0,
+          0.0
+        ],
+        "jump": false,
+        "dash": true
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-EDIT-APPLIED-02",
+      "passed": true,
+      "expected": "npc.move-input.applied same H2 decision_id",
+      "actual": {
+        "decision_id": 11,
+        "tick": 1034,
+        "pos": [
+          14.878585815429688,
+          -96.2537612915039,
+          282.3282470703125
+        ],
+        "jump": false,
+        "dash": true
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-EDIT-MOVE-02",
+      "passed": true,
+      "expected": "actual H2 displacement reversed to -x by >= 4.0 units",
+      "actual": {
+        "decision_id": 11,
+        "outcome": "replaced",
+        "request": [
+          -1.0,
+          0.0
+        ],
+        "net_displacement": [
+          -25.266862869262695,
+          -16.459251403808594
+        ],
+        "dot_with_request": 25.27,
+        "applied_ticks": 90,
+        "path_distance_units": 33.80146026611328,
+        "start_pos": [
+          14.878585815429688,
+          -96.2537612915039,
+          282.3282470703125
+        ],
+        "end_pos": [
+          -10.388277053833008,
+          -112.7130126953125,
+          282.942138671875
+        ],
+        "tick": 1123
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-EDIT-JUMP-02",
+      "passed": true,
+      "expected": "npc.move-input.applied under H2 with jump=true",
+      "actual": {
+        "found": true,
+        "decision_id": 12,
+        "x": 0.0,
+        "y": -1.0,
+        "jump": true
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-ROLLBACK-01",
+      "passed": true,
+      "expected": "code_editor.live_reload.rejected new_hash=Hbad active_hash=H2; no input uses Hbad",
+      "actual": {
+        "rejected": true,
+        "reason": "external_compile_error",
+        "active_hash": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5",
+        "error": "scripts/npc-move-policy.luau:6:23: Expected identifier when parsing expression, got '='",
+        "bad_hash_inputs": 0
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-ROLLBACK-02",
+      "passed": true,
+      "expected": "active H2 revision continues emitting movement input events after rejected edit",
+      "actual": {
+        "event": "luau.api.call",
+        "source_hash": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5",
+        "tick": 1153
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-REPAIR-01",
+      "passed": true,
+      "expected": "luau.script.reloaded H2->H3 after repair",
+      "actual": {
+        "from_hash": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5",
+        "to_hash": "e17af24f30e8b3cea8264eeb92127600e6f4a098d2b8e4df9f4a92d501a2da59",
+        "reload_latency_ms": 13.0
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-REPAIR-02",
+      "passed": true,
+      "expected": "repaired H3 decision applies and reverses actual displacement",
+      "actual": {
+        "decision_id": 13,
+        "outcome": "replaced",
+        "request": [
+          -1.0,
+          0.0
+        ],
+        "net_displacement": [
+          -36.67371368408203,
+          -14.707328796386719
+        ],
+        "dot_with_request": 36.67,
+        "applied_ticks": 90,
+        "tick": 1255
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-IDENTITY-01",
+      "passed": true,
+      "expected": "same actor id alive across live edits with no respawn",
+      "actual": {
+        "actor": 200000,
+        "spawn_resolved_rows": 1,
+        "respawn_rows": 0
+      },
+      "detail": ""
+    }
+  ],
+  "verdict": "PASS"
+}

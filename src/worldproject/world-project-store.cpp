@@ -591,7 +591,11 @@ bool WorldProjectStore::readManifest(const std::string& projectId,
         return false;
     const json rootJson = parseObject(text, error);
     if (rootJson.is_null()) return false;
-    out = manifestFromJson(rootJson);
+    try {
+        out = manifestFromJson(rootJson);
+    } catch (const json::exception& e) {
+        return fail(error, "invalid manifest " + path.string() + ": " + e.what());
+    }
     if (out.projectId != projectId)
         return fail(error, "manifest project_id does not match directory");
     if (out.format != kWorldProjectFormat &&
@@ -967,6 +971,7 @@ bool WorldProjectStore::listProjects(std::vector<WorldProjectSummary>& out,
                                      std::string* error)
 {
     out.clear();
+    if (error) error->clear();
     const fs::path directory = fs::path(root());
     std::error_code ec;
     if (!fs::is_directory(directory, ec))
@@ -1004,8 +1009,12 @@ bool WorldProjectStore::listProjects(std::vector<WorldProjectSummary>& out,
         }
         WorldProjectManifest manifest;
         std::string localError;
-        if (!readManifest(name, manifest, &localError))
+        if (!readManifest(name, manifest, &localError)) {
+            std::error_code manifestEc;
+            if (error && error->empty() && fs::is_regular_file(entryPath / kManifestName, manifestEc))
+                *error = localError;
             continue;
+        }
         WorldProjectSummary summary;
         summary.manifest = manifest;
         summary.directory = entryPath.string();

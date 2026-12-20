@@ -27,6 +27,7 @@
   "rotationalStiffness": 1.0,
   // "rotationalStiffness": 0.5,
   // "rotationalStiffness": 0.95,
+  // "rotationalStiffness": 0.999,
   // "rotationalStiffness": 0.99,
   // 0 follows the car nose; 1 restores the old velocity-blended look.
   // "velocityInfluence": 0.0,
@@ -71,9 +72,13 @@
   "collisionMinDistanceM": 0.90,
   // "collisionMinDistanceM": 2.90,
   "collisionResponseInPerSec": 12.0,
+  // "collisionResponseInPerSec": 1299.0,
   "collisionResponseOutPerSec": 7.0,
+  // "collisionResponseOutPerSec": 799.0,
   "distanceResponsePerSec": 18.0,
+  // "distanceResponsePerSec": 1899.0,
   "surfaceUpResponsePerSec": 12.0,
+  // "surfaceUpResponsePerSec": 1299.0,
   // The up vector is rotated along the real arc (never a component mix), and
   // the per-frame rotation is capped so a floor->wall->ceiling seam or a
   // support-normal switch cannot snap the view.
@@ -125,7 +130,8 @@
     "nearBallExtraPitchDeg": -18.0,
     // "nearBallExtraPitchDeg": -180.0,
     // "nearBallExtraPitchDeg": -70.0,
-    "nearBallResponsePerSec": 8.0,
+    // "nearBallResponsePerSec": 8.0,
+    "nearBallResponsePerSec": 998.0,
     // "carBottomFraction": 0.33,
     "carBottomFraction": 0.66,
     "ballTopFraction": 0.33

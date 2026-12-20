@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "rpg_creator_goblin_crash_repro_v1",
+  "description": "Reproduce issue-3d8e64aefe02: two Luau-spawned goblin-avatar NPCs with dialogue interactions in an in-game created 3D RPG project during creator playtest.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "game_generation": 1392,
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "create", "command": "mapeditor_create", "args": ["rpg_goblin_probe", "RPG Goblin Probe"], "delay_ms_after": 2500},
+    {"id": "script_save", "command": "worldproject", "args": ["script-save", "rpg_goblin_probe", "main", "scripts/main.luau", "--@bind\\sworld\\n--@capabilities\\sactor.spawn,interaction.add,interaction.on_activate,ui.announce\\nlocal\\sa=mimita.actor.spawn({role=\"goblin\",name=\"Village Guide A\",x=3,y=0,z=0.5,behavior=\"beginner\"})\\nlocal\\sb=mimita.actor.spawn({role=\"goblin\",name=\"Village Guide B\",x=-3,y=0,z=0.5,behavior=\"beginner\"})\\nmimita.interaction.add({x=0,y=0,z=1,radius=40,tag=\"guide_a\",label=\"Talk to Guide A\"})\\nmimita.interaction.add({x=0,y=0,z=1,radius=40,tag=\"guide_b\",label=\"Talk to Guide B\"})\\nmimita.interaction.on_activate(function(record)\\nif\\srecord.tag==\"guide_a\"\\sthen\\nmimita.ui.announce(\"Guide\\sA:\\sWelcome\\sto\\sour\\svillage!\",3.0)\\nelse\\nmimita.ui.announce(\"Guide\\sB:\\sThe\\shealing\\spool\\sis\\sready.\",3.0)\\nend\\nend)"], "delay_ms_after": 1000},
+    {"id": "save", "command": "mapeditor", "args": ["save"], "delay_ms_after": 800},
+    {"id": "playtest", "command": "mapeditor", "args": ["playtest"], "delay_ms_after": 5000},
+    {"id": "await_spawn", "wait_for_event": "luau.actor.spawn", "timeout_seconds": 20},
+    {"id": "settle_spawn", "wait_seconds": 2},
+    {"id": "fire_interact", "command": "luau_fire", "args": ["interact"], "delay_ms_after": 1500},
+    {"id": "await_activate", "wait_for_event": "luau.interaction.activate", "timeout_seconds": 15},
+    {"id": "settle_dialogue", "wait_seconds": 1},
+    {"id": "return", "command": "mapeditor", "args": ["return"], "delay_ms_after": 2000},
+    {"id": "leave_editor", "command": "mapeditor", "args": ["0"], "delay_ms_after": 700}
+  ],
+  "assertions": [
+    {"id": "A-CREATED", "type": "event_present", "event": "world-project.created", "where": {"project_id": "rpg_goblin_probe"}},
+    {"id": "A-SCRIPT-SAVED", "type": "event_present", "event": "code_editor.script.document.persisted", "where": {"world_id": "rpg_goblin_probe", "script_id": "main"}},
+    {"id": "A-PLAYTEST", "type": "event_present", "event": "map-editor.playtest.started", "where": {"project_id": "rpg_goblin_probe"}},
+    {"id": "A-NPC-COUNT", "type": "event_count_at_least", "event": "luau.actor.spawn", "minimum": 2},
+    {"id": "A-INTERACTIONS", "type": "event_count_at_least", "event": "luau.interaction.add", "minimum": 2},
+    {"id": "A-FIRED", "type": "event_present", "event": "luau.trigger.fired", "where": {"event": "interact"}},
+    {"id": "A-ACTIVATED", "type": "event_count_at_least", "event": "luau.interaction.activate", "minimum": 2},
+    {"id": "A-DIALOGUE", "type": "event_count_at_least", "event": "vehicle.ui.announce", "minimum": 2},
+    {"id": "A-RETURNED", "type": "event_present", "event": "map-editor.returned", "where": {"editor_active": true}},
+    {"id": "A-NO-DENIED", "type": "event_absent", "event": "luau.api.denied"},
+    {"id": "A-NO-AUTHORITY", "type": "event_absent", "event": "luau.authority.attempt"},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

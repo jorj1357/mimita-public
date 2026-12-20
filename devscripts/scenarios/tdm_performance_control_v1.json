@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "id": "tdm_performance_control_v1",
+  "description": "Control run with the standard TDM profile for comparison of timing and pose evidence.",
+  "launch": {
+    "profile": "tdm-validation",
+    "launch_mode": 41,
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "User requested a visible AI-controlled gameplay run"
+  },
+  "setup": [
+    {
+      "id": "wait_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 150
+    },
+    {
+      "id": "enable_ai",
+      "command": "player_control",
+      "args": [
+        "ai"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "observe",
+      "wait_seconds": 60
+    },
+    {
+      "id": "restore_human",
+      "command": "player_control",
+      "args": [
+        "human"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_count_at_least",
+      "event": "player.control.mode",
+      "minimum": 2
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "player.ai.action",
+      "minimum": 1
+    },
+    {
+      "type": "event_present",
+      "event": "anim.pose.step.check"
+    },
+    {
+      "type": "event_present",
+      "event": "client.frame.gate"
+    },
+    {
+      "type": "event_present",
+      "event": "performance.server-tick-window"
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "client.frame.gate",
+      "field": "max_ms",
+      "value": 8.334
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "performance.server-tick-window",
+      "field": "over_100ms_count",
+      "value": 0
+    },
+    {
+      "type": "event_field_all_at_most",
+      "event": "performance.server-tick-window",
+      "field": "over_16667ms_count",
+      "value": 0
+    },
+    {
+      "type": "event_field_all_at_least",
+      "event": "server.tick.rate",
+      "field": "hz",
+      "value": 59.9
+    },
+    {
+      "type": "event_absent",
+      "event": "anim.pose.tick_pair_mismatch"
+    },
+    {
+      "type": "event_absent",
+      "event": "anim.arm.oscillation"
+    }
+  ],
+  "timeout_seconds": 300
+}

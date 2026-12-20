@@ -200,3 +200,9 @@ Confirmed 2026-12-09T02:57Z: dev-loop command returned no build attempt; approve
 ### 2026-12-13T17:58:35.336Z — rocketsim-backend-integration
 
 Additional regression coverage added for this occurrence: python -m unittest devscripts.quality.test_dev_loop_request_delivery devscripts.quality.test_dev_loop_watch -v passes 12 tests. New 	est_unresponsive_daemon_fails_agent_build_visibly_before_send asserts the build CLI returns exit 2 and does not call control send if daemon readiness fails. New 	est_ambiguous_daemon_identity_is_never_terminated asserts two matching daemon candidates result in blocked health state and no terminate/restart. These tests preserve fail-closed identity behavior and prevent callers mistaking unconsumed approved requests for accepted builds; exact same-daemon delivery/build-attempt linkage remains an integration check.
+
+## Agent suggestion
+
+### 2026-12-19T22:43:49.850Z — creations-crash
+
+Observed 2026-12-19 22:41-22:43Z: build-request-cbf5a7087e98 queued with resource_pressure, no attempt ID. Dev-loop watchdog repeatedly reported authenticated health timeouts and daemon replacements. Host sample at 22:43:28Z over 2s: 12 logical CPUs, 84.2% host CPU, 2201.7 MiB available. psutil swap_memory failed with PdhAddEnglishCounterW; actual admission sampler result is not independently confirmed. Process attribution incomplete in this environment, runtime mode and frame data unavailable for sample. State .dev/state.json and .dev/dev-loop-watch.log. Investigate whether sampler failure/restarts prevent admission.

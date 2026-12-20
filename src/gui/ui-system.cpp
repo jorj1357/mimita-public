@@ -1,3 +1,4 @@
+#include "video/video-presentation.h"
 #include "gui/ui-system.h"
 #include "gui/ui-input-ownership.h"
 #include "input/input-router.h"
@@ -112,7 +113,7 @@ void uiBeginFrame(GLFWwindow* win, const char* passName, bool ownsHoverInput,
     // Whole-frame fullscreen modes draw the complete frame into the 1024x768
     // scene target before PostFX, even for lens modes that leave the world
     // alone. The HUD must use that same size or it is clipped in the target.
-    if (gRenderer && gRenderer->stretchesWholeFrame() &&
+    if (gRenderer && videoStretchesWholeFrame() &&
         !useOutputFramebuffer) {
         framebufferWidth = gRenderer->sceneWidth;
         framebufferHeight = gRenderer->sceneHeight;
@@ -121,7 +122,7 @@ void uiBeginFrame(GLFWwindow* win, const char* passName, bool ownsHoverInput,
     if (framebufferHeight <= 0 && gRenderer) framebufferHeight = gRenderer->height;
     gFbW = framebufferWidth > 0 ? framebufferWidth : 1;
     gFbH = framebufferHeight > 0 ? framebufferHeight : 1;
-    if (gRenderer && gRenderer->stretchesWholeFrame() && passName &&
+    if (gRenderer && videoStretchesWholeFrame() && passName &&
         std::strcmp(passName, "game-debug-overlay") == 0) {
         static bool scenePresentationLogged = false;
         if (!scenePresentationLogged) {

@@ -13,6 +13,167 @@ or a second owner for dev-loop state. In-game presentation remains governed by
 `docs/specs/gui/guiv2.md`; the dev-loop daemon and its lifetime remain governed
 by `docs/specs/dev-loop/dev-loop.md`.
 
+### R-DASHBOARD-THEMES-01 - Theme presets and text size
+
+The default preset is black and red. The dark blue palette is preset 2.
+More > Theme lists the presets from `config/dev-loop/dashboard-themes.json`.
+Selection persists in dashboard UI state and applies on dashboard restart.
+All explicitly sized dashboard fonts use a 1.5 multiplier. Preset colors
+include text, button outlines, backgrounds and status colors. Invalid presets
+fall back to the default. The icon is
+`devscripts/dev_loop/assets/dev-loop.ico` with a PNG at the same path stem.
+The PNG is the artwork source. The ICO must be a genuine Windows icon
+container generated from that PNG, with multiple icon sizes. The conversion
+script must preserve the supplied PNG.
+Decision 2026-12-19, context `ctx-b8fed5d931fb`. The supplied ICO contained
+PNG bytes. Convert the supplied PNG into a multi-size ICO and keep the PNG
+unchanged so the artwork remains editable.
+
+Good events: dashboard.session.started records the selected theme and scale.
+Bad events: an invalid theme prevents startup or the selection is lost on
+restart. Acceptance is a fresh session with the chosen palette and larger text.
+
+### R-DASHBOARD-HOST-01 - Interactive agent client view
+
+The dashboard offers a Client windows view inside its existing taskbar window.
+Only verified AI-owned clients with visible test policy may be hosted. Human
+dashboard launches remain separate windows. Headless clients and servers remain
+listed without a rendered window. Selecting a client displays its interactive
+window inside the dashboard. Other hosted clients stay hidden. Launching an AI
+client must never activate it. Closing or restarting the dashboard hides and
+detaches hosted clients without stopping their processes. Failed attachment
+leaves the client hidden and reports the reason. Require matching Windows DPI
+awareness contexts before reparenting. A client can be explicitly watched
+through the existing control path when hosting is unavailable.
+
+Good events: dashboard.host.attached and dashboard.host.detached identify the
+PID and process start time. Bad events: an external or human process is hosted,
+an unselected client is shown, or closing the dashboard terminates a client.
+Acceptance requires Windows runtime proof of input, rendering, focus,
+selection, resize and detach. Source tests alone cannot prove OpenGL hosting.
+
+Decision log, 2026-12-19, context `dashboard-themes-host-user-20261219`.
+The user requests the original colors as default, a second selectable preset,
+larger text and interactive AI windows inside the dashboard. Use the existing
+dashboard and process identities, with a native child window for the selected
+client. Preserve separate human launches and existing headless policy.
+
+### R-DASHBOARD-ICON-01 - Dashboard identity and game window visibility
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Windows dashboard and client presentation | `devscripts/dev_loop/gui.py`, `devscripts/dev_loop/agent_windows.py`, `devscripts/dev-loop.py` | - | 2026-12-19 |
+
+The dashboard uses its own MiMITA development icon in the taskbar and
+window switcher. The dashboard uses a dark, readable palette with distinct
+text, accent and status colors. GLFW's message window and Windows input
+method windows remain under their original owners' control. Game visibility
+and Watch actions operate only on titled GLFW game windows, excluding
+the GLFW message window.
+
+Good events: `dashboard.session.started` identifies a dashboard session
+with its icon path. `dev-loop.launch.visibility` lists only game windows.
+Bad events: a visibility action shows a GLFW message window, or the
+dashboard falls back to the Python/Tk icon when its icon asset is present.
+Falsifier: a launch exposes a window titled GLFW message window in the
+taskbar, or a fresh dashboard session shows the Python leaf icon.
+
+Decision log, 2026-12-19, context `ctx-f493f5949d0d` and
+`issue-f0b932e4c206`. Filter window presentation by GLFW class and title
+because the previous visibility helper accepted all titled windows.
+Use a dedicated MiMITA terminal icon and a restrained dark palette.
+
+### R-DASHBOARD-CONTAINER-01 - Agent process container
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Agent client processes | `devscripts/dev-loop.py`, `devscripts/dev_loop/gui.py`, `devscripts/dev_loop/parallel_test_runs.py`, `src/engine/whole-game-entry.cpp` | - | 2026-12-19 |
+
+The dashboard is the single management surface for agent runs. Its process
+list identifies the run, role, owner and purpose when a matching manifest
+provides them. Unknown ownership stays unknown. External processes remain
+subject to existing identity and control rules. Agent test windows may be
+shown without activating them. Additional clients inherit the run's visibility
+and never request foreground focus on launch. A hidden run stays hidden until
+an explicit watch action. Human launches retain their existing behavior.
+
+Good events: `dev-loop.instance.started` records the run and PID;
+`dev-loop.agent-window.placement` records the display or hidden reason;
+`input.window-focus` records `focus_suppressed=true` and
+`focused_after=false` during an unfocused agent launch. The dashboard
+displays the matching owner and purpose.
+
+Bad events: `input.window-focus` reports `focused_after=true` during an
+unfocused agent launch, an additional client from a hidden run shows a
+window, or an unrelated PID receives an agent attribution.
+
+Numbers: zero unsolicited foreground changes; one dashboard per checkout.
+Falsifier: starting a second client in a hidden run displays it, or a
+reused PID is labeled with the previous process's owner.
+
+### R-AGENT-WINDOW-01 - Windowed, non-activating agent launches
+
+Decision 2026-12-19, context `ai-launch-focus-user-20261219`,
+`issue-f0b932e4c206`. Agent launches go through the root dev-loop. A client
+launch uses an isolated run with its own processes and command queue. It must
+preserve the primary editor or game session. Unknown CLI callers use the same
+safe route. The dashboard's explicit human launch retains replacement controls.
+A client
+starts in video mode 0 (windowed), regardless of saved video preferences.
+The override is process-local and must not overwrite the human profile.
+An agent client never requests foreground activation during startup. Hidden
+clients remain hidden. Visible agent clients are hosted in the dashboard on
+selection. Watch may show the selected client separately on explicit request.
+Human launches retain their settings.
+An explicit focus action may activate the selected client.
+
+Decision 2026-12-19, context `ctx-dd21b689684e`, issue `issue-f0b932e4c206`.
+All isolated test and scenario clients use dashboard presentation even when
+the caller supplies no agent name. Record unknown ownership as unknown.
+Visible test runs mark clients `dashboard_pending`; headless runs stay hidden.
+The dashboard starts minimized when opened automatically and flashes its
+taskbar button for new verified test processes without taking foreground or
+input. Explicit dashboard opening and Watch remain human actions. A missing
+dashboard never permits a test client to appear as a separate window.
+Run `20261219_194217` had an empty agent field and a visible TDM client
+without a placement record. This exposed the unnamed-caller bypass.
+
+Decision 2026-12-19, context `ctx-ba018026333c`. For AI launches, keep
+client windows hidden until the dashboard hosts the selected client as a child
+window. Do not place them on the primary or secondary desktop. The dashboard
+taskbar button opens the dashboard, where clients and server output can be
+selected. Server consoles do not open as desktop windows. Their journals remain
+running and can be viewed in the dashboard. Flash the dashboard taskbar button
+when a new verified AI server appears without activating it. Human launches
+remain separate. This supersedes the separate-monitor presentation above.
+
+Good evidence includes the launch owner, requested and applied video mode,
+placement result and foreground HWND before and after presentation. Failures
+include a nonzero applied mode or an unsolicited foreground change to the
+client. Never restore an old foreground window over a new user selection.
+
+## Container placement design
+
+AI test clients are created hidden. Visible runs are presented according to
+R-AGENT-WINDOW-01 after startup. The dashboard can host the selected client
+in its Client windows view. Hidden runs stay hidden. The physical display
+selector and explicit Watch control remain available for separate presentation.
+Windows virtual desktop placement is outside this contract.
+
+The launcher records `dev-loop.agent-window.placement` with run, PID,
+display and result. Failure to place a window must leave it hidden. The
+dashboard's selection applies to subsequent launches.
+
+## Container decision log
+
+- 2026-12-19, issue-f0b932e4c206 and ctx-7e68e3689dda. Initially use
+  separate tool windows on a secondary display. The later user decision
+  `dashboard-themes-host-user-20261219` supersedes this placement for visible
+  AI clients and requests interactive hosting inside the dashboard.
+- 2026-12-19, context `ctx-dcaf141920c9`. Secondary display or minimized
+  taskbar presentation was proposed for visible launches. Context
+  `ctx-ba018026333c` supersedes automatic separate presentation with hosting.
+
 ### R-DASHBOARD-FONT-01 - Use MingLiU when Tk exposes it
 
 | Status | Applies | Owner | Supersedes | Last reviewed |

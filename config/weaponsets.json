@@ -335,6 +335,40 @@
       "name": "RPG Starter",
       "description": "RPG starter loadout: Swordsword (wooden-sword placeholder), spell revolver, spell shotgun, spell rocket launcher, and Nothing. Shop upgrades apply to these weapons.",
       "weapons": ["swordsword", "revolver", "shotgun", "rocket_launcher", "nothing"]
+    },
+    {
+      "id": 36,
+      "key": "tdm_projectile",
+      "name": "Team Deathmatch Projectile",
+      "description": "TDM loadout with projectile revolver and shotgun.",
+      "weapons": [
+        "projectile_revolver",
+        "projectile_shotgun",
+        "rocket_launcher",
+        "swordsword",
+        "chainsaw",
+        "mace",
+        "deathball",
+        "nothing"
+      ]
+    },
+     {
+      "id": 37,
+      "key": "tdm_nohitscan",
+      "name": "tdm no hitscan",
+      "description": "TDM loadout with NO HITSACNNNNNNN.",
+      "weapons": [
+        "rocket_launcher",
+        "mace",
+        "chainsaw",
+        "projectile_rifle",
+        "swordsword",
+        "deathball",
+        "godball",
+        "force_punch",
+        "spyknife",
+        "nothing"
+      ]
     }
   ]
 }

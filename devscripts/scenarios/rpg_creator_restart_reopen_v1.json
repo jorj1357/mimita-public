@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "rpg_creator_restart_reopen_v1",
+  "description": "Fresh process opens the previously saved rpg_slice5_probe 3D project, runs its persisted Luau script through Play Test, and verifies both NPC dialogue interactions still work after process restart and reopen.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "game_generation": 1392,
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "open_saved_project", "command": "mapeditor", "args": ["open", "rpg_slice5_probe"], "delay_ms_after": 2500},
+    {"id": "playtest", "command": "mapeditor", "args": ["playtest"], "delay_ms_after": 5000},
+    {"id": "await_spawn", "wait_for_event": "luau.actor.spawn", "timeout_seconds": 20},
+    {"id": "settle_spawn", "wait_seconds": 2},
+    {"id": "fire_interact", "command": "luau_fire", "args": ["interact"], "delay_ms_after": 1500},
+    {"id": "await_activate", "wait_for_event": "luau.interaction.activate", "timeout_seconds": 15},
+    {"id": "settle_dialogue", "wait_seconds": 1},
+    {"id": "return", "command": "mapeditor", "args": ["return"], "delay_ms_after": 2000}
+  ],
+  "assertions": [
+    {"id": "A-OPENED", "type": "event_present", "event": "creator.project.action.applied", "where": {"action": "edit", "project_id": "rpg_slice5_probe"}},
+    {"id": "A-EDITOR", "type": "event_field_equals", "event": "creator.project.action.applied", "field": "editor_active", "equals": true},
+    {"id": "A-PLAYTEST", "type": "event_present", "event": "map-editor.playtest.started", "where": {"project_id": "rpg_slice5_probe"}},
+    {"id": "A-NPC-COUNT", "type": "event_count_at_least", "event": "luau.actor.spawn", "minimum": 2},
+    {"id": "A-ACTIVATED", "type": "event_count_at_least", "event": "luau.interaction.activate", "minimum": 2},
+    {"id": "A-DIALOGUE", "type": "event_count_at_least", "event": "vehicle.ui.announce", "minimum": 2},
+    {"id": "A-RETURNED", "type": "event_present", "event": "map-editor.returned", "where": {"editor_active": true}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

@@ -24,6 +24,28 @@ Use native Windows process identity (`devscripts/process_identity.py`) to find
 executables under this checkout. A process is MiMITA only when its executable
 path matches a known checkout executable.
 
+When native discovery returns no checkout processes or fails, the observer may
+query the existing dev-loop control endpoint with the read-only `status` action.
+Use only instance records returned by the responding daemon for this checkout.
+Label their identity source `dev_loop_status` and retain journal freshness as a
+separate observation. If the endpoint cannot be reached, report the discovery
+failure and the unavailable fallback. Never print the control token. A saved
+state file alone does not establish process liveness.
+
+If the endpoint is unreachable across a host boundary, a recently updated
+`.dev/state.json` may provide journal locations as a fallback. Label these
+`dev_loop_state_recent`, report the state timestamp, and leave process liveness
+unverified. Reject state older than 15 seconds. Journal freshness is independent
+of the saved process state.
+
+### Decision log
+
+- 2026-12-19: Use the existing authenticated status endpoint as a fallback when
+  native discovery cannot see a checkout process. This lets restricted shells
+  inspect daemon-reported journals without controlling the game. Verify by
+  comparing returned PIDs and journal paths with the daemon response and by
+  checking that an unavailable endpoint produces a diagnostic.
+
 Role evidence comes from:
 
 1. the active run manifest (`run.json` instance row);

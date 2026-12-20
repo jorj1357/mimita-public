@@ -1,3 +1,4 @@
+#include "video/video-presentation.h"
 #include "debug/debug-visuals.h"
 
 #include <cstdio>
@@ -47,9 +48,9 @@ bool projectToScreen(const Camera& camera, glm::vec3 worldPos, float& x, float& 
     if (ndc.x < -1.2f || ndc.x > 1.2f || ndc.y < -1.2f || ndc.y > 1.2f)
         return false;
 
-    const float screenWidth = (float)(gRenderer->stretchesWholeFrame()
+    const float screenWidth = (float)(videoStretchesWholeFrame()
         ? gRenderer->sceneWidth : gRenderer->width);
-    const float screenHeight = (float)(gRenderer->stretchesWholeFrame()
+    const float screenHeight = (float)(videoStretchesWholeFrame()
         ? gRenderer->sceneHeight : gRenderer->height);
     x = (ndc.x * 0.5f + 0.5f) * screenWidth;
     y = (1.0f - (ndc.y * 0.5f + 0.5f)) * screenHeight;
@@ -70,9 +71,9 @@ bool projectToScreenUnclamped(const Camera& camera, glm::vec3 worldPos,
         return false;
 
     const glm::vec3 ndc = glm::vec3(clip) / clip.w;
-    const float screenWidth = (float)(gRenderer->stretchesWholeFrame()
+    const float screenWidth = (float)(videoStretchesWholeFrame()
         ? gRenderer->sceneWidth : gRenderer->width);
-    const float screenHeight = (float)(gRenderer->stretchesWholeFrame()
+    const float screenHeight = (float)(videoStretchesWholeFrame()
         ? gRenderer->sceneHeight : gRenderer->height);
     x = (ndc.x * 0.5f + 0.5f) * screenWidth;
     y = (1.0f - (ndc.y * 0.5f + 0.5f)) * screenHeight;

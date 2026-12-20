@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "rpg_creator_slice1_identity_grouping_v1",
+  "description": "3D RPG creator slice 1: create project, place parts with the approved 10m fallback, group into a durable Model, choose PrimaryPart, verify model/child selection, save and reopen.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "create", "command": "mapeditor_create", "args": ["rpg_slice1_probe", "RPG Slice 1 Probe"], "delay_ms_after": 2500},
+    {"id": "add_probe1", "command": "mapeditor", "args": ["add", "block", "probe1"], "delay_ms_after": 400},
+    {"id": "add_probe2", "command": "mapeditor", "args": ["add", "block", "probe2"], "delay_ms_after": 400},
+    {"id": "select_blocks", "command": "mapeditor", "args": ["select_kind", "block"], "delay_ms_after": 400},
+    {"id": "group_village", "command": "mapeditor", "args": ["group", "model", "village"], "delay_ms_after": 500},
+    {"id": "primary_probe2", "command": "mapeditor", "args": ["primary", "probe2"], "delay_ms_after": 400},
+    {"id": "select_child", "command": "mapeditor", "args": ["select_child", "probe1"], "delay_ms_after": 300},
+    {"id": "select_model_by_member", "command": "mapeditor", "args": ["select", "probe1"], "delay_ms_after": 400},
+    {"id": "save", "command": "mapeditor", "args": ["save"], "delay_ms_after": 800},
+    {"id": "leave_editor", "command": "mapeditor", "args": ["0"], "delay_ms_after": 700},
+    {"id": "reopen", "command": "mapeditor", "args": ["open", "rpg_slice1_probe"], "delay_ms_after": 2500},
+    {"id": "reopen_select_model", "command": "mapeditor", "args": ["select", "probe1"], "delay_ms_after": 400}
+  ],
+  "assertions": [
+    {"id": "A-CREATED", "type": "event_present", "event": "world-project.created", "where": {"project_id": "rpg_slice1_probe"}},
+    {"id": "A-EDITOR", "type": "event_field_equals", "event": "map-editor.create.applied", "field": "editor_active", "equals": true},
+    {"id": "A-PLACEMENT-AT-LEAST-TWO", "type": "event_present", "event": "map-editor.placement.applied", "where": {"fallback_distance_m": 10.0}},
+    {"id": "A-PLACEMENT-COUNT", "type": "event_count_at_least", "event": "map-editor.placement.applied", "minimum": 2},
+    {"id": "A-GROUP-CREATED", "type": "event_present", "event": "map-group.created", "where": {"group_type": "model"}},
+    {"id": "A-PRIMARY", "type": "event_present", "event": "map-editor.group.primary.set", "where": {"primary_id": "probe2"}},
+    {"id": "A-MODEL-SELECTED", "type": "event_present", "event": "map-editor.group.selected", "where": {"member_count": 3}},
+    {"id": "A-MODEL-SELECTED-REOPEN", "type": "event_field_count_at_least", "event": "map-editor.group.selected", "field": "primary_id", "equals": "probe2", "minimum": 2},
+    {"id": "A-SAVED", "type": "event_present", "event": "world-project.version-saved", "where": {"project_id": "rpg_slice1_probe"}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 240
+}

@@ -51,12 +51,8 @@ uint8_t networkWeaponTypeForDefinition(const WeaponDefinition& definition)
         return NETWORK_WEAPON_HAFS;
     if (definition.id == "force_punch")
         return NETWORK_WEAPON_FORCE_PUNCH;
-    if (definition.id == "projectile_rifle" ||
-        definition.id == "bloodtest_revolver" ||
-        definition.id == "bloodtest_shotgun" ||
-        // todo figure out why this was added i just saw jorj 2026 11 24 0324 as of  
-        definition.id == "bloodtest_ak47" ||
-        definition.id == "bloodtest_judgement")
+    // R-PROJECTILE-VARIANTS-01: projectile firearms share direct-hit routing.
+    if (definition.behaviorType == WeaponBehaviorType::Projectile)
         return NETWORK_WEAPON_PROJECTILE_RIFLE;
     if (definition.id == "bloodtest_bat")
         return NETWORK_WEAPON_SWORDSWORD;

@@ -1,3 +1,7 @@
+2026 12 18 2026 jorj 
+this  is what i want to have be the 1 editor for things
+but for now  doing matbe some separate editors idsk 
+
 2026 10 21 1602 
 "Cart area: The cart gets a tiny origin point, and its push/block area is placed using settings measured from that point. Your starting size works out to about 3 m × 2.25 m × 1.5 m. If a defender overlaps that area, the cart stops. The exact shape and how it attaches to the origin are still open choices." - https://chatgpt.com/s/cx_6ad91a78bd7081918412eda904a64348  jorj convo  i was lik etop 1% or top 0.1% chat gpt users in  2025 i think  tht is crazy 
 
@@ -1767,10 +1771,10 @@ Neither establishes completion or human acceptance of the requirements below.
 |---|---|---|---|---|---|---|---|---|
 | `R-MAP-EDITOR-TRANSFORM-01` | Existing transform preview/commit/undo/save contract remains in force | yes | partial | gen1372 77/77 Gate 1 | no (Gate 2 failed) | no | no | Gate 2 corrections |
 | `R-MAP-EDITOR-CAMERA-01` | WASD moves editor camera regardless of RMB except GUI text focus; RMB orients; RMB+wheel adjusts speed; wheel zooms toward cursor; `F` frames one or multiple selected objects | yes | partial | older gizmo only | no | no | no | pointer-over-UI and live pixel checks |
-| `R-MAP-EDITOR-PART-PLACEMENT-01` | Adding a Part casts a camera ray and places on an appropriate surface; documented nearest-surface fallback when no direct hit | yes | no | no | no | no | no | placement raycast owner |
-| `R-MAP-EDITOR-SELECTION-01` | Grouped Model selects whole Model; Alt+click selects child without ungrouping; rectangle selection includes partial intersections; paste offsets and selects pasted objects | yes | partial | paste selection code only | no | no | no | durable Model hierarchy |
+| `R-MAP-EDITOR-PART-PLACEMENT-01` | Adding a Part casts a camera ray and places on an appropriate surface; if no valid hit, position = camera position + normalized camera front * 10 m | yes | no | no | no | no | no | placement raycast owner |
+| `R-MAP-EDITOR-SELECTION-01` | Ctrl+G groups selected objects into a Model with a selectable PrimaryPart; click on a member selects whole Model; Alt+click selects child without ungrouping; Folder child click selects only that child; rectangle selection includes partial intersections; paste offsets and selects pasted objects | yes | partial | paste selection code only | no | no | no | durable Model hierarchy |
 | `R-MAP-EDITOR-EXPLORER-01` | Hierarchical folders/objects, drag-drop reparenting preserving references/world transforms, rename, Ctrl+click, Shift+click range, search, context menus, Add Object, visibility, lock | yes | partial | old outliner multi/range/search only | no | no | no | Model hierarchy, folder/lock persistence |
-| `R-MAP-EDITOR-GIZMO-01` | `1/2/3/4`; global/local toggle; screen-constant and world-size modes; live numeric rotation feedback; recognizable rings/active-axis highlight; shared selection-center and individual pivots; visible grid/vertex/surface/rotation/scale snap controls; Shift inverts snapping | yes | partial | gen1372 automated only | no (flipped handles/missing cursor/invisible rings reported) | no | no | pivot/size-mode work and visual Gate 2 |
+| `R-MAP-EDITOR-GIZMO-01` | `1/2/3/4`; global/local toggle; screen-constant and world-size modes; live numeric rotation feedback; recognizable rings/active-axis highlight; shared selection-center and individual rotation pivots; visible snap controls; eligible snap priority vertex > grid > surface; Shift inverts snapping | yes | partial | gen1372 automated only | no (flipped handles/missing cursor/invisible rings reported) | no | no | pivot/size-mode work and visual Gate 2 |
 | `R-MAP-EDITOR-NUMERIC-01` | Shared numerical property widget: typing, paste, drag, wheel, expressions (`100/3`, `5*10`), Enter/blur commit, Escape cancel, invalid feedback, undo/redo, mixed values applied to all compatible selected objects | yes | no | no | no | no | no | shared GUI widget owner |
 | `R-MAP-EDITOR-APPEARANCE-01` | Part base appearance: solid RGB 0–255, visibility, object opacity | yes | partial | old surface events only | no | no | no | block/GLB visibility and inspector completion |
 | `R-MAP-EDITOR-TEXTURE-01` | Texture asset picker with thumbnails/search/sort/zoom; texture alpha; UV scale U/V, offset U/V, rotation, repetition | yes | partial | block UV scale only | no | no | no | texture picker upgrade and renderer uniforms |
@@ -1781,7 +1785,7 @@ Neither establishes completion or human acceptance of the requirements below.
 | `R-MAP-EDITOR-UV-TOOL-01` | Numerical/slider and direct surface visual UV move/stretch/rotate; no general vertex/mesh modeling | yes | no | no | no | no | no | UV geometry investigation and renderer mapping |
 | `R-MAP-EDITOR-STARTER-01` | Starter geometry (including `arena1_base_floor`) is editable/deletable; visibility effective; unsupported controls hidden; new geometry neutral | yes | partial | root cause: GLB override delete/visibility path and block visibility gap | no | no | no | complete override inspect/edit workflow |
 | `R-MAP-EDITOR-GUI-JSON-01` | GUI layouts editable JSON: position, size, anchoring, visibility, resizing, collapsing, persistence; includes music player; personal config separate from project layout | yes | partial | global layout/tokens exist | no | no | no | full window manager config/persistence |
-| `R-MAP-EDITOR-SIM-01` | Pause-all edit, freeze-selected edit, edit-while-running; editor mode required; authored changes independent of transient state; selective and full runtime reset preserve authored edits | yes | partial | freeze flag/ping only | no | no | no | runtime reset/lifecycle ownership |
+| `R-MAP-EDITOR-SIM-01` | One continuously editable authoritative world; Play advances simulation, Pause freezes movement while chat/file exchange/edits continue; authored edits in either state save and apply to the same world without mandatory Stop/Play; undo and explicit snapshots/rollback; freeze-selected and runtime resets preserve authored edits | yes | partial | freeze flag/ping only | no | no | no | runtime reset/lifecycle ownership; precise transient-state persistence open |
 | `R-MAP-EDITOR-VERIFY-01` | Requirement-specific scenarios; rendered pixels/geometry not config only; before/during/after frames; deliberate failure mutations; persistence, replication, undo/redo; minimum appearance matrix in verification section | yes | partial | gen1372/1381 separate proofs only | no | no | no | appearance/UV/hierarchy scenarios |
 
 Prioritized implementation order remains: A specification reconciliation;
@@ -1789,3 +1793,82 @@ B Gate 2 gizmo corrections; C shared numeric widget; D Part appearance
 inspector/compositing; E visual UV/face tool; F hierarchy/pivots/grouping;
 G actor/animation integration. Each slice must ship with independent runtime
 and mutation evidence and must not mark human acceptance automatically.
+
+Decision log (2026-12-18, issue `issue-848a5ba01470`, source reference
+`chatgpt-3d-editor-audit-20-answers-20261218`): the owner's twenty answers
+are recorded in [3D editor owner decisions](../creator-tools/3d-editor-owner-decisions-2026-12-18.md).
+This explicitly replaces nearest-surface fallback with 10 m forward placement
+on a miss, confirms Model/Folder selection, two rotation pivots, vertex/grid/
+surface priority and continuous Play/Pause authoring. Cross-owner identity,
+property, physics, script, timeline, inventory and collaboration decisions are
+also recorded there; open choices are not approved technical mechanisms.
+Rationale: one living project and shared reusable systems rather than editor
+copies and duplicated data paths. Falsifiers and proposed event/proof cases
+are in the linked record; no new runtime acceptance is claimed.
+
+### R-NPC-TEMPLATE-UPDATE-01 — Authored NPC templates and update modes (2026-12-19)
+
+- Owner: `MapConfigRegistry` `NpcPreset` (map document), `npc_template`
+  command (`src/mapeditor/world-edit-commands.cpp`), `api_actor_spawn`
+  (`src/luau/luau-script-host.cpp`), and `syncAuthoredNpcTemplates`
+  (`src/network/server-npcs.cpp`).
+- Authored data: an `npc_presets[]` entry owns `id`, `role_id`,
+  `movement_profile`, `weapon_set`, `appearance`, `animation`, rewards, tags,
+  `enabled`, `revision`, and `update_mode` (`existing` or `future`). The
+  default is `future`: existing instances stay pinned to the revision they
+  were spawned with. Every accepted template change increments `revision`.
+- Spawn binding: `mimita.actor.spawn({template="<id>", ...})` resolves the
+  authored template (role_id fallback, appearance/movement defaults), binds the
+  live actor to the template id/revision, and emits `npc.template.spawned`
+  plus the template fields on `luau.actor.spawn`. Distinct actors remain
+  distinct instance IDs while sharing the template ID.
+- Good events: `npc.template.created`, `npc.template.updated` (before/after
+  revision, mode), `npc.template.spawned` (actor, template, revision),
+  `npc.template.applied` for `existing` mode updates on live actors with
+  unchanged actor IDs; no `process.crash`.
+- Bad events: template edit silently mutates `future`-mode instances;
+  revision does not advance; duplicate template ids; spawn binds an unknown or
+  disabled template.
+- Falsifiable check: two actors share `template="village_guide_tpl"` with
+  distinct IDs; an `existing`-mode appearance update emits
+  `npc.template.applied` for both existing actors and a later spawn; a
+  `future`-mode update emits no apply for old actors and the new spawn uses the
+  new revision and values; save/reopen preserves revision and template fields.
+- Decision log (2026-12-19): Proceed with two explicit update modes on the
+  existing NpcPreset document and server Npc simulation rather than a parallel
+  template store. Default `future` is chosen to avoid mutating live actor state
+  without an explicit `existing` choice; live updates happen at the fixed
+  server tick and preserve actor identity, while state/health migration is
+  not implied (stats and runtime state remain owned by the live actor).
+  Rollback: remove the template fields/command/binding and keep existing maps
+  loading with defaults (`revision=1`, `update_mode=future`). Context:
+  `issue-565902eed8a7`, `docs/handoffs/2026-12-19-creative-rpg-perf-fix-handoff.md`.
+
+### R-NPC-IDLE-ANIM-01 — Authored NPC idle animation uses the animation owner (2026-12-19)
+
+- Owner: existing `AnimationOverrideRegistry` / `AvatarAnimationRegistry` /
+  `player-animation.cpp` pose pipeline; template `animation` names the idle
+  clip expected for the template avatar.
+- Good events: `anim.editor.override.saved` for the template avatar/idle clip,
+  `anim.override.loaded`, bounded `anim.override.applied` on sampled pose, and
+  `anim.npc.ticklocked` with the idle clip id while stationary NPCs tick-lock
+  playback after spawn and after save/reopen. A zero-aggression behavior
+  profile (the authored `idle` profile) holds `NpcState::Idle` with zero
+  movement input so the shared animation owner selects the idle clip instead
+  of `Patrol`/walk; template-bound actors keep their scripted behavior profile
+  through NPC adoption, respawn, and mode profile sync. Server physical-contact
+  actor poses backed by an NPC set `Player::isNpcActor` so they share the same
+  NPC tick-locked clip path and evidence rather than running a non-NPC pose
+  proxy.
+- Bad events: `anim.override.base_mismatch`, `anim.override.rejected`,
+  `anim.npc.ticklocked` with a moving/jump clip for a stationary idle NPC, or
+  `process.crash`.
+- Decision log (2026-12-19): Reuse the existing animation override registry
+  and editor commands instead of adding an NPC-only animation system. The
+  animation clip file remains the animation owner's authored asset; the NPC
+  template records the chosen idle clip id for spawn evidence and verification.
+  Runtime clients apply the override through the existing avatar/clip lookup,
+  so no parallel replication protocol is added. Falsifiable check: in a pinned
+  run, a stationary template NPC logs `anim.override.loaded`, `anim.override.applied`
+  and `anim.npc.ticklocked` for the authored idle clip both before and after
+  fresh-process reopen. Context: `issue-565902eed8a7`; slice 6 proof scenario.

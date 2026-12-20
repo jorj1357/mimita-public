@@ -114,6 +114,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dashboard", action="store_true", help="open the visible dashboard view attached to the daemon")
     parser.add_argument("--dev-loop-role", default="", choices=("", "watchdog", "daemon", "dashboard"),
                         help="stable role marker recorded in the process command line")
+    parser.add_argument("--start-minimized", action="store_true",
+                        help="start the dashboard minimized without activating it")
     parser.add_argument("--no-terminal-relaunch", action="store_true",
                         help="do not prefer Windows Terminal; render in the current console")
     parser.add_argument("--relaunch-terminal", action="store_true",

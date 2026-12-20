@@ -278,6 +278,7 @@ bool preparePose(ActorView& actor, const std::string& avatar, uint32_t tick)
     pose.sizeScale = actor.scale; pose.currentHp = actor.ref.player ? actor.ref.player->health : actor.ref.npc->health;
     pose.dead = false;
     pose.username = "contact_actor_" + std::to_string(actor.ref.id);
+    pose.isNpcActor = actor.ref.npc != nullptr;
     pose.equippedWeaponId = actor.weapon ? actor.weapon->id : "";
     pose.hasValidWeapon = actor.weapon != nullptr;
     pose.equippedSlot = actor.weapon ? actor.weapon->slot : 0;

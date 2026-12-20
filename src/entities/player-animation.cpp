@@ -1361,6 +1361,23 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                     activeClip->durationTicks, activeClip->loop,
                     *overlayValue);
             }
+            // R-NPC-IDLE-ANIM-01: bounded evidence that an authored clip
+            // override is actually applied to this actor's sampled pose.
+            static uint64_t lastOverrideAppliedMs = 0;
+            const uint64_t nowOverride = nowMs();
+            if (nowOverride - lastOverrideAppliedMs >= 250) {
+                lastOverrideAppliedMs = nowOverride;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.override.applied", username,
+                    "authored animation clip override applied to sampled pose",
+                    (uint32_t)movementSimulationTick,
+                    {{"actor", username}, {"avatar", avatarName()},
+                     {"clip", activeAnim}, {"parts", clipOverride->tracks.size()},
+                     {"clip_tick", sampledTick},
+                     {"base_clip_sha256", clipOverride->baseClipSha256}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
         }
 
         if (npcTickLocked) {
@@ -2018,6 +2035,21 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                                     errorDeg = quatAngleDeg(qApplied, qAim);
                                     ++follow.clampedSteps;
                                 }
+                                // Deadband: while the camera is still and both
+                                // the previous and new corrections are inside
+                                // the 1 deg tolerance, hold the applied pose
+                                // instead of chasing sub-degree clip-gait
+                                // jitter. This removes micro reversals without
+                                // delaying a real target move (camera motion or
+                                // error above tolerance bypasses the deadband).
+                                if (valid && jumpDeg <= 60.0f && follow.cameraStill &&
+                                    errorDeg <= kArmOscillationToleranceDeg &&
+                                    quatAngleDeg(appliedPrev, qAim) <=
+                                        kArmOscillationToleranceDeg) {
+                                    qApplied = appliedPrev;
+                                    stepDeg = 0.0f;
+                                    errorDeg = quatAngleDeg(qApplied, qAim);
+                                }
                             }
                             previous = qApplied;
                             valid = true;
@@ -2150,23 +2182,43 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                                     reversals = 0;
                                     maxDeltaDeg = 0.0f;
                                 }
-                                // Compare consecutive ticks of the same arm, and
-                                // only count a reversal when both steps are above
-                                // the floor. The previous step must also be
-                                // replaced by the current one unconditionally,
-                                // otherwise one large boundary delta is compared
-                                // against every later small step.
-                                if (hasLastDelta && deltaLen > kArmOscillationMinDeltaDeg &&
-                                    lastLenDeg > kArmOscillationMinDeltaDeg &&
-                                    glm::dot(lastDelta, deltaDeg) < 0.0f) {
-                                    ++reversals;
-                                    maxDeltaDeg = std::max(
-                                        maxDeltaDeg, std::min(lastLenDeg, deltaLen));
-                                }
-                                lastLenDeg = deltaLen;
-                                if (deltaLen > 0.0f) {
-                                    lastDelta = deltaDeg;
-                                    hasLastDelta = true;
+                                // The oscillation contract applies while the
+                                // camera is still and the target is inside the
+                                // 1 deg tolerance. Reversals accumulated during
+                                // camera motion or target convergence outside
+                                // tolerance are legitimate following, so reset
+                                // the reversal window whenever either condition
+                                // is false.
+                                const bool armStillTolerance =
+                                    follow.cameraStill &&
+                                    errorDeg <= kArmOscillationToleranceDeg;
+                                if (!armStillTolerance) {
+                                    hasLastDelta = false;
+                                    lastLenDeg = 0.0f;
+                                    reversals = 0;
+                                    maxDeltaDeg = 0.0f;
+                                } else {
+                                    // Compare consecutive ticks of the same arm,
+                                    // and only count a reversal when both steps
+                                    // are above the floor. The previous step
+                                    // must also be replaced by the current one
+                                    // unconditionally, otherwise one large
+                                    // boundary delta is compared against every
+                                    // later small step.
+                                    if (hasLastDelta &&
+                                        deltaLen > kArmOscillationMinDeltaDeg &&
+                                        lastLenDeg > kArmOscillationMinDeltaDeg &&
+                                        glm::dot(lastDelta, deltaDeg) < 0.0f) {
+                                        ++reversals;
+                                        maxDeltaDeg = std::max(
+                                            maxDeltaDeg,
+                                            std::min(lastLenDeg, deltaLen));
+                                    }
+                                    lastLenDeg = deltaLen;
+                                    if (deltaLen > 0.0f) {
+                                        lastDelta = deltaDeg;
+                                        hasLastDelta = true;
+                                    }
                                 }
                                 const bool oscGate = armDetectorSelected(
                                     username, animationTetherDiagnosticActor()) &&

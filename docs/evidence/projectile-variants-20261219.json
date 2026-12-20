@@ -1,0 +1,64 @@
+{
+  "rule": "R-PROJECTILE-VARIANTS-01",
+  "initial": {
+    "identity": {
+      "run_id": "20261219_044512",
+      "game_generation": 1384,
+      "game_dll_sha256": "b08d8b7684cdd2143935a2c584c2a8371af8882ef4324ee62e2b6f3e60e1b9be",
+      "executable_sha256": "f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f"
+    },
+    "server_journal": "logs\\2026-12-19\\20261219_044512\\server-01\\events.jsonl",
+    "client_journal": "logs\\2026-12-19\\20261219_044512\\client-01\\events.jsonl",
+    "counts": {
+      "shotgun_npc_projectiles": 921,
+      "shotgun_contacts": 764,
+      "shotgun_actor_contacts": 477,
+      "shotgun_resolved_hits": 53,
+      "revolver_spawns": 2
+    },
+    "shotgun_observed_impact_speed_mps_range": [
+      998.8998413085938,
+      1001.04931640625
+    ],
+    "limitations": [
+      "NPC path created one projectile per shot before opt-in change.",
+      "Revolver actor contact was not observed.",
+      "Spawn speed_mps diagnostic reports 3; configured speed is 1000. See issue-609886f10c89."
+    ]
+  },
+  "followup": {
+    "identity": {
+      "run_id": "20261219_052724",
+      "game_generation": 1386,
+      "game_dll_sha256": "9b20c78cbce6106cc9ae84fe9d22ecc9db4c4f83e440146637aba06316c4d734",
+      "executable_sha256": "f6f5e1f9d7f69d1917fe7fa200e67431abfd52b392f2b4d6648ad5d0f9fbe06f"
+    },
+    "server_journal": "logs\\2026-12-19\\20261219_052724\\server-01\\events.jsonl",
+    "client_journal": "logs\\2026-12-19\\20261219_052724\\client-01\\events.jsonl",
+    "counts": {
+      "pellets": 60,
+      "contacts": 27
+    },
+    "volley_sizes": [
+      15,
+      15,
+      15,
+      15
+    ],
+    "all_volley_indices_0_through_14": true,
+    "limitations": [
+      "Short run observed world contacts; no actor contact was captured in this follow-up.",
+      "Distinct directions are established by shared builder source; the journal records pellet indices, not velocities."
+    ]
+  },
+  "build": {
+    "attempt_id": "game-dll-20261219T052123167756Z-017f5b",
+    "generation": 1386,
+    "revision": "f89038f31d06cc84d029b8e5651a8ff7a86ebc2b4e39f822c35a1ef7cedcbd18",
+    "success": true,
+    "seconds": 38.422,
+    "postmortem": ".dev/build-timings/game-dll-20261219T052123167756Z-017f5b.json",
+    "prior_attempt": "game-dll-20261219T045657281724Z-0b80b4",
+    "prior_attempt_terminal_summary": "unavailable"
+  }
+}

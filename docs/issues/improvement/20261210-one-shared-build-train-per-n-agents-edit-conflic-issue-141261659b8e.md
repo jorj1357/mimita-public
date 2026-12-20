@@ -74,3 +74,38 @@ Validation: py compile pass; spec-lint 0 errors; changelog validated.
 ### 2026-12-17T02:11:05.671Z — forensics-analysis
 
 Forensic update (2026-12-16): 23/32 recent request-joined attempts carried other agents' changed paths (72 extra paths; 15 failed, 8 published); source_tree_changed_manifest 9 + changed_source_preflight 4 unrequested-file failures + 17/62 codegen drift all show shared-tree integration contamination. Existing agent-train.py and dev-loop.py:3181-3220 verify sealed path hashes only at queue time; actual game_build still snapshots full live tree, so post-seal/unsealed changes can enter or mismatch expected sealed bytes. Next implementation: enforce sealed manifest at build snapshot time using existing overlay/junction snapshot machinery (game_build.py:723-780,1849-1856) from base published generation + exactly sealed paths; emit train.snapshot.mismatch on drift; one sealed train => exactly one integration build; notify all participants (wake continuation); default per-agent verification to preview overlay while train builds. Add test_build_coordinator/test_game_build_snapshot tests for 2 agents + post-seal edit + omitted/mismatch cases. Link new isolation issue.
+
+## User context
+
+### 2026-12-19T19:19:35.851Z — codex-build-friction
+
+<!-- user-context:ctx-6c93cafb56c9 -->
+Context: `ctx-6c93cafb56c9`
+Source reference: `codex-build-friction-20261219`
+
+> how do we make it so agnets deepseek not stuck on buidling, how do we make it so  agents workign together friction stops
+
+## Agent suggestion
+
+### 2026-12-19T19:19:55.779Z — codex-build-friction
+
+Observed in user-provided output: request c90db5b5a55a remained proposed; a second --auto request coalesced with auto=null and approved=false. In agent_coord.py build_request returns the existing ID before CLI auto evaluation; only the requester can auto-approve. The existing train CLI exists but join/ready use read-modify-replace without interprocess locking; seal records file hashes and files a request. queue_train_build verifies live paths then queues, which alone does not prove immutable snapshot isolation. Recommendation: one root dev-loop-owned dispatcher, atomic join/ready/seal, persist participant paths and issue IDs on coalescing, evaluate approval under policy, enqueue once, return machine-readable status and notifications. Never approve another requester by impersonation. Prove two concurrent participants, proposed duplicate recovery, edit during build, restart recovery, failure notification and no omitted hashes. User wants agents to focus on coding and tests while Python handles coordination.
+
+## User context
+
+### 2026-12-19T20:15:52.319Z — codex-ai-workflow-review
+
+<!-- user-context:ctx-38a365d6d8dd -->
+Context: `ctx-38a365d6d8dd`
+Source reference: `codex-ai-workflow-review-20261219`
+
+> C:\mimita-v9\docs\specs\ai-workflow\ai-workflow.md
+> 
+> how to maekthis better
+> does this match what is intended or  match how the repo works right now
+
+## Agent suggestion
+
+### 2026-12-19T20:16:14.128Z — codex-ai-workflow-review
+
+Review of ai-workflow.md: the user draft captures the target, including immutable builds and visible proof. Clarify readiness scope (only included participants, bounded batching), snapshot identity and later edits, semantic overlap resolution, bounded automatic repair, and human acceptance. Existing agent-build-queue R-BUILD-TRAIN-01 is draft; agent-train.py records hashes and queue_train_build checks live hashes, while game_build.py has per-attempt source snapshots. End-to-end dispatch, ownership and proof remain to be verified. Keep target contract separate from dated implementation gaps.

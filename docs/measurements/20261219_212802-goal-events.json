@@ -1,0 +1,25 @@
+## measurement identity
+
+- run: `20261219_212802`
+- game generation: `1407` (dll `eb5e20d81ad7`)
+- mode/map/profile: `tdm npc elite` / `atdm` / `npc-luau-proof`
+- run dir: `C:\mimita-v9\logs\2026-12-19\20261219_212802`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-19\20261219_212802\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-19\20261219_212802\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-19\20261219_212802\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `luau.world.npc_goal` | 3 |
+| `npc.goal.outcome` | 3 |
+| `luau.script.reloaded` | 2 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `luau.script.reloaded` | `reload_latency_ms` | ms | 2 | 9.000 | 9.500 | 9.500 | 9.950 | 10.000 | 19.000 |
+

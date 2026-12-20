@@ -1,0 +1,414 @@
+{
+  "schema_version": 1,
+  "id": "rpg_script_safety_v1",
+  "description": "Luau script safety slice: malformed external reload reports file/line/column/reason while last-valid script and peer keep running; infinite loop emits execution-budget quarantine; allocation bomb emits memory-cap quarantine; peer script keeps ticking and server stays responsive with no crash.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "game_generation": 1399,
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "build_id": "2026-12-17T19:21:56.702508Z"
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "create",
+      "command": "mapeditor_create",
+      "args": [
+        "rpg_script_safety_probe",
+        "RPG Script Safety Probe"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "save_peer",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "rpg_script_safety_probe",
+        "peer",
+        "scripts/peer.luau",
+        "--@bind\\sworld\\n--@capabilities\\son_tick,log.info,interaction.add,interaction.on_activate,ui.announce\\nlocal\\st\\s=\\s0\\nmimita.interaction.add({x=0,y=0,z=1,radius=40,tag=\"peer\",label=\"Peer\"})\\nmimita.interaction.on_activate(function(record)\\nmimita.ui.announce(\"peer\\salive\\s\"\\s..\\stostring(record.tag),\\s1.0)\\nend)\\nmimita.on_tick(function()\\nt\\s=\\st\\s+\\s1\\nif\\st\\s%\\s60\\s==\\s0\\sthen\\nmimita.ui.announce(\"peer\\stick\",\\s0.5)\\nend\\nend)"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "save_guard",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "rpg_script_safety_probe",
+        "guard",
+        "scripts/guard.luau",
+        "--@bind\\sworld\\n--@capabilities\\son_tick,log.info,interaction.add,interaction.on_activate,ui.announce\\nmimita.interaction.add({x=0,y=0,z=1,radius=40,tag=\"guard\",label=\"Guard\"})\\nmimita.interaction.on_activate(function(record)\\nmimita.ui.announce(\"guard\\svalid\\s\"\\s..\\stostring(record.tag),\\s1.0)\\nend)\\nmimita.on_tick(function()\\nend)"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "save_map",
+      "command": "mapeditor",
+      "args": [
+        "save"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "await_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle_initial",
+      "wait_seconds": 2
+    },
+    {
+      "id": "fire_initial",
+      "command": "luau_fire",
+      "args": [
+        "interact"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_activate",
+      "wait_for_event": "luau.interaction.activate",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "settle_initial_fire",
+      "wait_seconds": 1
+    },
+    {
+      "id": "save_malformed",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "rpg_script_safety_probe",
+        "guard",
+        "scripts/guard.luau",
+        "--@bind\\sworld\\n--@capabilities\\son_tick,log.info,interaction.add,interaction.on_activate,ui.announce\\nlocal\\tvalid\\s=\\s1\\nlocal\\tbroken\\s=\\s)\\nreturn\\svalid\\s+\\sbroken"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_reject",
+      "wait_for_event": "code_editor.live_reload.rejected",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "settle_reject",
+      "wait_seconds": 1
+    },
+    {
+      "id": "fire_after_reject",
+      "command": "luau_fire",
+      "args": [
+        "interact"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "settle_after_reject",
+      "wait_seconds": 1
+    },
+    {
+      "id": "save_spin",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "rpg_script_safety_probe",
+        "spin",
+        "scripts/spin.luau",
+        "--@bind\\sworld\\n--@capabilities\\son_tick,log.info\\nmimita.on_tick(function()\\nwhile\\strue\\sdo\\nend\\nend)"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "await_budget",
+      "wait_for_event": "luau.tick.budget_exceeded",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "settle_spin",
+      "wait_seconds": 2
+    },
+    {
+      "id": "save_leak",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "rpg_script_safety_probe",
+        "leak",
+        "scripts/leak.luau",
+        "--@bind\\sworld\\n--@capabilities\\son_tick,log.info\\nlocal\\skeep\\s=\\s{}\\nmimita.on_tick(function()\\nfor\\si\\s=\\s1,\\s100\\sdo\\nkeep[#keep\\s+\\s1]\\s=\\stable.create(131072,\\si)\\nend\\nend)"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "await_memory",
+      "wait_for_event": "luau.memory.cap_exceeded",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "settle_leak",
+      "wait_seconds": 3
+    },
+    {
+      "id": "fire_after_quarantine",
+      "command": "luau_fire",
+      "args": [
+        "interact"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "settle_final",
+      "wait_seconds": 1
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "leave_editor",
+      "command": "mapeditor",
+      "args": [
+        "0"
+      ],
+      "delay_ms_after": 700
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-CREATED",
+      "type": "event_present",
+      "event": "world-project.created",
+      "where": {
+        "project_id": "rpg_script_safety_probe"
+      }
+    },
+    {
+      "id": "A-PEER-LOADED",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "peer"
+      }
+    },
+    {
+      "id": "A-GUARD-LOADED",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "guard"
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "rpg_script_safety_probe"
+      }
+    },
+    {
+      "id": "A-VALID-ACTIVATE",
+      "type": "event_count_at_least",
+      "event": "luau.interaction.activate",
+      "minimum": 2
+    },
+    {
+      "id": "A-VALID-ANNOUNCE",
+      "type": "event_count_at_least",
+      "event": "vehicle.ui.announce",
+      "minimum": 2
+    },
+    {
+      "id": "A-REJECTED",
+      "type": "event_present",
+      "event": "code_editor.live_reload.rejected",
+      "where": {
+        "script_id": "guard",
+        "reason": "compile_error",
+        "line": "4",
+        "column": "16"
+      }
+    },
+    {
+      "id": "A-COMPILE-FAIL",
+      "type": "event_present",
+      "event": "luau.script.failed",
+      "where": {
+        "script_id": "guard",
+        "reason": "compile_error",
+        "phase": "compile",
+        "line": "4",
+        "column": "16"
+      }
+    },
+    {
+      "id": "A-BUDGET",
+      "type": "event_present",
+      "event": "luau.tick.budget_exceeded",
+      "where": {
+        "script_id": "spin",
+        "reason": "execution_budget",
+        "quarantined": true
+      }
+    },
+    {
+      "id": "A-BUDGET-FAIL",
+      "type": "event_present",
+      "event": "luau.script.failed",
+      "where": {
+        "script_id": "spin",
+        "phase": "runtime",
+        "reason": "execution_budget",
+        "quarantined": true
+      }
+    },
+    {
+      "id": "A-MEMORY",
+      "type": "event_present",
+      "event": "luau.memory.cap_exceeded",
+      "where": {
+        "script_id": "leak",
+        "reason": "memory_cap",
+        "quarantined": true
+      }
+    },
+    {
+      "id": "A-MEMORY-FAIL",
+      "type": "event_present",
+      "event": "luau.script.failed",
+      "where": {
+        "script_id": "leak",
+        "phase": "runtime",
+        "reason": "memory_cap",
+        "quarantined": true
+      }
+    },
+    {
+      "id": "A-PEER-TICKS",
+      "type": "event_count_at_least",
+      "event": "vehicle.ui.announce",
+      "where": {
+        "text": "peer tick"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-PEER-ALIVE",
+      "type": "event_count_at_least",
+      "event": "vehicle.ui.announce",
+      "where": {
+        "text": "peer alive peer"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-GUARD-LAST-VALID",
+      "type": "event_count_at_least",
+      "event": "vehicle.ui.announce",
+      "where": {
+        "text": "guard valid guard"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied"
+    },
+    {
+      "id": "A-NO-AUTHORITY",
+      "type": "event_absent",
+      "event": "luau.authority.attempt"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-ORDER-REJECT-THEN-VALID",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "code_editor.live_reload.rejected",
+          "where": {
+            "script_id": "guard",
+            "reason": "compile_error"
+          }
+        },
+        {
+          "event": "luau.interaction.activate"
+        }
+      ]
+    },
+    {
+      "id": "A-ORDER-BUDGET-THEN-PEER",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "luau.tick.budget_exceeded",
+          "where": {
+            "script_id": "spin"
+          }
+        },
+        {
+          "event": "vehicle.ui.announce",
+          "where": {
+            "text": "peer tick"
+          }
+        }
+      ]
+    },
+    {
+      "id": "A-ORDER-MEMORY-THEN-VALID",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "luau.memory.cap_exceeded",
+          "where": {
+            "script_id": "leak"
+          }
+        },
+        {
+          "event": "luau.interaction.activate"
+        }
+      ]
+    }
+  ],
+  "timeout_seconds": 300
+}

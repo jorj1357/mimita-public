@@ -13,4 +13,7 @@ GLFWwindow* residentWindow();
 // renderer shutdown path never needs to call a game-owned input symbol.
 void releaseResidentCursorClip();
 
+// Immediate process-local exit for explicit client close requests.
+bool terminateClientProcess();
+
 }  // namespace mimita::host

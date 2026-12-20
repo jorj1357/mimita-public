@@ -477,6 +477,51 @@ void registerMapEditorCommands()
                 editor.returnFromPlayTest();
                 return;
             }
+            if (command == "group" || command == "group_folder") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                const std::string type = command == "group_folder"
+                    ? "folder" : (args.size() >= 2 ? args[1] : "model");
+                const std::string name = args.size() >= 3 ? args[2] : "";
+                const std::string grouped = editor.groupSelection(type, name);
+                if (grouped.empty())
+                    Terminal::instance().addLog("[MAPEDIT] group failed");
+                else
+                    Terminal::instance().addLog("[MAPEDIT] group " + grouped);
+                return;
+            }
+            if (command == "primary" || command == "primary_part") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] primary <memberId>");
+                    return;
+                }
+                if (!editor.setPrimaryPart(args[1]))
+                    Terminal::instance().addLog("[MAPEDIT] primary failed");
+                return;
+            }
+            if (command == "select_model") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] select_model <groupId>");
+                    return;
+                }
+                editor.selectModelById(args[1]);
+                return;
+            }
+            if (command == "groups") {
+                const auto& groups = MapConfigRegistry::instance().objectGroups();
+                if (groups.empty()) {
+                    Terminal::instance().addLog("[MAPEDIT] no groups");
+                    return;
+                }
+                for (const auto& group : groups) {
+                    Terminal::instance().addLog("[MAPEDIT] group " + group.id +
+                        " type=" + group.type + " name=" + group.name +
+                        " primary=" + group.primaryKind + ":" + group.primaryId +
+                        " members=" + std::to_string(group.members.size()));
+                }
+                return;
+            }
             if (command == "add_player_spawn") {
                 if (!editor.active() && !editor.setActive(true)) return;
                 editor.addPlayerSpawn(args.size() >= 2 ? args[1]
@@ -582,6 +627,15 @@ void registerMapEditorCommands()
                     return;
                 }
                 editor.selectObject(args[1]);
+                return;
+            }
+            if (command == "select_child") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] select_child <id>");
+                    return;
+                }
+                editor.selectObjectChild(args[1]);
                 return;
             }
             if (command == "select_kind") {

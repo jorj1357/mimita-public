@@ -45,6 +45,8 @@ function mimita.world.raycast(player_id, max_distance_m) end
 mimita.npc = mimita.npc or {}
 function mimita.npc.request_goal(actor_id, goal) end
 function mimita.npc.clear_goal(actor_id) end
+function mimita.npc.set_move_input(actor_id, input) end
+function mimita.npc.clear_move_input(actor_id) end
 mimita.profile = mimita.profile or {}
 function mimita.profile.get(player_id) end
 function mimita.profile.grant(player_id, gold, xp, reason, source_event_id) end

@@ -1006,14 +1006,15 @@ void perfStopResourceWatchdog()
 // the same source because the Swap scope does not populate PerfTimes.swapTime.
 static double currentScopeSelfMs(const char* label) {
     double childMs[MAX_SCOPES_PER_FRAME] = {};
-    for (int i = 0; i < gPerfScopeCount; ++i) {
+    const int scopeCount = gPerfScopeCount;
+    for (int i = 0; i < scopeCount; ++i) {
         const PerfScopeCapture& scope = gPerfScopes[i];
-        if (scope.parentIndex >= 0 && scope.parentIndex < gPerfScopeCount)
+        if (scope.parentIndex >= 0 && scope.parentIndex < scopeCount)
             childMs[scope.parentIndex] +=
                 static_cast<double>(scope.cyclesInclusive) / 1000000.0;
     }
     double sum = 0.0;
-    for (int i = 0; i < gPerfScopeCount; ++i) {
+    for (int i = 0; i < scopeCount; ++i) {
         if (std::strcmp(gPerfScopes[i].label, label) != 0) continue;
         const double inclusive =
             static_cast<double>(gPerfScopes[i].cyclesInclusive) / 1000000.0;
@@ -1024,6 +1025,8 @@ static double currentScopeSelfMs(const char* label) {
 
 void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
 {
+    // Rule R-PERF-SCOPE-THREAD-01: aggregate one stable scope count.
+    const int scopeCount = gPerfScopeCount;
     gResourceWatchdogMainThreadId.store(GetCurrentThreadId(),
                                         std::memory_order_relaxed);
     gLastCompletedFrameNumber.store(static_cast<uint32_t>(frameNumber),
@@ -1039,13 +1042,13 @@ void perfCaptureFrame(double totalMs, double budgetMs, int frameNumber)
     // Aggregate scopes into a flat tree
     // First compute child sums to get self time
     double childSum[MAX_SCOPES_PER_FRAME] = {0.0};
-    for (int i = 0; i < gPerfScopeCount; ++i) {
-        if (gPerfScopes[i].parentIndex >= 0 && gPerfScopes[i].parentIndex < gPerfScopeCount) {
+    for (int i = 0; i < scopeCount; ++i) {
+        if (gPerfScopes[i].parentIndex >= 0 && gPerfScopes[i].parentIndex < scopeCount) {
             childSum[gPerfScopes[i].parentIndex] += (double)gPerfScopes[i].cyclesInclusive / 1000000.0;
         }
     }
 
-    for (int i = 0; i < gPerfScopeCount && frame.entryCount < MAX_BREAKDOWN_ENTRIES; ++i) {
+    for (int i = 0; i < scopeCount && frame.entryCount < MAX_BREAKDOWN_ENTRIES; ++i) {
         const PerfScopeCapture& cap = gPerfScopes[i];
         double inclMs = (double)cap.cyclesInclusive / 1000000.0;
         double selfMs = inclMs - childSum[i];

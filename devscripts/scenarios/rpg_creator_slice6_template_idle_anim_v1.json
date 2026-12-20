@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "id": "rpg_creator_slice6_template_idle_anim_v1",
+  "description": "3D RPG creator slice 6: author an NPC template and idle animation override through existing owners, spawn two stationary template instances with distinct IDs, update the template live (existing mode) and future-only (new spawns), verify dialogue, idle animation, and save the project.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "game_generation": 1399,
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "build_id": "2026-12-17T19:21:56.702508Z"
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "create",
+      "command": "mapeditor_create",
+      "args": [
+        "rpg_template_probe",
+        "RPG Template Probe"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "template_create",
+      "command": "npc_template",
+      "args": [
+        "create",
+        "village_guide_tpl",
+        "counter_terrorist",
+        "abusiveboy",
+        "mimita_sizing_6_idle_003"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "template_mode",
+      "command": "npc_template",
+      "args": [
+        "set",
+        "village_guide_tpl",
+        "update_mode",
+        "existing"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "anim_play",
+      "command": "anim_play",
+      "args": [
+        "mimita_sizing_6_idle_003",
+        "1"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "anim_part",
+      "command": "anim_part",
+      "args": [
+        "leftArm"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "anim_scrub",
+      "command": "anim_scrub",
+      "args": [
+        "15"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "anim_nudge",
+      "command": "anim_nudge",
+      "args": [
+        "rotation",
+        "x",
+        "20"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "anim_key",
+      "command": "anim_key",
+      "delay_ms_after": 300
+    },
+    {
+      "id": "anim_save",
+      "command": "anim_save",
+      "delay_ms_after": 500
+    },
+    {
+      "id": "script_save",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "rpg_template_probe",
+        "main",
+        "scripts/main.luau",
+        "--@bind\\sworld\\n--@capabilities\\sactor.spawn,interaction.add,interaction.on_activate,ui.announce\\nlocal\\sspawned=false\\nlocal\\sfunction\\sspawn_guide(name,x)\\nreturn\\smimita.actor.spawn({template=\"village_guide_tpl\",name=name,x=x,y=0,z=0.5,behavior=\"idle\"})\\nend\\nspawn_guide(\"Village Guide A\",3)\\nspawn_guide(\"Village Guide B\",-3)\\nmimita.interaction.add({x=0,y=0,z=1,radius=40,tag=\"guide_a\",label=\"Talk to Guide A\"})\\nmimita.interaction.on_activate(function(record)\\nif\\srecord.tag==\"guide_a\"\\sthen\\nmimita.ui.announce(\"Guide\\sA:\\sWelcome\\sto\\sour\\svillage!\",3.0)\\nif\\snot\\sspawned\\sthen\\nspawned=true\\nspawn_guide(\"Village Guide C\",0)\\nend\\nend\\nend)"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "save_initial",
+      "command": "mapeditor",
+      "args": [
+        "save"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "await_spawn",
+      "wait_for_event": "npc.template.spawned",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle_spawn",
+      "wait_seconds": 3
+    },
+    {
+      "id": "update_existing",
+      "command": "npc_template",
+      "args": [
+        "set",
+        "village_guide_tpl",
+        "appearance",
+        "goblin"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "await_applied",
+      "wait_for_event": "npc.template.applied",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "settle_applied",
+      "wait_seconds": 2
+    },
+    {
+      "id": "update_mode_future",
+      "command": "npc_template",
+      "args": [
+        "set",
+        "village_guide_tpl",
+        "update_mode",
+        "future"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "update_appearance_future",
+      "command": "npc_template",
+      "args": [
+        "set",
+        "village_guide_tpl",
+        "appearance",
+        "abusiveboy"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "settle_future",
+      "wait_seconds": 2
+    },
+    {
+      "id": "fire_interact",
+      "command": "luau_fire",
+      "args": [
+        "interact"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_activate",
+      "wait_for_event": "luau.interaction.activate",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "settle_spawn_third",
+      "wait_seconds": 2
+    },
+    {
+      "id": "save_live",
+      "command": "mapeditor",
+      "args": [
+        "save"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "leave_editor",
+      "command": "mapeditor",
+      "args": [
+        "0"
+      ],
+      "delay_ms_after": 700
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-CREATED",
+      "type": "event_present",
+      "event": "world-project.created",
+      "where": {
+        "project_id": "rpg_template_probe"
+      }
+    },
+    {
+      "id": "A-TEMPLATE-CREATED",
+      "type": "event_present",
+      "event": "npc.template.created",
+      "where": {
+        "template": "village_guide_tpl",
+        "revision": 1
+      }
+    },
+    {
+      "id": "A-TEMPLATE-MODE",
+      "type": "event_present",
+      "event": "npc.template.updated",
+      "where": {
+        "template": "village_guide_tpl",
+        "property": "update_mode",
+        "value": "existing",
+        "revision": 2
+      }
+    },
+    {
+      "id": "A-ANIM-SAVED",
+      "type": "event_present",
+      "event": "anim.editor.override.saved",
+      "where": {
+        "avatar": "abusiveboy",
+        "clip": "mimita_sizing_6_idle_003"
+      }
+    },
+    {
+      "id": "A-SCRIPT-SAVED",
+      "type": "event_present",
+      "event": "code_editor.script.document.persisted",
+      "where": {
+        "world_id": "rpg_template_probe",
+        "script_id": "main"
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "rpg_template_probe"
+      }
+    },
+    {
+      "id": "A-TEMPLATE-SPAWNED",
+      "type": "event_count_at_least",
+      "event": "npc.template.spawned",
+      "minimum": 2
+    },
+    {
+      "id": "A-SPAWN-REV2",
+      "type": "event_present",
+      "event": "luau.actor.spawn",
+      "where": {
+        "template": "village_guide_tpl",
+        "template_revision": 2,
+        "avatar": "abusiveboy",
+        "behavior": "idle"
+      }
+    },
+    {
+      "id": "A-ANIM-OVERRIDE-APPLIED",
+      "type": "event_present",
+      "event": "anim.override.applied",
+      "where": {
+        "avatar": "abusiveboy",
+        "clip": "mimita_sizing_6_idle_003"
+      }
+    },
+    {
+      "id": "A-NPC-IDLE-CLIP",
+      "type": "event_present",
+      "event": "anim.npc.ticklocked",
+      "where": {
+        "avatar": "abusiveboy",
+        "clip": "mimita_sizing_6_idle_003"
+      }
+    },
+    {
+      "id": "A-EXISTING-APPLIED",
+      "type": "event_count_at_least",
+      "event": "npc.template.applied",
+      "where": {
+        "template": "village_guide_tpl",
+        "mode": "existing",
+        "revision": 3,
+        "avatar": "goblin"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-EXISTING-ACTOR-100",
+      "type": "event_present",
+      "event": "npc.template.applied",
+      "where": {
+        "actor": 100,
+        "template": "village_guide_tpl",
+        "mode": "existing",
+        "revision": 3,
+        "avatar": "goblin"
+      }
+    },
+    {
+      "id": "A-EXISTING-ACTOR-101",
+      "type": "event_present",
+      "event": "npc.template.applied",
+      "where": {
+        "actor": 101,
+        "template": "village_guide_tpl",
+        "mode": "existing",
+        "revision": 3,
+        "avatar": "goblin"
+      }
+    },
+    {
+      "id": "A-FUTURE-MODE",
+      "type": "event_present",
+      "event": "npc.template.updated",
+      "where": {
+        "template": "village_guide_tpl",
+        "property": "update_mode",
+        "value": "future",
+        "revision": 4
+      }
+    },
+    {
+      "id": "A-FUTURE-APPEARANCE",
+      "type": "event_present",
+      "event": "npc.template.updated",
+      "where": {
+        "template": "village_guide_tpl",
+        "property": "appearance",
+        "value": "abusiveboy",
+        "revision": 5
+      }
+    },
+    {
+      "id": "A-THIRD-SPAWN-REV5",
+      "type": "event_present",
+      "event": "luau.actor.spawn",
+      "where": {
+        "actor": 102,
+        "template": "village_guide_tpl",
+        "template_revision": 5,
+        "avatar": "abusiveboy",
+        "behavior": "idle"
+      }
+    },
+    {
+      "id": "A-SPAWN-COUNT",
+      "type": "event_count_at_least",
+      "event": "luau.actor.spawn",
+      "minimum": 3
+    },
+    {
+      "id": "A-ACTIVATED",
+      "type": "event_count_at_least",
+      "event": "luau.interaction.activate",
+      "minimum": 1
+    },
+    {
+      "id": "A-DIALOGUE",
+      "type": "event_count_at_least",
+      "event": "vehicle.ui.announce",
+      "minimum": 1
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-DENIED",
+      "type": "event_absent",
+      "event": "luau.api.denied"
+    },
+    {
+      "id": "A-NO-AUTHORITY",
+      "type": "event_absent",
+      "event": "luau.authority.attempt"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

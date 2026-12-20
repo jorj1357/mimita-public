@@ -1,0 +1,41 @@
+{
+  "command": [
+    "rg",
+    "-n",
+    "-i",
+    "--no-heading",
+    "--color",
+    "never",
+    "--glob",
+    "!*.min.js",
+    "--glob",
+    "!*.lock",
+    "--glob",
+    "!*.svg",
+    "--glob",
+    "!*.jsonl",
+    "-e",
+    "(?:\\.mproj)|(?:creatorProjectCreate)|(?:creatorProjectOpen)|(?:MimitaProjectCatalog::list)|(?:WorldProjectScriptDocument)|(?:WorldProjectDependency)|(?:WorldProjectStore::saveVersion)|(?:WorldProjectStore::migrateFormat1)|(?:serverScriptService)|(?:MimitaProjectCatalog)|(?:mapEditor.*active)|(?:mLooking)|(?:MapEditor::handleScroll)|(?:MapEditor::setCameraSpeedMultiplier)|(?:MapEditor::focusSelection)|(?:MapEditor::rayFromCursor)|(?:orthographic)|(?:MapEditor::setGridVisible)|(?:MapEditor::renderWorld)|(?:mPlaytest.camera)|(?:hostFramebufferSize)|(?:MapEditor::pickAtCursor)|(?:rotationEuler)|(?:MapEditor::selectOnly)|(?:MapEditor::toggleSelection)|(?:payload->shift)|(?:outlinerRowAt)|(?:box_select)|(?:EditorObjectKind)|(?:R-MAP-EDITOR-SELECTION-01)|(?:R-MAP-EDITOR-FACES-01)|(?:edge selection)|(?:vertex selection)|(?:selection cycling)|(?:MapEditor::clearSelection)|(?:MapEditor::collectEditorObjects)|(?:MapEditor::setMapTool)|(?:MapEditor::updateGizmoDrag)|(?:MapEditor::beginGizmoDrag)|(?:MapEditor::renderMapGizmo)|(?:GLFW_KEY_1)|(?:MapEditor::mapGizmoFrame)|(?:MapEditor::selectionCenter)|(?:MapEditor::applySnap)|(?:MapEditor::rayEditorSurface)|(?:MapEditor::findVertexSnap)|(?:mapEditorEffectiveSnap)|(?:GLFW_KEY_LEFT_CONTROL)|(?:beginGizmoDrag\\(.*alt)|(?:MapEditor::copySelection)|(?:MapEditor::pasteClipboard)|(?:MapEditor::undo)|(?:MapEditor::redo)|(?:R-MAP-EDITOR-EXPLORER-01)|(?:AuthoredBlock)|(?:MapEditor::addMonsterVolume)|(?:MapEditor::openContextMenu)|(?:MapEditor::addEntity)|(?:MapEditor::setSelectedName)|(?:MapEditor::duplicateSelection)|(?:MapEditor::deleteSelection)|(?:ChunkPart)|(?:EditorObjectRef)|(?:propertyRevision)|(?:creative-property)|(?:struct AuthoredBlock)|(?:MapEditor::setSelectedSurfaceColor)|(?:R-MAP-EDITOR-NUMERIC-01)|(?:MapEditor::setSelectedSize)|(?:scale_step)|(?:tooltip)|(?:MapEditor::pushUndo)|(?:faceMaterials)|(?:MapEditor::handleTextKey)|(?:glm::vec3)|(?:MapEditor::addBlock)|(?:R-MAP-EDITOR-PART-PLACEMENT-01)|(?:MapEditor::setObjectPosition)|(?:MapEditor::setObjectRotation)|(?:MapEditor::setObjectScale)|(?:MapEditor::setSelectedBlockShape)|(?:blockTransform)|(?:MapEditor::setSelectedAnchored)|(?:MapEditor::setSelectedCollision)|(?:MapEditor::setSelectedVisible)|(?:MapEditor::setSelectedChunkPartMaterial)|(?:MapEditor::openMaterialPicker)|(?:MaterialConfig)|(?:density)|(?:MapEditor::setSelectedChunkPartUvScale)|(?:R-MAP-EDITOR-TEXTURE-01)|(?:WorldProjectDependencyLicense)|(?:MapEditor::setSelectedOpacity)|(?:R-MAP-EDITOR-COMPOSITE-01)|(?:PhysicalEntity)|(?:api_part_set_physics)|(?:friction)|(?:restitution)|(?:MapEditor::flushCollisionNow)|(?:continuous collision)|(?:api_part_impulse)|(?:angularVelocity)|(?:api_trigger_on_touch)|(?:api_actor_apply_damage)|(?:destructible)|(?:heatAmount)|(?:debris)|(?:impactSound)|(?:Attachment)|(?:localAnchorA)|(?:ConstraintType::Rope)|(?:ConstraintType::Rod)|(?:ConstraintType::Spring)|(?:ConstraintType::Hinge)|(?:motorEnabled)|(?:weld)|(?:registerConstraintCommands)|(?:constraint-debug)|(?:constraint.*edit)|(?:removeConstraint)|(?:constraint.*serializ)|(?:mimita.constraint)|(?:reloadRuntime)|(?:persistProjectScriptDocument)|(?:LuauCodeEditor)|(?:luau.script.stopped)|(?:luau.script.reloaded)|(?:code_editor.live_reload.rejected)|(?:maximumSafepoints)|(?:api_entity_spawn_part)|(?:isHealingPool)|(?:api_on_tick)|(?:serverHz)|(?:requireServer)|(?:packet-luau)|(?:api_profile_save)|(?:requireCapability)|(?:remote_safe)|(?:api_actor_heal)|(?:api_actor_spawn)|(?:api_ui_announce)|(?:api_actor_get_state)|(?:actorPreset)|(?:cloneActor)|(?:api_profile_items)|(?:api_npc_request_goal)|(?:api_npc_set_behavior)|(?:personality)|(?:revenge)|(?:actor-chat)|(?:leaderboard)|(?:MapEditor::setAnimationOpen)|(?:api_actor_remove)|(?:respawn)|(?:AnimationEditState)|(?:MapEditor::animationSelectPart)|(?:MapEditor::animationNudge)|(?:MapEditor::ensureAnimationKeyAtTick)|(?:MapEditor::renderAnimationEditSection)|(?:MapEditor::animationScrub)|(?:MapEditor::playAnimationClip)|(?:MapEditor::animationPlay)|(?:MapEditor::cycleAnimationInterp)|(?:animation event)|(?:animation.*blend)|(?:MapEditor::saveAnimationOverride)|(?:animation.*export)|(?:mimita.animation)|(?:animation.*replic)|(?:struct TimelineDocument)|(?:struct Rational)|(?:struct TimelineTrack)|(?:struct TimelineClip)|(?:creative-timeline)|(?:struct DiscreteEvent)|(?:TimelineViewState)|(?:struct TimelineSelection)|(?:creative-kernel)|(?:TimelineDocument)|(?:TimeDomain)|(?:MapEditor::playTest)|(?:MapEditor::returnFromPlayTest)|(?:MapEditor::setFreezeWorld)|(?:single.step)|(?:PlaytestSnapshot)|(?:startListenServer)|(?:startupNpcsEnabled)|(?:apply.*playtest)|(?:MapEditor::save)|(?:MapEditor::autosave)|(?:WorldProjectDraft)|(?:writeAtomic)|(?:MapEditor::dirty)|(?:WorldProjectStore::writeWorking)|(?:WorldProjectStore::importPackage)|(?:WorldProjectStore::exportPackage)|(?:MapEditor::reload)|(?:WorldEditSession::submit)|(?:WorldEditSession::snapshot)|(?:WorldEditSession::authorized)|(?:WorldEditSession::propertyRevision)|(?:selection.*presence)|(?:editor.*presence)|(?:WorldEditSession::submitUndo)|(?:WorldEditAccepted)|(?:WorldEditSession::replay)|(?:world-gltf-loader)|(?:\\.obj)|(?:\\.fbx)|(?:\\.png)|(?:import.*format)|(?:asset.*export)|(?:scriptTreeHash)",
+    "src",
+    "config",
+    "docs"
+  ],
+  "exit_code": 0,
+  "stderr": "",
+  "positive_control_command": [
+    "rg",
+    "-n",
+    "-F",
+    "MapEditor::addBlock",
+    "src",
+    "config",
+    "docs"
+  ],
+  "positive_control_exit": 0,
+  "positive_control_hits": 2,
+  "positive_control_samples": [
+    "src\\mapeditor\\map-editor.cpp:8295:std::string MapEditor::addBlock(const std::string& id,",
+    "docs\\changelog\\2026-11-18\\20261118_090144-map-editor-rmb-look-input.md:40:- `Authored blocks` documents map-level box blocks. `Chunk primitive authoring` documents `Add Block` plus the `wall` chunk-part kind. Existing `MapEditor::addBlock` creates a 2 m box in front of the camera; it can be resized using the shared size editing controls. No random-texture authoring control or authored-block random texture data exists in the inspected editor path. The random-texture request needs a defined texture source/selection behavior before extending the data model."
+  ],
+  "note": "Counts are matching lines per root for each case-insensitive expression, not proof of implementation; rg default ignore rules apply. First 12 samples/root, not exhaustive results. Broad matches require manual confirmation."
+}

@@ -127,10 +127,14 @@
     },
     "ammoText": {
       "type": "text",
-      "x": 960, "y": 950, "width": 320, "height": 24,
-      "fontSize": 0.4,
+      // "x": 960, "y": 950, "width": 320, "height": 24,
+      // "x": 960, "y": 570, "width": 120, "height": 6,
+      "x": 960, "y": 930, "width": 420, "height": 36,
+      // "fontSize": 0.1,
+      "fontSize": 0.8,
       "textAlign": "center",
       "textColor": [1.0, 1.0, 1.0, 0.1]
+      // "textColor": [0.3, 0.3, 0.3, 1.0]
     },
     "ammoColorFull": { "type": "text", "x": 0, "y": 0, "text": "", "fontSize": 0.28, "textColor": [1, 1, 1, 1] },
     "ammoColorLowA": { "type": "text", "x": 0, "y": 0, "text": "", "fontSize": 0.28, "textColor": [1, 1, 1, 1] },

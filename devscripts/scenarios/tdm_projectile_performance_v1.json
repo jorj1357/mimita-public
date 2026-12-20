@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "id": "tdm_projectile_performance_v1",
+  "description": "Measure live TDM timing and pose behavior with the client under AI control. Isolated run; short smoke test of timing budgets. Startup/loading setup is excluded from experiment timing assertions.",
+  "launch": {
+    "profile": "tdm-projectile-performance",
+    "launch_mode": 41,
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "visibility": "visible",
+    "visible_reason": "User requested a visible AI-controlled gameplay run"
+  },
+  "setup": [
+    {
+      "id": "wait_active",
+      "wait_for_event": "network.mode.start",
+      "where": {
+        "stage": "active"
+      },
+      "timeout_seconds": 150
+    },
+    {
+      "id": "enable_ai",
+      "command": "player_control",
+      "args": [
+        "ai"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "observe",
+      "wait_seconds": 60
+    },
+    {
+      "id": "restore_human",
+      "command": "player_control",
+      "args": [
+        "human"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "id": "control_mode_recorded",
+      "type": "event_count_at_least",
+      "event": "player.control.mode",
+      "minimum": 2
+    },
+    {
+      "id": "ai_actions_present",
+      "type": "event_count_at_least",
+      "event": "player.ai.action",
+      "minimum": 1
+    },
+    {
+      "id": "npc_shots_present",
+      "type": "event_count_at_least",
+      "event": "npc.shot",
+      "minimum": 10,
+      "scope": "experiment"
+    },
+    {
+      "id": "npc_projectile_created_present",
+      "type": "event_present",
+      "event": "npc.projectile-created",
+      "scope": "experiment"
+    },
+    {
+      "id": "pose_step_evidence_present",
+      "type": "event_present",
+      "event": "anim.pose.step.check"
+    },
+    {
+      "id": "client_frame_gate_present",
+      "type": "event_present",
+      "event": "client.frame.gate"
+    },
+    {
+      "id": "server_tick_window_present",
+      "type": "event_present",
+      "event": "performance.server-tick-window"
+    },
+    {
+      "id": "client_frame_max_within_2x_gate",
+      "type": "event_field_all_at_most",
+      "event": "client.frame.gate",
+      "field": "max_ms",
+      "value": 8.334,
+      "scope": "experiment"
+    },
+    {
+      "id": "server_no_tick_over_100ms",
+      "type": "event_field_all_at_most",
+      "event": "performance.server-tick-window",
+      "field": "over_100ms_count",
+      "value": 0,
+      "scope": "experiment"
+    },
+    {
+      "id": "server_no_tick_over_16667ms",
+      "type": "event_field_all_at_most",
+      "event": "performance.server-tick-window",
+      "field": "over_16667ms_count",
+      "value": 0,
+      "scope": "experiment"
+    },
+    {
+      "id": "server_rate_at_least_59_9hz",
+      "type": "event_field_all_at_least",
+      "event": "server.tick.rate",
+      "field": "hz",
+      "value": 59.9,
+      "scope": "experiment"
+    },
+    {
+      "id": "no_reliable_delivery_degraded",
+      "type": "event_absent",
+      "event": "network.server.reliable-event.delivery-degraded",
+      "scope": "experiment"
+    },
+    {
+      "id": "no_direct_bullet_wall_pass_mislabeled_deathball",
+      "type": "event_field_count_at_most",
+      "event": "deathball.wall-pass",
+      "field": "weapon",
+      "equals": "projectile_shotgun",
+      "maximum": 0,
+      "scope": "experiment"
+    },
+    {
+      "id": "no_important_direct_bullet_client_spawn_log_spam",
+      "type": "event_field_count_at_most",
+      "event": "GRENADE_CLIENT_SPAWN",
+      "field": "weapon",
+      "equals": "projectile_rifle",
+      "maximum": 0,
+      "scope": "experiment"
+    },
+    {
+      "id": "no_pose_tick_pair_mismatch",
+      "type": "event_absent",
+      "event": "anim.pose.tick_pair_mismatch",
+      "scope": "experiment"
+    },
+    {
+      "id": "no_arm_oscillation",
+      "type": "event_absent",
+      "event": "anim.arm.oscillation",
+      "scope": "experiment"
+    }
+  ],
+  "timeout_seconds": 300
+}

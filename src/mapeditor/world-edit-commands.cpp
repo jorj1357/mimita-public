@@ -13,6 +13,7 @@
 #include "devtools/terminal.h"
 #include "gamemode/map-edit-applier.h"
 #include "gamemode/map-config.h"
+#include "npc/npc-template-runtime.h"
 #include "worldproject/world-edit-session.h"
 #include "creative/creative-kernel.h"
 
@@ -736,6 +737,138 @@ void registerWorldEditCommands()
             }
 
             log("[WORLDEDIT] unknown command: " + command);
+        }
+    });
+
+    // R-NPC-TEMPLATE-UPDATE-01: authored NPC templates are map-config
+    // NpcPresets. This command creates/updates them on the live map document and
+    // publishes the new revision to the runtime mirror for existing/new spawns.
+    Terminal::instance().registerCommand({
+        "npc_template",
+        "Author or update a reusable NPC template (map NpcPreset)",
+        "npc_template <create <id> <role_id> [avatar] [animation]|set <id> <role_id|appearance|animation|movement_profile|weapon_set|update_mode|enabled> <value...>|list|show <id>>",
+        [](const std::vector<std::string>& args) {
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            if (args.empty() || args[0] == "list") {
+                for (const NpcPreset& preset : registry.npcPresets()) {
+                    log("[NPC_TEMPLATE] id=" + preset.id +
+                        " role=" + preset.roleId +
+                        " avatar=" + preset.appearance +
+                        " animation=" + preset.animation +
+                        " mode=" + preset.updateMode +
+                        " revision=" + std::to_string(preset.revision) +
+                        " enabled=" + (preset.enabled ? "1" : "0"));
+                }
+                if (registry.npcPresets().empty())
+                    log("[NPC_TEMPLATE] no templates in current map");
+                return;
+            }
+            if (args[0] == "show" && args.size() >= 2) {
+                for (const NpcPreset& preset : registry.npcPresets()) {
+                    if (preset.id != args[1]) continue;
+                    log("[NPC_TEMPLATE] " + nlohmann::json{
+                        {"id", preset.id}, {"role_id", preset.roleId},
+                        {"movement_profile", preset.movementProfile},
+                        {"weapon_set", preset.weaponSet},
+                        {"appearance", preset.appearance},
+                        {"animation", preset.animation},
+                        {"update_mode", preset.updateMode},
+                        {"revision", preset.revision},
+                        {"enabled", preset.enabled}}.dump());
+                    return;
+                }
+                log("[NPC_TEMPLATE] missing " + args[1]);
+                return;
+            }
+            if (args[0] == "create") {
+                if (args.size() < 3) {
+                    log("[NPC_TEMPLATE] create <id> <role_id> [avatar] [animation]");
+                    return;
+                }
+                const std::string& id = args[1];
+                for (const NpcPreset& existing : registry.npcPresets()) {
+                    if (existing.id == id) {
+                        log("[NPC_TEMPLATE] already exists: " + id);
+                        return;
+                    }
+                }
+                NpcPreset preset;
+                preset.id = id;
+                preset.roleId = args[2];
+                preset.appearance = args.size() >= 4 ? args[3] : std::string();
+                preset.animation = args.size() >= 5 ? args[4] : std::string();
+                preset.revision = 1;
+                preset.updateMode = "future";
+                preset.enabled = true;
+                registry.npcPresetsMutable().push_back(preset);
+                registry.markChanged();
+                MimitaNpcTemplate::upsertTemplate(preset);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "npc.template.created", id,
+                    "authored NPC template created in the current map document", 0,
+                    {{"template", preset.id}, {"role_id", preset.roleId},
+                     {"avatar", preset.appearance},
+                     {"animation", preset.animation},
+                     {"update_mode", preset.updateMode},
+                     {"revision", preset.revision}},
+                    __FILE__, __LINE__, __func__);
+                log("[NPC_TEMPLATE] created " + id + " rev=1 mode=future");
+                return;
+            }
+            if (args[0] == "set") {
+                if (args.size() < 4) {
+                    log("[NPC_TEMPLATE] set <id> <property> <value...>");
+                    return;
+                }
+                NpcPreset* preset = nullptr;
+                for (NpcPreset& candidate : registry.npcPresetsMutable()) {
+                    if (candidate.id == args[1]) { preset = &candidate; break; }
+                }
+                if (!preset) {
+                    log("[NPC_TEMPLATE] missing " + args[1]);
+                    return;
+                }
+                std::string value = args[3];
+                for (std::size_t i = 4; i < args.size(); ++i)
+                    value += " " + args[i];
+                const std::string property = args[2];
+                const NpcPreset before = *preset;
+                if (property == "role_id") preset->roleId = value;
+                else if (property == "appearance") preset->appearance = value;
+                else if (property == "animation") preset->animation = value;
+                else if (property == "movement_profile") preset->movementProfile = value;
+                else if (property == "weapon_set") preset->weaponSet = value;
+                else if (property == "update_mode") {
+                    if (value != "existing" && value != "future") {
+                        log("[NPC_TEMPLATE] update_mode must be existing or future");
+                        return;
+                    }
+                    preset->updateMode = value;
+                } else if (property == "enabled") {
+                    preset->enabled = value == "1" || value == "true";
+                } else {
+                    log("[NPC_TEMPLATE] unknown property " + property);
+                    return;
+                }
+                preset->revision = std::max(1, preset->revision) + 1;
+                registry.markChanged();
+                MimitaNpcTemplate::upsertTemplate(*preset);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "npc.template.updated", preset->id,
+                    "authored NPC template revision updated", 0,
+                    {{"template", preset->id}, {"property", property},
+                     {"value", value}, {"update_mode", preset->updateMode},
+                     {"from_revision", before.revision},
+                     {"revision", preset->revision}},
+                    __FILE__, __LINE__, __func__);
+                log("[NPC_TEMPLATE] updated " + preset->id + " " + property +
+                    "=" + value + " rev=" + std::to_string(preset->revision) +
+                    " mode=" + preset->updateMode);
+                return;
+            }
+            log("[NPC_TEMPLATE] unknown command " + args[0]);
         }
     });
 }
