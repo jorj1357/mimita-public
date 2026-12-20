@@ -1,0 +1,178 @@
+{
+  "phase": "mutation",
+  "started_utc": "2026-12-20T06:55:27.229Z",
+  "edits": [
+    {
+      "step": "restore_after_mutation",
+      "at": "2026-12-20T06:55:58.159Z",
+      "to_hash": "e17af24f30e8b3cea8264eeb92127600e6f4a098d2b8e4df9f4a92d501a2da59"
+    }
+  ],
+  "run_id": "20261220_065528",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-20\\20261220_065528",
+  "build_identity": {
+    "run_id": "20261220_065528",
+    "build_id": "2026-12-19T19:36:28.782358Z:00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "artifact_id": "2026-12-19T19:36:28.782358Z",
+    "source_generation": 7,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-19T19-36-28.782358Z\\mimita.exe",
+    "executable_sha256": "00ee343b40cb22a54c0538bcb0f6114976fcbdc14685e64574cc1b49acffd6f7",
+    "game_generation": 1410,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1410\\game-g1410.dll",
+    "game_dll_sha256": "85126b03138b881f4d865eb7dc75bf8441cc979d72ec6da8139a8bc92b59afb2",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1410,
+      "pinned_exe": true,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "npc-luau-move-proof",
+    "launch_mode": "31",
+    "mode": "tdm npc elite",
+    "map": "atdm"
+  },
+  "server_journal": "C:\\mimita-v9\\logs\\2026-12-20\\20261220_065528\\server-01\\events.jsonl",
+  "client_journal": "C:\\mimita-v9\\logs\\2026-12-20\\20261220_065528\\client-01\\events.jsonl",
+  "policy_sources": {
+    "v1": "a62d7b4c4f4472f2fcbdf86bd1e96e32a6a557a325be2382ff9c2bb9f5168568",
+    "v2": "8c1fa8400ccd2dd6bc4fc881e8682dacebe0f61c8a286405cea2abac18008ea5",
+    "v3": "e17af24f30e8b3cea8264eeb92127600e6f4a098d2b8e4df9f4a92d501a2da59",
+    "invalid": "222147846d3c5bc76f66f4432979f96551e179e7b7e73766607148eae0d553c0",
+    "mutation": "b0a84ba08074f446c781edaa82cc863b908b64d3001d741a14b495679e7d8756"
+  },
+  "finished_utc": "2026-12-20T06:56:00.514Z",
+  "journal_bytes": 1751672,
+  "assertions": [
+    {
+      "id": "NPCMOVE-LOAD-01",
+      "passed": true,
+      "expected": "luau.script.loaded script_id=npc-move-policy source_hash=b0a84ba08074",
+      "actual": "loaded",
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-INPUT-01",
+      "passed": true,
+      "expected": "accepted luau.world.npc_move_input with decision_id/source_hash/actor",
+      "actual": {
+        "decision_id": 7,
+        "actor": 200000,
+        "request": [
+          0.0,
+          0.0
+        ],
+        "jump": false,
+        "dash": false
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-APPLIED-01",
+      "passed": true,
+      "expected": "npc.move-input.applied with same decision_id and actor",
+      "actual": {
+        "decision_id": 7,
+        "actor": 200000,
+        "tick": 768,
+        "pos": [
+          -6.533501625061035,
+          -111.38247680664062,
+          283.0187683105469
+        ],
+        "velocity": [
+          40.0,
+          0.0,
+          0.0
+        ]
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-MOVE-01",
+      "passed": false,
+      "expected": "actual displacement follows authored direction by >= 4.0 units",
+      "actual": {
+        "decision_id": 7,
+        "outcome": "replaced",
+        "request": [
+          0.0,
+          0.0
+        ],
+        "net_displacement": [
+          -0.7899699211120605,
+          -5.071563720703125
+        ],
+        "dot_with_request": 0.0,
+        "applied_ticks": 21,
+        "path_distance_units": 53.53144836425781,
+        "start_pos": [
+          -6.533501625061035,
+          -111.38247680664062,
+          283.0187683105469
+        ],
+        "end_pos": [
+          -7.323471546173096,
+          -116.45404052734375,
+          282.9208984375
+        ],
+        "tick": 815
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-MUTATION-MOVE-01",
+      "passed": true,
+      "expected": "mutation decision 7 produces >= 4.0 units of displacement",
+      "actual": {
+        "decision_id": 7,
+        "net_displacement": [
+          -0.7899699211120605,
+          -5.071563720703125
+        ],
+        "magnitude": 5.13,
+        "applied_ticks": 21,
+        "note": "deliberate zero-movement policy mutation; expected FAIL"
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-MUTATION-RESTORE-01",
+      "passed": true,
+      "expected": "restored valid H3 policy reloads after mutation",
+      "actual": {
+        "from_hash": "b0a84ba08074f446c781edaa82cc863b908b64d3001d741a14b495679e7d8756",
+        "to_hash": "e17af24f30e8b3cea8264eeb92127600e6f4a098d2b8e4df9f4a92d501a2da59"
+      },
+      "detail": ""
+    },
+    {
+      "id": "NPCMOVE-MUTATION-RESTORE-02",
+      "passed": true,
+      "expected": "restored H3 decision applies and moves in authored direction",
+      "actual": {
+        "decision_id": 9,
+        "outcome": "replaced",
+        "request": [
+          -1.0,
+          0.0
+        ],
+        "net_displacement": [
+          -11.888059616088867,
+          2.3868179321289062
+        ],
+        "dot_with_request": 11.89,
+        "applied_ticks": 56,
+        "tick": 917
+      },
+      "detail": ""
+    }
+  ],
+  "verdict": "FAIL"
+}

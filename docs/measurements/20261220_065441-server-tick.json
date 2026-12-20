@@ -1,0 +1,28 @@
+## measurement identity
+
+- run: `20261220_065441`
+- game generation: `1410` (dll `85126b03138b`)
+- mode/map/profile: `tdm npc elite` / `atdm` / `npc-luau-move-proof`
+- run dir: `C:\mimita-v9\logs\2026-12-20\20261220_065441`
+- journals:
+  - `C:\mimita-v9\logs\2026-12-20\20261220_065441\client-01\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-20\20261220_065441\dev-loop\events.jsonl`
+  - `C:\mimita-v9\logs\2026-12-20\20261220_065441\server-01\events.jsonl`
+
+## event counts
+
+| event | rows |
+|---|---:|
+| `performance.server-tick-window` | 24 |
+| `performance.server-tick-stall` | 3 |
+
+## numeric fields
+
+| event | field | unit | n | min | mean | p50 | p95 | max | sum |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `performance.server-tick-window` | `npc_max_ms` | ms | 24 | 2.808 | 290.404 | 26.576 | 211.826 | 6122.509 | 6969.689 |
+| `performance.server-tick-window` | `snapshot_max_ms` | ms | 24 | 0.737 | 5.120 | 3.686 | 9.865 | 25.725 | 122.872 |
+| `performance.server-tick-window` | `total_avg_ms` | ms | 24 | 1.101 | 12.219 | 5.093 | 13.590 | 154.420 | 293.263 |
+| `performance.server-tick-window` | `total_max_ms` | ms | 24 | 3.331 | 293.997 | 29.009 | 212.725 | 6124.725 | 7055.937 |
+| `performance.server-tick-window` | `total_p95_ms` | ms | 24 | 2.063 | 16.081 | 11.148 | 34.718 | 40.916 | 385.952 |
+

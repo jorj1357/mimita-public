@@ -2,6 +2,20 @@
 
 Status: execution checklist. Implementation and live acceptance remain open.
 
+## Status 2026-12-20 (agent `npc-luau-migration`)
+
+Movement-input slice `R-NPC-MOVE-01` is proven on generation 1410:
+`npc.set_move_input`/`npc.clear_move_input` attach raw server-Luau movement
+input to living NPC 200000 without behavior presets; live external edit changes
+the actual net displacement direction while the same actor stays alive; invalid
+syntax is rejected and the old revision keeps moving; repaired revision
+reloads; wrong-direction mutation fails the displacement assertion and restore
+passes. Evidence: `docs/measurements/20261220-npc-luau-move-gate1-summary.md`,
+runs `20261220_065441` (positive) and `20261220_065639` (mutation). Known gaps:
+one `luau.tick.budget_exceeded` at tick 960 (8 ms vs 4 ms during reload),
+native pre-boundary policy evaluation still runs until phase-4 removal,
+adoption visibility, clean in-experiment tick measurement.
+
 ## Status 2026-12-19 (agent `npc-luau-migration`)
 
 Gate 1 for the first **navigation slice** (`R-NPC-GOAL-01`) is proven on

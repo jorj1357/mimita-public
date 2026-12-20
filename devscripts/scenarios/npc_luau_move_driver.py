@@ -37,8 +37,10 @@ def move_policy_source(tag, mode):
         phases = "{ { x = 1, y = 0 }, { x = 0, y = 1 } }"
     elif mode == "v2":
         phases = "{ { x = -1, y = 0, dash = true }, { x = 0, y = -1, jump = true } }"
-    elif mode == "zero":
-        phases = "{ { x = 0, y = 0 } }"
+    elif mode == "wrong":
+        # Deliberately wrong-direction policy mutation: moves +x while the
+        # accepted movement policy expects the reversed (-x) direction.
+        phases = "{ { x = 1, y = 0 } }"
     else:
         raise ValueError(mode)
     return f"""-- @bind world
@@ -311,7 +313,7 @@ def main():
     v2 = move_policy_source("v2-west-south-dash-jump", "v2")
     v3 = move_policy_source("v3-restored-west-south", "v2")
     vbad = v2.replace("local PHASE_SECONDS = 1.5", "local PHASE_SECONDS = = 1.5", 1)
-    vmut = move_policy_source("mut-zero-move", "zero")
+    vmut = move_policy_source("mut-wrong-direction", "wrong")
     h1, h2, h3, hbad, hmut = (sha256_text(x) for x in (v1, v2, v3, vbad, vmut))
 
     initial, initial_hash = (v1, h1) if args.phase == "positive" else (vmut, hmut)
@@ -546,18 +548,21 @@ def main():
                    {"actor": actor, "spawn_resolved_rows": len(spawns),
                     "respawn_rows": len(respawns)})
         else:
-            # Mutation phase: the zero-movement policy must NOT produce the
-            # expected authored-direction displacement; assertion fails as
-            # designed, then restore passes.
+            # Mutation phase: the wrong-direction policy (+x) must NOT produce
+            # the expected authored -x displacement; assertion fails as
+            # designed, then the restored -x policy passes.
             if first and first["outcome"] is not None:
                 nx, ny, _ = net_of(first["outcome"])
-                mag = (nx * nx + ny * ny) ** 0.5
-                record("NPCMOVE-MUTATION-MOVE-01", mag >= MIN_MOVE_UNITS,
-                       f"mutation decision {first['decision_id']} produces >= {MIN_MOVE_UNITS} units of displacement",
+                reversed_dot = -nx  # dot(net, expected -x) for unit -x
+                record("NPCMOVE-MUTATION-MOVE-01",
+                       reversed_dot >= MIN_MOVE_UNITS,
+                       f"mutation decision {first['decision_id']} produces >= {MIN_MOVE_UNITS} units in the authored -x direction",
                        {"decision_id": first["decision_id"],
-                        "net_displacement": [nx, ny], "magnitude": round(mag, 2),
+                        "net_displacement": [nx, ny],
+                        "expected_direction": [-1.0, 0.0],
+                        "dot_with_expected": round(reversed_dot, 2),
                         "applied_ticks": f(first["outcome"]).get("applied_ticks"),
-                        "note": "deliberate zero-movement policy mutation; expected FAIL"})
+                        "note": "deliberate wrong-direction policy mutation (+x); expected FAIL"})
             else:
                 record("NPCMOVE-MUTATION-MOVE-01", False, "mutation outcome", "timeout")
             t_rep = now_utc()
