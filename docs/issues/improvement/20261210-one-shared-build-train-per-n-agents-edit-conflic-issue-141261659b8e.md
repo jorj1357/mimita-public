@@ -109,3 +109,15 @@ Source reference: `codex-ai-workflow-review-20261219`
 ### 2026-12-19T20:16:14.128Z — codex-ai-workflow-review
 
 Review of ai-workflow.md: the user draft captures the target, including immutable builds and visible proof. Clarify readiness scope (only included participants, bounded batching), snapshot identity and later edits, semantic overlap resolution, bounded automatic repair, and human acceptance. Existing agent-build-queue R-BUILD-TRAIN-01 is draft; agent-train.py records hashes and queue_train_build checks live hashes, while game_build.py has per-attempt source snapshots. End-to-end dispatch, ownership and proof remain to be verified. Keep target contract separate from dated implementation gaps.
+
+## Agent suggestion
+
+### 2026-12-20T21:37:01.571Z — updater-stage1-impl
+
+Stage 1 updater queue blockage 2026-12-20T21:18:33Z: approved request build-request-44fea30ba597 (updater game-side hooks; paths src/update/*, src/gui/menus/main-menu.cpp, src/engine/engine-tick*.cpp, src/gui/gui-main.cpp, src/input/input-commands.cpp, src/game/game-input-module.cpp, src/main.cpp) remains queued with wait_reason queued_behind:build-request-2dadb16806a3. Active build-request-2dadb16806a3 (agent opencode-editor-objects) has been game_building in attempt game-dll-20261220T211833318041Z-bf5bf7 since 21:18:33Z for generation 1437; observer checked through 21:36:32Z (~18 min). No failure yet; launcher rebuild request build-request-4d96d17566f5 also waiting. Evidence: dev-loop --status --json, agent-coord build list. Updater installed runtime proof cannot proceed until the whole-game DLL build slot clears or the active attempt fails/completes.
+
+## Agent suggestion
+
+### 2026-12-20T21:39:41.768Z — updater-stage1-impl
+
+Queue still blocked 2026-12-20T21:39:21Z: build-request-44fea30ba597 remains queued behind build-request-2dadb16806a3 (attempt game-dll-20261220T211833318041Z-bf5bf7, generation 1437). Progress: 219/791 compile, phase=compile after 21 minutes; launcher rebuild request build-request-4d96d17566f5 also proposed. Real installed launcher/game proof cannot start until this slot clears. Local launcher+mock proof and exact-commit local publication tests passed independently.

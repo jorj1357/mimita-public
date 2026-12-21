@@ -1,0 +1,19 @@
+{
+  "name": "payload-luau-proof",
+  "launch_mode": 33,
+  "launch_visibility": "visible",
+  "map": "mimita-pipes",
+  "map_selection": "configured",
+  "allowed_maps_file": "config/gamemode-good-maps.json",
+  "mode": "payload",
+  "gamemode": "payload",
+  "weapon_set": "auto",
+  "npc_count": 8,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "Payload Luau Proof",
+  "server_name": "Payload Luau Proof Server",
+  "server_bind": "127.0.0.1:0",
+  "max_mimita_processes": 1
+}

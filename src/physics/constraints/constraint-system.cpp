@@ -22,6 +22,10 @@ constexpr float kEpsilon = 1.0e-6f;
 constexpr int kIterations = 8;
 constexpr float kPositionBeta = 0.2f;
 constexpr float kMaxBiasSpeed = 4.0f;
+// R-EDITOR-AGENT-03: a taut rope corrects faster than a loose point joint so
+// a heavy hanging body stays within its authored maximum separation.
+constexpr float kRopePositionBeta = 0.35f;
+constexpr float kRopeMaxBiasSpeed = 8.0f;
 
 bool isDynamic(const PhysicalEntity* e)
 {
@@ -154,6 +158,47 @@ void solvePoint(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
 {
     for (int i = 0; i < kIterations; ++i)
         correctPoint(constraint, a, b, dt);
+}
+
+void correctRope(Constraint& constraint, PhysicalEntity* a,
+                 PhysicalEntity* b, float dt)
+{
+    const float maxLength = constraint.ropeLength > 0.0f
+        ? constraint.ropeLength : constraint.restLength;
+    if (!(maxLength > kEpsilon))
+        return;
+    const glm::vec3 anchorA = anchorWorld(a, constraint.localAnchorA);
+    const glm::vec3 anchorB = anchorWorld(b, constraint.localAnchorB);
+    const glm::vec3 delta = anchorB - anchorA;
+    const float length = glm::length(delta);
+    if (length <= maxLength + 1.0e-4f)
+        return;
+
+    const glm::vec3 normal = delta / length;
+    const float excess = length - maxLength;
+    const glm::vec3 rA = anchorA - centerWorld(a);
+    const glm::vec3 rB = anchorB - centerWorld(b);
+    const float effectiveMass =
+        effectiveMassAlong(a, rA, normal) +
+        effectiveMassAlong(b, rB, normal);
+    if (effectiveMass <= kEpsilon)
+        return;
+
+    const glm::vec3 relativeVelocity =
+        pointVelocity(a, anchorA) - pointVelocity(b, anchorB);
+    const float bias = std::clamp(kRopePositionBeta * excess / dt,
+                                  0.0f, kRopeMaxBiasSpeed);
+    const float lambda =
+        (bias - glm::dot(relativeVelocity, normal)) / effectiveMass;
+    applyLinearImpulse(a, normal * lambda, anchorA);
+    applyLinearImpulse(b, -normal * lambda, anchorB);
+}
+
+void solveRope(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
+               float dt)
+{
+    for (int i = 0; i < kIterations; ++i)
+        correctRope(constraint, a, b, dt);
 }
 
 void alignAxes(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
@@ -415,6 +460,9 @@ void ConstraintSystem::solve(float dt)
                 break;
             case ConstraintType::Spring:
                 solveSpring(constraint, a, b, dt);
+                break;
+            case ConstraintType::Rope:
+                solveRope(constraint, a, b, dt);
                 break;
         }
 

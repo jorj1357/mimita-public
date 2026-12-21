@@ -121,6 +121,7 @@ struct NpcScriptGoalOrigin
     std::string scriptId;
     std::string sourceHash;
     std::uint32_t requestTick = 0;
+    std::string label;
 };
 
 bool npcRequestScriptGoal(NpcSystem& system, std::uint32_t npcId,

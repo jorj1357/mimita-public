@@ -46,6 +46,8 @@ const char* typeName(ConstraintType type)
         case ConstraintType::Point: return "point";
         case ConstraintType::Hinge: return "hinge";
         case ConstraintType::Slider: return "slider";
+        case ConstraintType::Spring: return "spring";
+        case ConstraintType::Rope: return "rope";
     }
     return "constraint";
 }

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "creative_agent_bridge_reopen_v1",
+  "description": "Fresh process reopens the saved agent-authored project, verifies the persisted Luau buffer and authored anchor sphere, dense hanging sphere and 20 m rope, starts Play Test and samples the authoritative rope constraint and gravity response.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "open_project", "command": "mapeditor", "args": ["open", "creative_agent_bridge_proof_g1416"], "delay_ms_after": 5000},
+    {"id": "inspect_anchor", "command": "editor", "args": ["{\"request_id\":\"req-reopen-anchor\",\"op\":\"world.inspect\",\"id\":\"anchor_sphere\"}"], "delay_ms_after": 400},
+    {"id": "inspect_ball", "command": "editor", "args": ["{\"request_id\":\"req-reopen-ball\",\"op\":\"world.inspect\",\"id\":\"hanging_sphere\"}"], "delay_ms_after": 400},
+    {"id": "inspect_rope", "command": "editor", "args": ["{\"request_id\":\"req-reopen-rope\",\"op\":\"world.inspect\",\"id\":\"rope_20m\"}"], "delay_ms_after": 400},
+    {"id": "playtest", "command": "mapeditor", "args": ["playtest"], "delay_ms_after": 5000},
+    {"id": "await_runtime", "wait_for_event": "editor.runtime.spawned", "timeout_seconds": 25},
+    {"id": "await_script_print", "wait_for_event": "luau.script.print", "timeout_seconds": 25},
+    {"id": "settle_physics", "wait_seconds": 9},
+    {"id": "aim_at_rope_scene", "command": "agent.aim", "args": ["0", "0", "18"], "delay_ms_after": 500},
+    {"id": "screenshot_rope_playtest", "command": "screenshot_at_tick", "args": ["now", "creative_agent_rope_playtest"], "delay_ms_after": 1000},
+    {"id": "return", "command": "mapeditor", "args": ["return"], "delay_ms_after": 2000}
+  ],
+  "assertions": [
+    {"id": "A-REOPENED", "type": "event_present", "event": "creator.project.action.applied", "where": {"action": "edit", "project_id": "creative_agent_bridge_proof_g1416"}},
+    {"id": "A-REOPEN-INSPECT-ANCHOR", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.inspect", "ok": true, "id": "anchor_sphere", "anchored": true}},
+    {"id": "A-REOPEN-INSPECT-BALL", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.inspect", "ok": true, "id": "hanging_sphere", "anchored": false, "density": 100000.0}},
+    {"id": "A-REOPEN-INSPECT-ROPE", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.inspect", "ok": true, "id": "rope_20m", "length": 20.0}},
+    {"id": "A-PLAYTEST-STARTED", "type": "event_present", "event": "map-editor.playtest.started", "where": {"project_id": "creative_agent_bridge_proof_g1416"}},
+    {"id": "A-RUNTIME-SPAWNED", "type": "event_present", "event": "editor.runtime.spawned", "where": {"rope_count": 1}},
+    {"id": "A-ROPE-SAMPLES", "type": "event_count_at_least", "event": "editor.rope.sample", "minimum": 20},
+    {"id": "A-ROPE-WITHIN", "type": "event_present", "event": "editor.rope.sample", "where": {"rope_id": "rope_20m", "within_limit": true}},
+    {"id": "A-SCRIPT-ACTIVE", "type": "event_present", "event": "luau.script.print", "where": {"message": "agent-bridge-live-edit-v1"}},
+    {"id": "A-RETURNED", "type": "event_present", "event": "map-editor.returned", "where": {"editor_active": true}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 300
+}

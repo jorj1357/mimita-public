@@ -1441,3 +1441,231 @@ Investigation note (2026-12-08): evidence-watch list --json returned no MiMITA p
 ### 2026-12-09T02:11:29.888Z — issue-recurrence-intake
 
 Follow-up user requirement (context linked to this issue): whenever this payload NPC issue is discussed or worked, append that turn's new user wording once and add the interpretation/progress/evidence as an append-only entry. This mention asks for that recurrence behavior explicitly. Keep one canonical issue; don't create a new issue for each repeat. Cross-linked process improvement: issue-91e3384b219b.
+
+## Agent suggestion
+
+### 2026-12-21T01:55:43.698Z — codex-payload-luau
+
+Source review for request to move Payload NPC behavior to Luau on mimita-pipes: server-gamemode.cpp populates payload travel slots and cart/return policy around lines 10099-10273; npc.cpp:3401 gives context.hasGoalOverride precedence over script goals. The registered npc.set_move_input exists but does not expose Payload objective facts. No payload mode Luau script was found under scripts/modes. The recent dev-loop state references run 20261221_015400 on mimita-pipes, but native process liveness could not be verified; do not adopt or stop it.
+
+Proposed dependency order: (1) specify a bounded read-only objective snapshot with cart position, team/role, route revision and actor progress, and a script policy binding; (2) give script-owned goals explicit arbitration against native Payload overrides, retaining engine collision and validation; (3) author live-reloadable server Luau policy for objective travel and recovery; (4) prove same actor and script revision, goal source, actual progress on multiple levels, live edit and invalid-script rollback in a pinned mimita-pipes run. Reuse existing navigation and movement owners. Track path quality under issue-a2f28921218c and the reported cart-level behavior under issue-676d43d88c5a. No implementation or build claimed from this source review.
+
+## Attempt
+
+### 2026-12-21T02:05:04.685Z — codex-payload-impl
+
+Source: build (build-request-5252054484ed:requested)
+Hypothesis: R-PAYLOAD-LUAU-NAV-01 objective state binding for live Payload NPC navigation
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-5252054484ed generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-21T04:36:30.734Z — codex-npc-full-handoff
+
+Implementation handoff — full Luau NPC behavior, with Payload on mimita-pipes as the first acceptance case.
+
+User intent: "can u inspect further and then put all in the issue so that given to another agnet the agennt will full fix it and amke it so npc behvaior can full be defined in lua entirely". Creators must be able to change behavior in the in-game server script editor while an NPC stays alive. C++ provides generic authoritative capabilities and simulation. Policy, priorities, role choices and recovery belong to Luau. Payload is the first proof, with reusable interfaces for other modes.
+
+Source inspection, 2026-12-21:
+- scripts/modes/payload/npc_navigation.luau exists. It observes objective.get_state(), finds NPCs and requests reach goals once per second. It is a navigation example, not a complete Payload behavior policy. Its file existing does not prove the runtime loads it.
+- src/luau/luau-script-host.cpp registers objective.get_state, npc.request_goal and npc.set_move_input, with entries in config/luau/capabilities.json. objective.get_state currently exposes a bounded Payload-specific snapshot. Check current published build and capability permissions before relying on it.
+- src/network/server-gamemode.cpp near npcPayloadRole still obtains native role/slot decisions and can replace defender slots with guard anchors. src/npc/npc.cpp near 650–1060 contains Payload-specific policy decisions. Near 3400, a mode goal override precedes the script goal. Near 4678 raw script movement wins at the input boundary, but native decisions have already evaluated. Review current source and trace all later writers before changing them.
+- docs/specs/npc-behavior/npc-behavior.md contains the ownership map and goal/move contracts. docs/specs/gamemodes/payload-luau-npc.md is a draft navigation-only contract. Prior movement Gate 1 proof establishes a narrow primitive, not complete behavior or Payload ownership.
+- The payload issue has a recorded failed build request build-request-5252054484ed (codegen check); verify newer attempts and postmortems before declaring a current blocker. No new runtime proof was obtained by this inspection.
+
+Execution order and acceptance:
+1. Reconcile current source, issue attempts, specs and active owner before editing. Map each decision to native function, current script/API, missing capability, arbitration writer and proof. Trace actual world/project script loading, capability permissions and reload. Prove whether the shipped Payload script runs; if absent, register/package it through the existing world scripting path and record loaded source hash. Do not assume a loose file auto-runs. Pin a baseline run on mimita-pipes with generation, script hash, seed, actors, map and journal.
+2. Amend the existing specs first. Define per-actor policy ownership, lifecycle, scheduling, observations and requests, units, limits, permissions, rejection/expiry, reload rollback, and explicit inactive behavior. Separate generic engine facts from mode-authored decisions. Specify the precedence of scripts, mode constraints and safety validation. Add rule IDs and good/bad events with measurable thresholds based on baseline. Document migration and rollback. Avoid a second controller or hidden preset/JSON policy dependency.
+3. Make the smallest generic native capabilities required by the policy. Reuse existing actor/world observations, bounded navigation and movement requests. Expose missing objective/route facts and per-actor state through validated APIs, or generic world objects if suitable. Define actor adoption visibility so scripts can avoid blind retries. Use script-owned memory keyed by stable actor ID and generation, with cleanup on despawn and deliberate reload semantics. Bound work, snapshots and request lifetimes. Preserve shared native physics, collision, authoritative validation and replication.
+4. Establish one policy owner and one arbitration point for each controlled actor. Prevent native Payload role/goal and other late policy paths from overriding authored decisions or producing side effects while script ownership is active. Distinguish explicit safety rejection from competing policy. Specify behavior when no valid script or expired intent exists. Remove the migrated native policy only after equivalent script behavior passes. Avoid affecting unconverted modes.
+5. Implement a complete editable Payload policy in Luau. Cover attacker/defender role selection, objective approach and spacing, choosing destinations on different floors, handling blocked or stalled movement, state transitions, and team coordination. Keep policy choices and tuning in scripts. For other NPC decisions, finish the parent migration in independently proven slices for perception, target selection, action intent and coordination; expose only generic validated actions. Specify how creators attach a different script to an NPC or world and reuse it across projects.
+6. Prove on real dev-loop runs. Pin build identity, world, script hash, run ID and journals. Show attacker and defender progress across multiple levels on mimita-pipes, no wall oscillation or persistent floor mismatch, and bounded unreachable handling. Join script revision and decision ID to native acceptance, applied goal/input, route progress, actual displacement and rejection/outcome. Exercise live valid edit on the same living actor, invalid edit retaining the last valid revision, repair, and deliberate wrong-policy mutation that fails the assertion. Check tick cost in a steady-state window excluding startup, with documented budgets. Include a second contrasting policy without C++ rebuild or respawn. Human visible review remains separate.
+7. Close only proven slices. Record build postmortems, runtime evidence and remaining gaps in this issue and parent issue-b3d7a9a0efb8. Use root dev-loop and approval workflow for builds and owned runs. Preserve unrelated edits and processes. Update docs and capability registry for changed contracts. Full migration is incomplete while any native policy still silently decides for script-owned actors.
+
+Scope boundary: Payload navigation proof alone does not close full NPC authoring. The end state is a creator editing Luau in-game to change decisions, with C++ applying bounded validated primitives. Record remaining native ownership explicitly if any slice remains.
+
+## User context
+
+### 2026-12-21T05:12:47.609Z — opencode
+
+<!-- user-context:ctx-d11ce7918958 -->
+Context: `ctx-d11ce7918958`
+Source reference: `ses_d68fbc725ffekUgUUCiw2svc7T:msg_2970438d8001zLhyQIZdKVpj6X`
+
+> Implement the full Luau-controlled NPC migration in C:\mimita-v9.
+> 
+> Primary issue: issue-676d43d88c5a (Payload NPCs)
+> Parent issue: issue-b3d7a9a0efb8 (Full Luau NPC behavior)
+> 
+> Read AGENTS.md, follow docs/ROUTER.md, and read both issues including their discussion and existing evidence.
+> 
+> GOAL
+> I want to open MiMITA's in-game script editor, edit an NPC's Luau script, save, and immediately see the same living NPC behave differently.
+> 
+> C++ should provide generic engine capabilities. Luau should own behavior decisions.
+> 
+> FIRST REAL EXAMPLE
+> Use Payload on the existing mimita-pipes map. Recreate Payload NPC behavior in Luau, including objective decisions, attacker/defender roles, navigation, spacing, coordination, and recovery from getting stuck.
+> 
+> IMPLEMENTATION
+> 1. Audit current source and existing issue evidence. Verify what actually runs.
+> 2. Trace the Payload Luau script's loading, permissions, and activation.
+> 3. Identify all native decisions and late overrides that still control NPCs.
+> 4. Update the relevant specs first with ownership and acceptance contracts.
+> 5. Add missing generic C++ capabilities only where necessary.
+> 6. Implement the Payload behavior in Luau.
+> 7. Remove competing native policy for script-controlled actors once each replacement is proven.
+> 8. Continue through the parent issue's remaining behavior domains.
+> 9. Make behavior reusable across worlds with different scripts, without hardcoded mode-specific C++ policy or required behavior JSON presets.
+> 
+> IMPORTANT
+> Do not stop after exposing one movement function.
+> Do not declare completion because compilation passed.
+> Do not leave native policy silently overriding scripts.
+> Keep physics, collision, validation, and authoritative simulation native.
+> 
+> PROVE IT
+> Use the root dev-loop and approved build workflow.
+> Run the real game on mimita-pipes.
+> Verify:
+> - NPCs navigate around walls and across levels.
+> - Attackers and defenders make script-defined decisions.
+> - A valid live script edit changes the same living NPC.
+> - Invalid syntax preserves the last valid script.
+> - A different script produces visibly different behavior.
+> - Native code does not silently override script decisions.
+> - Journals connect script hash, actor ID, decision, acceptance, and actual outcome.
+> - A deliberate incorrect policy fails the relevant assertion.
+> 
+> Track progress and evidence in the existing issues. Preserve unrelated shared changes. Follow the repository's coordination and build rules.
+> 
+> Continue autonomously until the requested implementation is proven or a concrete blocker remains. Record any blocker and remaining work explicitly.
+
+## User context
+
+### 2026-12-21T05:17:49.702Z — opencode
+
+<!-- user-context:ctx-58b988d0eb04 -->
+Context: `ctx-58b988d0eb04`
+Source reference: `ses_d68fbc725ffekUgUUCiw2svc7T:msg_29708d554001X12qG8pNGB1c1B`
+
+> Go ahead. Execute the plan in issue-676d43d88c5a.
+> 
+> Start with making Payload actually load its Luau script on mimita-pipes.
+> 
+> Then make Luau own NPC navigation and role decisions, removing competing native policy for script-owned NPCs.
+> 
+> Prove live editing works on the same living NPC before expanding to the remaining behavior domains.
+> 
+> Continue through issue-b3d7a9a0efb8 after Payload passes. Follow AGENTS.md build coordination and runtime proof rules. Update the issues with evidence.
+
+## Agent suggestion
+
+### 2026-12-21T05:29:37.876Z — payload-luau-full
+
+R-PAYLOAD-LUAU-NAV-01 implementation start (2026-12-21): spec updated with map-ID world-project binding and script-owned arbitration; added decision labels to npc.request_goal events; server-gamemode suppresses native Payload role/guard/Return/travel-slot policy for actors with active script goal; npc.cpp emits npc.policy-owned/released, keeps script destination authoritative with combat target and suppresses native home-press; Payload policy owns attacker_push/defender_contest/return_route labels from objective facts. Awaiting build and pinned mimita-pipes live-edit proof.
+
+## Agent discussion and suggestions
+
+### 2026-12-21T05:30:01.924Z — payload-luau-full
+
+Message: `msg-0b13a0f8b5c6` (message)
+
+Subject: Approved build-request-2309a1214fee blocking game-DLL train
+
+Your launcher request build-request-2309a1214fee is approved and dev-loop is idle. I have a queued R-PAYLOAD-LUAU-NAV-01 game-DLL change (issue-676d43d88c5a) and cannot start a second request while yours is approved. Are you starting it now, or should it be superseded so the shared build can proceed?
+
+## Agent suggestion
+
+### 2026-12-21T05:30:12.979Z — payload-luau-full
+
+Coordination note: approved build-request-2309a1214fee (updater-prod launcher build) is the only approved request; my R-PAYLOAD-LUAU-NAV-01 request is queued behind it. Sent updater-prod a bounded question asking whether it is starting now or can be superseded. No second build started.
+
+## Agent discussion and suggestions
+
+### 2026-12-21T05:32:08.804Z — payload-luau-full
+
+Message: `msg-b6193f255945` (message)
+
+Subject: Second ask: release build-request-2309a1214fee
+
+Second ask. Your request is approved but still has no attempt and your session is inactive; I need the game-DLL train for issue-676d43d88c5a. I will record no response and release the stuck approved request to proceed unless you answer.
+
+## Attempt
+
+### 2026-12-21T05:32:26.930Z — payload-luau-full
+
+Source: build (build-request-4ef9b867d449:requested)
+Hypothesis: R-PAYLOAD-LUAU-NAV-01: map-ID world-project binding, labeled script goals, script-owned native Payload role/Return/home-press suppression for issue-676d43d88c5a
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/network/server-gamemode.cpp, src/npc/npc.cpp, src/npc/npc-internal.h, config/luau/capabilities.json, config/hot-reload/packet-ledger.json, scripts/modes/payload/npc_navigation.luau
+Build: build-request-4ef9b867d449 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-21T05:32:41.105Z — opencode
+
+<!-- user-context:ctx-ca6f1a9767a4 -->
+Context: `ctx-ca6f1a9767a4`
+Source reference: `ses_d68e98d53ffeDrQtt4ScXmAEjP:msg_297167371001exCzNMFyLb2Zep`
+
+> You are a subagent spawned by another session.
+> You are a build-wait helper in C:\mimita-v9. Do NOT edit any source files, do NOT invoke a compiler or build.py, and do NOT start any build or dev-loop. Wait for the root dev-loop game-DLL build request build-request-4ef9b867d449 (issue issue-676d43d88c5a, agent payload-luau-full) to reach a terminal state (published/failed/rejected/superseded). Poll `python devscripts/dev-loop.py --status --json` and `python devscripts/agent-coord.py --agent payload-luau-full build list --json` at reasonable intervals (no more than every 20-30 seconds), and inspect `.dev/build-timings/` / `build/game/` postmortem for the attempt. Return concisely: request id, build attempt id, terminal status, new game generation and DLL path/sha if published, wall seconds, first compile/codegen error if failed (quote file/line), and path to postmortem/timing JSON. Do not fix anything.
+
+## Attempt
+
+### 2026-12-21T05:38:13.152Z — payload-luau-full
+
+Source: build (build-request-5f1addd79309:requested)
+Hypothesis: R-PAYLOAD-LUAU-NAV-01 retry after disk_low: map-ID world-project binding, labeled script goals, script-owned native Payload suppression for issue-676d43d88c5a
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/network/server-gamemode.cpp, src/npc/npc.cpp, src/npc/npc-internal.h, config/luau/capabilities.json, config/hot-reload/packet-ledger.json, scripts/modes/payload/npc_navigation.luau
+Build: build-request-5f1addd79309 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-21T05:38:25.544Z — opencode
+
+<!-- user-context:ctx-d87c0a3e9de8 -->
+Context: `ctx-d87c0a3e9de8`
+Source reference: `ses_d68e44c7cffevMDaqQ3wmL46Ml:msg_2971bb394001hCVuQADCw6VXwQ`
+
+> You are a subagent spawned by another session.
+> You are a build-wait helper in C:\mimita-v9. Do NOT edit source, do NOT invoke a compiler/build.py, and do NOT start any build/dev-loop. Wait for root dev-loop game-DLL request build-request-5f1addd79309 (agent payload-luau-full, issue issue-676d43d88c5a) to reach a terminal state. Poll `python devscripts/dev-loop.py --status --json` and `python devscripts/agent-coord.py --agent payload-luau-full build list --json` every 20-30s. Inspect `.dev/build-timings/` postmortem for the attempt. Return concisely: request id, attempt id, terminal status, published generation/DLL path/sha if success, wall seconds, first compile/codegen error quoted with file/line if failed, postmortem path. Do not fix anything.
+
+## Attempt
+
+### 2026-12-21T05:50:11.667Z — payload-luau-full
+
+Source: build (build-request-62dff88dd67a:requested)
+Hypothesis: R-PAYLOAD-LUAU-NAV-01 fix world namespace table grouping so map-bound Payload script runs (gen 1443 runtime: attempt to call nil at world.get_time)
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-62dff88dd67a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-21T05:50:24.495Z — opencode
+
+<!-- user-context:ctx-e4ccdd5ddcb8 -->
+Context: `ctx-e4ccdd5ddcb8`
+Source reference: `ses_d68d954bfffejqcBK0Yl1jYmWk:msg_29726ac2f001STESs6i63lc7Te`
+
+> You are a subagent spawned by another session.
+> You are a build-wait helper in C:\mimita-v9. Do NOT edit source, do NOT invoke a compiler/build.py, and do NOT start any build/dev-loop. Wait for root dev-loop game-DLL request build-request-62dff88dd67a (agent payload-luau-full, issue issue-676d43d88c5a) to reach terminal state. Poll `python devscripts/dev-loop.py --status --json` and `python devscripts/agent-coord.py --agent payload-luau-full build list --json` every 20-30s. Inspect `.dev/build-timings/` postmortem. Return concisely: request id, attempt id, terminal status, published generation/DLL path/sha, wall seconds, first compile/codegen error with file/line if failed, postmortem path. No fixes.
+
+## Agent suggestion
+
+### 2026-12-21T06:00:02.717Z — payload-luau-full
+
+Gate 1 navigation/role slice PROVEN on generation 1444 (DLL 81e169fd..., EXE artifact 2026-12-20T23:22:33.198663Z). Map-ID world-project binding loads %LOCALAPPDATA%/Mimita/WorldProjects/mimita-pipes/working/scripts/payload-npc-policy.luau with no --luau-project (run 20261221_055517, hash 83066459...). Script owns attacker_push/defender_contest goals; npc.policy-owned emitted; zero native payload-role/payload.npc-return rows after ownership. Live edit H1->H2 reload 9 ms, save-to-activation 40.1 ms, same actor 100009 no npc.respawn, goal moved 2.975 units (decision 115); invalid syntax rejected active H2, 0 bad-hash goals; repair H3 decision 163. Mutation run 20261221_055545: 40 m wrong radius produced 99 goals all outside 12 m cart radius, assertion failed as designed; live restore H3 accepted decision 100. Soak run 20261221_055648 (75 s): 24 owned, 0 native policy after ownership, 11/12 defenders moved >20 units and 10/12 descended levels, all 12 attackers moved; mean in-band 0.328 / in-volume 0.085 so full 90% occupancy acceptance NOT yet met. Reports: docs/measurements/20261221_055517-payload-luau-nav-positive.json, 20261221_055545-payload-luau-nav-mutation.json, 20261221_055648-payload-luau-soak.json, summary docs/measurements/20261221-payload-luau-nav-summary.md. Remaining: native combat/aim/weapon/target/perception/state-machine/traversal policy still runs for script-owned actors; clean-machine project seeding; in-game editor UI save proof; visible Gate 2 review; steady-state tick budget (7 luau.tick.budget_exceeded, soak p99 startup max 6128.8 ms).

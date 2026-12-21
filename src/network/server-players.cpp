@@ -1391,7 +1391,8 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
             // life. Compute the impulse after choosing it, not from the old
             // yaw left over from the previous life.
             p.yaw = respawnYaw;
-            const glm::vec3 spawnVel = SpawnVelocityConfig::instance().enabled()
+            const glm::vec3 spawnVel = SpawnVelocityConfig::instance().enabled() &&
+                    serverGamemodeState().winCondition != "free_for_all"
                 ? SpawnVelocityConfig::instance().computeSpawnImpulse(respawnYaw)
                 : glm::vec3(0.0f);
             beginAuthoritativeTransform(p, respawnPos, spawnVel, respawnYaw, "respawn");

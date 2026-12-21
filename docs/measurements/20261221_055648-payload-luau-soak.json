@@ -1,0 +1,555 @@
+{
+  "run_id": "20261221_055648",
+  "build_identity": {
+    "run_id": "20261221_055648",
+    "build_id": "2026-12-20T23:22:33.198663Z:375cfa21e5e65165ef5958f99b274793cde7c6de99260b74a886335cfb644802",
+    "artifact_id": "2026-12-20T23:22:33.198663Z",
+    "source_generation": 6,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-20T23-22-33.198663Z\\mimita.exe",
+    "executable_sha256": "375cfa21e5e65165ef5958f99b274793cde7c6de99260b74a886335cfb644802",
+    "game_generation": 1444,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1444\\game-g1444.dll",
+    "game_dll_sha256": "81e169fdbae42a9d7c9e528c5dda44ef6742421a860d6441a32ace796661380e",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1444,
+      "pinned_exe": true,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "payload-luau-proof",
+    "launch_mode": "33",
+    "mode": "payload npc elite",
+    "map": "mimita-pipes"
+  },
+  "server_journal": "C:\\mimita-v9\\logs\\2026-12-21\\20261221_055648\\server-01\\events.jsonl",
+  "duration_seconds": 75,
+  "script_hash": "83066459a3c5d5865743ad95bd15c866292825c50d33bf2d486872c457782281",
+  "owned_actors": 24,
+  "native_policy_rows_after_ownership": 0,
+  "native_policy_samples": [],
+  "goal_outcomes_total": 1875,
+  "goal_changed_total": 1824,
+  "nav_result_counts": {
+    "success": 1472
+  },
+  "stuck_episodes": 60,
+  "cart_trace": {
+    "samples": 76,
+    "mean_in_band_ratio": 0.328,
+    "max_in_band_ratio": 0.667,
+    "mean_in_volume_ratio": 0.085,
+    "last_dz": [
+      -12.59,
+      -39.41,
+      -0.58,
+      -0.82,
+      -7.94,
+      -40.58,
+      -16.07,
+      -0.71,
+      -0.58,
+      -12.8,
+      -27.57,
+      -1.32,
+      -40.42,
+      -20.04,
+      -0.71,
+      -11.39,
+      -12.68,
+      -10.61,
+      -9.69,
+      -7.82,
+      -4.99,
+      -6.77,
+      -18.29,
+      -10.43
+    ]
+  },
+  "actor_metrics": {
+    "1007": {
+      "samples": 81,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -120.0,
+        215.0,
+        904.21
+      ],
+      "last_pos": [
+        -89.61,
+        146.99,
+        892.6
+      ],
+      "net_displacement": 75.39,
+      "z_delta": -11.62
+    },
+    "100031": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -120.5,
+        214.7,
+        903.38
+      ],
+      "last_pos": [
+        -118.77,
+        207.16,
+        903.01
+      ],
+      "net_displacement": 7.75,
+      "z_delta": -0.37
+    },
+    "100032": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.92,
+        215.39,
+        903.5
+      ],
+      "last_pos": [
+        -63.55,
+        54.68,
+        884.67
+      ],
+      "net_displacement": 171.35,
+      "z_delta": -18.83
+    },
+    "100033": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -120.33,
+        215.08,
+        903.45
+      ],
+      "last_pos": [
+        -85.52,
+        153.31,
+        893.36
+      ],
+      "net_displacement": 71.61,
+      "z_delta": -10.08
+    },
+    "100034": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.57,
+        214.82,
+        903.4
+      ],
+      "last_pos": [
+        -86.8,
+        143.07,
+        892.6
+      ],
+      "net_displacement": 79.61,
+      "z_delta": -10.8
+    },
+    "100035": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.66,
+        214.77,
+        903.39
+      ],
+      "last_pos": [
+        -92.96,
+        146.0,
+        895.17
+      ],
+      "net_displacement": 74.22,
+      "z_delta": -8.22
+    },
+    "100036": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.88,
+        215.17,
+        903.46
+      ],
+      "last_pos": [
+        -81.74,
+        153.93,
+        896.61
+      ],
+      "net_displacement": 72.47,
+      "z_delta": -6.85
+    },
+    "100037": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.68,
+        214.99,
+        903.43
+      ],
+      "last_pos": [
+        -104.67,
+        175.27,
+        896.91
+      ],
+      "net_displacement": 42.96,
+      "z_delta": -6.52
+    },
+    "100038": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.95,
+        215.12,
+        903.45
+      ],
+      "last_pos": [
+        -109.06,
+        190.3,
+        899.72
+      ],
+      "net_displacement": 27.36,
+      "z_delta": -3.73
+    },
+    "100039": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -119.51,
+        215.29,
+        903.48
+      ],
+      "last_pos": [
+        -104.84,
+        178.54,
+        898.03
+      ],
+      "net_displacement": 39.94,
+      "z_delta": -5.46
+    },
+    "100040": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -120.43,
+        214.93,
+        903.42
+      ],
+      "last_pos": [
+        -83.04,
+        98.7,
+        886.28
+      ],
+      "net_displacement": 123.29,
+      "z_delta": -17.14
+    },
+    "100041": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -120.28,
+        214.56,
+        903.35
+      ],
+      "last_pos": [
+        -81.27,
+        146.66,
+        895.35
+      ],
+      "net_displacement": 78.72,
+      "z_delta": -8.01
+    },
+    "100042": {
+      "samples": 78,
+      "labels": [
+        "defender_contest",
+        "defender_contest_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        -120.17,
+        215.16,
+        903.46
+      ],
+      "last_pos": [
+        -95.92,
+        172.93,
+        896.86
+      ],
+      "net_displacement": 49.14,
+      "z_delta": -6.6
+    },
+    "100008": {
+      "samples": 78,
+      "labels": [
+        "attacker_push"
+      ],
+      "reached": 0,
+      "first_pos": [
+        25.84,
+        -0.54,
+        843.1
+      ],
+      "last_pos": [
+        -51.3,
+        -40.75,
+        904.25
+      ],
+      "net_displacement": 106.33,
+      "z_delta": 61.15
+    },
+    "100009": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        26.06,
+        -1.19,
+        843.1
+      ],
+      "last_pos": [
+        -52.71,
+        -39.6,
+        904.12
+      ],
+      "net_displacement": 106.79,
+      "z_delta": 61.02
+    },
+    "100022": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        25.69,
+        -1.31,
+        843.1
+      ],
+      "last_pos": [
+        95.84,
+        89.45,
+        865.39
+      ],
+      "net_displacement": 116.86,
+      "z_delta": 22.29
+    },
+    "100023": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        26.19,
+        -0.88,
+        843.46
+      ],
+      "last_pos": [
+        95.1,
+        90.76,
+        864.17
+      ],
+      "net_displacement": 116.51,
+      "z_delta": 20.71
+    },
+    "100024": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        25.7,
+        -1.23,
+        843.46
+      ],
+      "last_pos": [
+        50.14,
+        -35.84,
+        890.91
+      ],
+      "net_displacement": 63.62,
+      "z_delta": 47.46
+    },
+    "100025": {
+      "samples": 78,
+      "labels": [
+        "attacker_push"
+      ],
+      "reached": 0,
+      "first_pos": [
+        25.55,
+        -0.49,
+        843.46
+      ],
+      "last_pos": [
+        -53.6,
+        -40.91,
+        904.17
+      ],
+      "net_displacement": 107.63,
+      "z_delta": 60.71
+    },
+    "100026": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        26.06,
+        -0.39,
+        843.46
+      ],
+      "last_pos": [
+        -52.95,
+        -42.28,
+        904.01
+      ],
+      "net_displacement": 108.0,
+      "z_delta": 60.56
+    },
+    "100027": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        26.02,
+        -1.28,
+        843.46
+      ],
+      "last_pos": [
+        52.02,
+        -39.47,
+        888.57
+      ],
+      "net_displacement": 64.57,
+      "z_delta": 45.11
+    },
+    "100028": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        25.69,
+        -0.69,
+        843.46
+      ],
+      "last_pos": [
+        96.69,
+        90.69,
+        864.24
+      ],
+      "net_displacement": 117.58,
+      "z_delta": 20.78
+    },
+    "100029": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        25.77,
+        -0.45,
+        843.46
+      ],
+      "last_pos": [
+        95.09,
+        51.57,
+        877.15
+      ],
+      "net_displacement": 92.99,
+      "z_delta": 33.69
+    },
+    "100030": {
+      "samples": 78,
+      "labels": [
+        "attacker_push",
+        "attacker_push_return"
+      ],
+      "reached": 0,
+      "first_pos": [
+        26.06,
+        -0.88,
+        843.46
+      ],
+      "last_pos": [
+        -50.84,
+        -42.62,
+        904.18
+      ],
+      "net_displacement": 106.5,
+      "z_delta": 60.72
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_lifecycle_timeout_v1",
+  "description": "Fast ffatest creation settings (goal 20, time limit 3s) prove time-limit stalemate draw reaches results and repeats.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "ffatest"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "ffatest"
+      ],
+      "delay_ms_after": 16000
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_lifecycle_timeout"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLAYTEST-START",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "ffatest"
+      }
+    },
+    {
+      "id": "A-STALEMATE",
+      "type": "event_present",
+      "event": "gamemode.match.stalemate",
+      "where": {
+        "mode": "ffatest",
+        "time_limit_seconds": 3
+      }
+    },
+    {
+      "id": "A-RESULTS-PHASE",
+      "type": "event_present",
+      "event": "network.mode.start",
+      "where": {
+        "mode": "ffatest",
+        "phase": 6
+      }
+    },
+    {
+      "id": "A-REPEAT-COUNTDOWN",
+      "type": "event_count_at_least",
+      "event": "match.countdown.start",
+      "where": {
+        "mode": "ffatest"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

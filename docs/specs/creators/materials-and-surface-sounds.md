@@ -256,3 +256,32 @@ collision material/physics owner.
   with separate persisted alpha. Rationale: creators need predictable pure
   colors on primitives before layering textures/materials. Evidence/context:
   `issue-f671d8d149fd`.
+
+## Placeholder walking sounds (2026-12-20)
+
+Issue `issue-1fde7fee00b1` requests these temporary surface sound assignments.
+Grass uses `assets/sound/surfaces/grass.mp3`, metal and steel use
+`assets/sound/surfaces/metal.mp3`, and wood and plastic use
+`assets/sound/surfaces/woodplastic.mp3`. Use explicit surface assignments in
+the material data. The audio owner plays the selected asset for the actual
+supporting surface. Keep the generic sound as a bounded fallback for unknown
+surfaces. Verify local, remote and NPC steps, with one sound per step.
+
+The files are staged for integration. Runtime selection remains unproven.
+The user supplied these files from a local material collision sounds folder.
+Review asset distribution rights before shipping the placeholders.
+
+### Material physical properties and shared walk selector (2026-12-20)
+
+`config/materials.json` entries now own `density`, optional explicit `mass`,
+`friction`, `restitution`, `surface` and `walk_sound`. `default`, `wood`,
+`steel`, `concrete`, `foundation`, `grass`, `plastic` and `metal` entries exist.
+Authored blocks carry per-object overrides and persist them under the existing
+blocks array. The shared `playSurfaceFootstep` owner resolves the supporting
+block/material at the foot and is called by local player and remote/NPC
+interpolation footsteps; it emits `surface.sound.played` once per step with the
+selected asset and falls back to the generic walk set when unmapped. Decision
+log: keep the placeholder filenames and configurable surface mapping rather
+than hardcoding audio playback in each actor path. Falsifier: two actor paths
+emit different assets for the same supporting surface or one contact edge plays
+two footsteps. Human audible acceptance remains open.

@@ -151,3 +151,19 @@ Second ask. Build request build-request-15944b12b628 (npc-nav-tile-stitch) remai
 ### 2026-12-04T03:43:53.500Z — npc-nav-tile-stitch
 
 Runtime proof 2026-12-04, generation 1019. dust2cyberiav4 run 20261204_033354: bake connected_components=1, 138/138 linked tiles; T spawn->site A 395.7 m path for 321.0 m straight (ratio 1.23, 58 polys), all four spawn->site connectivity pairs reachable; 1,226 npc.nav.result samples with path_length p50 149.2 m, p95 374.1 m, max 394.6 m (baseline p50 8.8 m, max 44.6 m); round 1 had a T plant on site A and an NPC CT defuse. mimita-pipes payload run 20261204_033731: 216/216 linked tiles, attacker spawn->route_16 reachable (317.5 m for 103.6 m straight), cart advanced z 843.1->882.9 to checkpoint 8/20, 251 npc.rocket-jump and 20 npc.drop-step. Persisted report .dev/measurements/20261204_033354-npc-nav.md. Proofs task-proof-79dd24838b16 and task-proof-7d2f68fc0ecf. Limitation: the FunCS server exited at t~148.4 after the round-2 plant with no dump/event-log entry; cause unresolved and not attributed to this change. No human visual acceptance.
+
+## User context
+
+### 2026-12-21T05:43:30.189Z — npc-equipment-investigation
+
+<!-- user-context:ctx-03fd48a214d2 -->
+Context: `ctx-03fd48a214d2`
+Source reference: `codex-npc-equipment-live-observation-20261221`
+
+> like the run on  righ tnow  ncps would onl use swordsword
+
+## Agent suggestion
+
+### 2026-12-21T05:43:30.761Z — npc-equipment-investigation
+
+Source audit: TDM selects tdm_ultra, whose fastest_kill_weapon=true disables the authored cycle in npc.cpp:2501-2503. The active module scored path at npc-behavior-module.cpp:514-531,552-574 chooses a highest score, not a uniform random draw. The fallback differs. Live discovery found run 20261221_041708 server 21104 in Fun Counter Strike with fun_cs_rush, so the user's current visual report cannot establish TDM selection. Need a pinned TDM journal with resolved profile and selection events, plus agreement on independent uniform draws versus shuffled rotation.

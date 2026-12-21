@@ -47,6 +47,56 @@ document contains a TODO that needs clarification.
   quotes; mark claims superseded or disproven with new evidence instead of
   rewriting history.
 
+## Structured issue workflow commands
+
+Use these existing coordinator commands when a report needs investigation
+before implementation. The full contract is in
+`docs/specs/dev-loop/issue-research-packets.md` and
+`docs/specs/dev-loop/agent-issue-contract.md`.
+
+```text
+# Capture an incomplete report now; the message is stored once by source_ref.
+python devscripts/agent-coord.py issue intake "<title>" --quote "<verbatim report>" \
+  --source-ref "<stable message id>" --summary "<scope>" --kind bug
+
+# Collect unverified source leads (never overwrites an existing packet).
+python devscripts/issue-research.py --quote-file <file> --term <text> \
+  --out <packet.md> [--json-out <packet.json>]
+
+# Record agent-verified structured findings; use --supersedes for corrections.
+python devscripts/agent-coord.py issue finding add <issue> --section current_code \
+  --status observed --body "<what was inspected>" \
+  --data '{"path":"src/example.cpp","line":42,"function":"owner","purpose":"...","call_chain":"..."}'
+python devscripts/agent-coord.py issue finding add <issue> --section hypothesis \
+  --status hypothesized --body "<claim>" \
+  --data '{"discriminating_check":"<one check that could disprove it>"}'
+python devscripts/agent-coord.py issue research check <issue>
+python devscripts/agent-coord.py issue research complete <issue> --summary "<coverage>"
+python devscripts/agent-coord.py issue research complete <issue> \
+  --not-needed-reason "<why exhaustive research is not warranted>"
+
+# Read the same structured fields cold or render report-first Markdown.
+python devscripts/agent-coord.py issue brief <issue> --cold
+python devscripts/agent-coord.py issue brief <issue> --prompt
+python devscripts/agent-coord.py issue render <issue> --out <issue-readable.md>
+```
+
+Required structured sections before `issue research complete` (unless a
+`not-needed-reason` is recorded): `interpretation`, `user_experience`,
+`related_issue`, `current_code`, `missing_capability`, `hypothesis`,
+`alternative`, `event`, `external_reference`, `implementation`, and `test`.
+`event` and `test` findings must map exact paths/lines and expected/unexpected
+values or explicitly record missing observability. `external_reference` may
+record `not_needed_reason` instead of an external URL. `current_code`, `event`,
+and `test` findings are revalidated against the current checkout; stale,
+moved, or missing evidence is visible in readiness and the cold brief.
+
+Gate 1 requires verified Level 1 runtime/regression evidence plus a passing
+`technical_review` finding covering evidence, coverage, duplication,
+regressions, and efficiency. Gate 2 is a separate `human_review` decision by a
+named human reviewer observing the exact Gate 1 artifact/run; an agent cannot
+self-approve it.
+
 ## Staleness labels and sweep
 
 An open issue is not automatically a current issue. Every audit note must carry

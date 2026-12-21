@@ -243,6 +243,15 @@ struct AuthoredBlock
     std::string materialPreset;
     bool collision = true;
     bool anchored = true;
+    // Physical density in kg/m^3 for an unanchored runtime block. Authored
+    // static blocks ignore it; dynamic runtime parts derive mass from it.
+    float density = 1000.0f;
+    // R-MAP-EDITOR-MATERIAL-01: per-object physical material overrides.
+    // friction/restitution are raw solver coefficients; massOverride < 0
+    // derives mass from density * volume.
+    float friction = 0.6f;
+    float restitution = 0.0f;
+    float massOverride = -1.0f;
     bool enabled = true;
     bool visible = true;
     std::vector<std::string> tags;
@@ -266,6 +275,19 @@ struct AuthoredBlock
     bool convex = true;
     int segments = 16;
     float radiusTop = -1.0f;
+};
+
+// R-EDITOR-AGENT-03: authored physical rope between two authored blocks.
+// `length` is the maximum separation in metres enforced by the shared
+// ConstraintSystem rope solver; endpoints are stable block ids.
+struct AuthoredRope
+{
+    std::string id;
+    std::string from;
+    std::string to;
+    float length = 1.0f;
+    bool enabled = true;
+    std::string name;
 };
 
 // One authored vehicle placement. The template owns chassis/wheel/tuning data;
@@ -427,10 +449,20 @@ struct MapAttachment
 {
     std::string id;
     std::string name;
+    // R-MAP-EDITOR-OBJECT-01: generic authored child node. New records use
+    // type Attachment/ScreenGui/Frame/Label/Button/Script/Tag/BoolValue/
+    // IntValue/StringValue. Legacy records with childKind=="block" keep their
+    // old child-block ownership semantics.
+    std::string type = "Attachment";
     std::string parentKind;
     std::string parentId;
     std::string childKind;
     std::string childId;
+    // Transform in parent space: metres, degrees, unitless scale.
+    glm::vec3 localPosition{0.0f, 0.0f, 0.0f};
+    glm::vec3 localRotation{0.0f};
+    glm::vec3 localScale{1.0f};
+    std::string value;
     bool anchored = true;
     float mass = 1.0f;
     float density = 700.0f;
@@ -465,6 +497,8 @@ struct MapEnvironmentConfig
     // Skybox: folder under assets/skybox. Empty keeps config/skybox.json.
     bool skyboxEnabled = true;
     std::string skyboxFolder;
+    float skyboxScaleX = 1.0f, skyboxScaleY = 1.0f;
+    float skyboxOffsetX = 0.0f, skyboxOffsetY = 0.0f;
     // Fog. The world shader uses distance fog when end > start, otherwise the
     // exponential density path; `fogDensityMode` forces the density path.
     bool fogEnabled = false;
@@ -475,6 +509,8 @@ struct MapEnvironmentConfig
     bool fogDensityMode = false;
     // Weather (presentation only).
     bool rainEnabled = false;
+    float rainIntensity = 1.0f, rainSpeed = 1.0f;
+    float rainWindX = 0.0f, rainWindY = 0.0f, rainStreakLength = 0.9f;
     // Ambient light.
     glm::vec3 ambientColor{1.0f, 1.0f, 1.0f};
     float ambientIntensity = 1.0f;
@@ -502,6 +538,7 @@ struct MapObjectiveConfig
     std::vector<BombSite> bombSites;
     std::vector<MapEntity> entities;
     std::vector<AuthoredBlock> blocks;
+    std::vector<AuthoredRope> ropes;
     std::vector<MapVehicleSpawn> vehicles;
     std::vector<MapGLBObjectOverride> glbObjects;
     std::vector<AuthoredChunk> chunks;
@@ -595,6 +632,12 @@ public:
                             const std::string& requestedId = "",
                             const std::string& shape = "box");
     bool deleteBlock(const std::string& id);
+    const AuthoredRope* findRope(const std::string& id) const;
+    AuthoredRope* findRopeMutable(const std::string& id);
+    const std::vector<AuthoredRope>& ropes() const { return mCurrent.ropes; }
+    std::vector<AuthoredRope>& ropesMutable() { return mCurrent.ropes; }
+    std::string createRope(const AuthoredRope& rope);
+    bool deleteRope(const std::string& id);
     bool deleteChunk(const std::string& id);
 
     const MapVehicleSpawn* findVehicle(const std::string& id) const;

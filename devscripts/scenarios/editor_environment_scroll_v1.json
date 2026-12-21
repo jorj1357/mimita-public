@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "id": "editor_environment_scroll_v1",
+  "description": "Exercise environment commands and the real editor scroll input on an isolated project. Visual review remains separate.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "create",
+      "command": "mapeditor_create",
+      "args": [
+        "__scenario_editor_environment_scroll_v1",
+        "Editor scroll proof"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "open",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "__scenario_editor_environment_scroll_v1"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "sky",
+      "command": "mapeditor",
+      "args": [
+        "env_set",
+        "skybox_folder",
+        "blue"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "sky_on",
+      "command": "mapeditor",
+      "args": [
+        "env_set",
+        "skybox_enabled",
+        "1"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "scale",
+      "command": "mapeditor",
+      "args": [
+        "env_set",
+        "skybox_scale_x",
+        "2"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "intensity",
+      "command": "mapeditor",
+      "args": [
+        "env_set",
+        "rain_intensity",
+        "0.5"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "rain",
+      "command": "mapeditor",
+      "args": [
+        "env_set",
+        "rain_enabled",
+        "1"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "report",
+      "command": "mapeditor",
+      "args": [
+        "env"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "panel",
+      "command": "mapeditor",
+      "args": [
+        "env_panel",
+        "1"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "wheel",
+      "command": "agent.mouse_scroll",
+      "args": [
+        "100",
+        "300",
+        "-2"
+      ],
+      "delay_ms_after": 600
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_field_count_at_least",
+      "event": "env.state.reported",
+      "field": "rain_intensity",
+      "equals": 0.5,
+      "minimum": 1
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "env.state.reported",
+      "field": "skybox_scale",
+      "equals": [
+        2.0,
+        1.0
+      ],
+      "minimum": 1
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "rain.render.submitted",
+      "field": "count",
+      "equals": 210,
+      "minimum": 1
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "skybox.asset.loaded",
+      "minimum": 1
+    },
+    {
+      "type": "event_field_count_at_least",
+      "event": "ui.scroll.wheel",
+      "field": "after",
+      "equals": 80,
+      "minimum": 1
+    }
+  ],
+  "timeout_seconds": 180
+}

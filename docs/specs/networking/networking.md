@@ -5982,6 +5982,57 @@ state without identifying the first absent or failed stage, or claims a
 successful join without client map readiness and authoritative spawn.
 Pending: `issue-91d829eed477`.
 
+### R-NET-JOIN-STARTUP-01 — Server creation and playable join regression
+
+The isolated dev-loop server-join regression MUST launch a real loopback
+server and client from the same pinned artifact. The server must publish
+`network.server.local-gameplay-ready` before client launch. The client must
+accept the join, send map readiness, apply the authoritative spawn, and apply
+an authoritative snapshot. The server must receive map readiness and assign
+the spawn. Both processes must still be alive at the verdict. Startup exit,
+missing events, rejection, or timeout fails the run and retains its journals
+and startup output for diagnosis. A process launch or connected socket alone
+cannot pass.
+
+Good events are the readiness, join, map, spawn and snapshot events listed
+above, from the run's own PIDs. Bad evidence is an early process exit,
+process.crash, or missing stage. Run the regression on vehicle_match / rl_arena
+to cover the reported startup failure. The existing isolated run controller
+owns execution and cleanup.
+
+Decision 2026-12-20, issue-84b3d602c5ba. Extend the existing isolated
+controller with an opt-in join integrity profile. A log-only check could pass
+without launching a client. A separate launcher would duplicate process
+ownership. Verify that removing any required event or exiting either process
+prevents an online verdict.
+
+For a Community Browser hosted launch, the GUI must obtain the current
+host journal identity through the process environment. The game DLL's
+StructuredLogger is a forwarding bridge and does not own the journal path.
+Launch the child with a distinct server journal and the same run ID, then
+restore the parent's environment. Fail launch if the host journal path is
+unavailable or the server journal directory cannot be created. The
+`network.gui-server.launch` event must name both journals and the server
+instance. A browser-path regression must observe that instance's readiness
+and the playable join stages. A direct-connect run alone does not cover this
+launch path.
+
+Decision 2026-12-20, issue-84b3d602c5ba. Browser launch events contained empty
+journal paths because the game logger bridge has a separate, uninitialized
+singleton. Read the host-exported Win32 environment identity for the child
+launch and preserve the parent values. Reading the bridge getter cannot
+identify the resident journal.
+
+Run against the current published artifact from the repository root.
+
+```powershell
+python devscripts/dev-loop.py --start-test-run --test-headless --test-profile server-join-regression --test-launch-mode 83
+```
+
+An online result records `join_integrity` in the run manifest. Stop that
+isolated run with `--stop-test-run <run-id>` after inspection. A failed
+startup is cleaned up automatically and retains its manifest and journal.
+
 ### Packet coverage and automatic validation
 
 Every active packet ID in the generated registry MUST have explicit coverage

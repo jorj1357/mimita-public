@@ -243,3 +243,85 @@ lighting, or a shader language. It does not allow downloaded scripts or
 arbitrary native code. It does not own NPC movement, spawn density, or
 gameplay balance. It does not decide monetization or cross-world environment
 sharing.
+
+## R-ENVIRONMENT-AUTHORING-PROOF-01 — Skybox and rain controls
+
+The user reported a black sky for every selected skybox and no visible rain.
+The actual rendered result remains unverified. The current map selector resolves
+six PNG files under `assets/skybox/<folder>`, while rain has a single enable flag
+and fixed particle count, speed, radius and streak length.
+
+Creators need to select custom sky images from their project assets. Support
+PNG and JPEG for each cubemap face, validate all six decoded faces and their
+dimensions before replacing the current sky, and preserve the last valid sky
+on failure. Expose per-face UV scale and offset with the same interpretation as
+block textures. Document face orientation and tiling at seams. Add bounded rain
+intensity, fall speed, wind and streak length to the existing rain owner. Define
+defaults for older maps and persist and replicate authored values with the map.
+
+Use `mapeditor env` and `mapeditor env_set <field> <value...>` as the existing
+command surface. Implement and verify the command path before binding GUI
+controls to that same service. Report effective values, decoded face dimensions,
+render submission and active rain particle count in bounded events. A loaded
+asset alone cannot prove that pixels reached the screen.
+
+Acceptance includes a six-color face fixture, PNG/JPEG selection, UV scale
+changes, invalid asset fallback, rain off/on and intensity changes, save/reopen,
+and remote revision application. Assert field round trips and event values,
+then inspect live rendered output. Keep visual acceptance open until observed.
+
+### Command-first extension design
+
+Extend `mapeditor env_set` with `skybox_scale_x`, `skybox_scale_y`,
+`skybox_offset_x`, `skybox_offset_y`, `rain_intensity`, `rain_speed`,
+`rain_wind_x`, `rain_wind_y` and `rain_streak_length`. Scale defaults to 1,
+offset and wind to 0, and intensity to 1 when enabled. Use positive scale and
+speed, intensity in [0, 1], and positive streak length. Reject nonfinite values
+before changing the working revision. Define final speed, wind and particle
+budgets against the existing rain system before binding controls.
+
+`skybox_folder` selects six faces named right, left, top, bottom, front and back.
+Resolve project-relative assets through the project store. Select PNG or JPEG
+per face, require matching square dimensions, and preserve the previous sky
+when decoding fails. UV scale tiles within each face. Offset is measured in
+texture widths and heights. A future per-face override can inherit these values.
+
+For each field, assert command acceptance, effective owner values, save/reopen
+and GUI action parity. For rain, record enabled state and submitted streak count.
+For sky, record decoded face size and draw submission, then inspect the image.
+At intensity zero no streaks are submitted. A rejected command leaves the
+previous revision and rendered settings unchanged.
+
+Decision log 2026-12-20 — ctx-5fa470ed735e, issue-434565e7bf99.
+Prioritize command-owned behavior and shared GUI bindings so each control can
+be exercised independently. The exact cause of the black sky remains open.
+
+### Custom sky authoring and regression sequence
+
+Use the existing environment command and map configuration owners. The current
+source exposes shared sky UV scale and offset. Extend it with optional
+per-face values that inherit the shared values when absent. Face coordinates
+run from 0 to 1 across each decoded image. Scale repeats the image within a
+face and offset shifts it in image widths and heights.
+
+The file picker should select PNG, JPG or JPEG for each face. Import selected
+files into the active project assets and persist project-relative paths. Keep
+the six-face folder preset as a shortcut. Validate every face before replacing
+the active cubemap. Show the failing face and reason on rejection.
+
+Prove each stage in order.
+
+1. Set each face and UV through the command owner. Assert the reported values,
+   decoded dimensions and successful cubemap upload. Reject a missing or
+   mismatched face without changing the last valid sky.
+2. Save and reopen the project. Assert paths and UV values round trip. Repeat
+   on a remote editor revision.
+3. Bind the picker and UV controls to that same command owner. Assert the GUI
+   action changes the same revision and values as the command.
+4. Render a six-color fixture and a tiled checker image. Inspect the view for
+   correct face orientation, visible pixels and UV changes. Upload events
+   alone cannot establish visual success.
+
+The existing editor environment scenario covers shared UV and rain settings.
+Per-face import, GUI parity and image inspection remain open under
+`issue-434565e7bf99`.

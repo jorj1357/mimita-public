@@ -319,6 +319,16 @@ void applyAimPolicy(const Gamemode& mode)
     } else {
         gameplay.clearAimModeOverride();
     }
+    if (mode.aim.hasOrigin) {
+        if (mode.aim.origin == "camera")
+            gameplay.setAimOriginOverride(GameplayAimOrigin::Camera);
+        else if (mode.aim.origin == "muzzle")
+            gameplay.setAimOriginOverride(GameplayAimOrigin::Muzzle);
+        else
+            gameplay.clearAimOriginOverride();
+    } else {
+        gameplay.clearAimOriginOverride();
+    }
 
     AimBodyConfig& body = AimBodyConfig::instance();
     if (mode.aim.hasBodyEnabled)
@@ -361,9 +371,10 @@ void GamemodeRuntimeResolver::applyClient(const Gamemode& mode)
     applyPresentationPolicy(mode);
     applyAimPolicy(mode);
     Debug::log(Debug::Category::General,
-        "[GAMEMODE RESOLVER] applied mode=%s aim=%s body=%s\n",
+        "[GAMEMODE RESOLVER] applied mode=%s aim=%s origin=%s body=%s\n",
         mode.id.c_str(),
         mode.aim.hasMode ? mode.aim.mode.c_str() : "inherit",
+        mode.aim.hasOrigin ? mode.aim.origin.c_str() : "inherit",
         mode.aim.hasBodyMode ? mode.aim.bodyMode.c_str() : "inherit");
 }
 
@@ -397,6 +408,7 @@ void GamemodeRuntimeResolver::clearClient()
     ImpactDecalsConfig::instance().clearRuntimeClientFeedbackOverride();
 
     GameplayConfig::instance().clearAimModeOverride();
+    GameplayConfig::instance().clearAimOriginOverride();
     AimBodyConfig& body = AimBodyConfig::instance();
     body.clearEnabledOverride();
     body.clearModeOverride();

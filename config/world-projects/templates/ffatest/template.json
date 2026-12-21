@@ -1,0 +1,32 @@
+{
+  "template_id": "ffatest",
+  "version": 1,
+  "title": "ffatest",
+  "description": "Headshot-only FFA test creation with sniper/rifle presets, first person, competitive boy/girl avatars and Luau NPCs.",
+  "map": "map.json",
+  "mode": "mode.json",
+  "scripts": [
+    {
+      "script_id": "main",
+      "path": "scripts/main.luau",
+      "kind": "world",
+      "context": "server",
+      "api_version": "1",
+      "capabilities": [
+        "actor.spawn",
+        "actor.remove",
+        "game.round",
+        "game.on_round_phase",
+        "log.warn",
+        "npc.set_behavior",
+        "npc.set_loadout",
+        "npc.set_move_input",
+        "npc.clear_move_input",
+        "player.grant_weapon",
+        "player.equip_weapon",
+        "world.find_actors",
+        "actor.get_state"
+      ]
+    }
+  ]
+}

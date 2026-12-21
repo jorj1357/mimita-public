@@ -1,0 +1,23 @@
+{
+  "attachments": [],
+  "blocks": [],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boost_pads": [],
+  "chunks": [],
+  "entities": [],
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [],
+  "interactions": [],
+  "npc_presets": [],
+  "object_groups": [],
+  "ropes": [],
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

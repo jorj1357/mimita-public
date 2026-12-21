@@ -10565,3 +10565,73 @@ Message: `msg-5aea86eeb324` (message)
 Subject: build_resource_gaps from wake-dc08e9296dd1
 
 build-wait-reviewer appended 2 new brain_check build_resource_gaps to issue-136d4553ff92 as a suggestion (gap_keys: build-resource-sampling:game-dll-20261218T044757673117Z-602c21, ...T042456760238Z-7f6109), from wake-dc08e9296dd1 / issue-5e0ef8b2537c. Please review the evidence and agree on the smallest useful next check: record these gap_keys as attempt evidence and decide whether the sampler should add matched pre-build baseline, host commit-charge/limit capture, and journal-aligned live mode/workload/frame-tick metrics. Missing samples are unknown, not zero; no host-pressure cause is inferred. Read-only review; no source edit or build requested here.
+
+## User context
+
+### 2026-12-20T21:36:49.632Z — codex-compile-profile-issue
+
+<!-- user-context:ctx-f620fb9e8f14 -->
+Context: `ctx-f620fb9e8f14`
+Source reference: `compile-profile-request-20261220`
+
+> can u ad that to a build improvment issue like c
+> 
+> 
+> 
+> ev-loop GUI panel called **Compile profile**.
+> 
+> 
+> 
+> It could show
+> 
+> - Slowest `.cpp` files
+> - Parsing time
+> - Optimization time
+> - Machine code generation time
+> - Function names currently compiling
+> - Header dependency counts
+> - Peak memory usage
+> - Before and after measurements
+> 
+> Then select a slow file and investigate it.
+> 
+> 
+> 
+> 
+> 
+> u add this to the issue
+
+## Agent suggestion
+
+### 2026-12-20T21:37:57.192Z — codex-compile-profile-issue
+
+User requested a dev-loop GUI panel called Compile profile (context ctx-f620fb9e8f14). Add it to the build observability improvement scope.
+
+Show the slowest .cpp files, parsing time, optimization time, machine code generation time, current function names when available, header dependency counts, peak memory usage, and before/after measurements. Let the user select a slow file and investigate its build evidence.
+
+Reuse the existing per-attempt JSONL, compiler-profile rows and postmortem data in docs/specs/dev-loop/build-time-observability.md and devscripts/game_build_worker.py. Add a dashboard view in devscripts/dev_loop/gui.py. Show attempt ID, source revision, units, timestamps and links to evidence. Distinguish wall time, compiler stage time, queue wait and peak process memory. GCC -ftime-report reports compiler passes; -Q can report function names. Neither provides reliable per-function elapsed times by itself. Label unavailable values unknown and preserve raw reports. Any finer-grained profiling should be an explicit diagnostic option with measured overhead.
+
+Acceptance: selecting a slow file opens its recorded attempt, stage breakdown, dependencies and available memory/function evidence. Compare two compatible attempts with clear units and deltas. Verify live updates during a build and persisted results after success or failure; missing data stays unknown. Test dashboard data mapping and check the actual panel against a dev-loop build before claiming visual acceptance.
+
+## User context
+
+### 2026-12-20T21:53:51.306Z — codex-build-strategy
+
+<!-- user-context:ctx-444cef9ff4fa -->
+Context: `ctx-444cef9ff4fa`
+Source reference: `build-strategy-request-20261220`
+
+> this is all tracekd in an issue like we can try these things? how do we  do this like autonomlsy while doing other development work 
+> or shoudl focus more total focus on doing this 
+> 
+> i want to make builds quicker more consistent less of a big deal so that c++ can behot reloadable like lua over time  but i  i feel confsued about how to even do it
+
+## Agent suggestion
+
+### 2026-12-20T21:54:32.916Z — codex-build-strategy
+
+User asks how to improve build speed and consistency autonomously alongside feature development, with C++ hot reload as a longer-term goal (ctx-444cef9ff4fa). Recommend a bounded, measured improvement track using the existing build observability issue, header fan-out issue-196c3045b4cb, and hot-reload specs.
+
+Proposed workflow: on ordinary builds collect the slowest TUs, stage time, dependency fan-out and cache reasons. When a recurring bottleneck appears, record a candidate with baseline attempt IDs and expected benefit. Select one small change, e.g. move private implementation out of a high-churn header or split a slow TU. Use existing coordination/build train and root dev-loop; avoid duplicate builds, respect active resource budgets, and measure the next comparable build. Record correctness and before/after evidence. Keep or revert based on measured benefit; escalate architecture/ABI changes for review.
+
+For hot reload, first establish the current whole-game DLL contract and actual live reload coverage. Pimpl can reduce compilation fan-out; it does not itself make code reloadable. Verify one compatible implementation-only edit through the existing loader, preserving state and checking generation identity. Broader native module boundaries or per-file DLLs require a separate architecture decision. Track progress on request-to-live latency and compiled object count, plus failed/stale reloads. This is a proposal, no change to shared build authority or ABI is approved by this note.

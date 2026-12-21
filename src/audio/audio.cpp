@@ -23,6 +23,10 @@
 #include "miniaudio.h"
 
 #include "audio.h"
+#include "config/material-config.h"
+#include "debug/structured-log.h"
+#include "gamemode/map-config.h"
+#include "physics/physical-entity.h"
 #include "utils/path_utils.h"
 #include "utils/thread-name.h"
 #include <string>
@@ -467,6 +471,29 @@ static void logSpatialConfig(const char* eventName, bool ok)
         __FILE__, __LINE__, __func__);
 }
 
+// Playback diagnostics are bounded per failure stage for each game generation.
+static void logPlaybackResult(const std::string& name, const char* stage,
+                              unsigned bucket, int result, float volume,
+                              bool world)
+{
+    static std::atomic<unsigned> counts[5]{};
+    if (bucket >= 5 || counts[bucket].fetch_add(1, std::memory_order_relaxed) >= 8)
+        return;
+    const auto& settings = GetPlayerSettings();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Audio, StructuredLevel::Important,
+        bucket == 4 ? "audio.voice_started" : "audio.command_rejected",
+        name, stage, 0,
+        {{"sound", name}, {"stage", stage}, {"result", result},
+         {"world", world}, {"volume", volume},
+         {"master_volume", settings.masterVolume},
+         {"sfx_volume", settings.sfxVolume},
+         {"global_duck", gGlobalDuck},
+         {"effective_volume", std::max(0.0f, volume * settings.masterVolume *
+                                             settings.sfxVolume * gGlobalDuck)}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
 static void startSound(const std::string& name, float volume, float pitch,
                        const glm::vec3* position, float maxDistance,
                        float startSeconds, float endSeconds, unsigned int ownerId,
@@ -475,18 +502,25 @@ static void startSound(const std::string& name, float volume, float pitch,
 {
     MIMITA_PERF_SCOPE("Audio::StartSound");
     { MIMITA_PERF_SCOPE("Audio::StartSound::InitAudio"); initAudioOnce(); }
-    if (!gAudioInit) { Perf::state().audioPerf.soundsRejected++; return; }
+    if (!gAudioInit) {
+        Perf::state().audioPerf.soundsRejected++;
+        logPlaybackResult(name, "audio engine unavailable", 0, MA_ERROR, volume, position != nullptr);
+        return;
+    }
     std::unique_ptr<ActiveSound> active;
     { MIMITA_PERF_SCOPE("Audio::StartSound::Allocation");
       active = std::make_unique<ActiveSound>(); }
     const std::vector<uint8_t>& cached = getCachedSoundData(name);
     if (cached.empty()) {
         Perf::state().audioPerf.soundsRejected++;
+        logPlaybackResult(name, "sound cache unavailable", 1, MA_ERROR, volume, position != nullptr);
         if (gSoundDebug) printf("[SOUND] invalid path event=%s\n", name.c_str());
         return;
     }
     { MIMITA_PERF_SCOPE("Audio::StartSound::DecoderInit");
-      if (ma_decoder_init_memory(cached.data(), cached.size(), nullptr, &active->decoder) != MA_SUCCESS) {
+      const ma_result decoderResult = ma_decoder_init_memory(cached.data(), cached.size(), nullptr, &active->decoder);
+      if (decoderResult != MA_SUCCESS) {
+        logPlaybackResult(name, "decoder initialization failed", 2, decoderResult, volume, position != nullptr);
         Perf::state().audioPerf.decoderFailures++;
         Perf::state().audioPerf.soundsRejected++;
         if (gSoundDebug) printf("[SOUND] decoder failed event=%s\n", name.c_str());
@@ -498,7 +532,9 @@ static void startSound(const std::string& name, float volume, float pitch,
       soundConfig.pDataSource = &active->decoder;
       soundConfig.volumeSmoothTimeInPCMFrames =
           ma_engine_get_sample_rate(&gEngine) / 20;
-      if (ma_sound_init_ex(&gEngine, &soundConfig, &active->sound) != MA_SUCCESS) {
+      const ma_result soundResult = ma_sound_init_ex(&gEngine, &soundConfig, &active->sound);
+      if (soundResult != MA_SUCCESS) {
+        logPlaybackResult(name, "voice initialization failed", 3, soundResult, volume, position != nullptr);
         Perf::state().audioPerf.soundInitFailures++;
         Perf::state().audioPerf.soundsRejected++;
         ma_decoder_uninit(&active->decoder);
@@ -619,7 +655,10 @@ static void startSound(const std::string& name, float volume, float pitch,
         }
     }
 
-    { MIMITA_PERF_SCOPE("Audio::StartSound::StartVoice"); ma_sound_start(&active->sound); }
+    { MIMITA_PERF_SCOPE("Audio::StartSound::StartVoice");
+      const ma_result startResult = ma_sound_start(&active->sound);
+      logPlaybackResult(name, startResult == MA_SUCCESS ? "voice started" : "voice start failed",
+                        startResult == MA_SUCCESS ? 4 : 3, startResult, volume, position != nullptr); }
     if (gSoundDebug) printf("[SOUND] playing event=%s category=%s\n",
                             name.c_str(), position ? "3D" : "2D");
     Debug::warn(Debug::Category::Audio,
@@ -640,13 +679,27 @@ static void initAudioOnce()
     if (gAudioInit) return;
     if (gServerMode || gTestAudioMuted) return;  // no audio on server or muted test run
 
-    if (ma_engine_init(NULL, &gEngine) != MA_SUCCESS)
+    const ma_result deviceResult = ma_engine_init(NULL, &gEngine);
+    static bool deviceFailureReported = false;
+    if (deviceResult != MA_SUCCESS)
     {
+        if (!deviceFailureReported) {
+            deviceFailureReported = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Audio, StructuredLevel::Important,
+                "audio.device_status", "sfx", "audio engine initialization failed",
+                0, {{"ok", false}, {"result", deviceResult}}, __FILE__, __LINE__, __FUNCTION__);
+        }
         printf("[AUDIO] Engine failed\n");
         return;
     }
 
     gAudioInit = true;
+    deviceFailureReported = false;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Audio, StructuredLevel::Important,
+        "audio.device_status", "sfx", "audio engine initialized", 0,
+        {{"ok", true}, {"result", deviceResult}}, __FILE__, __LINE__, __FUNCTION__);
     printf("[AUDIO] Engine initialized\n");
     const bool spatialConfigOk = SpatialAudioConfig::instance().load();
     logSpatialConfig("audio.spatial.config.loaded", spatialConfigOk);
@@ -976,6 +1029,88 @@ void playAirJumpSound()
 
     // how much time to wait beofre playing the sound again 
     airJumpCooldown = 0.5f;
+}
+
+void playSurfaceFootstep(uint32_t actorId, const char* actorKind,
+                         glm::vec3 footPosition, float sizeScale,
+                         uint32_t supportEntityId)
+{
+    using namespace MimitaImpact;
+    std::string materialName = "default";
+    const PhysicalEntity* support =
+        supportEntityId != 0
+            ? PhysicalEntitySystem::instance().find(supportEntityId)
+            : nullptr;
+    // Prefer the supporting physical entity's material id. Static authored
+    // worlds have no material id on CollisionTriangle, so resolve the authored
+    // block whose top face supports the foot.
+    if (support && support->density > 0.0f) {
+        materialName = "default";
+    }
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+    float bestTop = -1.0e30f;
+    bool foundBlock = false;
+    for (const AuthoredBlock& block : registry.current().blocks) {
+        if (!block.enabled || !block.collision) continue;
+        const glm::vec3 half = block.size * 0.5f;
+        const float top = block.position.z + half.z;
+        if (std::fabs(footPosition.x - block.position.x) <= half.x + 0.35f &&
+            std::fabs(footPosition.y - block.position.y) <= half.y + 0.35f &&
+            footPosition.z >= block.position.z - half.z - 0.75f &&
+            footPosition.z <= top + 0.75f && top > bestTop) {
+            bestTop = top;
+            const std::string candidate = block.materialPreset.empty()
+                ? block.material : block.materialPreset;
+            if (!candidate.empty()) {
+                materialName = candidate;
+                foundBlock = true;
+            }
+        }
+    }
+    if (!foundBlock && support) {
+        // Physical entities created from authored blocks carry persistence ids.
+        if (!support->persistenceId.empty()) {
+            materialName = "default";
+        }
+    }
+    const MaterialDefinition& material = MaterialConfig::instance().findByName(
+        materialName == "default" ? std::string("default") : materialName);
+    std::string sound = material.walkSound;
+    const char* surface = material.surface.empty() ? "default"
+                                                     : material.surface.c_str();
+    const auto& sc = SizeScalingConfig::instance().data();
+    float ss = std::max(sizeScale, 0.001f);
+    float vol = sc.scale(1.0f, sc.footstepVolumeExponent, ss);
+    float pitch = sc.scale(1.0f, sc.footstepPitchExponent, ss);
+    bool fallback = false;
+    if (sound.empty()) {
+        fallback = true;
+        const int pick = std::rand() % 4;
+        static const char* kWalk[4] = {
+            "entity/player/walk1", "entity/player/walk2",
+            "entity/player/walk3", "entity/player/walk4"};
+        sound = kWalk[pick];
+    }
+    playWorldSound(sound, footPosition, 0.8f * vol, pitch, 22.0f);
+    const std::string assetId =
+        sound.rfind("surfaces/", 0) == 0
+            ? "assets/sound/" + sound : "assets/sound/" + sound + ".wav";
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Audio, StructuredLevel::Important,
+        "surface.sound.played", std::to_string(actorId),
+        fallback ? "surface footstep used generic fallback"
+                 : "surface footstep selected configured asset", 0,
+        {{"actor_id", actorId},
+         {"actor_kind", actorKind ? actorKind : "unknown"},
+         {"surface", surface},
+         {"material_id", material.id},
+         {"event", "walk"},
+         {"asset_id", assetId},
+         {"asset", sound},
+         {"fallback", fallback},
+         {"revision", MaterialConfig::instance().revision()},
+         {"position", {footPosition.x, footPosition.y, footPosition.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 void playRandomFootstep(float sizeScale)

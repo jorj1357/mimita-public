@@ -56,6 +56,7 @@
             }
           },
           "cooldown_ticks": 1,
+          // "cooldown_ticks": 60,
           "weapon_pose": {
             // "rotation_degrees": [0.0, 0.0, 90.0],
             // "rotation_degrees": [0.0, 0.0, 50.0],
@@ -86,6 +87,7 @@
             }
           },
           "cooldown_ticks": 1,
+          // "cooldown_ticks": 60,
           "animation_clip_id": "mimita_sizing_6_attackslam_002"
         }
       }

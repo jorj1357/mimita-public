@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_combat_probe_v1",
+  "description": "Probe deterministic NPC spawn position in ffatest Play Local for head/body hit verification.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "open", "command": "worldproject", "args": ["open", "ffatest"], "delay_ms_after": 2500},
+    {"id": "play_local", "command": "mapeditor", "args": ["play_local", "ffatest"], "delay_ms_after": 14000},
+    {"id": "teleport", "command": "teleport", "args": ["-20", "0", "2.3"], "delay_ms_after": 800},
+    {"id": "aim_east", "command": "agent.aim", "args": ["10", "0", "2.3"], "delay_ms_after": 800},
+    {"id": "spawn_near", "command": "npc_spawn_near", "args": ["3.0", "1"], "delay_ms_after": 2000},
+    {"id": "snapshot", "command": "agent.snapshot", "args": ["ffatest_probe"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"id": "A-PLAYTEST-START", "type": "event_present", "event": "map-editor.playtest.started", "where": {"project_id": "ffatest"}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 120
+}

@@ -7,6 +7,7 @@
 
 #include "config/material-config.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <stdexcept>
@@ -95,6 +96,10 @@ bool MaterialConfig::load(const std::string& path)
                 def.surfaceHardness = readFloat(m, "surfaceHardness", def.surfaceHardness);
                 def.holeEnergyScale = readFloat(m, "holeEnergyScale", def.holeEnergyScale);
                 def.maxCutRadius = readFloat(m, "maxCutRadius", def.maxCutRadius);
+                def.friction = std::clamp(readFloat(m, "friction", def.friction), 0.0f, 4.0f);
+                def.restitution = std::clamp(readFloat(m, "restitution", def.restitution), 0.0f, 2.0f);
+                def.surface = m.value("surface", it.key());
+                def.walkSound = m.value("walk_sound", std::string{});
                 if (m.contains("cutThresholdJ") && m["cutThresholdJ"].is_number())
                     def.cutThresholdJ = m["cutThresholdJ"].get<double>();
                 if (!std::isfinite(def.cutThresholdJ) || def.cutThresholdJ < 0.0)

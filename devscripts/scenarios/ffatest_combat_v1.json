@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_combat_v1",
+  "description": "Targeted combat proof on the ffatest creation mode: stationary Luau dummy, torso shot must apply zero damage under allowed_body_parts=head, head shot must damage/kill and credit the player.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "ffatest"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "ffatest"
+      ],
+      "delay_ms_after": 14500
+    },
+    {
+      "id": "teleport",
+      "command": "teleport",
+      "args": [
+        "-20",
+        "0",
+        "2.3"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "aim_torso",
+      "command": "agent.aim",
+      "args": [
+        "-17",
+        "0",
+        "2.53"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot_torso",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1600
+    },
+    {
+      "id": "aim_head",
+      "command": "agent.aim",
+      "args": [
+        "-16.99",
+        "0",
+        "3.486"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot_head",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_combat"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLAYTEST-START",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "ffatest"
+      }
+    },
+    {
+      "id": "A-MODE-FFATEST",
+      "type": "event_present",
+      "event": "gamemode.match.configured",
+      "where": {
+        "mode": "ffatest",
+        "win_condition": "free_for_all"
+      }
+    },
+    {
+      "id": "A-DUMMY-SPAWN",
+      "type": "event_present",
+      "event": "luau.actor.spawn",
+      "where": {
+        "name": "ffatest_dummy"
+      }
+    },
+    {
+      "id": "A-TORSO-NO-DAMAGE",
+      "type": "event_count_at_most",
+      "event": "server.damage.applied",
+      "where": {
+        "body_part": "torso"
+      },
+      "maximum": 0
+    },
+    {
+      "id": "A-TORSO-NO-HIT",
+      "type": "event_count_at_most",
+      "event": "weapon.shot.hit",
+      "where": {
+        "body_part": "torso"
+      },
+      "maximum": 0
+    },
+    {
+      "id": "A-HEAD-DAMAGE",
+      "type": "event_present",
+      "event": "server.damage.applied",
+      "where": {
+        "body_part": "head"
+      }
+    },
+    {
+      "id": "A-HEAD-HIT",
+      "type": "event_present",
+      "event": "weapon.shot.hit",
+      "where": {
+        "body_part": "head",
+        "target_type": "npc",
+        "weapon": "ffatest_sniper"
+      }
+    },
+    {
+      "id": "A-PLAYER-KILL-CREDIT",
+      "type": "event_present",
+      "event": "kill.reward",
+      "where": {
+        "killer_is_player": true,
+        "victim_is_npc": true,
+        "weapon": "ffatest_sniper"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

@@ -150,18 +150,20 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
 bool uiCheckbox(GLFWwindow* win, const char* label, UIRect r, bool* value)
 {
     UIButtonState s = uiButton(win, *value ? "ON" : "OFF", r, *value ? glm::vec4(0.2f,0.8f,0.35f,1) : glm::vec4(0.7f,0.25f,0.25f,1));
-    uiDrawText(label, r.x + r.w + 14.0f, r.y + 10.0f, 0.42f, {0.88f,0.9f,0.94f,1});
+    GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+    uiDrawText(label, cs.designToScreenX(r.x + r.w + 14.0f),
+               cs.designToScreenY(r.y + 10.0f), 0.42f, {0.88f,0.9f,0.94f,1});
     if (s.clicked) *value = !*value;
     debugWidget("CHECKBOX", label, r, s.hovered, s.pressed);
     return s.clicked;
 }
 
-bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float minValue, float maxValue)
+static bool drawSlider(GLFWwindow* win, const char* label, UIRect fbR,
+                       float* value, float minValue, float maxValue, bool compact)
 {
     ++gWidgets;
 
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
-    UIRect fbR = cs.designToScreen(r);
     UiInputOwnership::instance().registerRegion(
         std::string("ui.slider:") + (label ? label : ""), fbR);
 
@@ -176,16 +178,31 @@ bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float 
         *value = minValue + t * (maxValue - minValue);
     }
 
-    float t = (*value - minValue) / (maxValue - minValue);
+    float t = maxValue > minValue ? std::clamp((*value - minValue) / (maxValue - minValue), 0.0f, 1.0f) : 0.0f;
     uiDrawRect(fbR, {0.12f,0.14f,0.18f,1}, "slider-track");
     uiDrawRect({fbR.x, fbR.y, fbR.w * t, fbR.h}, {0.25f,0.65f,0.95f,1}, "slider-fill");
     uiDrawRectOutline(fbR, {0.9f,0.9f,0.9f,0.9f}, "slider-border");
     char buf[128];
     snprintf(buf, sizeof(buf), "%s %.1f", label, *value);
-    uiDrawText(buf, fbR.x, fbR.y - 28.0f * UiScale::geometryScale(), 0.42f,
+    uiDrawText(buf, fbR.x + (compact ? 4.0f : 0.0f),
+               compact ? fbR.y + 2.0f : fbR.y - 28.0f * UiScale::geometryScale(),
+               compact ? 0.24f : 0.42f,
                {0.88f, 0.9f, 0.94f, 1.0f});
     debugWidget("SLIDER", label, fbR, hovered, hovered && gMouseDown);
     return !gUiEditMode && hovered && gMouseDown;
+}
+
+bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value,
+              float minValue, float maxValue)
+{
+    return drawSlider(win, label, GuiCoordinateSystem::instance().designToScreen(r),
+                      value, minValue, maxValue, false);
+}
+
+bool uiSliderScreen(GLFWwindow* win, const char* label, UIRect r, float* value,
+                    float minValue, float maxValue)
+{
+    return drawSlider(win, label, r, value, minValue, maxValue, true);
 }
 
 void uiPlaceholderImageButton(GLFWwindow* win, const char* label, UIRect r)
@@ -198,18 +215,18 @@ void uiPlaceholderImageButton(GLFWwindow* win, const char* label, UIRect r)
 
 namespace {
 
-void handleScrollbarInput(UIRect fbArea, float contentHeight,
+void handleScrollbarInput(UIRect fbArea, float viewportHeight, float contentHeight,
                           UIScrollState& scroll, float scrollbarWidth,
                           float scrollbarInset, const char* id)
 {
-    const float maxScroll = std::max(0.0f, contentHeight - fbArea.h);
+    const float maxScroll = std::max(0.0f, contentHeight - viewportHeight);
     if (maxScroll <= 0.0f || !gWindow) {
         scroll.dragging = false;
         return;
     }
     const float sbW = std::max(4.0f, scrollbarWidth);
     const float sbX = fbArea.x + std::max(0.0f, fbArea.w - sbW - scrollbarInset);
-    const float thumbH = std::clamp(fbArea.h * (fbArea.h / contentHeight),
+    const float thumbH = std::clamp(fbArea.h * (viewportHeight / contentHeight),
         std::min(44.0f, fbArea.h), fbArea.h);
     const float thumbY = fbArea.y +
         (scroll.scrollY / maxScroll) * (fbArea.h - thumbH);
@@ -269,30 +286,46 @@ void handleScrollbarInput(UIRect fbArea, float contentHeight,
     }
 }
 
+void applyScrollWheel(GLFWwindow* win, UIRect fbArea, float viewportHeight,
+                      float contentHeight, UIScrollState& scroll)
+{
+    const bool hovered = UiInputOwnership::instance().scrollAreaHovered(win, fbArea);
+    if (!hovered || UISys::gScrollYOffset == 0.0) return;
+    const double delta = UISys::gScrollYOffset;
+    UISys::gScrollYOffset = 0.0;
+    const float before = scroll.scrollY;
+    const float maxScroll = std::max(0.0f, contentHeight - viewportHeight);
+    scroll.scrollY = std::clamp(before - (float)(delta * 40.0f), 0.0f, maxScroll);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Gui, StructuredLevel::Important,
+        "ui.scroll.wheel", "R-GUI-SCROLL-OWNERSHIP-01", "wheel routed to hovered scroll area", 0,
+        {{"delta", delta}, {"before", before}, {"after", scroll.scrollY},
+         {"max_scroll", maxScroll}, {"area", {fbArea.x, fbArea.y, fbArea.w, fbArea.h}}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void drawScrollbar(UIRect track, float fraction, float offset, bool hovered)
+{
+    const float thumbH = std::clamp(track.h * fraction, std::min(44.0f, track.h), track.h);
+    const float thumbY = track.y + offset * (track.h - thumbH);
+    uiDrawRect(track, hovered ? glm::vec4{0.17f, 0.27f, 0.38f, 0.85f}
+                              : glm::vec4{0.1f, 0.12f, 0.16f, 0.5f}, "scroll-track");
+    uiDrawRect({track.x, thumbY, track.w, thumbH},
+               hovered ? glm::vec4{0.40f, 0.75f, 1.0f, 1.0f}
+                       : glm::vec4{0.3f, 0.5f, 0.7f, 0.7f}, "scroll-thumb");
+}
+
 void beginScreenScrollArea(GLFWwindow* win, UIRect area, float contentHeight,
                            UIScrollState& scroll)
 {
-    UiInputOwnership::instance().registerRegion("ui.scroll.screen", area);
+    UiInputOwnership::instance().beginScrollRegion(area);
     uiFlushBatch();
     namespace r = mimita::game::render;
     r::enable(r::Capability::ScissorTest);
     r::scissor((int)area.x, (int)(UISys::gFbH - area.y - area.h),
                (int)area.w, (int)area.h);
 
-    double mx = 0.0;
-    double my = 0.0;
-    InputRouter::cursorPos(win, &mx, &my);
-    double fbx = mx;
-    double fby = my;
-    GuiCoordinateSystem::instance().cursorWindowToScreen(mx, my, fbx, fby);
-    const bool inArea = fbx >= area.x && fbx <= area.x + area.w &&
-                        fby >= area.y && fby <= area.y + area.h;
-    if (inArea) {
-        const double scrollDelta = UISys::gScrollYOffset;
-        UISys::gScrollYOffset = 0.0;
-        if (scrollDelta != 0.0)
-            scroll.scrollY -= (float)(scrollDelta * 40.0f);
-    }
+    applyScrollWheel(win, area, area.h, contentHeight, scroll);
 
     const float maxScroll = std::max(0.0f, contentHeight - area.h);
     scroll.scrollY = std::clamp(scroll.scrollY, 0.0f, maxScroll);
@@ -306,18 +339,17 @@ void endScreenScrollArea(UIRect area, float contentHeight, UIScrollState& scroll
     r::disable(r::Capability::ScissorTest);
 
     const float maxScroll = std::max(0.0f, contentHeight - area.h);
-    if (maxScroll <= 0.0f) return;
-    handleScrollbarInput(area, contentHeight, scroll, scrollbarWidth,
-                         scrollbarInset, "screen-scroll");
+    const bool hovered = UiInputOwnership::instance().scrollAreaHovered(gWindow, area);
+    UiInputOwnership::instance().endScrollRegion();
+    if (maxScroll <= 0.0f) { scroll.dragging = false; return; }
+    if (hovered || scroll.dragging)
+        handleScrollbarInput(area, area.h, contentHeight, scroll, scrollbarWidth,
+                             scrollbarInset, "screen-scroll");
 
     const float sbW = std::max(4.0f, scrollbarWidth);
     const float sbX = area.x + std::max(0.0f, area.w - sbW - scrollbarInset);
-    const float thumbH = std::clamp(area.h * (area.h / contentHeight),
-        std::min(44.0f, area.h), area.h);
-    const float thumbY = area.y + (scroll.scrollY / maxScroll) * (area.h - thumbH);
-
-    uiDrawRect({sbX, area.y, sbW, area.h}, {0.1f, 0.12f, 0.16f, 0.55f}, "scroll-track");
-    uiDrawRect({sbX, thumbY, sbW, thumbH}, {0.3f, 0.5f, 0.7f, 0.8f}, "scroll-thumb");
+    drawScrollbar({sbX, area.y, sbW, area.h}, area.h / contentHeight,
+                  scroll.scrollY / maxScroll, hovered || scroll.dragging);
 }
 
 } // namespace
@@ -328,26 +360,13 @@ void uiBeginScrollArea(GLFWwindow* win, UIRect area, float contentHeight, UIScro
 
     uiFlushBatch();
     const UIRect fbArea = cs.designToScreen(area);
-    UiInputOwnership::instance().registerRegion("ui.scroll", fbArea);
+    UiInputOwnership::instance().beginScrollRegion(fbArea);
     namespace r = mimita::game::render;
     r::enable(r::Capability::ScissorTest);
     r::scissor((int)fbArea.x, (int)(UISys::gFbH - fbArea.y - fbArea.h),
                (int)fbArea.w, (int)fbArea.h);
 
-    double mx = 0.0;
-    double my = 0.0;
-    InputRouter::cursorPos(win, &mx, &my);
-    double fbx = mx;
-    double fby = my;
-    cs.cursorWindowToScreen(mx, my, fbx, fby);
-    const bool inArea = fbx >= fbArea.x && fbx <= fbArea.x + fbArea.w &&
-                        fby >= fbArea.y && fby <= fbArea.y + fbArea.h;
-    if (inArea) {
-        const double scrollDelta = UISys::gScrollYOffset;
-        UISys::gScrollYOffset = 0.0;
-        if (scrollDelta != 0.0)
-            scroll.scrollY -= (float)(scrollDelta * 40.0f);
-    }
+    applyScrollWheel(win, fbArea, area.h, contentHeight, scroll);
 
     const float maxScroll = std::max(0.0f, contentHeight - area.h);
     scroll.scrollY = std::clamp(scroll.scrollY, 0.0f, maxScroll);
@@ -358,26 +377,25 @@ void uiEndScrollArea(UIRect area, float contentHeight, UIScrollState& scroll)
 {
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     cs.popTranslate();
+    const UIRect fbArea = cs.designToScreen(area);
+    const bool hovered = UiInputOwnership::instance().scrollAreaHovered(gWindow, fbArea);
+    UiInputOwnership::instance().endScrollRegion();
 
     uiFlushBatch();
     namespace r = mimita::game::render;
     r::disable(r::Capability::ScissorTest);
 
     const float maxScroll = std::max(0.0f, contentHeight - area.h);
-    if (maxScroll <= 0.0f) return;
+    if (maxScroll <= 0.0f) { scroll.dragging = false; return; }
 
-    const UIRect fbArea = cs.designToScreen(area);
-    handleScrollbarInput(fbArea, contentHeight, scroll, 8.0f, 4.0f,
-                         "design-scroll");
+    if (hovered || scroll.dragging)
+        handleScrollbarInput(fbArea, area.h, contentHeight, scroll,
+                             8.0f * cs.scaleX(), 4.0f * cs.scaleX(), "design-scroll");
     const float sbW = 8.0f;
     const float sbX = area.x + area.w - sbW - 4.0f;
-    const float thumbH = std::max(30.0f, area.h * (area.h / contentHeight));
-    const float thumbY = area.y + (scroll.scrollY / maxScroll) * (area.h - thumbH);
-
-    uiDrawRect(cs.designToScreen({sbX, area.y, sbW, area.h}),
-        {0.1f, 0.12f, 0.16f, 0.5f}, "scroll-track");
-    uiDrawRect(cs.designToScreen({sbX, thumbY, sbW, thumbH}),
-        {0.3f, 0.5f, 0.7f, 0.7f}, "scroll-thumb");
+    drawScrollbar(cs.designToScreen({sbX, area.y, sbW, area.h}),
+                  area.h / contentHeight, scroll.scrollY / maxScroll,
+                  hovered || scroll.dragging);
 }
 
 void uiBeginScreenScrollArea(GLFWwindow* win, UIRect area, float contentHeight,

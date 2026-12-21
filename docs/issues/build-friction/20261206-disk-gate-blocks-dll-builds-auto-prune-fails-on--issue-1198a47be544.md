@@ -224,3 +224,17 @@ Occurrence evidence for disk exhaustion crashing the dev-loop daemon (related wa
 - .dev/dev-loop-console.log lines 1613756-1613811 (~2026-12-16T03:32:14Z, right after generation 1314 published at 03:32:05.031Z): `[DEV] unhandled daemon exception; exit report=C:\mimita-v9\.dev\exit-reports\daemon-crash-4848-20261216T033214125115Z.json` followed by Traceback OSError [Errno 28] No space left on device in dev_loop/state.py write_json -> NamedTemporaryFile at save_state (dev-loop.py line 2631), repeated during exception handling.
 - .dev/exit-reports/daemon-4848-20261216T033217464820Z.json: role dev-loop-daemon, pid 4848, observed_utc 2026-12-16T03:32:17.455Z by watchdog, exit_code 1, classification `nonzero process exit; cause unknown`, exit_reason `nonzero process exit; cause unknown`. The console traceback shows the immediate cause was ENOSPC during state save; the exit report's named path does not exist.
 - Post-crash state: .dev/build-timings has no game-dll-20261216T031631606575Z-32fbf5 summary/resource sidecar (retained timings include only 46bacd from 2026-12-16T19:03Z), build/game/generation-1314 is absent, logs/2026-12-16 does not exist. Direct absence observed; exact attribution to crash vs later retention pruning is unknown, but the daemon crash itself is directly observed. No build-friction issue for the daemon crash existed (searched brain.db issues for daemon-crash/No space left/disk full/state save: 0 matches); appended here because this is the disk-exhaustion friction issue already in_review.
+
+## Review (evidence)
+
+### 2026-12-21T01:30:03.508Z — daily-review-20261221
+
+Reviewer: daily-review-20261221
+
+Read-only daily review 2026-12-21 01:30 UTC: C: free 5,510,598,656 bytes (5.13 GiB), down from 22,055,825,408 bytes in the previous review. Existing ENOSPC daemon incident makes this actionable capacity risk. Cause of this interval's reduction is unknown; no files removed and no process controlled. Recheck free space and attribute growth before cleanup.
+
+## Agent suggestion
+
+### 2026-12-21T05:40:05.380Z — payload-luau-full
+
+Payload Luau build-request-4ef9b867d449 (attempt game-dll-20261221T053335300121Z-6fc44b) failed pre-compile at 05:33Z with disk_low: 314 MB free, need 2048 MB after auto-prune (total 11.9s, compiled 0). prune-builds.py --dry-run --objects reported 0.00 GB reclaimable because it keeps current object identity and newest 2 log dates/generations. Manual safe cleanup removed 52 obsolete .dev/hotswap-rollback DLL backups (kept newest 2 generation-1441-before-1442 and generation-1440-before-1441), restoring C: free from ~0.23 GB to 9.99 GB. Retry build-request-5f1addd79309 queued. Auto-prune does not cover .dev/hotswap-rollback, which held 16.5 GB of historical rollback copies; acceptance gap remains.

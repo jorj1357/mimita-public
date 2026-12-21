@@ -1048,6 +1048,26 @@ before (indistinguishable from success). Falsifier: stale hash after a
 rejected edit, missing outcome, or per-tick goal events. Context:
 `issue-b3d7a9a0efb8`, `ctx-892917164b79`. Rule: R-NPC-GOAL-01.
 
+### 2026-12-21 — Map-bound world project supplies a script-owned NPC policy
+
+Decision: a server with no explicit `--luau-project`/`MIMITA_LUAU_PROJECT`
+override uses the WorldProjectStore project whose ID equals the loaded map ID
+when it exists. Its `working/scripts/*.luau` are the editable server policy.
+An accepted `npc.request_goal` owns that actor's navigation/role policy while
+its bounded lifetime is active; native mode policy must emit
+`npc.policy-owned`/`npc.policy-released` and must not choose a competing
+Payload role, Return latch, travel slot or home-press for the owned actor.
+Optional script-authored goal `label` text joins accepted requests to
+`npc.goal-changed` and `npc.goal.outcome` without a mode-specific event.
+Rejected alternatives: hardcoding `scripts/modes/payload` in C++ (not
+editable in a world project and not reusable across maps), leaving native
+Payload role/Return/home policy active beside a script goal (silent competing
+owners), or adding a payload-only decision event (not reusable). Falsifier:
+Payload on `mimita-pipes` must load the map project without a launch override,
+produce role-labeled goals for the same living actor across a live edit, keep
+the prior revision on invalid syntax, and show zero native role/Return rows
+after `npc.policy-owned`. Context: `issue-676d43d88c5a`, `issue-b3d7a9a0efb8`.
+
 ### 2026-12-15 — Luau owns NPC route policy; native navigation returns facts
 
 Decision: an NPC Luau policy selects the destination, route candidate,

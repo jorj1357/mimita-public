@@ -161,12 +161,37 @@ void creatorTemplateCommand(const std::vector<std::string>& args)
         result.workingPath = MimitaWorldProject::WorldProjectStore::instance().root() +
             "\\" + projectId + "\\working\\map.json";
     }
+    const std::string templateMode = manifest.value("mode", std::string());
+    if (!templateMode.empty()) {
+        fs::path modePath = root / templateMode;
+        std::ifstream modeIn(modePath, std::ios::binary);
+        if (!modeIn.is_open()) {
+            Terminal::instance().addLog("[CREATOR] template mode missing: " +
+                                        modePath.string());
+            return;
+        }
+        std::ostringstream modeSource;
+        modeSource << modeIn.rdbuf();
+        const fs::path workingDir =
+            fs::path(MimitaWorldProject::WorldProjectStore::instance().root()) /
+            projectId / "working";
+        std::error_code ec;
+        fs::create_directories(workingDir, ec);
+        std::ofstream modeOut(workingDir / "mode.json",
+                              std::ios::binary | std::ios::trunc);
+        if (!modeOut.is_open()) {
+            Terminal::instance().addLog("[CREATOR] template mode write failed: " +
+                                        (workingDir / "mode.json").string());
+            return;
+        }
+        modeOut << modeSource.str();
+    }
     launchCreatorProject(result, "create");
     StructuredLogger::instance().writeEvent(
         StructuredCategory::General, StructuredLevel::Important,
         "world-project.template.applied", projectId, "template applied", 0,
         {{"project_id", projectId}, {"template", templateId},
-         {"scripts", docs.size()}},
+         {"scripts", docs.size()}, {"mode", templateMode}},
         __FILE__, __LINE__, __FUNCTION__);
     Terminal::instance().addLog("[CREATOR] template " + templateId +
         " applied to " + projectId);
@@ -274,6 +299,13 @@ void registerMapEditorCommands()
                     env.ambientIntensity, b(env.dayNightEnabled), env.startHour,
                     env.cycleSeconds, env.dayIntensity, env.nightIntensity);
                 Terminal::instance().addLog(buffer);
+                std::snprintf(buffer, sizeof(buffer),
+                    "[ENV] sky_uv_scale=(%.2f,%.2f) offset=(%.2f,%.2f) "
+                    "rain_intensity=%.2f speed=%.2f wind=(%.2f,%.2f) streak=%.2f",
+                    env.skyboxScaleX, env.skyboxScaleY, env.skyboxOffsetX, env.skyboxOffsetY,
+                    env.rainIntensity, env.rainSpeed, env.rainWindX, env.rainWindY,
+                    env.rainStreakLength);
+                Terminal::instance().addLog(buffer);
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::World, StructuredLevel::Important,
                     "env.state.reported",
@@ -287,6 +319,8 @@ void registerMapEditorCommands()
                         {"authored", env.present},
                         {"skybox_enabled", env.skyboxEnabled},
                         {"skybox_folder", env.skyboxFolder},
+                        {"skybox_scale", {env.skyboxScaleX, env.skyboxScaleY}},
+                        {"skybox_offset", {env.skyboxOffsetX, env.skyboxOffsetY}},
                         {"fog_enabled", env.fogEnabled},
                         {"fog_color", {env.fogColor.r, env.fogColor.g,
                                        env.fogColor.b}},
@@ -295,6 +329,9 @@ void registerMapEditorCommands()
                         {"fog_density", env.fogDensity},
                         {"fog_density_mode", env.fogDensityMode},
                         {"rain_enabled", env.rainEnabled},
+                        {"rain_intensity", env.rainIntensity}, {"rain_speed", env.rainSpeed},
+                        {"rain_wind", {env.rainWindX, env.rainWindY}},
+                        {"rain_streak_length", env.rainStreakLength},
                         {"ambient_color", {env.ambientColor.r,
                                            env.ambientColor.g,
                                            env.ambientColor.b}},
@@ -788,6 +825,21 @@ void registerMapEditorCommands()
                 editor.previewChunk(args[1]);
                 return;
             }
+            // R-MAP-EDITOR-TEXTURE-01 and R-MAP-EDITOR-SPAWN-01.
+            if (command == "selection_material" || command == "selection_enabled") {
+                if (args.size() != 2 ||
+                    (command == "selection_enabled" && args[1] != "0" && args[1] != "1")) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] selection_material <material> | selection_enabled <0|1>");
+                    return;
+                }
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (command == "selection_material")
+                    editor.setSelectedChunkPartMaterial(args[1]);
+                else
+                    editor.setSelectedEnabled(args[1] == "1");
+                return;
+            }
             if (command == "chunk_part_material" ||
                 command == "chunk_material") {
                 if (args.size() < 3) {
@@ -849,6 +901,151 @@ void registerMapEditorCommands()
                     return;
                 }
                 editor.setFreezeWorld(args[1] != "0");
+                return;
+            }
+            if (command == "play") {
+                editor.setSimulationPaused(false);
+                Terminal::instance().addLog("[MAPEDIT] simulation playing");
+                return;
+            }
+            if (command == "pause") {
+                editor.setSimulationPaused(true);
+                Terminal::instance().addLog("[MAPEDIT] simulation paused");
+                return;
+            }
+            if (command == "simulation") {
+                Terminal::instance().addLog(std::string("[MAPEDIT] simulation=") +
+                    (editor.simulationPaused() ? "paused" : "playing"));
+                return;
+            }
+            if (command == "child_add") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_add <type> [parentId] [x y z] [value]");
+                    return;
+                }
+                std::string parentKind = "block";
+                std::string parentId = args.size() > 2 ? args[2] :
+                    (editor.selectionCount() ? std::string() : std::string());
+                if (parentId.empty() || parentId == "-") {
+                    if (!editor.active() && !editor.setActive(true)) return;
+                    // Use first selected or first block.
+                    for (const AuthoredBlock& block :
+                         MapConfigRegistry::instance().blocks()) {
+                        parentId = block.id;
+                        break;
+                    }
+                }
+                for (const MapAttachment& attachment :
+                     MapConfigRegistry::instance().attachments())
+                    if (attachment.id == parentId) parentKind = "attachment";
+                glm::vec3 local(0.0f, 0.0f, 1.0f);
+                if (args.size() >= 5) {
+                    try {
+                        local = glm::vec3(std::stof(args[3]), std::stof(args[4]),
+                                          args.size() > 5 ? std::stof(args[5]) : 1.0f);
+                    } catch (...) {}
+                }
+                const std::string value = args.size() > 6 ? args[6] : "";
+                std::string error;
+                const std::string created = editor.createAuthoredChild(
+                    parentKind, parentId, args[1], {}, local, value, error);
+                Terminal::instance().addLog(created.empty()
+                    ? "[MAPEDIT] child_add rejected: " + error
+                    : "[MAPEDIT] created " + created);
+                return;
+            }
+            if (command == "child_transform") {
+                if (args.size() < 5) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_transform <id> <x y z> [rx ry rz] [sx sy sz]");
+                    return;
+                }
+                try {
+                    const glm::vec3 p(std::stof(args[2]), std::stof(args[3]),
+                                      std::stof(args[4]));
+                    const glm::vec3 r = args.size() >= 8
+                        ? glm::vec3(std::stof(args[5]), std::stof(args[6]),
+                                    std::stof(args[7])) : glm::vec3(0.0f);
+                    const glm::vec3 s = args.size() >= 11
+                        ? glm::vec3(std::stof(args[8]), std::stof(args[9]),
+                                    std::stof(args[10])) : glm::vec3(1.0f);
+                    std::string error;
+                    if (!editor.setAuthoredChildTransform(args[1], p, r, s, error))
+                        Terminal::instance().addLog("[MAPEDIT] child_transform rejected: " + error);
+                    else
+                        Terminal::instance().addLog("[MAPEDIT] transformed " + args[1]);
+                } catch (...) {
+                    Terminal::instance().addLog("[MAPEDIT] invalid transform");
+                }
+                return;
+            }
+            if (command == "child_parent") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_parent <id> <parentId> [block|attachment]");
+                    return;
+                }
+                std::string kind = args.size() > 3 ? args[3] : "attachment";
+                if (kind == "block") {}
+                else {
+                    for (const MapAttachment& attachment :
+                         MapConfigRegistry::instance().attachments())
+                        if (attachment.id == args[2]) kind = "attachment";
+                    if (kind != "attachment" &&
+                        MapConfigRegistry::instance().findBlock(args[2]))
+                        kind = "block";
+                }
+                std::string error;
+                if (!editor.reparentAuthoredChild(args[1], kind, args[2], error))
+                    Terminal::instance().addLog("[MAPEDIT] child_parent rejected: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] reparented " + args[1]);
+                return;
+            }
+            if (command == "child_unparent") {
+                if (args.size() < 2) return;
+                std::string error;
+                if (!editor.unparentAuthoredChild(args[1], error))
+                    Terminal::instance().addLog("[MAPEDIT] child_unparent rejected: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] unparented " + args[1]);
+                return;
+            }
+            if (command == "rope_set") {
+                if (args.size() < 5) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] rope_set <id> <from> <to> <length>");
+                    return;
+                }
+                try {
+                    std::string error;
+                    if (!editor.setRopeEndpoints(args[1], args[2], args[3],
+                            std::stof(args[4]), error))
+                        Terminal::instance().addLog("[MAPEDIT] rope_set rejected: " + error);
+                    else
+                        Terminal::instance().addLog("[MAPEDIT] rope updated " + args[1]);
+                } catch (...) {
+                    Terminal::instance().addLog("[MAPEDIT] invalid rope length");
+                }
+                return;
+            }
+            if (command == "material_set") {
+                if (args.size() < 4) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] material_set <id> <density|mass|friction|restitution> <value>");
+                    return;
+                }
+                try {
+                    std::string error;
+                    if (!editor.setBlockMaterialProperty(args[1], args[2],
+                            std::stof(args[3]), error))
+                        Terminal::instance().addLog("[MAPEDIT] material_set rejected: " + error);
+                    else
+                        Terminal::instance().addLog("[MAPEDIT] material updated " + args[1]);
+                } catch (...) {
+                    Terminal::instance().addLog("[MAPEDIT] invalid material value");
+                }
                 return;
             }
             if (command == "add") {

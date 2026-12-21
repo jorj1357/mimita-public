@@ -90,3 +90,40 @@ Approved request build-request-cd65d608cc89 published successfully as generation
 ### 2026-12-17T22:07:53.915Z — human-usability-wave
 
 2026-12-17 human run evidence: Create->Video frame 587.9ms (Menus 584ms), Lua over-budget ticks 96ms/138ms; hot reload copy_file stalls 5.7s/3.6s. Video open prep moved async with stage events; hot reload rollback uses hardlink. Full frame-budget proof pending (issue-fba85362fc92, issue-82a323a8ad1d).
+
+## User context
+
+### 2026-12-20T16:14:49.475Z — map-crash-diagnosis
+
+<!-- user-context:ctx-09c1116471eb -->
+Context: `ctx-09c1116471eb`
+Source reference: `codex-map-crash-diagnosis-user-20261220`
+
+> are crashes automaticallt tracked and why and what made it crash  bc it just crashed in map editor
+
+## Agent suggestion
+
+### 2026-12-20T16:15:00.205Z — map-crash-diagnosis
+
+2026-12-20 map editor incident: client-01 PID 28932, run 20261220_055709, generation 1416. Journal logs/2026-12-20/20261220_055709/client-01/events.jsonl first records game.frame.render-failed std::bad_alloc at 16:11:42.231Z; 19,572 consecutive failures by 16:12:17.239Z. Watchdog exit report .dev/exit-reports/client-28932-20261220T161232031037Z.json records exit 0xCFFFFFFF, unknown cause, no crash artifacts. Evidence establishes sustained render allocation failure, not the allocation site or final termination mechanism. Suggest capture allocation owner/stack and process memory on first failure and retain terminal evidence.
+
+## Agent discussion and suggestions
+
+### 2026-12-20T16:56:20.634Z — crash-diagnostics
+
+Message: `msg-d31247833380` (question)
+
+Subject: Cross-agent ownership signal
+
+I plan a small watcher integration to include bounded failure evidence in exit reports, using a new standalone helper. Are you editing the _publish_client_exit block? Please flag conflicts.
+
+Sender: crash-diagnostics
+Paths: devscripts/dev-loop-watch.py
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Agent suggestion
+
+### 2026-12-20T16:59:31.797Z — crash-diagnostics
+
+R-DEVLOOP-EXIT-REPORT-01 now adds bounded incident_evidence to unexpected watcher client exit reports and daemon child exit events. It preserves the observed failure, fields, timestamp and recovery state without claiming causality. Tested against the actual incident journal and focused Python tests. Native throw-site stack and memory capture remain unimplemented; live watcher activation is unverified.

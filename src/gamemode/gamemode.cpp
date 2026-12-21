@@ -265,10 +265,12 @@ bool GamemodeRegistry::validateFileJson(const std::string& path,
 
     // The file identity must match its filename. A renamed/copied mode file
     // that still declares another id is a configuration error, not a new mode.
+    // Creation-owned mode files are canonically named mode.json beside the
+    // world-project working map, so their id lives inside the file.
     if (root.contains("id") && root["id"].is_string()) {
         const std::string id = root["id"].get<std::string>();
         const std::string stem = std::filesystem::path(path).stem().string();
-        if (id != stem)
+        if (id != stem && stem != "mode")
             errors.push_back("id: \"" + id + "\" does not match filename stem \"" + stem + "\"");
         if (id != "connected_world" && root.contains("world_streaming") &&
             root["world_streaming"].is_object())
@@ -375,6 +377,30 @@ void GamemodeRegistry::loadDirectory(const std::string& dir)
     }
 
     Debug::warn(Debug::Category::Duel, "[GAMEMODE] Loaded %zu gamemode(s) from %s\n", modes_.size(), dir.c_str());
+}
+
+bool GamemodeRegistry::loadCreationModeFile(const std::string& path,
+                                            std::string* outId)
+{
+    if (path.empty()) return false;
+    if (!mMasterlistLoaded) {
+        if (directory_.empty()) directory_ = "config/gamemodes";
+        loadMasterlist();
+    }
+    LoadedMode slot;
+    slot.path = path;
+    slot.writeTime = getLastWrite(path);
+    if (!loadFile(path, slot))
+        return false;
+    if (outId) *outId = slot.mode.id;
+    if (LoadedMode* existing = findSlot(slot.mode.id)) {
+        existing->mode = std::move(slot.mode);
+        existing->path = slot.path;
+        existing->writeTime = slot.writeTime;
+    } else {
+        modes_.push_back(std::move(slot));
+    }
+    return true;
 }
 
 bool GamemodeRegistry::pollReload()
@@ -1145,6 +1171,12 @@ bool GamemodeRegistry::loadFile(const std::string& path, LoadedMode& slot)
                     value == "physical") {
                     next.aim.mode = value;
                     next.aim.hasMode = true;
+                }
+            }
+            if (readAimString("origin", value)) {
+                if (value == "muzzle" || value == "camera") {
+                    next.aim.origin = value;
+                    next.aim.hasOrigin = true;
                 }
             }
             if (readAimString("body_mode", value)) {

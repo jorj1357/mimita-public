@@ -49,6 +49,9 @@ from process_identity import (  # noqa: E402
     pid_alive as _process_pid_alive,
     terminate_verified_dev_loop,
 )
+from dev_loop.watcher_behavior import allow_restart_while_game_running
+from dev_loop.incident_evidence import incident_evidence, with_crash_artifact
+from dev_loop.process import hidden_creationflags, hidden_startupinfo
 
 DEV_ROOT = ROOT / ".dev"
 DEV_LOOP_SCRIPT = ROOT / "devscripts" / "dev-loop.py"
@@ -423,6 +426,7 @@ def _publish_client_exit(run: dict, instance: dict, exit_code: int | None,
         "log_paths": _log_paths(run, journal),
         "crash_artifacts": crash_artifacts,
         "observed_crash_artifacts": observed_artifacts,
+        "incident_evidence": with_crash_artifact(incident_evidence(journal), crash_artifacts, pid) if not intent and exit_kind != "normal_exit" else {},
     }
     _publish_exit_artifact(f"client-{pid}", report,
                            LAST_GAME_CLIENT_EXIT_PATH)
@@ -1082,8 +1086,9 @@ def start_daemon(profile: str, launch_mode: str, visibility: str) -> int:
             "--launch-mode", str(launch_mode)]
     args.append("--visible" if visibility == "visible" else "--headless")
     creationflags = 0
+    startupinfo = hidden_startupinfo()
     if os.name == "nt":
-        creationflags = (getattr(subprocess, "DETACHED_PROCESS", 0)
+        creationflags = (hidden_creationflags()
                          | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     sink = None
     try:
@@ -1092,7 +1097,7 @@ def start_daemon(profile: str, launch_mode: str, visibility: str) -> int:
         process = subprocess.Popen(
             args, cwd=str(ROOT), stdout=sink,
             stderr=subprocess.STDOUT, creationflags=creationflags,
-            close_fds=True)
+            startupinfo=startupinfo, close_fds=True)
     except OSError as error:
         log(f"VISIBLE ERROR: unable to start dev-loop daemon: {error}")
         return 0
@@ -1104,13 +1109,14 @@ def start_daemon(profile: str, launch_mode: str, visibility: str) -> int:
     return process.pid
 
 
-def request_stop(port: int, token: str) -> None:
+def request_stop(port: int, token: str, preserve_clients: bool = False) -> None:
     if not port or not token:
         return
     try:
         with socket.create_connection(("127.0.0.1", int(port)), timeout=5.0) as connection:
             payload = {"token": token, "action": "stop",
-                       "request_id": f"watch-{uuid.uuid4().hex[:8]}"}
+                       "request_id": f"watch-{uuid.uuid4().hex[:8]}",
+                       "preserve_clients": preserve_clients}
             connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
             connection.recv(65536)
     except (OSError, ValueError, json.JSONDecodeError) as error:
@@ -1157,19 +1163,31 @@ def do_restart(profile: str, launch_mode: str, visibility: str, reason: str,
     port = int(run.get("control_port") or 0)
     token = str(run.get("control_token") or "")
     run_alive = bool(run.get("run_alive"))
+    preserve_clients = bool(run_alive and run.get("client_handoff_supported"))
+    policy_allows = allow_restart_while_game_running()
+    build_state = dict(run, run_alive=False, instances=[])
 
-    if run_alive and not force:
-        append_journal_event(events_path, "dev-loop.watcher.source-change-deferred", {
-            "reason": reason, "old_daemon_pid": old_pid, "old_script_hash": old_hash,
-            "disk_script_hash": script_sha256(),
-        }, "source changed while a live run is present; deferring replacement")
-        log("source change detected but a live run is present; deferring "
-            "(pass --force-source-change to replace)")
+    if _active_run_or_build(build_state):
+        if getattr(do_restart, "_deferred_reason", "") != "build":
+            log("source replacement deferred while a build or verification is active")
+            do_restart._deferred_reason = "build"
+        return False
+    if run_alive and not force and (not policy_allows or not preserve_clients):
+        reason_text = ("watcher behavior disabled" if not policy_allows
+                       else "running daemon does not support client handoff")
+        if getattr(do_restart, "_deferred_reason", "") != reason_text:
+            append_journal_event(events_path, "dev-loop.watcher.source-change-deferred", {
+                "reason": reason, "old_daemon_pid": old_pid, "old_script_hash": old_hash,
+                "disk_script_hash": script_sha256(), "detail": reason_text,
+            }, "source changed while a live run is present; deferring replacement")
+            log(f"source change deferred while game is running: {reason_text}")
+            do_restart._deferred_reason = reason_text
         return False
 
+    do_restart._deferred_reason = ""
     current_pid = lock_pid()
     if current_pid and pid_alive(current_pid):
-        request_stop(port, token)
+        request_stop(port, token, preserve_clients=preserve_clients)
         if not wait_for_exit(current_pid, 20.0):
             append_journal_event(events_path, "dev-loop.watcher.restart-failed", {
                 "reason": reason, "stuck_daemon_pid": current_pid,

@@ -167,6 +167,8 @@ decision branch is added to C++ during migration.
 
 ### R-NPC-GOAL-01 — Script goal arbitration and causal goal outcome (2026-12-19)
 
+Status: draft until live runtime proof.
+
 | Status | Applies | Owner | Supersedes | Last reviewed |
 |---|---|---|---|---|
 | draft | all server NPCs with an authored Luau goal | npc-behavior; `NpcSystem::requestGoal`, `NpcSystem::clearGoal`, `NpcSystem::updateOneNpc` in `src/npc/npc.cpp`; `api_npc_request_goal` in `src/luau/luau-script-host.cpp` | - | 2026-12-19 |
@@ -215,11 +217,23 @@ within a process. Unknown actor ids are rejected, never silently ignored.
 Good events: `luau.script.loaded`/`luau.script.reloaded` (old/new hash, tick)
 then `luau.world.npc_goal` with the new `source_hash` and a `decision_id`, then
 `npc.goal-changed` with the same `goal_decision`/`goal_script_hash`, then
-`npc.goal.outcome` `reached` with actual position inside tolerance.
+`npc.goal.outcome` `reached` with actual position inside tolerance. Optional
+script-authored `label` text is copied from the accepted request into
+`luau.world.npc_goal` and `npc.goal-changed` so role/intent joins remain
+observable without a mode-specific event.
 Bad events: a decision is used after its hash was rejected, an unknown actor
 request has no `luau.world.npc_goal.rejected`, a mode override replaces a
 script goal with no `preempted` outcome, a script decision emits two outcomes,
 or accepted requests produce per-tick goal events.
+
+Script-owned arbitration: an active accepted script goal also owns the actor's
+mode-level navigation/role policy. The native Payload role, guard, Return and
+home-press paths and analogous mode goal overrides must not choose or alter the
+owned actor's destination. The first transition to owned and the release back
+to native policy emit edge events (`npc.policy-owned` / `npc.policy-released`)
+with actor, source_hash and decision_id. A mode override that cannot run for an
+owned actor is recorded as `npc.policy-owned` evidence instead of silently
+competing. Modes without a script-owned actor keep their existing policy.
 
 Falsifier: a live edit to the script changes the accepted goal/decision and the
 following native goal change and reached outcome for the same living NPC

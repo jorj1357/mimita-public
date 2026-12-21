@@ -19,7 +19,9 @@ enum class ConstraintType : uint8_t {
     Point,
     Hinge,
     Slider,
-    Spring
+    Spring,
+    // R-EDITOR-AGENT-03: one-sided maximum-distance constraint (rope).
+    Rope
 };
 
 // entityA/entityB are PhysicalEntity ids. An id of 0 means a fixed world
@@ -42,6 +44,8 @@ struct Constraint {
     float springStiffness = 0.0f;
     float springDamping = 0.0f;
     float restLength = 0.0f;
+    // Maximum endpoint separation in metres for ConstraintType::Rope.
+    float ropeLength = 0.0f;
     // Spring magnitude cap in newtons. 0 leaves the spring uncapped.
     float maxForce = 0.0f;
 

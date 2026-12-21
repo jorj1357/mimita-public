@@ -132,6 +132,98 @@ bool gUnlockCursorOnLaunch = false;
 
 namespace {
 
+std::wstring getEnvWide(const wchar_t* name)
+{
+    const DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
+    if (needed == 0) return {};
+    std::wstring value(needed, L'\0');
+    const DWORD written = GetEnvironmentVariableW(name, value.data(), needed);
+    if (written == 0 || written >= needed) return {};
+    value.resize(written);
+    return value;
+}
+
+std::string wideToUtf8(const std::wstring& wide)
+{
+    if (wide.empty()) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, wide.data(),
+                                         static_cast<int>(wide.size()),
+                                         nullptr, 0, nullptr, nullptr);
+    if (size <= 0) return {};
+    std::string out(static_cast<std::size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(),
+                        static_cast<int>(wide.size()),
+                        out.data(), size, nullptr, nullptr);
+    return out;
+}
+
+bool isInstalledPlayerLaunch(int argc, char** argv)
+{
+    // Direct-launch handoff is only for normal full-client launches of an
+    // installed player build. Diagnostic/server/export/dev-loop launches keep
+    // their existing behavior.
+    const std::wstring handoffEnv = getEnvWide(L"MIMITA_LAUNCHER_HANDOFF");
+    if (!handoffEnv.empty() && wideToUtf8(handoffEnv) == "1") return false;
+    for (int i = 1; i < argc; ++i) {
+        if (argv[i] && argv[i][0] == '-') return false;
+    }
+
+    wchar_t exeBuffer[4096]{};
+    constexpr DWORD exeBufferCount =
+        static_cast<DWORD>(sizeof(exeBuffer) / sizeof(exeBuffer[0]));
+    const DWORD exeLen = GetModuleFileNameW(nullptr, exeBuffer, exeBufferCount);
+    if (exeLen == 0 || exeLen >= exeBufferCount) return false;
+    std::string exePath = wideToUtf8(std::wstring(exeBuffer, exeLen));
+    std::replace(exePath.begin(), exePath.end(), '/', '\\');
+    std::transform(exePath.begin(), exePath.end(), exePath.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (exePath.find("\\.dev\\") != std::string::npos)
+        return false;
+
+    const bool underVersions = exePath.find("\\mimita\\versions\\") != std::string::npos;
+    const bool installRootSet = !getEnvWide(L"MIMITA_INSTALL_ROOT").empty();
+    return underVersions || installRootSet;
+}
+
+bool tryInstalledLauncherHandoff(int argc, char** argv)
+{
+    if (!isInstalledPlayerLaunch(argc, argv)) return false;
+
+    const std::wstring installRoot = getEnvWide(L"MIMITA_INSTALL_ROOT");
+    std::filesystem::path launcherPath;
+    if (!installRoot.empty()) {
+        launcherPath = std::filesystem::path(installRoot) / L"launcher" /
+                       L"MimitaLauncher.exe";
+    } else {
+        const std::wstring localAppData = getEnvWide(L"LOCALAPPDATA");
+        if (localAppData.empty()) return false;
+        launcherPath = std::filesystem::path(localAppData) / L"MiMITA" /
+                       L"launcher" / L"MimitaLauncher.exe";
+    }
+
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(launcherPath, ec) || ec)
+        return false;
+
+    std::wstring commandLine = L"\"" + launcherPath.wstring() + L"\" --play";
+    const std::wstring workingDir = launcherPath.parent_path().wstring();
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    const BOOL started = CreateProcessW(
+        launcherPath.wstring().c_str(),
+        &commandLine[0],
+        nullptr, nullptr, FALSE, 0, nullptr,
+        workingDir.empty() ? nullptr : workingDir.c_str(),
+        &startup, &process);
+    if (!started) return false;
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    printf("[MAIN] installed launch handed off to %s --play\n",
+           wideToUtf8(launcherPath.wstring()).c_str());
+    return true;
+}
+
 void writeAgentQueueEvent(const std::string& eventName,
                           const std::string& requestId,
                           const std::string& reason,
@@ -596,6 +688,7 @@ bool gRoomCodeShow = true;
 int main(int argc, char** argv)
 {
     mimita::threads::nameCurrentThread("client-frames", "main");
+    if (tryInstalledLauncherHandoff(argc, argv)) return 0;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--ai-launch") == 0)
             gAiLaunchMode = true;

@@ -1,0 +1,78 @@
+{
+  "schema": 2,
+  "id": "ffatest",
+  "display_name": "FFA Test",
+  "camera": {
+    "fov": 100,
+    "force_fov": true,
+    "perspective": "first_person",
+    "force_perspective": true
+  },
+  "movement_preset": "ffatest",
+  "weapon_set": "ffatest",
+  "starting_weapon": "ffatest_sniper",
+  "avatar": {
+    "forced": true,
+    "name": "",
+    "allowed": [
+      "abusiveboy",
+      "abusivegirl3"
+    ],
+    "denied": []
+  },
+  "presentation": {
+    "damage_numbers": true,
+    "hit_effects": true,
+    "world_impact_effects": true,
+    "world_hit_effects": true,
+    "world_impact_decals": true,
+    "hit_markers": true,
+    "blood": false,
+    "hit_sounds": true,
+    "muzzle_flash": true
+  },
+  "weapon_overrides": {
+    "ffatest_sniper": {
+      "damage": 65.0,
+      "damage_scale": 1.0,
+      "headshot_multiplier": 5.0,
+      "fire_delay": 1.0,
+      "magazine_size": 999,
+      "reserve_ammo": 9999,
+      "spread": 0.0,
+      "recoil": 0.0,
+      "hitscan": {
+        "enabled": true,
+        "beam_thickness": 0.0,
+        "world_thickness": 0.0,
+        "range": 1000.0
+      },
+      "damage_policy": {
+        "allowed_body_parts": [
+          "head"
+        ]
+      }
+    },
+    "ffatest_rifle": {
+      "damage": 30.0,
+      "damage_scale": 1.0,
+      "headshot_multiplier": 5.0,
+      "fire_delay": 0.0833333,
+      "magazine_size": 30,
+      "reserve_ammo": 9999,
+      "spread": 0.0,
+      "recoil": 300.0,
+      "hitscan": {
+        "enabled": true,
+        "beam_thickness": 0.0,
+        "world_thickness": 0.0,
+        "range": 1000.0
+      },
+      "damage_policy": {
+        "allowed_body_parts": [
+          "head"
+        ]
+      }
+    }
+  }
+}

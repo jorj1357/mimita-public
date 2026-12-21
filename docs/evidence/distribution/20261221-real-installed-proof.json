@@ -1,0 +1,69 @@
+{
+  "evidence_kind": "local-feed-test-key-real-windows",
+  "work": "C:\\mimita-v9\\.dev\\updater-real-proof",
+  "steps": [
+    {
+      "step": "install_A_real_game",
+      "ready": true,
+      "window": true,
+      "returncode": 0,
+      "active": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pass": true
+    },
+    {
+      "step": "update_A_to_B_J_restart",
+      "ready_a": true,
+      "available_b": true,
+      "staged_b": true,
+      "ready_b": true,
+      "returncode": 0,
+      "active": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "build_info": {
+        "channel": "unstable",
+        "build_id": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "build_time": "2026-12-21T00:00:00.000Z",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "publisher": "local-real-proof",
+        "installed_sequence": 2,
+        "notes": [
+          "Updated menu music",
+          "Added textured cover",
+          "Removed old asset"
+        ]
+      },
+      "mp3_hash_ok": true,
+      "texture_file_ok": true,
+      "texture_screenshot_ok": true,
+      "user_data_preserved": true,
+      "music_load_event": true,
+      "startup_ready_event": true,
+      "journal_paths": [
+        "C:\\mimita-v9\\.dev\\updater-real-proof\\install-root\\versions\\unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\logs\\12-20-2026\\20261220_181938\\events.jsonl",
+        "C:\\mimita-v9\\.dev\\updater-real-proof\\install-root\\versions\\unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\logs\\12-20-2026\\20261220_181949\\events.jsonl",
+        "C:\\mimita-v9\\.dev\\updater-real-proof\\install-root\\versions\\unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\logs\\12-20-2026\\20261220_182029\\events.jsonl"
+      ],
+      "screenshot": "C:\\mimita-v9\\.dev\\updater-real-proof\\main-menu-B.png",
+      "pass": true
+    },
+    {
+      "step": "failed_C_auto_rollback_B",
+      "ready_b": true,
+      "available_c": true,
+      "staged_c": true,
+      "quarantined": true,
+      "ready_b_after": true,
+      "returncode": 0,
+      "active": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "save_preserved": true,
+      "pass": true
+    },
+    {
+      "step": "offline_start_B",
+      "ready": true,
+      "returncode": 0,
+      "active": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "pass": true
+    }
+  ],
+  "all_passed": true
+}

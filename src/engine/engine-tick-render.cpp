@@ -1163,6 +1163,8 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
     RainSystem::instance().setEnabled(resolvedEnv.authored
         ? resolvedEnv.rainEnabled
         : (fx.enabled() && fx.rainEnabled()));
+    RainSystem::instance().setSettings(resolvedEnv.rainIntensity, resolvedEnv.rainSpeed,
+        resolvedEnv.rainWindX, resolvedEnv.rainWindY, resolvedEnv.rainStreakLength);
     { MIMITA_PERF_SCOPE("Rendering::Environment::Rain");
       RainSystem::instance().updateAndRender(camera, dt); }
     if (fx.enabled() && fx.torchEnabled()) {

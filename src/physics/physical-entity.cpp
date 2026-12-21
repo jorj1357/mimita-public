@@ -8,6 +8,7 @@
 */
 
 #include "physics/physical-entity.h"
+#include "editor/authored-physics-preview.h"
 #include "perf/vehicle-ai-tick-profiler.h"
 #include "audio/audio.h"
 #include "effects/effect-part.h"
@@ -1612,6 +1613,11 @@ bool PhysicalEntitySystem::remove(uint32_t id)
 void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                                              bool authoritativeOnly)
 {
+    // R-MAP-EDITOR-SIM-01: Pause freezes the shared fixed simulation step
+    // (falling bodies, constraints and contacts) while input, chat, networking
+    // and editor operations continue.
+    if (MimitaEditor::simulationPaused())
+        return;
     if (dt <= 0.0f)
         return;
     MimitaPerf::Scope advanceScope(

@@ -14,9 +14,12 @@
 #include "account-panel.h"
 #include "menu-avatar-preview.h"
 #include "../ui-system.h"
+#include "../ui-animation.h"
 #include "../gui-layout.h"
 #include "../gui-element-render.h"
 #include "../gui-coord.h"
+#include "gui/hud/ui-tick-clock.h"
+#include "update/update-client.h"
 #include "auth/auth-system.h"
 #include "auth/auth-controller.h"
 #include "auth/auth-popup.h"
@@ -24,8 +27,12 @@
 #include "entities/player.h"
 #include "entities/player.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <string>
+#include <vector>
 #include <shellapi.h>
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
@@ -40,6 +47,163 @@ void openBrowser(const char* url)
     HINSTANCE h = ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL);
     if ((INT_PTR)h <= 32)
         printf("[MAIN MENU] ShellExecuteA failed: result=%lld\n", (long long)(INT_PTR)h);
+}
+
+UiTickClock& mainMenuUiTickClock()
+{
+    // Main menu has no client-tick argument; tick the shared fixed-step 60 Hz
+    // clock once per rendered menu frame so the 1000+ outline pulse is not
+    // tied to render FPS.
+    static UiTickClock clock;
+    return clock;
+}
+
+std::string sanitizeMenuText(const std::string& input, std::size_t maxChars)
+{
+    std::string out;
+    out.reserve(std::min(input.size(), maxChars));
+    bool lastSpace = true;
+    for (unsigned char c : input) {
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+        if (c < 0x20 || c > 0x7e) continue;
+        if (c == ' ') {
+            if (lastSpace) continue;
+            lastSpace = true;
+        } else {
+            lastSpace = false;
+        }
+        out.push_back(static_cast<char>(c));
+        if (out.size() > maxChars) break;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    if (out.size() > maxChars) {
+        if (maxChars > 3) out.resize(maxChars - 3);
+        out += "...";
+    }
+    return out;
+}
+
+void drawOutlinedMenuText(const char* text, float x, float y, float scale,
+                          glm::vec4 fill, glm::vec4 outline, float offset)
+{
+    if (!text || !*text) return;
+    const float o = std::max(1.0f, offset);
+    const float offsets[8][2] = {
+        {-o, 0.0f}, {o, 0.0f}, {0.0f, -o}, {0.0f, o},
+        {-o, -o}, {o, -o}, {-o, o}, {o, o}
+    };
+    for (const auto& d : offsets)
+        uiDrawText(text, x + d[0], y + d[1], scale, outline);
+    uiDrawText(text, x, y, scale, fill);
+}
+
+void drawMainMenuBuildPanel(uint64_t clientTick)
+{
+    const UpdateClient::BuildInfo& info = UpdateClient::buildInfo();
+    GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+
+    struct Row {
+        std::string text;
+        float scale = 0.24f;
+        glm::vec4 color{0.78f, 0.88f, 0.92f, 0.95f};
+        bool outlined = false;
+    };
+    std::vector<Row> rows;
+
+    const glm::vec4 turquoise{0.10f, 0.78f, 0.80f, 1.0f};
+    const glm::vec4 headerColor{0.62f, 0.95f, 0.97f, 0.95f};
+    const glm::vec4 bodyColor{0.80f, 0.89f, 0.93f, 0.95f};
+    const glm::vec4 unavailableColor{0.65f, 0.68f, 0.72f, 0.95f};
+
+    rows.push_back({"BUILD", 0.26f, headerColor, false});
+    if (!info.available) {
+        rows.push_back({"Status unavailable", 0.27f, unavailableColor, false});
+    } else {
+        const std::string channel = info.channel.empty() ? "unknown" : info.channel;
+        const std::string buildTime = info.buildTime.empty() ? "unknown" : info.buildTime;
+        std::string shortCommit = info.commit.empty() ? "unknown" : info.commit;
+        if (shortCommit.size() > 7) shortCommit.resize(7);
+        const std::string publisher = info.publisher.empty() ? "unknown" : info.publisher;
+
+        rows.push_back({"Channel: " + sanitizeMenuText(channel, 36), 0.24f, bodyColor, false});
+        rows.push_back({"Build time: " + sanitizeMenuText(buildTime, 36), 0.24f, bodyColor, false});
+        rows.push_back({"Commit: " + sanitizeMenuText(shortCommit, 16), 0.24f, bodyColor, false});
+        rows.push_back({"Publisher: " + sanitizeMenuText(publisher, 32), 0.24f, bodyColor, false});
+
+        const bool sameChannel = !info.channel.empty() &&
+            (info.latestChannel.empty() || info.latestChannel == info.channel);
+        const bool comparable = info.hasInstalledSequence && info.hasLatestSequence &&
+            sameChannel;
+        if (!comparable) {
+            rows.push_back({"Status unavailable", 0.27f, unavailableColor, false});
+        } else {
+            const long long behind = std::max(0LL, info.latestSequence - info.installedSequence);
+            std::string status;
+            glm::vec4 color;
+            bool outlined = false;
+            if (behind == 0) {
+                status = "Up to date";
+                color = {0.35f, 1.0f, 0.45f, 1.0f};
+            } else if (behind < 10) {
+                status = std::to_string(behind) + " published builds behind";
+                color = {1.0f, 0.90f, 0.22f, 1.0f};
+            } else if (behind < 100) {
+                status = std::to_string(behind) + " published builds behind";
+                color = {1.0f, 0.55f, 0.12f, 1.0f};
+            } else if (behind < 1000) {
+                status = std::to_string(behind) + " published builds behind";
+                color = {1.0f, 0.22f, 0.20f, 1.0f};
+            } else {
+                status = std::to_string(behind) + " published builds behind";
+                color = {0.0f, 0.0f, 0.0f, 1.0f};
+                outlined = true;
+            }
+            rows.push_back({status, 0.27f, color, outlined});
+        }
+
+        rows.push_back({"Changes:", 0.25f, headerColor, false});
+        if (info.notes.empty()) {
+            rows.push_back({"- No release notes", 0.22f, bodyColor, false});
+        } else {
+            constexpr std::size_t kMaxNotes = 6;
+            const std::size_t count = std::min(info.notes.size(), kMaxNotes);
+            for (std::size_t i = 0; i < count; ++i) {
+                std::string note = sanitizeMenuText(info.notes[i], 64);
+                if (note.empty()) note = "(empty note)";
+                rows.push_back({"- " + note, 0.22f, bodyColor, false});
+            }
+            if (info.notes.size() > count)
+                rows.push_back({"- ...", 0.22f, bodyColor, false});
+        }
+    }
+
+    constexpr float panelDesignX = 28.0f;
+    constexpr float panelDesignY = 380.0f;
+    constexpr float panelDesignW = 440.0f;
+    constexpr float rowDesignH = 25.0f;
+    const float panelDesignH = 22.0f + static_cast<float>(rows.size()) * rowDesignH + 16.0f;
+
+    UIRect panel = cs.designToScreen({panelDesignX, panelDesignY, panelDesignW, panelDesignH});
+    uiDrawRect(panel, {0.02f, 0.07f, 0.09f, 0.86f}, "main-menu-build-panel");
+    uiDrawRect(cs.designToScreen({panelDesignX, panelDesignY, 5.0f, panelDesignH}),
+               turquoise, "main-menu-build-accent");
+    uiDrawRectOutline(panel, {0.10f, 0.72f, 0.76f, 0.90f}, "main-menu-build-panel-border");
+
+    float designY = panelDesignY + 20.0f;
+    const float textX = cs.designToScreenX(panelDesignX + 22.0f);
+    for (const Row& row : rows) {
+        const float textY = cs.designToScreenY(designY);
+        if (row.outlined) {
+            const glm::vec3 pulse = uiPulseContrastOutline(clientTick);
+            const glm::vec4 outline{pulse.r, pulse.g, pulse.b, 1.0f};
+            const float offset = std::max(1.5f, 2.0f * cs.scaleY());
+            drawOutlinedMenuText(row.text.c_str(), textX, textY, row.scale,
+                                 row.color, outline, offset);
+        } else {
+            uiDrawText(row.text.c_str(), textX, textY, row.scale, row.color);
+        }
+        designY += rowDesignH;
+    }
 }
 
 }
@@ -240,6 +404,10 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
         else if (std::string(id) == "avatarZoomOut") avatarPreview.zoomMainMenu(1.25f);
         else avatarPreview.resetMainMenuView();
     }
+
+    UiTickClock& uiClock = mainMenuUiTickClock();
+    uiClock.tick();
+    drawMainMenuBuildPanel(uiClock.getTick());
 
     return r;
 }

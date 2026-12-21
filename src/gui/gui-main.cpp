@@ -55,6 +55,7 @@
 #include "ui-system.h"
 #include "gui-editor.h"
 #include "notifications/notifications.h"
+#include "update/update-client.h"
 #include "camera.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
@@ -102,6 +103,19 @@ GuiMenuState gGuiMenuState = GUI_MENU_AUTH;
 
 extern Renderer* gRenderer;
 
+// The game logger is a bridge. Read the resident logger's exported path
+// from the Win32 environment, including values set after CRT startup.
+static std::string serverLaunchEnvironmentValue(const char* name)
+{
+    const DWORD size = GetEnvironmentVariableA(name, nullptr, 0);
+    if (!size) return {};
+    std::string value(size, '\0');
+    const DWORD length = GetEnvironmentVariableA(name, value.data(), size);
+    if (!length || length >= size) return {};
+    value.resize(length);
+    return value;
+}
+
 class ScopedServerJournalEnvironment
 {
 public:
@@ -124,21 +138,21 @@ public:
         for (auto it = previous.rbegin(); it != previous.rend(); ++it)
         {
             const char* value = it->second.first ? it->second.second.c_str() : nullptr;
-            SetEnvironmentVariableA(it->first.c_str(), value);
             _putenv_s(it->first.c_str(), value ? value : "");
+            SetEnvironmentVariableA(it->first.c_str(), value);
         }
     }
 
 private:
     void set(const char* name, const char* value)
     {
-        const char* oldValue = std::getenv(name);
-        previous.push_back({name, {oldValue != nullptr, oldValue ? oldValue : ""}});
+        const std::string oldValue = serverLaunchEnvironmentValue(name);
+        previous.push_back({name, {!oldValue.empty(), oldValue}});
         // CreateProcess inherits the Win32 process environment, while the
         // child's getenv() sees the CRT copy. Update both so the server journal
         // identity cannot silently fall back to the client's journal.
-        SetEnvironmentVariableA(name, value);
         _putenv_s(name, value);
+        SetEnvironmentVariableA(name, value);
     }
 
     std::vector<std::pair<std::string, std::pair<bool, std::string>>> previous;
@@ -444,11 +458,16 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
     si.wShowWindow = SW_SHOW;
 
     // Keep the hosted server in this run but give it a separate process journal.
-    StructuredLogger::instance().init();
     const std::string clientEventsPath =
-        StructuredLogger::instance().eventsPath();
+        serverLaunchEnvironmentValue("MIMITA_EVENTS_FILE");
     gServerInstanceId.clear();
     gServerEventsPath.clear();
+    if (clientEventsPath.empty())
+    {
+        printf("[SERVER LAUNCH] host journal path unavailable\n");
+        DeleteFileA(tempFile);
+        return false;
+    }
     if (!clientEventsPath.empty())
     {
         std::error_code pathError;
@@ -459,6 +478,14 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
             parentName.rfind("server-", 0) == 0 ||
             parentName.rfind("server-gui-", 0) == 0)
             runDirectory = runDirectory.parent_path();
+        std::string runId = serverLaunchEnvironmentValue("MIMITA_RUN_ID");
+        if (runId.empty()) runId = runDirectory.filename().string();
+        if (runId.empty())
+        {
+            printf("[SERVER LAUNCH] host run identity unavailable\n");
+            DeleteFileA(tempFile);
+            return false;
+        }
         gServerInstanceId = "server-gui-" + std::to_string(MimitaNet::nowMs());
         const std::string serverLaunchId = gServerInstanceId;
         const std::filesystem::path serverJournal =
@@ -477,8 +504,9 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
         {
             printf("[SERVER LAUNCH] server events file: %s\n", gServerEventsPath.c_str());
             nlohmann::json serverRunMetadata = nlohmann::json::object();
-            const char* inheritedMetadata = std::getenv("MIMITA_RUN_METADATA");
-            if (inheritedMetadata && *inheritedMetadata)
+            const std::string inheritedMetadata =
+                serverLaunchEnvironmentValue("MIMITA_RUN_METADATA");
+            if (!inheritedMetadata.empty())
             {
                 try { serverRunMetadata = nlohmann::json::parse(inheritedMetadata); }
                 catch (const std::exception&) { serverRunMetadata = nlohmann::json::object(); }
@@ -489,12 +517,12 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
             serverRunMetadata["process_role"] = "server";
             serverRunMetadata["journal_path"] = gServerEventsPath;
             serverRunMetadata["events_path"] = gServerEventsPath;
-            serverRunMetadata["run_id"] = StructuredLogger::instance().runId();
+            serverRunMetadata["run_id"] = runId;
             serverRunMetadata["map"] = settings.mapName;
             serverRunMetadata["mode"] = settings.gameMode;
             ScopedServerJournalEnvironment serverJournalEnvironment(
                 gServerEventsPath, gServerInstanceId, serverLaunchId,
-                StructuredLogger::instance().runId(), serverRunMetadata.dump());
+                runId, serverRunMetadata.dump());
             if (!CreateProcessA(nullptr, &args[0], nullptr, nullptr, FALSE,
                                 CREATE_NEW_CONSOLE, nullptr, nullptr, &si,
                                 &gServerProcessInfo))
@@ -505,14 +533,6 @@ static bool launchServerProcess(MimitaNet::ServerLaunchSettings& settings)
                 return false;
             }
         }
-    }
-    else if (!CreateProcessA(nullptr, &args[0], nullptr, nullptr, FALSE,
-                             CREATE_NEW_CONSOLE, nullptr, nullptr, &si,
-                             &gServerProcessInfo))
-    {
-        printf("[SERVER LAUNCH] CreateProcess failed error=%d\n", (int)GetLastError());
-        DeleteFileA(tempFile);
-        return false;
     }
 
     printf("[SERVER LAUNCH] launched server process pid=%lu\n",
@@ -2169,6 +2189,7 @@ void guiMain(GLFWwindow* win, GameState& state)
     GuiLayoutManager::instance().pollReload();
     uiBeginFrame(win, "menu", true);
     GuiEditor::instance().setActiveLayout(layoutFileForMenu(gGuiMenuState));
+    bool mainMenuFrameRendered = false;
 
     switch (gGuiMenuState)
     {
@@ -2176,6 +2197,7 @@ void guiMain(GLFWwindow* win, GameState& state)
         case GUI_MENU_MAIN:
         {
             MainMenuResult r = drawMainMenu(win);
+            mainMenuFrameRendered = true;
 
             if (r.goPlay)
             {
@@ -2881,10 +2903,13 @@ void guiMain(GLFWwindow* win, GameState& state)
 
     MusicManager::instance().drawAllOverlay();
     NotificationSystem::instance().render(false);
+    UpdateClient::renderPrompt();
     InputCommandSystem::instance().drawInputDebug();
     AnalyticsManager::instance().drawFirstLaunchPopup(win);
     uiRenderFrameDebugOverlay(win, "MENU", false);
     uiEndFrame();
+    if (mainMenuFrameRendered)
+        UpdateClient::notifyMainMenuFrameRendered();
 
     GuiEditor::instance().update(win);
 }

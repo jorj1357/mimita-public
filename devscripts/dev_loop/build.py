@@ -11,6 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
+from devscripts.dev_loop.build_stop import watch_build_process
 from devscripts.dev_loop.build_resource_sampler import BuildResourceSampler
 from dev_loop.source_identity import source_identity
 from devscripts.build_authority import write_authority
@@ -195,6 +196,9 @@ def _run_build_attempt(loop, requested_generation: int, request_ids: list[str],
     source_identity_publish_seconds = 0.0
     source_identity_publish_basis = "not_applicable"
     build_script_started = time.monotonic()
+    stop_event = getattr(getattr(loop, "build_stop", None), "event", None)
+    stop_done = None
+    stop_thread = None
     try:
         process = subprocess.Popen(
             command,
@@ -205,8 +209,9 @@ def _run_build_attempt(loop, requested_generation: int, request_ids: list[str],
             text=True,
             bufsize=1,
             creationflags=creationflags,
-            **({"startupinfo": hidden_startupinfo()} if os.name == "nt" else {}),
+            **({"startupinfo": hidden_startupinfo()} if os.name == "nt" else {"start_new_session": True}),
         )
+        stop_done, stop_thread = watch_build_process(process, stop_event)
         assert process.stdout is not None
         for line in process.stdout:
             print(line, end="")
@@ -222,8 +227,16 @@ def _run_build_attempt(loop, requested_generation: int, request_ids: list[str],
         error_message = f"could not start canonical build: {error}"
         loop._record_build_output(error_message)
 
+    finally:
+        if stop_done is not None:
+            stop_done.set()
+        if stop_thread is not None:
+            stop_thread.join(timeout=6.0)
+    cancelled = stop_event is not None and stop_event.is_set()
+    if cancelled:
+        error_message = "Human requested build stop"
     post_build_started = time.monotonic()
-    successful = result == 0 and (
+    successful = not cancelled and result == 0 and (
         "BUILD SUCCESS" in "".join(output)
         or "Nothing changed." in "".join(output)
     )
@@ -370,6 +383,7 @@ def _run_build_attempt(loop, requested_generation: int, request_ids: list[str],
         "mode": mode,
         "request_ids": request_ids,
         "success": successful,
+        "cancelled": cancelled,
         "return_code": result,
         "artifact_id": artifact_id,
         "source_revision": source_at_start.get("revision"),

@@ -96,6 +96,12 @@ void setAudioSpatialWorld(const World* world);
 void playAirJumpSound();
 void playSoundAt(const std::string& name, glm::vec3 pos, float volume = 1.0f);
 void playRandomFootstep(float sizeScale = 1.0f);
+// R-MAP-EDITOR-AUDIO-01: one shared surface footstep owner for local players,
+// remote players and NPCs. Resolves the actual supporting surface/material and
+// plays the configured walk asset once, falling back to the generic walk set.
+void playSurfaceFootstep(uint32_t actorId, const char* actorKind,
+                         glm::vec3 footPosition, float sizeScale,
+                         uint32_t supportEntityId);
 
 // Get current audio listener world position/forward vector
 glm::vec3 audioListenerPosition();

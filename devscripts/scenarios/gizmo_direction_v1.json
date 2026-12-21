@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "id": "gizmo_direction_v1",
+  "description": "R-MAP-EDITOR-GIZMO-01: real pointer drags toward and away from the visible axis must match applied movement.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "create",
+      "command": "creator_template",
+      "args": [
+        "gizmo_move_gate",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 3200
+    },
+    {
+      "id": "select",
+      "command": "mapeditor",
+      "args": [
+        "select",
+        "block_small"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "focus",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "grid_off",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "snap",
+        "grid",
+        "0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "vertex_off",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "snap",
+        "vertex",
+        "0"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "key2_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "2",
+        "down"
+      ],
+      "delay_ms_after": 140
+    },
+    {
+      "id": "key2_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "2",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_before",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "steps": [
+    {
+      "id": "hover",
+      "command": "agent.mouse_move",
+      "args": [
+        "370",
+        "384"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "down",
+      "command": "agent.mouse_down",
+      "args": [
+        "370",
+        "384",
+        "left"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "drag_mid",
+      "command": "agent.mouse_move",
+      "args": [
+        "330",
+        "384"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "state_mid",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "drag_end",
+      "command": "agent.mouse_move",
+      "args": [
+        "300",
+        "384"
+      ],
+      "delay_ms_after": 220
+    },
+    {
+      "id": "up",
+      "command": "agent.mouse_up",
+      "args": [
+        "left"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "undo_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "CTRL",
+        "down"
+      ],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "undo_z_down",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "Z",
+        "down"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "undo_z_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "Z",
+        "up"
+      ],
+      "delay_ms_after": 100
+    },
+    {
+      "id": "undo_ctrl_up",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "CTRL",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "state_undo",
+      "command": "mapeditor_gizmo",
+      "args": [
+        "state"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "reverse_hover",
+      "command": "agent.mouse_move",
+      "args": [
+        "370",
+        "384"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "reverse_down",
+      "command": "agent.mouse_down",
+      "args": [
+        "370",
+        "384",
+        "left"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "reverse_mid",
+      "command": "agent.mouse_move",
+      "args": [
+        "405",
+        "384"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "reverse_end",
+      "command": "agent.mouse_move",
+      "args": [
+        "440",
+        "384"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "reverse_up",
+      "command": "agent.mouse_up",
+      "args": [
+        "left"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "map-editor.gizmo.direction.checked",
+      "where": {
+        "direction": "toward",
+        "direction_matches": true
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "map-editor.gizmo.direction.checked",
+      "where": {
+        "direction": "away",
+        "direction_matches": true
+      }
+    },
+    {
+      "type": "event_absent",
+      "event": "map-editor.gizmo.direction.checked",
+      "where": {
+        "direction_matches": false
+      }
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "map-editor.gizmo.direction.checked",
+      "minimum": 2
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

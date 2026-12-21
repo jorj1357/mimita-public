@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,6 +21,107 @@ from devscripts.dev_loop import gui
 
 
 class DashboardBuildStateTests(unittest.TestCase):
+    def test_worker_clocks_freeze_when_snapshot_is_stale(self) -> None:
+        self.assertEqual(gui._observed_build_seconds(12000, 0.5, True, 1000), 12.5)
+        self.assertEqual(gui._observed_build_seconds(12000, 180, True, 1000), 12.0)
+        self.assertIsNone(gui._observed_build_seconds(None, 1, True))
+        root = self.make_checkout({"status": "running", "phase": "compile",
+                                   "elapsed_s": 30, "phase_elapsed_ms": 12000},
+                                  "building", progress_age_s=180)
+        _, _, progress = self.dashboard_progress(root)
+        _, _, _, _, timer = gui._game_dll_queue_view(
+            {"game_build": {"status": "building"}}, progress)
+        self.assertIn("SNAPSHOT STALE", timer)
+        self.assertIn("PHASE COMPILE 00:12.0", timer)
+
+    def test_compile_heartbeat_does_not_hide_missing_completions(self) -> None:
+        now = datetime.now(timezone.utc)
+        progress = {
+            "status": "running", "phase": "compile", "completed": 615,
+            "total": 789, "compiled": 19, "pending": 174,
+            "phase_started_utc": (now - timedelta(minutes=30)).isoformat(),
+            "file_events": [{"status": "compiled", "ended_utc":
+                             (now - timedelta(minutes=25)).isoformat()}],
+        }
+        root = self.make_checkout(progress, "building")
+        _, _, model = self.dashboard_progress(root)
+        _, _, _, _, timer = gui._game_dll_queue_view(
+            {"game_build": {"status": "building"}}, model)
+        self.assertIn("NO RECORDED COMPILE COMPLETION", timer)
+        progress["file_events"][0]["ended_utc"] = now.isoformat()
+        self.assertLess(gui._compile_completion_age(progress, now), 1)
+
+    def test_truthful_separate_build_values(self) -> None:
+        now = datetime.now(timezone.utc)
+        progress = {
+            "status": "running", "phase": "compile", "total": 10,
+            "completed": 2, "compiled": 1, "pending": 3, "jobs": 2,
+            "elapsed_s": 30.0, "phase_elapsed_ms": 12000.0,
+            "build_attempt_id": "game-dll-attempt-1",
+            "request_ids": ["build-request-1"],
+            "active_sources": ["src/a.cpp", "src/b.cpp", "src/c.cpp"],
+            "last_completed_path": "src/a.cpp",
+            "last_completed_utc": (now - timedelta(seconds=60)).isoformat(),
+            "last_completion_ms": 500.0,
+            "last_completion_status": "compiled",
+            "last_completion_compile_invoked": True,
+            "heartbeat_utc": (now - timedelta(seconds=2)).isoformat(),
+        }
+        root = self.make_checkout(progress, "building", progress_age_s=180)
+        (root / "build" / "game" / "current.json").write_text(json.dumps({
+            "status": "ok", "generation": 100, "revision": "old-revision",
+        }), encoding="utf-8")
+        (root / ".dev" / "state.json").write_text(json.dumps({
+            "game_build": {
+                "status": "building",
+                "request_details": {
+                    "build-request-1": {
+                        "request_id": "build-request-1",
+                        "status": "building", "wait_reason": "",
+                        "build_attempt_id": "game-dll-attempt-1",
+                    }}},
+            "active_build_generation": None,
+        }), encoding="utf-8")
+        _, details, model = self.dashboard_progress(root)
+        _, _, _, _, timer = gui._game_dll_queue_view(
+            {"game_build": {"status": "building"}}, model)
+
+        self.assertIn("attempt elapsed 30.0s x phase elapsed 12.0s", details)
+        self.assertIn("last completed file src/a.cpp x compiled", details)
+        self.assertIn("duration 500.0 ms", details)
+        self.assertIn("time since last completion", details)
+        self.assertIn("worker heartbeat age", details)
+        self.assertIn("request build-request-1 x attempt game-dll-attempt-1",
+                      details)
+        self.assertIn("reported in-flight sources 3 / capacity 2", details)
+        self.assertIn("IN-FLIGHT EXCEEDS CAPACITY", details)
+        self.assertIn("ATTEMPT ELAPSED 00:30.0", timer)
+        self.assertIn("PHASE ELAPSED 00:12.0", timer)
+        self.assertIn("SNAPSHOT STALE", timer)
+        self.assertIn("LAST COMPLETED src/a.cpp", timer)
+        self.assertIn("TIME SINCE LAST COMPLETION", timer)
+        self.assertIn("WORKER HEARTBEAT AGE", timer)
+        self.assertIn("REQUEST build-request-1", timer)
+        self.assertIn("ATTEMPT game-dll-attempt-1", timer)
+        self.assertIn("PUBLISHED GENERATION 100", timer)
+
+    def test_missing_completion_and_snapshot_values_are_explicit(self) -> None:
+        progress = {
+            "status": "running", "phase": "compile", "total": 10,
+            "completed": 0, "compiled": 0, "pending": 2, "jobs": 2,
+        }
+        root = self.make_checkout(progress, "building", progress_age_s=180)
+        _, details, model = self.dashboard_progress(root)
+        _, _, _, _, timer = gui._game_dll_queue_view(
+            {"game_build": {"status": "building"}}, model)
+        self.assertIn("last completed file unknown / none recorded", details)
+        self.assertIn("time since last completion unknown", details)
+        self.assertIn("worker heartbeat age 180s", details)
+        self.assertIn("LAST COMPLETED none reported", timer)
+        self.assertIn("REQUEST unknown", timer)
+        self.assertIn("ATTEMPT not assigned", timer)
+        self.assertIn("STATUS unknown", timer)
+
     def make_checkout(self, progress: dict | None, daemon_status: str = "idle",
                       progress_age_s: float = 0) -> Path:
         root = Path(tempfile.mkdtemp())

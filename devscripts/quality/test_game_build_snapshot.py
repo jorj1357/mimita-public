@@ -562,5 +562,31 @@ class LiveSourceCoherenceTests(unittest.TestCase):
         self.assertEqual(drift[0]["reason"], "missing")
 
 
+class HeaderInputIdentityTests(unittest.TestCase):
+    def test_header_content_change_invalidates_same_object(self):
+        worker = game_build_worker_module
+        token = "src/gamemode/map-config.h"
+        key = worker._dependency_cache_key(token)
+        old = worker.header_input_signature([token], {key: "old"}, {})
+        new = worker.header_input_signature([token], {key: "new"}, {})
+        self.assertNotEqual(old, new)
+
+    def test_missing_or_replaced_object_identity_is_rejected(self):
+        worker = game_build_worker_module
+        with tempfile.TemporaryDirectory() as directory:
+            obj = Path(directory) / "test.o"
+            obj.write_bytes(b"object")
+            self.assertFalse(worker.object_header_identity_matches(obj, "abc"))
+            stat = obj.stat()
+            obj.with_suffix(".inputs.json").write_text(json.dumps({
+                "header_signature": "abc", "object_size": stat.st_size,
+                "object_mtime_ns": stat.st_mtime_ns,
+            }), encoding="utf-8")
+            self.assertTrue(worker.object_header_identity_matches(obj, "abc"))
+            self.assertFalse(worker.object_header_identity_matches(obj, "different"))
+            obj.write_bytes(b"replacement object")
+            self.assertFalse(worker.object_header_identity_matches(obj, "abc"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -254,3 +254,50 @@ Source reference: `tdm-container-launch-user-20261219`
 ### 2026-12-19T19:54:03.337Z — tdm-container-launch-fix
 
 Reproduced the bypass from run 20261219_194217: TDM scenario visible=true, agent empty, client 30816 had no window_placement. The isolated launcher previously used headless=0 for unnamed callers. Changed isolated runs to create hidden clients and record dashboard_pending, with identity-verified dashboard hosting regardless of a missing agent name. Automatic dashboard start is minimized and flashes without activation. Focused Python tests pass. Live dashboard PID 12216 is still an older session; this environment cannot enumerate its window, so a safe reload could not be verified. Restart GUI before live verification. No existing game processes were stopped.
+
+## Agent suggestion
+
+### 2026-12-20T22:16:51.312Z — dev-loop-jobs
+
+Continuing windowless process-tree work: asked updater-stage1-impl at 2026-12-20T22:07:28Z about adding CREATE_NO_WINDOW to launcher/updater_stage1.h launchChild and launcher/main.cpp launchGame; no reply after 10 minutes. Per liveness rule, taking the minimal launcher boundary edit (add CREATE_NO_WINDOW to the existing CreateProcessA calls) so GUI launcher children and nested Python descendants stay windowless. All builds remain under root dev-loop approval.
+
+## Agent suggestion
+
+### 2026-12-20T22:17:47.798Z — dev-loop-jobs
+
+Applied minimal launcher boundary fix after second ask and no reply (owner updater-stage1-impl lease still active): CREATE_NO_WINDOW on launcher/updater_stage1.h launchChild and launcher/main.cpp launchGame CreateProcessA calls. This prevents GUI launcher from allocating visible console windows for python.exe mock game or console-subsystem game children and lets descendants inherit the hidden console. Building launcher through root dev-loop approved launcher-build; verify_dev_loop_jobs will run prove_launcher_local.py under visible-window watcher.
+
+## Attempt
+
+### 2026-12-20T22:18:08.281Z — dev-loop-jobs
+
+Source: build (build-request-3a10a09cb059:requested)
+Hypothesis: Add CREATE_NO_WINDOW to launcher CreateProcessA boundaries so GUI launcher mock/game children and nested Python descendants stay windowless
+Result: unknown
+Files: launcher/main.cpp, launcher/updater_stage1.h
+Build: build-request-3a10a09cb059 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-20T22:19:57.545Z — dev-loop-jobs
+
+Source: build (build-request-3a10a09cb059:superseded)
+Hypothesis: build build-request-3a10a09cb059 reached superseded
+Result: blocked
+Build: build-request-3a10a09cb059 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent suggestion
+
+### 2026-12-20T22:32:34.819Z — dev-loop-jobs
+
+Implemented and verified R-DEVLOOP-JOB-01 / R-DASHBOARD-JOB-01: root dev-loop JobManager (jobs.py) runs scripts in Windows Job Objects with CREATE_NO_WINDOW + hidden startupinfo, suspended-assign-resume, persisted combined stdout/stderr logs, PID/owner/start/status/exit tracking, owned tree stop, orphan marking; CLI --job-run/--job-bg/--job-list/--job-status/--job-log/--job-stop; GUI SCRIPT JOBS panel with live tail and Stop. Daemon/watchdog/dashboard roots now use CREATE_NO_WINDOW instead of DETACHED_PROCESS; launcher launchChild/launchGame CreateProcessA calls use CREATE_NO_WINDOW. Launcher build-request-3a10a09cb059 approved auto:peers_idle and built artifact .dev/launcher-builds/2026-12-20T22-19-13.397Z/MimitaLauncher.exe sha256=447787b0dc4a64c99363f6e9cedfac3bc01e7208be8fb677bcf3c5732eebc8af (30.813s). verify_dev_loop_jobs.py report docs/evidence/dev-loop/20261220-script-jobs-verification.json all_passed=true: nested Python root/child/grandchild gw=0 and zero new console windows; all 3 PIDs in Job Object before stop and dead after; exit code 7 tracking; direct human Python stdout/stderr/exit 7 preserved; prove_launcher_local.py all_passed=true with 23 mock events and zero new console windows (unrelated user desktop windows recorded, none job-owned). Hidden Tk smoke confirmed SCRIPT JOBS heading, job id, owner, child line and live tail marker. Changelog docs/changelog/2026-12-20/20261220_223000-dev-loop-script-jobs-hidden-process-trees.md validated. Daemon PID 30928 current hash cbf405...; dashboard 19580; watcher 34780; unrelated active build left untouched.
+
+## Agent suggestion
+
+### 2026-12-20T22:35:10.364Z — dev-loop-jobs
+
+Final evidence R-DEVLOOP-JOB-01/R-DASHBOARD-JOB-01: report docs/evidence/dev-loop/20261220-script-jobs-verification.json all_passed=true (nested chain job-20261220T222603-3c5ec298 root/child/grandchild gw=0, all in Job Object and dead after stop job-20261220T222607-4409f082, exit-code job-20261220T222612-f8bfc073 failed/7, human CLI stdout/stderr/7 preserved, launcher proof job-20261220T222617-933bb7f3 prove_launcher_local all_passed=true 23 mock events, zero new console windows). Launcher build-request-3a10a09cb059 approved auto:peers_idle, artifact .dev/launcher-builds/2026-12-20T22-19-13.397Z/MimitaLauncher.exe sha256 447787b0dc4a64c99363f6e9cedfac3bc01e7208be8fb677bcf3c5732eebc8af. Changelog validated. Dashboard 19580, watcher 34780, daemon 30928 hash cbf405...; current unrelated build left running.

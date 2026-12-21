@@ -198,3 +198,261 @@ implementation decisions.
 The single launcher reuses the existing update owner to avoid competing
 installers. The design fails acceptance if a failed update prevents launching
 the previous version or if help links point to missing destinations.
+
+## Stable and unstable launcher channels
+
+Decision, 2026-12-20, user context `ctx-69e060daa1e4`. The launcher must offer
+Stable and Unstable. Stable follows published versioned releases. Unstable follows
+the latest explicitly published development build, identified by its commit.
+The default for a new installation is Stable. Show the selected channel, installed
+identity, available identity, notes and source before installing or switching.
+
+### Publication and selection
+
+- Stable publishes a non-draft, non-prerelease GitHub Release such as `v2.0.8`
+  in `jorj1357/mimita-public`. Resolve the latest eligible stable release.
+- Unstable publishes a GitHub prerelease such as `unstable-<full-commit-sha>`
+  from the `unstable` branch. Resolve the newest eligible published prerelease
+  explicitly marked `unstable` in its manifest. A branch push alone does not
+  make a downloadable build available. Do not build source on the player's PC.
+- Both channels publish a signed manifest and complete game archive. The
+  manifest identifies channel, version or commit, platform, archive URL, size,
+  SHA-256, compatibility identity and release notes. Verify the trusted signer
+  and channel before accepting the archive. Do not use GitHub's `latest`
+  release endpoint to resolve unstable builds.
+- Stable never selects prereleases. Unstable never silently falls back to
+  stable. If no eligible build exists, explain that and keep the installed game
+  launchable. A channel switch requires an explicit user action and may install
+  an older version or different commit.
+
+### Windows paths and activation
+
+Use the launcher's configured installation root. The following example uses
+`%LOCALAPPDATA%\MiMITA` as that root.
+
+```text
+%LOCALAPPDATA%\MiMITA\launcher\MimitaLauncher.exe
+%LOCALAPPDATA%\MiMITA\versions\v2.0.8\mimita.exe
+%LOCALAPPDATA%\MiMITA\versions\unstable-<full-commit-sha>\mimita.exe
+%LOCALAPPDATA%\MiMITA\active-version.txt
+%LOCALAPPDATA%\MiMITA\install-config.json
+```
+
+Preserve the existing stable version folder convention and use a distinct
+immutable folder for each unstable commit. Store the selected channel in the
+launcher configuration and the active folder identity in `active-version.txt`.
+Keep the previous verified installation for rollback across channel switches.
+Stage and verify before changing the active pointer. Preserve user projects and
+settings on either channel. Cache notes by channel and build identity.
+
+### Evidence and acceptance
+
+Emit `distribution.channel.resolved`, `distribution.install.verified` and
+`distribution.install.activated` with channel, build identity, manifest hash,
+previous identity and active identity where applicable. Emit
+`distribution.channel.rejected` for an ineligible channel or invalid manifest.
+Verify stable excludes prereleases, unstable selects the latest eligible
+published commit, switching works in both directions, and an interrupted or
+invalid download leaves the previous game launchable. One successful activation
+must point to the verified build and display its matching notes. Runtime proof
+and release publishing remain unverified by this specification.
+
+## Stage 1 updater contract — 2026-12-20
+
+Decision, 2026-12-20, issue `issue-0bff776475f1` (approved Stage 1 plan;
+main-menu status request also recorded in `issue-109f3f65aecd`). Implement the
+Windows Stable/Unstable updater in two stages. Stage 1 uses complete verified
+archives, startup checks and low-frequency conditional checks while playing.
+Stage 2 may add server-sent events if measured needs justify them, reconnect and
+event replay, differential downloads, additional platforms, and deeper recovery
+diagnostics. Stage 1 must not depend on Azure or on production credentials for
+local mock proof.
+
+### Signed release manifest and canonical bytes
+
+A manifest is UTF-8 JSON with `schema: 1` and these required fields:
+`channel`, `build_id`, `commit`, `build_utc`, `publisher`, `channel_sequence`,
+`previous_build_id`, `platform`, `compatibility`, `notes`, `notes_url`,
+`archive` (`asset_name`, `size`, `sha256`), and `files` (ordered entries with
+`path`, `size`, `sha256`). Stable builds use `v<major>.<minor>.<patch>` build
+IDs and include `version`. Unstable builds use `unstable-<full-commit-sha>` and
+do not claim a stable version. The archive includes `mimita.exe`, required
+runtime DLLs, the whole-game DLL and a package-local game manifest, configs,
+shaders, textures, audio/MP3s, and other runtime assets. User data, credentials,
+profiles, saves, replays, source, tests, and development-only files are
+excluded. Missing required files, missing referenced assets, Git LFS pointers,
+unsafe paths, and wrong-channel or mismatched-version inputs are rejected before
+publication.
+
+The signature is ECDSA P-256/SHA-256. The canonical signed bytes are the UTF-8
+encoding of the manifest with only the value at `signing.signature` removed:
+all object keys sorted recursively, compact `,` and `:` separators, no
+insignificant whitespace, no trailing newline, Unicode emitted as UTF-8 without
+ASCII escaping, and array order preserved. `signing.algorithm` and
+`signing.key_id` remain covered by the signature. A launcher verifies the
+manifest signature with an embedded trusted public key selected by `key_id`
+before trusting URLs, hashes, notes, or publisher identity. Signing private
+keys and Discord credentials never enter the repository or client installs.
+
+### Transactional channel sequence and publication recovery
+
+`channel_sequence` is an explicit monotonic publication order per channel,
+independent for Stable and Unstable. A publisher reserves
+`last_published_sequence + 1` under a durable channel lease, signs that
+sequence into the manifest, creates a draft release, uploads the archive and
+signed manifest, and verifies the uploaded bytes. Only after every check does it
+commit the new sequence, advance the channel's latest build, and atomically
+enqueue the Discord notification. A failed build, upload, verification, or
+publication aborts the lease without advancing the sequence or exposing the
+draft. Recovery inspects interrupted leases: an unverified draft is deleted; an
+already-published, verified release with a matching lease is finalized once
+without allocating a second sequence or notification; an ambiguous or
+mismatched release is rejected. The previous published build remains available
+throughout.
+
+### Publisher identity, Discord, and developer evidence
+
+The signed manifest records the authorized GitHub publisher (`provider`, `login`,
+optional `id`). Production publication runs only after an authorized push to
+`unstable`; the exact pushed commit is built through the root dev-loop from an
+immutable source snapshot, then tested, packaged, signed, and published without
+manual upload. Failed jobs post a developer-visible status/evidence link and do
+not announce in Discord. Successful publication sends one Discord message with
+the configured role ping. Notifications use a durable outbox keyed by channel
+and build ID, with bounded retries and deduplication so duplicate webhook or
+delivery events do not send a second message.
+
+### Startup handshake, progress, and rollback
+
+Activation is allowed only after manifest, archive, path, file-hash, required
+file, and game-DLL verification. The launcher keeps the current and previous
+verified working builds. When launching a newly activated build it records a
+pending-start record with a token, previous known-good build, attempt count, and
+configurable timeout. The game reports bounded startup progress
+(`distribution.startup.progress`) and, after successful initialization and
+first rendered main-menu frame, writes an atomic startup-ready record with the
+token and build ID. Progress events reset or extend the timeout only within a
+bounded policy.
+
+If the process exits abnormally, times out before ready, or never reports ready,
+the launcher automatically restores the previous known-good build, records the
+failure, and quarantines the failed build from automatic reinstall. One
+automatic rollback attempt is allowed per failed build activation. If the
+previous build also fails, automatic recovery stops and diagnostics are shown.
+A newer build can prompt again; retrying a quarantined build requires explicit
+user action. This path is distinct from the existing post-startup crash dialog.
+A one-click rollback is also available. Offline startup launches the last
+verified working build.
+
+### Running-game updates and safe restart
+
+While playing, the launcher performs low-frequency conditional checks for the
+selected channel (with jitter, ETag/If-None-Match, backoff, and `Retry-After`),
+in addition to the startup check. A verified newer published build produces one
+turquoise in-game notification: J downloads and stages while gameplay continues;
+K dismisses that build ID; a newer build can prompt again. Activation happens
+only after the game exits normally. The game defers restart while a multiplayer
+session is active or unsaved editor work exists; it never force-closes the
+session or discards work. Directly launching an installed player `mimita.exe`
+hands off to the same launcher update logic with an environment/argument marker
+that prevents loops; developer and dev-loop launches are not redirected.
+
+### Main-menu identity and build-behind status
+
+The main menu displays the installed channel, build UTC timestamp, short commit,
+publisher, release notes, and status relative to the selected channel. Status
+uses explicit `channel_sequence` ordering: `behind = max(0,
+latest.channel_sequence - installed.channel_sequence)` for builds on the same
+channel. Legacy or unsigned builds without comparable sequence metadata show
+status unavailable. Colors: green at 0 behind, yellow at 1–9, orange at 10–99,
+red at 100–999. At 1000 or more, text is black and the outline animates between
+white and black using a reusable client-tick function, not render FPS: tick 1
+starts white, tick 59 reaches black, and tick 60 repeats at white. Release notes
+and last status are cached for offline display.
+
+### Stage 2 readiness and compatibility
+
+Stage 1 archives are complete. The manifest's per-file SHA-256 and size
+inventory is the Stage 2 differential-download contract: unchanged files may be
+reused after verification, changed/new files may be fetched by SHA-256, and
+files absent from the target manifest are not carried into the new staging
+folder. Full archives remain available for recovery. Active version folders are
+never modified in place. Stage 2 server-sent events require measured need;
+reconnect, replay, and conditional-polling fallback remain the Stage 2 design.
+Windows executable signing (Authenticode) is separate from release-manifest
+signing; see `docs/operations/distribution/windows-code-signing.md`.
+
+Good events: `distribution.release.published`,
+`distribution.release.failed`, `distribution.install.started`,
+`distribution.install.verified`, `distribution.install.staged`,
+`distribution.install.activated`, `distribution.install.rolled_back`,
+`distribution.startup.progress`, `distribution.startup.ready`,
+`distribution.startup.failed`, `distribution.update.prompted`,
+`distribution.update.accepted`, `distribution.update.dismissed`,
+`distribution.update.restart_deferred`, `distribution.notification.sent`, and
+`distribution.notification.deduplicated`, each with channel, build identity,
+manifest hash, and previous/active identity where applicable.
+
+Acceptance: local mock tests prove canonical signing, inventory rejection,
+transactional sequencing, recovery, Discord retry/dedup, and publication
+failure isolation. Runtime proof on two pinned Windows builds must separately
+prove clean install, asset change loading, J/K, safe restart, direct launch,
+offline startup, rollback, failed-startup recovery, and preservation of
+multiplayer/editor/user data. Local mock results are labeled separately from
+production publication proof.
+
+## Production publishing integration — 2026-12-21
+
+Decision, 2026-12-21, user context `ctx-6f25b3b053cb` and issue
+`issue-0bff776475f1`.
+
+- The root dev-loop owns a `release-build` request action
+  (`devscripts/dev_loop/release_build.py`). It accepts only an approved
+  coordination build request, a clean checkout whose `HEAD` equals the pushed
+  commit, a valid GitHub push job for `refs/heads/unstable` from an allowed
+  actor/repository, and configured server-side release credentials. It queues
+  the game DLL build through the root worker, builds the launcher through the
+  same root authority, packages/signs from the exact commit tree, uploads and
+  verifies both GitHub draft assets, publishes the `unstable-<full-sha>`
+  prerelease, finalizes the channel sequence, and enqueues/delivers one Discord
+  role-ping message. A failure at any stage removes the draft, leaves the
+  sequence unchanged, records evidence, and sends no Discord message.
+- The authorized GitHub push webhook receiver writes HMAC-verified,
+  deduplicated jobs to a durable queue. `devscripts/release_service.py` is the
+  only job consumer; it verifies the clean exact checkout (or fast-forwards a
+  clean builder checkout only), files an auto-approved coordination request, and
+  submits the root dev-loop `release-build` action. No service compiles source.
+- Public trust is embedded in the launcher by review. Private signing keys stay
+  outside the repository in the approved secret store/HSM, referenced by
+  `MIMITA_RELEASE_SIGNING_KEY_FILE`. `devscripts/provision-release-key.py`
+  generates/validates the public trust entry; `devscripts/embed-trusted-key.py`
+  emits `launcher/trusted_keys.generated.h` keyed by `key_id`. The launcher
+  selects the embedded public key by `manifest.signing.key_id` and rejects
+  unknown/untrusted ids. Production key embedding and public rollout remain
+  unauthorized until explicitly approved.
+- The player launcher resolves the production GitHub Releases feed for the
+  selected channel (Stable ignores prereleases; Unstable selects only published
+  unstable prereleases), verifies the signed manifest, downloads the archive
+  over HTTPS, checks archive size/SHA-256 and the staged file inventory, and
+  preserves the previous verified build for rollback/offline launch. A
+  test-only `--github-api-base` flag (allowed only with `--test-root`) lets the
+  real launcher prove this resolver path against a local mock GitHub API.
+- Rule `R-UPDATE-DEFER-01`: while multiplayer is active or any editor owns
+  unsaved work (map editor active/dirty/playtest, GUI editor/layout unsaved,
+  Luau code editor dirty buffer), a staged update must emit
+  `distribution.update.restart_deferred` and must not write the exit command
+  or restart. Once the game returns to the main menu with no multiplayer or
+  unsaved editor work, it emits `distribution.update.restart_requested` and
+  allows the launcher to activate on normal exit. Good events:
+  `distribution.update.restart_deferred` during the unsafe state, followed by
+  `distribution.update.restart_requested` after returning to a safe main menu;
+  bad events: `distribution.update.restart_requested` or a game exit while
+  unsafe, or no activation after becoming safe.
+
+Falsifiable check: local tests prove HTTP upload/verify/publish, duplicate
+webhook dedup, draft cleanup on upload failure, interruption recovery, exact
+checkout rejection, and one role-ping Discord delivery; real Windows gameplay
+proof checks deferral in a live multiplayer session and an unsaved map editor
+session, then restart request after leaving to the main menu. Final production
+proof still requires one authorized `unstable` push, GitHub publication,
+Discord message ID, and separate Windows client install/update evidence.

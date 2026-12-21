@@ -1,3 +1,7 @@
+2026 12 20 0953 jorj
+
+https://github.com/blender/blender - refrence for doing animations works right now 
+
 2026 12 13 1411 jorj
 
 https://github.com/bulletphysics/bullet3 bullet phiscs refrcen, generarl phiscs here 

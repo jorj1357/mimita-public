@@ -116,10 +116,8 @@ void engineTickReplay(Engine& engine, float dt)
         gReplayCaptureEnabled || gReplayPlayer.isPlaying() ||
         gReplayEditor.isLoaded() ||
         getReplayExportJob().state != ReplayExportJob::Idle;
-    if (!replaySystemActive) {
-        DebugVis::beginCollisionFrame();
-        return;
-    }
+    // rule: R-MOVE-SIM-REPLAY-01
+    // The fixed gameplay tick below must run even with replay capture off.
 
     struct ReplayTestState {
         bool active = false;
@@ -201,7 +199,8 @@ void engineTickReplay(Engine& engine, float dt)
     DebugVis::beginCollisionFrame();
     // During export capture, skip the normal update and let the seek block below
     // handle frame advancement + effect collection, otherwise effects collect twice.
-    if (getReplayExportJob().state != ReplayExportJob::Capturing) {
+    if (replaySystemActive &&
+        getReplayExportJob().state != ReplayExportJob::Capturing) {
         gReplayPlayer.update(dt);
         gReplayEditor.update(dt);
     }
@@ -253,7 +252,17 @@ void engineTickReplay(Engine& engine, float dt)
         }
         replayRenderActive = true;
     }
-    setReplayCaptureEnabled(!replayPlaybackActive);
+    // Restore the user's capture setting after playback, including when it
+    // was already disabled before playback began.
+    static bool wasReplayPlaying = false;
+    static bool captureBeforePlayback = true;
+    if (replayPlaybackActive && !wasReplayPlaying) {
+        captureBeforePlayback = gReplayCaptureEnabled;
+        setReplayCaptureEnabled(false);
+    } else if (!replayPlaybackActive && wasReplayPlaying) {
+        setReplayCaptureEnabled(captureBeforePlayback);
+    }
+    wasReplayPlaying = replayPlaybackActive;
 
     // Freecam is a camera-only state: the fixed-tick body simulation below is
     // skipped while it is active, so the authoritative server body keeps moving
@@ -435,6 +444,7 @@ void engineTickReplay(Engine& engine, float dt)
         // because the recording block is skipped, producing clips with tick=0,
         // camera=(0,0,0), and no actors.
         const bool recordingReplayTick =
+            (gReplayCaptureEnabled || isReplayExportActive()) &&
             gReplayRecorder.isRecording() && (!replayPlaybackActive || isReplayExportActive());
         uint32_t replayTick = 0;
         if (recordingReplayTick) {

@@ -54,12 +54,17 @@ public:
     // faces. Returns false (and keeps the previous skybox) when the folder is
     // missing or does not contain all six face images.
     bool setFolderOverride(const std::string& folder, bool enabled);
+    void setAuthoredUV(bool enabled, float sx, float sy, float ox, float oy) {
+        mAuthoredUV = enabled;
+        mUVScale = {sx, sy};
+        mUVOffset = {ox, oy};
+    }
     void clearOverride();
     bool overrideActive() const { return mOverrideActive; }
     const std::string& overrideFolder() const { return mOverrideFolder; }
 
 private:
-    void loadCubemap();
+    bool loadCubemap();
     void destroyCubemap();
     void compileShader();
     void createMesh();
@@ -71,6 +76,9 @@ private:
     bool mInitialized = false;
     bool mOverrideActive = false;
     bool mOverrideEnabled = true;
+    bool mOverrideFailed = false;
+    bool mAuthoredUV = false;
+    glm::vec2 mUVScale{1.0f}, mUVOffset{0.0f};
     std::string mOverrideFolder;
     std::string mFolder;
     float mGlobalRotationSpeed = 0.0f;

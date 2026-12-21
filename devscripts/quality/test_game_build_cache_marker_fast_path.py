@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from devscripts import game_build_worker
 
@@ -27,6 +28,13 @@ def _change_report() -> dict:
 
 
 class SourceOnlyCacheMarkerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # These fixtures model an isolated object set, independent of live edits.
+        freshness = patch.object(game_build_worker, "newest_project_mtime_ns",
+                                 return_value=0)
+        freshness.start()
+        self.addCleanup(freshness.stop)
+
     def test_accepts_only_existing_cpp_content_changes(self) -> None:
         self.assertEqual(game_build_worker.source_only_changed_paths(
             _change_report()), {"src/a.cpp"})
@@ -82,7 +90,7 @@ class SourceOnlyCacheMarkerTests(unittest.TestCase):
 
             marker_objects = game_build_worker.marker_objects(object_dir)
             marker = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "revision": "old-revision",
                 "generation": 7,
                 "flags_identity": "flags",
@@ -125,7 +133,7 @@ class SourceOnlyCacheMarkerTests(unittest.TestCase):
             b.write_bytes(b"b")
             marker_objects = game_build_worker.marker_objects(object_dir)
             marker = {
-                "schema_version": 1, "revision": "old-revision",
+                "schema_version": 2, "revision": "old-revision",
                 "generation": 7, "flags_identity": "flags",
                 "link_identity": "link", "compiler_stamp": "compiler",
                 "code_hash": "published-code",
@@ -152,7 +160,7 @@ class SourceOnlyCacheMarkerTests(unittest.TestCase):
             b.write_bytes(b"b")
             marker_objects = game_build_worker.marker_objects(object_dir)
             marker = {
-                "schema_version": 1, "revision": "old-revision",
+                "schema_version": 2, "revision": "old-revision",
                 "generation": 7, "flags_identity": "flags",
                 "link_identity": "link", "compiler_stamp": "compiler",
                 "code_hash": "published-code",

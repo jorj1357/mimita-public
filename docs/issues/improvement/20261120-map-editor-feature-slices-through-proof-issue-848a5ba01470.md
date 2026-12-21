@@ -119,3 +119,126 @@ Source reference: `chatgpt-3d-editor-audit-20-answers-20261218`
 ### 2026-12-19T03:10:01.271Z — editor-decisions
 
 Owner answered all 20 audit questions. Durable decision record docs/specs/creator-tools/3d-editor-owner-decisions-2026-12-18.md; entity-editor ledger reconciles Ctrl+G grouping, primary part selection, pivot modes, vertex/grid/surface priority, 10m camera-front no-hit placement and continuous Play/Pause authoring. No implementation claimed. Key open decisions: 60 logical Hz throughput/overload policy, paused event clock and collaboration N window, primary part transforms, runtime persistence, cross-owner account inventory and template migration. Recommend review by world/project, physics, Lua, creative time owners before implementation.
+
+## User context
+
+### 2026-12-20T14:43:20.979Z — map-editor-text
+
+<!-- user-context:ctx-ecd55b92d42d -->
+Context: `ctx-ecd55b92d42d`
+Source reference: `codex-work-map-editor-text-work-beb4ae454301`
+
+> can u also add to map eidtor issue in creator tool thing we need a text feature like  put this objcet down and write in it and it has text? like blender, 
+> 
+> and surface GUI and world space GUI like
+> 
+> put a part down, a child of the part is like a gui object, child of that is screen gui, that gui has properties like  trasnparenc, bakcground color, size, size relatve to distacne scale etc, absolute scale etc etc  nedes more expansion but this allows like making a sign in the game
+
+## Agent suggestion
+
+### 2026-12-20T14:44:57.234Z — map-editor-text
+
+User request (ctx-ecd55b92d42d) — Creator Tools / Map Editor text and signs
+
+Add an insertable Text object that can be placed in the 3D world and edited in the properties panel, similar to Blender text. Also support GUI attached to a part surface and world-space GUI that can float near a part. The immediate example is making a sign in the game.
+
+Proposed authoring workflow
+1. In Map Editor, place a Part and add a Surface GUI as its child. Add a Text Label under that GUI and type the sign text in the properties panel. Select the face and position/resize the label on that face.
+2. For floating text, add a Billboard GUI or world-space GUI to a Part and add a Text Label. Support camera-facing and fixed orientation where appropriate.
+3. Offer a standalone 3D Text object for Blender-like placement and transforms. Confirm whether extruded geometry, flat text, or both are wanted before choosing its rendering and collision behavior.
+
+Proposed object model
+Part
+  Surface GUI
+    Text Label
+Part
+  Billboard GUI
+    Text Label
+Screen GUI is for viewport UI. Reuse the shared GUI primitives and properties for all three spaces. The exact names and parent/attachment rules need review against the existing GUI architecture.
+
+Properties to specify
+- Text, font, font size, text color, text transparency, alignment, wrapping and clipping.
+- Background color and transparency, size, position, anchor, rotation and draw order.
+- Surface face, orientation, padding and pixel density or canvas size.
+- World offset, fixed world-unit size or screen-relative size, optional distance scaling, maximum viewing distance, fade and depth/occlusion behavior.
+- Define how absolute and relative sizes combine and show a live preview while editing.
+
+Acceptance and proof
+- Create a readable sign on a chosen face entirely in the Map Editor, save and reopen the project, and verify the text and properties persist.
+- Change text, colors, transparency and size live. Verify the sign stays attached when the part moves or rotates.
+- Place floating text and verify the chosen orientation and distance scaling at near and far camera positions.
+- Verify edits replicate to another client with the same object identity and that reload/undo preserve the authored values. Capture pinned runtime events and visual review for the sign and floating text.
+- Reuse the shared GUI rendering and data model where feasible. Confirm current support and gaps before implementation. This is a proposed feature slice, with no runtime proof claimed.
+
+## User context
+
+### 2026-12-20T15:52:40.500Z — map-editor-preview
+
+<!-- user-context:ctx-1bf50776dd55 -->
+Context: `ctx-1bf50776dd55`
+Source reference: `codex-map-editor-preview-20261220-session-1`
+
+> we also need like
+> 
+> mapeditor_previewbox 0 | 1 
+> 
+> 0 = same behavior as rigth now
+> 
+> 1 = whatever u hover over, has a outline around it like its aabb bounding box
+> start color = like dark blue, tick 1 client tick = light blue , tick 30 = slightly bright blue, tick 59 = back to dark blue, infinite repeat over and over
+> but thts just hovering
+> 
+> and this works for anthing, any part u hover over , any model hoevr over, any actor, any weapon any thing, any object in the game u hover over  when ur in map edior
+> 
+> then, when u actual click it, while u click it, ur cursor is the grab cursor, todo we need custom cursor for it bc it lookscool, but the outline is like a full bright turqoise like 0,255,255 , if cursor held == true then that is the color of the outline
+> adn its screenspace not like invertedhull thing
+> 
+> so we should get that , adn replace the inverted hull plauer outlines that we have rightn ow for combat gamemodes with the screenspace, liek mode 1 = inverted hull, mode 2 = screenspace
+> but that i tihnk nedss  a new c++ function so we add that then use that in here and thats for the preview thigns 
+> 
+> all thigns u have selected  get the box aronud them individually 
+> 
+> unlesss u are selecting liek 5 parts then ctrl + g  bc then it becomes a model, then it 1 big AABB bounding box around the entire thing, and u can select each part individuallt still thru object explorer
+> 
+> if 5 parts selected, not hovering over any of them, default fade in/out from darker blue to slight lighter blue , over 60 ticks , tick 1 dark, tick 30 brighter, tick 59 darker indefinite repeat
+> 
+> if hovering over one of them, slight brighter hovering indefininte repeat like 1.5x brighter
+> 
+> if clicking and holding one of them, full brightest outline 0,255,255, let go = back to the hovering if hovering, else the normal one not hovering at all 
+> 
+> i want to focus on like 
+> usability adn fun of the editors here so its not just like a tool like we make it pretty and colorful and reactive thats the biggest thing
+> no default cursors and slow reactiosn  i want it to be like  a game itself to add things remove things etc
+
+## Agent suggestion
+
+### 2026-12-20T15:56:02.371Z — map-editor-preview
+
+Creator Tools / Map Editor — reactive preview boxes and cursors (ctx pending in linked user context)
+
+Add proposed console control mapeditor_previewbox 0 | 1. 0 preserves current behavior. 1 enables immediate screen-space preview feedback while the Map Editor is active. This is a proposed feature, with no implementation or runtime proof claimed.
+
+Targets and selection
+- Hover any pickable scene object, including parts, models, actors and held or placed items. Resolve the hovered object using the editor's existing picking and selection rules. Show its projected world AABB as a screen-space outline.
+- Show a separate box for each selected object. A grouped Model (Ctrl+G) gets one combined AABB enclosing its children. Its individual children remain selectable through the object explorer. Do not draw duplicate child boxes for the selected model unless a child is explicitly selected.
+- Preserve existing selection, multi-selection and drag behavior. Preview must not steal clicks from editor UI.
+
+Visual states, highest priority first
+1. Held with grab cursor: solid bright turquoise RGB (0, 255, 255), immediate while the pointer is held on the object. Use a custom grab cursor and restore the appropriate state on release.
+2. Hovered: blue pulse, approximately 1.5 times the normal brightness as an initial tuning target, clamped to display range. Continue pulsing while hovered.
+3. Selected: each selected box pulses dark blue to lighter blue and back over 60 client ticks, repeating indefinitely. Suggested phase points are tick 0/1 dark, tick 30 lighter, tick 59 dark.
+4. Unselected and not hovered: no preview outline.
+
+The report also describes a light blue at tick 1 for hover. Confirm the exact first-tick color and interpolation in the design review. Use client ticks for phase, with no dependence on rendering FPS. Held overrides hover and selection. Release returns to hover if still over the object, otherwise to selected or no outline.
+
+Rendering and usability
+- Reuse or add a generic C++ screen-space outline rendering capability. Keep projected AABB boxes distinct from silhouette outlines. Review clipping at screen edges, near-plane crossings, moving objects, occlusion and high-DPI/stretch modes.
+- Record requested rendering choice for existing outlines as mode 1 inverted hull and mode 2 screen-space. Preserve existing behavior by default pending review. The shared renderer should support the editor's box presentation and existing outline presentation where appropriate.
+- Make editor feedback immediate and colorful. Replace default OS cursor presentation in the editor with custom cursors for the relevant interaction states. Define assets, hotspots, scaling and fallback behavior. Avoid input lag and avoid changing cursor outside editor ownership.
+- Keep visual settings data-driven and hot reloadable where the existing GUI architecture permits. Review actual renderer ownership and existing capabilities before adding a duplicate path.
+
+Acceptance and evidence
+- Toggle 0 and verify unchanged editor behavior. Toggle 1 and verify hover, selected, held, release and pointer exit in a real editor session.
+- Select five parts, hover one, hold and release it, then group them and verify the single model box and individual outliner selection.
+- Verify the 60-tick pulse and held RGB, immediate state transitions, custom cursor hotspot, and no click-through over UI. Check windowed and stretched fullscreen modes.
+- Capture bounded owner-level events for toggle, state changes and target identity, plus visual evidence for appearance and responsiveness. Assert state priority and bounds in the live run, and retain regression coverage for the toggle and group bounds. Record generation, run ID and journal. Visual acceptance remains open until observed.

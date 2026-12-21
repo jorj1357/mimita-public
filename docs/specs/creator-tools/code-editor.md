@@ -564,3 +564,59 @@ saved and activated hashes, atomic world operations, and physical rope
 behavior with save/reopen. Reject stale, unauthorized and invalid requests
 without changing the document or world. These are target requirements and
 remain unproven until the linked issue passes its runtime and human gates.
+
+#### R-EDITOR-AGENT-01 — Discoverable scoped editor requests
+
+The `editor <json>` command is the external-agent request surface over the
+existing host terminal/command queue. It accepts `op`, optional `request_id`,
+optional `project_id`, optional `capabilities` (`editor.buffer`,
+`editor.world`, `editor.project`) and op-specific arguments. `discover`
+returns the same schema used by successful requests. Every request emits
+`editor.request.completed` or `editor.request.rejected` with `request_id`,
+`op`, `ok`, `reason`, `error`, result, and stable object/revision fields.
+Unknown operations, wrong project, missing granted capability, invalid JSON
+and invalid values reject without changing the document or world.
+Good events: `editor.request.completed` with `ok=true`; bad events:
+`editor.request.rejected` and missing `result` fields.
+
+#### R-EDITOR-AGENT-02 — Live revision-checked buffer editing
+
+`buffer.get` reads the open `gSource` buffer, returning `buffer_revision`,
+`source_hash`, `saved_source_hash`, `dirty`, project/script IDs and source.
+`buffer.replace` requires `expected_revision` and/or `expected_hash`; it
+applies the full-text or range replacement through the editor's normal undo
+history on the game thread and immediately updates the visible buffer.
+Stale revision/hash rejects with `stale_revision`/`stale_hash` and unchanged
+text. Human typing, undo, redo and agent edits all advance the same revision.
+`buffer.save` uses `saveActiveProjectScriptBuffer` and returns the saved hash
+and dirty=false. Events: `code_editor.buffer.inspected`,
+`code_editor.buffer.agent_applied`, `code_editor.buffer.agent_rejected`,
+`code_editor.buffer.agent_undo`, `code_editor.buffer.agent_redo`,
+`code_editor.buffer.inspected`.
+
+#### R-EDITOR-AGENT-03 — Authored world objects, ropes and runtime physics
+
+`world.create` creates an authored block/sphere by stable ID through
+`MapEditor::createAuthoredBlock` with one undo entry; `world.connect` creates
+an `AuthoredRope` through `MapEditor::createAuthoredRope`. Blocks serialize
+`density` in kg/m^3; ropes serialize `from`, `to`, `length` in metres.
+Invalid IDs, shapes, endpoints, lengths and cycles reject with no partial
+change. `world.inspect`, `world.list`, `world.undo`, `world.redo`,
+`project.save` and `project.open` use the existing map/project owners.
+On the authoritative server tick, unanchored authored spheres spawn as dynamic
+`PhysicalEntitySystem` parts with density-derived mass, and enabled ropes add
+one-sided maximum-distance `ConstraintType::Rope` constraints whose endpoints
+are local anchors or a fixed world anchor for anchored blocks. The runtime
+emits `editor.runtime.spawned` and bounded `editor.rope.sample` events with
+endpoint positions, distance, limit, excess, mass and velocity. A sample is
+within tolerance when distance <= length + 0.25 m. Deleting a block/rope or
+editing the authored document resynchronizes the runtime from the single
+`MapConfigRegistry` owner.
+
+## Gold reference for live authoring
+
+The user reported their first experience of a plain-language AI request
+becoming a running in-game Luau creation. See
+[AI to a live Luau creation](../../gold/2026-12-21-ai-to-live-luau-creation.md).
+The feedback also reports a hot-reload crash. Runtime verification and crash
+diagnosis remain open.

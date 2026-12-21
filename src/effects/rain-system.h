@@ -13,6 +13,7 @@ public:
     static RainSystem& instance();
 
     void setEnabled(bool enabled);
+    void setSettings(float intensity, float speed, float windX, float windY, float streakLength);
     bool enabled() const { return mEnabled; }
     void updateAndRender(const Camera& camera, float dt);
 
@@ -26,6 +27,9 @@ private:
 
     bool mEnabled = false;
     bool mSeeded = false;
+    float mIntensity = 1.0f, mSpeed = 1.0f;
+    float mWindX = 0.0f, mWindY = 0.0f, mStreakLength = 0.9f;
+    bool mReport = true;
     std::vector<Drop> mDrops;
 };
 

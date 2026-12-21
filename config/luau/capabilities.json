@@ -1342,6 +1342,33 @@
       "proof_event": "luau.world.raycast"
     },
     {
+      "name": "objective.get_state",
+      "version": "1",
+      "namespace": "objective",
+      "kind": "lua",
+      "context": "server",
+      "contexts": ["server"],
+      "capability": "objective.get_state",
+      "permission": "objective.get_state",
+      "args": [],
+      "result": "{kind, position, attacker_team, defender_team, distance, total_distance, route}|nil",
+      "returns": "{kind, position, attacker_team, defender_team, distance, total_distance, route}|nil",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "MimitaNet::serverGamemodeState payload runtime",
+      "description": "Read the authoritative Payload objective and up to 256 route points, each with x, y, z and cumulative distance in engine world units and route distance.",
+      "authority": "server-only, read-only",
+      "failure": "nil when no supported objective is active or its route is empty, oversized or inconsistent",
+      "side_effects": "none",
+      "reversibility": "read-only",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.api.call"
+      ],
+      "example": "local objective = mimita.objective.get_state()",
+      "remote_safe": false,
+      "proof_event": "npc.goal-changed"
+    },
+    {
       "name": "npc.request_goal",
       "version": "1",
       "namespace": "npc",
@@ -1362,7 +1389,7 @@
         },
         {
           "name": "goal",
-          "type": "{kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?}",
+          "type": "{kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?, label?}",
           "required": true,
           "default": null,
           "description": ""
@@ -1372,7 +1399,7 @@
       "returns": "applied: integer",
       "source_location": "src/luau/luau-script-host.cpp",
       "owner": "NpcSystem::requestGoal -> NpcGoal/NpcNavigator",
-      "description": "Request a bounded navigation goal for one or more NPCs. Each accepted actor goal gets a unique decision_id joined to npc.goal-changed and npc.goal.outcome.",
+      "description": "Request a bounded navigation goal for one or more NPCs. Each accepted actor goal gets a unique decision_id joined to npc.goal-changed and npc.goal.outcome; an optional script-authored label (max 64 chars) is copied into the evidence rows.",
       "authority": "server-only, bounded duration (duration_seconds in (0, 600])",
       "failure": "malformed request emits luau.world.npc_goal.rejected with reason_code; unknown ids emit a rejection; native mode goal override reports preemption; normal goal resumes after duration",
       "side_effects": "queues NPC navigation goals",

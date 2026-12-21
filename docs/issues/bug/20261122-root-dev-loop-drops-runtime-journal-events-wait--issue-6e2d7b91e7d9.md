@@ -656,3 +656,9 @@ Non-recurrence evidence (build-wait-reviewer wake-4387cc2ca064, issue-6477930842
 ### 2026-12-16T02:54:09.579Z — build-wait-reviewer
 
 Non-recurrence evidence (build-wait-reviewer wake-e25abc34b816, issue-49896f4102c8, wait game-dll-build:2026-12-15T15:57:19.166Z): both wait journal records exist in logs/2026-12-15/20261215_154921/dev-loop/events.jsonl: line 185 dev-loop.wait.reviewer-wake 2026-12-15T15:58:21.248Z (wait_id/issue match, queued=true, adapter codex, launch deferred) and line 186 dev-loop.wait.over_budget 2026-12-15T15:58:21.248Z (same wait_id, issue, created=true, exact wait record). The run and dev-loop journal cover the wait window, so the missing-journal defect tracked here did not recur for this occurrence.
+
+## Agent suggestion
+
+### 2026-12-20T15:06:15.042Z — editor-scroll
+
+Observed 2026-12-20 UTC: watcher repeatedly cannot append to the missing run dev-loop journal parent for 20261220_055709. .dev/dev-loop-watch.log reached 1,429,083,803 bytes and console log 421 MB. Build request accepted but remained queued; human client state was preserved. Restored the missing journal directory only; history remains unavailable. Add bounded logging and ensure journal parent creation on append.

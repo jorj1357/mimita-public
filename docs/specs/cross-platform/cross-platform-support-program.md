@@ -361,3 +361,47 @@ issue has a verified proof or a reasoned exemption; zero rows promoted to
 - `docs/specs/dev-loop/agent-issue-contract.md`
 - `docs/specs/dev-loop/planning-ultra-mode.md`
 - `docs/workflows/issue-intake-and-triage.md`
+
+## Device testing and release dashboard proposal — 2026-12-20
+
+Status: proposed. This extends the existing platform matrix and dev-loop proof
+workflow. It grants no new build authority or vendor access.
+
+Expose a Devices view in the dev-loop dashboard. Select a platform, available
+runner, pinned artifact and scenario. Show the queued/running result, logs,
+screenshots, device model, OS, architecture, artifact hash and run ID. Distinguish
+build success, simulator success and physical-device success. An unavailable
+SDK, device or permission remains blocked. Store results in the existing
+platform matrix with links to evidence.
+
+Use platform runners to execute approved jobs. Desktop runners can be local or
+hosted. macOS and Apple builds require an appropriate Mac runner. Mobile
+simulators cover UI and logic, while physical devices cover graphics, touch,
+performance and device services. Headset tracking and comfort need real
+headsets. Console testing needs authorized SDKs and supported dev hardware.
+Keep restricted SDKs, signing credentials and device access outside public builds.
+Use the existing root build authority for repository builds and record external
+runner results without treating them as local dev-loop runtime proof.
+
+Publish a verified artifact per platform from one source revision. Use direct
+updates for supported desktop installs and each platform's approved store or
+distribution channel where required. A Windows signature does not sign other
+platforms. Track release availability and protocol compatibility per target.
+Roll out to testers first and keep a known-good release available where the
+provider permits rollback. Never claim an update is available before its
+platform has published it.
+
+Decision log, 2026-12-20. Proposed reuse of the platform matrix and dev-loop
+dashboard for device runs. This avoids a second evidence ledger. Start with
+Windows and Linux, then a hosted Mac build and physical mobile/VR tests as
+access permits. Vendor console access remains an external dependency. Evidence
+is a pinned run per target with matching build identity and scenario results.
+
+Reference workflows include [Roblox release management](https://create.roblox.com/docs/projects/update-games),
+[Godot console exports](https://docs.godotengine.org/en/4.5/tutorials/platform/consoles.html),
+and [Unreal build operations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-operations-cooking-packaging-deploying-and-running-projects-in-unreal-engine).
+Microsoft's [Artifact Signing guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options)
+notes that signing does not guarantee immediate SmartScreen reputation.
+Apple's [device testing guidance](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+distinguishes simulation from physical hardware. Google documents the
+[migration from Firebase Test Lab](https://firebase.google.com/docs/test-lab/migrate-faq).

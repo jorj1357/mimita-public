@@ -1,0 +1,21 @@
+{
+  "name": "server-join-regression",
+  "launch_mode": 83,
+  "launch_visibility": "hidden",
+  "map": "rl_arena",
+  "map_selection": "configured",
+  "mode": "vehicle_match",
+  "gamemode": "vehicle_match",
+  "weapon_set": 2,
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "Server Join Regression",
+  "server_name": "Server Join Regression",
+  "server_bind": "127.0.0.1:0",
+  "require_client_connection": true,
+  "require_join_integrity": true,
+  "require_mode_start": false,
+  "max_mimita_processes": 2
+}

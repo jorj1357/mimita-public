@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -40,7 +41,10 @@ enum class EditorObjectKind {
     ChunkSpawn,
     Chunk,
     GenerationZone,
-    GoalVolume
+    GoalVolume,
+    Attachment,
+    Rope,
+    Actor
 };
 
 enum class MapEditorTool {
@@ -230,6 +234,20 @@ public:
     std::string addEntity(const std::string& type, const std::string& id = {});
     std::string addBlock(const std::string& id = {},
                          const std::string& shape = "box");
+    // R-EDITOR-AGENT-03: shared ID-based authored block creation for external
+    // agent/command callers and the editor, with one undo entry per call.
+    std::string createAuthoredBlock(const std::string& id,
+                                    const std::string& shape,
+                                    const glm::vec3& position,
+                                    const glm::vec3& size,
+                                    bool anchored, float density,
+                                    const std::string& name,
+                                    const glm::vec4& color,
+                                    std::string& error);
+    // R-EDITOR-AGENT-03: shared ID-based rope creation with validation and one
+    // undo entry; persisted in the authored map document.
+    std::string createAuthoredRope(const AuthoredRope& rope,
+                                   std::string& error);
     // R-MAP-EDITOR-SELECTION-01: group selected objects into a durable Model,
     // expand member clicks to the whole Model, and choose its PrimaryPart.
     std::string groupSelection(const std::string& type = "model",
@@ -248,6 +266,32 @@ public:
     std::string previewConnectionsReport() const;
     void openContextMenu(const EditorObjectRef& target);
     std::string createAttachment();
+    // R-MAP-EDITOR-OBJECT-01: shared typed child creation/parenting and rope
+    // authoring used by GUI, commands, Luau and external agent requests.
+    std::string createAuthoredChild(const std::string& parentKind,
+                                    const std::string& parentId,
+                                    const std::string& type,
+                                    const std::string& requestedId,
+                                    const glm::vec3& localPosition,
+                                    const std::string& value,
+                                    std::string& error);
+    bool reparentAuthoredChild(const std::string& id,
+                               const std::string& parentKind,
+                               const std::string& parentId,
+                               std::string& error);
+    bool unparentAuthoredChild(const std::string& id, std::string& error);
+    bool setAuthoredChildTransform(const std::string& id,
+                                   const glm::vec3& localPosition,
+                                   const glm::vec3& localRotation,
+                                   const glm::vec3& localScale,
+                                   std::string& error);
+    bool setRopeEndpoints(const std::string& id, const std::string& from,
+                          const std::string& to, float length,
+                          std::string& error);
+    bool setSimulationPaused(bool paused);
+    bool simulationPaused() const;
+    bool setBlockMaterialProperty(const std::string& id, const std::string& field,
+                                  float value, std::string& error);
     bool setAttachmentAnchored(bool anchored);
     bool removeAttachmentForSelection();
     bool setSelectedAttachmentProperties(float mass, float density,
@@ -275,6 +319,7 @@ public:
     bool setSelectedChunkPartMaterial(const std::string& material);
     bool setSelectedCollision(bool enabled);
     bool setSelectedAnchored(bool anchored);
+    bool setSelectedEnabled(bool enabled);
     bool setSelectedVisible(bool visible);
     bool setSelectedSurfaceColor(const glm::vec4& color);
     // Shape authoring: profile/cylinder/cone/sphere/wedge primitives.
@@ -453,6 +498,9 @@ private:
         float rotateLastAngle = 0.0f;
         float rotateAccumulated = 0.0f;
         float lastRotationDegrees = 0.0f;
+        glm::vec3 feedbackDelta{0.0f};
+        bool feedbackLocal = false;
+        float rotationScreenSign = 1.0f;
         bool hasSurfacePoint = false;
         glm::vec3 surfacePoint{0.0f};
         glm::vec3 surfaceNormal{0.0f, 0.0f, 1.0f};
@@ -569,6 +617,19 @@ private:
     bool mContextMenuOpen = false;
     glm::vec2 mContextMenuPos{0.0f};
     EditorObjectRef mContextMenuTarget;
+    // Add Object submenu state: deferred hover timer counts client ticks.
+    bool mAddObjectMenuOpen = false;
+    int mAddObjectHoverTicks = 0;
+    bool mAddObjectHoverActive = false;
+    UITextInputState mAddObjectSearch;
+    bool mAddObjectSearchFocused = false;
+    std::string mAddObjectLastQuery;
+    bool mAddObjectSuppressReopen = false;
+    std::unordered_map<std::string, bool> mExpandedObjects;
+    bool mSimulationPaused = false;
+    float mRopeDraftLength = 20.0f;
+    std::string mRopeEndpointA;
+    std::string mRopeEndpointB;
     glm::vec3 mSnapTarget{0.0f};
     bool mSnapTargetValid = false;
     int mOutlinerOffset = 0;
@@ -597,6 +658,8 @@ private:
     bool isSelected(const EditorObjectRef& ref) const;
     const MapEntity* entityFor(const EditorObjectRef& ref) const;
     const AuthoredBlock* blockFor(const EditorObjectRef& ref) const;
+    const MapAttachment* attachmentFor(const EditorObjectRef& ref) const;
+    const AuthoredRope* ropeFor(const EditorObjectRef& ref) const;
     const MapVehicleSpawn* vehicleFor(const EditorObjectRef& ref) const;
     const ArenaGoalConfig* goalFor(const EditorObjectRef& ref) const;
     const PayloadRoutePoint* routeFor(const EditorObjectRef& ref) const;
@@ -613,6 +676,7 @@ private:
     void removeChunkPreview();
 
     glm::vec3 objectPosition(const EditorObjectRef& ref) const;
+    glm::vec3 objectPositionLegacy(const EditorObjectRef& ref) const;
     void setObjectPosition(const EditorObjectRef& ref, const glm::vec3& position);
     glm::vec3 selectionCenter() const;
     bool selectionHasBlocksOrRoutes() const;

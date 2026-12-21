@@ -98,6 +98,12 @@ struct MaterialDefinition
     float holeEnergyScale = 1.0f;    // scales effective cut energy
     float maxCutRadius = 1.5f;       // clamp on a single cut radius
     double cutThresholdJ = 0.0;       // energy accumulated at one contact cell before matter yields
+    // R-MAP-EDITOR-MATERIAL-01: editable physical coefficients and the
+    // surface identity used by the shared footstep sound selector.
+    float friction = 0.6f;
+    float restitution = 0.0f;
+    std::string surface = "default";
+    std::string walkSound;
 };
 
 } // namespace MimitaImpact

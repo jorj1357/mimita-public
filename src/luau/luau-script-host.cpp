@@ -52,6 +52,7 @@
 #include "lualib.h"
 
 #include "audio/audio.h"
+#include "editor/creative-authoring.h"
 #include "camera.h"
 #include "creative/creative-audio.h"
 #include "creative/creative-kernel.h"
@@ -2736,6 +2737,57 @@ int api_world_return_to_spawn(lua_State* L)
     return 1;
 }
 
+// R-PAYLOAD-LUAU-NAV-01: project the server's objective without duplicating
+// its simulation. Bound the route so a script cannot allocate unbounded data.
+int api_objective_get_state(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "objective.get_state") ||
+        !requireCapability(*script, "objective.get_state"))
+        return 0;
+    const auto& mode = MimitaNet::serverGamemodeState();
+    const auto& payload = mode.payloadRuntime;
+    if (!mode.payloadMode || !payload.active || payload.routePoints.empty() ||
+        payload.routePoints.size() > 256 ||
+        payload.routePoints.size() != payload.cumulativeDistances.size())
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto numberField = [L](const char* key, double value) {
+        lua_pushnumber(L, value);
+        lua_setfield(L, -2, key);
+    };
+    auto positionField = [&](const char* key, const glm::vec3& pos) {
+        lua_createtable(L, 0, 3);
+        numberField("x", pos.x);
+        numberField("y", pos.y);
+        numberField("z", pos.z);
+        lua_setfield(L, -2, key);
+    };
+    lua_createtable(L, 0, 7);
+    lua_pushstring(L, "payload");
+    lua_setfield(L, -2, "kind");
+    positionField("position", payload.cartPosition);
+    numberField("attacker_team", payload.attackerTeam);
+    numberField("defender_team", payload.defenderTeam);
+    numberField("distance", payload.distanceTravelled);
+    numberField("total_distance", payload.totalDistance);
+    lua_createtable(L, static_cast<int>(payload.routePoints.size()), 0);
+    for (std::size_t i = 0; i < payload.routePoints.size(); ++i)
+    {
+        const glm::vec3& pos = payload.routePoints[i];
+        lua_createtable(L, 0, 4);
+        numberField("x", pos.x);
+        numberField("y", pos.y);
+        numberField("z", pos.z);
+        numberField("distance", payload.cumulativeDistances[i]);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "route");
+    return 1;
+}
+
 int api_world_find_actors(lua_State* L)
 {
     Script* script = t_script;
@@ -3111,6 +3163,7 @@ int api_npc_request_goal(lua_State* L)
         return reject("invalid_duration", "duration_seconds must be in (0, 600]");
     const int ticks = std::max(1, static_cast<int>(std::lround(
         seconds * kSecondsToTicks)));
+    const std::string label = fieldString(L, 2, "label", "").substr(0, 64);
 
     struct Accepted { std::uint32_t actor; std::uint64_t decisionId; };
     std::vector<Accepted> accepted;
@@ -3122,6 +3175,7 @@ int api_npc_request_goal(lua_State* L)
         origin.scriptId = script->id;
         origin.sourceHash = script->hash;
         origin.requestTick = callTick;
+        origin.label = label;
         if (id != 0 && npcRequestScriptGoal(*system, id, goal, ticks, origin))
         {
             accepted.push_back({id, decisionId});
@@ -3162,6 +3216,7 @@ int api_npc_request_goal(lua_State* L)
                         {"tolerance", rawTolerance},
                         {"desired_distance", rawDistance},
                         {"target_actor", goal.targetActorId},
+                        {"label", label},
                         {"tick", callTick}});
     }
     lua_pushinteger(L, static_cast<lua_Integer>(accepted.size()));
@@ -8141,6 +8196,34 @@ int api_creative_open_project(lua_State* L)
     return 1;
 }
 
+int api_editor_request(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "creative.submit"))
+        return 0;
+    std::string payload;
+    if (lua_isstring(L, 1)) {
+        payload = lua_tostring(L, 1);
+    } else if (lua_istable(L, 1)) {
+        payload = jsonFromLua(L, 1, 0).dump();
+    } else {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, "editor.request requires a JSON string or request table");
+        return 2;
+    }
+    Script* snapshot = t_script;
+    Terminal::instance().executeWithRequestId("editor " + payload, "luau-editor");
+    t_script = snapshot;
+    json result;
+    try {
+        result = json::parse(MimitaEditor::lastEditorResultJson());
+    } catch (...) {
+        result = json{{"ok", false}, {"error", "no_structured_result"}};
+    }
+    pushJsonToLua(L, result);
+    return 1;
+}
+
 int api_creative_submit(lua_State* L)
 {
     Script* script = t_script;
@@ -8302,6 +8385,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"world", "raycast", api_world_raycast},
     {"world", "set_spawn", api_world_set_spawn},
     {"world", "return_to_spawn", api_world_return_to_spawn},
+    {"objective", "get_state", api_objective_get_state},
     {"vehicle", "list", api_vehicle_list},
     {"vehicle", "observe", api_vehicle_observe},
     {"vehicle", "claim_controller", api_vehicle_claim_controller},
@@ -8459,6 +8543,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"creative", "query", api_creative_query},
     {"creative", "undo", api_creative_undo},
     {"creative", "redo", api_creative_redo},
+    {"editor", "request", api_editor_request},
     {"", "on_tick", api_on_tick},
     {"", "on_interact", api_on_interact},
     {"", "on_attack", api_on_attack},
@@ -9508,8 +9593,25 @@ void pollRuntime(ScriptRuntime& runtime)
             envProject && *envProject)
             runtime.projectOverride = envProject;
     }
-    const std::string projectId = runtime.projectOverride.empty()
+    std::string projectId = runtime.projectOverride.empty()
         ? currentWorldProjectId() : runtime.projectOverride;
+    // Generic map-world binding: a server with no explicit project uses the
+    // WorldProjectStore project whose ID equals the loaded map ID when it
+    // exists. The project's working scripts are the editable world policy;
+    // no mode-specific C++ branch selects or invents a script here.
+    if (projectId.empty() && runtime.role == "server")
+    {
+        const std::string mapProjectId = MapConfigRegistry::instance().mapId();
+        if (WorldProjectStore::validProjectId(mapProjectId))
+        {
+            std::error_code ec;
+            const fs::path manifest =
+                fs::path(WorldProjectStore::instance().root()) / mapProjectId /
+                "project.json";
+            if (fs::is_regular_file(manifest, ec))
+                projectId = mapProjectId;
+        }
+    }
     if (projectId.empty())
     {
         if (!runtime.projectId.empty())

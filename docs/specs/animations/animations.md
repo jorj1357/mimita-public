@@ -1,3 +1,162 @@
+2026 12 20 0951 jorj
+
+anim editor how it works flow wise
+can u do somethign for me moneu wise
+
+animation editor
+
+1. open mimita 
+2. go to m creations or create new thing
+3. 3d creation, it alwas makes a new .mproj but 3d creation
+4. im in a new 3d world
+5. click "animation"
+6. i see buttons like , 
+   1. play/pause/reverse animaiton,
+      1. play at like 1x speed, 0.5x speed, -0.5x speed, -99.0x speed, -1x speed, 999x speed
+      2. press 1 button = play/pause toggle not separate buttons 
+   2. current animation: mimita_sizing_6_sprint_001
+      show the path to the animation as well, right click > open in file explorer > click it > it opens the file in explorer , and the file tiself is focused 
+        this should be  a general function, normalized to be agnostic of oeprating system, anuone anuwhere can press this button thru any input device e.g. console  mobile pc smart tv  VR etc and it will do the same thing , for their device 
+      1. list the animations that are alread existing in the repo/on disk right now
+   3. tick timeline
+      1. its like blender, 
+      start tick
+        default 1
+      end tick
+        default 60?
+      click the playhead of the timeline and drag = it scrolls to each tick of the tiimeline, and the position of the cahracter updates live as i scroll it 
+      e.g. tick 31 = im seeing teh pose of mi actor im editing at tick 31 of the animation that i have selected
+
+click a part of the actor = show gizmos,
+  reuse teh gizmos we have right now like 
+    1 select
+    2 move
+    3 scale
+    4 rotate
+  at the tick im at, move the part/rotate it/scale it?
+    do we need scale? yes probbably for other animaitons
+      bc what if we want to have an explosion animation
+      that would be a part getting bigger
+      and then we can just save it as a animation object
+        what file would it be saved as? 
+          project.mproj > 3d > animations > theanim.json ?
+            inside it ,its just like 
+            tick 1:
+              part (sha256 id) pos = 1,2,3
+              same part orientn = 1,2,3
+              same part scale = 1,1,1 
+              ?
+                but how to 
+                bc this is an animation not jus for that speicifc part with that specific sha256 ID, 
+                has to be for anything we apply it to
+                e.g. the animation exists but we can define some parts like
+                make a big monster animationa dn use it for a small monster, just re define what parts the animation is working on
+                instead of big monster parts its using smaller monster parts 
+    press a button to save it as whatverr i moved it to be , press this button = add keyframe
+      do it as a console cmd first
+        we have it already like rpl_kf or something
+        but bind it to something idk what it is in blender 
+        ueah i dont know 
+        but 1. console cmd, 2. gui button calls that command, 3. binds if u want
+          and binds are not like glfw_key_E 
+          its input normalization
+          so its like
+          pressing a button = input.activate or somethign
+          and then u can bind whatever controller whatever device to whatever 
+      auto keyframe on/off
+        SHOW A BIG THING SHOWING THAT ITS ON OR OFF BC IT CONFUSED ME IN BLENDER OSMETIMES 
+        if auto keframe is on then whatever u do to whtever part u are editing, that auto saves in the animation
+          if the animation is playing and u are moving the part around, hten each tick u move it around = the keyfraem for that part's position 
+            click one keyframe = focused the keyframe/animation window
+              todo we need a general focus function/window function
+                and we should make the window itself defined thru lua so that we can edit how it works live 
+                like a library of functions/lua things that the entire project uses often 
+                and documentaiton automatic updating
+    editing the parts, 
+      turn auto keyframe: on
+      click tick 1, 
+      press M ,  make marker
+      press f2, 
+      write "windup", 
+      move the parts to be like the start of a windup animation/start of the idle animation bc u might enter it from the idle animation 
+      cool
+      click tick 15
+      press M, make marker "active"
+      move parts to the active pose e.g. sword slashing, claws slashing, punching etc
+      cool
+      tick 30
+      M > name "recovery"
+      after active pose
+      cool
+      tick 45
+      M > name "return to idle"
+      put the limbs etc to be near the idle pose 
+        or ideally, reuse library
+          just get the idle pose that u want to have, 
+          click it/drag it into whatever animation ur doing?
+            it should append it to the animations that u alread have in that .mproj i think, 
+            as a clone of the original one, like a clone of path/to/default mimita anim
+              or later, a clone of someone else's anim they made
+              or an object they made etc 
+      cool , now i have this animation
+      press "save animation" button in the animation timeline gui thing
+      it saves it automatically as (iso 8601 time)-(whatever u write)
+        so like
+          2026-12-20T10:31:28.984Z-clawslash
+            and inside of it it has metadata like
+              user ID of who made it
+                or liek sha256 id ? idk
+              when made
+              what .mproj its from
+              etc expand later
+        saves to path/to/idk
+          c:/user profile/mimita/creations/mine
+            creations/others
+              this is where u get like
+                ohter ppls .mprojs like
+                  creations/others/2026-12-20T10:32:55.184Z-2ombiesword/info.json, /3d, /2d, /audio, /video, /code
+                    and then itd be like 
+                      /3d/weapons/epicsword.json
+                        and in the .json its just like
+                          part (name), (sha256 id) pos: 1,2,3
+                          part orient: 1,1,1
+                          part scale: 2,2,1
+                          part children:
+                            weld
+                              welded to:
+                                part 2, 3, 4, 5, 6
+                          part color: 255,0,0
+                          part material: lava
+                          part material info:
+                            density: like 999kg^3
+                            friction: 0 = none, 1 = insta stop, so like 0.8?
+                            etc, fillin other metadata here
+                    then itd also be like 
+                      serverscriptservice OR SOME Other method of having scritps
+                        matbe in /code? idk
+                      serverscriptservice/weapons/swordscript.lua
+                        in here its like
+                          idk, server/client stuff for how a sword attacking someone would work
+                            evne better if we have like a generalized method of doing it so ppl dont have to fiugre out client/server , it just attacks them like normal , the code just works ideally 
+      ok now i have the animation saved, i have default mimita anims, and the  new custom anim i made
+      make a new actor
+        give animation object as child of it?
+          the animation object properties, it has this specific anim as its  animation that it has
+          or several/multiple animatons
+        then, serverscritpservice script has like
+          if u are this speicfc actor, or an actor with this tag
+            so we dont have specific actors doing specific htings 
+          then
+            when u are idle: do this anim
+            when u attack: do this anim
+            when u get hurt: do this anim
+            when u walk/move: do this anim
+            if doing nothing: idle 
+        tehn we can expand for everuthing else
+
+
+
+
 2026 10 27 1012 jorj doing animations
 
 not sure what to do about arms in the animations, if a weapon is equipped mabye defer to the animations.json entry of it? 

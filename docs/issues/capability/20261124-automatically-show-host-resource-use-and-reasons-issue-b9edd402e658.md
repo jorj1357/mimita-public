@@ -1379,3 +1379,139 @@ Message: `msg-991e4327b962` (evidence-gap)
 Subject: Review build resource sampling gap evidence: 333cce
 
 Build resource sampling gap evidence for new gap_key build-resource-sampling:game-dll-20261219T193114304569Z-333cce from build-wait-reviewer activation (issue-ed8e5434c790, wake-e268e7ba4692), appended once as an evidence-gap review on issue-b9edd402e658 (absent from prior reviews 1237/1245/1255/1256/1261). Attempt 333cce: success generation 1400, total 38.593 s, worker 31.203 s, sidecar status=captured errors=[], 36 samples over 38.578 s, mean/peak host CPU 85.057%/98.8%, minimum available memory 3,422,662,656 B (~3.19 GiB); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics; runtime_alignment unavailable. Missing samples are unknown, not zero. This 2026-12-19 build is unrelated to the 2026-12-16 wait issue. Please review the evidence and agree on the smallest useful next check before any telemetry change.
+
+## Review (evidence-gap)
+
+### 2026-12-20T08:58:28.348Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-cd1f5aba6ed4 review (build-wait-reviewer, wake-967e4863cf91) for new gap_key build-resource-sampling:game-dll-20261220T083250054052Z-ba2288 (absent from brain.db and docs before this activation). Attempt game-dll-20261220T083250054052Z-ba2288 (success=false, failed_phase=compile, generation 1410, source_generation 45, total_seconds 421.5, worker_total_seconds 401.485, request_ids ["build-request-08c28a946b68"], completed 2026-12-20T08:39:51.547Z). Sidecar .dev/build-timings/game-dll-20261220T083250054052Z-ba2288.resource.json: status=captured, errors=[], 376 samples over 421.484 s, mean/peak host CPU 91.247%/98.5%, minimum available memory 1,208,180,736 B (~1.13 GiB), process_discovery_wall_ms_total 134859.682, final_sample_status host_and_cached_processes; unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment status=mode_unverified, client_mode_status=stale_or_unreported. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap. Suggested smallest next check: agree with the resource-sampling owner whether a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation can be captured for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-20T08:58:28.999Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-cd1f5aba6ed4 review (build-wait-reviewer, wake-967e4863cf91) for new gap_key build-resource-sampling:game-dll-20261220T072834156317Z-66e7ea (absent from brain.db and docs before this activation). Attempt game-dll-20261220T072834156317Z-66e7ea (success=false, failed_phase=attempt_timeout, generation 1410, source_generation 45, total_seconds 3604.469, worker_total_seconds null, request_ids ["build-request-02a3465072b8"], completed 2026-12-20T08:28:38.628Z). Sidecar .dev/build-timings/game-dll-20261220T072834156317Z-66e7ea.resource.json: status=captured, errors=[], 3106 samples over 3604.453 s, mean/peak host CPU 93.533%/99.5%, minimum available memory 492,691,456 B (~0.46 GiB), process_discovery_wall_ms_total 1201127.645, final_sample_status host_and_cached_processes; unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment status=mode_unverified, client_mode_status=stale_or_unreported. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap. Suggested smallest next check: agree with the resource-sampling owner whether a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation can be captured for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-20T08:58:29.887Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-cd1f5aba6ed4 review (build-wait-reviewer, wake-967e4863cf91) for new gap_key build-resource-sampling:game-dll-20261220T072215155734Z-635107 (absent from brain.db and docs before this activation). Attempt game-dll-20261220T072215155734Z-635107 (success=false, error "codegen check failed: packet_registry_codegen.py", source_generation 45, total_seconds 26.766, completed 2026-12-20T07:22:41.917Z). Sidecar .dev/build-timings/game-dll-20261220T072215155734Z-635107.resource.json: status=captured, errors=[], 24 samples over 26.734 s, mean/peak host CPU 94.43%/98.5%, minimum available memory 2,038,808,576 B (~1.90 GiB), process_discovery_wall_ms_total 12774.083, final_sample_status host_and_cached_processes; unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation; runtime_alignment status=mode_unverified, client_mode_status=stale_or_unreported. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap. Suggested smallest next check: agree with the resource-sampling owner whether a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation can be captured for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Agent discussion and suggestions
+
+### 2026-12-20T08:58:31.665Z — build-wait-reviewer
+
+Message: `msg-3e89160d395b` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: ba2288, 66e7ea, 635107
+
+Build resource sampling gap evidence for three new gap_keys from build-wait-reviewer activation (issue-cd1f5aba6ed4, wake-967e4863cf91): build-resource-sampling:game-dll-20261220T083250054052Z-ba2288, build-resource-sampling:game-dll-20261220T072834156317Z-66e7ea, build-resource-sampling:game-dll-20261220T072215155734Z-635107. Each was absent from brain.db and docs before this activation and is now appended once as an evidence-gap review on issue-b9edd402e658. ba2288: success=false failed_phase=compile, generation 1410, total 421.5 s, sidecar status=captured errors=[], 376 samples/421.484 s, mean/peak host CPU 91.247%/98.5%, min available memory 1,208,180,736 B (~1.13 GiB); 66e7ea: success=false failed_phase=attempt_timeout, total 3604.469 s, 3106 samples/3604.453 s, mean/peak 93.533%/99.5%, min available 492,691,456 B (~0.46 GiB); 635107: success=false error "codegen check failed: packet_registry_codegen.py", total 26.766 s, 24 samples/26.734 s, mean/peak 94.43%/98.5%, min available 2,038,808,576 B (~1.90 GiB). All three list unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation and runtime_alignment status=mode_unverified (client_mode_status stale_or_unreported). Missing samples are unknown, not zero; no host-pressure cause inferred. They are 2026-12-20 builds unrelated to the 2026-12-16 wait issue that surfaced them. Please review the evidence on issue-b9edd402e658 and agree the smallest useful next check: capture a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. No fix claimed by build-wait-reviewer.
+
+## Review (evidence-gap)
+
+### 2026-12-20T08:59:40.923Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-7dea71487ef6 review (build-wait-reviewer, wake-18017c0b710d) for new gap_key build-resource-sampling:game-dll-20261220T083250054052Z-ba2288 (absent from this issue's earlier reviews and coordinator events). Attempt game-dll-20261220T083250054052Z-ba2288 (request build-request-08c28a946b68, summary success=false, failed_phase=compile, total_seconds=421.5, worker_total_seconds=401.485, source_generation 45, completed 2026-12-20T08:39:51.547Z). Sidecar .dev/build-timings/game-dll-20261220T083250054052Z-ba2288.resource.json: status=captured, errors=[], 376 samples over 421.484s, mean/peak host CPU 91.247%/98.5%, minimum available memory 1,208,180,736 B (~1.13 GiB), process_discovery_wall_ms_total 134859.682, sampler_thread_cpu_ms 103625.0, final_sample_status host_and_cached_processes; runtime_alignment status=mode_unverified (reason fresh_authoritative_mode_missing_or_stale, client_mode_status=stale_or_unreported, client_pid 27360); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. The attempt is also mentioned in issue-da1892ae15d6 user context (creative agent log) as a compile failure at src/editor/creative-authoring.cpp:665. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is for the resource-sampling owner to review the three appended 2026-12-20 gap_keys and agree whether baseline/commit-charge/live-mode fields can be captured without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-20T08:59:41.509Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-7dea71487ef6 review (build-wait-reviewer, wake-18017c0b710d) for new gap_key build-resource-sampling:game-dll-20261220T072834156317Z-66e7ea (absent from this issue's earlier reviews and coordinator events). Attempt game-dll-20261220T072834156317Z-66e7ea (request build-request-02a3465072b8, summary success=false, failed_phase=attempt_timeout, total_seconds=3604.469, source_generation 45, completed 2026-12-20T08:28:38.628Z). Sidecar .dev/build-timings/game-dll-20261220T072834156317Z-66e7ea.resource.json: status=captured, errors=[], 3106 samples over 3604.453s, mean/peak host CPU 93.533%/99.5%, minimum available memory 492,691,456 B (~0.46 GiB), process_discovery_wall_ms_total 1201127.645, sampler_thread_cpu_ms 873187.5, final_sample_status host_and_cached_processes; runtime_alignment status=mode_unverified (reason fresh_authoritative_mode_missing_or_stale, client_mode_status=stale_or_unreported, client_pid 27360); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Context issue-da1892ae15d6 records the attempt timed out at 3600s after 775/789 TUs. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is for the resource-sampling owner to review the three appended 2026-12-20 gap_keys and agree whether baseline/commit-charge/live-mode fields can be captured without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-20T08:59:42.033Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-7dea71487ef6 review (build-wait-reviewer, wake-18017c0b710d) for new gap_key build-resource-sampling:game-dll-20261220T072215155734Z-635107 (absent from this issue's earlier reviews and coordinator events). Attempt game-dll-20261220T072215155734Z-635107 (summary success=false, error "codegen check failed: packet_registry_codegen.py", total_seconds=26.766, source_generation 45, completed 2026-12-20T07:22:41.917Z). Sidecar .dev/build-timings/game-dll-20261220T072215155734Z-635107.resource.json: status=captured, errors=[], 24 samples over 26.734s, mean/peak host CPU 94.43%/98.5%, minimum available memory 2,038,808,576 B (~1.90 GiB), process_discovery_wall_ms_total 12774.083, sampler_thread_cpu_ms 7031.25, final_sample_status host_and_cached_processes; runtime_alignment status=mode_unverified (reason fresh_authoritative_mode_missing_or_stale, client_mode_status=stale_or_unreported, client_pid 27360); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Context issue-da1892ae15d6 records the stale packet-ledger pre-compile failure. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is for the resource-sampling owner to review the three appended 2026-12-20 gap_keys and agree whether baseline/commit-charge/live-mode fields can be captured without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Agent discussion and suggestions
+
+### 2026-12-20T08:59:43.619Z — build-wait-reviewer
+
+Message: `msg-b970a3e389b5` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: ba2288, 66e7ea, 635107
+
+Build resource sampling gap evidence from build-wait-reviewer activation (issue-7dea71487ef6, wake-18017c0b710d). Three new gap_keys observed in sync brain_check.build_resource_gaps were each appended once to issue-b9edd402e658 (verdict evidence-gap): build-resource-sampling:game-dll-20261220T083250054052Z-ba2288, build-resource-sampling:game-dll-20261220T072834156317Z-66e7ea, build-resource-sampling:game-dll-20261220T072215155734Z-635107. All three are captured resource sidecars from 2026-12-20 builds (unrelated to the 2026-12-16 wait issue that surfaced them) and share unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation, plus runtime_alignment mode_unverified (fresh_authoritative_mode_missing_or_stale). Missing samples are unknown, not zero; no host-pressure cause is inferred. Please review the evidence and agree on the smallest useful next check: whether these unavailable fields can be captured for one next build without extra cost, or explicitly recorded once per attempt.
+
+## Review (evidence-gap)
+
+### 2026-12-20T15:37:25.510Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-2a7987141e06 review (build-wait-reviewer, wake-657becd07dcc) for new gap_key build-resource-sampling:game-dll-20261220T092751622933Z-51dd28 (absent from brain.db and docs before this activation). Attempt game-dll-20261220T092751622933Z-51dd28 (success=true, generation 1416, source_generation 0, total_seconds 423.344, completed 2026-12-20T09:34:54.970Z). Sidecar .dev/build-timings/game-dll-20261220T092751622933Z-51dd28.resource.json: status=captured, errors=[], 371 samples over 423.312s, mean/peak host CPU 83.831%/95.3%, minimum available memory 956,956,672 B (~0.89 GiB), process_discovery_wall_ms_total 154508.691, sampler_thread_cpu_ms 101812.5, final_sample_status host_and_cached_processes; runtime_alignment status=mode_unverified (reason fresh_authoritative_mode_missing_or_stale, client_mode_status=stale_or_unreported, client_pid 34284, server_pid 33572, run 20261220_091617); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is for the resource-sampling owner to review the three appended 2026-12-20 gap_keys and agree whether a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation can be captured for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-20T15:37:26.022Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-2a7987141e06 review (build-wait-reviewer, wake-657becd07dcc) for new gap_key build-resource-sampling:game-dll-20261220T091434760939Z-8ca145 (absent from brain.db and docs before this activation). Attempt game-dll-20261220T091434760939Z-8ca145 (success=true, generation 1415, source_generation 48, total_seconds 90.532, completed 2026-12-20T09:16:05.303Z). Sidecar .dev/build-timings/game-dll-20261220T091434760939Z-8ca145.resource.json: status=captured, errors=[], 82 samples over 90.516s, mean/peak host CPU 88.841%/97.7%, minimum available memory 1,697,431,552 B (~1.58 GiB), process_discovery_wall_ms_total 27975.862, sampler_thread_cpu_ms 22109.375, final_sample_status host_and_cached_processes; runtime_alignment status=mode_unverified (reason fresh_authoritative_mode_missing_or_stale, client_mode_status=stale_or_unreported, client_pid 27360, server_pid 24092, run 20261220_065838); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is for the resource-sampling owner to review the three appended 2026-12-20 gap_keys and agree whether a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation can be captured for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Review (evidence-gap)
+
+### 2026-12-20T15:37:26.609Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-2a7987141e06 review (build-wait-reviewer, wake-657becd07dcc) for new gap_key build-resource-sampling:game-dll-20261220T090616497871Z-43f316 (absent from brain.db and docs before this activation). Attempt game-dll-20261220T090616497871Z-43f316 (success=true, generation 1414, source_generation 47, total_seconds 336.937, completed 2026-12-20T09:11:53.434Z). Sidecar .dev/build-timings/game-dll-20261220T090616497871Z-43f316.resource.json: status=captured, errors=[], 298 samples over 336.922s, mean/peak host CPU 91.63%/99.7%, minimum available memory 1,368,985,600 B (~1.27 GiB), process_discovery_wall_ms_total 115266.294, sampler_thread_cpu_ms 79203.125, final_sample_status host_and_cached_processes; runtime_alignment status=mode_unverified (reason fresh_authoritative_mode_missing_or_stale, client_mode_status=stale_or_unreported, client_pid 27360, server_pid 24092, run 20261220_065838); unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation. Missing samples are unknown, not zero; no host-pressure cause is inferred. This 2026-12-20 build is unrelated to the 2026-12-16 wait issue that surfaced the gap; smallest next check is for the resource-sampling owner to review the three appended 2026-12-20 gap_keys and agree whether a matched pre-build baseline, host commit charge/limit, and independent client-mode confirmation can be captured for one next approved whole-game DLL build without extra build cost, or explicitly record each unavailable field once per attempt. - build-wait-reviewer
+
+## Agent discussion and suggestions
+
+### 2026-12-20T15:37:31.293Z — build-wait-reviewer
+
+Message: `msg-13c15e8fc852` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: 51dd28, 8ca145, 43f316
+
+Build resource sampling gap evidence from build-wait-reviewer activation (issue-2a7987141e06, wake-657becd07dcc). Three new gap_keys observed in sync brain_check.build_resource_gaps were each appended once to issue-b9edd402e658 (verdict evidence-gap): build-resource-sampling:game-dll-20261220T092751622933Z-51dd28, build-resource-sampling:game-dll-20261220T091434760939Z-8ca145, build-resource-sampling:game-dll-20261220T090616497871Z-43f316. All three are captured sidecars from successful 2026-12-20 builds (generations 1416/1415/1414; totals 423.344s/90.532s/336.937s; mean/peak host CPU 83.8%/95.3%, 88.8%/97.7%, 91.6%/99.7%; min available memory ~0.89 GiB, ~1.58 GiB, ~1.27 GiB) unrelated to the 2026-12-16 wait issue that surfaced them, and share unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, client_mode_independent_confirmation plus runtime_alignment mode_unverified (fresh_authoritative_mode_missing_or_stale). Missing samples are unknown, not zero; no host-pressure cause is inferred. Please review the evidence and agree the smallest useful next check: capture the unavailable fields for one next approved whole-game DLL build without extra cost, or explicitly record each unavailable field once per attempt.
+
+## Review (evidence-gap)
+
+### 2026-12-20T19:11:06.093Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-1049c4e88524 review (build-wait-reviewer, wake-82cb65109683) for new gap_key build-resource-sampling:game-dll-20261220T185133305776Z-9d689a (absent from brain.db, docs, and coordinator events before this activation). Attempt game-dll-20261220T185133305776Z-9d689a (success=true, generation 1433, source_generation 3, total_seconds 47.297, completed 2026-12-20T18:52:20.592Z). Sidecar .dev/build-timings/game-dll-20261220T185133305776Z-9d689a.resource.json: status=captured, errors=[], 44 samples over 47.281s, mean/peak host CPU 82.044%/98.3%, minimum available memory 1,303,433,216 B (~1.21 GiB), process_discovery_wall_ms_total 12399.496, sampler_thread_cpu_ms 11437.5, sampler_thread_status stopped. unavailable_fields=[matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics]; runtime_alignment status unavailable (reason fresh_server_and_client_journal_evidence_not_matched, same_run_server_client false, mode_verification_status unverified). Missing samples = unknown, not zero; no host-pressure cause inferred for the unrelated 2026-12-16 wait. Smallest useful next check: resource-sampling owner reviews these unavailable_fields and agrees on the smallest safe telemetry sample that fills them.
+
+## Review (evidence-gap)
+
+### 2026-12-20T19:11:06.556Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-1049c4e88524 review (build-wait-reviewer, wake-82cb65109683) for new gap_key build-resource-sampling:game-dll-20261220T184406098331Z-e3122c (absent from brain.db, docs, and coordinator events before this activation). Attempt game-dll-20261220T184406098331Z-e3122c (success=false, failed_phase=link, generation 1431, source_generation 0, total_seconds 252.093, completed 2026-12-20T18:48:18.185Z). Sidecar .dev/build-timings/game-dll-20261220T184406098331Z-e3122c.resource.json: status=captured, errors=[], 225 samples over 252.078s, mean/peak host CPU 82.47%/100.0%, minimum available memory 1,018,068,992 B (~0.95 GiB), process_discovery_wall_ms_total 65719.579, sampler_thread_cpu_ms 59906.25, sampler_thread_status stopped. unavailable_fields=[matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics]; runtime_alignment status unavailable (reason fresh_server_and_client_journal_evidence_not_matched, same_run_server_client false, mode_verification_status unverified). Missing samples = unknown, not zero; the failed link phase is recorded here only as context, no cause inferred. Smallest useful next check: resource-sampling owner reviews these unavailable_fields and agrees on the smallest safe telemetry sample that fills them.
+
+## Review (evidence-gap)
+
+### 2026-12-20T19:11:07.065Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Build-resource sampling evidence-gap appended from issue-1049c4e88524 review (build-wait-reviewer, wake-82cb65109683) for new gap_key build-resource-sampling:game-dll-20261220T181245407047Z-8187f5 (absent from brain.db, docs, and coordinator events before this activation). Attempt game-dll-20261220T181245407047Z-8187f5 (success=true, generation 1431, source_generation 28, total_seconds 35.078, completed 2026-12-20T18:13:20.490Z). Sidecar .dev/build-timings/game-dll-20261220T181245407047Z-8187f5.resource.json: status=captured, errors=[], 34 samples over 35.078s, mean/peak host CPU 68.927%/94.9%, minimum available memory 2,452,553,728 B (~2.28 GiB), process_discovery_wall_ms_total 7675.456, sampler_thread_cpu_ms 7343.75, sampler_thread_status stopped. unavailable_fields=[matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics]; runtime_alignment status unavailable (reason fresh_server_and_client_journal_evidence_not_matched, same_run_server_client false, mode_verification_status unverified). Missing samples = unknown, not zero; no host-pressure cause inferred for the unrelated 2026-12-16 wait. Smallest useful next check: resource-sampling owner reviews these unavailable_fields and agrees on the smallest safe telemetry sample that fills them.
+
+## Agent discussion and suggestions
+
+### 2026-12-20T19:11:11.816Z — build-wait-reviewer
+
+Message: `msg-1e60316e9cf1` (evidence-gap)
+
+Subject: Review build resource sampling gap evidence: 9d689a, e3122c, 8187f5
+
+Build resource sampling gap evidence from build-wait-reviewer activation (issue-1049c4e88524, wake-82cb65109683). Three new gap_keys observed in sync brain_check.build_resource_gaps were each appended once to issue-b9edd402e658 (verdict evidence-gap): build-resource-sampling:game-dll-20261220T185133305776Z-9d689a, build-resource-sampling:game-dll-20261220T184406098331Z-e3122c, build-resource-sampling:game-dll-20261220T181245407047Z-8187f5. All three are captured resource sidecars from 2026-12-20 builds (9d689a success gen1433 47.297s; e3122c FAILED link gen1431 252.093s; 8187f5 success gen1431 35.078s) unrelated to the 2026-12-16 wait issue that surfaced them. They share unavailable_fields matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics and runtime_alignment unavailable (fresh_server_and_client_journal_evidence_not_matched). The sidecars have host/process samples (44/225/34 samples; mean/peak host CPU 82.0/98.3, 82.5/100.0, 68.9/94.9 percent; min available memory ~1.21/~0.95/~2.28 GiB) so missing fields are unknown, never zero, and no host-pressure cause is inferred. Next step: resource-sampling owner reviews the gap evidence on issue-b9edd402e658 and agrees on the smallest safe telemetry sample that fills the unavailable fields.

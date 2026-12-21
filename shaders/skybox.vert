@@ -25,6 +25,7 @@ void main() {
     pos = rotateY(radians(uGlobalRotation)) * pos;
     // Remove translation from view matrix so skybox follows camera
     mat4 viewNoTrans = mat4(mat3(view));
-    gl_Position = projection * viewNoTrans * pos;
+    vec4 clip = projection * viewNoTrans * pos;
+    gl_Position = clip.xyww;
     vUVW = aPos;
 }

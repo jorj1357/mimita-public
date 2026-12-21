@@ -73,12 +73,16 @@ namespace r = mimita::game::render;
 #include "network/server.h"
 #include "network/server-browser.h"
 #include "gui/gui-main.h"
+#include "gui/gui-editor.h"
+#include "gui/gui-layout.h"
 #include "gui/ui-system.h"
+#include "luau/luau-code-editor.h"
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
 #include "gui/menus/pause-menu.h"
 #include "gui/password-popup.h"
 #include "effects/effect-part.h"
+#include "update/update-client.h"
 
 extern DuelManager gDuelManager;
 extern GamemodeManager gGamemodeManager;
@@ -360,6 +364,26 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
     const uint64_t rewardTicks = gChatUiTickClock.tick();
     updateChatTypingHeartbeat(gChatWindowState, gChatUiTickClock);
     NotificationSystem::instance().advanceTicks();
+    {
+        // Defer automatic update restart while multiplayer is active or any
+        // editor still owns unsaved work. The currently running build stays
+        // untouched until the user is safely back on the main menu.
+        const bool luauBufferDirty = LuauCodeEditor::isOpen() &&
+            LuauCodeEditor::bufferState().dirty;
+        const bool unsavedEditorWork =
+            MapEditor::instance().active() ||
+            MapEditor::instance().playtestActive() ||
+            MapEditor::instance().dirty() ||
+            GuiEditor::instance().isEnabled() ||
+            GuiLayoutManager::instance().hasUnsaved() ||
+            luauBufferDirty;
+        const bool updateSafe = GAME_STATE == GAME_MENU &&
+            gGuiMenuState == GUI_MENU_MAIN &&
+            !MP_CONTEXT.active &&
+            !unsavedEditorWork;
+        UpdateClient::setMainMenuSafe(updateSafe);
+        UpdateClient::tick(gChatUiTickClock.getTick());
+    }
     NotificationSystem::instance().updateDevTimerTips();
     for (uint64_t i = 0; i < rewardTicks; ++i) RewardPopupSystem::instance().tick();
     if (GAME_STATE == GAME_PLAYING)

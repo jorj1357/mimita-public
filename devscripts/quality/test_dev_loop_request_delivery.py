@@ -29,26 +29,61 @@ def load_dev_loop():
 
 
 class BuildRequestDeliveryTests(unittest.TestCase):
-    def test_unresponsive_daemon_fails_agent_build_visibly_before_send(self) -> None:
+    def test_approved_request_remains_queued_when_notification_is_unavailable(self) -> None:
         dev_loop = load_dev_loop()
         args = create_parser().parse_args([
             "--request", "agent-build",
             "--build-request", "build-request-approved-fixture",
         ])
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        with (mock.patch.object(dev_loop, "read_current_run", return_value={}),
-              mock.patch.object(dev_loop, "ensure_running",
-                                return_value=(None, [])),
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (mock.patch.object(dev_loop, "persist_agent_build_submission",
+                                return_value=(True, "durably queued")) as persist,
+              mock.patch.object(dev_loop, "read_current_run", return_value={"control_port": 123, "control_token": "fixture"}),
+              mock.patch.object(dev_loop, "send_control_request", return_value=None) as send,
+              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
+            result = dev_loop.run_control_client(args)
+
+        self.assertEqual(result, 0)
+        persist.assert_called_once()
+        send.assert_called_once()
+        self.assertIn("durably queued", stdout.getvalue())
+        self.assertIn("notification=pending", stdout.getvalue())
+
+    def test_approved_request_without_endpoint_returns_queued(self) -> None:
+        dev_loop = load_dev_loop()
+        args = create_parser().parse_args([
+            "--request", "agent-build",
+            "--build-request", "build-request-approved-fixture",
+        ])
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (mock.patch.object(dev_loop, "persist_agent_build_submission",
+                                return_value=(True, "durably queued")) as persist,
+              mock.patch.object(dev_loop, "read_current_run", return_value={}),
               mock.patch.object(dev_loop, "send_control_request") as send,
-              contextlib.redirect_stdout(stdout),
-              contextlib.redirect_stderr(stderr)):
+              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
+            result = dev_loop.run_control_client(args)
+
+        self.assertEqual(result, 0, stderr.getvalue())
+        persist.assert_called_once()
+        send.assert_not_called()
+        self.assertIn("notification=pending", stdout.getvalue())
+
+    def test_unapproved_request_is_never_notified(self) -> None:
+        dev_loop = load_dev_loop()
+        args = create_parser().parse_args([
+            "--request", "agent-build",
+            "--build-request", "build-request-unapproved-fixture",
+        ])
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (mock.patch.object(dev_loop, "persist_agent_build_submission",
+                                return_value=(False, "request status is proposed")),
+              mock.patch.object(dev_loop, "read_current_run", return_value={}),
+              mock.patch.object(dev_loop, "send_control_request") as send,
+              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
             result = dev_loop.run_control_client(args)
 
         self.assertEqual(result, 2)
-        self.assertIn("daemon/watchdog recovery failed; no control endpoint",
-                      stderr.getvalue())
-        self.assertNotIn("accepted=True", stdout.getvalue())
+        self.assertIn("agent-build rejected", stderr.getvalue())
         send.assert_not_called()
 
 

@@ -28,9 +28,13 @@ def _windowless_python() -> str:
 
 def main() -> int:
     creationflags = 0
+    startupinfo = None
     if os.name == "nt":
-        creationflags = (subprocess.DETACHED_PROCESS
-                         | subprocess.CREATE_NEW_PROCESS_GROUP)
+        creationflags = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0
 
     subprocess.Popen(
         [
@@ -45,6 +49,7 @@ def main() -> int:
         stderr=subprocess.DEVNULL,
         close_fds=True,
         creationflags=creationflags,
+        startupinfo=startupinfo,
     )
     return 0
 

@@ -69,6 +69,42 @@ because the full status snapshot is slow during a build.
 Falsifier: a locked or malformed `progress.json` makes the daemon process terminate or makes a
 build-time health probe fail when the daemon loop heartbeat is fresh.
 
+#### State writes, output pipes, and orphaned build workers
+
+Durable state-write failures are bounded and non-fatal: the daemon records
+`dev-loop.state.persist-failed`, retains the last known snapshot, and continues
+reporting. After the configured consecutive failure threshold the daemon marks
+durable storage unavailable, refuses to admit new builds with an explicit
+`blocked_storage` detail and request wait reason, and preserves any active build
+and its worker until it reaches a terminal state. A successful later write
+records `dev-loop.state.persist-recovered` and restores admission.
+
+Build progress recording MUST NOT block on stdout or stderr delivery. Worker
+output uses a bounded, non-blocking writer; a full queue drops non-critical
+lines and reports the drop count while progress/completion/timing/terminal
+files continue. The root driver drains the worker pipe independently of its
+output callback so a stalled consumer cannot fill the pipe and stop completion
+recording.
+
+After daemon death, a `building` request is adopted only after verifying PID,
+creation time, executable, checkout worker command and attempt ID. A live PID
+with a missing/mismatched attempt, creation time, executable or command is not
+proof of a healthy worker: preserve it, report the specific mismatch, and do not
+start a duplicate build. Fresh progress and verified process state are reported
+separately. Only a re-verified stale worker may be stopped.
+
+Good events: `dev-loop.state.persist-recovered`, `dev-loop.build.orphan-adopted`,
+`dev-loop.build.orphan-recovered`, `dev-loop.build.orphan-stop`,
+`dev-loop.build.admission-blocked`. Bad events: daemon exits on state replace
+failure, new build admitted while state persistence is unavailable, worker
+completion recording stops because stdout is full/closed, matching PID adopts a
+different attempt/process, or an orphaned `building` request is silently marked
+`stale_no_update`.
+
+Falsifier: a blocked stdout consumer, persistent state write failure, or killed
+test daemon causes lost completion recording, duplicate worker start, or an
+unreported request state.
+
 ### R-DEVLOOP-BUILD-VERIFY-01 — successful builds trigger normal launch verification
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
@@ -170,6 +206,31 @@ unrelated crash artifact attached.
 
 Falsifier: killing/terminating a client or crashing the daemon produces a report missing any
 required field or mislabels a known termination as unknown.
+
+#### Incident evidence for unexpected exits
+
+The watcher and daemon attach a bounded summary of the latest observed failure
+to an unexpected exit. Preserve the event name, reason, fields, timestamp and
+journal path even when ordinary events follow it. Mark a render failure as
+recovered if a later render-recovered event is observed. Keep the exit cause
+unknown when only a preceding symptom is known. A recorded stop intent takes
+precedence over inferred symptoms. Limit journal reads to a fixed byte budget
+and tolerate missing or malformed records without delaying shutdown.
+
+Good evidence includes process.crash or game.frame.render-failed with its
+exception message and count when present. A missing dump remains explicit.
+When the crash event is missing, use a bounded matching text report under
+.dev/crashes for the same PID, retaining any preceding failure separately.
+The summary identifies observed evidence and does not assert an allocation
+site or a causal link to an unexplained exit. A later recovery must clear the
+active failure classification. The journal remains the authoritative record.
+
+Decision 2026-12-20, context codex-auto-crash-diagnostics-20261220: retain failure
+evidence at the external exit-report owner. The map editor incident had
+19,572 render failures but only ordinary render events in the final five rows.
+A crash-handler-only approach misses caught exceptions and forced exits.
+Check that an exit report retains a preceding failure across ordinary events,
+and that a subsequent recovery prevents it being reported as active.
 
 ### R-DEVLOOP-BUILD-DEDUPE-01 — no redundant builds for one source snapshot
 

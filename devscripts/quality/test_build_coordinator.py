@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sqlite3
 import sys
 import threading
 import unittest
@@ -51,6 +52,105 @@ class BuildCoordinatorTests(unittest.TestCase):
         self.assertTrue(self.loop.queue_game_dll_request("b", revision=5))
         self.assertEqual(self.loop.pending_game_build_request_ids, ["a", "b"])
         self.assertEqual(self.loop.game_build_pending_revision, "5")
+
+    def test_durable_queue_reconciles_once_without_notification(self) -> None:
+        self.loop.game_build_pending_snapshot = ""
+        self.loop.game_build_active_snapshot = ""
+        self.loop.record_runtime_event = lambda *args: None
+        rows = [{"request_id": "approved-request", "kind": "integration",
+                 "snapshot_fingerprint": "revision-a", "paths": "[]"}]
+        with patch.object(self.module, "_coord_build_requests_by_status", return_value=rows), \
+             patch.object(self.module, "read_json_safe", return_value=({}, "")):
+            self.loop.reconcile_queued_builds()
+            self.loop.reconcile_queued_builds()
+        self.assertEqual(self.loop.pending_game_build_request_ids, ["approved-request"])
+        self.assertEqual(self.loop.game_build_requests["approved-request"], "queued")
+
+    def test_durable_queue_does_not_supersede_distinct_revisions(self) -> None:
+        self.loop.game_build_pending_snapshot = ""
+        self.loop.game_build_active_snapshot = ""
+        self.loop.record_runtime_event = lambda *args: None
+        rows = [{"request_id": "first", "snapshot_fingerprint": "revision-a"},
+                {"request_id": "second", "snapshot_fingerprint": "revision-b"}]
+        with patch.object(self.module, "_coord_build_requests_by_status", return_value=rows), \
+             patch.object(self.module, "read_json_safe", return_value=({}, "")):
+            self.loop.reconcile_queued_builds()
+        self.assertEqual(self.loop.pending_game_build_request_ids, ["first"])
+        self.assertNotIn("second", self.loop.game_build_requests)
+
+    def test_submission_rejects_unapproved_request(self) -> None:
+        class Store:
+            def __init__(self):
+                self.conn = sqlite3.connect(":memory:")
+                self.conn.row_factory = sqlite3.Row
+                self.conn.execute("CREATE TABLE build_requests (request_id TEXT, status TEXT)")
+                self.conn.execute("INSERT INTO build_requests VALUES ('r', 'proposed')")
+                self.conn.commit()
+            def close(self):
+                self.conn.close()
+            def require_agent(self, agent):
+                pass
+        with patch.object(self.module, "_coord_store", return_value=Store()):
+            accepted, reason = self.module.persist_agent_build_submission("r", "agent")
+        self.assertFalse(accepted)
+        self.assertIn("proposed", reason)
+
+    def test_approved_submission_is_durable_and_idempotent(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            "CREATE TABLE build_requests (request_id TEXT, status TEXT, "
+            "kind TEXT, wait_reason TEXT, updated_utc TEXT)")
+        connection.execute("INSERT INTO build_requests VALUES ('r','approved','integration','','')")
+        connection.commit()
+
+        class Store:
+            conn = connection
+            def require_agent(self, agent):
+                pass
+            def event(self, *args, **kwargs):
+                pass
+            def close(self):
+                pass
+
+        with patch.object(self.module, "_coord_store", return_value=Store()):
+            self.assertTrue(self.module.persist_agent_build_submission("r", "agent")[0])
+            self.assertTrue(self.module.persist_agent_build_submission("r", "agent")[0])
+        self.assertEqual(connection.execute(
+            "SELECT status FROM build_requests WHERE request_id='r'").fetchone()[0], "queued")
+        connection.close()
+
+    def test_fresh_heartbeat_prevents_duplicate_daemon_start(self) -> None:
+        current = {"daemon_pid": 123, "loop_heartbeat_utc": self.module.utc_now()}
+        with patch.object(self.module, "read_current_run", return_value=current), \
+             patch.object(self.module, "request_daemon_status", return_value=None), \
+             patch.object(self.module, "start_watchdog_detached") as start:
+            ready, _ = self.module.ensure_running("test", 60, "headless")
+        self.assertIsNone(ready)
+        start.assert_not_called()
+
+    def test_watcher_restart_respects_disabled_behavior(self) -> None:
+        with patch.object(self.module, "read_current_run", return_value={"run_alive": True}), \
+             patch("dev_loop.watcher_behavior.allow_restart_while_game_running", return_value=False), \
+             patch.object(self.module, "start_watchdog_detached") as start:
+            ok, detail = self.module.restart_verified_watcher("test", 1, "visible")
+        self.assertFalse(ok)
+        self.assertIn("disabled", detail)
+        start.assert_not_called()
+
+    def test_handoff_refuses_unverified_client(self) -> None:
+        process = type("Process", (), {"pid": 123, "poll": lambda self: None})()
+        self.loop.processes = [process]
+        self.loop.client_instances = {
+            "client-01": {"pid": 123, "process": process,
+                          "executable": str(ROOT / "build" / "game.exe")}}
+        self.loop.preserve_clients_on_shutdown = False
+        with patch("dev_loop.parallel_test_runs._process_identity", return_value={}), \
+             patch("dev_loop.client_handoff.write_handoff") as write:
+            ok, _ = self.loop.prepare_client_handoff()
+        self.assertFalse(ok)
+        self.assertFalse(self.loop.preserve_clients_on_shutdown)
+        write.assert_not_called()
 
     def test_new_revision_supersedes_older_pending_requests(self) -> None:
         self.loop.queue_game_dll_request("old-1", revision=5)

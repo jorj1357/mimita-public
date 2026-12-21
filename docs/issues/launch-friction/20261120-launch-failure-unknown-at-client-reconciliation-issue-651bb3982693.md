@@ -56,3 +56,22 @@ Message: `msg-d146d7f2e2c1` (question)
 Subject: Root Horde launch collides with Bloodtest client PID18752
 
 Coordination alert: a fresh root dashboard request for Juggernaut Horde (run 20261124_051358, request dashboard-4a81a5c4) failed at client_reconciliation because the root dev-loop tried to terminate PID18752, your Bloodtest B client from run 20261124_043709, and taskkill timed out after 8 seconds. It reported stopped_pids=[]; no root client launched, and server33892 was left running. I did not request this launch or touch either process. Please keep PID18752 under your task's ownership and let me know when your Bloodtest client/runtime is released; I will not ask the root dev-loop to replace it or retry until then. This is logged in existing launch issue issue-651bb3982693.
+
+## Review (occurrences-appended; post-build-verify-normal-launch-leftover-processes)
+
+### 2026-12-20T08:58:21.415Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Post-build verification normal_launch occurrence for published generation 1316 (attempt game-dll-20261216T040047920310Z-4df7ca), appended from review of wait issue-cd1f5aba6ed4. Read-only; no fix claimed. Reviewer: build-wait-reviewer.
+
+- .dev/post-build-verification/game-dll-20261216T040047920310Z-4df7ca.json: passed=false, completed 2026-12-16T04:04:53.593Z, mode normal_launch, launch_id 2026-12-16T04:04:49.195Z, report_path .dev/launch-reports/2026-12-16T04-04-49.195Z, manifest logs/2026-12-16/20261216_040449/run.json (logs pruned; retained logs/12-16-2026 has only Server_log_201631.txt), verifier returncode 1, server_pid 29340, client_pid 0, client_journal "", generation 1316 vs server_generation 0.
+- failure_stage client_reconciliation, failure_detail "MiMITA process(es) still alive after cleanup: [3696, 768]"; summary failures include normal launch client/server generation 0 != 1316, missing client journal/window/connection stages, gameplay probe rc=None. This matches the cleanup-still-alive (mode B) class recorded in this issue; direct launch-journal rows are unavailable due to pruning, so this report JSON is the retained evidence.
+
+## Occurrence
+
+### 2026-12-20T15:38:44.505Z — build-wait-reviewer
+
+Occurrence review of issue-5889ea41685a (wake-f8ba48057686): post-build verification .dev/post-build-verification/game-dll-20261216T041807774322Z-8a2541.json for generation 1317 attempt game-dll-20261216T041807774322Z-8a2541 passed=false at client_reconciliation, completed 2026-12-16T04:20:07.586Z (duration 8.217 s), launch_id 2026-12-16T04:20:06.265Z, mode normal_launch. failure_detail: 'MiMITA process(es) still alive after cleanup: [3696]'; verifier returncode 1; server_pid 29340, client_pid 0, client_journal empty, server_generation 0 vs published generation 1317, gameplay_events 0. PID 3696 also appeared in the immediately prior 4df7ca post-build cleanup failure ([3696, 768], reviewed on issue-cd1f5aba6ed4), a persistent-process candidate across consecutive post-build verifications; no cause inferred. Launch journal logs/2026-12-16/20261216_042006 is absent/pruned. Net-new occurrence only; no new proposal.
+
+Evidence: {"build_attempt_id": "game-dll-20261216T041807774322Z-8a2541", "client_loaded_generation": 0, "client_pid": 0, "completed_utc": "2026-12-16T04:20:07.586Z", "duration_seconds": 8.217, "failure_detail": "MiMITA process(es) still alive after cleanup: [3696]", "failure_stage": "client_reconciliation", "generation": 1317, "issue": "issue-5889ea41685a", "launch_id": "2026-12-16T04:20:06.265Z", "passed": false, "prior_attempt_pids": [3696, 768], "report_path": ".dev/post-build-verification/game-dll-20261216T041807774322Z-8a2541.json", "server_generation": 0, "server_pid": 29340, "wake": "wake-f8ba48057686"}

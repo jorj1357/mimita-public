@@ -81,6 +81,16 @@ bool g_useLocalZip = false;
 std::string g_localZipPath;
 bool g_noVerify = false;
 
+// Local/test updater overrides (Stage 1 proof; production defaults unchanged).
+std::string g_testRoot;
+std::string g_updateFeedPath;
+std::string g_trustedKeyPath;
+std::string g_githubApiBase;
+std::string g_channelOverride;
+bool g_managedPlayRequested = false;
+bool g_rollbackRequested = false;
+int g_startupTimeoutMs = 15000;
+
 // Suppress modal error dialogs (used by automated tests so an invalid game
 // executable cannot block the process on OS or launcher message boxes).
 bool g_noErrorDialogs = false;
@@ -125,6 +135,7 @@ enum {
     IDH_STOP,
     IDH_AUTOSTART,
     IDH_UPDATE,
+    IDH_CHANNEL,
     IDH_CLOSE,
 };
 
@@ -227,6 +238,14 @@ void printHelp()
         "  --no-verify         Skip SHA-256 verification of the ZIP.\n"
         "  --no-error-dialogs  Never show modal error dialogs (tests).\n"
         "  --post-upgrade <p>  Internal: delete the old launcher exe after a swap.\n"
+        "  --channel <name>    Select stable or unstable update channel.\n"
+        "  --play              Run the managed installed updater/game flow.\n"
+        "  --rollback          Restore the previous verified working build.\n"
+        "  --test-root <dir>   Local test install root (no public network).\n"
+        "  --release-feed <f>  Local signed release feed JSON for unpublishing/tests.\n"
+        "  --trusted-key <f>   PEM public key trusted for local test manifests.\n"
+        "  --github-api-base <u>  Test-only GitHub API base (requires --test-root).\n"
+        "  --startup-timeout-ms <n>  Startup handshake timeout (default 15000).\n"
         "\n"
         "Examples:\n"
         "  MimitaLauncher.exe --local-zip mimita-game.zip\n"
@@ -296,6 +315,8 @@ int versionCompare(const std::string& a, const std::string& b)
 
 std::string versionDir(const std::string& root, const std::string& tag)
 {
+    if (tag.rfind("unstable-", 0) == 0 || tag.rfind("v", 0) == 0)
+        return root + "\\versions\\" + tag;
     return root + "\\versions\\v" + tag;
 }
 
@@ -416,6 +437,8 @@ void deJunction(const std::string& root, const std::string& verDir)
 }
 
 // Merge user dirs from the previous active version into the newly activated one.
+// Config is shipped game data too: preserve only user-owned config files so a
+// new build's updated default configs are not overwritten by the old build.
 void copyUserDataForward(const std::string& fromVerDir, const std::string& toVerDir)
 {
     if (fromVerDir.empty() || fromVerDir == toVerDir) return;
@@ -424,6 +447,19 @@ void copyUserDataForward(const std::string& fromVerDir, const std::string& toVer
         if (!pathExists(src)) continue;
         std::string dst = toVerDir + "\\" + d;
         CreateDirectoryA(dst.c_str(), nullptr);
+        if (std::string(d) == "config") {
+            const char* userFiles[] = {
+                "profiles.json", "current-profile.json", "auth-token.json",
+                "auth-cache.json", "auth-refresh.json", nullptr
+            };
+            for (int i = 0; userFiles[i]; ++i) {
+                std::string s = src + "\\" + userFiles[i];
+                if (pathExists(s)) CopyFileA(s.c_str(), (dst + "\\" + userFiles[i]).c_str(), FALSE);
+            }
+            std::string accountsSrc = src + "\\accounts";
+            if (pathExists(accountsSrc)) copyTree(accountsSrc, dst + "\\accounts");
+            continue;
+        }
         std::string search = src + "\\*";
         WIN32_FIND_DATAA fd;
         HANDLE h = FindFirstFileA(search.c_str(), &fd);
@@ -1786,6 +1822,7 @@ void notifyStatus()
 
 std::string currentRoot()
 {
+    if (!g_testRoot.empty()) return g_testRoot;
     std::string root;
     if (!loadInstallConfig(root)) root = getDefaultInstallDir();
     return root;
@@ -1826,6 +1863,11 @@ void refreshHub()
     if (g_hubStopBtn) ShowWindow(g_hubStopBtn, running ? SW_SHOW : SW_HIDE);
     if ((h = GetDlgItem(g_hubWnd, IDH_AUTOSTART)))
         Button_SetCheck(h, isAutoStartEnabled() ? BST_CHECKED : BST_UNCHECKED);
+    std::string channel = readFile(root + "\\channel.txt");
+    while (!channel.empty() && (channel.back() == '\n' || channel.back() == '\r' || channel.back() == ' ')) channel.pop_back();
+    if (channel != "unstable") channel = "stable";
+    if ((h = GetDlgItem(g_hubWnd, IDH_CHANNEL)))
+        SetWindowTextA(h, (std::string("Channel: ") + (channel == "unstable" ? "Unstable" : "Stable")).c_str());
 }
 
 void showHub()
@@ -2453,6 +2495,16 @@ LRESULT CALLBACK HubWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return 0;
         }
         if (id == IDH_UPDATE) { checkForUpdates(); return 0; }
+        if (id == IDH_CHANNEL) {
+            std::string root = currentRoot();
+            CreateDirectoryA(root.c_str(), nullptr);
+            std::string channel = readFile(root + "\\channel.txt");
+            while (!channel.empty() && (channel.back() == '\n' || channel.back() == '\r' || channel.back() == ' ')) channel.pop_back();
+            channel = (channel == "unstable") ? "stable" : "unstable";
+            writeFile(root + "\\channel.txt", channel + "\n");
+            refreshHub();
+            return 0;
+        }
         if (id == IDH_CLOSE) {
             if (g_noErrorDialogs || MessageBoxA(hwnd,
                     guiStr("hub.confirmClose", "Are you sure you want to close MiMITA Launcher?").c_str(),
@@ -2548,6 +2600,13 @@ void createHubControls()
         g_hubWnd, (HMENU)(INT_PTR)IDH_STOP, g_hInst, nullptr);
     SendMessageA(g_hubStopBtn, WM_SETFONT, (WPARAM)g_hubBoldFont, TRUE);
 
+    HWND channelBtn = CreateWindowA("BUTTON", "Channel: Stable",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_FLAT,
+        guiL("hub", "channelBtn", "x", 20), guiL("hub", "channelBtn", "y", 304),
+        guiL("hub", "channelBtn", "w", 200), guiL("hub", "channelBtn", "h", 24),
+        g_hubWnd, (HMENU)(INT_PTR)IDH_CHANNEL, g_hInst, nullptr);
+    setControlFont(channelBtn);
+
     HWND chk = CreateWindowA("BUTTON",
         guiStr("hub.autoStart", "Start MiMITA Launcher when my computer turns on").c_str(),
         WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
@@ -2621,7 +2680,7 @@ void launchGame(const std::string& exePath, const std::string& workDir)
     STARTUPINFOA si = { sizeof(si) };
     PROCESS_INFORMATION pi;
     std::string cli = exePath + sessionArg;
-    bool started = CreateProcessA(nullptr, &cli[0], nullptr, nullptr, FALSE, 0,
+    bool started = CreateProcessA(nullptr, &cli[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
                                   nullptr, workDir.c_str(), &si, &pi);
 
     if (!started) {
@@ -3187,6 +3246,30 @@ void applyGuiConfig()
 
 } // anonymous namespace
 
+#include "trusted_keys.generated.h"
+#include "updater_stage1.h"
+
+namespace {
+updater_stage1::FeedTrust launcherTrust()
+{
+    updater_stage1::FeedTrust trust;
+    if (!g_trustedKeyPath.empty()) {
+        trust.singleKeyPem = readFile(g_trustedKeyPath);
+        return trust;
+    }
+    if (pathExists(appDir() + "\\trusted-key.pem")) {
+        trust.singleKeyPem = readFile(appDir() + "\\trusted-key.pem");
+        return trust;
+    }
+    for (int i = 0; i < updater_trust::kTrustedKeyCount; ++i) {
+        const auto& key = updater_trust::kTrustedKeys[i];
+        if (key.keyId && key.publicKeyPem && key.keyId[0] && key.publicKeyPem[0])
+            trust.keys.push_back({std::string(key.keyId), std::string(key.publicKeyPem)});
+    }
+    return trust;
+}
+} // anonymous namespace
+
 // ── WinMain ────────────────────────────────────────────────────
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
@@ -3223,6 +3306,35 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
     if (hasFlag(cmdLine, "--release-json")) {
         g_releaseJsonPath = getFlagValue(cmdLine, "--release-json");
     }
+    if (hasFlag(cmdLine, "--test-root")) {
+        g_testRoot = getFlagValue(cmdLine, "--test-root");
+    }
+    if (hasFlag(cmdLine, "--release-feed")) {
+        g_updateFeedPath = getFlagValue(cmdLine, "--release-feed");
+    }
+    if (hasFlag(cmdLine, "--trusted-key")) {
+        g_trustedKeyPath = getFlagValue(cmdLine, "--trusted-key");
+    }
+    if (hasFlag(cmdLine, "--github-api-base")) {
+        if (g_testRoot.empty()) {
+            if (!g_noErrorDialogs) MessageBoxA(nullptr, "--github-api-base requires --test-root", "Command-Line Error", MB_OK | MB_ICONERROR);
+            return 1;
+        }
+        g_githubApiBase = getFlagValue(cmdLine, "--github-api-base");
+    }
+    if (hasFlag(cmdLine, "--channel")) {
+        g_channelOverride = getFlagValue(cmdLine, "--channel");
+        if (!g_channelOverride.empty() && g_channelOverride != "stable" && g_channelOverride != "unstable") {
+            if (!g_noErrorDialogs) MessageBoxA(nullptr, "--channel must be stable or unstable", "Command-Line Error", MB_OK | MB_ICONERROR);
+            return 1;
+        }
+    }
+    if (hasFlag(cmdLine, "--startup-timeout-ms")) {
+        g_startupTimeoutMs = atoi(getFlagValue(cmdLine, "--startup-timeout-ms").c_str());
+        if (g_startupTimeoutMs < 1000) g_startupTimeoutMs = 1000;
+    }
+    if (hasFlag(cmdLine, "--play")) g_managedPlayRequested = true;
+    if (hasFlag(cmdLine, "--rollback")) g_rollbackRequested = true;
 
     // Internal: clean up the swapped-out launcher after a self-update. The old
     // instance exits on its own right after spawning us; just wait out the file
@@ -3261,6 +3373,48 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
     }
 
     DeleteFileA((appDir() + "\\MimitaLauncher.old.exe").c_str());
+
+    // ── Managed installed updater flow (local proof + --play/--rollback) ──
+    const bool embeddedTrust = updater_trust::kTrustedKeyCount > 0;
+    const bool hasProductionTrust = pathExists(appDir() + "\\trusted-key.pem") || embeddedTrust;
+    const bool productionManaged = !trayMode && hasProductionTrust &&
+        g_updateFeedPath.empty() && g_testRoot.empty();
+    if (g_managedPlayRequested || g_rollbackRequested || !g_testRoot.empty() ||
+        !g_updateFeedPath.empty() || !g_channelOverride.empty() || productionManaged) {
+        std::string root = currentRoot();
+        CreateDirectoryA(root.c_str(), nullptr);
+        CreateDirectoryA((root + "\\versions").c_str(), nullptr);
+        CreateDirectoryA((root + "\\state").c_str(), nullptr);
+        CreateDirectoryA((root + "\\logs").c_str(), nullptr);
+        if (g_rollbackRequested) {
+            std::string err;
+            if (!updater_stage1::rollbackToPrevious(root, &err)) {
+                updater_stage1::appendEvent(root, "distribution.install.rollback_failed", "{\"error\":" + updater_stage1::jsonEscape(err) + "}");
+                if (!g_noErrorDialogs) MessageBoxA(nullptr, err.c_str(), "MiMITA rollback", MB_OK | MB_ICONERROR);
+                if (g_hSingleton) { CloseHandle(g_hSingleton); g_hSingleton = nullptr; }
+                return 3;
+            }
+            if (g_hSingleton) { CloseHandle(g_hSingleton); g_hSingleton = nullptr; }
+            return 0;
+        }
+        updater_stage1::ManagedOptions options;
+        options.root = root;
+        options.feedPath = g_updateFeedPath;
+        if (options.feedPath.empty()) options.githubRepo = "jorj1357/mimita-public";
+        if (!g_githubApiBase.empty()) options.githubApiBase = g_githubApiBase;
+        options.startupTimeoutMs = g_startupTimeoutMs;
+        options.trust = launcherTrust();
+        if (g_channelOverride.empty()) {
+            std::string saved = readFile(root + "\\channel.txt");
+            while (!saved.empty() && (saved.back() == '\n' || saved.back() == '\r' || saved.back() == ' ')) saved.pop_back();
+            options.channel = saved.empty() ? "stable" : saved;
+        } else {
+            options.channel = g_channelOverride;
+        }
+        int rc = updater_stage1::runManagedGameFlow(options, true);
+        if (g_hSingleton) { CloseHandle(g_hSingleton); g_hSingleton = nullptr; }
+        return rc;
+    }
 
     // ── Handle mimita:// protocol ─────────────────────────────
     if (cmdLine.find("mimita://") != std::string::npos)

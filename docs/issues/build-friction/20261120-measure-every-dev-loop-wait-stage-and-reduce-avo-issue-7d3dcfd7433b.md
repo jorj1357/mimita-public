@@ -695,3 +695,27 @@ Proposal for human decision (not implemented, shared wait policy): make the budg
 ### 2026-12-19T15:36:22.460Z — process-container
 
 Resource evidence for issue-f0b932e4c206: 2026-12-19T15:35:30Z, 1.0 s sample, 12 logical CPUs, 985 MiB available. Earlier 15:35:20Z sample reported 100% host CPU and 1044 MiB available. Visible top process pwsh PID 30100 used 3.1% of one CPU, 0.26% of machine. Process enumeration appears limited to this session; competing host workload unknown. No active build in dev-loop status, generation 1392 published stale, own test 20261219_153209 TDM atdm stopped. No FPS sample. Build approval build-request-a58c5b03c354 reported 1086.5 MB and 99.4% CPU, over_limit=true. Inference: avoid starting a heavy build while available RAM is below 1024 MB. Runtime journals logs/2026-12-19/20261219_153209. Recheck admission before building.
+
+## User context
+
+### 2026-12-20T17:25:12.787Z — codex-build-timer-check
+
+<!-- user-context:ctx-d85c7723d1e5 -->
+Context: `ctx-d85c7723d1e5`
+Source reference: `user-build-timer-1417-20261220`
+
+> but its on g1417 rigt now can u check again? it sas incomplete 
+> 
+> attemt time going up adn up tho, phase compile 24:56 how to  make it  accurate to whats actual happening
+
+## Agent suggestion
+
+### 2026-12-20T17:25:25.213Z — codex-build-timer-check
+
+Observed generation 1417: progress.json heartbeat updated continuously, while completed stayed 615/789 and last completed TU was src/avatar/avatar-editor-scroll.cpp at 17:00:19Z. At 17:24:17Z compile wall time was ~26m59s, 19 compiled, 174 pending; reported active source entries rose to 139 despite capacity 1. Treat heartbeat and phase elapsed separately from actual completed-TU progress. Investigate worker/result delivery and show last completion age, active process count, and stalled/unknown status. No terminal publish observed.
+
+## Agent suggestion
+
+### 2026-12-21T21:14:09.651Z — actor-inspector
+
+Resource observation at 2026-12-21T21:13:58.719814Z: sandbox psutil 1.0 s process sample, 12 logical CPUs, host 96.1% CPU, 1161 MiB available. Visible top PID 0 System Idle Process 118.75% of one CPU / 9.9% machine, other visible processes 0%; process visibility is restricted and this does not attribute host load. Dev-loop status separately reported 99% CPU, 1915.4 MB build-job budget, host-saturated-aggressive-jobs, no active build source, generation 1447. Live run 20261221_204934 fun counter strike on dust2cyberiav4, server PID 10116; journal logs/2026-12-21/20261221_204934/server-01/events.jsonl. Inference resource contention may delay builds; competing host processes and FPS unknown. No build started for actor inspector during this sample.

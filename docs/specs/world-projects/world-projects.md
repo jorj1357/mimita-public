@@ -496,6 +496,22 @@ a second script writer.
 
 ## Creator-facing editable workspace target (2026-12-07)
 
+### R-WORLD-PROJECT-EXPLORER-01 — Open a project in the file manager
+
+The user requests a right-click action for `.mproj` that opens the complete
+editable project workspace in the operating system file manager. The editor's
+Open Folder action and the file-manager action must resolve the same project
+identity through WorldProjectStore. Show the map, manifest, assets and scripts.
+Allow normal file copying and drag/drop into the workspace. Validate external
+changes before applying them to the running preview and preserve the last valid
+revision on failure.
+
+The file association and context-menu installation mechanism remains an open
+platform decision. Verify the resolved folder and external edit round trip with
+`code_editor.workspace.folder_revealed` and `code_editor.external_change.applied`.
+Decision log 2026-12-20, ctx-5fa470ed735e, issue-736d1583273a. Reuse the existing workspace
+and version owner so external tools and the game share a single project tree.
+
 ### R-WORLD-PROJECT-WORKSPACE-01 — One discoverable editable project tree
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
@@ -570,3 +586,30 @@ ledger — 2026-12-18”). World projects remain the sole persistence/version ow
 for authored map appearance, hierarchy, visibility, deletion overrides and
 folders; editor slices must preserve project revisions, stable IDs and world
 transforms.
+
+### Project Explorer entry and editable files
+
+The project entry should offer **Open in File Explorer** from Creations and
+from the active Map Editor. Resolve the folder through WorldProjectStore using
+the active project ID. Do not derive a filesystem path from a display title.
+Show the same folder when a user right-clicks a registered `.mproj` entry and
+chooses Open in File Explorer.
+
+The `.mproj` entry is a small project manifest pointing to its workspace.
+The workspace contains the map, scripts and imported assets. Keep the
+existing project ID and version history authoritative during migration.
+Opening the folder must never overwrite or create a replacement project.
+Windows file association registration belongs to the installer and should
+remain optional for users who only open projects inside MiMITA.
+
+External edits and dropped files enter the existing project validation path.
+Keep the last valid preview if a file is incomplete or invalid. Import assets
+into the project workspace, resolve name collisions without overwriting an
+existing file, and show validation errors. Save commits a new version through
+the store. A read-only or remote project must expose its access state.
+
+Regression proof should cover folder resolution, a project path with spaces,
+missing projects, external map and script edits, asset import, invalid files,
+save and reopen, and the actual Windows context menu on an installed build.
+Record project ID, working revision and validation outcome in events.
+This remains proposed work under `issue-736d1583273a`.

@@ -48,6 +48,12 @@ public:
     std::string pointerOwner(GLFWwindow* window) const;
     bool pointerCaptured(GLFWwindow* window) const;
 
+    // Scroll scopes associate their controls with the enclosing scroll area.
+    void beginScrollRegion(const UIRect& fbRect);
+    void endScrollRegion();
+    bool scrollAreaHovered(GLFWwindow* window, const UIRect& fbRect) const;
+    bool scrollRegionHovered(GLFWwindow* window) const;
+
     // True while a committed or current-frame text field owns typing.
     bool textInputActive() const;
 
@@ -75,7 +81,13 @@ private:
         uint64_t sequence = 0;
         bool blocksPointer = true;
         bool textInput = false;
+        UIRect scrollRect{};
+        bool inScroll = false;
     };
+
+    struct ScrollRegion { UIRect rect; int priority; };
+    const Region* topRegionAtScreen(float x, float y) const;
+    std::vector<ScrollRegion> mScrollRegions;
 
     UiInputOwnership() = default;
 

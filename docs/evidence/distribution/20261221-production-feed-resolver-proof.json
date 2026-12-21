@@ -1,0 +1,58 @@
+{
+  "evidence_kind": "local-mock-github-api-real-launcher",
+  "note": "Production feed resolver path with local test key/mock GitHub API; not production publication proof.",
+  "work": "C:\\mimita-v9\\.dev\\github-feed-proof",
+  "steps": [
+    {
+      "step": "github_feed_install_A",
+      "ready": true,
+      "window": true,
+      "returncode": 0,
+      "active": "unstable-1111111111111111111111111111111111111111",
+      "pass": true
+    },
+    {
+      "step": "github_feed_update_A_to_B_J_restart",
+      "ready_a": true,
+      "available_b": true,
+      "staged_b": true,
+      "ready_b": true,
+      "returncode": 0,
+      "active": "unstable-2222222222222222222222222222222222222222",
+      "build_info": {
+        "channel": "unstable",
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "build_time": "2026-12-21T00:00:00.000Z",
+        "commit": "2222222222222222222222222222222222222222",
+        "publisher": "local-real-proof",
+        "installed_sequence": 2,
+        "notes": [
+          "Feed proof update B"
+        ]
+      },
+      "user_data_preserved": true,
+      "new_asset_present": true,
+      "startup_ready_event": true,
+      "distribution_events": "C:\\mimita-v9\\.dev\\github-feed-proof\\install-root\\logs\\distribution-events.jsonl",
+      "pass": true
+    }
+  ],
+  "mock_feed": {
+    "api_base": "http://127.0.0.1:60198",
+    "repository": "jorj1357/mimita-public",
+    "release_count_including_decoys": 4,
+    "build_ids": {
+      "A": "unstable-1111111111111111111111111111111111111111",
+      "B": "unstable-2222222222222222222222222222222222222222"
+    },
+    "commits": {
+      "A": "1111111111111111111111111111111111111111",
+      "B": "2222222222222222222222222222222222222222"
+    },
+    "manifest_sha256": {
+      "A": "0f3bf2e749345cb708aa5088c7730f54d3d26014a3fb348ad642e5bea67d232a",
+      "B": "8081be2d88beff06c393b822275da3b08d8f50b2b8ffbfd4b0b487c52d6925c0"
+    }
+  },
+  "all_passed": true
+}

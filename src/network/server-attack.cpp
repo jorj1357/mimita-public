@@ -193,9 +193,8 @@ static bool claimedHitInBodyParts(const glm::vec3& claimedHit,
             claimedHit.y >= box.center.y - half.y && claimedHit.y <= box.center.y + half.y &&
             claimedHit.z >= box.center.z - half.z && claimedHit.z <= box.center.z + half.z)
         {
-            if (claimPart == 0 || claimPart == 2)
-                claimPart = box.bodyPart == WeaponExecution::HitBodyPart::Head ? 1
-                    : (box.bodyPart == WeaponExecution::HitBodyPart::Leg ? 3 : 2);
+            claimPart = box.bodyPart == WeaponExecution::HitBodyPart::Head ? 1
+                : (box.bodyPart == WeaponExecution::HitBodyPart::Leg ? 3 : 2);
             return true;
         }
     }
@@ -309,9 +308,8 @@ static bool claimedHitInNpcBodyParts(const glm::vec3& claimedHit,
             claimedHit.z >= box.center.z - half.z &&
             claimedHit.z <= box.center.z + half.z)
         {
-            if (claimPart == 0 || claimPart == 2)
-                claimPart = box.bodyPart == WeaponExecution::HitBodyPart::Head ? 1
-                    : (box.bodyPart == WeaponExecution::HitBodyPart::Leg ? 3 : 2);
+            claimPart = box.bodyPart == WeaponExecution::HitBodyPart::Head ? 1
+                : (box.bodyPart == WeaponExecution::HitBodyPart::Leg ? 3 : 2);
             return true;
         }
     }
@@ -1209,6 +1207,29 @@ void handleAttackRequest(
                 claimPart = 2;
             const std::string claimBodyPart =
                 claimPart == 1 ? "head" : (claimPart == 3 ? "leg" : "torso");
+            if (!def->allowedBodyParts.empty() &&
+                def->allowedBodyParts.find(claimBodyPart) ==
+                    def->allowedBodyParts.end())
+            {
+                Debug::log(Debug::Category::Weapons,
+                    "[ATTACK CLAIM REJECT] playerId=%u requestId=%u "
+                    "claimedTarget=%u reason=disallowed-body-part part=%s\n",
+                    shooter.id, req->requestId, claim.targetId,
+                    claimBodyPart.c_str());
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Weapons, StructuredLevel::Important,
+                    "weapon.attack.claim", std::to_string(shooter.id),
+                    "hitscan claim rejected: disallowed body part",
+                    tick,
+                    nlohmann::json{{"request_id", req->requestId},
+                                   {"target_id", claim.targetId},
+                                   {"part", claimBodyPart},
+                                   {"claimed_damage", claim.damage},
+                                   {"accepted", false},
+                                   {"reason", "disallowed-body-part"},
+                                   {"already_confirmed", alreadyConfirmed}});
+                continue;
+            }
 
             int claimedDamage = (int)claim.damage;
             if (claimedDamage <= 0)
@@ -1253,8 +1274,7 @@ void handleAttackRequest(
                 aggregateIt->knockback = claimedDir / claimedDist *
                     (claimedDamage * traceConfig.knockbackPerDamage);
                 aggregateIt->headshot = claimPart == 1;
-                if (aggregateIt->actorPart == 0xFF)
-                    aggregateIt->actorPart = (uint8_t)actorBodyPartFromWireClaim(claimPart);
+                aggregateIt->actorPart = (uint8_t)actorBodyPartFromWireClaim(claimPart);
             }
 
             Debug::log(Debug::Category::Weapons,
@@ -1264,6 +1284,17 @@ void handleAttackRequest(
                 shooter.id, req->requestId, claim.targetId, claimPart,
                 claimedDist, claimedDamage, claimedPellets,
                 (int)alreadyConfirmed);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Weapons, StructuredLevel::Important,
+                "weapon.attack.claim", std::to_string(shooter.id),
+                "hitscan claim accepted",
+                tick,
+                nlohmann::json{{"request_id", req->requestId},
+                               {"target_id", claim.targetId},
+                               {"part", claimBodyPart},
+                               {"claimed_damage", claimedDamage},
+                               {"accepted", true},
+                               {"already_confirmed", alreadyConfirmed}});
         }
 
         if (!scheduledRelease && rt.magazineAmmo > 0)
@@ -1278,6 +1309,10 @@ void handleAttackRequest(
         bool shotHitEntity = false;
         for (const WeaponExecution::HitscanDamageAggregate& aggregate : trace.aggregates)
         {
+            // A body part excluded by damage_policy (for example head-only)
+            // produces a zero-damage trace result; it is not a confirmed hit.
+            if (aggregate.damage <= 0)
+                continue;
             // Check if target is an NPC (NPC entityIds start at 1000+)
             const auto npcIt = npcs.find(aggregate.targetPlayerId);
             const bool targetIsNpc = npcIt != npcs.end();
@@ -1342,10 +1377,9 @@ void handleAttackRequest(
                     printf("%s [SERVER NPC KILL] shooter=%u npcId=%u name=\"%s\"\n",
                            serverTimestamp(), shooter.id,
                            npcTarget.entityId, npcTarget.name.c_str());
-                    const char* killWeaponId = networkWeaponTypeName(netWeapon);
-                    std::string killWeaponDisplay = killWeaponId;
-                    if (const WeaponDefinition* wd = WeaponRegistry::instance().get(killWeaponId))
-                        if (!wd->displayName.empty()) killWeaponDisplay = wd->displayName;
+                    const std::string& killWeaponId = def->id;
+                    const std::string killWeaponDisplay =
+                        def->displayName.empty() ? def->id : def->displayName;
                     serverGamemodeRecordKill(sock, players, &npcs,
                         shooter.id, ENTITY_PLAYER,
                         npcTarget.entityId, ENTITY_NPC,

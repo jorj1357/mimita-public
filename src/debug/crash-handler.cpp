@@ -15,6 +15,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <dbghelp.h>
+#include <psapi.h>
 #include <cstdio>
 #include <cstring>
 #include <cstdarg>
@@ -54,12 +55,22 @@ void formatBreadcrumbs(char* out, DWORD size)
     DWORD used = 0;
     const LONG written = g_breadcrumbCursor;
     const int total = written < kBreadcrumbCount ? (int)written : kBreadcrumbCount;
-    for (int i = 0; i < total; ++i)
-    {
+    // Retain the latest entries when the output cannot hold the whole ring.
+    int retained = 0;
+    DWORD needed = 1;
+    for (int i = total - 1; i >= 0; --i) {
+        unsigned slot = (unsigned)((written - total + i) % kBreadcrumbCount);
+        size_t length = 0;
+        while (length < kBreadcrumbLen - 1 && g_breadcrumbs[slot][length]) ++length;
+        if (needed + length + 3 >= size) break;
+        needed += static_cast<DWORD>(length + 3);
+        ++retained;
+    }
+    for (int i = total - retained; i < total; ++i) {
         unsigned slot = (unsigned)((written - total + i) % kBreadcrumbCount);
         const char* text = g_breadcrumbs[slot];
         if (!text[0]) continue;
-        int n = snprintf(out + used, size - used, "  %s\n", text);
+        int n = snprintf(out + used, size - used, "  %.*s\n", kBreadcrumbLen - 1, text);
         if (n < 0 || (DWORD)n >= size - used) break;
         used += (DWORD)n;
     }
@@ -128,6 +139,9 @@ void appendSymbolizedStack(char* out, DWORD size, CONTEXT* context, HANDLE threa
     }
 
     HANDLE process = GetCurrentProcess();
+    // StackWalk64 may modify its context. Keep the original fault context
+    // intact for MiniDumpWriteDump.
+    CONTEXT walkContext = *context;
     STACKFRAME64 frame{};
     frame.AddrPC.Offset = context->Rip;
     frame.AddrPC.Mode = AddrModeFlat;
@@ -139,7 +153,7 @@ void appendSymbolizedStack(char* out, DWORD size, CONTEXT* context, HANDLE threa
     DWORD used = (DWORD)strlen(out);
     for (int i = 0; i < 32; ++i)
     {
-        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, thread, &frame, context,
+        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, thread, &frame, &walkContext,
                          nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr))
             break;
         if (frame.AddrPC.Offset == 0)
@@ -546,16 +560,17 @@ void appendJournalText(char* out, size_t capacity, size_t& used,
 }
 
 void appendJournalString(char* out, size_t capacity, size_t& used,
-                         const char* value)
+                         const char* value, size_t maxLength = 1024)
 {
     appendJournalText(out, capacity, used, "\"");
     if (value) {
+        size_t length = 0;
         for (const unsigned char* p = reinterpret_cast<const unsigned char*>(value);
-             *p && used + 8 < capacity; ++p) {
+             *p && length < maxLength && used + 8 < capacity; ++p, ++length) {
             char escaped[8];
             if (*p == '"' || *p == '\\') {
                 escaped[0] = '\\'; escaped[1] = (char)*p; escaped[2] = '\0';
-            } else if (*p < 0x20) {
+            } else if (*p < 0x20 || *p >= 0x80) {
                 snprintf(escaped, sizeof(escaped), "\\u%04x", (unsigned)*p);
             } else {
                 escaped[0] = (char)*p; escaped[1] = '\0';
@@ -567,18 +582,45 @@ void appendJournalString(char* out, size_t capacity, size_t& used,
 }
 
 void appendJournalStringField(char* out, size_t capacity, size_t& used,
-                              const char* name, const char* value)
+                              const char* name, const char* value,
+                              size_t maxLength = 1024)
 {
     if (used && out[used - 1] != '{' && out[used - 1] != ',')
         appendJournalText(out, capacity, used, ",");
     appendJournalString(out, capacity, used, name);
     appendJournalText(out, capacity, used, ":");
-    appendJournalString(out, capacity, used, value);
+    appendJournalString(out, capacity, used, value, maxLength);
+}
+
+// R-CRASH-EVIDENCE-01: sample best-effort without allocating on the crash path.
+struct CrashMemorySample {
+    long long workingSet = -1;
+    long long privateBytes = -1;
+    long long availableBytes = -1;
+};
+
+CrashMemorySample sampleCrashMemory()
+{
+    CrashMemorySample sample;
+    PROCESS_MEMORY_COUNTERS_EX counters{};
+    counters.cb = sizeof(counters);
+    if (GetProcessMemoryInfo(GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters))) {
+        sample.workingSet = static_cast<long long>(counters.WorkingSetSize);
+        sample.privateBytes = static_cast<long long>(counters.PrivateUsage);
+    }
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    if (GlobalMemoryStatusEx(&status))
+        sample.availableBytes = static_cast<long long>(status.ullAvailPhys);
+    return sample;
 }
 
 void appendCrashJournalEvent(const char* prefix, const char* summary,
                              const char* reportDir, bool reportWritten,
-                             bool dumpWritten, EXCEPTION_POINTERS* ex)
+                             bool dumpWritten, EXCEPTION_POINTERS* ex,
+                             const char* stack, const char* crumbs,
+                             const CrashMemorySample& memory)
 {
     const char* eventsPath = std::getenv("MIMITA_EVENTS_FILE");
     if (!eventsPath || !eventsPath[0]) return;
@@ -600,7 +642,16 @@ void appendCrashJournalEvent(const char* prefix, const char* summary,
              now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
              now.wSecond, now.wMilliseconds);
 
-    char line[8192] = "";
+    // Static storage avoids consuming a damaged thread's remaining stack.
+    // Capacity covers worst-case six-byte JSON escaping of bounded strings;
+    // the static_assert below proves the bound at compile time.
+    constexpr size_t kJournalCapacity = 131072;
+    static_assert((4095 + 2047 + 10 * 1024) * 6 + 4096 <= kJournalCapacity,
+                  "crash journal buffer too small for maximum escaped fields");
+    static char line[kJournalCapacity] = {};
+    static volatile LONG writing = 0;
+    if (InterlockedCompareExchange(&writing, 1, 0) != 0) return;
+    line[0] = '\0';
     size_t used = 0;
     appendJournalText(line, sizeof(line), used,
         "{\"category\":\"GENERAL\",\"event\":\"process.crash\",\"level\":\"IMPORTANT\"");
@@ -628,6 +679,20 @@ void appendCrashJournalEvent(const char* prefix, const char* summary,
     appendJournalText(line, sizeof(line), used, number);
     snprintf(number, sizeof(number), "0x%llx", (unsigned long long)address);
     appendJournalStringField(line, sizeof(line), used, "exception_address", number);
+    appendJournalStringField(line, sizeof(line), used, "stack", stack, 4095);
+    appendJournalStringField(line, sizeof(line), used, "recent_operations", crumbs, 2047);
+    // Faulting instruction and allocation site differ. No allocation site is
+    // known from an arbitrary SEH context or a caught exception.
+    appendJournalStringField(line, sizeof(line), used, "allocation_location", "unavailable");
+    snprintf(number, sizeof(number), "%lld", memory.workingSet);
+    appendJournalText(line, sizeof(line), used, ",\"memory_working_set_bytes\":");
+    appendJournalText(line, sizeof(line), used, number);
+    snprintf(number, sizeof(number), "%lld", memory.privateBytes);
+    appendJournalText(line, sizeof(line), used, ",\"memory_private_bytes\":");
+    appendJournalText(line, sizeof(line), used, number);
+    snprintf(number, sizeof(number), "%lld", memory.availableBytes);
+    appendJournalText(line, sizeof(line), used, ",\"memory_available_bytes\":");
+    appendJournalText(line, sizeof(line), used, number);
     appendJournalText(line, sizeof(line), used, "}");
     appendJournalStringField(line, sizeof(line), used, "run_id",
                              std::getenv("MIMITA_RUN_ID"));
@@ -643,21 +708,24 @@ void appendCrashJournalEvent(const char* prefix, const char* summary,
     HANDLE file = CreateFileA(eventsPath, FILE_APPEND_DATA,
         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
         FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
-    DWORD written = 0;
-    if (used > 0 && used < sizeof(line)) {
-        WriteFile(file, line, (DWORD)used, &written, nullptr);
-        FlushFileBuffers(file);
+    if (file != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        if (used > 0 && used < sizeof(line)) {
+            WriteFile(file, line, (DWORD)used, &written, nullptr);
+            FlushFileBuffers(file);
+        }
+        CloseHandle(file);
     }
-    CloseHandle(file);
+    InterlockedExchange(&writing, 0);
 }
 
 // Shared tail for both the SEH handler and the std::terminate handler: choose
 // a usable crash directory, write the text report (and minidump when a
 // faulting context exists), and show/dump the user message.
 void emitCrashReport(const char* prefix, const char* report, const char* summary,
-                     EXCEPTION_POINTERS* ex)
+                     EXCEPTION_POINTERS* ex, const char* stack, const char* crumbs)
 {
+    const CrashMemorySample memory = sampleCrashMemory();
     char exeDir[MAX_PATH];
     buildExeDir(exeDir, sizeof(exeDir));
 
@@ -693,7 +761,13 @@ void emitCrashReport(const char* prefix, const char* report, const char* summary
     if (usedDir)
     {
         _snprintf(savedDir, sizeof(savedDir), "%s", usedDir);
-        writeTextReport(usedDir, prefix, report, txtResult);
+        char reportWithMemory[12288];
+        snprintf(reportWithMemory, sizeof(reportWithMemory),
+            "%s\nProcess memory (bytes, -1 unavailable):\n"
+            "  working set: %lld\n  private: %lld\n  available physical: %lld\n"
+            "Allocation location: unavailable unless captured at the allocation site.\n",
+            report, memory.workingSet, memory.privateBytes, memory.availableBytes);
+        writeTextReport(usedDir, prefix, reportWithMemory, txtResult);
         txtOk = txtResult.ok;
         writeMinidump(usedDir, prefix, ex, dumpResult);
         dumpOk = dumpResult.ok;
@@ -724,7 +798,7 @@ void emitCrashReport(const char* prefix, const char* report, const char* summary
             dumpResult.failOp ? dumpResult.failOp : "unknown",
             dumpResult.failError);
 
-    appendCrashJournalEvent(prefix, summary, savedDir, txtOk, dumpOk, ex);
+    appendCrashJournalEvent(prefix, summary, savedDir, txtOk, dumpOk, ex, stack, crumbs, memory);
 
     OutputDebugStringA(msg);
     // Emergency final output channel that never depends on file paths.
@@ -817,7 +891,7 @@ LONG WINAPI crashHandler(EXCEPTION_POINTERS* ex)
     snprintf(summary, sizeof(summary), "Exception: %s (0x%08lx)\nLocation: %s+%s%s",
              exceptionCodeString(code), code, moduleName, offsetStr, accessDetail);
 
-    emitCrashReport(prefix, report, summary, ex);
+    emitCrashReport(prefix, report, summary, ex, stack, crumbs);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -882,12 +956,28 @@ void terminateHandler()
 
     char summary[512];
     snprintf(summary, sizeof(summary), "Uncaught C++ exception: %s", typeName);
-    emitCrashReport(prefix, report, summary, nullptr);
+    emitCrashReport(prefix, report, summary, nullptr, stack, crumbs);
 
     abort();
 }
 
 } // namespace
+
+bool captureCurrentThreadStackTrace(char* out, size_t outSize)
+{
+    if (!out || outSize < 2)
+        return false;
+    out[0] = '\0';
+#ifdef _WIN64
+    CONTEXT context{};
+    RtlCaptureContext(&context);
+    appendSymbolizedStack(out, static_cast<DWORD>(outSize), &context,
+                          GetCurrentThread());
+    return out[0] != '\0';
+#else
+    return false;
+#endif
+}
 
 bool captureThreadStackTrace(uint32_t threadId, char* out, size_t outSize)
 {

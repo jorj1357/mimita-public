@@ -13,6 +13,8 @@ import json
 import os
 import queue
 import re
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -23,7 +25,11 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import simpledialog
 from typing import Callable
+from .watcher_behavior import (
+    allow_restart_while_game_running, set_allow_restart_while_game_running,
+)
 from devscripts.dev_loop import agent_windows
+from .crash_display import crash_summary, show_crash_details
 
 
 BLACK = "#000000"
@@ -73,10 +79,22 @@ APP_USER_MODEL_ID = "MiMITA.DevLoop.Dashboard"
 UI_STATE_PATH = Path(__file__).resolve().parents[2] / ".dev" / "dashboard-ui.json"
 PANEL_HEIGHT_DEFAULTS = {
     "build": 160, "queue": 360, "checkouts": 170, "processes": 240,
-    "runtimes": 150, "regression": 260, "coordination": 460, "output": 190,
+    "runtimes": 150, "jobs": 240, "regression": 260, "coordination": 460,
+    "output": 190,
 }
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD_ICON = Path(__file__).resolve().parent / "assets" / "dev-loop.ico"
+
+
+def _add_restart_watcher_menu_item(menu, callback):
+    menu.add_command(label="Restart watcher", command=callback)
+
+
+def _run_restart_watcher_command():
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / "devscripts" / "dev-loop.py"),
+         "--restart-watcher"], cwd=REPO_ROOT, capture_output=True, text=True,
+        timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def _dashboard_resource_policy() -> dict:
@@ -950,19 +968,81 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     else:
         headline = f"Game DLL: {phase}  x  {health}"
 
+    now = datetime.now(timezone.utc)
+    heartbeat_age_s = _timestamp_elapsed(progress.get("heartbeat_utc"), now)
+    if heartbeat_age_s is None:
+        heartbeat_age_s = progress_age_s
+    snapshot_stale = (isinstance(progress_age_s, (int, float))
+                      and progress_age_s > 5.0)
+    last_completed = _last_completed_entry(progress)
+    last_completion_age_s = (_timestamp_elapsed(
+        last_completed.get("ended_utc"), now) if last_completed else None)
+    active_sources_value = progress.get("active_sources")
+    reported_in_flight = (len(active_sources_value)
+                          if isinstance(active_sources_value, list) else 0)
+    in_flight_capacity = progress.get("jobs")
+    request_detail = _progress_request_detail(progress, state_data)
+    request_ids = [str(item) for item in (progress.get("request_ids") or []) if item]
+    if not request_ids and request_detail.get("request_id"):
+        request_ids = [str(request_detail.get("request_id"))]
+    attempt_id = str(progress.get("build_attempt_id") or
+                     request_detail.get("build_attempt_id") or "")
     details = [
         f"live: {health} x last progress {progress_age_text} ago",
         f"source gen {progress.get('source_generation') or state_data.get('source_generation') or '—'}"
         f" x published gen {current.get('generation') or '—'}",
         f"revision {revision[:12]}",
     ]
+    attempt_elapsed_display = _observed_build_seconds(
+        progress.get("elapsed_s"), progress_age_s, active)
+    phase_elapsed_display = _observed_build_seconds(
+        progress.get("phase_elapsed_ms"), progress_age_s, active, 1000.0)
+    details.append(
+        "attempt elapsed " + (
+            f"{attempt_elapsed_display:.1f}s"
+            if isinstance(attempt_elapsed_display, (int, float)) else "unknown") +
+        " x phase elapsed " + (
+            f"{phase_elapsed_display:.1f}s"
+            if isinstance(phase_elapsed_display, (int, float)) else "unknown"))
+    if last_completed:
+        duration_ms = last_completed.get("duration_ms")
+        duration_text = (f"{float(duration_ms):.1f} ms"
+                         if isinstance(duration_ms, (int, float)) else "unknown")
+        age_completion = (f"{last_completion_age_s:.0f}s ago"
+                          if isinstance(last_completion_age_s, (int, float))
+                          else "unknown")
+        details.append(
+            f"last completed file {last_completed.get('path')} x "
+            f"{last_completed.get('status')} x duration {duration_text} x "
+            f"completed {last_completed.get('ended_utc') or 'unknown'} ({age_completion})")
+    else:
+        details.append("last completed file unknown / none recorded")
+    details.append(
+        "time since last completion " + (
+            f"{last_completion_age_s:.0f}s"
+            if isinstance(last_completion_age_s, (int, float)) else "unknown") +
+        " x worker heartbeat age " + (
+            f"{heartbeat_age_s:.0f}s"
+            if isinstance(heartbeat_age_s, (int, float)) else "unknown") +
+        (" x SNAPSHOT STALE" if snapshot_stale else " x snapshot fresh"))
+    details.append(
+        f"request {', '.join(request_ids) or request_detail.get('request_id') or 'unknown'} "
+        f"x attempt {attempt_id or request_detail.get('build_attempt_id') or 'not assigned'} "
+        f"x request status {request_detail.get('status') or 'unknown'} "
+        f"x result {request_detail.get('wait_reason') or request_detail.get('status') or 'unknown'}")
+    details.append(
+        f"reported in-flight sources {reported_in_flight}"
+        + (f" / capacity {in_flight_capacity}"
+           if isinstance(in_flight_capacity, int) else "")
+        + (" x IN-FLIGHT EXCEEDS CAPACITY" if (
+            isinstance(in_flight_capacity, int)
+            and in_flight_capacity > 0
+            and reported_in_flight > in_flight_capacity) else ""))
     if isinstance(progress.get("worker_elapsed_s"), (int, float)):
         details.append(f"worker elapsed {float(progress['worker_elapsed_s']):.3f}s")
-    if isinstance(progress.get("elapsed_s"), (int, float)):
-        attempt_elapsed_s = float(progress["elapsed_s"])
-        if active:
-            attempt_elapsed_s += progress_age_s or 0.0
-        details.append(f"attempt elapsed {attempt_elapsed_s:.1f}s")
+    if isinstance(progress.get("elapsed_s"), (int, float)) and not isinstance(
+            attempt_elapsed_display, (int, float)):
+        details.append(f"attempt elapsed {float(progress['elapsed_s']):.1f}s")
     if active and phase == "MANIFEST_SNAPSHOT" and manifest_subphase:
         started_monotonic = manifest_subphase.get("started_monotonic")
         if isinstance(started_monotonic, (int, float)):
@@ -979,10 +1059,10 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     active_sources = progress.get("active_sources")
     if isinstance(active_sources, list) and active_sources:
         active_started = progress.get("active_source_started") or {}
-        for source in active_sources[:3]:
+        for source in active_sources[:4]:
             row = active_started.get(source, {}) if isinstance(active_started, dict) else {}
             destination = str(row.get("object_path") or "object destination unknown")
-            details.append(f"compiling: {source} -> {destination}")
+            details.append(f"last reported in flight: {source} -> {destination}")
     elif progress.get("scan_current"):
         details.append("prepass current: " + str(progress["scan_current"]))
     elif progress.get("current"):
@@ -1036,6 +1116,20 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     progress["pending_notes"] = pending_notes
     progress["build_health"] = health
     progress["progress_age_s"] = progress_age_s
+    progress["heartbeat_age_s"] = heartbeat_age_s
+    progress["snapshot_stale"] = bool(snapshot_stale)
+    progress["last_completed_entry"] = dict(last_completed)
+    progress["last_completion_age_s"] = last_completion_age_s
+    progress["reported_in_flight_count"] = reported_in_flight
+    progress["reported_in_flight_capacity"] = in_flight_capacity
+    progress["request_ids"] = request_ids
+    progress["request_detail"] = request_detail
+    progress["request_id"] = (request_ids[0] if request_ids else
+                              str(request_detail.get("request_id") or ""))
+    progress["attempt_id"] = attempt_id
+    progress["request_status"] = str(request_detail.get("status") or "")
+    progress["request_result"] = str(
+        request_detail.get("wait_reason") or request_detail.get("status") or "")
     progress["source_generation"] = (
         progress.get("source_generation") or state_data.get("source_generation"))
     if activation and activation.get("generation") is not None:
@@ -1117,6 +1211,99 @@ def _host_resource_snapshot() -> dict:
                    else "memory_aware_jobs"),
         "sample_error": "",
     }
+
+
+def _last_completed_entry(progress: dict) -> dict:
+    """Return the newest recorded terminal file result, including duration/age."""
+    top_path = str(progress.get("last_completed_path") or "")
+    top_utc = str(progress.get("last_completed_utc") or "")
+    if top_path and top_utc:
+        return {
+            "path": top_path,
+            "status": str(progress.get("last_completion_status") or "completed"),
+            "duration_ms": progress.get("last_completion_ms"),
+            "ended_utc": top_utc,
+            "compile_invoked": bool(
+                progress.get("last_completion_compile_invoked")),
+        }
+    events = progress.get("file_events")
+    if isinstance(events, list):
+        for event in reversed(events):
+            if not isinstance(event, dict):
+                continue
+            path = str(event.get("path") or "")
+            stamp = event.get("ended_utc") or event.get("wall_time")
+            if not path or not stamp:
+                continue
+            compile_invoked = bool(event.get("compile_invoked"))
+            duration = (event.get("compile_ms") if compile_invoked
+                        else event.get("dependency_check_ms"))
+            if duration is None:
+                duration = (event.get("duration_ms")
+                            if compile_invoked or event.get("status") == "compiled"
+                            else event.get("task_elapsed_ms"))
+            return {
+                "path": path,
+                "status": str(event.get("status") or "completed"),
+                "duration_ms": duration,
+                "ended_utc": str(stamp),
+                "compile_invoked": compile_invoked,
+            }
+    return {}
+
+
+def _progress_request_detail(progress: dict, state_data: dict) -> dict:
+    """Choose the request related to the current/last attempt."""
+    game_build = (state_data.get("game_build")
+                  if isinstance(state_data.get("game_build"), dict) else {})
+    records = (game_build.get("request_details")
+               if isinstance(game_build.get("request_details"), dict) else {})
+    request_ids = [str(item) for item in (progress.get("request_ids") or []) if item]
+    attempt_id = str(progress.get("build_attempt_id") or "")
+    for request_id in request_ids:
+        record = records.get(request_id)
+        if isinstance(record, dict):
+            return dict(record)
+    if attempt_id:
+        for record in records.values():
+            if (isinstance(record, dict)
+                    and str(record.get("build_attempt_id") or "") == attempt_id):
+                return dict(record)
+    for record in reversed(list(records.values())):
+        if isinstance(record, dict) and str(record.get("status") or "") in (
+                "building", "queued"):
+            return dict(record)
+    if records:
+        last = list(records.values())[-1]
+        if isinstance(last, dict):
+            return dict(last)
+    return {}
+
+
+def _compile_completion_age(progress: dict, now: datetime) -> float | None:
+    """Approximate age of the last recorded compile completion or phase start."""
+    events = progress.get("file_events")
+    if isinstance(events, list):
+        for event in reversed(events):
+            if not isinstance(event, dict):
+                continue
+            if not (event.get("compile_invoked") or event.get("status") == "compiled"):
+                continue
+            stamp = event.get("ended_utc") or event.get("wall_time")
+            if stamp:
+                return _timestamp_elapsed(stamp, now)
+    return _timestamp_elapsed(progress.get("phase_started_utc"), now)
+
+
+def _observed_build_seconds(value: object, age: object, active: bool,
+                            scale: float = 1.0) -> float | None:
+    """Advance a worker duration only while its snapshot is fresh."""
+    if not isinstance(value, (int, float)):
+        return None
+    seconds = max(0.0, float(value) / scale)
+    if active and isinstance(age, (int, float)) and 0 <= age <= 5:
+        seconds += float(age)
+    return seconds
 
 
 def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, float | None, str]:
@@ -1202,38 +1389,25 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         job_title = "IDLE x no game DLL build queued"
 
     phase = str(progress.get("phase") or daemon_status or "idle").replace("_", " ").upper()
-    elapsed = progress.get("elapsed_s")
     now = datetime.now(timezone.utc)
-    elapsed_seconds = (_timestamp_elapsed(progress.get("started_utc"), now)
-                       if active else None)
-    if elapsed_seconds is None and isinstance(elapsed, (int, float)):
-        elapsed_seconds = float(elapsed)
-        if active:
-            elapsed_seconds += _timestamp_elapsed(progress.get("updated_utc"), now) or 0.0
-    if elapsed_seconds is None:
+    elapsed_seconds = _observed_build_seconds(progress.get("elapsed_s"), progress_age, active)
+    if elapsed_seconds is None and not active:
         elapsed_seconds = game_build.get("last_duration_seconds")
     total_text = (_format_duration(float(elapsed_seconds)) if isinstance(elapsed_seconds, (int, float))
                   else "unavailable")
 
-    phase_started = (progress.get("phase_started_utc")
-                     or _timeline_stage_start(progress, str(progress.get("phase") or "").lower()))
-    phase_elapsed = _timestamp_elapsed(phase_started, now) if active else None
-    if phase_elapsed is None and isinstance(progress.get("phase_elapsed_ms"), (int, float)):
-        phase_elapsed = float(progress["phase_elapsed_ms"]) / 1000.0
+    phase_elapsed = _observed_build_seconds(
+        progress.get("phase_elapsed_ms"), progress_age, active, 1000.0)
     phase_text = _format_duration(phase_elapsed) if phase_elapsed is not None else "not reported"
     subphase_data = progress.get("subphase")
     if isinstance(subphase_data, dict):
         subphase = str(subphase_data.get("subphase") or "").strip()
-        subphase_started = subphase_data.get("started_utc")
         subphase_elapsed_ms = subphase_data.get("elapsed_ms")
     else:
         subphase = str(subphase_data or "").strip()
-        subphase_started = progress.get("subphase_started_utc")
         subphase_elapsed_ms = progress.get("subphase_elapsed_ms")
-    subphase_elapsed = (_timestamp_elapsed(subphase_started, now)
-                        if active and subphase and subphase_started else None)
-    if subphase_elapsed is None and subphase and isinstance(subphase_elapsed_ms, (int, float)):
-        subphase_elapsed = float(subphase_elapsed_ms) / 1000.0
+    subphase_elapsed = (_observed_build_seconds(
+        subphase_elapsed_ms, progress_age, active, 1000.0) if subphase else None)
     compiled = int(progress.get("compiled") or 0)
     pending_compile_count = progress.get("pending")
     pending_compile_count = (int(pending_compile_count)
@@ -1248,9 +1422,52 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
         attempt_state = "RUNNING" if active else "TOTAL"
     timer = (f"G{generation}  x  {attempt_display}  x  {attempt_state}"
              if generation else f"DLL build  x  {attempt_display}  x  {attempt_state}")
+    if active and isinstance(progress_age, (int, float)) and progress_age > 5:
+        timer += f"\nSNAPSHOT STALE x last update {age_text} ago x clocks frozen"
+    timer += (f"\nATTEMPT ELAPSED {total_text} x PHASE ELAPSED {phase_text}"
+              f"\nCOMPILED {compiled} / "
+              f"{pending_compile_count if pending_compile_count is not None else 'unknown'} "
+              f"PENDING / REPORTED IN FLIGHT {progress.get('reported_in_flight_count', 0)}"
+              + (f" (CAPACITY {progress.get('reported_in_flight_capacity')})"
+                 if isinstance(progress.get("reported_in_flight_capacity"), int)
+                 else ""))
+    last_completed = progress.get("last_completed_entry") or {}
+    last_age = progress.get("last_completion_age_s")
+    if isinstance(last_completed, dict) and last_completed.get("path"):
+        duration = last_completed.get("duration_ms")
+        duration_text = (f"{float(duration):.1f} ms"
+                         if isinstance(duration, (int, float)) else "unknown")
+        timer += (f"\nLAST COMPLETED {last_completed.get('path')} x "
+                  f"{duration_text} x age "
+                  f"{float(last_age):.0f}s" if isinstance(last_age, (int, float))
+                  else f"\nLAST COMPLETED {last_completed.get('path')} x {duration_text} x age unknown")
+    else:
+        timer += "\nLAST COMPLETED none reported"
+    hb_age = progress.get("heartbeat_age_s")
+    timer += ("\nTIME SINCE LAST COMPLETION " +
+              (f"{float(last_age):.0f}s" if isinstance(last_age, (int, float))
+               else "unknown") +
+              " x WORKER HEARTBEAT AGE " +
+              (f"{float(hb_age):.0f}s" if isinstance(hb_age, (int, float))
+               else "unknown") +
+              (" x SNAPSHOT STALE" if progress.get("snapshot_stale") else ""))
+    request_id = str(progress.get("request_id") or "")
+    attempt_id = str(progress.get("attempt_id") or
+                     progress.get("build_attempt_id") or "")
+    timer += (f"\nREQUEST {request_id or 'unknown'} x "
+              f"ATTEMPT {attempt_id or 'not assigned'} x "
+              f"STATUS {progress.get('request_status') or 'unknown'} x "
+              f"RESULT {progress.get('request_result') or 'unknown'}")
+    if progress.get("published_generation") is not None:
+        timer += f"\nPUBLISHED GENERATION {progress.get('published_generation')}"
     timer += (f"\nPHASE {phase} {phase_text} x COMPILED {compiled} / "
               f"{pending_compile_count} LEFT TO COMPILE" if show_compile_count
               else f"\nPHASE {phase} {phase_text}")
+    if active and phase == "COMPILE":
+        completion_age = _compile_completion_age(progress, now)
+        if completion_age is not None and completion_age >= 120:
+            timer += (f"\nNO RECORDED COMPILE COMPLETION for "
+                      f"{_format_duration(completion_age)} x heartbeat may still be live")
     if subphase:
         subphase_text = (_format_duration(subphase_elapsed)
                          if subphase_elapsed is not None else "duration not reported")
@@ -1532,6 +1749,9 @@ def run(status_provider: Callable[[], dict],
         suite = state.get("suite_snapshot") or {}
         if str(suite.get("state") or "").lower() in ("running", "pending", "queued"):
             return True
+        for job in model.get("jobs") or []:
+            if str(job.get("status") or "").lower() in ("starting", "running", "stopping"):
+                return True
         return False
 
     def log_dashboard_event(event: str, fields: dict, *, cooldown_key: str = "",
@@ -2597,6 +2817,36 @@ def run(status_provider: Callable[[], dict],
     game_queue_exit = label(game_queue_card, "LAST GAME CLIENT EXIT: no exit recorded",
                             size=10, bold=True, color=MUTED, wraplength=1100)
     game_queue_exit.grid(row=5, column=0, sticky="ew", pady=(1, 3))
+
+    def request_stop_build():
+        target = (state.get("latest_model") or {}).get("build_stop_target") or {}
+        token = target.get("token")
+        if not token:
+            action_status.configure(text="No active build to stop")
+            return
+        send("stop-build", build_stop_token=token, requested_by="dashboard")
+
+    stop_build_button = button(game_queue_card, "Request stop build", request_stop_build)
+    stop_build_button.grid(row=0, column=1, sticky="e", padx=(6, 0))
+    crash_display_state = {"report": {}, "window": None}
+
+    def open_crash_details():
+        existing = crash_display_state.get("window")
+        try:
+            if existing is not None and existing.winfo_exists():
+                existing.deiconify()
+                existing.lift()
+                existing.focus_set()
+                return
+        except tk.TclError:
+            pass
+        # Keep the Toplevel reference; a discarded Tk wrapper closes the window.
+        crash_display_state["window"] = show_crash_details(
+            root, crash_display_state["report"])
+
+    crash_details_button = button(game_queue_card, "Crash details",
+                                  open_crash_details)
+    crash_details_button.grid(row=7, column=0, sticky="w", pady=(3, 1))
     game_queue_rows = tk.Text(
         game_queue_card, height=12, wrap="word", bg=BLACK, fg=WHITE,
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
@@ -2752,8 +3002,109 @@ def run(status_provider: Callable[[], dict],
                    lambda rid=runtime_id: send("reload-runtime", runtime_id=rid),
                    width=7).grid(row=0, column=2, padx=(4, 0))
 
+    jobs_host = collapsible_section(body, 6, "SCRIPT JOBS", "jobs")
+    jobs_card = frame(jobs_host, padx=5, pady=3)
+    jobs_card.grid(row=0, column=0, sticky="ew")
+    jobs_card.grid_columnconfigure(0, weight=1)
+    jobs_summary = label(jobs_card, "No dev-loop-owned script jobs.", size=10)
+    jobs_summary.grid(row=0, column=0, sticky="w")
+    jobs_rows = tk.Frame(jobs_card, bg=BLACK)
+    jobs_rows.grid(row=1, column=0, sticky="ew")
+    jobs_log_label = label(
+        jobs_card, "Job output (stdout + stderr) appears here.", size=9,
+        color=WHITE, wraplength=680)
+    jobs_log_label.grid(row=2, column=0, sticky="w", pady=(4, 1))
+    jobs_log_frame = tk.Frame(jobs_card, bg=BLACK)
+    jobs_log_frame.grid(row=3, column=0, sticky="ew")
+    jobs_log_frame.grid_columnconfigure(0, weight=1)
+    jobs_log = tk.Text(
+        jobs_log_frame, height=9, wrap="word", bg=BLACK, fg=WHITE,
+        insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
+        font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
+    jobs_log.grid(row=0, column=0, sticky="ew")
+    jobs_log_scroll = tk.Scrollbar(
+        jobs_log_frame, orient="vertical", command=jobs_log.yview,
+        bg=BLACK, troughcolor=BLACK, activebackground=RED,
+        highlightbackground=BORDER, bd=1)
+    jobs_log_scroll.grid(row=0, column=1, sticky="ns")
+    jobs_log.configure(yscrollcommand=jobs_log_scroll.set)
+    selected_job_id = [""]
+    last_job_rows_signature = [None]
+    last_job_log_signature = [None]
+
+    def render_jobs(model: dict) -> None:
+        rows = list(model.get("jobs") or [])[:8]
+        ids = [str(row.get("job_id") or "") for row in rows]
+        if selected_job_id[0] not in ids:
+            selected_job_id[0] = ids[0] if ids else ""
+        signature = tuple(
+            (str(row.get("job_id") or ""), str(row.get("owner") or ""),
+             str(row.get("status") or ""), row.get("pid"),
+             row.get("exit_code"), str(row.get("label") or ""),
+             str(row.get("command_line") or ""),
+             str(row.get("output_updated_utc") or ""))
+            for row in rows)
+        if signature != last_job_rows_signature[0]:
+            last_job_rows_signature[0] = signature
+            jobs_summary.configure(
+                text=(f"{len(rows)} job(s) (newest first; selected="
+                      f"{selected_job_id[0] or '-'})")
+                if rows else "No dev-loop-owned script jobs.")
+            for child in jobs_rows.winfo_children():
+                child.destroy()
+            for row in rows:
+                job_id = str(row.get("job_id") or "")
+                status = str(row.get("status") or "")
+                line = tk.Frame(jobs_rows, bg=BLACK)
+                line.grid(sticky="ew", pady=1)
+                line.grid_columnconfigure(0, weight=1)
+                started = str(row.get("started_utc") or "")
+                exit_code = row.get("exit_code")
+                detail = (
+                    f"{job_id}  [{status}]  owner={row.get('owner') or '-'}  "
+                    f"pid={row.get('pid') or '-'}  "
+                    f"start={started[11:19] if started else '-'}  "
+                    f"exit={exit_code if exit_code is not None else '-'}\n"
+                    f"cmd: {row.get('command_line') or ''}"
+                )
+                label(line, detail, size=9).grid(row=0, column=0, sticky="w")
+                button(
+                    line, "Log",
+                    lambda jid=job_id: (
+                        selected_job_id.__setitem__(0, jid),
+                        last_job_rows_signature.__setitem__(0, None),
+                        render_jobs(state.get("latest_model") or {})),
+                    width=5).grid(row=0, column=1, padx=(4, 0))
+                if status in ("starting", "running", "stopping"):
+                    button(
+                        line, "Stop",
+                        lambda jid=job_id: send("stop-job", job_id=jid),
+                        width=6).grid(row=0, column=2, padx=(4, 0))
+        selected = next(
+            (row for row in rows
+             if str(row.get("job_id") or "") == selected_job_id[0]), None)
+        if selected is None:
+            log_text = ""
+            log_label = "Job output (stdout + stderr) appears here."
+        else:
+            tail = selected.get("output_tail") or []
+            log_text = "\n".join(str(line) for line in tail)
+            log_label = (
+                f"{selected.get('job_id')}  [{selected.get('status')}]  "
+                f"saved log: {selected.get('log_path') or '-'}")
+        log_signature = (selected_job_id[0], log_text)
+        if log_signature != last_job_log_signature[0]:
+            last_job_log_signature[0] = log_signature
+            jobs_log_label.configure(text=log_label)
+            jobs_log.configure(state="normal")
+            jobs_log.delete("1.0", "end")
+            if log_text:
+                jobs_log.insert("end", log_text)
+            jobs_log.configure(state="disabled")
+            jobs_log.see("end")
+
     coordination_host = collapsible_section(
-        body, 5, "COORDINATION", "coordination", default_open=False)
+        body, 7, "COORDINATION", "coordination", default_open=False)
     coordination_card = frame(coordination_host, padx=5, pady=3)
     coordination_card.grid(row=0, column=0, sticky="ew")
     coordination_card.grid_columnconfigure(0, weight=1)
@@ -3243,9 +3594,12 @@ def run(status_provider: Callable[[], dict],
     for column in range(4):
         process_buttons.grid_columnconfigure(column, weight=1)
 
-    refresh_process_button = button(
-        process_card, "Refresh", lambda: manual_process_refresh(), width=8)
-    refresh_process_button.grid(row=0, column=1, sticky="e")
+    process_header_controls = tk.Frame(process_card, bg=BLACK)
+    process_header_controls.grid(row=0, column=1, sticky="e")
+    button(process_header_controls, "Select all", lambda: select_all_processes(),
+           width=10).pack(side="left", padx=(0, 3))
+    button(process_header_controls, "Refresh", lambda: manual_process_refresh(),
+           width=8).pack(side="left")
 
     details_host = collapsible_section(content, 4, "LIVE BUILD AND LOOP OUTPUT", "output")
     details = frame(details_host, padx=5, pady=3)
@@ -3471,6 +3825,21 @@ def run(status_provider: Callable[[], dict],
             return
         send(action, instance_id=iid)
 
+    def select_all_processes() -> None:
+        rows = state.get("rendered_processes", [])
+        row_states = state.get("process_rows", {})
+        checked = 0
+        for row in rows:
+            row_state = row_states.get(row.get("process_key"))
+            if row_state:
+                row_state["variable"].set(True)
+                checked += 1
+        state["selected_process_key"] = (
+            rows[0]["process_key"] if len(rows) == 1 and checked == 1 else "")
+        action_status.configure(text=f"Selected {checked} displayed MiMITA process(es)")
+        log_dashboard_event("dashboard.processes.select_all", {
+            "displayed_count": len(rows), "checked_count": checked})
+
     def stop_selected() -> None:
         targets = []
         for row in state.get("rendered_processes", []):
@@ -3589,6 +3958,40 @@ def run(status_provider: Callable[[], dict],
                                       value=display_label, command=lambda value=display_label:
                                       select_agent_display(value))
     options_menu.add_cascade(label="External watch display", menu=external_menu)
+    behavior_menu = tk.Menu(options_menu, tearoff=False, bg=BLACK, fg=RED,
+                            activebackground=HOVER, activeforeground=WHITE)
+    allow_watcher_restart = tk.BooleanVar(value=allow_restart_while_game_running())
+
+    def save_watcher_behavior():
+        try:
+            set_allow_restart_while_game_running(bool(allow_watcher_restart.get()))
+            action_status.configure(text="Watcher behavior saved")
+        except OSError as error:
+            allow_watcher_restart.set(allow_restart_while_game_running())
+            action_status.configure(text=f"Could not save watcher behavior: {error}")
+
+    behavior_menu.add_checkbutton(
+        label="Allow restarting dev loop watcher if game running",
+        variable=allow_watcher_restart, command=save_watcher_behavior)
+
+    def restart_watcher_from_dashboard():
+        action_status.configure(text="Restarting watcher…")
+
+        def worker():
+            try:
+                result = _run_restart_watcher_command()
+                message = (result.stdout or result.stderr).strip() or f"Exit {result.returncode}"
+            except (OSError, subprocess.SubprocessError) as error:
+                message = f"Watcher restart failed: {error}"
+            try:
+                root.after(0, lambda: action_status.configure(text=message))
+            except tk.TclError:
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    options_menu.add_cascade(label="Behavior", menu=behavior_menu)
+    _add_restart_watcher_menu_item(options_menu, restart_watcher_from_dashboard)
     options_menu.add_command(label="Toggle game visibility", command=lambda: send("toggle-visibility"))
     options_menu.add_command(label="Toggle auto-restart", command=lambda: send("toggle-auto-restart"))
     options_menu.add_separator()
@@ -4089,6 +4492,10 @@ def run(status_provider: Callable[[], dict],
 
     def update_game_queue_panel(model: dict) -> None:
         snapshot = model.get("_game_queue_snapshot") or {}
+        # Keep the Crash details control bound to the newest persisted exit
+        # report even when the visible queue panel itself did not re-render.
+        crash_display_state["report"] = (
+            (snapshot.get("progress") or {}).get("last_game_client_exit") or {})
         width = max(1, game_queue_bar.winfo_width())
         height = max(18, game_queue_bar.winfo_height())
         render_key = _dashboard_queue_panel_render_key(snapshot, width, height)
@@ -4128,7 +4535,7 @@ def run(status_provider: Callable[[], dict],
                 f"{exit_report.get('instance_id') or 'client'} "
                 f"PID {exit_report.get('pid') or '?'} x "
                 f"{exit_report.get('classification') or 'cause unknown'} x "
-                f"exit {code_text} x last event {event_name or 'unknown'}")
+                f"exit {code_text} x {crash_summary(exit_report)}")
             exit_color = (RED if exit_report.get("exit_kind") != "normal_exit"
                           else YELLOW)
         else:
@@ -4159,9 +4566,33 @@ def run(status_provider: Callable[[], dict],
                                        width=max(1, width - 12), justify="center")
 
         lines = []
-        attempt = str(progress.get("build_attempt_id") or "")
+        attempt = str(progress.get("build_attempt_id") or
+                      progress.get("attempt_id") or "")
         if attempt:
             lines.append(f"attempt {attempt}")
+        request_id = str(progress.get("request_id") or
+                         ", ".join(progress.get("request_ids") or []) or "")
+        if request_id:
+            lines.append(
+                f"request {request_id} x status "
+                f"{progress.get('request_status') or 'unknown'} x result "
+                f"{progress.get('request_result') or 'unknown'}")
+        if progress.get("timer_display"):
+            lines.append(str(progress.get("timer_display")))
+        last_completed = progress.get("last_completed_entry") or {}
+        if isinstance(last_completed, dict) and last_completed.get("path"):
+            lines.append(
+                f"last completed file {last_completed.get('path')} x duration "
+                f"{last_completed.get('duration_ms')} ms x age "
+                f"{progress.get('last_completion_age_s')}s")
+        else:
+            lines.append("last completed file unknown / none reported")
+        lines.append(
+            f"worker heartbeat age {progress.get('heartbeat_age_s')}s x "
+            f"snapshot age {progress.get('progress_age_s')}s"
+            + (" x SNAPSHOT STALE" if progress.get("snapshot_stale") else ""))
+        lines.append(
+            f"reported in-flight sources {progress.get('reported_in_flight_count', 0)}")
         source_generation = progress.get("source_generation")
         if source_generation is not None:
             lines.append(f"source generation {source_generation}")
@@ -4586,6 +5017,7 @@ def run(status_provider: Callable[[], dict],
                 model = state.get("latest_model") or {}
                 measure_ui_stage("checkout_rows", lambda: render_checkout_rows(model))
                 measure_ui_stage("runtime_rows", lambda: render_runtimes(model))
+                measure_ui_stage("job_rows", lambda: render_jobs(model))
                 measure_ui_stage("coordination_render", render_coordination)
                 measure_ui_stage("process_scan_request", request_process_scan)
                 modes = measure_ui_stage("configured_modes", _configured_launch_modes)

@@ -2556,3 +2556,48 @@ requires the literal `CONFIRM` argument.
   the policy as a per-record callback, because generation unload could race the
   resident write path. Falsifiable check: the proof above must show the new cap
   active on the same PIDs; if it does not, this split is wrong.
+
+
+## R-CRASH-EVIDENCE-01 — automatic crash evidence
+
+The resident crash handler records the fault context and best-effort stack,
+process memory working set/private bytes and available physical memory, bounded
+recent operations and input transitions, and the report/minidump outcomes.
+A faulting instruction is not necessarily the allocation site. Mark the
+allocation location unavailable unless directly captured. Caught exceptions
+may have unwound before the host observes them. External termination may prevent
+all in-process capture. Preserve these limitations in the report.
+
+Process input breadcrumbs contain non-text key codes, button transitions and
+bounded operation labels. Character input, printable key codes, clipboard text,
+file contents, tokens and paths from drop events are excluded. Existing
+structured journal evidence supplies additional game operation context. The
+crash path uses fixed buffers and makes no dependency on a live game DLL.
+Memory queries and stack walking are best effort. Failure to sample or write
+must remain explicit. The external exit reporter retains the evidence and the
+dev-loop GUI displays it with artifact links and confidence.
+
+Good events: process.crash contains exception identity, stack, memory sample,
+recent_operations, allocation_location status, and dump result. Controlled
+crashes show these fields and the matching GUI explanation. Missing fields
+are reported as unavailable. Caught failures record catch_site_stack and
+stack_kind=catch_site separately from a faulting stack; a recovered failure is
+never presented as the cause of a later exit. Bad events include fabricated
+allocation sites, a catch-site stack labeled as the faulting stack, unbounded
+input capture, text or secrets in breadcrumbs, invalid JSON at maximum
+breadcrumb/stack bounds, and a successful dump claim without a written artifact.
+
+Decision 2026-12-20, issue-7508a39c4d54: extend the resident crash handler
+and existing journal/exit-report owners. A DLL-only handler could unload before
+a fault. A dump alone misses caught errors and process termination. Verify
+controlled native faults and caught render failure independently.
+
+Decision 2026-12-20, issue-7508a39c4d54 (user additions): caught render failure
+uses a debug-only, one-shot CONFIRM-gated fault injection (render_fail_test
+CONFIRM, excluded from NDEBUG release builds); system memory is never
+intentionally exhausted. The host render catch path captures catch_site_stack
+at the handler frame and labels it separately from faulting stacks. Crash
+journal JSON must parse at maximum breadcrumb ring and stack buffer sizes.
+Verification independently records resident EXE SHA-256 and active game DLL
+generation, proves the crash handler after a game generation hot reload, and
+does not close the issue on source-only or build-only evidence.

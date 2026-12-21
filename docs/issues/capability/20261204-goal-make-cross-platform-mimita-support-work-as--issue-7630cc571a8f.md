@@ -150,3 +150,9 @@ Seed child issue created and ready: issue-c3c323994467 (Publish cross-platform s
 ### 2026-12-04T15:07:54.285Z — survive-disaster-primitives
 
 Published docs/specs/cross-platform/platform-support-matrix.md (agent survive-disaster-primitives, 2026-12-04) and closed child issue-c3c323994467 as a documentation artifact with a reasoned proof exemption. Rows: Windows x64 inferred (only configured build, dev-loop runs exist but no matrix-pinned baseline); Linux/macOS/iOS/Android/browser/TV/VR/other-input unknown with exact first check; PS4/PS5/Xbox blocked_external naming the missing devkit/SDK/cert. The matrix also records the cross-play contract (identical packet structs + PROTOCOL_VERSION 53 + server-authoritative sim + both-endpoint journals) and per-target editor/studio coverage (map/world/replay on Windows mouse+keyboard only; code editor and Luau runtime absent everywhere). Long-running loop next picks the first unknown row by cheapest evidence: pin a Windows baseline, then a Linux x64 portable build spike, then browser/WASM boot, then Android boot+touch (unblocks issue-3fa886e967d7), then TV/VR input adapters under issue-22e043046cd0. Apply the program spec loop and cold-agent contract in docs/specs/cross-platform/cross-platform-support-program.md.
+
+## Agent suggestion
+
+### 2026-12-20T15:58:18.843Z — universal-device-lab
+
+Related proposal issue-e31e8b81f02b extends the Device Lab goal with local and remote runner discovery, on-demand images, bounded nested virtualization, and explicit unsupported targets. Reuse the platform evidence matrix and root dev-loop authority.

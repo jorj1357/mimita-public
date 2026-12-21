@@ -1615,3 +1615,24 @@ slopes. A flat floor that is already supporting the actor is treated as support,
 not a new impact, so ordinary walking does not micro-bounce. Slopes and walls
 use the configured bounce normal; tangential velocity is retained according to
 `bounce.friction`. Do not project a walkable slope impact to a near-stop.
+
+## R-MOVE-SIM-REPLAY-01 — Movement runs with replay capture off
+
+The fixed gameplay tick must run independently of replay recording. Disabling
+capture must leave recording off while preserving input, movement and network
+prediction. Playback and freecam retain their documented simulation gates.
+
+Good events: with replay_record 0, agent.move.applied reaches start and end
+with advancing movement_simulation_tick and nonzero position displacement.
+With capture enabled the same movement remains available.
+
+Bad events: a completed movement command remains at tick 0 while recording is
+off, or ordinary movement silently enables replay capture.
+
+Decision log
+
+- 2026-12-20 — Keep simulation independent of replay capture. Launch mode 79
+  disables recording and skipped the shared tick. In isolated run
+  20261221_040806, enabling replay_record restored movement. This follows
+  issue-2d5ecc26fffc and context ctx-cf464cfc983c. Check both capture states
+  in Payload on mimita-pipes.

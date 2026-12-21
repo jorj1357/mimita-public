@@ -229,6 +229,15 @@ records the decision and evidence in `build_approvals`.
   rehydrate durable queued requests after restart. Halt/freeze, another active
   build, EXE/cold build conflicts, and preview validation remain dispatch gates.
   The request becomes `building` only when the worker is actually launched.
+- A resource wait is bounded so the queue cannot starve indefinitely while the
+  host stays busy. After `MIMITA_BUILD_RESOURCE_WAIT_BUDGET_SECONDS` (default
+  60 s), if a concrete sample is available, paging pressure is absent, and at
+  least `MIMITA_BUILD_DEGRADED_MIN_RAM_MB` (default 512 MB) is free, the daemon
+  admits one degraded compile job. It records
+  `dev-loop.build.resource-wait-expired` with the sampled values, waited time,
+  and `admission=single_job_degraded`; the worker's memory-aware minimum of one
+  compile job remains authoritative. Before the budget expires, pressure still
+  queues explicitly. Missing readings and paging pressure keep failing closed.
 - `halt` or `freeze` produces `reject`.
 - No active peers produces `auto:no_peers`; active-but-idle peers produces
   `auto:peers_idle`.
@@ -479,6 +488,61 @@ request, owner decision, queue, and pointer state.
 - What exact memory reserve should be kept for active tests and the editor?
 ## Revision gate and retry latch
 
+### R-BUILD-DISPATCH-01
+
+An explicit agent-build submission must persist an approved request as queued
+before acknowledging it. The root daemon reconciles queued requests on startup
+and during its normal loop, even if a control notification is lost. It must
+deduplicate requests already pending or building and retain the existing
+single-worker, approval, revision and resource admission gates. Failed or
+rejected requests must not be retried by reconciliation.
+
+Distinct explicitly submitted revisions remain in the durable queue in
+submission order until the build slot is free. Requests for the same revision
+can share a build. The lower-level worker queue may still supersede pending
+automatic revisions.
+
+Emit dispatch evidence with the request ID and distinguish queued, resource
+waiting, building and terminal states. A disconnected control endpoint must
+leave the durable request visible for recovery. A daemon that is stopped cannot
+build until the normal dev-loop service is running.
+
+Proof requires queueing with the notification absent, reconciling once,
+reconciling again without duplication, and observing a real build attempt or an
+explicit resource wait. A completed request must never be redispatched.
+
+A dispatched request MUST persist the actual `build_attempt_id` as soon as the
+worker is admitted, before completion. Every attached request (including
+requests that join an active revision later) receives that attempt ID and the
+terminal `published`/`failed` result. Coordination update failures must not
+silently discard terminal state.
+
+After daemon death or restart, a durable `building` request is reconciled
+explicitly. A live worker is adopted only when process identity is verified by
+PID, process creation time, executable, checkout worker command, attempt ID and
+matching attempt progress; fresh progress is shown separately from verified
+process identity. An unverified or ambiguous process is preserved and reported,
+never stopped or duplicated. A verified stale worker may be stopped only after
+re-verification and records the termination result. A dead worker with a durable
+terminal result finalizes the request from that attempt; a dead worker without
+a terminal result fails the request with its actual attempt ID and reason. A
+`building` request must never be silently superseded as `stale_no_update`.
+
+Queued requests waiting for another revision or an adopted orphan record a
+specific wait reason. Persistent daemon state-write failure blocks new build
+admission and is reported while preserving any active build; admission resumes
+after a successful durable write.
+
+Proof also requires: two distinct agent identities requesting the same revision
+coalesce to one request/attempt with no duplicate worker; losing notification
+recovers once; a controlled test daemon killed mid-build adopts or finalizes the
+verified worker without duplication; process identity mismatch never stops the
+process.
+
+Decision log 2026-12-20, editor-build-queue. Control receipt previously
+acknowledged an in-memory queue before execution. Persist explicit submissions
+and reconcile the existing coordination queue to recover lost notifications.
+
 Queued integration requests are coalesced by source revision. A new revision
 supersedes older pending requests; the active build is never duplicated. After
 completion, at most one follow-up build runs for the newest revision.
@@ -498,3 +562,10 @@ to infer whether a retry is pending.
   user decision 2026-12-10 (build train discussion), `issue-5534074d9309`;
   conflict protocol in `edit-conflicts-and-history.md`.
 
+
+
+Decision log 2026-12-20, issue-2791810bc8df, context ctx-871d244ed309:
+generation 1417's request stayed `building` without an attempt ID after the
+daemon died, while all 1006 existing requests had empty attempt IDs. Bind
+actual attempt IDs, recover/report building requests with verified process
+identity, and never silently stale-supersede an active build.

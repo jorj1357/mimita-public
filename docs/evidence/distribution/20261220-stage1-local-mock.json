@@ -1,0 +1,70 @@
+{
+  "evidence_kind": "local-mock",
+  "note": "Synthetic fixture source and local filesystem release feed. This is not a real Windows build, installed launcher, runtime asset-load proof, or production publication proof.",
+  "utc": "2026-12-20T18:30:00Z",
+  "test_command": "python -m unittest devscripts.quality.test_release_pipeline -v",
+  "test_result": "22 tests passed",
+  "builds": {
+    "A": {
+      "build_id": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "channel_sequence": 1,
+      "archive_sha256": "56cdb530cd8533355d5213b506896582faee5853217e9812045a0580a034f657",
+      "manifest_sha256": "6be3bb4d9b81b4e61ac80ea69066fda66a6e1ef6f92e88fd4364c680dfd3160b",
+      "file_count": 14
+    },
+    "B": {
+      "build_id": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "channel_sequence": 2,
+      "archive_sha256": "24b7968a4bf6dfd2d721596b84fae4a2dee08cb2a66dc39a95b431cd408fd860",
+      "manifest_sha256": "86f02a0080ec4949fc1b26602b556aa36efdce4bad921805d5ebdde7a7a18eb7",
+      "file_count": 14
+    }
+  },
+  "asset_changes": {
+    "mp3_changed_in_B": true,
+    "texture_added_in_B": true,
+    "unused_asset_removed_from_B": true
+  },
+  "publication": {
+    "published_count": 2,
+    "sequence_order": [1, 2],
+    "discord_outbox_rows": 2,
+    "discord_delivery_attempts": {
+      "A": 2,
+      "B": 1
+    },
+    "discord_duplicate_drain_sent": 0,
+    "failure_isolation_tested": true,
+    "recovery_tested": true
+  },
+  "covered_by_unit_tests": [
+    "canonical signed bytes exclude only signing.signature",
+    "ECDSA P-256 sign and verify, tamper and untrusted key rejection",
+    "runtime allowlist excludes accounts/user data and rejects LFS pointers",
+    "unsafe archive paths rejected",
+    "missing referenced asset rejected",
+    "stable prerelease metadata rejected",
+    "game DLL and package-local game manifest included",
+    "transactional channel sequence lease and independent channel sequences",
+    "draft not visible until verified publish",
+    "upload failure aborts sequence and preserves previous release",
+    "interrupted draft recovery does not advance sequence",
+    "published remote release recovery finalizes once without duplicate notification",
+    "corrupt archive, wrong build ID, and wrong signer rejected",
+    "failed job records evidence and does not publish",
+    "Discord outbox deduplicates by build and retries until sent",
+    "two pinned local builds change MP3, add texture, remove unused asset"
+  ],
+  "not_proven": [
+    "real Windows dev-loop build of a pinned commit",
+    "compiled launcher or game changes",
+    "installed launcher verification and activation",
+    "actual runtime audio/texture loading in MiMITA",
+    "J/K prompt, safe restart, direct launch, offline startup, rollback",
+    "startup handshake and failed-startup automatic recovery",
+    "main-menu build-behind status and client-tick outline animation",
+    "production GitHub publication, Discord notification, or relay deployment"
+  ]
+}

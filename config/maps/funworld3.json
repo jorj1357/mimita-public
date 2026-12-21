@@ -10,7 +10,22 @@
         1.0,
         1.0
       ],
+      "density": 1000.0,
       "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "faces": [
         "",
         "",
@@ -19,7 +34,9 @@
         "",
         ""
       ],
+      "friction": 0.6000000238418579,
       "id": "block_1",
+      "mass": -1.0,
       "material": "stonev2",
       "material_preset": "",
       "name": "",
@@ -29,6 +46,7 @@
         47.595218658447266,
         316.0194091796875
       ],
+      "restitution": 0.0,
       "rotationEuler": [
         0.0,
         0.0,
@@ -40,50 +58,12 @@
         22.268505096435547,
         17.169757843017578
       ],
-      "tags": []
-    },
-    {
-      "anchored": true,
-      "collision": true,
-      "color": [
-        0.25,
-        0.85,
+      "tags": [],
+      "uv_scale": [
         1.0,
         1.0
       ],
-      "enabled": true,
-      "faces": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-      ],
-      "id": "shop_pad_floor",
-      "material": "stonev2",
-      "material_preset": "",
-      "name": "Shop Pad",
-      "opacity": 1.0,
-      "position": [
-        120.0,
-        89.8,
-        328.0
-      ],
-      "rotationEuler": [
-        0.0,
-        0.0,
-        0.0
-      ],
-      "shape": "box",
-      "size": [
-        4.0,
-        0.4,
-        4.0
-      ],
-      "tags": [
-        "shop"
-      ]
+      "visible": true
     }
   ],
   "bomb": {
@@ -96,9 +76,9 @@
       "id": "1",
       "name": "",
       "position": [
-        320.0,
-        0.0,
-        312.0
+        165.2367706298828,
+        -247.80917358398438,
+        315.6451416015625
       ],
       "radius": 10.0,
       "visible_debug": true
@@ -154,48 +134,9 @@
       "order": 0,
       "pickupId": "",
       "position": [
-        120.0,
-        90.0,
-        325.0
-      ],
-      "presetId": "",
-      "radius": 1.0,
-      "required": false,
-      "rewardGold": 0,
-      "rewardXp": 0,
-      "size": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "spawnCooldownTicks": 60,
-      "spawnCount": 1,
-      "tag": "",
-      "type": "spawnpoint",
-      "visible": true,
-      "yaw": 0.0
-    },
-    {
-      "activationRadius": 0.0,
-      "bossId": "",
-      "checkpointRequirement": 0,
-      "damage": 0,
-      "damageIntervalTicks": 60,
-      "damageType": "generic",
-      "enabled": true,
-      "healthMultiplier": 1.0,
-      "id": "spawnpoint_2",
-      "interactionId": "",
-      "maxAlive": 1,
-      "monsterPool": "default",
-      "name": "spawnpoint_terrorist",
-      "oneShot": false,
-      "order": 0,
-      "pickupId": "",
-      "position": [
-        125.0,
-        90.0,
-        330.0
+        101.52755737304688,
+        -47.792274475097656,
+        533.1395874023438
       ],
       "presetId": "",
       "radius": 1.0,
@@ -336,12 +277,16 @@
       "mode": "hold",
       "prompt": "HoldTest",
       "range": 6.0,
+      "required_survival_points": 0,
       "target_id": "0",
-      "target_kind": "none"
+      "target_kind": "none",
+      "tool_id": "",
+      "touch_cooldown_ticks": 120
     },
     {
       "action": "tool.unlock",
       "enabled": true,
+      "hold_ticks": 0,
       "id": "shop_pad_shotgun",
       "mode": "touch",
       "prompt": "Unlock Shotgun (100 points)",
@@ -354,6 +299,7 @@
     }
   ],
   "npc_presets": [],
+  "object_groups": [],
   "payload": {
     "cart_origin": {
       "position": [
@@ -533,6 +479,7 @@
       }
     ]
   },
+  "ropes": [],
   "vehicles": [],
   "weapon_overrides": [],
   "world_mode": "static"

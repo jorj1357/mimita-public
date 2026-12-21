@@ -308,3 +308,72 @@ Shared numerical property widgets, gizmo conventions, selection/pivot rules and
 layout tokens introduced for the Map Editor (`docs/specs/entity-editor/entity-editor.md`,
 ledger 2026-12-18) are intended for reuse here. The Animation Editor retains its
 focus-scoped tool controls and does not change the main Map Editor tool.
+
+## Blender workflow reference — 2026-12-20
+
+The notes at the top of [animations.md](animations.md) describe a proposed
+creator workflow. This document owns the editor behavior. The following is a
+desired workflow, with implementation and visual verification still pending.
+
+1. Open a 3D creation, select an actor or rig, and open Animation.
+2. Choose a clip from the project. Show its source path and provide a
+   platform-supported way to reveal it when available.
+3. Use the timeline to scrub, step, toggle playback, reverse, change speed,
+   and loop. Scrubbing immediately samples the selected pose.
+4. Select a rig part in the viewport or hierarchy. Move, rotate, or scale
+   it with the shared gizmos. Insert a key for the selected channels at the
+   current tick. The command, button, and remappable input invoke the same
+   operation.
+5. Show Auto Key clearly as ON or OFF. When enabled, a confirmed transform
+   writes keys for changed channels at the current tick. With it off, edits
+   remain preview changes until explicitly keyed. Scrubbing alone never keys.
+   During playback, key only ticks actually edited. Group a drag into one
+   undo action.
+6. Add and rename timeline markers such as windup, active, and recovery.
+   Markers label time. Gameplay phase boundaries require explicit validation
+   under the action phase contract.
+7. Save the clip through the existing save owner. Keep tracks addressed to
+   rig targets and channels. Reuse on another rig requires an explicit target
+   mapping and compatible rest transforms. Reject missing targets rather
+   than silently assigning by array index.
+
+The timeline is the first editing surface. A Dope Sheet can expose individual
+channels and a Graph Editor can expose interpolation curves later. Reuse the
+same clip data and sampling path in every view. Keep Luau responsible for
+authored composition policy under `R-ANIM-LUA-01`.
+
+### Source study and licensing
+
+Blender's editor code is publicly available in the
+[official mirror](https://github.com/blender/blender). Useful starting points
+are [keyframing operators](https://github.com/blender/blender/blob/main/source/blender/editors/animation/keyframing.cc),
+[curve insertion](https://github.com/blender/blender/blob/main/source/blender/animrig/intern/fcurve.cc),
+and [graph drawing](https://github.com/blender/blender/blob/main/source/blender/editors/space_graph/graph_draw.cc).
+The [code layout](https://developer.blender.org/docs/features/code_layout/)
+explains the editor areas. The [timeline manual](https://docs.blender.org/manual/en/4.5/editors/timeline.html)
+and [marker manual](https://docs.blender.org/manual/en/5.0/animation/markers.html)
+describe the user workflow.
+
+Blender is GPLv3 as a whole and individual files may have compatible licenses.
+The keyframing file carries GPL-2.0-or-later. Check each file's header and
+dependencies before reuse. Copying or adapting GPL code into distributed
+MiMITA can impose GPL obligations on the combined work. For a proprietary
+distribution, independently implement the observed interaction and algorithms
+using MiMITA's own owners. Keep source links and attribution in the study
+record. Review licensing before incorporating any actual Blender code.
+
+### Verification
+
+In a pinned editor run, scrub to tick 15, key one part, then scrub to tick 30.
+Verify the selected pose and keyed channels, undo and redo, and save/reload.
+With Auto Key off, transform and scrub without creating keys. With it on,
+transform and verify one key update at the current tick. Check the existing
+key-added and scrubbed events and save hash. Verify markers do not change
+gameplay authority. A visible editor review remains required.
+
+### Decision log addition
+
+- 2026-12-20 — Use Blender's timeline, keying and marker workflow as the
+  interaction reference. Independently implement it with MiMITA's existing
+  pose, command and save owners. This supports the requested workflow while
+  avoiding unreviewed GPL code incorporation. Context `ctx-7f38bda92d9b`.

@@ -83,6 +83,25 @@ Decision log, 2026-12-19, context `ctx-f493f5949d0d` and
 because the previous visibility helper accepted all titled windows.
 Use a dedicated MiMITA terminal icon and a restrained dark palette.
 
+### R-DASHBOARD-JOB-01 - Dev-loop script jobs panel
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Dev-loop-owned script jobs | `devscripts/dev-loop.py`, `devscripts/dev_loop/gui.py`, `devscripts/dev_loop/jobs.py` | - | 2026-12-20 |
+
+The dashboard SCRIPT JOBS section mirrors the root dev-loop job registry. It
+lists recent jobs newest first with job id, status, owner, PID, process start
+time, exit code, and command. Selecting a job shows its combined stdout/stderr
+tail and saved log path; active jobs refresh live while visible and expose a
+Stop action that sends the identity-checked `stop-job` control. The status
+presentation must fail open if no jobs exist.
+
+Good events: `dashboard.control.requested` for `stop-job` carries the selected
+`job_id`; the panel reflects a running job's new output lines without a reload
+and shows terminal exit code after completion.
+Bad events: the panel shows a stale running job after stop, omits owner/PID/exit
+facts, or offers Stop for a job not owned by the root daemon.
+
 ### R-DASHBOARD-CONTAINER-01 - Agent process container
 
 | Status | Applies | Owner | Supersedes | Last reviewed |
@@ -412,6 +431,15 @@ even when its heartbeat is stale, and must show `NO PROGRESS` with the heartbeat
 age. The dashboard must not kill or restart a build; health is visibility, and
 recovery uses the build-owner policy.
 
+The build card also shows separately labelled request ID, build attempt ID,
+request status/result, published generation, last completed file and duration,
+time since last completion, worker heartbeat age, attempt elapsed, phase
+elapsed, compiled/pending counts and reported in-flight source count. A
+reported in-flight count above capacity is marked explicitly. Missing values
+show `unknown` / `not reported`; an aged snapshot shows `SNAPSHOT STALE` and
+freezes clocks. Request/attempt/result fields come from durable daemon request
+records, not an inferred in-memory label.
+
 For orphaned `preparing`/`running` progress while the daemon is idle, the
 prominent attempt card says `INCOMPLETE · NOT RUNNING` and shows how long ago
 progress last changed. The recorded attempt duration remains frozen at the last
@@ -497,6 +525,35 @@ python devscripts/dev-loop.py --ensure-dashboard
 - Acceptance: use `Restart GUI` from the live dashboard and verify the updated
   Python view returns with one dashboard process, the same daemon and game
   process identities, and the saved window/panel layout.
+
+### Watcher behavior
+
+More → Behavior → Allow restarting dev loop watcher if game running defaults
+to true and persists locally. It controls source-change replacement while a
+game is active. False defers replacement until the game exits. True permits
+the watcher to replace the daemon while preserving verified managed clients.
+An active build still prevents replacement.
+
+The watcher must request a client-preserving shutdown only from a daemon
+advertising support for it. The daemon saves verified client identities and
+the replacement reattaches only when PID, creation time and executable match.
+If the running daemon lacks support, defer and report the reason. Explicit
+Stop daemon continues to stop managed clients. Restart GUI only reloads the
+dashboard view.
+
+Proof covers both setting values, persistence across GUI restart, unchanged
+client identity across a daemon replacement, and no duplicate daemon or
+client. Decision log 2026-12-20, editor-watcher-restart. The user requested
+the setting default to true and restart while a game is running.
+
+More → Restart watcher replaces only the verified checkout
+watchdog. The equivalent command is `python devscripts/dev-loop.py
+--restart-watcher`. It keeps the daemon and game processes running.
+`Behavior` retains the permission toggle. The restart action reports the
+replacement PID or a specific failure in the dashboard status.
+`Restart GUI` reloads only the dashboard. A legacy daemon without handoff
+support still defers source reload while a game is running. The first
+migration requires a safe daemon restart after that game exits.
 
 ## Window placement and maximize
 
@@ -826,6 +883,25 @@ External rows never become active-run instances through discovery. A later
 explicit launch creates a new managed instance through the normal dev-loop
 launch path; discovery itself does not adopt or relabel an external process.
 
+### R-DASHBOARD-PROCESS-SELECT-01 - Select all visible process rows
+
+The MiMITA processes panel offers Select all. It checks every currently
+displayed process row using the existing identity-based checkboxes. It does
+not stop or restart processes. New rows arriving after selection remain
+unchecked. Removed or replaced identities lose their selection on refresh.
+Stop selected retains its existing identity checks and per-target results.
+Single-process actions require a single selected process.
+
+Good event: `dashboard.processes.select_all` records displayed and checked
+counts. Bad events include a count mismatch or a process-control request
+triggered by selection alone. Acceptance is a fresh dashboard click with all
+displayed rows checked and no stop or restart request.
+
+Decision 2026-12-20, context `ctx-c6ffdbbc438d`. Reuse row checkboxes so
+existing stop validation remains authoritative. A persistent select-all mode
+could silently select newly launched processes, so selection applies only
+to the current rows.
+
 ### Refresh and running-process list
 
 - The process panel has a visible **Refresh** button. Pressing it starts a new
@@ -987,6 +1063,17 @@ launch path; discovery itself does not adopt or relabel an external process.
 
 ## Decision log
 
+- 2026-12-20 — The dashboard exposes a SCRIPT JOBS panel mirroring root
+  dev-loop job records (owner, PID, start time, status, exit code, command),
+  selected-job combined stdout/stderr tail, and identity-checked Stop for
+  active jobs. Rationale: a background script must be observable and stoppable
+  from the single management surface without opening a console window. Rejected:
+  per-job popup consoles/terminals (focus stealing) and log-only CLI inspection
+  (no live GUI visibility). Falsifiable check: `dashboard.session.started`
+  succeeds with the jobs section, a running job's new output appears in the
+  panel on refresh, and Stop sends `stop-job` with the selected `job_id`.
+  Context `ctx-73f37cef7bad`.
+
 - 2026-12-12 — Select MingLiU from Tk's available family list after creating
   the root window, even when `AddFontResourceExW` returns zero. Rationale: the
   configured font file exists, but Windows already exposes MingLiU to Tk and
@@ -994,3 +1081,43 @@ launch path; discovery itself does not adopt or relabel an external process.
   incorrectly selects Courier New. Falsifiable check: a fresh dashboard
   session reports `font_family=MingLiU` and the visible window renders the
   dashboard text in that face. Context: issue `issue-6772ff949164`.
+
+
+### R-DASHBOARD-CRASH-01 - Explain unexpected game exits
+
+The dashboard shows the latest unexpected exit, its observed failure and the
+confidence of any causal explanation. A Crash details control opens a readable,
+copyable report with available stack, allocation location, memory, recent
+operations, dump outcome and artifact paths. Missing fields are explicitly
+unavailable. Normal exits and requested stops remain identified as such.
+The dashboard reads the exit report and never infers a root cause from the
+last ordinary event. Rendering the report must not block the polling thread.
+
+Good events are a visible report matching the persisted incident evidence and
+an explicit unknown-cause display for external termination. Crash details show
+the exact saved report fields, including unavailable values, and offer copyable
+evidence paths. A recovered earlier failure is labeled recovered and never
+presented as the cause of a later exit. Bad events include claiming a proven
+cause from a preceding symptom, hiding a failed dump, displaying a reconstructed
+summary instead of the saved report, and uncopyable evidence paths. Acceptance
+requires a controlled crash report and a visible Windows dashboard review,
+plus formatter tests for missing evidence.
+
+Decision 2026-12-20, issue issue-7508a39c4d54, context ctx-b8897aa79f21.
+Use the existing exit report and a separate details window to keep the
+dashboard compact while making evidence available for people and agents.
+
+Decision 2026-12-20, issue issue-7508a39c4d54 (user additions): Crash details
+must show the exact saved report fields (including unavailable values), expose
+copyable evidence paths, and label a recovered earlier failure as not the exit
+cause. The details control is bound to the newest persisted exit report even
+when the visible queue panel does not re-render.
+
+
+Decision log 2026-12-20, issue-2791810bc8df, context ctx-871d244ed309:
+The build queue card must expose the actual build phase, elapsed clocks, last
+completion, heartbeat age, request/attempt IDs and published generation
+separately so a fresh heartbeat with stalled completions or a recovered orphan
+attempt is visible without guessing. Tests in test_dashboard_build_state.py
+cover stale frozen clocks, explicit unknown values, in-flight capacity
+warnings, request/attempt identity and published generation.

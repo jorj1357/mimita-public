@@ -507,10 +507,13 @@ def _startup_timeout(default: float) -> float:
 
 def _wait_event(journal: Path, event_name: str, pid: int, timeout: float,
                 *, role: str = "", field: str = "", value=None,
-                process: subprocess.Popen | None = None) -> dict | None:
+                process: subprocess.Popen | None = None,
+                peer: subprocess.Popen | None = None) -> dict | None:
     deadline = time.monotonic() + timeout
     offset = 0
     while time.monotonic() < deadline:
+        if any(p is not None and p.poll() is not None for p in (process, peer)):
+            return None
         try:
             with journal.open("rb") as stream:
                 stream.seek(offset)
@@ -537,6 +540,60 @@ def _wait_event(journal: Path, event_name: str, pid: int, timeout: float,
             return None
         time.sleep(0.1)
     return None
+
+
+def _check_join_journal(journal: Path, pid: int) -> None:
+    with journal.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if record.get("pid") == pid and record.get("event") in (
+                    "process.crash", "network.client.join.rejected",
+                    "network.server.join.rejected"):
+                raise RuntimeError(
+                    f"join integrity failed: {record['event']}; journal={journal}"
+                )
+
+
+def _require_join_integrity(layout, server: subprocess.Popen,
+                            client: subprocess.Popen) -> dict:
+    """Require real session evidence from both processes before reporting online."""
+    stages = (
+        ("server", "network.server.map.ready_received"),
+        ("server", "network.server.spawn.assigned"),
+        ("client", "network.client.join.accepted"),
+        ("client", "network.client.map.ready_sent"),
+        ("client", "network.client.spawn.applied"),
+        ("client", "network.client.snapshot.applied"),
+    )
+    evidence = {}
+    for role, name in stages:
+        process, peer, journal = (
+            (server, client, layout.server_journal) if role == "server"
+            else (client, server, layout.client_journal)
+        )
+        record = _wait_event(journal, name, process.pid, _startup_timeout(45.0),
+                             process=process, peer=peer)
+        if record is None:
+            raise RuntimeError(
+                f"join integrity failed: missing {name}; "
+                f"server_exit={server.poll()} client_exit={client.poll()}; "
+                f"journal={journal}"
+            )
+        evidence[name] = {"pid": process.pid, "seq": record.get("seq"),
+                          "journal": str(journal)}
+    _check_join_journal(layout.server_journal, server.pid)
+    _check_join_journal(layout.client_journal, client.pid)
+    if server.poll() is not None or client.poll() is not None:
+        raise RuntimeError("join integrity failed: process exited before verdict")
+    return evidence
+
+
+def _exit_description(process: subprocess.Popen) -> str:
+    code = process.poll()
+    return "running" if code is None else f"{code} (0x{code & 0xffffffff:08X})"
 
 
 def _scan_server_health(journal: Path, offset: int, state: dict) -> int:
@@ -686,6 +743,12 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         build_id, game_generation, agent)
     profile = _profile(profile_name)
     mode = _launch_mode(launch_mode_id)
+    if (profile.get("require_join_integrity") and
+            str(profile.get("launch_mode")) != str(launch_mode_id)):
+        raise RuntimeError(
+            f"join regression requires launch mode {profile.get('launch_mode')}, "
+            f"got {launch_mode_id}"
+        )
     mode_env = mode.get("env") or {}
     if scenario_seed is not None:
         if int(scenario_seed) < 0 or int(scenario_seed) > 0xFFFFFFFF:
@@ -843,7 +906,10 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                       "isolated test server process created")
         if _wait_event(layout.server_journal, "logger.started", server.pid, _startup_timeout(25.0),
                        role="server", process=server) is None:
-            raise RuntimeError(f"test server {server.pid} did not report logger.started")
+            raise RuntimeError(
+                f"test server {server.pid} did not report logger.started; "
+                f"exit={_exit_description(server)}; journal={layout.server_journal}"
+            )
         server_logger_started = True
         if _wait_event(layout.server_journal, "module.host.started", server.pid, _startup_timeout(30.0)) is None:
             raise RuntimeError("test server did not report module.host.started")
@@ -858,10 +924,13 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                 f"test server did not run gameplay policy generation {expected_generation}"
             )
         ready = _wait_event(layout.server_journal, "network.server.local-gameplay-ready",
-                            server.pid, _startup_timeout(180.0))
+                            server.pid, _startup_timeout(180.0), process=server)
         port = int(((ready or {}).get("fields") or {}).get("port") or 0)
         if not port:
-            raise RuntimeError(f"test server {server.pid} did not publish a local gameplay port")
+            raise RuntimeError(
+                f"test server {server.pid} did not publish a local gameplay port; "
+                f"exit={_exit_description(server)}; journal={layout.server_journal}"
+            )
         room_code = room_file.read_text(encoding="utf-8").strip() if room_file.is_file() else ""
         server_info.update({"state": "online", "bind": f"127.0.0.1:{port}",
                             "local_port": port, "room_code": room_code})
@@ -966,8 +1035,12 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                 raise RuntimeError(
                     "test client game command reader did not open precreated queue")
         if _wait_event(layout.client_journal, "network.connection-state.changed",
-                       client.pid, _startup_timeout(45.0), field="to", value="Connected") is None:
+                       client.pid, _startup_timeout(45.0), field="to", value="Connected",
+                       process=client, peer=server) is None:
             raise RuntimeError(f"test client {client.pid} did not connect to {port}")
+        if profile.get("require_join_integrity", False):
+            manifest["join_integrity"] = _require_join_integrity(layout, server, client)
+            write_run_manifest(layout, manifest)
         if profile.get("require_mode_start", True):
             active = _wait_mode_active(
                 layout.client_journal, layout.server_journal,

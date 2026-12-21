@@ -1872,3 +1872,120 @@ are in the linked record; no new runtime acceptance is claimed.
   run, a stationary template NPC logs `anim.override.loaded`, `anim.override.applied`
   and `anim.npc.ticklocked` for the authored idle clip both before and after
   fresh-process reopen. Context: `issue-565902eed8a7`; slice 6 proof scenario.
+
+## Object insertion and continuous simulation decision (2026-12-20)
+
+Issue `issue-1fde7fee00b1` requests a searchable Add Object menu, opened by
+click or 15 client ticks of hover. Group entries alphabetically by category.
+Attachments are selectable transform points in the object hierarchy. Objects
+can have many children, including nested values. F focuses the selected point.
+Rope endpoints reference attachments and physical parts own anchoring.
+
+Play and Pause control the same authoritative world while the editor remains
+usable. Pause holds the simulation at its current tick and permits editing,
+camera movement, communication and saving. Resume continues from that state.
+The existing freeze flag needs verification against this contract. GUI and
+command callers share validated operations and undo. See the linked issue and
+[implementation plan](../../handoffs/2026-12-20-map-editor-objects-play-materials.md)
+for required evidence and remaining work.
+
+### R-MAP-EDITOR-OBJECT-01 — Typed object tree and Add Object registry
+
+- Owner: `MapConfigRegistry` attachments/ropes arrays, `MapEditor::createAuthoredChild`,
+  reparent/unparent/transform, and the shared `editor` request bridge.
+- Schema: every child has a stable `id`, `type`, `parent_kind`, `parent_id`,
+  `local_position` (metres), `local_rotation` (degrees), `local_scale`
+  (unitless) and optional `value`. Supported registry entries are Constraints
+  (`Attachment`, `Rope`, `Spring`, `Rod`, `Weld`, `Motor`), GUI (`ScreenGui`,
+  `Frame`, `Label`, `Button`) and Utilities (`Script`, `Tag`, `BoolValue`,
+  `IntValue`, `StringValue`). Entries are ordered by group then type.
+- Parenting rejects missing parents, duplicate IDs and parent cycles without
+  partial mutation. Any object may have many children; nested attachments and
+  typed values persist in the existing `attachments` map section.
+- Add Object opens instantly on click or after 15 consecutive client ticks
+  hovering the arrow; leaving resets the timer. Search is case-insensitive and
+  searches group and type names.
+- Good events: `map-editor.object.spawned`, `map-editor.add_object.opened`,
+  `map-editor.add_object.search`, `map-editor.add_object.result`,
+  `map-editor.transform.committed`, `map-editor.camera.focus`.
+- Bad events: unknown child type, duplicate id, missing parent, parent cycle;
+  each returns a structured reason and changes no record.
+
+### R-MAP-EDITOR-SIM-01 Play/Pause and authoritative pause gate
+
+- Owner: `MapEditor::setSimulationPaused` and the shared
+  `MimitaEditor::simulationPaused()` gate consumed by the physical entity fixed
+  step. Pause skips physical body/constraint integration and keeps transport,
+  editor input, camera, selection, chat, saves and file transfer running.
+- Rope endpoints are attachment or block IDs. Constraint anchors are resolved
+  from attachment local frames; unanchored authored blocks of box or sphere
+  shape enter the existing physical entity owner. Runtime sync preserves
+  surviving bodies and their pose/velocity across unrelated edits.
+- Good events: `map-editor.simulation.paused`, `map-editor.simulation.playing`,
+  `editor.runtime.spawned`, `editor.rope.sample` with `simulation_paused`.
+- Bad events: `invalid_rope_endpoints`, `rope_endpoint_not_found`,
+  `invalid_rope_length`, `parent_cycle`; no body or constraint is changed.
+
+### R-MAP-EDITOR-MATERIAL-01 Material properties and surface footsteps
+
+- Block material properties include `density` (kg/m^3), optional explicit
+  `mass` (kg), `friction` (raw solver coefficient) and `restitution`
+  (bounciness, raw solver coefficient), persisted per authored block. Material
+  presets and surface sound mapping live in `config/materials.json`.
+- One shared surface selector (`playSurfaceFootstep`) is used by local players,
+  remote players and NPCs. Walking on the actual supporting authored block
+  resolves its material surface and plays the configured asset once, falling
+  back to the generic walk set for unknown surfaces. Emits one
+  `surface.sound.played` event per step.
+- Decision log (2026-12-20, issue `issue-1fde7fee00b1`): use the shared
+  `ConstraintSystem` rope and physical entity owner rather than a visual rope;
+  keep pause inside the existing physical fixed step gate so chat, networking
+  and editor remain alive. Persist editor child nodes in the existing
+  `attachments` array for backward compatibility. Falsifier: a 20 m rope fails
+  to constrain a falling box, a paused body changes position across ticks, an
+  edit clears unrelated physics pose, or a footstep selects a sound other than
+  the supporting material mapping.
+
+### R-MAP-EDITOR-TEXTURE-01 — Multi-selection assignment
+
+Picking a texture in the material picker applies it to every selected compatible block and chunk part. Other selected object kinds remain unchanged. The operation is one undo step and updates the rendered map. The existing surface-applied event identifies each changed target.
+
+Decision log (2026-12-21, ctx-150699c731c0, issue-238ddda80522): apply the picked texture to all selected compatible objects so creators can change their appearance together. Falsifier: any selected compatible object keeps its previous texture, an unselected object changes, or undo fails to restore the previous values.
+
+### R-MAP-EDITOR-SPAWN-01 — Spawn enabled property
+
+Each authored spawnpoint and chunk spawn has its own persisted Enabled property. The inspector can change it on selected objects. Disabled points remain selectable in the outliner and are excluded from spawn and respawn candidates. Existing actors remain where they are. Use the same authored spawnpoint for initial spawn and respawn.
+
+Decision log (2026-12-21, ctx-86fdc3ae7994, issue-7425e50880e8): make availability an individual object property so creators can leave only the desired locations enabled. Proof requires disabling one of two points, spawning and respawning at the remaining point, then saving and reopening with the same flags.
+
+For whole-object material assignment, clear the selected object's per-face material overrides so all faces show the chosen material. Per-face editing remains available separately.
+
+Evidence for R-MAP-EDITOR-SPAWN-01 uses `map-editor.object.enabled` with map_id, kind, id, enabled and revision. The next spawn must use an enabled eligible point. A disabled point must never be selected.
+
+The mapeditor commands selection_material <material> and selection_enabled <0|1> use the same selection setters as the inspector. They allow live editor workflows and journal verification of multi-selection and enabled state.
+### R-MAP-EDITOR-ACTOR-01 — Select and inspect live actors
+
+The map editor lists live NPCs and locally available player actors as objects.
+Clicking an actor in the outliner or its visible body in the viewport selects
+that actor. The inspector provides expandable identity, health, limbs, and
+inventory sections. Values come from the actor's current local state. Show
+unavailable data explicitly when the client has no authoritative value.
+
+Live actor inspection is read-only. Selection follows actor identity, never a
+pointer into a changing collection. Remove a selection when its actor leaves.
+Inspection must not save transient actors into the map or modify simulation.
+Authored NPC presets remain separate from live instances.
+
+The existing map editor owns selection and outliner rendering. The NPC system,
+player state and shared actor body state own the displayed values. Reuse these
+owners without introducing a second actor model.
+
+Good evidence includes an actor selection and a refreshed inspector for the same
+identity. Bad evidence includes a stale selection resolving to another actor,
+an unavailable value displayed as real, or a map save containing a live actor.
+The runtime check must cover selection, expansion and removal after despawn.
+
+Decision log (2026-12-21, context `ctx-6f974a1a9025`, issue
+`issue-1dda9a0f7b11`). Expose live actors in the existing editor as read-only
+objects. This keeps runtime lifetimes separate from saved map data. The user
+requested selectable actors and expandable information.

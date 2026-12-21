@@ -58,6 +58,8 @@ const char* typeName(ConstraintType type)
         case ConstraintType::Point: return "point";
         case ConstraintType::Hinge: return "hinge";
         case ConstraintType::Slider: return "slider";
+        case ConstraintType::Spring: return "spring";
+        case ConstraintType::Rope: return "rope";
     }
     return "unknown";
 }
@@ -77,6 +79,11 @@ bool parseType(const std::string& text, ConstraintType& out)
     if (text == "slider" || text == "spring")
     {
         out = ConstraintType::Slider;
+        return true;
+    }
+    if (text == "rope")
+    {
+        out = ConstraintType::Rope;
         return true;
     }
     return false;

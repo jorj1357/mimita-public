@@ -1,0 +1,437 @@
+{
+  "schema_version": 1,
+  "bomb_sites": [],
+  "bomb": {
+    "plant_seconds": 3.0,
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0
+  },
+  "entities": [
+    {
+      "id": "spawn_player",
+      "name": "Player Spawn",
+      "type": "spawnpoint",
+      "position": [
+        0,
+        -12,
+        2
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "yaw": 0,
+      "radius": 1,
+      "enabled": true,
+      "visible": true,
+      "tag": "player_spawn"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "floor_main",
+      "name": "Large Floor",
+      "shape": "box",
+      "position": [
+        0,
+        0,
+        0.25
+      ],
+      "size": [
+        80,
+        80,
+        0.5
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.62,
+        0.7,
+        0.55,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "block_small",
+      "name": "Small Block",
+      "shape": "box",
+      "position": [
+        -6,
+        0,
+        1.5
+      ],
+      "size": [
+        4,
+        3,
+        2
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.95,
+        0.55,
+        0.2,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "block_tall",
+      "name": "Tall Block",
+      "shape": "box",
+      "position": [
+        -1,
+        2,
+        3.5
+      ],
+      "size": [
+        2,
+        2,
+        6
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.3,
+        0.6,
+        0.95,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "block_rotated",
+      "name": "Rotated Block",
+      "shape": "box",
+      "position": [
+        5,
+        2,
+        2.0
+      ],
+      "size": [
+        5,
+        2,
+        3
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        30
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.85,
+        0.35,
+        0.35,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "block_vertex_target",
+      "name": "Vertex Target Block",
+      "shape": "box",
+      "position": [
+        8,
+        -2,
+        1.5
+      ],
+      "size": [
+        2,
+        2,
+        2
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.45,
+        0.85,
+        0.45,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "block_vertex_source",
+      "name": "Vertex Source Block",
+      "shape": "box",
+      "position": [
+        -8,
+        -3,
+        1.5
+      ],
+      "size": [
+        3,
+        2,
+        2
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.8,
+        0.5,
+        0.9,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    }
+  ],
+  "vehicles": [],
+  "glb_objects": [],
+  "chunks": [],
+  "attachments": [],
+  "generation_zones": [],
+  "npc_presets": [],
+  "weapon_overrides": [],
+  "interactions": [],
+  "arena": {
+    "goals": []
+  },
+  "payload": {
+    "has_cart_origin": false,
+    "route": []
+  },
+  "environment": {
+    "present": true,
+    "ambient_color": [
+      1,
+      1,
+      1
+    ],
+    "ambient_intensity": 1.0,
+    "daynight_enabled": false,
+    "start_hour": 12.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "night_intensity": 0.25,
+    "fog_enabled": false,
+    "fog_color": [
+      0.7,
+      0.8,
+      1.0
+    ],
+    "fog_density": 0.002,
+    "fog_density_mode": false,
+    "fog_start_m": 80.0,
+    "fog_end_m": 600.0,
+    "skybox_enabled": true,
+    "skybox_folder": "blue",
+    "rain_enabled": false
+  },
+  "world_mode": "static",
+  "generate_whole_world": false
+}

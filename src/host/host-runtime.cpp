@@ -248,6 +248,21 @@ void hostLogEvent(void*, std::int32_t category, std::int32_t level,
                   const char* reason, std::uint32_t tick, const char* fieldsJson,
                   const char* sourceFile, std::int32_t sourceLine,
                   const char* functionName) {
+    // R-CRASH-EVIDENCE-01: mirror only the bounded subsystem label from
+    // existing game breadcrumbs. The free-form message can contain paths or
+    // user data, so never copy it into the resident crash ring.
+    constexpr const char* prefix = "crash-breadcrumb ";
+    constexpr std::size_t prefixLength = 17;
+    if (eventName && std::strcmp(eventName, "log.formatted") == 0 && reason &&
+        std::strncmp(reason, prefix, prefixLength) == 0) {
+        const char* label = reason + prefixLength;
+        std::size_t length = 0;
+        while (length < 48 && ((label[length] >= 'a' && label[length] <= 'z') ||
+               (label[length] >= '0' && label[length] <= '9') ||
+               label[length] == '-')) ++length;
+        if (length && label[length] == ':')
+            recordCrashBreadcrumb("game-operation", "%.*s", static_cast<int>(length), label);
+    }
     // The game generation already serialized fields to JSON; enqueue the raw
     // record for the resident logger worker so parse/envelope/quota/journal
     // work does not run on the fixed-tick or render thread.
@@ -2429,24 +2444,51 @@ HostResult HostRuntime::driveRender(void* renderContext) {
     HostResult result = HostResult::InternalError;
     const char* failureType = "returned_status";
     std::string failureMessage;
+    static thread_local std::uint64_t failureCount = 0;
+    static thread_local std::chrono::steady_clock::time_point failureStarted{};
+    static thread_local std::chrono::steady_clock::time_point lastFailureSummary{};
+    char catchSiteStack[2048] = "";
+    bool catchSiteCaptured = false;
     try {
         result = api->render(renderContext);
     } catch (const std::exception& error) {
         result = HostResult::InternalError;
         failureType = "std::exception";
         failureMessage = error.what();
+        // R-CRASH-EVIDENCE-01: this is the catch-site stack. The throw site
+        // has already unwound and is not recoverable here.
+        if (failureCount == 0) {
+            try {
+                catchSiteCaptured = captureCurrentThreadStackTrace(
+                    catchSiteStack, sizeof(catchSiteStack));
+            } catch (...) {
+                catchSiteCaptured = false;
+            }
+        }
     } catch (...) {
         result = HostResult::InternalError;
         failureType = "unknown_exception";
         failureMessage = "non-standard exception escaped game render";
+        if (failureCount == 0) {
+            try {
+                catchSiteCaptured = captureCurrentThreadStackTrace(
+                    catchSiteStack, sizeof(catchSiteStack));
+            } catch (...) {
+                catchSiteCaptured = false;
+            }
+        }
     }
     barrier_.leave();
-    static thread_local std::uint64_t failureCount = 0;
-    static thread_local std::chrono::steady_clock::time_point failureStarted{};
-    static thread_local std::chrono::steady_clock::time_point lastFailureSummary{};
     if (result != HostResult::Ok) {
         const auto now = std::chrono::steady_clock::now();
-        if (failureCount == 0) failureStarted = now;
+        if (failureCount == 0) {
+            failureStarted = now;
+            // R-CRASH-EVIDENCE-01: retain the first failure in the resident
+            // breadcrumb ring. The game exception has already unwound here.
+            recordCrashBreadcrumb("host-render", "generation=%llu result=%d type=%s",
+                static_cast<unsigned long long>(generation), static_cast<int>(result),
+                failureType);
+        }
         ++failureCount;
         const bool report = failureCount == 1 ||
             now - lastFailureSummary >= std::chrono::seconds(5);
@@ -2469,6 +2511,8 @@ HostResult HostRuntime::driveRender(void* renderContext) {
                                {"failure_count", failureCount},
                                {"failure_duration_ms", std::chrono::duration<double, std::milli>(
                                    now - failureStarted).count()},
+                               {"catch_site_stack", catchSiteStack},
+                               {"stack_kind", catchSiteCaptured ? "catch_site" : "unavailable"},
                                {"summary", failureCount > 1}});
         }
     } else if (failureCount > 0) {
@@ -2495,6 +2539,24 @@ void HostRuntime::installInputCallbacks(GLFWwindow* window) {
 }
 
 void HostRuntime::enqueueInput(const GameInputEventV1& event) {
+    // R-CRASH-EVIDENCE-01: keep input transitions in the resident crash ring.
+    // Character events, drop paths and printable key codes can reveal text.
+    if (event.kind == GameInputKind::Key) {
+        if (event.key >= 32 && event.key <= 126)
+            recordCrashBreadcrumb("input-key", "printable action=%d mods=%d",
+                event.action, event.mods);
+        else
+            recordCrashBreadcrumb("input-key", "key=%d action=%d mods=%d",
+                event.key, event.action, event.mods);
+    } else if (event.kind == GameInputKind::MouseButton) {
+        recordCrashBreadcrumb("input-mouse", "button=%d action=%d mods=%d",
+            event.key, event.action, event.mods);
+    } else if (event.kind == GameInputKind::Scroll) {
+        recordCrashBreadcrumb("input-scroll", "x=%.2f y=%.2f",
+            event.scrollX, event.scrollY);
+    } else if (event.kind == GameInputKind::Drop) {
+        recordCrashBreadcrumb("input-drop", "count=%u", event.pathCount);
+    }
     std::lock_guard<std::mutex> lock(inputMutex_);
     // Mouse movement is high-frequency. Keep only the newest cursor position
     // between dispatches; key/button events must remain ordered.

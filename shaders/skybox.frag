@@ -12,6 +12,7 @@ uniform vec2  uFaceUVOffset[6];
 
 uniform float uGlobalHue;
 uniform vec2  uGlobalScale;
+uniform vec2  uGlobalUVOffset;
 
 out vec4 FragColor;
 
@@ -43,19 +44,30 @@ int faceIndex(vec3 dir) {
 }
 
 // Apply per-face animated stretch to UVW
-vec3 stretchUVW(vec3 dir, vec2 stretch, vec2 offset) {
-    // Stretch is applied per axis (breathe effect), offset scrolls the texture
-    return dir * vec3(1.0 / max(stretch.x, 0.01), 1.0 / max(stretch.y, 0.01), 1.0)
-         + vec3(offset, 0.0);
+vec3 faceDirection(vec3 d, int face, vec2 scale, vec2 offset) {
+    float major = max(max(abs(d.x), abs(d.y)), abs(d.z));
+    vec2 st;
+    if (face == 0) st = vec2(-d.z, -d.y);
+    else if (face == 1) st = vec2(d.z, -d.y);
+    else if (face == 2) st = vec2(d.x, d.z);
+    else if (face == 3) st = vec2(d.x, -d.z);
+    else if (face == 4) st = vec2(d.x, -d.y);
+    else st = vec2(-d.x, -d.y);
+    vec2 uv = st / max(major, 0.00001) * 0.5 + 0.5;
+    st = fract((uv - 0.5) * scale + 0.5 + offset) * 2.0 - 1.0;
+    if (face == 0) return vec3(1.0, -st.y, -st.x);
+    if (face == 1) return vec3(-1.0, -st.y, st.x);
+    if (face == 2) return vec3(st.x, 1.0, st.y);
+    if (face == 3) return vec3(st.x, -1.0, -st.y);
+    if (face == 4) return vec3(st.x, -st.y, 1.0);
+    return vec3(-st.x, -st.y, -1.0);
 }
 
 void main() {
     vec3 dir = normalize(vUVW);
-    dir.x *= uGlobalScale.x;
-    dir.y *= uGlobalScale.y;
-
     int fi = faceIndex(dir);
-    vec3 stretched = stretchUVW(dir, uFaceStretch[fi], uFaceUVOffset[fi]);
+    vec3 stretched = faceDirection(dir, fi,
+        uGlobalScale / max(uFaceStretch[fi], vec2(0.01)), uFaceUVOffset[fi] + uGlobalUVOffset);
 
     vec4 texColor = texture(uCubeMap, stretched);
 

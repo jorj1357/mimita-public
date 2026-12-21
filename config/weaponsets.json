@@ -369,6 +369,13 @@
         "spyknife",
         "nothing"
       ]
+    },
+    {
+      "id": 38,
+      "key": "ffatest",
+      "name": "FFA Test",
+      "description": "ffatest sniper and rifle presets.",
+      "weapons": ["ffatest_sniper", "ffatest_rifle", "nothing"]
     }
   ]
 }

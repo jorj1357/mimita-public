@@ -14,7 +14,8 @@
     "melee": {
       "animation_only": true,
       "arm_ragdoll": {
-        "enabled": true,
+        // "enabled": true,
+        "enabled": false,
         "extend_strength": 500.0,
         "extend_max_speed": 253.0,
         "max_stretch": 0.25,
@@ -45,8 +46,11 @@
           "double_click_action": "slash_two",
           "animation_clip_id": "mimita_sizing_6_attack1slash_001",
           "weapon_pose": {
-            "rotation_degrees": [0.0, 0.0, 40.0],
+            // "rotation_degrees": [0.0, 0.0, 40.0],
+            // "rotation_degrees": [0.0, 0.0, 90.0],
+            "rotation_degrees": [30.0, 70.0, 0.0],
             "offset": [0.0, 0.0, 0.0]
+            // "offset": [0.0, 0.0, 2.0]
           },
           "hitboxes": [],
           "impulses": [
@@ -66,8 +70,10 @@
           },
           "animation_clip_id": "mimita_sizing_6_attack2lunge_001",
           "weapon_pose": {
-            "rotation_degrees": [0.0, 0.0, 0.0],
+            // "rotation_degrees": [0.0, 0.0, 0.0],
+            "rotation_degrees": [0.0, 50.0, 50.0],
             "offset": [0.0, 0.0, 0.0]
+            // "offset": [0.0, 0.0, 2.0]
           },
           "contact_damage_multiplier": 2.0,
           "hitboxes": [],
@@ -120,13 +126,18 @@
     "bladeLength": 4.5,
     "shootPoseTime": 0.18,
     "equipPoseTime": 0.2,
-    "contactMinDamage": 1.0,
-    "contactMaxDamage": 35.0,
+    // "contactMinDamage": 1.0,
+    "contactMinDamage": 10.0,
+    // "contactMaxDamage": 35.0,
+    "contactMaxDamage": 45.0,
     "contactMinKnockback": 0.5,
     "contactMaxKnockback": 40.0,
     "contactMaxForceSpeed": 22.0,
-    "contactBladeRadius": 0.08,
-    "contactRadiusScale": 1.2,
+    // "contactBladeRadius": 0.08,
+    // "contactBladeRadius": 1.08,
+    "contactBladeRadius": 3.08,
+    // "contactRadiusScale": 1.2,
+    "contactRadiusScale": 2.2,
     "contactMinVolume": 0.1,
     "contactMaxVolume": 1.0,
     "contactMinPitch": 0.5,

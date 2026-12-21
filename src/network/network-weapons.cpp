@@ -54,6 +54,11 @@ uint8_t networkWeaponTypeForDefinition(const WeaponDefinition& definition)
     // R-PROJECTILE-VARIANTS-01: projectile firearms share direct-hit routing.
     if (definition.behaviorType == WeaponBehaviorType::Projectile)
         return NETWORK_WEAPON_PROJECTILE_RIFLE;
+    // JSON-defined hitscan weapons (for example ffatest_sniper/ffatest_rifle)
+    // use the same direct-hit routing family as revolver/rifle hitscan.
+    if (definition.behaviorType == WeaponBehaviorType::Hitscan ||
+        definition.executionType == WeaponExecutionType::Hitscan)
+        return NETWORK_WEAPON_REVOLVER;
     if (definition.id == "bloodtest_bat")
         return NETWORK_WEAPON_SWORDSWORD;
     return NETWORK_WEAPON_NONE;

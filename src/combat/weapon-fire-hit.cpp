@@ -22,6 +22,7 @@
 #include "combat/pellet-pattern.h"
 #include "combat/weapon-audio.h"
 #include "combat/shot-profiler.h"
+#include "config/gameplay-config.h"
 #include "config/networking-config.h"
 #include "debug/debug-log.h"
 #include "devtools/terminal.h"
@@ -38,7 +39,14 @@ extern int gGlobalTick;
 namespace WeaponFire {
 
 namespace {
+
 bool gDebugWeapon = false;
+
+glm::vec3 effectiveHitscanOrigin(const Camera& camera, const glm::vec3& muzzlePos)
+{
+    return GameplayConfig::instance().aimOrigin() == GameplayAimOrigin::Camera
+        ? camera.pos : muzzlePos;
+}
 
 float hitscanMaxRange(const WeaponDefinition& def)
 {
@@ -79,11 +87,12 @@ RevolverShotResult tryFireHitscan(
 {
     RevolverShotResult result;
 
+    const glm::vec3 shotOrigin = effectiveHitscanOrigin(camera, muzzlePos);
     WeaponAudio::playShootSound(def, muzzlePos);
     result.fired = true;
-    result.start = muzzlePos;
+    result.start = shotOrigin;
 
-    AimSolution aim = computeAim(camera, world, npcs, muzzlePos, muzzleDir, remotePlayers, remoteNpcs);
+    AimSolution aim = computeAim(camera, world, npcs, shotOrigin, muzzleDir, remotePlayers, remoteNpcs);
     logAimDebug("hitscan", camera, aim);
     glm::vec3 shotDirection = aim.direction;
 
@@ -97,7 +106,7 @@ RevolverShotResult tryFireHitscan(
     constexpr float MAX_SHOT_DISTANCE = 100.0f;
 
     // Push ray origin forward to prevent starting inside geometry
-    glm::vec3 rayOrigin = muzzlePos + shotDirection * 0.01f;
+    glm::vec3 rayOrigin = shotOrigin + shotDirection * 0.01f;
 
     Debug::log(Debug::Category::Weapons,
         "[BEAM] weapon=%s hitscan=true beamThickness=%.2f collisionType=%s\n",
@@ -172,9 +181,9 @@ RevolverShotResult tryFireHitscan(
 
     ReplayEffectEvent gunshotEvent;
     gunshotEvent.type = "gunshot";
-    gunshotEvent.position = muzzlePos;
+    gunshotEvent.position = shotOrigin;
     gunshotEvent.direction = shotDirection;
-    gunshotEvent.from = muzzlePos;
+    gunshotEvent.from = shotOrigin;
     gunshotEvent.to = result.end;
     gunshotEvent.sourceActorId = shooter.username;
     gunshotEvent.assetId = def.id;
@@ -183,10 +192,10 @@ RevolverShotResult tryFireHitscan(
 
     EffectPartSystem::instance().spawnMuzzleFlash(muzzlePos, shooter.username, shooter.sizeScale, def.id);
     EffectPartSystem::instance().spawnTracer(
-        muzzlePos, hitscanTracerEnd(def, muzzlePos, shotDirection, result.end),
+        shotOrigin, hitscanTracerEnd(def, shotOrigin, shotDirection, result.end),
         shooter.username, shooter.sizeScale, def.id);
     if (victim) {
-        processNpcHit(result, def, *victim, hitPart, hitNormal, result.end, shotDirection, nearest, shooter, npcs, muzzlePos, shotDirection);
+        processNpcHit(result, def, *victim, hitPart, hitNormal, result.end, shotDirection, nearest, shooter, npcs, shotOrigin, shotDirection);
     } else if (remoteVictim) {
         processRemotePlayerHit(result, def, hitPart, hitNormal, result.end, shotDirection, nearest, shooter, remoteTargetId, remoteVictim);
     } else if (remoteNpcTargetId) {
@@ -306,6 +315,7 @@ void fireMultiPellet(
     shotProf.totalPellets = std::min(
         MAX_PELLETS_PER_BLAST, std::max(1, def.pelletCount));
 
+    const glm::vec3 shotOrigin = effectiveHitscanOrigin(camera, muzzlePos);
     {
         auto ts = ShotProfiler::Scope(&shotProf.audioMs);
         WeaponAudio::playShootSound(def, muzzlePos);
@@ -320,7 +330,7 @@ void fireMultiPellet(
     glm::vec3 cameraAimNormal(0.0f, 0.0f, 1.0f);
     {
         auto ts = ShotProfiler::Scope(&shotProf.aimMs);
-        AimSolution aim = computeAim(camera, world, npcs, muzzlePos, muzzleDir, remotePlayers, remoteNpcs);
+        AimSolution aim = computeAim(camera, world, npcs, shotOrigin, muzzleDir, remotePlayers, remoteNpcs);
         logAimDebug("multi_pellet", camera, aim);
         baseDir = aim.direction;
         aimUsesCameraTarget = aim.usesCameraTarget;
@@ -352,7 +362,7 @@ void fireMultiPellet(
     int totalPellets = 0;
     float accumulatedDamage = 0.0f;
     constexpr float MAX_SHOT_DISTANCE = 100.0f;
-    glm::vec3 lastPelletEnd = muzzlePos + baseDir * MAX_SHOT_DISTANCE;
+    glm::vec3 lastPelletEnd = shotOrigin + baseDir * MAX_SHOT_DISTANCE;
     glm::vec3 lastHitNormal(0.0f);
     bool anyHitEntity = false;
     bool anyHitWorld = false;
@@ -379,7 +389,7 @@ void fireMultiPellet(
             {
                 auto tc = ShotProfiler::Scope(&shotProf.worldCollisionMs);
                 shotProf.collisionCalls++;
-                glm::vec3 pelletOrigin = muzzlePos + pelletDir * 0.01f;
+                glm::vec3 pelletOrigin = shotOrigin + pelletDir * 0.01f;
                 BeamCollisionResult pelletBeam = collideBeam(
                     pelletOrigin, pelletDir, MAX_SHOT_DISTANCE, def.beamThickness,
                     world, &npcs, remotePlayers, nullptr,
@@ -405,7 +415,7 @@ void fireMultiPellet(
                 {
                     auto tt = ShotProfiler::Scope(&shotProf.tracerMs);
                     EffectPartSystem::instance().spawnTracer(
-                        muzzlePos, hitscanTracerEnd(def, muzzlePos, pelletDir, pelletEnd),
+                        shotOrigin, hitscanTracerEnd(def, shotOrigin, pelletDir, pelletEnd),
                         shooter.username, shooter.sizeScale, def.id);
                     shotProf.tracersSpawned++;
                 }
@@ -413,7 +423,7 @@ void fireMultiPellet(
                 if (pelletVictim) {
                     shotProf.npcHits++;
                     auto td = ShotProfiler::Scope(&shotProf.damageMs);
-                    processMultiPelletNpcHit(outResult, def, *pelletVictim, pelletPart, pelletHitNml, pelletEnd, pelletDir, pelletNearest, shooter, npcs, muzzlePos, accumulatedDamage, anyHitEntity, lastTargetId, accumulatedKnockback, nearestPelletDist, lastPelletEnd, lastHitNormal);
+                    processMultiPelletNpcHit(outResult, def, *pelletVictim, pelletPart, pelletHitNml, pelletEnd, pelletDir, pelletNearest, shooter, npcs, shotOrigin, accumulatedDamage, anyHitEntity, lastTargetId, accumulatedKnockback, nearestPelletDist, lastPelletEnd, lastHitNormal);
                 } else if (pelletRemoteVictim) {
                     shotProf.npcHits++;
                     auto td = ShotProfiler::Scope(&shotProf.damageMs);
@@ -465,7 +475,7 @@ void fireMultiPellet(
 
     EffectPartSystem::instance().drainPendingWorldHits(6);
 
-    finalizeMultiPelletResult(outResult, muzzlePos, lastPelletEnd, lastHitNormal, accumulatedDamage, anyHitEntity, anyHitWorld, lastTargetId, accumulatedKnockback, totalPellets, def, shooter);
+    finalizeMultiPelletResult(outResult, shotOrigin, lastPelletEnd, lastHitNormal, accumulatedDamage, anyHitEntity, anyHitWorld, lastTargetId, accumulatedKnockback, totalPellets, def, shooter);
     outResult.direction = baseDir;
     printf("[SHOTGUN LOCAL RESULT] shotSerial=pending pelletCount=%d remotePlayersHit=%d "
            "remoteNpcPelletHits=%d "

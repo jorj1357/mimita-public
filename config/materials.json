@@ -3,6 +3,10 @@
     "default": {
       "id": "default",
       "density": 1000.0,
+      "friction": 0.6,
+      "restitution": 0.05,
+      "surface": "default",
+      "walk_sound": "",
       "strength": 100.0,
       "cutResistance": 1.0,
       "fractureThreshold": 250.0,
@@ -13,6 +17,10 @@
     "wood": {
       "id": "wood",
       "density": 700.0,
+      "friction": 0.55,
+      "restitution": 0.12,
+      "surface": "wood",
+      "walk_sound": "surfaces/woodplastic.mp3",
       "strength": 100.0,
       "cutResistance": 1.0,
       "fractureThreshold": 250.0,
@@ -23,6 +31,10 @@
     "steel": {
       "id": "steel",
       "density": 7800.0,
+      "friction": 0.35,
+      "restitution": 0.3,
+      "surface": "metal",
+      "walk_sound": "surfaces/metal.mp3",
       "strength": 500.0,
       "cutResistance": 3.0,
       "fractureThreshold": 1200.0,
@@ -33,6 +45,10 @@
     "concrete": {
       "id": "concrete",
       "density": 2400.0,
+      "friction": 0.7,
+      "restitution": 0.08,
+      "surface": "stone",
+      "walk_sound": "",
       "strength": 600.0,
       "cutResistance": 4.0,
       "fractureThreshold": 1800.0,
@@ -43,6 +59,10 @@
     "foundation": {
       "id": "foundation",
       "density": 1000000.0,
+      "friction": 0.8,
+      "restitution": 0.0,
+      "surface": "default",
+      "walk_sound": "",
       "strength": 1000000000.0,
       "cutResistance": 1000000.0,
       "cutThresholdJ": 1.0e16,
@@ -50,6 +70,33 @@
       "surfaceHardness": 1000000.0,
       "holeEnergyScale": 0.001,
       "maxCutRadius": 0.1
+    },
+    "grass": {
+      "id": "grass",
+      "density": 500.0,
+      "friction": 0.8,
+      "restitution": 0.05,
+      "surface": "grass",
+      "walk_sound": "surfaces/grass.mp3",
+      "strength": 50.0
+    },
+    "plastic": {
+      "id": "plastic",
+      "density": 950.0,
+      "friction": 0.5,
+      "restitution": 0.2,
+      "surface": "plastic",
+      "walk_sound": "surfaces/woodplastic.mp3",
+      "strength": 80.0
+    },
+    "metal": {
+      "id": "metal",
+      "density": 7800.0,
+      "friction": 0.35,
+      "restitution": 0.3,
+      "surface": "metal",
+      "walk_sound": "surfaces/metal.mp3",
+      "strength": 500.0
     }
   }
 }

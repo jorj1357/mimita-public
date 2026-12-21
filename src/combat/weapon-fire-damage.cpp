@@ -397,6 +397,7 @@ void processRemoteNpcHit(
         recordShotClaim(result, remoteNpcTargetId, totalDamage, 1, hitPart, hitEnd);
         result.hitEntity = true;
         result.bodyPart = hitPart;
+        result.damage = (float)totalDamage;
         result.end = hitEnd;
         result.targetId = remoteNpcTargetId;
         result.targetIsRemoteNpc = true;

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_v1",
+  "description": "Create the ffatest world project from the creation template, open it, and start Play Local; verify creation-owned mode loading, Luau NPC roster/loadouts, weapon presets, first-person/avatar policy and native FFA match setup.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1000},
+    {"id": "template", "command": "creator_template", "args": ["ffatest", "ffatest"], "delay_ms_after": 4500},
+    {"id": "open", "command": "worldproject", "args": ["open", "ffatest"], "delay_ms_after": 2500},
+    {"id": "play_local", "command": "mapeditor", "args": ["play_local", "ffatest"], "delay_ms_after": 14000},
+    {"id": "screenshot_play", "command": "screenshot_at_tick", "args": ["now", "ffatest_play"], "delay_ms_after": 1200}
+  ],
+  "assertions": [
+    {"id": "A-TEMPLATE", "type": "event_present", "event": "world-project.template.applied", "where": {"project_id": "ffatest", "template": "ffatest", "mode": "mode.json"}},
+    {"id": "A-PLAYTEST-START", "type": "event_present", "event": "map-editor.playtest.started", "where": {"project_id": "ffatest"}},
+    {"id": "A-CREATION-MODE-LOADED", "type": "event_present", "event": "gamemode.creation-mode.loaded", "where": {"mode": "ffatest", "loaded": true}},
+    {"id": "A-SERVER-POLICY", "type": "event_present", "event": "server.policy.configure", "where": {"mode": "ffatest"}},
+    {"id": "A-MODE-CONFIGURED", "type": "event_present", "event": "gamemode.match.configured", "where": {"mode": "ffatest", "goal_value": 20, "time_limit_seconds": 300, "time_limit_outcome": "stalemate", "countdown_seconds": 3, "intermission_seconds": 5, "results_seconds": 5, "weapon_set_id": 38}},
+    {"id": "A-LIFECYCLE-MANAGED", "type": "event_present", "event": "gamemode.lifecycle.classified", "where": {"mode": "ffatest", "managed_lifecycle": true, "win_condition": "free_for_all"}},
+    {"id": "A-ACTOR-SPAWN", "type": "event_count_at_least", "event": "luau.actor.spawn", "minimum": 7},
+    {"id": "A-WEAPON-GRANT", "type": "event_count_at_least", "event": "luau.player.weapon_grant", "minimum": 2},
+    {"id": "A-WEAPON-NO-REJECT", "type": "event_count_at_most", "event": "luau.player.weapon_rejected", "maximum": 0},
+    {"id": "A-NPC-MOVE-INPUT", "type": "event_count_at_least", "event": "luau.world.npc_move_input", "minimum": 7},
+    {"id": "A-NPC-AVATAR", "type": "event_present", "event": "npc.avatar.spawn-selection", "where": {"mode": "ffatest", "allowed": true}},
+    {"id": "A-AIM-ORIGIN", "type": "event_present", "event": "client.gamemode.presentation.applied", "where": {"mode": "ffatest", "aim_mode": "crosshair", "aim_origin": "camera", "effective_aim_mode": "crosshair", "effective_aim_origin": "camera"}},
+    {"id": "A-INTERMISSION", "type": "event_present", "event": "network.mode.start", "where": {"mode": "ffatest", "phase": 4}},
+    {"id": "A-COUNTDOWN", "type": "event_present", "event": "match.countdown.start", "where": {"mode": "ffatest", "countdown_seconds": 3}},
+    {"id": "A-GO", "type": "event_present", "event": "network.mode.start", "where": {"mode": "ffatest", "stage": "go", "phase": 7}},
+    {"id": "A-ACTIVE", "type": "event_present", "event": "network.mode.start", "where": {"mode": "ffatest", "stage": "active", "phase": 2}},
+    {"id": "A-TIME-LIMIT", "type": "event_present", "event": "gamemode.time_limit.start", "where": {"mode": "ffatest", "time_limit_seconds": 300}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

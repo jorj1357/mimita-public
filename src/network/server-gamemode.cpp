@@ -25,6 +25,7 @@
 #include <random>
 
 #include "luau/luau-script-host.h"
+#include "editor/creative-authoring.h"
 #include "vehicles/vehicle-script-capabilities.h"
 #include "gui/hud/world-labels.h"
 #include "network/packets.h"
@@ -64,6 +65,19 @@
 #include "hot-reload/module-host.h"
 
 namespace MimitaNet {
+
+// Creation-owned modes opt into the shared FFA lifecycle, scoring, and
+// results through win_condition = "free_for_all" instead of a hardcoded id.
+static bool isFreeForAllMatch(const ServerGamemodeState& d) {
+    return d.matchMode == "ffa" || d.winCondition == "free_for_all";
+}
+
+// Creation-owned FFA opts out of the global respawn launch impulse so the
+// authored map spawn is the actual starting position.
+static bool spawnImpulseEnabled(const ServerGamemodeState& d) {
+    return SpawnVelocityConfig::instance().enabled() &&
+           d.winCondition != "free_for_all";
+}
 
 // Area-effect tick (defined after the anonymous namespace).
 void serverAreaEffectTick(ServerGamemodeState& d,
@@ -1221,6 +1235,9 @@ void serverCommunitySetMode(const std::string& modeId)
     CommunityServerConfig& config = CommunityServerConfig::instance();
     if (config.modes().empty()) config.load();
     const CommunityMode* selectedMode = config.modeById(modeId);
+    // modeById falls back to the first menu entry; keep a creation-owned id
+    // intact when no exact community mode matches.
+    if (selectedMode && selectedMode->id != modeId) selectedMode = nullptr;
     state.communityMode = selectedMode ? selectedMode->id : modeId;
     state.communityScores.clear();
     state.communityTeams.clear();
@@ -1390,16 +1407,29 @@ void serverCommunityStartMatch(bool skipIntermission, const std::string& request
     // ── Look up the community mode and resolve its gamemode_id ───────
     const CommunityServerConfig& communityConfig = CommunityServerConfig::instance();
     const CommunityMode* cm = communityConfig.modeById(d.communityMode);
-    if (!cm) return;  // unknown mode — cannot start
-    d.communityMode = cm->id;
+    // modeById returns the first menu entry as a UI fallback; it is not an
+    // exact match for a creation-owned mode id.
+    if (cm && cm->id != d.communityMode) cm = nullptr;
+    std::string resolvedGamemodeId;
+    bool creationOwnedMode = false;
+    if (cm) {
+        d.communityMode = cm->id;
+        resolvedGamemodeId = cm->gamemodeId;
+    } else if (GamemodeRegistry::instance().has(d.communityMode)) {
+        // Creation-owned mode loaded from the project's working mode.json.
+        resolvedGamemodeId = d.communityMode;
+        creationOwnedMode = true;
+    } else {
+        return;  // unknown mode — cannot start
+    }
     // The community/map-only RPG path resolves its mode here, after
     // serverStartMode has already run.
-    if (d.communityMode == "rpg" || cm->gamemodeId == "rpg")
+    if (d.communityMode == "rpg" || resolvedGamemodeId == "rpg")
         enableRpgProfileSharingForCurrentWorld("community_mode_start");
 
     // Use gamemode_id to look up the actual gamemode config.
     // This bridges onlinemodes.json (community menu) to gamemodes/*.json (gameplay rules).
-    const std::string& resolvedGamemodeId = cm->gamemodeId;
+    // A creation-owned mode uses its own id directly.
 
     // Defer a live mode switch until the current mode has shown its results.
     if (!d.mapOnly && !d.matchMode.empty() && d.matchMode != resolvedGamemodeId &&
@@ -1411,7 +1441,7 @@ void serverCommunityStartMatch(bool skipIntermission, const std::string& request
         d.phase = DUEL_PHASE_RESULTS;
         d.phaseTimer = 5.0f;
         d.matchOver = true;
-        if (d.matchMode == "ffa") {
+        if (isFreeForAllMatch(d)) {
             int best = -1;
             for (const auto& kv : d.ffaKills)
                 if (kv.second > best) { best = kv.second; d.winnerPlayerId = kv.first; }
@@ -1832,6 +1862,14 @@ void serverCommunityStartMatch(bool skipIntermission, const std::string& request
     d.lastBroadcastTick = 0;
     d.stateBroadcastPending = true;
     d.rotateMaps = d.autoMapRotation;
+    if (creationOwnedMode) {
+        // A creation-owned mode owns its working map; never rotate away from it.
+        d.autoMapRotation = false;
+        d.rotateMaps = false;
+        d.nextMapRotationMs = 0;
+        d.mapPool.clear();
+        d.mapPool.push_back(d.mapId);
+    }
     d.ffaKills.clear();
     d.ffaDeaths.clear();
     d.matchTeams.clear();
@@ -2192,7 +2230,7 @@ void broadcastDuelState(SOCKET sock,
                   d.ztMusicTrack.c_str());
 
     // FFA and generic first-to-score top-3 leaderboard.
-    if (d.matchMode == "ffa" || d.winCondition == "first_to_score") {
+    if (isFreeForAllMatch(d) || d.winCondition == "first_to_score") {
         // Sort players by kills descending
         std::vector<std::pair<uint32_t, int>> sorted;
         for (const auto& kv : d.ffaKills)
@@ -3043,7 +3081,7 @@ void applyLiveJoinIdentity(ServerGamemodeState& d, const Gamemode& gm,
                 playerIt->second.hasDuelSpawnPos = true;
                 playerIt->second.respawnSeconds = 0.0f;
                 if (!playerIt->second.dead) {
-                    const glm::vec3 impulse = SpawnVelocityConfig::instance().enabled()
+                    const glm::vec3 impulse = spawnImpulseEnabled(d)
                         ? SpawnVelocityConfig::instance().computeSpawnImpulse(
                               playerIt->second.yaw)
                         : glm::vec3(0.0f);
@@ -3178,7 +3216,7 @@ void teleportGamemodeParticipantsToSpawns(ServerGamemodeState& d,
         if (!p.dead)
         {
             beginAuthoritativeTransform(p, spawn,
-                SpawnVelocityConfig::instance().enabled()
+                spawnImpulseEnabled(d)
                     ? SpawnVelocityConfig::instance().computeSpawnImpulse(p.yaw)
                     : glm::vec3(0.0f), p.yaw, "duel-spawn");
             p.justRespawned = true;
@@ -4036,7 +4074,7 @@ bool reloadGamemodeMap(SOCKET sock,
         p.duelSpawnPos = gamemodeSpawnPointForActor(d, p.id, players, npcs, "map-change");
         p.hasDuelSpawnPos = true;
         beginAuthoritativeTransform(p, p.duelSpawnPos,
-                                    SpawnVelocityConfig::instance().enabled()
+                                    spawnImpulseEnabled(d)
                                         ? SpawnVelocityConfig::instance().computeSpawnImpulse(p.yaw)
                                         : glm::vec3(0.0f), p.yaw,
                                     "map-change-respawn");
@@ -6147,7 +6185,7 @@ void assignMatchParticipants(ServerGamemodeState& d,
             }
             if (team < 0 && (d.matchMode == "tdm" ||
                              d.winCondition == "last_team_standing" ||
-                             !gm.actorPresetId.empty()))
+                             (!gm.actorPresetId.empty() && !isFreeForAllMatch(d))))
                 team = (int)(i % 2);
         }
         desc.teamId = team;
@@ -6616,7 +6654,7 @@ void resetGamemodeActorsAtMapSpawn(
             p.hasDuelSpawnPos = true;
             p.respawnSeconds = 0.0f;
             beginAuthoritativeTransform(p, spawn,
-                SpawnVelocityConfig::instance().enabled()
+                spawnImpulseEnabled(d)
                     ? SpawnVelocityConfig::instance().computeSpawnImpulse(p.yaw)
                     : glm::vec3(0.0f), p.yaw, "gamemode-spawn");
             p.justRespawned = true;
@@ -7214,7 +7252,7 @@ static void placeActorAtRunSpawn(ServerGamemodeState& d, ServerPlayer& p,
     p.hasDuelSpawnPos = true;
     p.respawnSeconds = 0.0f;
     beginAuthoritativeTransform(p, spawn,
-        SpawnVelocityConfig::instance().enabled()
+        spawnImpulseEnabled(d)
             ? SpawnVelocityConfig::instance().computeSpawnImpulse(p.yaw)
             : glm::vec3(0.0f), p.yaw, "run-spawn");
     p.justRespawned = true;
@@ -7863,7 +7901,7 @@ static void emitGamemodeMatchPersistence(ServerGamemodeState& d, uint32_t tick,
         p.kills = kv.second.kills;
         p.deaths = kv.second.deaths;
 
-        if (d.matchMode == "ffa" || d.winCondition == "first_to_score") {
+        if (isFreeForAllMatch(d) || d.winCondition == "first_to_score") {
             auto killIt = d.ffaKills.find(kv.first);
             p.kills = killIt != d.ffaKills.end() ? killIt->second : 0;
             auto deathIt = d.ffaDeaths.find(kv.first);
@@ -8578,7 +8616,7 @@ void checkMatchWinConditions(ServerGamemodeState& d, uint32_t tick,
 
     // Score-limit ownership is selected by win_condition; FFA keeps its legacy
     // behavior while other modes can reuse the same individual score ledger.
-    if (d.winCondition == "first_to_score" || d.matchMode == "ffa") {
+    if (d.winCondition == "first_to_score" || isFreeForAllMatch(d)) {
         for (const auto& kv : d.ffaKills) {
             if (kv.second >= d.goalValue) {
                 d.matchOver = true;
@@ -8651,7 +8689,7 @@ void checkMatchWinConditions(ServerGamemodeState& d, uint32_t tick,
                                {"time_limit_seconds", d.timeLimitSeconds}},
                 __FILE__, __LINE__, __FUNCTION__);
             emitGamemodeMatchPersistence(d, tick, players);
-        } else if (d.matchMode == "ffa" || d.winCondition == "first_to_score") {
+        } else if (isFreeForAllMatch(d) || d.winCondition == "first_to_score") {
             int best = -1;
             for (const auto& kv : d.ffaKills) {
                 if (kv.second > best) {
@@ -10003,6 +10041,10 @@ void serverTeamBrainTick(ServerGamemodeState& d,
         }
 
         UtilityContext& ctx = npc.utilityContext;
+        // R-PAYLOAD-LUAU-NAV-01: an accepted script goal owns this actor's
+        // navigation/role policy. Native Payload roles, guard anchors, Return
+        // latch and travel slots must not compete with the script decision.
+        const bool scriptPolicyOwned = npc.scriptGoalTicks > 0;
         ctx.payloadObjective = payloadObjective;
         if (payloadObjective) ctx.payloadCartPos = d.payloadRuntime.cartPosition;
         ctx.team = team;
@@ -10067,7 +10109,7 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                     {"route_entry", {routeEntry.x, routeEntry.y, routeEntry.z}},
                     {"start_tick", gPayloadReturnStartTick[npc.id]}});
         };
-        if (!payloadObjective) {
+        if (!payloadObjective || scriptPolicyOwned) {
             gPayloadReturnActive.erase(npc.id);
             gPayloadReturnStartTick.erase(npc.id);
         } else if (!npc.body.dead) {
@@ -10095,7 +10137,7 @@ void serverTeamBrainTick(ServerGamemodeState& d,
             emitPayloadReturn("end", "death_or_objective_lost", false);
         }
         const bool payloadReturning =
-            payloadObjective && gPayloadReturnActive[npc.id];
+            payloadObjective && !scriptPolicyOwned && gPayloadReturnActive[npc.id];
         ctx.onDefense = payloadObjective
             ? (team == d.payloadRuntime.defenderTeam)
             : (team == 0 ||
@@ -10111,7 +10153,8 @@ void serverTeamBrainTick(ServerGamemodeState& d,
             d.teamBrainA.state().reportedDefuserId == npc.id;
         ctx.bombDefendRadius = 15.0f;
         ctx.travelSlotKnown = false;
-        if (payloadObjective && hasObj && npcPayloadSlot.count(npc.id)) {
+        if (payloadObjective && hasObj && !scriptPolicyOwned &&
+            npcPayloadSlot.count(npc.id)) {
             mimita_npc_behavior::PayloadRoleV1 role{};
             role.version = mimita_npc_behavior::ABI_VERSION;
             role.structSize = sizeof(role);
@@ -10181,7 +10224,7 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                     }
                 }
             }
-        } else if (hasObj) {
+        } else if (hasObj && !scriptPolicyOwned) {
             const bool exactRole = ctx.isCarrier || ctx.isRecoverer || ctx.isDefuserId;
             const int slots = (npc.behavior.active && npc.behavior.formationSlots > 0)
                 ? npc.behavior.formationSlots : 5;
@@ -10208,7 +10251,7 @@ void serverTeamBrainTick(ServerGamemodeState& d,
                 ctx.travelSlotKnown = true;
             }
         }
-        if (payloadObjective && hasObj) {
+        if (payloadObjective && hasObj && !scriptPolicyOwned) {
             if (payloadReturning && !payloadOnLevel) {
                 const float lookahead =
                     npc.behavior.techniques.navigation.planRadiusM;
@@ -10968,6 +11011,7 @@ void serverGamemodeTick(SOCKET sock,
         MapConfigRegistry::instance().pollReload();
         lastMapConfigPollMs = mapPollNow;
     }
+    MimitaEditor::tickAuthoredPhysicsRuntime(tick);
     {
         const uint64_t signature =
             authoredGeometrySignatureLive(MapConfigRegistry::instance().current());
@@ -11607,7 +11651,7 @@ void serverGamemodeTick(SOCKET sock,
                 }
             }
             // FFA scoring
-            else if (d.matchMode == "ffa") {
+            else if (isFreeForAllMatch(d)) {
                 const int killsBefore = d.ffaKills[killerId];
                 const int deathsBefore = d.ffaDeaths[victimId];
                 ++d.ffaKills[killerId];
@@ -11919,7 +11963,7 @@ void serverGamemodeTick(SOCKET sock,
         d.winCondition == "last_actor_alive" ||
         d.winCondition == "survive_duration";
     const bool managedLifecycle = d.npcWaves || d.persistentNpcSpawns ||
-        d.matchMode == "ffa" || d.matchMode == "tdm" ||
+        isFreeForAllMatch(d) || d.matchMode == "tdm" ||
         d.matchMode == "bloodtest" || managedByPolicy || managedByWinCondition;
     // One owner-level diagnostic per match: which branch the running mode takes
     // and the exact inputs behind that decision. Without it a managed mode that
@@ -12970,6 +13014,7 @@ std::string serverActiveTeamList()
     CommunityServerConfig& config = CommunityServerConfig::instance();
     if (config.modes().empty()) config.load();
     const CommunityMode* cm = config.modeById(d.communityMode);
+    if (cm && cm->id != d.communityMode) cm = nullptr;
     const std::string id = cm ? cm->gamemodeId : d.communityMode;
     const Gamemode& gm = GamemodeRegistry::instance().get(id);
     if (gm.teams.empty() && gm.teamNames.empty()) return "no teams";
@@ -13001,6 +13046,7 @@ bool serverRequestTeamChange(uint32_t playerId, int requestedTeam,
     auto playerIt = players.find(playerId);
     if (playerIt == players.end()) { message = "player not found"; return false; }
     const CommunityMode* cm = CommunityServerConfig::instance().modeById(d.communityMode);
+    if (cm && cm->id != d.communityMode) cm = nullptr;
     const std::string id = cm ? cm->gamemodeId : d.communityMode;
     const Gamemode& gm = GamemodeRegistry::instance().get(id);
     const bool hostOverride = playerIt->second.isHost;
@@ -14082,7 +14128,7 @@ void serverBombTagTick(SOCKET sock,
                 victimIt->second.respawnSeconds = 0.0f;
                 beginAuthoritativeTransform(victimIt->second,
                     victimIt->second.duelSpawnPos,
-                    SpawnVelocityConfig::instance().enabled()
+                    spawnImpulseEnabled(d)
                         ? SpawnVelocityConfig::instance().computeSpawnImpulse(victimIt->second.yaw)
                         : glm::vec3(0.0f),
                     victimIt->second.yaw, "bomb-respawn");

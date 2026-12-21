@@ -75,6 +75,8 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
                         float fontSize = 0.0f);
 bool uiCheckbox(GLFWwindow* win, const char* label, UIRect r, bool* value);
 bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float minValue, float maxValue);
+bool uiSliderScreen(GLFWwindow* win, const char* label, UIRect r, float* value,
+                    float minValue, float maxValue);
 void uiPlaceholderImageButton(GLFWwindow* win, const char* label, UIRect r);
 
 struct UIScrollState {

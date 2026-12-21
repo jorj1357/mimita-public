@@ -88,10 +88,33 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--runtime-map", default="")
     parser.add_argument("--no-runtime-client", action="store_true",
                         help="start the runtime server without a local client")
-    parser.add_argument("--request", choices=("launch", "build", "game-dll", "batch-build", "train-build", "agent-build", "cold-link-trial", "stop-client", "stop-server", "stop", "start-runtime", "stop-runtime", "reload-runtime", "list-runtimes"),
+    parser.add_argument("--job-owner", default="",
+                        help="owner recorded on a dev-loop-owned script job")
+    parser.add_argument("--job-label", default="",
+                        help="short label for a dev-loop-owned script job")
+    parser.add_argument("--job-cwd", default="",
+                        help="working directory inside the repository for a script job")
+    parser.add_argument("--job-bg", action="store_true",
+                        help="return after starting --job-run instead of waiting for completion")
+    parser.add_argument("--job-run", nargs=argparse.REMAINDER, default=None,
+                        metavar="COMMAND",
+                        help="run a dev-loop-owned hidden script job; place COMMAND last, optionally after --")
+    parser.add_argument("--job-list", action="store_true",
+                        help="list recent dev-loop-owned script jobs")
+    parser.add_argument("--job-status", metavar="JOB_ID", default="",
+                        help="show one dev-loop-owned script job")
+    parser.add_argument("--job-stop", metavar="JOB_ID", default="",
+                        help="stop one dev-loop-owned script job and its process tree")
+    parser.add_argument("--job-log", metavar="JOB_ID", default="",
+                        help="print the saved output log for one script job")
+    parser.add_argument("--request", choices=("launch", "build", "game-dll", "batch-build", "train-build", "agent-build", "release-build", "launcher-build", "cold-link-trial", "stop-client", "stop-server", "stop", "start-runtime", "stop-runtime", "reload-runtime", "list-runtimes"),
                         help="send a command to the running dev-loop; Mode 3 is default, so save changes then request batch-build when all editing owners are ready")
     parser.add_argument("--build-request", default="",
-                        help="approved coordination build request ID for --request agent-build")
+                        help="approved coordination build request ID for --request agent-build or release-build")
+    parser.add_argument("--release-commit", default="",
+                        help="exact pushed commit SHA for --request release-build")
+    parser.add_argument("--release-job", default="",
+                        help="claimed webhook job JSON path for --request release-build")
     parser.add_argument("--train", default="",
                         help="sealed train ID for --request train-build")
     parser.add_argument("--wait-for-build", action="store_true",
@@ -103,6 +126,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--build-timeout", type=float, default=36000.0,
                         help="maximum seconds to wait with --wait-for-build")
     parser.add_argument("--ensure-running", action="store_true", help="ensure the watchdog, daemon, and required dashboard exist and exit")
+    parser.add_argument("--restart-watcher", action="store_true",
+                        help="restart only the verified checkout watcher")
     parser.add_argument("--ensure-dashboard", action="store_true",
                         help="ensure exactly one visible coordinator dashboard exists")
     parser.add_argument("--dashboard-policy", choices=("on", "off", "status"),

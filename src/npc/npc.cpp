@@ -1379,6 +1379,7 @@ struct ScriptGoalTrace
     std::uint64_t decisionId = 0;
     std::string scriptId;
     std::string sourceHash;
+    std::string label;
     std::uint32_t requestTick = 0;
     bool outcomePending = false;
     bool preempted = false;
@@ -1389,12 +1390,55 @@ struct ScriptGoalTrace
     int lastSource = 0;
 };
 std::unordered_map<std::uint32_t, ScriptGoalTrace> gScriptGoalTraces;
+std::unordered_map<std::uint32_t, bool> gScriptPolicyOwned;
 
 ScriptGoalTrace& scriptGoalTrace(std::uint32_t id)
 {
     if (gScriptGoalTraces.size() > 4096)
         gScriptGoalTraces.clear();
     return gScriptGoalTraces[id];
+}
+
+// R-NPC-GOAL-01 / R-PAYLOAD-LUAU-NAV-01: one edge record when an actor's
+// navigation/role policy becomes script-owned and when ownership releases.
+// Native mode policy checks this state instead of silently overwriting a
+// script goal with a role, Return latch or home-press destination.
+void updateScriptPolicyOwnership(const Npc& npc)
+{
+    const bool alive = !npc.body.dead && npc.body.currentHp > 0;
+    const bool owned = alive && npc.scriptGoalTicks > 0;
+    bool wasOwned = false;
+    const auto it = gScriptPolicyOwned.find(npc.id);
+    if (it != gScriptPolicyOwned.end())
+        wasOwned = it->second;
+    if (owned == wasOwned)
+        return;
+    if (gScriptPolicyOwned.size() > 4096)
+        gScriptPolicyOwned.clear();
+    if (owned)
+        gScriptPolicyOwned[npc.id] = true;
+    else
+        gScriptPolicyOwned.erase(npc.id);
+    const ScriptGoalTrace& trace = scriptGoalTrace(npc.id);
+    const std::uint32_t tick = gNpcCurrentSimTick != 0
+        ? gNpcCurrentSimTick
+        : static_cast<std::uint32_t>(npc.sensors.time * 60.0f);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcMovement, StructuredLevel::Important,
+        owned ? "npc.policy-owned" : "npc.policy-released",
+        std::to_string(npc.id),
+        owned ? "script_goal" : "script_goal_inactive", tick,
+        nlohmann::json{
+            {"actor", npc.id},
+            {"team", npc.body.matchTeam},
+            {"owned", owned},
+            {"script_id", trace.scriptId},
+            {"source_hash", trace.sourceHash},
+            {"decision_id", trace.decisionId},
+            {"label", trace.label},
+            {"policy", "luau"},
+            {"pos", {npc.body.pos.x, npc.body.pos.y, npc.body.pos.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 // Outcome/goal events prefer the authoritative server tick so they order with
@@ -1425,6 +1469,7 @@ void emitScriptGoalOutcome(Npc& npc, const char* outcome, const char* reason)
             {"decision_id", trace.decisionId},
             {"script_id", trace.scriptId},
             {"source_hash", trace.sourceHash},
+            {"label", trace.label},
             {"request_tick", trace.requestTick},
             {"goal_kind", (int)npc.scriptGoal.kind},
             {"goal_pos", {target.x, target.y, target.z}},
@@ -1630,6 +1675,7 @@ bool npcRequestScriptGoal(NpcSystem& system, std::uint32_t npcId,
         trace.decisionId = origin.decisionId;
         trace.scriptId = origin.scriptId;
         trace.sourceHash = origin.sourceHash;
+        trace.label = origin.label;
         trace.requestTick = origin.requestTick;
         trace.outcomePending = origin.decisionId != 0;
         trace.preempted = false;
@@ -2002,6 +2048,7 @@ static void emitGoalChangedEvent(Npc& npc, const NpcGoal& goal, int source,
             {"goal_source", goalSourceName(source)},
             {"goal_decision", decisionId},
             {"goal_script_hash", sourceHash ? sourceHash : ""},
+            {"goal_label", trace.label},
             {"goal_pos", {goal.targetPos.x, goal.targetPos.y, goal.targetPos.z}},
             {"goal_tolerance", goal.tolerance},
             {"state", (int)npc.stateMachine.currentState}},
@@ -2185,6 +2232,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 {
     [[maybe_unused]] PerfNpcCpuProbe cpuProbe(
         PerfCpuProbeSite::NpcUpdate, __FILE__, __LINE__, __FUNCTION__);
+    updateScriptPolicyOwnership(npc);
     if (npc.body.dead || npc.body.currentHp <= 0 || !context.valid()) {
         RagdollModeSystem::instance().clearNpcAim(npc.id);
         npc.body.updateModelWorldTransforms();
@@ -3386,13 +3434,16 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
 
     const char* replanReasonThisTick = nullptr;
     bool navHasPathThisTick = false;
+    // R-PAYLOAD-LUAU-NAV-01: a script goal owns navigation; native navigation
+    // still computes the route, but the script's destination remains
+    // authoritative even while a combat target exists.
+    const bool scriptPolicyOwned = npc.scriptGoalTicks > 0;
     if (!inMirrorPhase)
     {
         // R-NPC-GOAL-01: one arbitration point. A mode-owned objective remains
-        // authoritative when explicitly set; it is reported as preempting the
-        // pending script decision instead of silently replacing it. Otherwise
-        // the live script goal wins over the native goal mapping until its
-        // bounded duration expires or the shared arrival test succeeds.
+        // authoritative when explicitly set. Otherwise the live script goal
+        // wins over the native goal mapping until its bounded duration expires
+        // or the shared arrival test succeeds.
         NpcGoal navGoal;
         int goalSource = 0;
         std::uint64_t goalDecision = 0;
@@ -3644,7 +3695,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         // jumps are harmful: in the air the actor's control is too weak to turn,
         // so it orbits the waypoint. Jumps stay available for legal navigation
         // links (trav.jump) and for combat.
-        navHasPathThisTick = nav.hasPath && !npc.sensors.hasTarget;
+        navHasPathThisTick = nav.hasPath && (!npc.sensors.hasTarget || scriptPolicyOwned);
         const NpcTraversalStep trav =
             npc.traversal.update(npc, nav, navMovement, safeDt);
         // Traversal steers when following a detour route or performing a
@@ -3658,7 +3709,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         // has a valid target, INCLUDING a zero direction (arrived, stop). This
         // makes the route authoritative and stops the actor running past its
         // objective; combat and local wall-avoid keep priority.
-        if (!npc.sensors.hasTarget && nav.valid)
+        if ((!npc.sensors.hasTarget || scriptPolicyOwned) && nav.valid)
             moveDir = nav.dir;
         // Failed plans have no valid route, but the objective fallback still
         // selected a concrete open direction. Feed it to movement instead of
@@ -4638,7 +4689,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // Keep the shared movement intent pressing toward the home/nav target while
     // preserving any lateral dodge. Normal collision resolves the crowd; this
     // supplies input, not a force.
-    if (npc.utilityContext.payloadObjective &&
+    if (!scriptPolicyOwned && npc.utilityContext.payloadObjective &&
         npc.utilityContext.objectiveKnown) {
         glm::vec3 homeDir{};
         if (npc.utilityContext.atObjective) {

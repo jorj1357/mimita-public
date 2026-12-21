@@ -1,0 +1,193 @@
+{
+  "phase": "positive",
+  "started_utc": "2026-12-21T05:55:15.808Z",
+  "edits": [
+    {
+      "step": "edit_valid_v2",
+      "at": "2026-12-21T05:55:34.940Z",
+      "to_hash": "f6c46af3904eabeddaa2389c01895311f2a55fd018448f2e3ff89016460b4f83"
+    },
+    {
+      "step": "edit_invalid_syntax",
+      "at": "2026-12-21T05:55:35.134Z",
+      "hash": "f02375aee6260a64ef055831023918dc52a74a85d43f343b9df4ae52e0c53d8d"
+    },
+    {
+      "step": "edit_repaired_v3",
+      "at": "2026-12-21T05:55:36.216Z",
+      "to_hash": "ba964ff21f19823cc97a4152b5c643188723cfdfb00e89fcb76d25abbc7a8a76"
+    }
+  ],
+  "run_id": "20261221_055517",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-21\\20261221_055517",
+  "build_identity": {
+    "run_id": "20261221_055517",
+    "build_id": "2026-12-20T23:22:33.198663Z:375cfa21e5e65165ef5958f99b274793cde7c6de99260b74a886335cfb644802",
+    "artifact_id": "2026-12-20T23:22:33.198663Z",
+    "source_generation": 6,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-20T23-22-33.198663Z\\mimita.exe",
+    "executable_sha256": "375cfa21e5e65165ef5958f99b274793cde7c6de99260b74a886335cfb644802",
+    "game_generation": 1444,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1444\\game-g1444.dll",
+    "game_dll_sha256": "81e169fdbae42a9d7c9e528c5dda44ef6742421a860d6441a32ace796661380e",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1444,
+      "pinned_exe": true,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "payload-luau-proof",
+    "launch_mode": "33",
+    "mode": "payload npc elite",
+    "map": "mimita-pipes"
+  },
+  "server_journal": "C:\\mimita-v9\\logs\\2026-12-21\\20261221_055517\\server-01\\events.jsonl",
+  "client_journal": "C:\\mimita-v9\\logs\\2026-12-21\\20261221_055517\\client-01\\events.jsonl",
+  "finished_utc": "2026-12-21T05:55:36.895Z",
+  "journal_bytes": 3182443,
+  "assertions": [
+    {
+      "id": "PAYLOADLUA-LOAD-01",
+      "passed": true,
+      "expected": "map-bound world project mimita-pipes loads payload-npc-policy 83066459a3c5 without --luau-project",
+      "actual": {
+        "loaded": true,
+        "world_id": "mimita-pipes",
+        "source_hash": "83066459a3c5d5865743ad95bd15c866292825c50d33bf2d486872c457782281",
+        "world_project_override": "none"
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-ROLE-01",
+      "passed": true,
+      "expected": "script goals with attacker_push and defender_contest labels and npc.policy-owned",
+      "actual": {
+        "attacker_actor": 100009,
+        "defender_actor": 100022,
+        "owned_actor": 1007,
+        "roles": [
+          "attacker_push",
+          "attacker_push_return",
+          "defender_contest_return"
+        ]
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-GOAL-01",
+      "passed": true,
+      "expected": "npc.goal-changed joins decision_id/script_hash/role label",
+      "actual": {
+        "found": true,
+        "actor": 100009,
+        "goal_decision": 67,
+        "goal_source": "script",
+        "goal_script_hash": "83066459a3c5d5865743ad95bd15c866292825c50d33bf2d486872c457782281",
+        "goal_label": "attacker_push"
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-NATIVE-SUPPRESS-01",
+      "passed": true,
+      "expected": "no npc.payload-role or payload.npc-return rows for script-owned actors after ownership",
+      "actual": {
+        "owned_actor_count": 15,
+        "native_payload_rows_for_owned": 0,
+        "sample": null
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-EDIT-01",
+      "passed": true,
+      "expected": "luau.script.reloaded H1->H2 for same world project",
+      "actual": {
+        "from_hash": "83066459a3c5d5865743ad95bd15c866292825c50d33bf2d486872c457782281",
+        "to_hash": "f6c46af3904eabeddaa2389c01895311f2a55fd018448f2e3ff89016460b4f83",
+        "reload_latency_ms": 9.0,
+        "save_to_activation_ms": 40.1
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-EDIT-SAME-ACTOR-01",
+      "passed": true,
+      "expected": "same actor id receives new goal under H2 with changed destination and no respawn",
+      "actual": {
+        "actor": 100009,
+        "decision_id": 115,
+        "old_goal": [
+          14.349230766296387,
+          -0.2330000102519989,
+          843.1010131835938
+        ],
+        "new_goal": [
+          16.97410184401959,
+          1.1669999957084654,
+          843.1010131835938
+        ],
+        "moved_units": 2.975,
+        "respawns_for_actor": 0
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-EDIT-ACTION-02",
+      "passed": true,
+      "expected": "npc.goal-changed joins H2 decision and destination",
+      "actual": {
+        "found": true,
+        "goal_pos": [
+          16.974102020263672,
+          1.1669999361038208,
+          843.1010131835938
+        ],
+        "goal_label": "attacker_push"
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-ROLLBACK-01",
+      "passed": true,
+      "expected": "invalid syntax rejected; active hash stays H2; no decision uses bad hash",
+      "actual": {
+        "rejected": true,
+        "error": "scripts/payload-npc-policy.luau:10:21: Expected identifier when parsing expression, got '='",
+        "active_hash": "f6c46af3904eabeddaa2389c01895311f2a55fd018448f2e3ff89016460b4f83",
+        "bad_hash_goals": 0
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-ROLLBACK-02",
+      "passed": true,
+      "expected": "H2 keeps producing decisions after rejected edit",
+      "actual": {
+        "event": "luau.api.call",
+        "tick": 423
+      },
+      "detail": ""
+    },
+    {
+      "id": "PAYLOADLUA-REPAIR-01",
+      "passed": true,
+      "expected": "repaired H3 reloads and changes next decision for same actor",
+      "actual": {
+        "from_hash": "f6c46af3904eabeddaa2389c01895311f2a55fd018448f2e3ff89016460b4f83",
+        "to_hash": "ba964ff21f19823cc97a4152b5c643188723cfdfb00e89fcb76d25abbc7a8a76",
+        "decision_id": 163
+      },
+      "detail": ""
+    }
+  ],
+  "verdict": "PASS"
+}

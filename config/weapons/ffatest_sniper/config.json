@@ -1,0 +1,115 @@
+{
+  "id": "ffatest_sniper",
+  "display_name": "FFA Sniper",
+  "slot": 15,
+  "animation_profile": null,
+  "animation": null,
+  "animations": null,
+  "beam_thickness": 0.0,
+  "beam_world_thickness": 0.0,
+  "behavior_type": "hitscan",
+  "components": null,
+  "grenade_effect": null,
+  "custom_params": {
+    "reserveAmmo": 9999.0,
+    "distanceFalloffStart": 1000.0,
+    "distanceFalloffEnd": 1200.0,
+    "minDamageFraction": 1.0,
+    "range": 1000.0,
+    "spreadMode": 0.0,
+    "spreadBlend": 0.0,
+    "fixedPatternCycle": 12.0
+  },
+  "damage": 65.0,
+  "damage_animation_mode": null,
+  "damage_scale": 1.0,
+  "enemy_impulse_multiplier": 1.0,
+  "fire_delay": 1.0,
+  "fire_mode": "automatic",
+  "headshot_multiplier": 5.0,
+  "hitscan": true,
+  "magazine_size": 999,
+  "melee_contact": {
+    "enabled": false,
+    "use_weapon_collision_hitbox": false,
+    "claim_tolerance_m": 0.75,
+    "target_radius_m": 0.9,
+    "max_reach_m": 0.0,
+    "claim_batch_ticks": 6,
+    "occlusion": true,
+    "damage_scale": 1.0,
+    "force_scale": 1.0
+  },
+  "model": {
+    "path": "assets/objects/weapons/mimita-revolver-v1.glb"
+  },
+  "network_mode": null,
+  "pellet_count": null,
+  "penetration_count": null,
+  "penetration_scale": null,
+  "pose_id": "revolver",
+  "projectile_base_radius": null,
+  "projectile_density": null,
+  "projectile_lifetime": null,
+  "projectile_mass": null,
+  "projectile_radius": null,
+  "projectile_shape": null,
+  "projectile_speed": null,
+  "recoil": 0.0,
+  "recoil_definition": null,
+  "reload_time": 1.5,
+  "render": null,
+  "reserve_ammo": 9999,
+  "self_impulse_multiplier": 1.0,
+  "shooter_knockback": 0.1,
+  "shooter_knockback_vertical": 0.01,
+  "sound": {
+    "shoot": "revolvershoot",
+    "dry_fire": "ui/click",
+    "pitch": 0.7,
+    "start_seconds": 0.0,
+    "end_seconds": 3.5,
+    "retrigger": true
+  },
+  "spread": 0.0,
+  "square_spread": null,
+  "uses_physics_projectile": false,
+  "victim_knockback": 0.0,
+  "victim_knockback_per_damage": 0.01,
+  "victim_knockback_vertical_fraction": 0.01,
+  "ads": {
+    "enabled": true,
+    "position": [
+      0.0,
+      0.02,
+      -0.01
+    ],
+    "rotation_degrees": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "blend_rate": 18.0,
+    "blend_seconds": 0.33
+  },
+  "viewmodel": {
+    "enabled": true,
+    "scale": [
+      3.0,
+      1.0,
+      1.0
+    ],
+    "position": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "rotation_degrees": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "world_impact": null,
+  "world_impact_profile": "bullet_rifle"
+}

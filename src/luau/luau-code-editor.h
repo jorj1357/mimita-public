@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 struct GLFWwindow;
@@ -14,6 +15,36 @@ struct ProjectDocumentSnapshot {
     std::string baseSourceHash;
     std::string baseProjectRevision;
 };
+
+// R-EDITOR-AGENT-02: one live view of the open editor buffer shared by the
+// visible UI, human typing, and external agent requests.
+struct BufferState {
+    bool open = false;
+    std::string projectId;
+    std::string scriptId;
+    std::string path;
+    std::string source;
+    std::string sourceHash;
+    std::string savedSourceHash;
+    std::string projectRevision;
+    std::uint64_t revision = 0;
+    bool dirty = false;
+    int cursor = 0;
+    int selection = -1;
+};
+
+struct BufferEditResult {
+    bool ok = false;
+    std::string reason;
+    BufferState state;
+};
+
+BufferState bufferState();
+BufferEditResult replaceBufferText(const std::string& expectedRevision,
+                                   const std::string& expectedHash,
+                                   const std::string& text,
+                                   int rangeStart, int rangeEnd);
+BufferEditResult restoreBufferHistory(bool redo);
 
 bool isOpen();
 void open(const std::string& mapId);

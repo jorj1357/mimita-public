@@ -315,3 +315,40 @@ Occurrence evidence for queue-file races/daemon errors and dispatch gating (issu
 
 - One request file wake-3c638dd946a6.json for one issue; one wake.queued 2026-12-16T03:17:34.023Z. 131 wake.daemon.error rows 2026-12-16T20:04:25Z to 2026-12-19T19:54:00Z on wake-3c638dd946a6.json.tmp/.json: 74 Errno 13 Permission denied, 43 WinError 5 access denied, 11 WinError 32 in use, 3 WinError 2 not found.
 - 685 wake.deferred rows 2026-12-16T03:17:36.272Z to 2026-12-19T19:45:56.515Z: 498 build_in_progress:batch_build_pending, 162 build_in_progress:game_dll_building, 19 wake_quota, 5 build_in_progress:batch_build_active, 1 build_in_progress:game_dll_progress_active; no wake.deferred.override row. Final dispatch only after wake.retry(opencode) 2026-12-19T19:45:54.392Z -> wake.adapter 19:55:05.322Z -> wake.launched 19:55:05.362Z, ~88h 37m after queue; first codex launch 19:44:59.342Z pid 32360 failed model check (gpt-6-luna HTTP 400 model_not_found / turn.failed).
+
+## Review (occurrences-appended; wait-issue-issue-cd1f5aba6ed4; wake-967e4863cf91-619-daemon-errors)
+
+### 2026-12-20T08:58:20.193Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence evidence for queue-file races/daemon errors and dispatch gating (issue-cd1f5aba6ed4, wait game-dll-build:2026-12-16T04:00:47.454Z, wake-967e4863cf91). Read-only; no fix claimed.
+
+- One request file wake-967e4863cf91.json for one issue; one wake.queued 2026-12-16T04:01:49.772Z. 619 wake.daemon.error rows 2026-12-17T01:23:23.997Z to 2026-12-20T08:42:26.167Z on wake-967e4863cf91.json.tmp/.json: 269 WinError 5 access denied, 222 Errno 13 permission denied, 113 WinError 32 in use, 15 WinError 2 not found; daemon PIDs 8484:1, 27708:23, 28288:12, 12440:119, 2424:140, 20292:6, 28604:96, 7620:68, 31896:78, 29820:76.
+- 775 wake.deferred rows 2026-12-16T04:02:03.501Z to 2026-12-20T08:39:55.469Z: 570 build_in_progress:batch_build_pending, 182 build_in_progress:game_dll_building, 16 wake_quota, 5 build_in_progress:batch_build_active, 2 build_in_progress:game_dll_progress_active; two wake.deferred.override rows 2026-12-19T21:18:23.597Z (defer_override:resource_pressure:ram:983mb) and 2026-12-20T08:43:49.943Z (defer_override:resource_pressure:ram:2500mb). Gate deferral on build_in_progress:game_dll_building/batch_build_pending starves an over-budget build reviewer wake for ~100h; last deferred 2026-12-20T08:39:55.469Z, final launch 2026-12-20T08:43:50.552Z.
+- Two wake.launched events for this one wake: codex 2026-12-19T21:18:23.657Z pid 5752 (models-cache unknown variant max and gpt-6-luna HTTP 400 model_not_found/turn.failed; one wake.retry(opencode) 21:19:13.629Z); final opencode 2026-12-20T08:43:50.552Z pid 22908. Queue-to-first-launch 321393.885s; queue-to-final-launch 362520.780s (~100h 42m); request defer_seconds=362514.
+- Same wake details appended to issue-84c584957e65.
+
+## Review (occurrences-appended; wait-issue-issue-7dea71487ef6; wake-18017c0b710d-2227-daemon-errors)
+
+### 2026-12-20T08:59:40.240Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Occurrence evidence for queue-file races/daemon errors and dispatch gating (issue-7dea71487ef6, wait game-dll-build:2026-12-16T03:41:23.249Z, wake-18017c0b710d). Read-only; no fix claimed.
+
+- One request file wake-18017c0b710d.json for one issue; one wake.queued 2026-12-16T03:42:26.796Z. 2227 wake.daemon.error rows 2026-12-17T20:33:02.960Z to 2026-12-20T08:43:31.157Z on wake-18017c0b710d.json.tmp/.json: 900 Errno 13 Permission denied, 869 WinError 32 in use, 396 WinError 5 access denied, 62 WinError 2 not found.
+
+- 815 wake.deferred rows 2026-12-16T03:44:11.370Z to 2026-12-20T08:39:55.459Z: 594 build_in_progress:batch_build_pending, 194 build_in_progress:game_dll_building, 20 wake_quota, 5 build_in_progress:batch_build_active, 2 build_in_progress:game_dll_progress_active; three wake.deferred.override rows 2026-12-19T21:18:23.521Z, 2026-12-20T00:18:41.853Z and 2026-12-20T08:43:48.297Z (all defer_override:resource_pressure RAM reasons). Gate deferral on build_in_progress:game_dll_building/batch_build_pending starves an over-budget build reviewer wake; last deferred 08:39:55.459Z, final launch 08:43:49.513Z.
+
+- Two wake.launched events for this one wake: codex 2026-12-19T21:18:23.593Z pid 5784 (two wake.retry(opencode) 21:19:11.922Z/21:19:11.927Z); final opencode 2026-12-20T08:43:49.513Z pid 34700. Queue-to-first-launch 322556.797s; queue-to-final-launch 363682.717s (~4d 5h 1m 22.7s); request defer_seconds=363677.
+
+- Same wake details appended to issue-84c584957e65.
+
+## Occurrence
+
+### 2026-12-20T15:38:44.370Z — build-wait-reviewer
+
+Occurrence review of issue-5889ea41685a (wake-f8ba48057686): wake-f8ba48057686 request file .dev/agent-wake/requests/wake-f8ba48057686.json attempts=2, fallbacks=[], status=launched, defer_seconds=385426. 1427 wake.daemon.error rows on requests/wake-f8ba48057686.json.tmp/.json from 2026-12-17T20:35:25.824Z to 2026-12-20T15:22:59.215Z: 445 WinError 5, 436 WinError 32, 492 Errno 13, 54 WinError 2, across daemon PIDs 27708(18), 28288(15), 2424(326), 12440(292), 20292(1), 28604(303), 7620(123), 31896(108), 29820(241). 831 wake.deferred rows: 814 build_in_progress (616 batch_build_pending, 191 game_dll_building, 5 batch_build_active, 2 game_dll_progress_active) plus 17 wake_quota, all non-overridable; two resource-pressure overrides (2026-12-20T14:54:16.195Z ram:2445mb and 15:22:59.217Z ram:2550mb) finally released codex then opencode, with wake.retry at 14:55:06.331Z and two wake.launched events for one wait_id. Same queue-file race/stale batch_pending admission class as issue-84c584957e65; net-new occurrence, no new proposal, no source edit.
+
+Evidence: {"attempts": 2, "daemon_error_breakdown": {"Errno13": 492, "WinError2": 54, "WinError32": 436, "WinError5": 445}, "daemon_error_range_utc": ["2026-12-17T20:35:25.824Z", "2026-12-20T15:22:59.215Z"], "daemon_errors": 1427, "defer_seconds": 385426, "deferred_breakdown": {"build_in_progress:batch_build_active": 5, "build_in_progress:batch_build_pending": 616, "build_in_progress:game_dll_building": 191, "build_in_progress:game_dll_progress_active": 2, "wake_quota": 17}, "deferred_overrides": [{"age_seconds": 383707.2, "reason": "defer_override:resource_pressure:ram:2445mb", "wall_time": "2026-12-20T14:54:16.195Z"}, {"age_seconds": 385430.2, "reason": "defer_override:resource_pressure:ram:2550mb", "wall_time": "2026-12-20T15:22:59.217Z"}], "deferred_range_utc": ["2026-12-16T04:19:10.435Z", "2026-12-20T15:15:08.678Z"], "deferred_total": 831, "fallback_adapter": "opencode", "fallback_launched_utc": "2026-12-20T15:22:59.334Z", "fallback_pid": 29576, "issue": "issue-5889ea41685a", "journal": ".dev/agent-wake/events.jsonl", "launches_for_wait_id": 2, "primary_adapter": "codex", "primary_launched_utc": "2026-12-20T14:54:16.306Z", "primary_pid": 1800, "queue_to_final_launch_seconds": 385430.359, "queue_to_first_launch_seconds": 383707.331, "request_file": ".dev/agent-wake/requests/wake-f8ba48057686.json", "session_opened_utc": "2026-12-20T15:23:31.350Z", "wait_id": "game-dll-build:2026-12-16T04:18:07.546Z", "wake": "wake-f8ba48057686", "wake_queued_utc": "2026-12-16T04:19:08.975Z", "wake_retry_utc": "2026-12-20T14:55:06.331Z"}

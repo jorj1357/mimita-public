@@ -151,6 +151,7 @@ void registerCompetitiveCommands();
 void registerLeaderboardCommands();
 void registerCursorCommands();
 void registerLuauCommands();
+namespace MimitaEditor { void registerCreativeAuthoringCommands(); }
 void registerLuauScriptCommands();
 
 // The terminal-state convenience macros are included later with the command
@@ -857,8 +858,9 @@ void registerAgentCommands()
                 const double y = std::stod(args[1]);
                 const int notches = std::clamp(std::stoi(args[2]), -20, 20);
                 if (notches == 0 || !postAgentMousePosition(x, y)) return;
-                writeAgentCommandEvent("agent.mouse.scroll.unsupported",
-                    "process-local scroll injection is not available; no OS input was sent",
+                mimita::game::handleGameInputScroll(0.0, static_cast<double>(notches));
+                writeAgentCommandEvent("input.normalized",
+                    "agent wheel routed through the game input handler",
                     {{"source", "agent"}, {"context", "menu_or_gameplay"},
                      {"action", "mouse_scroll"}, {"x", x}, {"y", y},
                      {"notches", notches}, {"input_scope", "process_local"}});
@@ -1583,6 +1585,7 @@ void gameInitSubsystems(Engine& engine)
     registerEditorCommands();
     registerMapEditorCommands();
     registerWorldProjectCommands();
+    MimitaEditor::registerCreativeAuthoringCommands();
     registerWorldEditCommands();
     registerNetworkCommands();
     badconn::loadConfig(badconn::configPath());

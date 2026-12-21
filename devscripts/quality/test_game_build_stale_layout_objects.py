@@ -125,7 +125,7 @@ class CacheMarkerProjectFreshnessTests(unittest.TestCase):
         obj.write_bytes(b"compiled object")
         os.utime(obj, ns=(mtime_ns, mtime_ns))
         marker = {
-            "schema_version": 1,
+            "schema_version": 2,
             "revision": "revision",
             "generation": 7,
             "flags_identity": "flags",

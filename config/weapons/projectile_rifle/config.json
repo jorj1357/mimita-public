@@ -71,7 +71,8 @@
     "impactStage3Ticks": 20.0
   },
 // "damage": 250.0,
-"damage": 10.0,
+// "damage": 10.0,
+"damage": 33.0,
 "damage_animation_mode": null,
 "damage_scale": null,
 "enemy_impulse_multiplier": 1.0,

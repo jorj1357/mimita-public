@@ -46,6 +46,9 @@ dist/
 !assets/sound/ui/**/*.mp3
 !assets/sound/weapon/**/*.wav
 !assets/sound/weapon/**/*.mp3
+!assets/sound/surfaces/grass.mp3
+!assets/sound/surfaces/metal.mp3
+!assets/sound/surfaces/woodplastic.mp3
 assets/sound/music/
 
 # ── Video ────────────────────────────────────────────────────────────────────

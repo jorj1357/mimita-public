@@ -135,7 +135,17 @@ The router:
   summary: the total distinct user messages linked to the issue plus the last
   ten context IDs and quote excerpts. This is an issue-level count, not a
   semantic count for every requirement in a broad issue. The text prompt from
-  `issue brief --prompt` includes the same bounded summary.
+  `issue brief --prompt` includes the same bounded summary and the original
+  linked reports verbatim.
+- Every active linked context (`primary` or `related`) appears verbatim,
+  including multiline text, in the issue's readable report section. The
+  deterministic renderer `issue render <issue>` puts original reports first
+  and agent interpretations/findings below; `issue render --publish` writes a
+  derived view under `docs/issues/readable/` while the append-only detail log
+  remains intact.
+- Ambiguous recurrence matches (`review` status or `review_candidates`) are
+  surfaced for review in `brain_check.ambiguous_user_context`, `context lint`,
+  and issue briefs; they are never auto-linked or counted as confirmed matches.
 - `context link`, `context add --issue`, and `context move` return the updated
   issue-level recurrence summary for the destination issue after linking the
   message.
@@ -251,4 +261,15 @@ user to repeat the requirement.
   unrelated quotes remain `none`; classifier failure preserves the quote and
   is visible as `failed`. Context: `ctx-1337e6635c86`, issue
   `issue-fdaeea93b8bb`.
+- 2026-12-21 — Linked `related` contexts, not only `primary` contexts, append a
+  verbatim report entry to each linked issue, and `issue render` produces a
+  report-first readable view from the brain while preserving append-only detail
+  logs. Ambiguous recurrence candidates remain review-only and are surfaced in
+  `brain_check`, `context lint`, and briefs. Rationale: a single user message
+  can be relevant to several issues and must remain stored once without losing
+  its verbatim text in any linked issue. Falsifiable check: one multiline
+  context linked primary and related appears verbatim in both readable views
+  once per context; replaying the same source reference adds no entry; moving
+  the context records a correction and deactivates the old link. Context:
+  handoff `docs/handoffs/2026-12-21-issue-workflow-handoff.md`.
 

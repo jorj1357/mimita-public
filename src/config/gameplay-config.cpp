@@ -52,6 +52,23 @@ bool parseAimMode(const json& value, GameplayAimMode& out)
     return false;
 }
 
+bool parseAimOrigin(const json& value, GameplayAimOrigin& out)
+{
+    if (!value.is_string())
+        return false;
+
+    const std::string origin = value.get<std::string>();
+    if (origin == "muzzle") {
+        out = GameplayAimOrigin::Muzzle;
+        return true;
+    }
+    if (origin == "camera") {
+        out = GameplayAimOrigin::Camera;
+        return true;
+    }
+    return false;
+}
+
 bool parseDashMode(const json& value, DashMode& out)
 {
     if (!value.is_string())
@@ -89,6 +106,15 @@ const char* gameplayAimModeName(GameplayAimMode mode)
         case GameplayAimMode::Physical: return "physical";
         case GameplayAimMode::Crosshair:
         default: return "crosshair";
+    }
+}
+
+const char* gameplayAimOriginName(GameplayAimOrigin origin)
+{
+    switch (origin) {
+        case GameplayAimOrigin::Camera: return "camera";
+        case GameplayAimOrigin::Muzzle:
+        default: return "muzzle";
     }
 }
 
@@ -134,6 +160,14 @@ bool GameplayConfig::load(const std::string& path)
                 mPath.c_str());
             return false;
         }
+        if (root.contains("aim_origin") &&
+            !parseAimOrigin(root["aim_origin"], next.aimOrigin)) {
+            mLastWrite = writeTime;
+            Debug::error(Debug::Category::Weapons,
+                "[GAMEPLAY CONFIG] Invalid aim_origin in %s; expected \"muzzle\" or \"camera\". Keeping previous valid settings.\n",
+                mPath.c_str());
+            return false;
+        }
         if (root.contains("dash_mode") && !parseDashMode(root["dash_mode"], next.dashMode)) {
             mLastWrite = writeTime;
             Debug::error(Debug::Category::Weapons,
@@ -150,8 +184,8 @@ bool GameplayConfig::load(const std::string& path)
         Debug::warn(Debug::Category::Weapons,
             "[GAMEPLAY CONFIG] Loaded successfully: %s\n", fileName.c_str());
         Debug::warn(Debug::Category::Weapons,
-            "[GAMEPLAY CONFIG] Applied: aim_mode=%s dash_mode=%s farpoint_distance=%.0f\n",
-            aimModeName(), dashModeName(), mData.farpointDistance);
+            "[GAMEPLAY CONFIG] Applied: aim_mode=%s aim_origin=%s dash_mode=%s farpoint_distance=%.0f\n",
+            aimModeName(), aimOriginName(), dashModeName(), mData.farpointDistance);
         return true;
     } catch (const json::parse_error& e) {
         mLastWrite = writeTime;

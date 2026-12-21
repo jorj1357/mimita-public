@@ -76,6 +76,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <random>
 #include <system_error>
@@ -2264,7 +2265,7 @@ bool startListenServer(ListenServerState& state, uint16_t port,
     else
         printf("[LISTEN SERVER] bound to port %u (all interfaces)\n", port);
 
-    const std::string settingsMapName =
+    std::string settingsMapName =
         settings ? settings->mapName : "funworld3";
     const std::string settingsMapPath =
         settings ? settings->resolvedMapPath : "";

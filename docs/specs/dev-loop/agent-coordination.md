@@ -1044,6 +1044,35 @@ An agent that believes a context is attached to the wrong issue runs
 append-only; both owners are notified. If ownership is ambiguous, the agent
 opens a `context-routing` issue instead of silently choosing.
 
+## Structured issue workflow (2026-12-21)
+
+`agent-coord.py` keeps one brain and one issue database for the complete issue
+workflow:
+
+- `issue intake` records an incomplete intake from a verbatim quote/context and
+  stable source reference without weakening strict `issue add`.
+- `issue finding add/list` stores append-only structured findings in
+  `issue_findings`; `issue research check` appends source-validation rows to
+  `issue_finding_checks`; `issue research complete` and `issue stage` enforce
+  stage-aware readiness (`intake`, `research`, `implementation`, `gate1`,
+  `gate2`, `closed`). Legacy issues without a workflow stage keep the original
+  Definition-of-Ready behavior.
+- `issue render` generates report-first readable Markdown with all original
+  linked reports verbatim (including multiline text and related links),
+  related issues, structured findings, gates, missing evidence, attempts, and
+  history. Existing `docs/issues/...` detail files remain append-only.
+- Gate 1 uses the existing `issue_milestones` Level 1 record plus a passing
+  `technical_review` finding covering evidence, coverage, duplication,
+  regressions, and efficiency. Gate 2 uses Level 2 / `human_review` and requires
+  an explicit human reviewer; an agent cannot self-approve Gate 2.
+- `issue brief --cold` and `issue brief --prompt` expose the same structured
+  fields, stale/missing source evidence, original reports, gates, and next
+  action. Claiming an unready workflow issue is refused with the specific
+  missing fields/evidence.
+
+The research packet contract is in
+[`issue-research-packets.md`](issue-research-packets.md).
+
 ## Strict issue intake
 
 Every new issue must contain the exact quote or observation, summary,
@@ -1087,4 +1116,13 @@ same brain and does not create a second issue system.
   window did not prevent concurrent edits or stale generated files, and it made
   editors wait. Context: user build-train decision 2026-12-10,
   `issue-141261659b8e`.
+- 2026-12-21 — The issue workflow reuses the existing brain and issue tables:
+  append-only `issue_findings`/`issue_finding_checks`, an opt-in
+  `workflow_stage`, and the existing Level 1/Level 2 milestone records for
+  Gate 1/Gate 2. Rationale: user wants one shared brain, readable Markdown,
+  verbatim original reports, stale-evidence visibility, and separate human
+  review without a parallel issue database or breaking historical issues.
+  Falsifiable check: legacy issue tests pass; a stale source blocks readiness;
+  Gate 1 refuses missing technical review; Gate 2 refuses an agent reviewer.
+  Context: handoff `docs/handoffs/2026-12-21-issue-workflow-handoff.md`.
 

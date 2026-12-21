@@ -2247,10 +2247,57 @@ Window policy:
 - `--relaunch-terminal` is an explicit opt-in and must never be implied by a
   one-shot agent command.
 - Watchdog and daemon are detached and windowless. Every helper subprocess uses
-  `CREATE_NO_WINDOW` and must not steal focus.
+  `CREATE_NO_WINDOW` and must not steal focus. Their roots own a hidden console
+  (`CREATE_NO_WINDOW`, not `DETACHED_PROCESS`) so nested scripts inherit the
+  invisible console instead of allocating new ones.
+- A GUI-subsystem parent has no console to inherit. Processes such as the
+  Windows launcher must pass `CREATE_NO_WINDOW` when creating console-subsystem
+  children (`python.exe`, the game, or any future script). Hidden creation at
+  this boundary covers the child and all of its descendants.
 - `open-dev-loop-dashboard.py` is the windowless dashboard launcher
   (`pythonw.exe`); a visible Python console is a defect unless the user
   explicitly requested a terminal dashboard.
+
+### 19.4c Dev-loop-owned script jobs (R-DEVLOOP-JOB-01)
+
+AI and background scripts run as jobs owned by the single root dev-loop daemon
+instead of as detached ad-hoc processes:
+
+- `python devscripts/dev-loop.py --job-run ...` starts a job and streams its
+  combined stdout/stderr until exit; `--job-bg` returns after start.
+- `--job-list`, `--job-status ID`, `--job-log ID`, and `--job-stop ID` expose
+  the persisted state and saved output. Normal human CLI invocations that do
+  not use the job surface keep their existing behavior.
+- Each job record carries `job_id`, owner, command/cwd, PID and
+  `process_started_utc`, `started_utc`/`finished_utc`, status, exit code, and
+  saved log path. Output is combined live into the log and mirrored through the
+  daemon status to the dashboard.
+- On Windows every job runs in a Job Object with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and a hidden console created with
+  `CREATE_NO_WINDOW` plus hidden startup info. Descendants stay in the job and
+  inherit the hidden console; closing the job or stopping the job terminates
+  any remaining descendants. Stop validates the owned job identity and never
+  touches unrelated processes. On daemon shutdown, active jobs are stopped and
+  verified.
+- The dashboard SCRIPT JOBS section lists recent jobs (owner, PID, start time,
+  status, exit code) with a Stop action for active jobs and a live combined
+  stdout/stderr tail for the selected job.
+
+Good events: `dev-loop.job.started` records job/owner/PID/log and hidden job
+state; `dev-loop.job.finished` records status/exit code; `dev-loop.job.stop_requested`
+records an owned stop; the nested probe logs `ROOT`/`CHILD`/`GRANDCHILD` with
+`gw=0` and all three PIDs appear in the job's `process_ids` before stop.
+The visible-window watcher records zero new console windows.
+
+Bad events: a new visible console/Windows Terminal window appears during a job
+run, nested probe, or launcher proof; a descendant is outside the job or
+survives stop; a job has no owner/PID/start/exit record; a job status keeps
+updating without output reaching the dashboard; or a GUI launcher starts a
+console child without `CREATE_NO_WINDOW`.
+
+Numbers: zero new visible console windows per job or launcher proof; zero
+nested descendants alive after stop or root exit; live dashboard status/log
+refresh at least once per second while a job is active.
 
 Current investigation and 2026-11-17 finding:
 
@@ -3557,6 +3604,23 @@ metric delta is recorded in the issue.
 
 ## Decision log
 
+- 2026-12-20 — Dev-loop-owned script jobs (`R-DEVLOOP-JOB-01`) run through the
+  root daemon in a Job Object with `CREATE_NO_WINDOW` plus hidden startup info,
+  stream combined stdout/stderr to persisted logs and the dashboard SCRIPT JOBS
+  panel, track owner/PID/start time/status/exit code, and stop only the owned
+  process tree. Rationale: ad-hoc detached Python scripts, GUI-launcher
+  `CreateProcessA(..., 0, ...)`, and `DETACHED_PROCESS` roots allocated visible
+  Python 3.12 consoles; hidden-console inheritance plus job ownership covers
+  nested plain subprocesses while explicit GUI boundaries pass
+  `CREATE_NO_WINDOW`. Rejected: global `python`→`pythonw.exe` aliasing (breaks
+  CLI stdio), per-script proof-only patches (does not cover nested scripts),
+  and registry/console-hider hacks (fragile, admin-only, break debugging).
+  Falsifiable check: visible-window watcher records zero new console windows
+  through nested Python and `prove_launcher_local.py` jobs, all nested PIDs are
+  in the job before stop and dead after stop, and normal direct Python CLI
+  output/exit codes are unchanged. Context `ctx-73f37cef7bad` (user request),
+  issue `issue-f0b932e4c206`.
+
 - 2026-12-08 — Scenario tests are **headless by default**; `"visibility":
   "visible"` is an explicit inspection opt-in. Rationale: the creator first
   asked for visible-by-default trust, then measured that visible runs are much
@@ -3687,3 +3751,24 @@ metric delta is recorded in the issue.
 
 - 2026-12-06 — Equal seed and identical configured vehicle state are insufficient evidence for a repeatable settling outcome: DLL1092 run `20261206_232117` failed on timeouts and a side rest, while run `20261206_232346` passed. Keep the exact seeded state visible in results. An exploratory move to `[20,20,3]` in run `20261206_232902` blocked before client seating because the freeplay runner requires local-driver input; the scenario is restored to `[0,0,3]`. Do not move this car away from its driver spawn to isolate possible center-ball contact. Falsifiable check: any future environmental isolation keeps the local driver seated and compares two isolated replays with identical DLL, EXE, seed, vehicle state, and per-kick controls; report repeatability as inconclusive if verdicts diverge. Issue: `issue-dad84e4e7c50`.
 - 2026-12-07 — Apply scenario `where` filters uniformly to presence, absence, field, and count assertions. Rationale: seeded settling needs to scope the verdict to server-authoritative events, but `event_present`, `event_absent`, `event_count_at_least`, and `event_count_at_most` did not all use their declared filter, so a client event could prove or fail an unrelated server assertion. Rejected keeping count/presence semantics unfiltered because that contradicts the assertion record's selected process and its first-divergence evidence. Chosen: use the same event predicate for each verdict and its evidence references. Falsifiable check: an isolated assertion fixture with a matching client event and no matching server event fails a server-filtered presence/count assertion, while the equivalent client-filtered assertion passes. User runtime-verification goal; issue `issue-dad84e4e7c50`.
+
+## R-BUILD-STOP-01 — Human build stop request
+
+The dashboard provides **Request stop build** for the active EXE or game DLL
+attempt. The request carries the displayed attempt token so a delayed click
+cannot stop a newer build. The daemon records the human requester, reason
+`human_request_stop`, and an ISO 8601 UTC timestamp in the control journal.
+Only the owned build subprocess tree is stopped. The daemon, game sessions,
+other queued requests and previous published artifacts remain available.
+Duplicate requests are idempotent. A stale or missing token is rejected.
+An accepted request prevents further publication where publication has not
+already completed. A completed publication is never rolled back. The attempt
+ends as cancelled and is not automatically retried.
+
+Evidence includes a request event with the token and timestamp, a terminal
+cancelled outcome, and no subsequent publication for the cancelled attempt.
+Tests cover stale tokens, repeated requests and process-tree isolation.
+
+Decision 2026-12-20, context ctx-c7ff2f78dcce, human GUI stop request. Stopping the daemon was rejected because it also
+controls unrelated sessions. A scoped attempt request preserves the running
+dashboard and its evidence.

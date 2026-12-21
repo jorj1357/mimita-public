@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <stdexcept>
 
 #include "engine/whole-game-entry.h"
 #include "gui/gui-main.h"
@@ -59,6 +60,11 @@ void initializeResidentState(const mimita::host::HostServicesV1* services);
 bool handleMapEditorHostCall(mimita::host::MapEditorHostCallV1& call);
 bool handleEffectsHostCall(mimita::host::EffectsHostCallV1& call);
 }  // namespace mimita::game
+
+#ifndef NDEBUG
+// R-CRASH-EVIDENCE-01: defined in debug-diag-commands.cpp (game module).
+bool consumeControlledRenderFailure();
+#endif
 
 namespace mimita::host {
 namespace {
@@ -149,6 +155,14 @@ HostResult gameTick(double deltaSeconds) {
 }
 
 HostResult gameRender(void* renderContext) {
+#ifndef NDEBUG
+    // R-CRASH-EVIDENCE-01: debug-only, one-shot injection consumed by the
+    // host render catch path; the next frame renders normally.
+    if (consumeControlledRenderFailure()) {
+        throw std::runtime_error(
+            "controlled render failure (render_fail_test CONFIRM)");
+    }
+#endif
     mimita::game::renderWholeGame(renderContext);
     return HostResult::Ok;
 }

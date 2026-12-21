@@ -155,7 +155,8 @@
     "ultra_elite": {
       "inherits": "elite",
       "reaction_delay": 0.20,
-      "aim_error_deg": 0.02,
+      // "aim_error_deg": 0.02,
+      "aim_error_deg": 10.02,
       "turn_speed_deg_per_sec": 2200.0,
       "fire_cadence_multiplier": 1.5,
       "fire_interval_ticks": 3,
@@ -186,7 +187,8 @@
       "pacing_penalty": true,
       "symmetric_awareness": true,
       "awareness_radius_m": 50.0,
-      "fastest_kill_weapon": true,
+      // "fastest_kill_weapon": true,
+      "fastest_kill_weapon": false,
       "techniques": {
         "dash": {
           "optional_chance": 0.1,
@@ -348,7 +350,8 @@
       "pacing_penalty": true,
       "symmetric_awareness": true,
       "awareness_radius_m": 50.0,
-      "fastest_kill_weapon": true,
+      // "fastest_kill_weapon": true,
+      "fastest_kill_weapon": false,
       "techniques": {
         "dash": {
           "optional_chance": 0.1
@@ -370,7 +373,8 @@
       "pacing_penalty": true,
       "symmetric_awareness": true,
       "awareness_radius_m": 50.0,
-      "fastest_kill_weapon": true,
+      // "fastest_kill_weapon": true,
+      "fastest_kill_weapon": false,
       "objective_rush": true
     },
     {

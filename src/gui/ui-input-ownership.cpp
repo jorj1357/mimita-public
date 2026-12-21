@@ -37,6 +37,7 @@ UiInputOwnership& UiInputOwnership::instance()
 void UiInputOwnership::beginFrame(const char* passName)
 {
     mPending.clear();
+    mScrollRegions.clear();
     mInFrame = true;
     mPassName = passName ? passName : "";
     ++mFrameSerial;
@@ -65,6 +66,17 @@ void UiInputOwnership::registerRegion(const std::string& owner, const UIRect& fb
     region.sequence = ++mSequence;
     region.blocksPointer = blocksPointer;
     region.textInput = textInput;
+    if (!mScrollRegions.empty()) {
+        const ScrollRegion& scope = mScrollRegions.back();
+        region.priority = std::max(region.priority, scope.priority);
+        const float left = std::max(fbRect.x, scope.rect.x);
+        const float top = std::max(fbRect.y, scope.rect.y);
+        const float right = std::min(fbRect.x + fbRect.w, scope.rect.x + scope.rect.w);
+        const float bottom = std::min(fbRect.y + fbRect.h, scope.rect.y + scope.rect.h);
+        region.rect = {left, top, std::max(0.0f, right - left), std::max(0.0f, bottom - top)};
+        region.scrollRect = scope.rect;
+        region.inScroll = true;
+    }
     mPending.push_back(std::move(region));
 }
 
@@ -77,7 +89,7 @@ void UiInputOwnership::registerDesignRegion(const std::string& owner,
                    priority, blocksPointer, textInput);
 }
 
-std::string UiInputOwnership::topmostAtScreen(float fbX, float fbY) const
+const UiInputOwnership::Region* UiInputOwnership::topRegionAtScreen(float fbX, float fbY) const
 {
     const Region* best = nullptr;
     for (const Region& region : mCommitted) {
@@ -86,7 +98,56 @@ std::string UiInputOwnership::topmostAtScreen(float fbX, float fbY) const
             (region.priority == best->priority && region.sequence > best->sequence))
             best = &region;
     }
-    return best ? best->owner : std::string();
+    return best;
+}
+
+std::string UiInputOwnership::topmostAtScreen(float fbX, float fbY) const
+{
+    const Region* region = topRegionAtScreen(fbX, fbY);
+    return region ? region->owner : std::string();
+}
+
+void UiInputOwnership::beginScrollRegion(const UIRect& fbRect)
+{
+    // Match the containing window's layer so its background cannot hide the
+    // scroll area from the pointer router.
+    int priority = mScrollRegions.empty() ? 0 : mScrollRegions.back().priority;
+    const float x = fbRect.x + fbRect.w * 0.5f;
+    const float y = fbRect.y + fbRect.h * 0.5f;
+    for (const Region& region : mPending)
+        if (region.blocksPointer && contains(region.rect, x, y))
+            priority = std::max(priority, region.priority);
+    mScrollRegions.push_back({fbRect, priority});
+    registerRegion("ui.scroll", fbRect);
+}
+
+void UiInputOwnership::endScrollRegion()
+{
+    if (!mScrollRegions.empty()) mScrollRegions.pop_back();
+}
+
+bool UiInputOwnership::scrollAreaHovered(GLFWwindow* window, const UIRect& fbRect) const
+{
+    if (!window) return false;
+    double x = 0.0, y = 0.0;
+    InputRouter::cursorPos(window, &x, &y);
+    double fx = x, fy = y;
+    GuiCoordinateSystem::instance().cursorWindowToScreen(x, y, fx, fy);
+    const Region* region = topRegionAtScreen((float)fx, (float)fy);
+    return region && region->inScroll && region->scrollRect.x == fbRect.x &&
+        region->scrollRect.y == fbRect.y && region->scrollRect.w == fbRect.w &&
+        region->scrollRect.h == fbRect.h;
+}
+
+bool UiInputOwnership::scrollRegionHovered(GLFWwindow* window) const
+{
+    if (!window) return false;
+    double x = 0.0, y = 0.0;
+    InputRouter::cursorPos(window, &x, &y);
+    double fx = x, fy = y;
+    GuiCoordinateSystem::instance().cursorWindowToScreen(x, y, fx, fy);
+    const Region* region = topRegionAtScreen((float)fx, (float)fy);
+    return region && region->inScroll;
 }
 
 std::string UiInputOwnership::pointerOwnerAtWindow(GLFWwindow* window,

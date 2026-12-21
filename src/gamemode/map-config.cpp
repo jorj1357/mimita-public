@@ -61,6 +61,15 @@ void clampMapEnvironment(MapEnvironmentConfig& env)
     if (env.fogEndM > 0.0f && env.fogEndM < env.fogStartM)
         env.fogEndM = env.fogStartM;
     env.fogDensity = std::clamp(env.fogDensity, 0.0f, 0.25f);
+    env.skyboxScaleX = std::clamp(env.skyboxScaleX, 0.01f, 32.0f);
+    env.skyboxScaleY = std::clamp(env.skyboxScaleY, 0.01f, 32.0f);
+    env.skyboxOffsetX = std::clamp(env.skyboxOffsetX, -32.0f, 32.0f);
+    env.skyboxOffsetY = std::clamp(env.skyboxOffsetY, -32.0f, 32.0f);
+    env.rainIntensity = clamp01(env.rainIntensity);
+    env.rainSpeed = std::clamp(env.rainSpeed, 0.1f, 5.0f);
+    env.rainWindX = std::clamp(env.rainWindX, -30.0f, 30.0f);
+    env.rainWindY = std::clamp(env.rainWindY, -30.0f, 30.0f);
+    env.rainStreakLength = std::clamp(env.rainStreakLength, 0.05f, 5.0f);
     env.ambientIntensity = std::clamp(env.ambientIntensity, 0.0f, 4.0f);
     env.startHour = wrapHours(env.startHour);
     env.cycleSeconds = std::clamp(env.cycleSeconds, 10.0f, 86400.0f);
@@ -77,11 +86,13 @@ uint64_t mapEnvironmentHash(const MapEnvironmentConfig& env)
     out.precision(6);
     out << (env.present ? 1 : 0) << '|'
         << (env.skyboxEnabled ? 1 : 0) << '|' << env.skyboxFolder << '|'
+        << env.skyboxScaleX << ',' << env.skyboxScaleY << ',' << env.skyboxOffsetX << ',' << env.skyboxOffsetY << '|'
         << (env.fogEnabled ? 1 : 0) << '|'
         << env.fogColor.r << ',' << env.fogColor.g << ',' << env.fogColor.b << '|'
         << env.fogStartM << ',' << env.fogEndM << ',' << env.fogDensity << '|'
         << (env.fogDensityMode ? 1 : 0) << '|'
         << (env.rainEnabled ? 1 : 0) << '|'
+        << env.rainIntensity << ',' << env.rainSpeed << ',' << env.rainWindX << ',' << env.rainWindY << ',' << env.rainStreakLength << '|'
         << env.ambientColor.r << ',' << env.ambientColor.g << ',' << env.ambientColor.b << '|'
         << env.ambientIntensity << '|'
         << (env.dayNightEnabled ? 1 : 0) << '|'
@@ -196,6 +207,10 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
                                block.faceUvScale[5].x, block.faceUvScale[5].y}},
             {"collision", block.collision},
             {"anchored", block.anchored},
+            {"density", block.density},
+            {"friction", block.friction},
+            {"restitution", block.restitution},
+            {"mass", block.massOverride},
             {"enabled", block.enabled},
             {"visible", block.visible}
         };
@@ -219,6 +234,17 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
         b["tags"] = block.tags;
         root["blocks"].push_back(std::move(b));
     }
+    root["ropes"] = json::array();
+    for (const auto& rope : current.ropes) {
+        root["ropes"].push_back({
+            {"id", rope.id}, {"name", rope.name},
+            {"from", rope.from}, {"to", rope.to},
+            {"length", rope.length}, {"enabled", rope.enabled}
+        });
+    }
+    // R-MAP-EDITOR-OBJECT-01: authored object tree attachment/child nodes are
+    // persisted in the existing attachments array with typed fields.
+
     root["vehicles"] = json::array();
     for (const auto& vehicle : current.vehicles) {
         root["vehicles"].push_back({
@@ -323,10 +349,21 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
     for (const auto& attachment : current.attachments) {
         root["attachments"].push_back({
             {"id", attachment.id}, {"name", attachment.name},
+            {"type", attachment.type},
             {"parent_kind", attachment.parentKind},
             {"parent_id", attachment.parentId},
             {"child_kind", attachment.childKind},
             {"child_id", attachment.childId},
+            {"local_position", {attachment.localPosition.x,
+                                attachment.localPosition.y,
+                                attachment.localPosition.z}},
+            {"local_rotation", {attachment.localRotation.x,
+                                attachment.localRotation.y,
+                                attachment.localRotation.z}},
+            {"local_scale", {attachment.localScale.x,
+                             attachment.localScale.y,
+                             attachment.localScale.z}},
+            {"value", attachment.value},
             {"anchored", attachment.anchored},
             {"mass", attachment.mass},
             {"density", attachment.density},
@@ -492,6 +529,8 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"present", true},
             {"skybox_enabled", env.skyboxEnabled},
             {"skybox_folder", env.skyboxFolder},
+            {"skybox_scale_x", env.skyboxScaleX}, {"skybox_scale_y", env.skyboxScaleY},
+            {"skybox_offset_x", env.skyboxOffsetX}, {"skybox_offset_y", env.skyboxOffsetY},
             {"fog_enabled", env.fogEnabled},
             {"fog_color", {env.fogColor.r, env.fogColor.g, env.fogColor.b}},
             {"fog_start_m", env.fogStartM},
@@ -499,6 +538,9 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"fog_density", env.fogDensity},
             {"fog_density_mode", env.fogDensityMode},
             {"rain_enabled", env.rainEnabled},
+            {"rain_intensity", env.rainIntensity}, {"rain_speed", env.rainSpeed},
+            {"rain_wind_x", env.rainWindX}, {"rain_wind_y", env.rainWindY},
+            {"rain_streak_length", env.rainStreakLength},
             {"ambient_color", {env.ambientColor.r, env.ambientColor.g,
                                env.ambientColor.b}},
             {"ambient_intensity", env.ambientIntensity},
@@ -714,9 +756,11 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
         }
 
         if (root.contains("blocks") && root["blocks"].is_array()) {
+            next.blocks.resize(root["blocks"].size());
+            size_t blockIndex = 0;
             for (const auto& item : root["blocks"]) {
                 if (!item.is_object()) continue;
-                AuthoredBlock block;
+                AuthoredBlock& block = next.blocks[blockIndex++];
                 block.id = item.value("id", std::string{});
                 if (block.id.empty()) continue;
                 block.name = item.value("name", std::string{});
@@ -784,6 +828,16 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                                            0.0f, 1.0f);
                 block.collision = item.value("collision", true);
                 block.anchored = item.value("anchored", true);
+                block.density = item.value("density", 1000.0f);
+                if (!std::isfinite(block.density) || block.density <= 0.0f)
+                    block.density = 1000.0f;
+                block.friction = std::clamp(
+                    item.value("friction", block.friction), 0.0f, 4.0f);
+                block.restitution = std::clamp(
+                    item.value("restitution", block.restitution), 0.0f, 2.0f);
+                block.massOverride = item.value("mass", block.massOverride);
+                if (!std::isfinite(block.massOverride) || block.massOverride == 0.0f)
+                    block.massOverride = -1.0f;
                 if (item.contains("faces") && item["faces"].is_array()) {
                     for (size_t face = 0; face < 6 && face < item["faces"].size(); ++face)
                         if (item["faces"][face].is_string())
@@ -795,7 +849,23 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                     for (const auto& tag : item["tags"])
                         if (tag.is_string()) block.tags.push_back(tag.get<std::string>());
                 }
-                next.blocks.push_back(std::move(block));
+            }
+            next.blocks.resize(blockIndex);
+        }
+        if (root.contains("ropes") && root["ropes"].is_array()) {
+            for (const auto& item : root["ropes"]) {
+                if (!item.is_object()) continue;
+                AuthoredRope rope;
+                rope.id = item.value("id", std::string{});
+                if (rope.id.empty()) continue;
+                rope.name = item.value("name", std::string{});
+                rope.from = item.value("from", std::string{});
+                rope.to = item.value("to", std::string{});
+                rope.length = item.value("length", 1.0f);
+                rope.enabled = item.value("enabled", true);
+                if (!rope.from.empty() && !rope.to.empty() &&
+                    std::isfinite(rope.length) && rope.length > 0.0f)
+                    next.ropes.push_back(std::move(rope));
             }
         }
 
@@ -823,9 +893,11 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
         }
 
         if (root.contains("glb_objects") && root["glb_objects"].is_array()) {
+            next.glbObjects.reserve(root["glb_objects"].size());
             for (const auto& item : root["glb_objects"]) {
                 if (!item.is_object()) continue;
-                MapGLBObjectOverride object;
+                next.glbObjects.emplace_back();
+                MapGLBObjectOverride& object = next.glbObjects.back();
                 object.id = item.value("id", std::string{});
                 if (object.id.empty()) continue;
                 object.name = item.value("name", std::string{});
@@ -847,7 +919,6 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 object.position = readVec3("position", object.position);
                 object.rotation = readVec3("rotation", object.rotation);
                 object.scale = readVec3("scale", object.scale);
-                next.glbObjects.push_back(std::move(object));
             }
         }
 
@@ -980,10 +1051,23 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 attachment.id = item.value("id", std::string{});
                 if (attachment.id.empty()) continue;
                 attachment.name = item.value("name", std::string{});
+                attachment.type = item.value("type", std::string{"Attachment"});
                 attachment.parentKind = item.value("parent_kind", std::string{});
                 attachment.parentId = item.value("parent_id", std::string{});
                 attachment.childKind = item.value("child_kind", std::string{});
                 attachment.childId = item.value("child_id", std::string{});
+                auto readVec = [&](const char* key, glm::vec3& out) {
+                    if (item.contains(key) && item[key].is_array() &&
+                        item[key].size() >= 3) {
+                        out = glm::vec3(item[key][0].get<float>(),
+                                        item[key][1].get<float>(),
+                                        item[key][2].get<float>());
+                    }
+                };
+                readVec("local_position", attachment.localPosition);
+                readVec("local_rotation", attachment.localRotation);
+                readVec("local_scale", attachment.localScale);
+                attachment.value = item.value("value", std::string{});
                 attachment.anchored = item.value("anchored", true);
                 attachment.mass = std::max(0.001f, item.value("mass", 1.0f));
                 attachment.density = std::max(0.001f, item.value("density", 700.0f));
@@ -1320,6 +1404,10 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
             env.present = envJson.value("present", true);
             env.skyboxEnabled = envJson.value("skybox_enabled", env.skyboxEnabled);
             env.skyboxFolder = envJson.value("skybox_folder", std::string{});
+            env.skyboxScaleX = envJson.value("skybox_scale_x", env.skyboxScaleX);
+            env.skyboxScaleY = envJson.value("skybox_scale_y", env.skyboxScaleY);
+            env.skyboxOffsetX = envJson.value("skybox_offset_x", env.skyboxOffsetX);
+            env.skyboxOffsetY = envJson.value("skybox_offset_y", env.skyboxOffsetY);
             env.fogEnabled = envJson.value("fog_enabled", env.fogEnabled);
             if (envJson.contains("fog_color") && envJson["fog_color"].is_array() &&
                 envJson["fog_color"].size() >= 3) {
@@ -1333,6 +1421,11 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
             env.fogDensity = envJson.value("fog_density", env.fogDensity);
             env.fogDensityMode = envJson.value("fog_density_mode", env.fogDensityMode);
             env.rainEnabled = envJson.value("rain_enabled", env.rainEnabled);
+            env.rainIntensity = envJson.value("rain_intensity", env.rainIntensity);
+            env.rainSpeed = envJson.value("rain_speed", env.rainSpeed);
+            env.rainWindX = envJson.value("rain_wind_x", env.rainWindX);
+            env.rainWindY = envJson.value("rain_wind_y", env.rainWindY);
+            env.rainStreakLength = envJson.value("rain_streak_length", env.rainStreakLength);
             if (envJson.contains("ambient_color") &&
                 envJson["ambient_color"].is_array() &&
                 envJson["ambient_color"].size() >= 3) {
@@ -1395,7 +1488,9 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
 
         mCurrent = std::move(next);
         mPath = nextPath;
-        mLastWrite = trackFile ? getLastWrite(mPath) : std::filesystem::file_time_type{};
+        const auto writeTime = trackFile
+            ? getLastWrite(mPath) : std::filesystem::file_time_type{};
+        mLastWrite = writeTime;
         mRemoteSnapshot = !trackFile;
         ++mRevision;
         mSavedRevision = mRevision;
@@ -1699,6 +1794,62 @@ bool MapConfigRegistry::deleteBlock(const std::string& id)
         [&](const AuthoredBlock& block) { return block.id == id; });
     if (it == mCurrent.blocks.end()) return false;
     mCurrent.blocks.erase(it, mCurrent.blocks.end());
+    mCurrent.ropes.erase(std::remove_if(mCurrent.ropes.begin(), mCurrent.ropes.end(),
+        [&](const AuthoredRope& rope) {
+            return rope.from == id || rope.to == id;
+        }), mCurrent.ropes.end());
+    markChanged();
+    return true;
+}
+
+const AuthoredRope* MapConfigRegistry::findRope(const std::string& id) const
+{
+    for (const auto& rope : mCurrent.ropes)
+        if (rope.id == id) return &rope;
+    return nullptr;
+}
+
+AuthoredRope* MapConfigRegistry::findRopeMutable(const std::string& id)
+{
+    for (auto& rope : mCurrent.ropes)
+        if (rope.id == id) return &rope;
+    return nullptr;
+}
+
+std::string MapConfigRegistry::createRope(const AuthoredRope& requested)
+{
+    const auto endpointExists = [&](const std::string& id) {
+        if (id.empty() || findBlock(id)) return !id.empty();
+        for (const MapAttachment& attachment : mCurrent.attachments)
+            if (attachment.id == id) return true;
+        return false;
+    };
+    if (requested.id.empty() || findRope(requested.id) ||
+        requested.from.empty() || requested.to.empty() ||
+        requested.from == requested.to || !endpointExists(requested.from) ||
+        !endpointExists(requested.to) || !std::isfinite(requested.length) ||
+        requested.length <= 0.0f) {
+        return {};
+    }
+    mCurrent.ropes.push_back(requested);
+    markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-rope.created", requested.id, "authored rope created", 0,
+        nlohmann::json{{"map", mCurrent.mapId}, {"rope_id", requested.id},
+                       {"from", requested.from}, {"to", requested.to},
+                       {"length_m", requested.length},
+                       {"revision", mRevision}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return requested.id;
+}
+
+bool MapConfigRegistry::deleteRope(const std::string& id)
+{
+    const auto it = std::remove_if(mCurrent.ropes.begin(), mCurrent.ropes.end(),
+        [&](const AuthoredRope& rope) { return rope.id == id; });
+    if (it == mCurrent.ropes.end()) return false;
+    mCurrent.ropes.erase(it, mCurrent.ropes.end());
     markChanged();
     return true;
 }

@@ -30,6 +30,53 @@ class DevLoopWatchTests(unittest.TestCase):
     def setUp(self) -> None:
         self.watch = load_watch()
 
+    def test_watcher_behavior_defaults_and_persists(self):
+        from dev_loop.watcher_behavior import (
+            allow_restart_while_game_running, set_allow_restart_while_game_running)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "behavior.json"
+            self.assertTrue(allow_restart_while_game_running(path))
+            set_allow_restart_while_game_running(False, path)
+            self.assertFalse(allow_restart_while_game_running(path))
+            set_allow_restart_while_game_running(True, path)
+            self.assertTrue(allow_restart_while_game_running(path))
+
+    def test_client_handoff_requires_matching_identity(self):
+        from dev_loop.client_handoff import identity_matches
+        record = {"executable": str(ROOT / "build" / "game.exe"),
+                  "process_started_utc": "2026-12-20T10:00:00.000Z"}
+        self.assertTrue(identity_matches(record, record))
+        self.assertFalse(identity_matches(record, dict(record, process_started_utc="other")))
+        self.assertFalse(identity_matches(record, dict(record, executable="other.exe")))
+
+    def test_running_game_defers_when_policy_off_or_legacy(self):
+        run = {"run_alive": True, "client_handoff_supported": True}
+        with mock.patch.object(self.watch, "read_json", return_value=run), \
+             mock.patch.object(self.watch, "allow_restart_while_game_running", return_value=False), \
+             mock.patch.object(self.watch, "append_journal_event"), \
+             mock.patch.object(self.watch, "log"), \
+             mock.patch.object(self.watch, "request_stop") as stop:
+            self.assertFalse(self.watch.do_restart("test", "1", "visible", "source", 1, "old", False))
+        stop.assert_not_called()
+        run["client_handoff_supported"] = False
+        with mock.patch.object(self.watch, "read_json", return_value=run), \
+             mock.patch.object(self.watch, "allow_restart_while_game_running", return_value=True), \
+             mock.patch.object(self.watch, "append_journal_event"), \
+             mock.patch.object(self.watch, "log"):
+            self.assertFalse(self.watch.do_restart("test", "1", "visible", "source", 1, "old", False))
+
+    def test_running_game_requests_preserving_shutdown(self):
+        run = {"run_alive": True, "client_handoff_supported": True,
+               "control_port": 123, "control_token": "test"}
+        with mock.patch.object(self.watch, "read_json", return_value=run), \
+             mock.patch.object(self.watch, "allow_restart_while_game_running", return_value=True), \
+             mock.patch.object(self.watch, "lock_pid", return_value=1), \
+             mock.patch.object(self.watch, "pid_alive", return_value=True), \
+             mock.patch.object(self.watch, "request_stop", side_effect=RuntimeError("stop")) as stop:
+            with self.assertRaisesRegex(RuntimeError, "stop"):
+                self.watch.do_restart("test", "1", "visible", "source", 1, "old", False)
+        stop.assert_called_once_with(123, "test", preserve_clients=True)
+
     def test_authenticated_status_probe_requires_matching_daemon_pid(self) -> None:
         response = {"accepted": True, "state": {"daemon_pid": 123}}
         connection = mock.MagicMock()

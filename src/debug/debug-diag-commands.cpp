@@ -1,6 +1,8 @@
 #include "debug/debug-diag.h"
+#include "debug/crash-handler.h"
 #include "game/resident-state-module.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -33,6 +35,34 @@ struct LogEntry {
     time_t timestamp;
 };
 extern LogEntry gLogBuffer[5000];
+
+#ifndef NDEBUG
+namespace {
+std::atomic<bool> g_controlledRenderFailure{false};
+}
+
+// R-CRASH-EVIDENCE-01: debug-only one-shot caught-render-failure injection.
+// Excluded from NDEBUG release builds; never exhausts real memory.
+void requestControlledRenderFailure() {
+    g_controlledRenderFailure.store(true, std::memory_order_release);
+}
+bool consumeControlledRenderFailure() {
+    return g_controlledRenderFailure.exchange(false, std::memory_order_acq_rel);
+}
+
+__attribute__((noinline))
+static void crashTestBoundsRecursion(int depth) {
+    volatile unsigned char framePadding[384];
+    framePadding[0] = static_cast<unsigned char>(depth);
+    if (depth > 0) {
+        crashTestBoundsRecursion(depth - 1);
+        framePadding[1] = static_cast<unsigned char>(depth);
+        return;
+    }
+    volatile int* pointer = nullptr;
+    *pointer = 1;
+}
+#endif
 extern int gLogHead;
 extern int gLogCount;
 
@@ -279,6 +309,8 @@ static void cmdDebugEverything(const std::vector<std::string>&)
 
 } // anonymous namespace
 
+// R-CRASH-EVIDENCE-01 hot-reload proof marker: comment-only change used to
+// publish a new game DLL generation while a pinned client remains running.
 void registerDiagnosticCommands()
 {
     auto& t = Terminal::instance();
@@ -471,16 +503,52 @@ void registerDiagnosticCommands()
         "Raise a controlled access violation to verify the crash handler; requires CONFIRM",
         "crash_test CONFIRM",
         [](const std::vector<std::string>& args) {
-            if (args.size() != 1 || args[0] != "CONFIRM") {
+            if (args.size() == 1 && args[0] == "CONFIRM") {
                 Terminal::instance().addLog(
-                    "[CRASH_TEST] usage: crash_test CONFIRM");
+                    "[CRASH_TEST] raising controlled access violation");
+                std::fflush(nullptr);
+                volatile int* pointer = nullptr;
+                *pointer = 1;
                 return;
             }
+#ifndef NDEBUG
+            if (args.size() == 2 && args[0] == "CONFIRM" &&
+                args[1] == "MAX") {
+                // Fill the bounded breadcrumb ring and walk a deep stack so
+                // the crash journal must remain valid JSON at its limits.
+                for (int i = 0; i < 40; ++i) {
+                    char subsystem[64];
+                    std::snprintf(subsystem, sizeof(subsystem),
+                        "maxprobe-%02d-abcdefghijklmnopqrstuvwxyz0123456789", i);
+                    recordCrashBreadcrumb(subsystem,
+                        "bounded crash evidence bounds probe entry");
+                }
+                Terminal::instance().addLog(
+                    "[CRASH_TEST] raising controlled access violation at maximum breadcrumb/stack bounds");
+                std::fflush(nullptr);
+                crashTestBoundsRecursion(36);
+                return;
+            }
+#endif
             Terminal::instance().addLog(
-                "[CRASH_TEST] raising controlled access violation");
-            std::fflush(nullptr);
-            volatile int* pointer = nullptr;
-            *pointer = 1;
+                "[CRASH_TEST] usage: crash_test CONFIRM");
         }
     });
+#ifndef NDEBUG
+    t.registerCommand({
+        "render_fail_test",
+        "Arm a one-shot controlled render exception to verify caught-render evidence; requires CONFIRM",
+        "render_fail_test CONFIRM",
+        [](const std::vector<std::string>& args) {
+            if (args.size() != 1 || args[0] != "CONFIRM") {
+                Terminal::instance().addLog(
+                    "[RENDER_FAIL_TEST] usage: render_fail_test CONFIRM");
+                return;
+            }
+            requestControlledRenderFailure();
+            Terminal::instance().addLog(
+                "[RENDER_FAIL_TEST] one-shot controlled render exception armed");
+        }
+    });
+#endif
 }

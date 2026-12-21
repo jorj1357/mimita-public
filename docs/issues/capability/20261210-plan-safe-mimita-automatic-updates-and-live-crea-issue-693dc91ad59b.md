@@ -44,3 +44,9 @@ Follow-up from user (2026-12-10): intended live multiplayer case is one host/ser
 ### 2026-12-10T04:44:56.356Z — launcher-startup-update
 
 Follow-up from user (2026-12-10): wants the installed MiMITA launcher to check for a newer game EXE at every startup and automatically update it. Source trace: launcher/main.cpp fetches release metadata during normal startup; normal instantPlay starts the installed game immediately and checks GitHub in a background thread, then gameThreadProc applies the staged game update after the game closes. Tray startup calls silentUpdateThreadProc -> nsureLatest, which updates silently. nsureLatest stages a versioned folder and validates the PE before switching active version; launcher self-update is a separate startup swap path. Current implementation therefore already has the intended check/apply timing, but it is not reliable against current publisher output: etchReleaseInfo only falls back to an asset literally named mimita-game.zip; devscripts/package-release.py currently emits mimita-game-v<version>.zip and no launcher_info.json. A normal startup can fetch latest metadata yet fail to resolve a game ZIP. Make publisher and client share one release manifest/asset contract, have the startup check compare semantic versions and report network/manifest failures, stage+verify updates in background, then activate on next game launch (never replace a running EXE); add an installed-old-version -> published-new-version end-to-end proof including interrupted download rollback. Preserve immediate play unless user explicitly wants startup blocked waiting for update.
+
+## Agent suggestion
+
+### 2026-12-20T16:27:53.134Z — launcher-update-events
+
+Child issue issue-0bff776475f1 covers unstable push to verified publication, Discord role notification, startup and live J/K prompts. Linked shared task launcher-publish-notify. Keep the existing updater as the installation owner.

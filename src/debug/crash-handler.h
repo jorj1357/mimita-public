@@ -16,6 +16,11 @@ void setCrashHandlerForceTempFallback(bool enabled);
 // MinGW debug symbols cannot be read by DbgHelp.
 bool captureThreadStackTrace(uint32_t threadId, char* out, size_t outSize);
 
+// R-CRASH-EVIDENCE-01: capture the calling thread's stack where a caught C++
+// exception is handled. This is the catch-site stack, not the unwound throw
+// site; callers must label it separately from a faulting stack.
+bool captureCurrentThreadStackTrace(char* out, size_t outSize);
+
 // Records one recent operation into a fixed-size, allocation-free ring that the
 // crash report dumps ("last subsystem"). Safe to call from hot paths and from
 // the crash handler itself. The subsystem is a short stable tag such as

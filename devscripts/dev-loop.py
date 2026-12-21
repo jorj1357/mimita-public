@@ -54,12 +54,14 @@ from build_toolchain import compiler as resolve_compiler
 from build_toolchain import glfw_lib as resolve_glfw_lib
 from jsonc import load as load_jsonc
 from devscripts.module_ownership import module_source_paths, read_catalog
+from devscripts.dev_loop.build_stop import BuildStopController
 from devscripts.dev_loop.batch_targets import (
     can_share_source_generation_baseline,
     filter_reverted_batch_paths,
     restore_pending_batch,
 )
 from devscripts.source_manifest import OwnerResolver
+from devscripts.dev_loop.incident_evidence import incident_evidence, with_crash_artifact
 from devscripts.path_containment import (
     repository_temp_dir,
     resolve_coordinator_root,
@@ -120,6 +122,19 @@ DASHBOARD_STATUS_REFRESH_SECONDS = 1.0
 # reviewer automatically. Override only for a deliberate test.
 WAIT_ISSUE_SECONDS = max(
     10.0, float(os.environ.get("MIMITA_WAIT_ISSUE_SECONDS", "60") or 60))
+ORPHAN_PROGRESS_FRESH_SECONDS = max(
+    5.0, float(os.environ.get("MIMITA_BUILD_ORPHAN_FRESH_SECONDS", "30") or 30))
+ORPHAN_PROGRESS_STALE_SECONDS = max(
+    ORPHAN_PROGRESS_FRESH_SECONDS + 30.0,
+    float(os.environ.get("MIMITA_BUILD_ORPHAN_STALE_SECONDS", "120") or 120))
+STATE_WRITE_FAILURE_THRESHOLD = max(
+    1, int(os.environ.get("MIMITA_STATE_WRITE_FAILURE_THRESHOLD", "3") or 3))
+RESOURCE_WAIT_BUDGET_SECONDS = max(
+    5.0, float(os.environ.get(
+        "MIMITA_BUILD_RESOURCE_WAIT_BUDGET_SECONDS", "60") or 60))
+DEGRADED_RESOURCE_MIN_RAM_MB = max(
+    0.0, float(os.environ.get(
+        "MIMITA_BUILD_DEGRADED_MIN_RAM_MB", "512") or 512))
 ROLE_NAMES = {
     "watchdog": "MiMITA Dev Loop Watchdog",
     "daemon": "MiMITA Dev Loop Daemon",
@@ -139,9 +154,12 @@ from dev_loop.artifacts import (
 )
 from dev_loop.build import run_build as run_build_worker
 from dev_loop.build_resource_sampler import BuildResourceAdmission
+from dev_loop.game_build import new_attempt_id as new_game_build_attempt_id
 from dev_loop.game_build import run_game_build as run_game_build_worker
 from dev_loop.launch import select_launch_artifact
+from dev_loop.jobs import JobManager
 from dev_loop.runtimes import RuntimeManager
+from dev_loop.process import hidden_creationflags, hidden_startupinfo
 from dev_loop.instances import (
     RunLayout,
     create_run_layout as runtime_create_run_layout,
@@ -642,6 +660,20 @@ def create_shared_events_path() -> str:
 
 def utc_now() -> str:
     return runtime_utc_now()
+
+
+def _utc_age_seconds(stamp: object, now: datetime.datetime | None = None) -> float | None:
+    try:
+        text = str(stamp or "").strip()
+        if not text:
+            return None
+        parsed = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+        current = now or datetime.datetime.now(datetime.timezone.utc)
+        return max(0.0, (current - parsed).total_seconds())
+    except (TypeError, ValueError):
+        return None
 
 
 def executable_identity(path: Path) -> dict:
@@ -1506,6 +1538,9 @@ class DevLoop:
         )
         self.launch_mode = load_launch_mode(self.launch_mode_id)
         self.runtime_manager = RuntimeManager(ROOT, self._resolve_runtime_build)
+        self.job_manager = JobManager(
+            ROOT, event_sink=lambda event, fields, reason:
+            self.record_runtime_event(event, fields, reason))
         configured_visibility = str(
             launch_visibility if launch_visibility is not None
             else profile.get("launch_visibility", "visible")
@@ -1620,6 +1655,7 @@ class DevLoop:
             time.monotonic() if self.build_pending else None)
         self.reported_wait_ids: set[str] = set()
         self.last_wait_check_monotonic = 0.0
+        self.build_stop = BuildStopController()
         self.build_worker: threading.Thread | None = None
         self.build_completions: Queue[dict] = Queue()
         self.pending_build_request_ids: list[str] = []
@@ -1660,6 +1696,17 @@ class DevLoop:
         self.game_build_source_generation: int | None = None
         self.last_game_build_result = ""
         self.last_game_build_duration_seconds: float | None = None
+        self.game_build_active_attempt_id = ""
+        self.game_build_request_details: dict[str, dict] = {}
+        self.pending_release_builds: dict[str, dict] = {}
+        self.release_publish_threads: dict[str, threading.Thread] = {}
+        self.adopted_game_build_attempts: dict[str, dict] = {}
+        self.state_write_failures = 0
+        self.state_write_last_error = ""
+        self.durable_storage_unavailable = False
+        self._last_state_write_error_event = 0.0
+        self._orphan_scan_cache: dict[str, dict] = {}
+        self._resource_wait_started_monotonic: float | None = None
         self.launch_after_build = False
         self.shutting_down = False
         self.last_message = (
@@ -1719,7 +1766,85 @@ class DevLoop:
         self.builds_match = False
         self.status_visible = False
         self.status_line_count = 0
+        self.preserve_clients_on_shutdown = False
         self.adopt_persisted_server()
+        self.adopt_handoff_clients()
+
+    def prepare_client_handoff(self) -> tuple[bool, str]:
+        from dev_loop import client_handoff, parallel_test_runs
+        try:
+            import psutil  # required to manage a reattached process
+            clients = []
+            for record in self.client_instances.values():
+                process = record.get("process")
+                if process is None or process.poll() is not None:
+                    continue
+                identity = parallel_test_runs._process_identity(process.pid)
+                executable = str(record.get("executable") or self.launch_executable or "")
+                if not executable or not Path(executable).resolve().is_relative_to(ROOT):
+                    return False, f"client {process.pid} is outside this checkout"
+                saved = {key: value for key, value in record.items() if key != "process"}
+                saved.update(executable=executable,
+                             process_started_utc=identity.get("process_started_utc", ""))
+                if not client_handoff.identity_matches(saved, identity):
+                    return False, f"client {process.pid} identity could not be verified"
+                clients.append(saved)
+            if len(clients) != sum(p.poll() is None for p in self.processes):
+                return False, "a live client has no instance record"
+            context = {key: getattr(self, key) for key in (
+                "run_id", "run_metadata", "events_path", "manifest_path", "launch_id",
+                "launch_executable", "server_journal_path", "client_journal_path",
+                "command_queue_path", "client_args", "client_launch_ms")}
+            client_handoff.write_handoff({"root": str(ROOT), "clients": clients,
+                                        "context": context})
+            self.preserve_clients_on_shutdown = True
+            return True, "verified clients prepared for handoff"
+        except (ImportError, OSError, ValueError, TypeError) as error:
+            return False, str(error)
+
+    def adopt_handoff_clients(self) -> None:
+        from dev_loop import client_handoff, parallel_test_runs
+        if not client_handoff.HANDOFF_PATH.is_file():
+            return
+        try:
+            data = json.loads(client_handoff.HANDOFF_PATH.read_text(encoding="utf-8"))
+            if data.get("root") != str(ROOT):
+                return
+            adopted = []
+            for record in data.get("clients", []):
+                pid = int(record.get("pid") or 0)
+                executable = str(record.get("executable") or "")
+                identity = parallel_test_runs._process_identity(pid)
+                if (not executable or not Path(executable).resolve().is_relative_to(ROOT)
+                        or not client_handoff.identity_matches(record, identity)):
+                    continue
+                process = client_handoff.AdoptedClient(pid)
+                record["process"] = process
+                self.processes.append(process)
+                self.client_instances[record["instance_id"]] = record
+                adopted.append(pid)
+            if adopted:
+                for key, value in data.get("context", {}).items():
+                    if key in ("run_id", "run_metadata", "events_path", "manifest_path",
+                               "launch_id", "launch_executable", "server_journal_path",
+                               "client_journal_path", "command_queue_path", "client_args",
+                               "client_launch_ms"):
+                        setattr(self, key, value)
+                self.client_ready = True
+                run_dir = str(self.run_metadata.get("run_dir") or "")
+                if run_dir and self.run_layout is None:
+                    folder = Path(run_dir)
+                    self.run_layout = RunLayout(
+                        run_dir=folder, run_id=self.run_id or folder.name,
+                        manifest_path=Path(self.manifest_path or folder / "run.json"),
+                        dev_loop_journal=Path(self.events_path or folder / "dev-loop/events.jsonl"),
+                        server_journal=Path(self.server_journal_path or folder / "server-01/events.jsonl"),
+                        client_journal=Path(self.client_journal_path or folder / "client-01/events.jsonl"))
+                self.record_runtime_event("dev-loop.client.handoff", {"pids": adopted},
+                                          "verified clients reattached after restart")
+            client_handoff.HANDOFF_PATH.unlink(missing_ok=True)
+        except (ImportError, OSError, ValueError, TypeError, KeyError) as error:
+            self.last_message = f"client handoff could not be restored: {error}"
 
     def adopt_persisted_server(self) -> None:
         """Adopt only a previously recorded server that still proves its identity."""
@@ -1995,10 +2120,14 @@ class DevLoop:
                            "server-01" if role == "server" else "")
         generation, dll = self._active_generation_identity()
         intent = read_termination_intent(DEV_ROOT / "termination-intents", pid)
+        journal = next((str(item.get("journal_path") or "") for item in self.client_instances.values()
+                        if int(item.get("pid", 0) or 0) == pid),
+                       str(self.server_journal_path or "") if role == "server" else "")
+        evidence = with_crash_artifact(incident_evidence(journal), artifacts, pid) if not intent and exit_code not in (None, 0) else {}
         self.record_runtime_event(
             "dev-loop.instance.exited",
             {"role": role, "instance_id": instance_id, "pid": pid,
-             "exit_code": exit_code, "crash_artifacts": artifacts,
+             "exit_code": exit_code, "crash_artifacts": artifacts, "incident_evidence": evidence,
              "active_generation": generation, "active_dll": dll,
              "exit_reason": (f"terminated_by_daemon:{intent.get('reason')}"
                              if intent else str(reason)),
@@ -2486,6 +2615,19 @@ class DevLoop:
                 "game_build_requests": dict(self.game_build_requests),
                 "last_game_build_result": self.last_game_build_result,
                 "last_game_build_duration_seconds": self.last_game_build_duration_seconds,
+                "game_build_active_attempt_id": self.game_build_active_attempt_id,
+                "game_build_request_details": {
+                    key: dict(value) for key, value in
+                    list(self.game_build_request_details.items())[-32:]},
+                "adopted_game_build_attempts": [
+                    {"build_attempt_id": key,
+                     "pid": value.get("pid"),
+                     "request_ids": list(value.get("request_ids") or []),
+                     "status": value.get("status", "adopted")}
+                    for key, value in self.adopted_game_build_attempts.items()],
+                "durable_storage_unavailable": bool(self.durable_storage_unavailable),
+                "state_write_failures": int(self.state_write_failures),
+                "state_write_last_error": str(self.state_write_last_error),
             }
         identities_match = bool(
             self.server_exe and client_executable and
@@ -2553,6 +2695,7 @@ class DevLoop:
                 "source_generation", self.latest_generation),
             "latest_build_stale": self.latest_stale,
             "auto_restart": self.auto_restart,
+            "client_handoff_supported": True,
             "launch_visibility": self.launch_visibility,
             "hot_client": self.hot_client,
             "headless": self.launch_visibility == "headless",
@@ -2576,6 +2719,7 @@ class DevLoop:
             "active_build_detail": build_snapshot["active_build_detail"],
             "active_build_phase": build_snapshot["active_build_phase"],
             "active_build_progress": build_snapshot["active_build_progress"],
+            "build_stop_target": self.build_stop.snapshot(),
             "build_output_tail": build_snapshot["build_output_tail"],
             "last_build_result": build_snapshot["last_build_result"],
             "last_build_duration_seconds": build_snapshot["last_build_duration_seconds"],
@@ -2590,7 +2734,13 @@ class DevLoop:
                 "requests": build_snapshot["game_build_requests"],
                 "last_result": build_snapshot["last_game_build_result"],
                 "last_duration_seconds": build_snapshot["last_game_build_duration_seconds"],
+                "attempt_id": build_snapshot["game_build_active_attempt_id"],
+                "request_details": build_snapshot["game_build_request_details"],
+                "adopted_attempts": build_snapshot["adopted_game_build_attempts"],
             },
+            "durable_storage_unavailable": build_snapshot["durable_storage_unavailable"],
+            "state_write_failures": build_snapshot["state_write_failures"],
+            "state_write_last_error": build_snapshot["state_write_last_error"],
             "post_build_verification": {
                 "status": self.post_build_verification_status,
                 "generation": self.post_build_verification_generation,
@@ -2612,6 +2762,7 @@ class DevLoop:
             "client_journal_path": self.client_journal_path,
             "instances": self._instance_records(),
             "runtimes": self.runtime_manager.list(),
+            "jobs": self.job_manager.snapshot(),
             "events_path": self.events_path,
             "control_port": self.control_port,
             "control_token": self.control_token if self.control_port else None,
@@ -2696,8 +2847,52 @@ class DevLoop:
         if snapshot is None:
             snapshot = self.state(status)
         self.last_state_snapshot = snapshot
-        write_json(STATE_PATH, snapshot)
-        self._write_manifest(snapshot)
+        try:
+            write_json(STATE_PATH, snapshot)
+            manifest_error = ""
+            try:
+                self._write_manifest(snapshot)
+            except Exception as error:  # manifest is secondary to atomic state
+                manifest_error = f"{type(error).__name__}: {error}"
+            if self.state_write_failures or self.durable_storage_unavailable:
+                self.record_runtime_event(
+                    "dev-loop.state.persist-recovered",
+                    {"failures": int(self.state_write_failures),
+                     "manifest_error": manifest_error[:240]},
+                    "dev-loop state persistence recovered")
+            self.state_write_failures = 0
+            self.state_write_last_error = manifest_error
+            self.durable_storage_unavailable = False
+            self._storage_blocked_reported = False
+        except Exception as error:  # never let state IO kill the daemon
+            self.state_write_failures = int(self.state_write_failures or 0) + 1
+            self.state_write_last_error = f"{type(error).__name__}: {error}"[:480]
+            if self.state_write_failures >= STATE_WRITE_FAILURE_THRESHOLD:
+                self.durable_storage_unavailable = True
+            now = time.monotonic()
+            if now - float(self._last_state_write_error_event or 0.0) >= 5.0:
+                self._last_state_write_error_event = now
+                try:
+                    self.record_runtime_event(
+                        "dev-loop.state.persist-failed",
+                        {"failures": self.state_write_failures,
+                         "error": self.state_write_last_error,
+                         "durable_storage_unavailable":
+                         bool(self.durable_storage_unavailable),
+                         "status": status},
+                        "durable dev-loop state write failed; preserving current build")
+                except Exception:
+                    pass
+            try:
+                snapshot = dict(snapshot)
+                snapshot["status"] = status
+                snapshot["durable_storage_unavailable"] = bool(
+                    self.durable_storage_unavailable)
+                snapshot["state_write_failures"] = self.state_write_failures
+                snapshot["state_write_last_error"] = self.state_write_last_error
+                setattr(self, "last_state_snapshot", snapshot)
+            except Exception:
+                pass
         self.last_state_save_monotonic = time.monotonic()
 
     def record_control_event(self, request: dict, status: str, message: str) -> None:
@@ -2752,7 +2947,7 @@ class DevLoop:
                              events_path: str | None = None,
                              run_id: str | None = None) -> None:
         """Append bounded dev-loop launch evidence to the canonical journal."""
-        journal_path = events_path or self.events_path
+        journal_path = events_path or getattr(self, "events_path", None)
         if not journal_path:
             return
         record = {
@@ -3547,6 +3742,148 @@ class DevLoop:
                     if self.pending_build_since_monotonic is None:
                         self.pending_build_since_monotonic = time.monotonic()
 
+    def _remember_request_detail(self, meta: dict, status: str, *,
+                                 wait_reason: str = "",
+                                 build_attempt_id: str = "",
+                                 generation: int = 0) -> None:
+        request_id = str((meta or {}).get("request_id") or "")
+        if not request_id:
+            return
+        with self.lock:
+            details = getattr(self, "game_build_request_details", None)
+            if not isinstance(details, dict):
+                details = {}
+                self.game_build_request_details = details
+            previous = dict(details.get(request_id) or {})
+            attempt = str(build_attempt_id or previous.get("build_attempt_id") or "")
+            previous.update({
+                "request_id": request_id,
+                "agent": str((meta or {}).get("agent") or previous.get("agent") or ""),
+                "kind": str((meta or {}).get("kind") or previous.get("kind") or "integration"),
+                "issue_id": str((meta or {}).get("issue_id") or previous.get("issue_id") or ""),
+                "status": status,
+                "wait_reason": str(wait_reason),
+                "build_attempt_id": attempt,
+                "generation": int(generation or previous.get("generation") or 0),
+                "updated_utc": utc_now(),
+            })
+            details[request_id] = previous
+            self.game_build_request_details = dict(
+                list(details.items())[-32:])
+
+    def _coord_update_request(self, meta: dict, status: str, **fields) -> bool:
+        request_id = str((meta or {}).get("request_id") or "")
+        if not request_id:
+            return False
+        payload = {**meta, "agent": str(meta.get("agent") or "dev-loop")}
+        ok = _coord_build_update(payload, status, **fields)
+        self._remember_request_detail(
+            meta, status, wait_reason=str(fields.get("wait_reason") or ""),
+            build_attempt_id=str(fields.get("build_attempt_id") or ""),
+            generation=int(fields.get("generation") or 0))
+        return bool(ok)
+
+    def _release_descriptor(self, request_id: str) -> dict | None:
+        request_id = str(request_id or "")
+        if not request_id:
+            return None
+        descriptor = self.pending_release_builds.get(request_id)
+        if descriptor:
+            return descriptor
+        try:
+            from dev_loop.release_build import load_descriptor
+            descriptor = load_descriptor(ROOT, request_id)
+        except Exception:
+            descriptor = None
+        if descriptor:
+            self.pending_release_builds[request_id] = descriptor
+            return descriptor
+        return None
+
+    def _start_release_publish(self, request_id: str, result: dict) -> None:
+        if not self._release_descriptor(request_id):
+            return
+        with self.lock:
+            existing = self.release_publish_threads.get(request_id)
+            if existing is not None and existing.is_alive():
+                return
+            worker = threading.Thread(
+                target=self._run_release_publish_job,
+                args=(str(request_id), dict(result or {})),
+                name=f"dev-loop-release-publish-{request_id}",
+                daemon=True,
+            )
+            self.release_publish_threads[request_id] = worker
+        worker.start()
+
+    def _run_release_publish_job(self, request_id: str, result: dict) -> None:
+        try:
+            from dev_loop import release_build
+            from dev_loop.launcher_build import run_launcher_build
+
+            config = release_build.load_env_config()
+
+            def coord_update(rid: str, status: str, **fields) -> None:
+                brain = _coord_build_request(rid) or {}
+                meta = {
+                    "request_id": rid,
+                    "agent": str(brain.get("agent") or "release-builder"),
+                    "cohort": str(brain.get("cohort") or ""),
+                    "issue_id": str(brain.get("issue_id") or ""),
+                    "kind": str(brain.get("kind") or "integration"),
+                    "base_generation": int(brain.get("base_generation") or 0),
+                }
+                self._coord_update_request(meta, status, **fields)
+
+            def launcher_builder(rid: str) -> dict:
+                return run_launcher_build(
+                    ROOT, rid, "release-builder", log=self._record_build_output,
+                    allowed_statuses=("approved", "queued", "building", "published"),
+                )
+
+            status = release_build.run_after_game_build(
+                repo=ROOT, request_id=str(request_id), build_result=result,
+                config=config, launcher_builder=launcher_builder,
+                coord_update=coord_update,
+            )
+            status = dict(status or {})
+            published = str(status.get("status") or "") == "published"
+            with self.lock:
+                self.last_message = (
+                    f"release {request_id} published {status.get('build_id') or ''}".strip()
+                    if published else
+                    f"release {request_id} failed: {status.get('error') or 'unknown error'}"
+                )
+                self.pending_release_builds.pop(str(request_id), None)
+                self.release_publish_threads.pop(str(request_id), None)
+            self.record_runtime_event(
+                "dev-loop.release-build.published" if published
+                else "dev-loop.release-build.failed",
+                {
+                    "request_id": str(request_id),
+                    "commit": status.get("commit") or "",
+                    "build_id": status.get("build_id") or "",
+                    "manifest_sha256": status.get("manifest_sha256") or "",
+                    "release_id": status.get("release_id"),
+                    "release_url": status.get("release_url") or "",
+                    "discord_delivered_now": status.get("discord_delivered_now", 0),
+                    "generation": status.get("generation") or result.get("generation") or 0,
+                    "build_attempt_id": result.get("build_attempt_id") or "",
+                    "error": status.get("error") or "",
+                },
+                "root dev-loop release publication finished"
+                if published else "root dev-loop release publication failed",
+            )
+            self.save_state("release_published" if published else "release_failed")
+        except Exception as error:  # noqa: BLE001 - never kill the daemon
+            with self.lock:
+                self.release_publish_threads.pop(str(request_id), None)
+            self.record_runtime_event(
+                "dev-loop.release-build.failed",
+                {"request_id": str(request_id), "error": str(error)},
+                "root dev-loop release publication crashed",
+            )
+
     def queue_game_dll_request(self, request_id: str,
                                metadata: dict | None = None, *,
                                revision: int | str | None = None,
@@ -3650,82 +3987,161 @@ class DevLoop:
     def start_game_build_worker(self) -> None:
         queued = False
         first_wait = False
+        storage_blocked = False
         metas = []
         request_ids = []
         worker = None
+        active_attempt_id = ""
+        degraded_resource_admission = False
+        degraded_snapshot = {}
         with self.lock:
             if self.game_build_worker is not None or not self.pending_game_build_request_ids:
                 return
             if self.build_worker is not None or self.active_build_generation is not None:
                 return
+            if getattr(self, "adopted_game_build_attempts", None):
+                return
             if (self.active_batch and not self.active_batch.get("failed")
                     and "cold" in self.active_batch.get("targets", set())
                     and "cold" not in self.active_batch.get("completed", set())):
                 return
-            admission = getattr(self, "build_resource_admission", None)
-            if admission is None:
-                admission = BuildResourceAdmission()
-                self.build_resource_admission = admission
-                admission.start()
-            if not admission.ready:
-                snapshot = admission.snapshot()
-                first_wait = self.game_build_status != "queued"
-                self.game_build_status = "queued"
-                reason = str(snapshot.get("reason") or "sampling")
+            if getattr(self, "durable_storage_unavailable", False):
+                storage_blocked = True
+                self.game_build_status = "blocked_storage"
+                storage_error = str(getattr(self, "state_write_last_error", "") or
+                                    "state write failed")
                 self.game_build_detail = (
-                    "queued for resource pressure to clear "
-                    f"(CPU {snapshot.get('cpu_percent')}, RAM "
-                    f"{snapshot.get('available_ram_mb')} MB; {reason})")
+                    "durable storage unavailable; refusing to admit new builds "
+                    f"({storage_error})")
                 self.last_message = self.game_build_detail
                 request_ids = list(self.pending_game_build_request_ids)
                 metas = [dict(self.game_build_request_meta.get(item) or {})
                          for item in request_ids]
                 queued = True
             else:
-                request_ids = list(self.pending_game_build_request_ids)
-                active_revision = self.game_build_pending_revision or str(
-                    self.generation)
-                self.pending_game_build_request_ids.clear()
-                self.game_build_pending_revision = ""
-                self.active_game_build_request_ids = request_ids
-                self.game_build_active_revision = active_revision
-                self.game_build_active_snapshot = getattr(
-                    self, "game_build_pending_snapshot", "")
-                self.game_build_pending_snapshot = ""
-                self.game_build_status = "building"
-                self.game_build_started_utc = utc_now()
-                self.game_build_source_generation = (
-                    int(active_revision) if active_revision.isdigit()
-                    else self.generation)
-                self.game_build_detail = "starting whole-game build"
-                self.last_message = "building whole-game DLL generation"
-                for request_id in request_ids:
-                    self.game_build_requests[request_id] = "building"
-                    meta = dict(self.game_build_request_meta.get(request_id) or {})
-                    if meta.get("request_id"):
-                        metas.append(meta)
-                worker = threading.Thread(
-                    target=self._run_game_build_worker,
-                    args=(request_ids, self.game_build_source_generation or 0),
-                    name="dev-loop-game-build",
-                    daemon=False,
-                )
-                self.game_build_worker = worker
+                admission = getattr(self, "build_resource_admission", None)
+                if admission is None:
+                    admission = BuildResourceAdmission()
+                    self.build_resource_admission = admission
+                    admission.start()
+                if not admission.ready:
+                    snapshot = admission.snapshot()
+                    now_wait = time.monotonic()
+                    wait_started = getattr(
+                        self, "_resource_wait_started_monotonic", None)
+                    if not isinstance(wait_started, (int, float)):
+                        wait_started = now_wait
+                        self._resource_wait_started_monotonic = wait_started
+                    waited_seconds = max(0.0, now_wait - float(wait_started))
+                    cpu_sample = snapshot.get("cpu_percent")
+                    ram_sample = snapshot.get("available_ram_mb")
+                    degraded_ok = (
+                        waited_seconds >= RESOURCE_WAIT_BUDGET_SECONDS
+                        and isinstance(cpu_sample, (int, float))
+                        and isinstance(ram_sample, (int, float))
+                        and not snapshot.get("paging_pressure")
+                        and float(ram_sample) >= DEGRADED_RESOURCE_MIN_RAM_MB)
+                    if degraded_ok:
+                        degraded_resource_admission = True
+                        degraded_snapshot = dict(snapshot)
+                        degraded_snapshot["waited_seconds"] = round(
+                            waited_seconds, 3)
+                    else:
+                        first_wait = self.game_build_status != "queued"
+                        self.game_build_status = "queued"
+                        reason = str(snapshot.get("reason") or "sampling")
+                        self.game_build_detail = (
+                            "queued for resource pressure to clear "
+                            f"(CPU {snapshot.get('cpu_percent')}, RAM "
+                            f"{snapshot.get('available_ram_mb')} MB; {reason})")
+                        self.last_message = self.game_build_detail
+                        request_ids = list(self.pending_game_build_request_ids)
+                        metas = [dict(self.game_build_request_meta.get(item) or {})
+                                 for item in request_ids]
+                        queued = True
+                if not queued:
+                    request_ids = list(self.pending_game_build_request_ids)
+                    active_revision = self.game_build_pending_revision or str(
+                        self.generation)
+                    self.pending_game_build_request_ids.clear()
+                    self.game_build_pending_revision = ""
+                    self.active_game_build_request_ids = request_ids
+                    self.game_build_active_revision = active_revision
+                    self.game_build_active_snapshot = getattr(
+                        self, "game_build_pending_snapshot", "")
+                    self.game_build_pending_snapshot = ""
+                    active_attempt_id = new_game_build_attempt_id()
+                    self.game_build_active_attempt_id = active_attempt_id
+                    self.build_stop.begin("game-dll", active_attempt_id)
+                    self._resource_wait_started_monotonic = None
+                    self.game_build_status = "building"
+                    self.game_build_started_utc = utc_now()
+                    self.game_build_source_generation = (
+                        int(active_revision) if active_revision.isdigit()
+                        else self.generation)
+                    self.game_build_detail = "starting whole-game build"
+                    self.last_message = "building whole-game DLL generation"
+                    for request_id in request_ids:
+                        self.game_build_requests[request_id] = "building"
+                        meta = dict(self.game_build_request_meta.get(request_id) or {})
+                        if meta.get("request_id"):
+                            metas.append(meta)
+                    worker = threading.Thread(
+                        target=self._run_game_build_worker,
+                        args=(request_ids, self.game_build_source_generation or 0),
+                        name="dev-loop-game-build",
+                        daemon=False,
+                    )
+                    self.game_build_worker = worker
         if queued:
             # Persist queue/coordination changes outside the daemon state lock.
-            if first_wait:
+            if storage_blocked:
+                if not getattr(self, "_storage_blocked_reported", False):
+                    self._storage_blocked_reported = True
+                    for meta in metas:
+                        if meta.get("request_id"):
+                            self._coord_update_request(
+                                meta, "queued",
+                                wait_reason="durable_state_unavailable")
+                    self.record_runtime_event(
+                        "dev-loop.build.admission-blocked",
+                        {"reason": "durable_state_unavailable",
+                         "failures": int(getattr(self, "state_write_failures", 0)),
+                         "error": str(getattr(self, "state_write_last_error", "")),
+                         "request_ids": [
+                             str(meta.get("request_id") or "")
+                             for meta in metas if meta.get("request_id")]},
+                        self.game_build_detail)
+                self.save_state("game_build_blocked_storage")
+            elif first_wait:
                 for meta in metas:
                     if meta.get("request_id"):
-                        _coord_build_update(
-                            {**meta, "agent": meta.get("agent") or "dev-loop"},
-                            "queued", wait_reason="resource_pressure")
+                        self._coord_update_request(
+                            meta, "queued", wait_reason="resource_pressure")
                 self.save_state("game_build_waiting_for_resources")
             return
         for meta in metas:
             if meta.get("request_id"):
-                _coord_build_update(
-                    {**meta, "agent": meta.get("agent") or "dev-loop"},
-                    "building", wait_reason="")
+                self._coord_update_request(
+                    meta, "building", wait_reason="",
+                    build_attempt_id=active_attempt_id)
+        if degraded_resource_admission:
+            self.record_runtime_event(
+                "dev-loop.build.resource-wait-expired",
+                {"build_attempt_id": active_attempt_id,
+                 "request_ids": list(request_ids),
+                 "waited_seconds": degraded_snapshot.get("waited_seconds"),
+                 "snapshot": degraded_snapshot,
+                 "admission": "single_job_degraded"},
+                "resource wait budget expired; admitted one degraded compile job")
+        if active_attempt_id:
+            self.record_runtime_event(
+                "dev-loop.build.attempt-started",
+                {"build_attempt_id": active_attempt_id,
+                 "request_ids": list(request_ids),
+                 "source_generation": self.game_build_source_generation,
+                 "revision": self.game_build_active_revision},
+                "root dev-loop admitted game DLL build attempt")
         self.save_state("game_building")
         if worker is not None:
             worker.start()
@@ -3734,6 +4150,7 @@ class DevLoop:
                                source_generation: int) -> None:
         started = time.monotonic()
         metadata = {}
+        attempt_id = str(getattr(self, "game_build_active_attempt_id", "") or "")
         try:
             with self.lock:
                 for request_id in request_ids:
@@ -3752,10 +4169,15 @@ class DevLoop:
             result = run_game_build_worker(
                 ROOT, request_ids, self.pending_build_mode, source_generation,
                 on_output=self._record_game_build_output,
-                build_metadata=build_metadata)
+                build_metadata=build_metadata,
+                attempt_id=attempt_id or None, stop_event=self.build_stop.event)
         except Exception as error:  # noqa: BLE001 - report through dev-loop state
-            result = {"success": False, "error": str(error), "request_ids": request_ids}
+            result = {"success": False, "error": str(error),
+                      "request_ids": request_ids,
+                      "build_attempt_id": attempt_id}
         result["duration_seconds"] = time.monotonic() - started
+        attempt_id = str(result.get("build_attempt_id") or attempt_id or "")
+        result["build_attempt_id"] = attempt_id
         if not result.get("snapshot_fingerprint"):
             result["snapshot_fingerprint"] = str(
                 result.get("revision") or result.get("source_revision") or "")
@@ -3764,16 +4186,26 @@ class DevLoop:
                 continue
             brain = {"request_id": request_id, **meta}
             if result.get("success"):
-                _publish_agent_pointers(result, meta)
-                _coord_build_update(
-                    brain, "published",
-                    generation=int(result.get("generation") or 0),
-                    dll_path=str(result.get("dll") or ""),
-                    dll_sha256=str(result.get("code_hash") or ""))
+                if self._release_descriptor(request_id):
+                    self._coord_update_request(
+                        brain, "building",
+                        generation=int(result.get("generation") or 0),
+                        dll_path=str(result.get("dll") or ""),
+                        dll_sha256=str(result.get("code_hash") or ""),
+                        build_attempt_id=attempt_id)
+                else:
+                    _publish_agent_pointers(result, meta)
+                    self._coord_update_request(
+                        brain, "published",
+                        generation=int(result.get("generation") or 0),
+                        dll_path=str(result.get("dll") or ""),
+                        dll_sha256=str(result.get("code_hash") or ""),
+                        build_attempt_id=attempt_id)
             else:
-                _coord_build_update(
+                self._coord_update_request(
                     brain, "failed",
-                    wait_reason=str(result.get("error") or "build failed"))
+                    wait_reason=str(result.get("error") or "build failed"),
+                    build_attempt_id=attempt_id)
         self.game_build_completions.put(result)
 
     def drain_game_build_completions(self) -> None:
@@ -3794,6 +4226,13 @@ class DevLoop:
                 self.game_build_active_revision = ""
                 self.game_build_active_snapshot = ""
                 self.game_build_worker = None
+                self.build_stop.finish(self.build_stop.event)
+                completed_attempt_id = str(
+                    result.get("build_attempt_id") or
+                    getattr(self, "game_build_active_attempt_id", "") or "")
+                result["build_attempt_id"] = completed_attempt_id
+                self.game_build_active_attempt_id = ""
+                self._resource_wait_started_monotonic = None
                 self.last_game_build_result = "success" if success else "failed"
                 self.last_game_build_duration_seconds = float(result.get("duration_seconds", 0))
                 result_snapshot = str(
@@ -3834,33 +4273,49 @@ class DevLoop:
                     self.game_build_detail = str(result.get("error") or "game build failed")
                     self.last_message = self.game_build_detail
             # Late-attached request IDs may not have been in the worker's
-            # startup metadata snapshot; close their coordination rows now.
-            if success and not self.shutting_down:
-                for request_id in request_ids:
-                    brain = _coord_build_request(request_id)
-                    if not brain:
+            # startup metadata snapshot; close every attached request with
+            # the actual attempt outcome, including failure.
+            for request_id in request_ids:
+                brain = _coord_build_request(request_id)
+                if not brain:
+                    continue
+                if str(brain.get("status")) not in (
+                        "approved", "queued", "building"):
+                    continue
+                meta = {"request_id": request_id,
+                        "agent": str(brain.get("agent") or ""),
+                        "cohort": str(brain.get("cohort") or ""),
+                        "issue_id": str(brain.get("issue_id") or ""),
+                        "kind": str(brain.get("kind") or "integration"),
+                        "base_generation": int(
+                            brain.get("base_generation") or 0)}
+                if success:
+                    if self._release_descriptor(request_id):
+                        # Release build requests stay in "building" until
+                        # packaging/GitHub publication/Discord outbox complete.
                         continue
-                    if str(brain.get("status")) in (
-                            "approved", "queued", "building"):
-                        meta = {"request_id": request_id,
-                                "agent": str(brain.get("agent") or ""),
-                                "cohort": str(brain.get("cohort") or ""),
-                                "issue_id": str(brain.get("issue_id") or ""),
-                                "kind": str(brain.get("kind") or "integration"),
-                                "base_generation": int(
-                                    brain.get("base_generation") or 0)}
-                        _publish_agent_pointers(result, meta)
-                        _coord_build_update(
-                            meta, "published",
-                            generation=int(result.get("generation") or 0),
-                            dll_path=str(result.get("dll") or ""),
-                            dll_sha256=str(result.get("code_hash") or ""))
+                    _publish_agent_pointers(result, meta)
+                    self._coord_update_request(
+                        meta, "published",
+                        generation=int(result.get("generation") or 0),
+                        dll_path=str(result.get("dll") or ""),
+                        dll_sha256=str(result.get("code_hash") or ""),
+                        build_attempt_id=completed_attempt_id)
+                else:
+                    self._coord_update_request(
+                        meta, "failed",
+                        wait_reason=str(result.get("error") or
+                                        self.game_build_detail or "build failed"),
+                        build_attempt_id=completed_attempt_id)
+            for request_id in request_ids:
+                if self._release_descriptor(request_id):
+                    self._start_release_publish(request_id, result)
             self.finish_batch_target(
                 request_ids, "game", success,
                 int(completed_revision) if str(completed_revision).isdigit()
                 else self.generation,
             )
-            if not success:
+            if not success and not result.get("cancelled"):
                 self._retry_transient_game_build(
                     completed_revision, self.game_build_detail)
             self.save_state("game_build_succeeded" if success else "game_build_failed")
@@ -4139,7 +4594,8 @@ class DevLoop:
                     self.record_control_event(request, "rejected", self.last_message)
                     self.save_state("request_rejected")
                     continue
-                if str(brain.get("status")) not in ("approved", "queued"):
+                if str(brain.get("status")) not in (
+                        "approved", "queued", "building"):
                     self.last_message = (
                         f"agent-build rejected: request status is "
                         f"{brain.get('status') or 'missing'}")
@@ -4165,7 +4621,8 @@ class DevLoop:
                     continue
                 snapshot_fingerprint = str(
                     brain.get("snapshot_fingerprint") or "").strip()
-                if snapshot_fingerprint and kind != "preview":
+                if (snapshot_fingerprint and kind != "preview"
+                        and str(brain.get("status")) not in ("queued", "building")):
                     published_current, _ = read_json_safe(
                         ROOT / "build" / "game" / "current.json", {})
                     if not isinstance(published_current, dict):
@@ -4191,59 +4648,144 @@ class DevLoop:
                             request, "rejected", self.last_message)
                         self.save_state("request_rejected")
                         continue
-                    with self.lock:
-                        existing_request_id = ""
-                        if (self.game_build_active_snapshot == snapshot_fingerprint
-                                and build_request_id not in self.active_game_build_request_ids):
-                            existing_request_id = next(
-                                (item for item in self.active_game_build_request_ids
-                                 if item != build_request_id), "")
-                        elif (self.game_build_pending_snapshot == snapshot_fingerprint
-                              and build_request_id not in self.pending_game_build_request_ids):
-                            existing_request_id = next(
-                                (item for item in self.pending_game_build_request_ids
-                                 if item != build_request_id), "")
-                    if existing_request_id:
-                        self.last_message = (
-                            f"agent-build rejected: same snapshot already queued/building "
-                            f"as {existing_request_id}")
-                        _coord_build_update(
-                            brain, "rejected",
-                            wait_reason=(f"same_snapshot_in_flight:"
-                                         f"{existing_request_id}"))
-                        self.record_runtime_event(
-                            "dev-loop.build.duplicate-rejected",
-                            {"request_id": build_request_id,
-                             "existing_request_id": existing_request_id,
-                             "snapshot_fingerprint": snapshot_fingerprint,
-                             "reason": "same_snapshot_in_flight"},
-                            self.last_message)
-                        self.record_control_event(
-                            request, "rejected", self.last_message)
-                        self.save_state("request_rejected")
-                        continue
-                metadata = {
-                    "request_id": build_request_id,
-                    "agent": str(brain.get("agent") or ""),
-                    "cohort": str(brain.get("cohort") or ""),
-                    "issue_id": str(brain.get("issue_id") or ""),
-                    "kind": kind,
-                    "base_generation": int(brain.get("base_generation") or 0),
-                    "overlay_paths": overlay_paths,
-                    "snapshot_fingerprint": snapshot_fingerprint,
-                }
-                # An approved agent-build is the explicit retry signal for a
-                # failed source revision; approval remains the retry gate.
-                self.queue_game_dll_request(
-                    build_request_id, metadata, force=True,
-                    revision=snapshot_fingerprint or None)
-                _coord_build_update(brain, "queued",
-                                    wait_reason="dev_loop_queue")
-                self.start_game_build_worker()
+                # The coordination record is the queue. Reconciliation owns
+                # dispatch and preserves older distinct revisions until the slot is free.
+                try:
+                    queued, detail = persist_agent_build_submission(
+                        build_request_id, str(brain.get("agent") or "dev-loop"))
+                except Exception as error:
+                    queued, detail = False, str(error)
+                if not queued:
+                    self.last_message = f"agent-build queue failed: {detail}"
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                self.reconcile_queued_builds()
                 self.last_message = (
-                    f"agent build {build_request_id} queued through dev-loop")
+                    f"agent build {build_request_id}: {detail} through dev-loop")
                 self.record_control_event(request, "accepted", self.last_message)
                 self.save_state("game_build_queued")
+            elif action == "release-build":
+                if (self.active_build_generation is not None
+                        or self.game_build_worker is not None
+                        or self.build_worker is not None
+                        or getattr(self, "active_batch", None)):
+                    self.last_message = (
+                        "release-build rejected: another build is active; wait for it to finish")
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                build_request_id = str(request.get("build_request") or "").strip()
+                requester = str(
+                    request.get("requested_by") or request.get("agent") or "release-builder").strip()
+                brain = _coord_build_request(build_request_id)
+                if not brain:
+                    self.last_message = "release-build rejected: unknown build request"
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                if str(brain.get("status") or "") != "approved":
+                    self.last_message = (
+                        "release-build rejected: request status is "
+                        f"{brain.get('status') or 'missing'}")
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                from dev_loop import release_build
+                config = release_build.load_env_config()
+                try:
+                    recovered = release_build.recover_interrupted_publications(
+                        repo=ROOT, config=config)
+                    if recovered:
+                        self.record_runtime_event(
+                            "dev-loop.release-build.recovered",
+                            {"results": recovered},
+                            "recovered interrupted GitHub publication leases")
+                    job_path = Path(str(request.get("release_job") or ""))
+                    descriptor = release_build.prepare_release_build(
+                        repo=ROOT, request_id=build_request_id, requester=requester,
+                        commit=str(request.get("release_commit") or ""),
+                        job_path=job_path, config=config)
+                except Exception as error:
+                    self.last_message = f"release-build rejected: {error}"
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                try:
+                    queued, detail = persist_agent_build_submission(build_request_id, requester)
+                except Exception as error:
+                    queued, detail = False, str(error)
+                if not queued:
+                    self.last_message = f"release-build queue failed: {detail}"
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                try:
+                    paths = json.loads(brain.get("paths") or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    paths = []
+                try:
+                    overlay_paths = json.loads(brain.get("overlay_paths") or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    overlay_paths = []
+                snapshot_fingerprint = str(brain.get("snapshot_fingerprint") or "").strip()
+                metadata = {
+                    "request_id": build_request_id,
+                    "agent": str(brain.get("agent") or requester),
+                    "cohort": str(brain.get("cohort") or ""),
+                    "issue_id": str(brain.get("issue_id") or ""),
+                    "kind": str(brain.get("kind") or "integration"),
+                    "base_generation": int(brain.get("base_generation") or 0),
+                    "overlay_paths": overlay_paths,
+                    "paths": paths,
+                    "snapshot_fingerprint": snapshot_fingerprint,
+                }
+                self.pending_release_builds[build_request_id] = descriptor
+                if not self.queue_game_dll_request(
+                        build_request_id, metadata, force=True,
+                        revision=snapshot_fingerprint or None):
+                    self.pending_release_builds.pop(build_request_id, None)
+                    self.last_message = "release-build queue rejected by game build scheduler"
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                self.start_game_build_worker()
+                self.last_message = (
+                    f"release build {build_request_id} queued for commit "
+                    f"{str(descriptor.get('commit') or '')[:12]}")
+                self.record_runtime_event(
+                    "dev-loop.release-build.queued",
+                    {"request_id": build_request_id,
+                     "commit": descriptor.get("commit"),
+                     "delivery_id": descriptor.get("delivery_id", ""),
+                     "requester": requester},
+                    "root dev-loop exact-commit release build admitted")
+                self.record_control_event(request, "accepted", self.last_message)
+                self.save_state("release_build_queued")
+            elif action == "launcher-build":
+                if self.active_build_generation is not None or self.game_build_worker is not None:
+                    self.last_message = (
+                        "launcher-build rejected: another build is active; wait for it to finish")
+                    self.record_control_event(request, "rejected", self.last_message)
+                    self.save_state("request_rejected")
+                    continue
+                from devscripts.dev_loop.launcher_build import run_launcher_build
+                result = run_launcher_build(
+                    ROOT,
+                    str(request.get("build_request") or ""),
+                    str(request.get("requested_by") or request.get("agent") or ""),
+                    log=self._record_build_output,
+                )
+                if result.get("success"):
+                    self.last_message = (
+                        f"launcher build succeeded: {result.get('artifact')} "
+                        f"sha256={result.get('sha256')}")
+                    self.record_control_event(request, "completed", self.last_message)
+                    self.save_state("launcher_build_completed")
+                else:
+                    self.last_message = f"launcher-build failed: {result.get('error')}"
+                    self.record_control_event(request, "failed", self.last_message)
+                    self.save_state("launcher_build_failed")
             elif action == "game-dll":
                 self.queue_game_dll_request(
                     request_id,
@@ -4429,6 +4971,46 @@ class DevLoop:
                 request["results"] = rows
                 self.last_message = f"runtimes={len(rows)}"
                 self.record_control_event(request, "completed", self.last_message)
+            elif action == "start-job":
+                try:
+                    job = self.job_manager.start(
+                        request.get("command") or [],
+                        owner=str(request.get("owner") or request.get("requested_by") or "ai"),
+                        label=str(request.get("label") or ""),
+                        cwd=str(request.get("cwd") or ""),
+                        request_id=request_id,
+                        env_extra=request.get("env") if isinstance(request.get("env"), dict) else None,
+                    )
+                except (OSError, ValueError, RuntimeError) as error:
+                    self.last_message = f"job start failed: {error}"
+                    self.record_control_event(request, "failed", self.last_message)
+                    self.save_state("job_start_failed")
+                else:
+                    request["results"] = [job]
+                    self.last_message = (
+                        f"job {job.get('job_id')} started owner={job.get('owner')} "
+                        f"pid={job.get('pid')} log={job.get('log_path')}")
+                    self.record_control_event(request, "completed", self.last_message)
+                    self.save_state("job_started")
+            elif action == "stop-job":
+                try:
+                    job = self.job_manager.stop(str(request.get("job_id") or ""))
+                except (KeyError, OSError, ValueError) as error:
+                    self.last_message = f"job stop failed: {error}"
+                    self.record_control_event(request, "failed", self.last_message)
+                    self.save_state("job_stop_failed")
+                else:
+                    request["results"] = [job]
+                    self.last_message = (
+                        f"job {job.get('job_id')} stop requested "
+                        f"status={job.get('status')} pid={job.get('pid')}")
+                    self.record_control_event(request, "completed", self.last_message)
+                    self.save_state("job_stop_requested")
+            elif action == "list-jobs":
+                rows = self.job_manager.snapshot(include_tail=False)
+                request["results"] = rows
+                self.last_message = f"jobs={len(rows)}"
+                self.record_control_event(request, "completed", self.last_message)
             elif action == "stop-instance":
                 iid = str(request.get("instance_id", "") or "")
                 if iid == "server-01":
@@ -4558,6 +5140,17 @@ class DevLoop:
                     self.queue_agent_command(request)
             elif action == "scenario-file":
                 self.queue_agent_scenario(request)
+            elif action == "stop-build":
+                accepted, message, intent = self.build_stop.request(
+                    str(request.get("build_stop_token") or ""))
+                request["results"] = [intent] if intent else []
+                self.last_message = message
+                self.record_control_event(
+                    request, "accepted" if accepted else "rejected", message)
+                self.record_runtime_event(
+                    "dev-loop.build.stop-requested" if accepted else
+                    "dev-loop.build.stop-rejected", intent, message)
+                self.save_state("build_stop_requested" if accepted else "build_stop_rejected")
             elif action == "stop-server":
                 self.stop_server()
                 self.record_control_event(request, "completed", "server stop requested")
@@ -4568,6 +5161,13 @@ class DevLoop:
                 # The watchdog's own replacement stop omits explicit_stop.
                 if request.get("explicit_stop"):
                     write_stop_intent(str(request.get("requested_by") or "explicit"))
+                if request.get("preserve_clients"):
+                    prepared, detail = self.prepare_client_handoff()
+                    if not prepared:
+                        self.last_message = f"restart deferred: {detail}"
+                        self.record_control_event(request, "rejected", self.last_message)
+                        self.save_state("restart_deferred")
+                        continue
                 self.stop_event.set()
                 self.last_message = "stop requested by AI"
                 self.record_control_event(request, "accepted", self.last_message)
@@ -4849,6 +5449,7 @@ class DevLoop:
             self.active_build_request_ids = request_ids
             self.active_build_mode = requested_mode
             self.active_build_generation = requested_generation
+            self.build_stop.begin("exe", f"exe-generation-{requested_generation}")
             self.active_build_started_utc = utc_now()
             self.active_build_started_monotonic = time.monotonic()
             self.active_build_detail = "starting compiler"
@@ -4956,6 +5557,7 @@ class DevLoop:
                 success = bool(result.get("success"))
                 self.active_build_request_ids = []
                 self.active_build_generation = None
+                self.build_stop.finish(self.build_stop.event)
                 self.active_build_started_utc = None
                 self.active_build_started_monotonic = None
                 self.active_build_detail = ""
@@ -6945,6 +7547,35 @@ class DevLoop:
             f"cpu={game_cpu_text}  "
             f"ram_mb={game_ram if game_ram is not None else '-'}  "
             f"policy={game_policy}{game_pressure}")
+        game_info = snapshot.get("game_build") if isinstance(
+            snapshot.get("game_build"), dict) else {}
+        request_details = game_info.get("request_details") if isinstance(
+            game_info.get("request_details"), dict) else {}
+        chosen_request = {}
+        for record in reversed(list(request_details.values())):
+            if isinstance(record, dict) and str(
+                    record.get("status") or "") in ("building", "queued"):
+                chosen_request = record
+                break
+        if not chosen_request and request_details:
+            last_record = list(request_details.values())[-1]
+            if isinstance(last_record, dict):
+                chosen_request = last_record
+        attempt_id = str(game_info.get("attempt_id") or
+                         chosen_request.get("build_attempt_id") or "")
+        game_request_status_line = (
+            "[DEV STATUS] GAME BUILD REQUEST: request="
+            f"{chosen_request.get('request_id') or '-'} attempt={attempt_id or '-'} "
+            f"status={chosen_request.get('status') or '-'} "
+            f"result={chosen_request.get('wait_reason') or chosen_request.get('status') or '-'}")
+        if snapshot.get("durable_storage_unavailable"):
+            lines_storage = (
+                "[DEV STATUS] STORAGE: unavailable "
+                f"failures={snapshot.get('state_write_failures')} "
+                f"error={str(snapshot.get('state_write_last_error') or '')[:160]} "
+                "x new build admission blocked")
+        else:
+            lines_storage = ""
         lines = [
             f"[DEV STATUS] MODE: {snapshot.get('launch_mode')} ({self.launch_mode.get('name', 'unnamed')})",
             f"[DEV STATUS] BUILD POLICY: {snapshot.get('build_trigger_mode', 'batch')}  "
@@ -6954,6 +7585,7 @@ class DevLoop:
             f"[DEV STATUS] BUILD: phase={snapshot.get('build_status')} detail={snapshot.get('active_build_phase') or snapshot.get('active_build_detail') or '-'} active-source={snapshot.get('active_build_generation') or '-'} latest-id={snapshot.get('latest_successful_build_id') or '-'} stale={snapshot.get('latest_build_stale')} elapsed={self._duration_text(snapshot.get('active_build_elapsed_seconds'))}",
             f"[DEV STATUS] BUILD DETAIL: {snapshot.get('active_build_detail') or snapshot.get('last_build_result') or '-'}",
             f"[DEV STATUS] GAME BUILD: phase={(snapshot.get('game_build') or {}).get('status') or '-'} detail={(snapshot.get('game_build') or {}).get('detail') or '-'} generation={(snapshot.get('game_build') or {}).get('generation') or '-'}",
+            game_request_status_line,
             game_jobs_line,
             f"[DEV STATUS] RUNTIME BUILD: {snapshot.get('running_build_id') or snapshot.get('running_build') or '-'} match={snapshot.get('builds_match')}",
             f"[DEV STATUS] RUN: {'RUNNING' if running else 'NOT RUNNING'} uptime={self._duration_text(snapshot.get('run_uptime_seconds'))} visibility={snapshot.get('launch_visibility')}",
@@ -6969,6 +7601,8 @@ class DevLoop:
                 f"[DEV STATUS] {inst.get('instance_id')} {inst.get('role')} "
                 f"{inst.get('state')} pid={inst.get('pid') or '-'} "
                 f"snap={age_text} journal={journal}")
+        if lines_storage:
+            lines.insert(5, lines_storage)
         lines.append(
             "[DEV STATUS] CONTROLS: [1] launch latest  [2] mode  [V] visible/headless  [A] auto-start  [Q] quit")
         return lines
@@ -7001,12 +7635,547 @@ class DevLoop:
         if self.status_visible and _rainbow_enabled():
             self._render_status()
 
-    def run(self) -> None:
-        global _status_clear_hook
-        _status_clear_hook = self._invalidate_status
-        watcher = threading.Thread(target=self.watch, daemon=True)
-        watcher.start()
-        self.start_control_server()
+    def _load_recent_build_request_details(self) -> None:
+        try:
+            rows = _coord_recent_build_requests(16)
+        except Exception:
+            return
+        for brain in reversed(rows):
+            if not isinstance(brain, dict):
+                continue
+            meta = {"request_id": str(brain.get("request_id") or ""),
+                    "agent": str(brain.get("agent") or ""),
+                    "kind": str(brain.get("kind") or "integration"),
+                    "issue_id": str(brain.get("issue_id") or ""),
+                    "requested_by": str(brain.get("agent") or "")}
+            self._remember_request_detail(
+                meta, str(brain.get("status") or ""),
+                wait_reason=str(brain.get("wait_reason") or ""),
+                build_attempt_id=str(brain.get("build_attempt_id") or ""),
+                generation=int(brain.get("generation") or 0))
+
+    def _find_attempt_for_request(self, request_id: str) -> dict:
+        """Find the newest attempt context/timing started for one request."""
+        request_id = str(request_id or "").strip()
+        if not request_id:
+            return {}
+        progress_path = ROOT / "build" / "game" / "progress.json"
+        progress, _ = read_json_safe(progress_path, {})
+        if isinstance(progress, dict):
+            request_ids = progress.get("request_ids")
+            if (isinstance(request_ids, list)
+                    and request_id in [str(item) for item in request_ids]
+                    and progress.get("build_attempt_id")):
+                attempt_id = str(progress.get("build_attempt_id"))
+                return {"build_attempt_id": attempt_id,
+                        "request_ids": [str(item) for item in request_ids],
+                        "timing_path": str(ROOT / ".dev" / "build-timings" /
+                                           f"{attempt_id}.jsonl"),
+                        "summary_path": str(ROOT / ".dev" / "build-timings" /
+                                            f"{attempt_id}.json"),
+                        "source": "progress"}
+        timings_dir = ROOT / ".dev" / "build-timings"
+        try:
+            timing_files = sorted(
+                timings_dir.glob("game-dll-*.jsonl"),
+                key=lambda path: path.stat().st_mtime, reverse=True)[:100]
+        except OSError:
+            timing_files = []
+        for path in timing_files:
+            try:
+                with path.open("r", encoding="utf-8", errors="replace") as handle:
+                    first = handle.readline(65536)
+                event = json.loads(first) if first.strip() else {}
+            except (OSError, ValueError, json.JSONDecodeError):
+                continue
+            if (str(event.get("event") or "") == "build.started"
+                    and request_id in [str(item) for item in
+                                       (event.get("request_ids") or [])]):
+                attempt_id = str(event.get("build_attempt_id") or
+                                 path.name[:-len(".jsonl")])
+                return {"build_attempt_id": attempt_id,
+                        "request_ids": [str(item) for item in
+                                        (event.get("request_ids") or [])],
+                        "timing_path": str(path),
+                        "summary_path": str(timings_dir / f"{attempt_id}.json"),
+                        "revision": str(event.get("revision") or ""),
+                        "source_generation": event.get("source_generation"),
+                        "source": "timing"}
+        try:
+            context_files = sorted(
+                timings_dir.glob("game-dll-*.context.json"),
+                key=lambda path: path.stat().st_mtime, reverse=True)[:80]
+        except OSError:
+            context_files = []
+        for path in context_files:
+            context, _ = read_json_safe(path, {})
+            if not isinstance(context, dict):
+                continue
+            request_ids = [str(item) for item in
+                           (context.get("request_ids") or [])]
+            if request_id not in request_ids:
+                continue
+            attempt_id = str(context.get("build_attempt_id") or "")
+            if not attempt_id:
+                continue
+            return {"build_attempt_id": attempt_id,
+                    "request_ids": request_ids,
+                    "timing_path": str(timings_dir / f"{attempt_id}.jsonl"),
+                    "summary_path": str(timings_dir / f"{attempt_id}.json"),
+                    "revision": str(context.get("revision") or ""),
+                    "source_generation": context.get("source_generation"),
+                    "source": "context"}
+        return {}
+
+    def _attempt_terminal_result(self, attempt_id: str,
+                                 info: dict) -> dict | None:
+        """Return a durable terminal outcome for one exact attempt, if any."""
+        attempt_id = str(attempt_id or "")
+        if not attempt_id:
+            return None
+        current, _ = read_json_safe(ROOT / "build" / "game" / "current.json", {})
+        current = current if isinstance(current, dict) else {}
+        summary_path = Path(str((info or {}).get("summary_path") or
+                                ROOT / ".dev" / "build-timings" /
+                                f"{attempt_id}.json"))
+        summary, _ = read_json_safe(summary_path, {})
+        if isinstance(summary, dict) and str(
+                summary.get("build_attempt_id") or attempt_id) == attempt_id:
+            if summary.get("success") is True:
+                return {"status": "published",
+                        "generation": int(summary.get("generation") or
+                                          current.get("generation") or 0),
+                        "dll": str(summary.get("dll") or current.get("dll") or ""),
+                        "dll_sha256": str(summary.get("code_hash") or
+                                         summary.get("dll_sha256") or ""),
+                        "no_op": bool(summary.get("no_op"))}
+            if summary.get("success") is False:
+                return {"status": "failed",
+                        "error": str(summary.get("error") or
+                                     summary.get("worker_error") or
+                                     summary.get("failed_phase") or
+                                     "build failed")}
+        progress, _ = read_json_safe(
+            ROOT / "build" / "game" / "progress.json", {})
+        if isinstance(progress, dict) and str(
+                progress.get("build_attempt_id") or "") == attempt_id:
+            status = str(progress.get("status") or "").lower()
+            if status in ("published", "no_op", "ok", "success"):
+                return {"status": "published",
+                        "generation": int(progress.get("generation") or
+                                          current.get("generation") or 0),
+                        "dll": str(current.get("dll") or progress.get("dll") or ""),
+                        "dll_sha256": str(current.get("code_hash") or ""),
+                        "no_op": status == "no_op" or bool(progress.get("no_op"))}
+            if status in ("failed", "error"):
+                return {"status": "failed",
+                        "error": str(progress.get("error") or
+                                     progress.get("failed_phase") or
+                                     "build failed")}
+        last_attempt, _ = read_json_safe(
+            ROOT / "build" / "game" / "last-attempt.json", {})
+        if (isinstance(last_attempt, dict)
+                and str(last_attempt.get("build_attempt_id") or "") == attempt_id):
+            status = str(last_attempt.get("status") or "").lower()
+            if status == "ok":
+                generation = int(last_attempt.get("generation") or
+                                 current.get("generation") or 0)
+                dll = str(last_attempt.get("dll") or
+                          (current.get("dll") if int(
+                              current.get("generation") or 0) == generation
+                           else "") or "")
+                return {"status": "published", "generation": generation,
+                        "dll": dll,
+                        "dll_sha256": str(last_attempt.get("code_hash") or
+                                         current.get("code_hash") or ""),
+                        "no_op": bool(last_attempt.get("no_op"))}
+            if status == "failed":
+                return {"status": "failed",
+                        "error": str(last_attempt.get("error") or
+                                     last_attempt.get("phase") or
+                                     "build failed")}
+        return None
+
+    def _verify_recovered_worker(self, attempt_id: str,
+                                 progress: dict) -> dict:
+        """Verify PID, creation time, executable, command and attempt identity."""
+        attempt_id = str(attempt_id or "")
+        if not isinstance(progress, dict) or str(
+                progress.get("build_attempt_id") or "") != attempt_id:
+            return {"verified": False, "alive": False,
+                    "reason": "progress_attempt_mismatch"}
+        try:
+            pid = int(progress.get("worker_pid") or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        if pid <= 0:
+            return {"verified": False, "alive": False,
+                    "reason": "worker_pid_missing"}
+        try:
+            from devscripts.process_identity import windows_process_inventory
+            rows = windows_process_inventory(pids={pid})
+        except Exception as error:  # noqa: BLE001 - ambiguous, preserve process
+            return {"verified": False, "alive": None, "pid": pid,
+                    "reason": f"process_inventory_unavailable:{type(error).__name__}"}
+        row = next((item for item in rows
+                    if int(item.get("pid") or 0) == pid), None)
+        if row is None:
+            return {"verified": False, "alive": False, "pid": pid,
+                    "reason": "worker_process_not_found"}
+        command = str(row.get("command_line") or "")
+        normalized = command.replace("/", "\\").casefold()
+        script = str((ROOT / "devscripts" / "game_build_worker.py")
+                     .resolve()).replace("/", "\\").casefold()
+        if (not command or script not in normalized
+                or attempt_id.casefold() not in normalized):
+            return {"verified": False, "alive": True, "pid": pid,
+                    "reason": "worker_command_identity_mismatch"}
+        recorded_started = str(
+            progress.get("worker_process_started_utc") or "")
+        actual_started = str(row.get("process_started_utc") or "")
+        if (not recorded_started or not actual_started
+                or recorded_started != actual_started):
+            return {"verified": False, "alive": True, "pid": pid,
+                    "reason": "worker_creation_time_mismatch"}
+        expected_exe = str(progress.get("worker_executable") or "")
+        actual_exe = str(row.get("executable") or "")
+        if expected_exe and actual_exe:
+            try:
+                expected_path = os.path.normcase(str(Path(expected_exe).resolve()))
+                actual_path = os.path.normcase(str(Path(actual_exe).resolve()))
+            except OSError:
+                expected_path = os.path.normcase(expected_exe)
+                actual_path = os.path.normcase(actual_exe)
+            if expected_path != actual_path:
+                return {"verified": False, "alive": True, "pid": pid,
+                        "reason": "worker_executable_mismatch"}
+        heartbeat_age = _utc_age_seconds(
+            progress.get("heartbeat_utc") or progress.get("updated_utc"))
+        if heartbeat_age is None:
+            try:
+                heartbeat_age = max(0.0, time.time() - (
+                    ROOT / "build" / "game" / "progress.json").stat().st_mtime)
+            except OSError:
+                heartbeat_age = None
+        fresh = (heartbeat_age is not None
+                 and heartbeat_age <= ORPHAN_PROGRESS_FRESH_SECONDS)
+        return {"verified": True, "alive": True, "pid": pid,
+                "fresh": fresh, "progress_age_s": heartbeat_age,
+                "reason": "ok"}
+
+    def _stop_verified_recovered_worker(self, attempt_id: str) -> tuple[bool, str]:
+        attempt_id = str(attempt_id or "")
+        progress, _ = read_json_safe(
+            ROOT / "build" / "game" / "progress.json", {})
+        verification = self._verify_recovered_worker(attempt_id, progress)
+        if not verification.get("verified") or not verification.get("alive"):
+            return False, str(verification.get("reason") or "not verified")
+        pid = int(verification.get("pid") or 0)
+        if os.name != "nt" or pid <= 0:
+            return False, "verified process termination unavailable"
+        try:
+            result = subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                capture_output=True, text=True, timeout=5.0,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError) as error:
+            return False, str(error)
+        return result.returncode == 0, (result.stderr or result.stdout or "").strip()[:240]
+
+    def _finalize_recovered_attempt(self, attempt_id: str, info: dict,
+                                    outcome: dict,
+                                    extra_request_ids: list[str] | tuple = ()) -> list[str]:
+        attempt_id = str(attempt_id or "")
+        info = dict(info or {})
+        request_ids = list(dict.fromkeys(
+            [str(item) for item in (info.get("request_ids") or []) if item] +
+            [str(item) for item in extra_request_ids if item]))
+        updated = []
+        result = {"success": outcome.get("status") == "published",
+                  "generation": int(outcome.get("generation") or 0),
+                  "dll": str(outcome.get("dll") or ""),
+                  "code_hash": str(outcome.get("dll_sha256") or ""),
+                  "build_attempt_id": attempt_id,
+                  "revision": str(info.get("revision") or ""),
+                  "snapshot_revision": str(info.get("revision") or ""),
+                  "no_op": bool(outcome.get("no_op"))}
+        for request_id in request_ids:
+            brain = _coord_build_request(request_id)
+            if not brain:
+                continue
+            status = str(brain.get("status") or "")
+            if status not in ("approved", "queued", "building"):
+                continue
+            meta = {"request_id": request_id,
+                    "agent": str(brain.get("agent") or ""),
+                    "cohort": str(brain.get("cohort") or ""),
+                    "issue_id": str(brain.get("issue_id") or ""),
+                    "kind": str(brain.get("kind") or "integration"),
+                    "base_generation": int(brain.get("base_generation") or 0)}
+            if outcome.get("status") == "published":
+                _publish_agent_pointers(result, meta)
+                self._coord_update_request(
+                    meta, "published",
+                    generation=int(outcome.get("generation") or 0),
+                    dll_path=str(outcome.get("dll") or ""),
+                    dll_sha256=str(outcome.get("dll_sha256") or ""),
+                    build_attempt_id=attempt_id, wait_reason="")
+            else:
+                self._coord_update_request(
+                    meta, "failed",
+                    wait_reason=str(outcome.get("error") or
+                                    "orphaned build failed"),
+                    build_attempt_id=attempt_id)
+            updated.append(request_id)
+        self.record_runtime_event(
+            "dev-loop.build.orphan-recovered",
+            {"build_attempt_id": attempt_id,
+             "status": str(outcome.get("status") or ""),
+             "request_ids": request_ids,
+             "generation": int(outcome.get("generation") or 0),
+             "error": str(outcome.get("error") or ""),
+             "source": str(info.get("source") or "recovery")},
+            f"recovered orphaned build attempt {attempt_id}: {outcome.get('status')}")
+        return updated
+
+    def _update_recovered_request_wait(self, attempt_id: str,
+                                       info: dict, wait_reason: str,
+                                       extra_request_ids: list[str] | tuple = ()) -> None:
+        request_ids = list(dict.fromkeys(
+            [str(item) for item in (info.get("request_ids") or []) if item] +
+            [str(item) for item in extra_request_ids if item]))
+        for request_id in request_ids:
+            brain = _coord_build_request(request_id)
+            if not brain or str(brain.get("status") or "") != "building":
+                continue
+            if str(brain.get("wait_reason") or "") == wait_reason:
+                continue
+            meta = {"request_id": request_id,
+                    "agent": str(brain.get("agent") or ""),
+                    "cohort": str(brain.get("cohort") or ""),
+                    "issue_id": str(brain.get("issue_id") or ""),
+                    "kind": str(brain.get("kind") or "integration"),
+                    "base_generation": int(brain.get("base_generation") or 0)}
+            self._coord_update_request(
+                meta, "building", wait_reason=wait_reason,
+                build_attempt_id=attempt_id)
+
+    def _reconcile_building_requests(self) -> None:
+        """Adopt or finalize durable building requests after a daemon restart."""
+        try:
+            building_requests = _coord_build_requests_by_status(
+                "building", strict=True)
+        except Exception as error:
+            now = time.monotonic()
+            if now >= getattr(self, "_next_build_queue_error", 0.0):
+                self._next_build_queue_error = now + 30.0
+                self.record_runtime_event(
+                    "dev-loop.build.queue-read-failed",
+                    {"error": str(error), "status": "building"},
+                    "durable build queue could not be read")
+            return
+        with self.lock:
+            active_ids = set(self.active_game_build_request_ids)
+            pending_ids = set(self.pending_game_build_request_ids)
+            active_attempt = str(
+                getattr(self, "game_build_active_attempt_id", "") or "")
+            adopted_requests = {
+                rid for record in getattr(
+                    self, "adopted_game_build_attempts", {}).values()
+                for rid in (record.get("request_ids") or [])}
+        for brain in building_requests:
+            request_id = str(brain.get("request_id") or "")
+            if not request_id or request_id in active_ids or request_id in pending_ids:
+                continue
+            if request_id in adopted_requests:
+                continue
+            attempt_id = str(brain.get("build_attempt_id") or "")
+            if attempt_id and attempt_id == active_attempt and self.game_build_worker is not None:
+                continue
+            info = self._find_attempt_for_request(request_id)
+            if not attempt_id:
+                attempt_id = str(info.get("build_attempt_id") or "")
+            if info and attempt_id:
+                info["build_attempt_id"] = attempt_id
+            if not info:
+                info = {"build_attempt_id": attempt_id,
+                        "request_ids": [request_id], "source": "request"}
+            if request_id not in (info.get("request_ids") or []):
+                info["request_ids"] = [*(info.get("request_ids") or []), request_id]
+            if not attempt_id:
+                self._finalize_recovered_attempt(
+                    "", info,
+                    {"status": "failed",
+                     "error": "orphaned building request has no attempt identity"},
+                    [request_id])
+                continue
+            if attempt_id in getattr(self, "adopted_game_build_attempts", {}):
+                continue
+            terminal = self._attempt_terminal_result(attempt_id, info)
+            if terminal:
+                self._finalize_recovered_attempt(
+                    attempt_id, info, terminal, [request_id])
+                continue
+            progress, _ = read_json_safe(
+                ROOT / "build" / "game" / "progress.json", {})
+            verification = self._verify_recovered_worker(attempt_id, progress)
+            alive = verification.get("alive")
+            if alive is False:
+                terminal = self._attempt_terminal_result(attempt_id, info)
+                if terminal:
+                    self._finalize_recovered_attempt(
+                        attempt_id, info, terminal, [request_id])
+                else:
+                    self._finalize_recovered_attempt(
+                        attempt_id, info,
+                        {"status": "failed",
+                         "error": "orphaned build worker exited without "
+                                  f"terminal result: {verification.get('reason')}"},
+                        [request_id])
+                continue
+            if verification.get("verified") and alive:
+                fresh = bool(verification.get("fresh"))
+                wait_reason = ("recovering_adopted_worker" if fresh
+                               else "adopted_worker_progress_stale")
+                record = {
+                    "attempt_id": attempt_id,
+                    "attempt_info": info,
+                    "request_ids": list(dict.fromkeys(
+                        [*(info.get("request_ids") or []), request_id])),
+                    "pid": int(verification.get("pid") or 0),
+                    "status": "adopted" if fresh else "adopted_stale",
+                    "wait_reason": wait_reason,
+                    "progress_age_s": verification.get("progress_age_s"),
+                    "adopted_utc": utc_now(),
+                }
+                if not isinstance(getattr(self, "adopted_game_build_attempts", None), dict):
+                    self.adopted_game_build_attempts = {}
+                self.adopted_game_build_attempts[attempt_id] = record
+                self._update_recovered_request_wait(
+                    attempt_id, info, wait_reason, [request_id])
+                self.record_runtime_event(
+                    "dev-loop.build.orphan-adopted",
+                    {"build_attempt_id": attempt_id,
+                     "request_ids": record["request_ids"],
+                     "pid": record["pid"],
+                     "fresh": fresh,
+                     "progress_age_s": verification.get("progress_age_s")},
+                    "verified orphaned build worker adopted for monitoring")
+                continue
+            reason = str(verification.get("reason") or "identity_unknown")
+            status = ("identity_unverified" if alive is True
+                      else "identity_unavailable")
+            wait_reason = f"orphan_worker_{status}:{reason}"[:160]
+            record = {
+                "attempt_id": attempt_id,
+                "attempt_info": info,
+                "request_ids": list(dict.fromkeys(
+                    [*(info.get("request_ids") or []), request_id])),
+                "pid": int(verification.get("pid") or 0),
+                "status": status,
+                "wait_reason": wait_reason,
+                "reason": reason,
+                "adopted_utc": utc_now(),
+            }
+            if not isinstance(getattr(self, "adopted_game_build_attempts", None), dict):
+                self.adopted_game_build_attempts = {}
+            self.adopted_game_build_attempts[attempt_id] = record
+            self._update_recovered_request_wait(
+                attempt_id, info, wait_reason, [request_id])
+            self.record_runtime_event(
+                "dev-loop.build.orphan-identity-unverified",
+                {"build_attempt_id": attempt_id,
+                 "request_ids": record["request_ids"],
+                 "pid": record.get("pid"),
+                 "reason": reason,
+                 "status": status},
+                "orphaned build attempt preserved; identity not verified")
+
+    def poll_adopted_game_attempts(self) -> None:
+        attempts = getattr(self, "adopted_game_build_attempts", None)
+        if not attempts:
+            return
+        for attempt_id, record in list(attempts.items()):
+            info = dict(record.get("attempt_info") or {})
+            request_ids = list(record.get("request_ids") or [])
+            if not info:
+                info = self._find_attempt_for_request(
+                    request_ids[0] if request_ids else "")
+                record["attempt_info"] = info
+            terminal = self._attempt_terminal_result(attempt_id, info)
+            progress, _ = read_json_safe(
+                ROOT / "build" / "game" / "progress.json", {})
+            verification = self._verify_recovered_worker(attempt_id, progress)
+            if terminal:
+                self._finalize_recovered_attempt(
+                    attempt_id, info, terminal, request_ids)
+                attempts.pop(attempt_id, None)
+                continue
+            if verification.get("alive") is False:
+                terminal = self._attempt_terminal_result(attempt_id, info)
+                if terminal:
+                    self._finalize_recovered_attempt(
+                        attempt_id, info, terminal, request_ids)
+                else:
+                    self._finalize_recovered_attempt(
+                        attempt_id, info,
+                        {"status": "failed",
+                         "error": "orphaned build worker exited without "
+                                  f"terminal result: {verification.get('reason')}"},
+                        request_ids)
+                attempts.pop(attempt_id, None)
+                continue
+            if verification.get("verified") and verification.get("alive"):
+                fresh = bool(verification.get("fresh"))
+                age = verification.get("progress_age_s")
+                record["pid"] = int(verification.get("pid") or record.get("pid") or 0)
+                record["progress_age_s"] = age
+                if fresh:
+                    desired = "recovering_adopted_worker"
+                    record["status"] = "adopted"
+                else:
+                    desired = "adopted_worker_progress_stale"
+                    record["status"] = "adopted_stale"
+                    if (isinstance(age, (int, float))
+                            and age >= ORPHAN_PROGRESS_STALE_SECONDS
+                            and not record.get("stop_attempted")):
+                        record["stop_attempted"] = True
+                        stopped, detail = self._stop_verified_recovered_worker(
+                            attempt_id)
+                        record["stop_result"] = detail
+                        desired = "stopping_stale_orphan_worker"
+                        self.record_runtime_event(
+                            "dev-loop.build.orphan-stop",
+                            {"build_attempt_id": attempt_id,
+                             "request_ids": request_ids,
+                             "pid": record.get("pid"),
+                             "stopped": stopped,
+                             "detail": detail,
+                             "progress_age_s": age},
+                            "stale verified orphan build worker termination result")
+                if record.get("wait_reason") != desired:
+                    record["wait_reason"] = desired
+                    self._update_recovered_request_wait(
+                        attempt_id, info, desired, request_ids)
+                continue
+            if verification.get("alive") is True:
+                desired = (f"orphan_worker_identity_unverified:"
+                           f"{verification.get('reason') or 'unknown'}")[:160]
+                record["status"] = "identity_unverified"
+                record["reason"] = str(verification.get("reason") or "")
+            else:
+                desired = (f"orphan_worker_identity_unavailable:"
+                           f"{verification.get('reason') or 'unknown'}")[:160]
+                record["status"] = "identity_unavailable"
+                record["reason"] = str(verification.get("reason") or "")
+            if record.get("wait_reason") != desired:
+                record["wait_reason"] = desired
+                self._update_recovered_request_wait(
+                    attempt_id, info, desired, request_ids)
+
+    def reconcile_queued_builds(self) -> None:
+        """Recover durable submissions without duplicating active workers."""
+        self._reconcile_building_requests()
         # The coordination brain is the durable queue if the daemon restarts.
         published_current, _ = read_json_safe(
             ROOT / "build" / "game" / "current.json", {})
@@ -7014,10 +8183,28 @@ class DevLoop:
             published_current = {}
         published_revision = str(published_current.get("revision") or "")
         published_generation = int(published_current.get("generation") or 0)
-        seen_snapshots: set[str] = set()
-        for brain in _coord_build_requests_by_status("queued"):
+        with self.lock:
+            in_flight = set(self.pending_game_build_request_ids) | set(
+                self.active_game_build_request_ids)
+            pending_revision = str(self.game_build_pending_revision or "")
+            active_revision = str(self.game_build_active_revision or "")
+            adopted = dict(getattr(self, "adopted_game_build_attempts", {}) or {})
+            active_request_ids = list(self.active_game_build_request_ids)
+            pending_request_ids = list(self.pending_game_build_request_ids)
+        try:
+            queued_requests = _coord_build_requests_by_status("queued", strict=True)
+        except Exception as error:
+            now = time.monotonic()
+            if now >= getattr(self, "_next_build_queue_error", 0.0):
+                self._next_build_queue_error = now + 30.0
+                self.record_runtime_event(
+                    "dev-loop.build.queue-read-failed",
+                    {"error": str(error)},
+                    "durable build queue could not be read")
+            return
+        for brain in queued_requests:
             request_id = str(brain.get("request_id") or "")
-            if not request_id:
+            if not request_id or request_id in in_flight:
                 continue
             try:
                 paths = json.loads(brain.get("paths") or "[]")
@@ -7042,10 +8229,12 @@ class DevLoop:
             if (snapshot_fingerprint and kind != "preview"
                     and snapshot_fingerprint == published_revision
                     and published_generation > 0):
-                _coord_build_update(
+                attempt_id = str(published_current.get("build_attempt_id") or "")
+                self._coord_update_request(
                     metadata, "published", generation=published_generation,
                     dll_path=str(published_current.get("dll") or ""),
-                    dll_sha256=str(published_current.get("code_hash") or ""))
+                    dll_sha256=str(published_current.get("code_hash") or ""),
+                    build_attempt_id=attempt_id, wait_reason="")
                 self.record_runtime_event(
                     "dev-loop.build.duplicate-rejected",
                     {"request_id": request_id,
@@ -7055,24 +8244,49 @@ class DevLoop:
                      "rehydration": True},
                     "startup skipped already-published queued snapshot")
                 continue
-            if snapshot_fingerprint and snapshot_fingerprint in seen_snapshots:
-                _coord_build_update(
-                    metadata, "rejected",
-                    wait_reason="same_snapshot_in_flight:rehydration")
-                self.record_runtime_event(
-                    "dev-loop.build.duplicate-rejected",
-                    {"request_id": request_id,
-                     "snapshot_fingerprint": snapshot_fingerprint,
-                     "reason": "same_snapshot_in_flight",
-                     "rehydration": True},
-                    "startup coalesced duplicate queued snapshot")
+            revision = snapshot_fingerprint or str(self.generation)
+            if adopted:
+                first_attempt = next(iter(adopted))
+                desired = f"waiting_for_recovered_attempt:{first_attempt}"[:160]
+                if str(brain.get("wait_reason") or "") != desired:
+                    self._coord_update_request(
+                        metadata, "queued", wait_reason=desired)
                 continue
-            if snapshot_fingerprint:
-                seen_snapshots.add(snapshot_fingerprint)
-            self.queue_game_dll_request(
-                request_id, metadata, force=True,
-                revision=snapshot_fingerprint or None)
-        self.save_state("starting")
+            # Keep distinct revisions in the durable queue until the slot is
+            # available. queue_game_dll_request otherwise supersedes pending work.
+            if (pending_revision and pending_revision != revision or
+                    active_revision and active_revision != revision):
+                blocker = ((pending_request_ids or active_request_ids or
+                            [str(pending_revision or active_revision)])[-1])
+                desired = f"queued_behind:{blocker}"[:160]
+                if str(brain.get("wait_reason") or "") != desired:
+                    self._coord_update_request(
+                        metadata, "queued", wait_reason=desired)
+                continue
+            if self.queue_game_dll_request(
+                    request_id, metadata, force=True,
+                    revision=snapshot_fingerprint or None):
+                self._remember_request_detail(
+                    metadata, "queued", wait_reason="awaiting_root_dispatch")
+                pending_revision = str(self.game_build_pending_revision or "")
+                active_revision = str(self.game_build_active_revision or "")
+                in_flight.add(request_id)
+                pending_request_ids.append(request_id)
+                self.record_runtime_event(
+                    "dev-loop.build.dispatched",
+                    {"request_id": request_id,
+                     "snapshot_fingerprint": snapshot_fingerprint},
+                    "durable queued build dispatched to root worker")
+
+    def run(self) -> None:
+        global _status_clear_hook
+        _status_clear_hook = self._invalidate_status
+        watcher = threading.Thread(target=self.watch, daemon=True)
+        watcher.start()
+        self.start_control_server()
+        self._load_recent_build_request_details()
+        self.reconcile_queued_builds()
+        self.save_state("starting" if self.build_pending else "idle")
         print(f"[DEV] profile={self.profile.get('name', 'unnamed')}")
         print(f"[DEV] launch mode={self.launch_mode_id} ({self.launch_mode.get('name', 'unnamed')})")
         print(f"[DEV] root={ROOT}")
@@ -7090,8 +8304,12 @@ class DevLoop:
                 self.loop_heartbeat_monotonic = time.monotonic()
                 self.loop_heartbeat_utc = utc_now()
                 self.process_control_requests()
+                if time.monotonic() >= getattr(self, "_next_build_reconcile", 0.0):
+                    self._next_build_reconcile = time.monotonic() + 2.0
+                    self.reconcile_queued_builds()
                 self.drain_build_completions()
                 self.drain_game_build_completions()
+                self.poll_adopted_game_attempts()
                 self.drain_post_build_verification()
                 self.maintain_process()
                 self.start_game_build_worker()
@@ -7134,9 +8352,15 @@ class DevLoop:
             self.drain_game_build_completions()
             # Only daemon-owned clients are terminated. The external server is
             # never killed here; it keeps its own console/lifetime.
-            self.stop_processes(reason=self.termination_reason)
+            if not self.preserve_clients_on_shutdown:
+                self.stop_processes(reason=self.termination_reason)
+            try:
+                self.job_manager.stop_all(reason=self.termination_reason)
+            except Exception as error:
+                print(f"[DEV JOB] shutdown cleanup failed: {error}", file=sys.stderr)
             _status_clear_hook = None
-            self.cleanup_room_file(clear_code=False)
+            if not self.preserve_clients_on_shutdown:
+                self.cleanup_room_file(clear_code=False)
             self.stop_control_server()
             if self.server_health():
                 print(f"[DEV SERVER] shutdown requested; server left running "
@@ -9206,16 +10430,15 @@ def request_daemon_status(current: dict, timeout: float = 2.0):
 def _detached_flags() -> int:
     if os.name != "nt":
         return 0
-    return (getattr(subprocess, "DETACHED_PROCESS", 0)
+    return (hidden_creationflags()
             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
 def _spawn_detached(args: list[str], log_path: Path, *, minimized: bool = False) -> int:
     DEV_ROOT.mkdir(parents=True, exist_ok=True)
     try:
-        startupinfo = None
-        if minimized and os.name == "nt":
-            startupinfo = subprocess.STARTUPINFO()
+        startupinfo = hidden_startupinfo()
+        if minimized and os.name == "nt" and startupinfo is not None:
             startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             startupinfo.wShowWindow = 7  # SW_SHOWMINNOACTIVE
         with open(log_path, "a", encoding="utf-8") as sink:
@@ -9234,6 +10457,48 @@ def start_watchdog_detached(profile: str, launch_mode, visibility: str) -> int:
         args += ["--launch-mode", str(launch_mode)]
     args.append("--headless" if visibility == "headless" else "--visible")
     return _spawn_detached(args, WATCH_LOG_PATH)
+
+
+def restart_verified_watcher(profile: str, launch_mode, visibility: str) -> tuple[bool, str]:
+    """Restart the watcher alone, retaining the daemon and all game processes."""
+    from dev_loop.watcher_behavior import allow_restart_while_game_running
+    current = read_current_run() or {}
+    if current.get("run_alive") and not allow_restart_while_game_running():
+        return False, "watcher restart while game is running is disabled"
+    try:
+        import psutil
+    except ImportError as error:
+        return False, f"watcher identity unavailable: {error}"
+    try:
+        pid = watcher_pid()
+        if not pid:
+            return False, "no watcher lock; use --ensure-running"
+        process = psutil.Process(pid)
+        args = process.cmdline()
+        cwd = Path(process.cwd())
+        script = WATCH_SCRIPT.resolve()
+        matching_script = any(
+            (Path(arg) if Path(arg).is_absolute() else cwd / arg).resolve() == script
+            for arg in args[1:] if arg.lower().endswith("dev-loop-watch.py"))
+        if not matching_script or "--dev-loop-role=watchdog" not in args:
+            return False, f"PID {pid} is not the verified checkout watcher"
+        process.terminate()
+        process.wait(timeout=10)
+        if watcher_pid() == pid:
+            WATCH_LOCK_PATH.unlink(missing_ok=True)
+        elif watcher_pid():
+            return False, "another watcher acquired the lock"
+        started = start_watchdog_detached(profile, launch_mode, visibility)
+        if not started:
+            return False, "could not start replacement watcher"
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if watcher_pid() == started:
+                return True, f"watcher {pid} replaced by {started}; daemon and game preserved"
+            time.sleep(0.2)
+        return False, f"replacement watcher {started} did not acquire its lock"
+    except (OSError, ValueError, psutil.Error) as error:
+        return False, f"watcher identity or restart unavailable: {error}"
 
 
 def start_daemon_detached(profile: str, launch_mode, visibility: str) -> int:
@@ -9381,6 +10646,20 @@ def wait_for_daemon_ready(timeout: float):
     return None
 
 
+def has_fresh_daemon_heartbeat(current: dict | None, max_age: float = 15.0) -> bool:
+    if not current or not current.get("daemon_pid"):
+        return False
+    if current.get("status") in ("stopped", "stop_requested"):
+        return False
+    try:
+        stamp = datetime.datetime.fromisoformat(
+            str(current.get("loop_heartbeat_utc") or "").replace("Z", "+00:00"))
+        age = (datetime.datetime.now(datetime.timezone.utc) - stamp).total_seconds()
+        return 0 <= age <= max_age
+    except (ValueError, TypeError):
+        return False
+
+
 def ensure_running(profile: str, launch_mode, visibility: str,
                    open_dashboard: bool = True):
     """Ensure exactly one watchdog and one daemon, then return the ready state.
@@ -9399,6 +10678,19 @@ def ensure_running(profile: str, launch_mode, visibility: str,
     except OSError:
         open_dashboard = False
     events: list[dict] = []
+    current = read_current_run()
+    if has_fresh_daemon_heartbeat(current):
+        ready = request_daemon_status(current, timeout=2.0)
+        if ready is not None:
+            if open_dashboard:
+                started = ensure_dashboard(profile, launch_mode, visibility)
+                if started:
+                    events.append({"action": "dashboard_ensure", "pid": started,
+                                   "ok": True})
+            return ready, events
+        print("[DEV CONTROL] fresh daemon heartbeat but control endpoint is unreachable; "
+              "refusing to start a duplicate", file=sys.stderr)
+        return None, events
     clear_stop_intent()
     existing_daemons = existing_dev_loop_pids()
     if existing_daemons:
@@ -10069,6 +11361,7 @@ def run_dashboard(args: argparse.Namespace) -> int:
                                   if latest.get("latest_build_stale") else "")
                         ),
                         "game_build": latest.get("game_build") or {},
+                        "jobs": latest.get("jobs") or [],
                     }
 
                 def gui_processes():
@@ -10298,6 +11591,17 @@ def _coord_store():
     return CoordStore(publish_docs=False)
 
 
+def _coord_recent_build_requests(limit: int = 16) -> list[dict]:
+    store = _coord_store()
+    try:
+        rows = store.conn.execute(
+            "SELECT * FROM build_requests ORDER BY id DESC LIMIT ?",
+            (max(1, int(limit)),)).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        store.close()
+
+
 def _coord_build_request(request_id: str) -> dict:
     try:
         store = _coord_store()
@@ -10328,7 +11632,7 @@ def _coord_build_request_lifecycle(request_ids: list[str]) -> list[dict]:
                  "source": "unavailable"} for request_id in ids]
 
 
-def _coord_build_requests_by_status(status: str) -> list[dict]:
+def _coord_build_requests_by_status(status: str, *, strict: bool = False) -> list[dict]:
     try:
         store = _coord_store()
         try:
@@ -10336,20 +11640,23 @@ def _coord_build_requests_by_status(status: str) -> list[dict]:
         finally:
             store.close()
     except Exception:
+        if strict:
+            raise
         return []
 
 
-def _coord_build_update(request: dict, status: str, **fields) -> None:
+def _coord_build_update(request: dict, status: str, **fields) -> bool:
     try:
         store = _coord_store()
         try:
             store.build_update(
                 str(request.get("agent") or "dev-loop"),
                 str(request.get("request_id") or ""), status, **fields)
+            return True
         finally:
             store.close()
     except Exception:
-        pass
+        return False
 
 
 def _publish_agent_pointers(result: dict, metadata: dict) -> None:
@@ -10468,6 +11775,16 @@ def _print_read_only_status(current: dict, as_json: bool,
 
 
 def _control_action(args: argparse.Namespace) -> str:
+    if getattr(args, "job_run", None) is not None:
+        return "job-run"
+    if getattr(args, "job_list", False):
+        return "list-jobs"
+    if getattr(args, "job_status", ""):
+        return "job-status"
+    if getattr(args, "job_stop", ""):
+        return "stop-job"
+    if getattr(args, "job_log", ""):
+        return "job-log"
     if getattr(args, "ai_match", False):
         return "scenario-file"
     if getattr(args, "inspect", ""):
@@ -10538,8 +11855,35 @@ def wait_for_build_request(request_id: str, timeout: float) -> int:
     while time.monotonic() < deadline:
         read_started = time.monotonic()
         current = read_current_run() or {}
+        durable = _coord_build_request(request_id)
         state_read_seconds += time.monotonic() - read_started
         poll_count += 1
+        game_build = current.get("game_build") or {}
+        request_details = (game_build.get("request_details") or {})
+        detail_row = (request_details.get(request_id)
+                      if isinstance(request_details, dict) else {})
+        attempt_id = str(
+            (durable or {}).get("build_attempt_id") or
+            (detail_row or {}).get("build_attempt_id") or
+            game_build.get("attempt_id") or "")
+        durable_status = str((durable or {}).get("status") or "")
+        wait_reason = str(
+            (durable or {}).get("wait_reason") or
+            (detail_row or {}).get("wait_reason") or "")
+        if durable_status == "published":
+            print(f"[DEV CONTROL] build request={request_id} result=published "
+                  f"attempt={attempt_id or 'not recorded'} "
+                  f"game_generation={(durable or {}).get('generation') or game_build.get('generation')} "
+                  f"build={current.get('latest_successful_build')}")
+            report_timing("published")
+            return 0
+        if durable_status in ("failed", "superseded", "rejected", "excluded"):
+            print(f"[DEV CONTROL] build request={request_id} "
+                  f"result={durable_status} attempt={attempt_id or 'not recorded'} "
+                  f"detail={wait_reason or game_build.get('detail') or current.get('message')}",
+                  file=sys.stderr)
+            report_timing(durable_status)
+            return 1
         active_batch = current.get("active_batch") or {}
         batch_result = current.get("last_batch_result") or {}
         if (str(active_batch.get("request_id") or "") == request_id
@@ -10549,18 +11893,19 @@ def wait_for_build_request(request_id: str, timeout: float) -> int:
             status = str(batch_result.get("status") or "")
         else:
             status = (current.get("build_requests") or {}).get(request_id)
-            game_build = current.get("game_build") or {}
             if status is None:
                 status = (game_build.get("requests") or {}).get(request_id)
         if status == "success":
             print(f"[DEV CONTROL] build request={request_id} result=success "
+                  f"attempt={attempt_id or 'not recorded'} "
                   f"build={current.get('latest_successful_build')} "
                   f"game_generation={game_build.get('generation')}")
             report_timing("success")
             return 0
         if status == "failed":
             print(f"[DEV CONTROL] build request={request_id} result=failed "
-                  f"detail={game_build.get('detail') or current.get('message')}",
+                  f"attempt={attempt_id or 'not recorded'} "
+                  f"detail={wait_reason or game_build.get('detail') or current.get('message')}",
                   file=sys.stderr)
             report_timing("failed")
             return 1
@@ -10648,7 +11993,7 @@ def run_ai_match(args: argparse.Namespace) -> int:
     return run_scenario_file(args, scenario)
 
 
-_MANUAL_BUILD_ACTIONS = frozenset({"build", "game-dll", "batch-build", "train-build", "cold-link-trial"})
+_MANUAL_BUILD_ACTIONS = frozenset({"build", "game-dll", "batch-build", "train-build", "release-build", "launcher-build", "cold-link-trial"})
 
 
 def _manual_build_override_enabled() -> bool:
@@ -10661,6 +12006,277 @@ def _build_request_authorized(requested_by: str) -> bool:
 
 def _should_relaunch_after_build(pending_launch: bool) -> bool:
     return bool(pending_launch)
+
+
+def persist_agent_build_submission(request_id: str, requester: str) -> tuple[bool, str]:
+    """Persist an explicit approved submission before notifying the daemon."""
+    request_id = str(request_id or "").strip()
+    requester = str(requester or "").strip()
+    store = _coord_store()
+    try:
+        initial = store.conn.execute(
+            "SELECT * FROM build_requests WHERE request_id=?", (request_id,)
+        ).fetchone()
+        if initial is None:
+            return False, "unknown build request"
+        initial_brain = dict(initial)
+        owner = str(initial_brain.get("agent") or requester or "dev-loop").strip()
+        if not owner:
+            return False, "missing request owner"
+        store.require_agent(owner)
+        with store.conn:
+            store.conn.execute("BEGIN IMMEDIATE")
+            row = store.conn.execute(
+                "SELECT * FROM build_requests WHERE request_id=?", (request_id,)
+            ).fetchone()
+            if row is None:
+                return False, "unknown build request"
+            brain = dict(row)
+            status = str(brain.get("status") or "")
+            if status in ("queued", "building"):
+                return True, f"already {status}"
+            if status != "approved":
+                return False, f"request status is {status or 'missing'}"
+            actor = requester or owner
+            if not _build_request_authorized(actor):
+                return False, "missing requester identity"
+            if brain.get("kind") == "preview":
+                try:
+                    overlays = json.loads(brain.get("overlay_paths") or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    overlays = []
+                if int(brain.get("base_generation") or 0) <= 0 or not overlays:
+                    return False, "preview requires a base generation and overlay paths"
+            store.conn.execute(
+                "UPDATE build_requests SET status='queued', wait_reason=?, updated_utc=? "
+                "WHERE request_id=?",
+                ("awaiting_root_dispatch", utc_now(), request_id))
+        store.event("coord.build.updated", requester or owner, request=request_id,
+                    status="queued", wait_reason="awaiting_root_dispatch",
+                    dispatched_by=requester or owner, session=requester or owner)
+        return True, "durably queued"
+    finally:
+        store.close()
+
+
+def _job_status_state(current: dict) -> dict | None:
+    port = current.get("control_port")
+    token = current.get("control_token")
+    if not port or not token:
+        return None
+    response = send_control_request(
+        port, token, {"token": token, "action": "status"}, timeout=3.0)
+    if not isinstance(response, dict) or not response.get("accepted"):
+        return None
+    state = response.get("state")
+    return state if isinstance(state, dict) else None
+
+
+def _find_job(state: dict | None, *, job_id: str = "",
+              request_id: str = "") -> dict | None:
+    for row in (state or {}).get("jobs") or []:
+        if not isinstance(row, dict):
+            continue
+        if job_id and str(row.get("job_id") or "") == job_id:
+            return row
+        if request_id and str(row.get("request_id") or "") == request_id:
+            return row
+    return None
+
+
+def _print_job_line(job: dict, *, stream=None) -> None:
+    stream = stream or sys.stdout
+    print(
+        "[DEV JOB] "
+        f"id={job.get('job_id')} owner={job.get('owner')} status={job.get('status')} "
+        f"pid={job.get('pid') or '-'} started={job.get('started_utc') or '-'} "
+        f"exit={job.get('exit_code') if job.get('exit_code') is not None else '-'} "
+        f"log={job.get('log_path') or '-'} cmd={job.get('command_line') or ''}",
+        file=stream)
+
+
+def _run_job_control(args: argparse.Namespace, action: str, current: dict) -> int:
+    port = current.get("control_port")
+    token = current.get("control_token")
+    if not port or not token:
+        print("[DEV CONTROL] no running daemon control endpoint; start the dev loop once",
+              file=sys.stderr)
+        return 2
+    if action == "job-run":
+        command = list(getattr(args, "job_run", None) or [])
+        if command and command[0] == "--":
+            command = command[1:]
+        if not command:
+            print("[DEV CONTROL] --job-run requires a command after it", file=sys.stderr)
+            return 2
+        owner = (str(getattr(args, "job_owner", "") or "").strip()
+                 or os.environ.get("MIMITA_AGENT_ID", "").strip()
+                 or str(getattr(args, "coord_agent", "") or "").strip()
+                 or "cli")
+        request_id = f"job-{utc_now()}-{uuid.uuid4().hex[:8]}"
+        request = {
+            "token": token,
+            "action": "start-job",
+            "request_id": request_id,
+            "command": command,
+            "owner": owner,
+            "label": str(getattr(args, "job_label", "") or ""),
+            "cwd": str(getattr(args, "job_cwd", "") or ""),
+            "requested_by": owner,
+        }
+        response = send_control_request(port, token, request, timeout=5.0)
+        if not isinstance(response, dict) or not response.get("accepted"):
+            print(f"[DEV CONTROL] job start rejected: "
+                  f"{(response or {}).get('error') or 'daemon unavailable'}",
+                  file=sys.stderr)
+            return 2
+        job = None
+        deadline = time.monotonic() + 15.0
+        failure = ""
+        while time.monotonic() < deadline:
+            state = _job_status_state(current)
+            job = _find_job(state, request_id=request_id)
+            if job is not None:
+                break
+            last_control = (state or {}).get("last_control") or {}
+            if (last_control.get("request_id") == request_id
+                    and str(last_control.get("status") or "") in ("failed", "rejected")):
+                failure = str(last_control.get("message") or "job start failed")
+                break
+            time.sleep(0.05)
+        if job is None:
+            print(f"[DEV CONTROL] job did not start: {failure or 'timeout'}",
+                  file=sys.stderr)
+            return 2
+        if getattr(args, "job_bg", False):
+            _print_job_line(job)
+            return 0
+        job_id = str(job.get("job_id") or "")
+        log_path = Path(str(job.get("log_path") or ""))
+        offset = 0
+        import codecs
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        while True:
+            try:
+                with log_path.open("rb") as stream:
+                    stream.seek(offset)
+                    chunk = stream.read()
+                if chunk:
+                    offset += len(chunk)
+                    text = decoder.decode(chunk, final=False)
+                    if text:
+                        sys.stdout.write(text)
+                        sys.stdout.flush()
+            except OSError:
+                pass
+            state = _job_status_state(current)
+            job = _find_job(state, job_id=job_id) or job
+            status = str(job.get("status") or "")
+            if status in ("exited", "failed", "stopped", "orphaned"):
+                try:
+                    with log_path.open("rb") as stream:
+                        stream.seek(offset)
+                        chunk = stream.read()
+                    if chunk:
+                        offset += len(chunk)
+                        text = decoder.decode(chunk, final=False)
+                        if text:
+                            sys.stdout.write(text)
+                    tail = decoder.decode(b"", final=True)
+                    if tail:
+                        sys.stdout.write(tail)
+                    sys.stdout.flush()
+                except OSError:
+                    pass
+                _print_job_line(job, stream=sys.stderr)
+                if status == "exited":
+                    return 0
+                exit_code = job.get("exit_code")
+                return int(exit_code) if isinstance(exit_code, int) and exit_code else 1
+            time.sleep(0.12)
+
+    if action == "list-jobs":
+        state = _job_status_state(current)
+        if state is None:
+            print("[DEV CONTROL] unable to read job list from daemon", file=sys.stderr)
+            return 2
+        jobs = list(state.get("jobs") or [])
+        if args.json:
+            print(json.dumps({"jobs": jobs}, indent=2))
+            return 0
+        if not jobs:
+            print("[DEV JOB] no jobs")
+            return 0
+        for job in jobs:
+            _print_job_line(job)
+        return 0
+
+    if action == "job-status":
+        job_id = str(getattr(args, "job_status", "") or "")
+        state = _job_status_state(current)
+        job = _find_job(state, job_id=job_id)
+        if job is None:
+            print(f"[DEV CONTROL] unknown job {job_id!r}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(job, indent=2))
+            return 0
+        _print_job_line(job)
+        for line in job.get("output_tail") or []:
+            print(f"[DEV JOB OUTPUT] {line}")
+        return 0
+
+    if action == "stop-job":
+        job_id = str(getattr(args, "job_stop", "") or "")
+        request_id = f"job-stop-{utc_now()}-{uuid.uuid4().hex[:8]}"
+        response = send_control_request(
+            port, token,
+            {"token": token, "action": "stop-job", "request_id": request_id,
+             "job_id": job_id, "requested_by": "cli"}, timeout=5.0)
+        if not isinstance(response, dict) or not response.get("accepted"):
+            print(f"[DEV CONTROL] job stop rejected: "
+                  f"{(response or {}).get('error') or 'daemon unavailable'}",
+                  file=sys.stderr)
+            return 2
+        deadline = time.monotonic() + 10.0
+        job = None
+        while time.monotonic() < deadline:
+            state = _job_status_state(current)
+            job = _find_job(state, job_id=job_id)
+            if job is not None and str(job.get("status") or "") in (
+                    "exited", "failed", "stopped", "orphaned"):
+                break
+            last_control = (state or {}).get("last_control") or {}
+            if (last_control.get("request_id") == request_id
+                    and str(last_control.get("status") or "") in ("failed", "rejected")):
+                print(f"[DEV CONTROL] job stop failed: "
+                      f"{last_control.get('message') or 'unknown error'}",
+                      file=sys.stderr)
+                return 1
+            time.sleep(0.05)
+        if job is None:
+            print(f"[DEV CONTROL] unknown job {job_id!r}", file=sys.stderr)
+            return 1
+        _print_job_line(job)
+        return 0 if str(job.get("status") or "") in (
+            "stopped", "exited", "failed", "orphaned") else 1
+
+    if action == "job-log":
+        job_id = str(getattr(args, "job_log", "") or "")
+        state = _job_status_state(current)
+        job = _find_job(state, job_id=job_id)
+        if job is None:
+            print(f"[DEV CONTROL] unknown job {job_id!r}", file=sys.stderr)
+            return 1
+        log_path = Path(str(job.get("log_path") or ""))
+        try:
+            sys.stdout.write(log_path.read_text(encoding="utf-8", errors="replace"))
+            sys.stdout.flush()
+        except OSError as error:
+            print(f"[DEV CONTROL] unable to read job log: {error}", file=sys.stderr)
+            return 1
+        return 0
+    return 2
 
 
 def run_control_client(args: argparse.Namespace) -> int:
@@ -10710,16 +12326,42 @@ def run_control_client(args: argparse.Namespace) -> int:
 
     visibility = args.launch_visibility or "visible"
     current = read_current_run()
+    if action == "agent-build":
+        request_id = str(getattr(args, "build_request", "") or "").strip()
+        requester = (getattr(args, "coord_agent", "") or
+                     os.environ.get("MIMITA_AGENT_ID", "") or "ai").strip()
+        try:
+            accepted, reason = persist_agent_build_submission(request_id, requester)
+        except Exception as error:
+            print(f"[DEV CONTROL] durable queue failed: {error}", file=sys.stderr)
+            return 2
+        if not accepted:
+            print(f"[DEV CONTROL] agent-build rejected: {reason}", file=sys.stderr)
+            return 2
+        # A notification is an optimization. A running root daemon also
+        # reconciles the durable queue, including after a restart.
+        if current and current.get("control_port") and current.get("control_token"):
+            response = send_control_request(
+                current["control_port"], current["control_token"],
+                {"token": current["control_token"], "action": "agent-build",
+                 "request_id": f"dispatch-{request_id}", "build_request": request_id,
+                 "requested_by": requester, "agent": requester}, timeout=2.0)
+        else:
+            response = None
+        print(f"[DEV CONTROL] {request_id} {reason}; "
+              f"notification={'sent' if response and response.get('accepted') else 'pending'}")
+        return 0
     # Mutating/command entry points ensure one watchdog and one daemon before
     # sending work. Stop requests target whatever daemon already exists.
     if args.scenario_file and getattr(args, "scenario_explain", False):
         return run_scenario_file(args)
 
     if action in ("command", "scenario-file", "launch", "build", "game-dll",
-                  "batch-build", "agent-build", "start-server",
+                  "batch-build", "agent-build", "release-build", "launcher-build", "start-server",
                   "start-client", "stop-instance", "restart-instance",
                   "start-runtime", "stop-runtime", "reload-runtime",
-                  "list-runtimes") or args.ensure_running:
+                  "list-runtimes", "job-run", "list-jobs", "job-status",
+                  "stop-job", "job-log") or args.ensure_running:
         # Control/build/test invocations are headless. Only the explicit
         # dashboard entry point may open a visible GUI window; recovery here
         # must not raise the Tk dashboard over the user's foreground app.
@@ -10736,6 +12378,9 @@ def run_control_client(args: argparse.Namespace) -> int:
     if current is None:
         print(f"[DEV CONTROL] no current run state: {STATE_PATH}", file=sys.stderr)
         return 2
+
+    if action in ("job-run", "list-jobs", "job-status", "stop-job", "job-log"):
+        return _run_job_control(args, action, current)
 
     if args.command:
         from dev_loop.cli import command_target_run_error
@@ -10792,6 +12437,25 @@ def run_control_client(args: argparse.Namespace) -> int:
         request["requested_by"] = (
             getattr(args, "coord_agent", "") or
             os.environ.get("MIMITA_AGENT_ID", "") or "ai").strip() or "ai"
+    if action == "launcher-build":
+        request["build_request"] = getattr(args, "build_request", "") or ""
+        request["requested_by"] = (
+            getattr(args, "coord_agent", "") or
+            os.environ.get("MIMITA_AGENT_ID", "") or "ai").strip() or "ai"
+    if action == "release-build":
+        request["build_request"] = getattr(args, "build_request", "") or ""
+        request["release_commit"] = getattr(args, "release_commit", "") or ""
+        request["requested_by"] = (
+            getattr(args, "coord_agent", "") or
+            os.environ.get("MIMITA_AGENT_ID", "") or "ai").strip() or "ai"
+    if action == "release-build":
+        request["build_request"] = getattr(args, "build_request", "") or ""
+        request["release_commit"] = getattr(args, "release_commit", "") or ""
+        request["release_job"] = getattr(args, "release_job", "") or ""
+        request["requested_by"] = (
+            getattr(args, "coord_agent", "") or
+            os.environ.get("MIMITA_AGENT_ID", "") or "ai").strip() or "ai"
+        request["agent"] = request["requested_by"]
     if action == "stop":
         # A CLI stop is an explicit shutdown; the watchdog must honor it.
         request["explicit_stop"] = True
@@ -10908,7 +12572,21 @@ def run_control_client(args: argparse.Namespace) -> int:
 
 def main() -> int:
     from dev_loop.cli import create_parser
-    args = create_parser().parse_args()
+    raw_argv = list(sys.argv[1:])
+    if "--job-run" in raw_argv:
+        index = raw_argv.index("--job-run")
+        if index + 1 < len(raw_argv) and raw_argv[index + 1] == "--":
+            raw_argv = raw_argv[:index + 1] + raw_argv[index + 2:]
+    args = create_parser().parse_args(raw_argv)
+
+    if args.restart_watcher:
+        current = read_current_run() or {}
+        ok, detail = restart_verified_watcher(
+            str(current.get("profile") or args.profile),
+            current.get("launch_mode") or args.launch_mode,
+            str(current.get("launch_visibility") or args.launch_visibility or "visible"))
+        print(f"[DEV WATCHER] {detail}")
+        return 0 if ok else 2
 
     launch_result = _run_launch_report(args)
     if launch_result is not None:
@@ -11006,7 +12684,9 @@ def main() -> int:
 
     control = bool(args.status or args.request or args.command or args.scenario_file
                    or args.list_instances or args.start_server or args.start_client
-                   or args.stop_instance or args.restart_instance or args.ai_match)
+                   or args.stop_instance or args.restart_instance or args.ai_match
+                   or args.job_run is not None or args.job_list or args.job_status
+                   or args.job_stop or args.job_log)
 
     if args.ai_match:
         args.profile = args.ai_profile

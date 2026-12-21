@@ -28,6 +28,7 @@ using json = nlohmann::json;
 #include "entities/animation-procedural.h"
 #include "entities/animation-procedural-solver.h"
 #include "combat/weapon-pose.h"
+#include "config/gameplay-config.h"
 
 bool gRocketPreview = false;
 
@@ -264,7 +265,9 @@ void registerWeaponCommands()
             const AnimationProceduralProfile& proceduralProfile =
                 AnimationProceduralConfig::instance().forAvatar(
                     player.avatarName());
-            if (proceduralProfile.clearance.enabled) {
+            const bool cameraOriginHitscan =
+                GameplayConfig::instance().aimOrigin() == GameplayAimOrigin::Camera;
+            if (proceduralProfile.clearance.enabled && !cameraOriginHitscan) {
                 const AnimationProc::WeaponClearanceResult clearance =
                     AnimationProc::checkWeaponClearance(
                         player, world, proceduralProfile, camera.front);
@@ -429,7 +432,8 @@ void registerWeaponCommands()
                             const uint8_t attackVariant =
                                 wdef2->behaviorType == WeaponBehaviorType::Swordsword ? 1 : 0;
                             const uint32_t claimedTargetId =
-                                (shot.targetIsRemotePlayer || shot.targetIsRemoteNpc)
+                                (shot.targetIsRemotePlayer || shot.targetIsRemoteNpc) &&
+                                        shot.damage > 0.0f
                                     ? shot.targetId : 0;
                             // Map the body part the client's local trace hit so the
                             // server can accept the claim at the rewound pose and
@@ -497,6 +501,9 @@ void registerWeaponCommands()
                                 claim.predictedDamage = primaryDamage;
                                 claim.predictedPelletHits = primaryPelletHits;
                             }
+                            nlohmann::json allowedBodyPartsJson = nlohmann::json::array();
+                            for (const auto& part : wdef2->allowedBodyParts)
+                                allowedBodyPartsJson.push_back(part);
                             emitLocalAttack("attack_request_sent",
                                             {{"weapon", wdef2->id},
                                              {"weapon_def_network_id", netId},
@@ -510,6 +517,10 @@ void registerWeaponCommands()
                                              {"fired_camera_forward_dot", glm::dot(direction, camera.front)},
                                              {"direction_source", hasShotDirection ? "shot_result" : "fallback"},
                                              {"claimed_target_id", claimedTargetId},
+                                             {"claimed_hit_count", claimCount},
+                                             {"primary_body_part", primaryBodyPart},
+                                             {"primary_damage", primaryDamage},
+                                             {"weapon_allowed_body_parts", allowedBodyPartsJson},
                                              {"hit_world", shot.hitWorld},
                                              {"hit_remote", shot.targetIsRemotePlayer}});
                             Debug::log(Debug::Category::Weapons,

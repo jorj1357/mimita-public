@@ -31,8 +31,9 @@ inline float closestAxisParameter(const glm::vec3& rayOrigin,
     const float e = glm::dot(axisDir, w0);
     const float denom = a * c - b * b;
     if (std::abs(denom) < 1e-6f)
-        return c > 1e-8f ? e / c : 0.0f;
-    return (a * e - b * d) / denom;
+        return c > 1e-8f ? -e / c : 0.0f;
+    // w0 points from the ray origin to the axis origin.
+    return (b * d - a * e) / denom;
 }
 
 inline float wrapAngleRadians(float angle)

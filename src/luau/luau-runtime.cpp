@@ -6,6 +6,11 @@
 #include <cstdio>
 #include "replay/replay-world.h"
 #include "debug/structured-log.h"
+#include "devtools/terminal.h"
+#include "editor/creative-authoring.h"
+
+#include <nlohmann/json.hpp>
+#include <unordered_map>
 
 #include "Luau/Compiler.h"
 #include "lua.h"
@@ -144,6 +149,96 @@ int gatedCreativeCall(lua_State* state)
     }
     lua_settop(state, results);
     return results;
+}
+
+void pushEditorJson(lua_State* state, const nlohmann::json& value)
+{
+    if (value.is_null()) { lua_pushnil(state); return; }
+    if (value.is_boolean()) { lua_pushboolean(state, value.get<bool>() ? 1 : 0); return; }
+    if (value.is_number_integer()) { lua_pushnumber(state, (double)value.get<long long>()); return; }
+    if (value.is_number_unsigned()) { lua_pushnumber(state, (double)value.get<unsigned long long>()); return; }
+    if (value.is_number_float()) { lua_pushnumber(state, value.get<double>()); return; }
+    if (value.is_string()) {
+        const std::string text = value.get<std::string>();
+        lua_pushlstring(state, text.data(), text.size());
+        return;
+    }
+    if (value.is_array()) {
+        lua_newtable(state);
+        int index = 1;
+        for (const auto& item : value) {
+            pushEditorJson(state, item);
+            lua_rawseti(state, -2, index++);
+        }
+        return;
+    }
+    if (value.is_object()) {
+        lua_newtable(state);
+        for (auto it = value.begin(); it != value.end(); ++it) {
+            lua_pushlstring(state, it.key().data(), it.key().size());
+            pushEditorJson(state, it.value());
+            lua_rawset(state, -3);
+        }
+        return;
+    }
+    lua_pushnil(state);
+}
+
+// R-MAP-EDITOR-AGENT-01: Luau editor context endpoint over the same shared
+// structured request bridge used by terminal/agent/GUI callers.
+int rawEditorRequest(lua_State* state)
+{
+    std::string payload;
+    if (lua_isstring(state, 1)) {
+        payload = lua_tostring(state, 1);
+    } else if (lua_istable(state, 1)) {
+        nlohmann::json request = nlohmann::json::object();
+        lua_pushnil(state);
+        while (lua_next(state, 1) != 0) {
+            if (lua_type(state, -2) == LUA_TSTRING) {
+                const std::string key = lua_tostring(state, -2);
+                if (lua_isstring(state, -1))
+                    request[key] = lua_tostring(state, -1);
+                else if (lua_isboolean(state, -1))
+                    request[key] = lua_toboolean(state, -1) != 0;
+                else if (lua_isnumber(state, -1))
+                    request[key] = lua_tonumber(state, -1);
+                else if (lua_istable(state, -1)) {
+                    request[key] = nlohmann::json::array();
+                    const int len = (int)lua_objlen(state, -1);
+                    for (int i = 1; i <= len; ++i) {
+                        lua_rawgeti(state, -1, i);
+                        if (lua_isstring(state, -1))
+                            request[key].push_back(lua_tostring(state, -1));
+                        lua_pop(state, 1);
+                    }
+                }
+            }
+            lua_pop(state, 1);
+        }
+        payload = request.dump();
+    } else {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "editor.request requires JSON string or table");
+        return 2;
+    }
+    Terminal::instance().executeWithRequestId("editor " + payload, "luau-editor");
+    nlohmann::json result;
+    try {
+        result = nlohmann::json::parse(MimitaEditor::lastEditorResultJson());
+    } catch (...) {
+        result = nlohmann::json{{"ok", false}, {"error", "no_structured_result"}};
+    }
+    pushEditorJson(state, result);
+    return 1;
+}
+
+void installEditorBindings(lua_State* state)
+{
+    lua_newtable(state);
+    lua_pushcfunction(state, rawEditorRequest, "editor.request");
+    lua_setfield(state, -2, "request");
+    lua_setglobal(state, "editor");
 }
 
 void wrapCreativeBindings(lua_State* state)
@@ -308,6 +403,7 @@ RunResult execute(const std::string& source, std::size_t memoryLimitBytes,
     ReplayWorld::installLuauBindings(state);
     wrapCreativeBindings(state);
     installUiBindings(state);
+    installEditorBindings(state);
     luaL_sandbox(state);
 
     const int loadStatus = luau_load(state, "=mimita-script", bytecode.data(),

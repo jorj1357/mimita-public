@@ -912,3 +912,29 @@ Next: wait for build approval and publish
 ### 2026-12-20T06:58:30.483Z — npc-luau-migration
 
 R-NPC-MOVE-01 GATE 1 PASSED (movement input slice, 2026-12-20) on pinned candidate generation 1410 (DLL sha256 85126b03138b..., build-request-a5379e09138e, EXE artifact 2026-12-19T19:36:28.782358Z, profile npc-luau-move-proof, project npc-luau-move-proof script npc-move-policy, map atdm TDM, actor 200000). Positive run 20261220_065441 PASS: script v1 hash a62d7b4c... loaded -> first accepted npc.set_move_input decision 9 (5 unknown_actor rejections 600-604 before adoption) -> npc.move-input.applied decision 9 tick 880 velocity 0 -> outcome replaced tick 960 net displacement (9.09,11.39,0.95) dot with request 11.39; live external save 06:55:14.398Z -> luau.script.reloaded a62d7b4c...->8c1fa840... tick 1033 reload_latency_ms=16.0 save_to_activation_ms=68.1 -> decision 11 applied tick 1034 request (-1,0) dash=true -> outcome replaced tick 1123 net (-25.27,-16.46,0.61) dot 25.27 applied_ticks 90; next H2 applied decision 12 request (0,-1) jump=true tick 1124; invalid syntax save rejected (external_compile_error line 6 col 23, active_hash 8c1fa840..., zero bad-hash inputs) and H2 continued emitting events; repaired save -> reload 8c1fa840...->e17af24f... tick 1165 reload_latency_ms=13.0 -> decision 13 applied tick 1166 dash=true -> outcome tick 1255 net (-36.67,-14.71,-1.69) dot 36.67. Identity: actor 200000 one spawn.resolved, zero npc.respawn rows across all edits. Bounded trace: 10 accepted move inputs, 5 rejected, 7 applied, 9 outcomes, 2 reloads, 1 live_reload.rejected, 85 luau.api.call. Mutation run 20261220_065639 PASS as designed: wrong-direction policy (+x) decision 7 moved (13.68,0.05) over 32 applied ticks, NPCMOVE-MUTATION-MOVE-01 expecting -x fails (dot -13.68); restoring H3 policy reloads and decision 9 moves (-6.97,2.77) dot 6.97. Reports: docs/measurements/20261220_065441-npc-luau-move-gate1-positive.json, docs/measurements/20261220_065639-npc-luau-move-gate1-mutation.json, summary docs/measurements/20261220-npc-luau-move-gate1-summary.md; driver devscripts/scenarios/npc_luau_move_driver.py. Known gaps: one luau.tick.budget_exceeded tick 960 ms=8.0 vs budget 4.0 during live reload; native pre-boundary movement policy still evaluates until phase-4 removal (script path skips NpcBrain/ActorIntentAdapter/behavior presets); residual spawn/native velocity colored first v1 phase lateral components; adoption visibility mismatch; clean in-experiment tick measurement still open. Perception/targeting/combat/team policy and Luau TDM game package remain tracked as subsequent slices (phase 4-5).
+
+## Agent suggestion
+
+### 2026-12-21T01:55:44.264Z — codex-payload-luau
+
+Source review for request to move Payload NPC behavior to Luau on mimita-pipes: server-gamemode.cpp populates payload travel slots and cart/return policy around lines 10099-10273; npc.cpp:3401 gives context.hasGoalOverride precedence over script goals. The registered npc.set_move_input exists but does not expose Payload objective facts. No payload mode Luau script was found under scripts/modes. The recent dev-loop state references run 20261221_015400 on mimita-pipes, but native process liveness could not be verified; do not adopt or stop it.
+
+Proposed dependency order: (1) specify a bounded read-only objective snapshot with cart position, team/role, route revision and actor progress, and a script policy binding; (2) give script-owned goals explicit arbitration against native Payload overrides, retaining engine collision and validation; (3) author live-reloadable server Luau policy for objective travel and recovery; (4) prove same actor and script revision, goal source, actual progress on multiple levels, live edit and invalid-script rollback in a pinned mimita-pipes run. Reuse existing navigation and movement owners. Track path quality under issue-a2f28921218c and the reported cart-level behavior under issue-676d43d88c5a. No implementation or build claimed from this source review.
+
+## Agent suggestion
+
+### 2026-12-21T04:36:31.504Z — codex-npc-full-handoff
+
+Payload implementation handoff and source findings are appended to issue-676d43d88c5a. The full NPC migration remains open. Use the parent ownership map to track all domains beyond navigation, and require runtime proof of script ownership and live edits before closing each slice.
+
+## Agent suggestion
+
+### 2026-12-21T05:29:45.900Z — payload-luau-full
+
+Payload slice implementation (2026-12-21): map-ID world-project binding auto-loads mimita-pipes working scripts when no explicit --luau-project; Payload script owns attacker_push/defender_contest/return_route role goals with decision labels; active script goal suppresses native Payload role/guard/Return/home-press and emits npc.policy-owned. Build and pinned live-edit proof pending.
+
+## Agent suggestion
+
+### 2026-12-21T06:00:02.663Z — payload-luau-full
+
+Payload navigation/role slice Gate 1 proven on gen 1444 (issue-676d43d88c5a, summary docs/measurements/20261221-payload-luau-nav-summary.md): map-bound world project loads script without launch override, script labels role goals, native Payload role/Return/travel-slot/home-press suppressed for script-owned actors, live edit same living actor and invalid-syntax rollback proven, wrong-policy mutation fails assertion. Parent remaining domains still open: native combat/aim/weapon/target/perception/state-machine/traversal policy for script-owned actors, generic combat/action capabilities, FCS/TDM/mode scripts, archetype policies, clean-machine project seeding, in-game editor save proof and Gate 2 human review.

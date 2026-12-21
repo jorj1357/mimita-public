@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <new>
 #include <string>
 #include <unordered_map>
@@ -68,6 +69,7 @@ std::string gamemodeDefaultMap(const std::string& communityModeId) {
         cfg.load();
     }
     const MimitaNet::CommunityMode* mode = cfg.modeById(communityModeId);
+    if (mode && mode->id != communityModeId) mode = nullptr;
     const std::string gamemodeId = mode ? mode->gamemodeId : communityModeId;
     const Gamemode& gamemode = GamemodeRegistry::instance().get(gamemodeId);
     if (!gamemode.maps.empty()) {
@@ -141,6 +143,44 @@ int serverPolicyStartup(const mimita::host::ServerStartupV1* request,
     NpcDifficultyConfig::instance().load("config/npc-difficulty.json");
     MimitaNet::CommunityServerConfig::instance().load();
     GamemodeRegistry::instance().loadDirectory("config/gamemodes");
+    {
+        std::vector<std::filesystem::path> modeCandidates;
+        const std::string startupMapPath =
+            request->mapPath ? request->mapPath : "";
+        if (!startupMapPath.empty())
+            modeCandidates.push_back(
+                std::filesystem::path(startupMapPath).parent_path() / "mode.json");
+        const std::string workingMapPath =
+            MapConfigRegistry::instance().configPath();
+        if (!workingMapPath.empty())
+            modeCandidates.push_back(
+                std::filesystem::path(workingMapPath).parent_path() / "mode.json");
+        for (const std::filesystem::path& creationMode : modeCandidates) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(creationMode, ec))
+                continue;
+            std::string loadedModeId;
+            const bool loaded =
+                GamemodeRegistry::instance().loadCreationModeFile(
+                    creationMode.string(), &loadedModeId);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Duel,
+                loaded ? StructuredLevel::Important : StructuredLevel::Errors,
+                loaded ? "gamemode.creation-mode.loaded"
+                       : "gamemode.creation-mode.invalid",
+                loadedModeId.empty() ? creationMode.string() : loadedModeId,
+                loaded ? "creation-owned mode JSON loaded"
+                       : "creation-owned mode JSON rejected",
+                0,
+                nlohmann::json{{"path", creationMode.string()},
+                               {"mode", loadedModeId},
+                               {"loaded", loaded},
+                               {"requested_mode",
+                                request->gameMode ? request->gameMode : ""}},
+                __FILE__, __LINE__, __func__);
+            if (loaded) break;
+        }
+    }
     std::vector<std::string> packDiagnostics;
     MimitaGamemode::ModePackRegistry::instance().loadDirectory(
         "config/mode-packs", &packDiagnostics);
@@ -176,6 +216,9 @@ int serverPolicyStartup(const mimita::host::ServerStartupV1* request,
 
     const MimitaNet::CommunityMode* selectedMode =
         MimitaNet::CommunityServerConfig::instance().modeById(requestedMode);
+    if (selectedMode && selectedMode->id != requestedMode) selectedMode = nullptr;
+    // Exact match only: modeById's UI fallback must not override a
+    // creation-owned mode's capacity with the first menu entry.
     result->resolvedMaxPlayers =
         selectedMode && selectedMode->maxPlayers > 0
             ? std::min(request->maxPlayers,

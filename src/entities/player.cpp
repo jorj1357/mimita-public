@@ -673,10 +673,14 @@ void Player::updateAudio(float dt)
     if (ground.stableOnGround && speed > 0.5f) {
         footstepTimer -= dt;
         if (footstepTimer <= 0.0f) {
-            playWorldSound("entity/player/walk" + std::to_string(1 + rand() % 4), pos, 0.8f, 1.0f, 22.0f);
             Capsule cap = getCapsule();
             glm::vec3 footPos = cap.a;
             footPos.z -= cap.r;
+            const uint32_t actorId = static_cast<uint32_t>(
+                std::hash<std::string>{}(username) & 0xffffffffu);
+            playSurfaceFootstep(actorId,
+                                isNpcActor ? "npc" : "local_player",
+                                footPos, sizeScale, collision.supportEntityId);
             EffectPartSystem::instance().spawnFootstep(footPos, sizeScale);
             // Walk burst: opposite direction of travel
             glm::vec3 walkDir = glm::length(inputWishMove) > 0.001f

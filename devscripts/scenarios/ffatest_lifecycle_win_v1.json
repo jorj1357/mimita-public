@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_lifecycle_win_v1",
+  "description": "Fast ffatest creation settings (goal 1, 1s timers) prove confirmed head kill scores, reaches results, and repeats into a new countdown/active match.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "ffatest"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "ffatest"
+      ],
+      "delay_ms_after": 14500
+    },
+    {
+      "id": "teleport",
+      "command": "teleport",
+      "args": [
+        "-20",
+        "0",
+        "2.3"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "aim_head",
+      "command": "agent.aim",
+      "args": [
+        "-16.99",
+        "0",
+        "3.486"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot_head",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 9000
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_lifecycle_win"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLAYTEST-START",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "ffatest"
+      }
+    },
+    {
+      "id": "A-DUMMY-SPAWN",
+      "type": "event_present",
+      "event": "luau.actor.spawn",
+      "where": {
+        "name": "ffatest_dummy"
+      }
+    },
+    {
+      "id": "A-HEAD-KILL",
+      "type": "event_present",
+      "event": "kill.reward",
+      "where": {
+        "killer_is_player": true,
+        "victim_is_npc": true,
+        "weapon": "ffatest_sniper"
+      }
+    },
+    {
+      "id": "A-RESULTS-PHASE",
+      "type": "event_present",
+      "event": "network.mode.start",
+      "where": {
+        "mode": "ffatest",
+        "phase": 6
+      }
+    },
+    {
+      "id": "A-REPEAT-COUNTDOWN",
+      "type": "event_count_at_least",
+      "event": "match.countdown.start",
+      "where": {
+        "mode": "ffatest"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-REPEAT-ACTIVE",
+      "type": "event_count_at_least",
+      "event": "network.mode.start",
+      "where": {
+        "mode": "ffatest",
+        "stage": "active",
+        "phase": 2
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

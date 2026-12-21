@@ -37,6 +37,7 @@
 #include "network/server.h"
 #include "physics/physical-entity.h"
 #include "render/world-box-mesh.h"
+#include "editor/authored-physics-preview.h"
 #include "world/texture-store.h"
 #include "world/world.h"
 
@@ -926,6 +927,8 @@ size_t authoredBlockTriangleCount(const AuthoredBlock& block)
 {
     if (!block.enabled || !finiteVec(block.position) || !finiteVec(block.size))
         return 0;
+    if (!block.anchored && MimitaEditor::authoredPhysicsPreviewActive())
+        return 0;
     if (block.size.x <= 0.0001f || block.size.y <= 0.0001f ||
         block.size.z <= 0.0001f)
         return 0;
@@ -1481,6 +1484,8 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
         if (!block.enabled || !block.visible ||
             !finiteVec(block.position) || !finiteVec(block.size))
             continue;
+        if (!block.anchored && MimitaEditor::authoredPhysicsPreviewActive())
+            continue;
         if (block.size.x <= 0.0001f || block.size.y <= 0.0001f || block.size.z <= 0.0001f)
             continue;
         appendBlockMesh(world, block);
@@ -1911,6 +1916,8 @@ bool applyAuthoredMapGeometryHeadless(MimitaNet::HeadlessWorld& world,
     for (const AuthoredBlock& block : config.blocks) {
         if (!block.enabled || !block.visible ||
             !finiteVec(block.position) || !finiteVec(block.size))
+            continue;
+        if (!block.anchored && MimitaEditor::authoredPhysicsPreviewActive())
             continue;
         if (block.size.x <= 0.0001f || block.size.y <= 0.0001f || block.size.z <= 0.0001f)
             continue;

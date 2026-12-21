@@ -1,0 +1,27 @@
+{
+  "evidence_kind": "real-installed-game-k-dismiss-local-proof",
+  "utc": "2026-12-21T00:08:00Z",
+  "artifacts": {
+    "launcher_sha256": "d02ec197abdabc8ca4c1d75139bcc29d849373d3c7ee678ea9ea9460af60dc15",
+    "mimita_exe_sha256": "375cfa21e5e65165ef5958f99b274793cde7c6de99260b74a886335cfb644802",
+    "game_dll_sha256": "fb851d8b0222742d64a5be83b18390581d9fedfb878451347e7260fb2f3ebab7"
+  },
+  "observed": {
+    "active_build": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "newer_build_offered": "unstable-dddddddddddddddddddddddddddddddddddddddd",
+    "startup_ready_handshake": true,
+    "game_window_observed": true,
+    "k_dismissed_build": true,
+    "dismissed_file": {
+      "build_id": "unstable-dddddddddddddddddddddddddddddddddddddddd",
+      "sequence": 0
+    },
+    "update_state_after_k": {
+      "state": "idle",
+      "build_id": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "channel": "unstable",
+      "message": "Update dismissed for this build"
+    },
+    "launcher_returncode": 0
+  }
+}

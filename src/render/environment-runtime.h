@@ -24,6 +24,8 @@ struct ResolvedEnvironment
 
     bool skyboxEnabled = true;
     std::string skyboxFolder;
+    float skyboxScaleX = 1.0f, skyboxScaleY = 1.0f;
+    float skyboxOffsetX = 0.0f, skyboxOffsetY = 0.0f;
 
     bool fogEnabled = false;
     glm::vec3 fogColor{0.7f, 0.8f, 1.0f};
@@ -32,6 +34,8 @@ struct ResolvedEnvironment
     float fogDensity = 0.002f;
 
     bool rainEnabled = false;
+    float rainIntensity = 1.0f, rainSpeed = 1.0f;
+    float rainWindX = 0.0f, rainWindY = 0.0f, rainStreakLength = 0.9f;
 
     // Ambient tint multiplied into the world shader; (1,1,1) leaves the shipped
     // look untouched.

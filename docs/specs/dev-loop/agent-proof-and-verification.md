@@ -332,6 +332,15 @@ treat a timestamp, build, or passing suite as acceptance. For tooling or
 documentation issues without human-visible behavior, record why Gate 2 does not
 apply; this does not waive the applicable proof gate.
 
+Structured workflow issues record Gate 1 as a `technical_review` finding with
+explicit evidence, coverage, duplication, regressions, and efficiency checks
+plus the existing Level 1 milestone. Gate 2 records a `human_review` finding
+with a named human reviewer, decision, observed experience, and exact artifact
+or run; an agent identity cannot record human acceptance for a workflow issue.
+The coordination rules and commands are in
+[`agent-issue-contract.md`](agent-issue-contract.md) and
+[`issue-research-packets.md`](issue-research-packets.md).
+
 Gate 1 is a scoped evidence claim, not a probability estimate. The agent must
 list what passed and what remains unknown. A value such as “99.99999%
 implemented” MUST NOT be reported as statistical confidence unless a calibrated

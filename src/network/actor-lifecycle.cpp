@@ -1,4 +1,5 @@
 #include "network/actor-lifecycle.h"
+#include "network/server-gamemode.h"
 
 #include "debug/debug-log.h"
 #include "config/spawn-velocity-config.h"
@@ -26,7 +27,8 @@ ActorSpawnEvent finalizeActorSpawn(ActorSpawnEvent event, const char* actorName)
 {
     const float yaw = std::atan2(event.lookDirection.y, event.lookDirection.x);
     event.lookDirection = glm::vec3(std::cos(yaw), std::sin(yaw), 0.0f);
-    event.velocity = SpawnVelocityConfig::instance().enabled()
+    event.velocity = SpawnVelocityConfig::instance().enabled() &&
+            serverGamemodeState().winCondition != "free_for_all"
         ? SpawnVelocityConfig::instance().computeSpawnImpulse(glm::degrees(yaw))
         : glm::vec3(0.0f);
     emitActorSpawnEvent(event, actorName);

@@ -10,6 +10,7 @@
 #include "mapeditor/map-editor-projects.h"
 #include "input/mouse-lock.h"
 #include "worldproject/world-project-store.h"
+#include "worldproject/world-project-sha256.h"
 
 #include <GLFW/glfw3.h>
 
@@ -51,6 +52,7 @@ std::string gSource = "-- Luau scratchpad\nreturn 1 + 2\n";
 std::string gBaselineSource = gSource;
 std::string gStatus = "Edit the buffer, then select Run.";
 std::string gBufferId = "scratch-1";
+std::uint64_t gBufferRevision = 0;
 int gCursor = static_cast<int>(gSource.size());
 int gSelection = -1;
 int gTopLine = 0;
@@ -213,6 +215,7 @@ bool insertText(std::string text)
     pushUndo();
     deleteSelection();
     gSource.insert(static_cast<std::size_t>(gCursor), normalized);
+    ++gBufferRevision;
     gCursor += static_cast<int>(normalized.size());
     gDesiredColumn = -1;
     gStatus = gProjectId.empty()
@@ -317,6 +320,7 @@ void undo()
     const Snapshot previous = std::move(gUndo.back());
     gUndo.pop_back();
     gSource = previous.source;
+    ++gBufferRevision;
     gCursor = previous.cursor;
     gSelection = previous.selection;
 }
@@ -328,6 +332,7 @@ void redo()
     const Snapshot next = std::move(gRedo.back());
     gRedo.pop_back();
     gSource = next.source;
+    ++gBufferRevision;
     gCursor = next.cursor;
     gSelection = next.selection;
 }
@@ -435,6 +440,7 @@ bool openProjectDocument(const std::string& mapId,
     gBufferId = projectId + "/" + scriptId;
     gSource = source;
     gBaselineSource = source;
+    gBufferRevision = 0;
     gCursor = static_cast<int>(gSource.size());
     gSelection = -1;
     gTopLine = 0;
@@ -486,6 +492,142 @@ void reportProjectDocumentSaveFailure(const std::string& reason)
 {
     if (!gOpen || gProjectId.empty() || gScriptId.empty()) return;
     gStatus = "Save failed: " + reason;
+}
+
+BufferState bufferState()
+{
+    BufferState state;
+    state.open = gOpen;
+    state.projectId = gProjectId;
+    state.scriptId = gScriptId;
+    state.path = gScriptPath;
+    state.source = gSource;
+    state.sourceHash = MimitaWorldProject::sha256Hex(gSource);
+    state.savedSourceHash = gScriptSourceHash;
+    state.projectRevision = gProjectRevision;
+    state.revision = gBufferRevision;
+    state.dirty = gSource != gBaselineSource;
+    state.cursor = gCursor;
+    state.selection = gSelection;
+    return state;
+}
+
+BufferEditResult replaceBufferText(const std::string& expectedRevision,
+                                   const std::string& expectedHash,
+                                   const std::string& text,
+                                   int rangeStart, int rangeEnd)
+{
+    BufferEditResult result;
+    if (!gOpen) {
+        result.reason = "editor_not_open";
+        result.state = bufferState();
+        return result;
+    }
+    const std::string currentRevision = std::to_string(gBufferRevision);
+    const std::string currentHash = MimitaWorldProject::sha256Hex(gSource);
+    if (!expectedRevision.empty() && expectedRevision != currentRevision) {
+        result.reason = "stale_revision";
+        result.state = bufferState();
+        emit("code_editor.buffer.agent_rejected", "stale_revision",
+             {{"buffer_id", gBufferId}, {"project_id", gProjectId},
+              {"script_id", gScriptId},
+              {"expected_revision", expectedRevision},
+              {"current_revision", gBufferRevision},
+              {"current_hash", currentHash},
+              {"source_hash", result.state.sourceHash}});
+        return result;
+    }
+    if (!expectedHash.empty() && expectedHash != currentHash) {
+        result.reason = "stale_hash";
+        result.state = bufferState();
+        emit("code_editor.buffer.agent_rejected", "stale_hash",
+             {{"buffer_id", gBufferId}, {"project_id", gProjectId},
+              {"script_id", gScriptId},
+              {"expected_hash", expectedHash},
+              {"current_revision", gBufferRevision},
+              {"current_hash", currentHash}});
+        return result;
+    }
+
+    std::string normalized;
+    normalized.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const unsigned char ch = static_cast<unsigned char>(text[i]);
+        if (ch == '\r') {
+            if (i + 1 < text.size() && text[i + 1] == '\n') ++i;
+            normalized.push_back('\n');
+        } else if (ch == '\n' || ch == '\t' || ch >= 32) {
+            normalized.push_back(static_cast<char>(ch));
+        }
+    }
+    int start = 0;
+    int end = static_cast<int>(gSource.size());
+    if (rangeStart >= 0 || rangeEnd >= 0) {
+        start = std::clamp(rangeStart, 0, static_cast<int>(gSource.size()));
+        end = std::clamp(rangeEnd, start, static_cast<int>(gSource.size()));
+    }
+    const std::size_t replaced = static_cast<std::size_t>(end - start);
+    if (gSource.size() - replaced + normalized.size() > kSourceLimit) {
+        result.reason = "source_limit";
+        result.state = bufferState();
+        emit("code_editor.buffer.agent_rejected", "source_limit",
+             {{"buffer_id", gBufferId}, {"project_id", gProjectId},
+              {"script_id", gScriptId},
+              {"limit_bytes", kSourceLimit},
+              {"current_revision", gBufferRevision},
+              {"current_hash", currentHash}});
+        return result;
+    }
+
+    pushUndo();
+    gSource.replace(static_cast<std::size_t>(start), replaced, normalized);
+    gCursor = start + static_cast<int>(normalized.size());
+    gSelection = -1;
+    gDesiredColumn = -1;
+    gTopLine = 0;
+    ++gBufferRevision;
+    gStatus = "Agent edit applied to " + (gProjectId.empty()
+        ? std::string("scratch buffer") : gProjectId + "/" + gScriptPath) + ".";
+    result.ok = true;
+    result.state = bufferState();
+    emit("code_editor.buffer.agent_applied", "agent edit applied",
+         {{"buffer_id", gBufferId}, {"project_id", gProjectId},
+          {"script_id", gScriptId},
+          {"buffer_revision", gBufferRevision},
+          {"previous_hash", currentHash},
+          {"source_hash", result.state.sourceHash},
+          {"source_bytes", gSource.size()},
+          {"range_start", start}, {"range_end", end},
+          {"dirty", result.state.dirty},
+          {"visible", gOpen}});
+    return result;
+}
+
+BufferEditResult restoreBufferHistory(bool redoAction)
+{
+    BufferEditResult result;
+    if (!gOpen) {
+        result.reason = "editor_not_open";
+        result.state = bufferState();
+        return result;
+    }
+    const std::string before = gSource;
+    if (redoAction) redo(); else undo();
+    if (gSource == before) {
+        result.reason = redoAction ? "nothing_to_redo" : "nothing_to_undo";
+        result.state = bufferState();
+        return result;
+    }
+    result.ok = true;
+    result.state = bufferState();
+    emit(redoAction ? "code_editor.buffer.agent_redo" : "code_editor.buffer.agent_undo",
+         "agent history restored",
+         {{"buffer_id", gBufferId}, {"project_id", gProjectId},
+          {"script_id", gScriptId},
+          {"buffer_revision", gBufferRevision},
+          {"source_hash", result.state.sourceHash},
+          {"dirty", result.state.dirty}});
+    return result;
 }
 
 void close()
@@ -632,6 +774,7 @@ bool handleKey(int key, int mods, int action)
             const int previous = previousCharacter(gSource, gCursor);
             gSource.erase(static_cast<std::size_t>(previous),
                           static_cast<std::size_t>(gCursor - previous));
+            ++gBufferRevision;
             gCursor = previous;
         }
         return true;
@@ -643,6 +786,7 @@ bool handleKey(int key, int mods, int action)
             pushUndo();
             gSource.erase(static_cast<std::size_t>(gCursor),
                 static_cast<std::size_t>(nextCharacter(gSource, gCursor) - gCursor));
+            ++gBufferRevision;
         }
         return true;
     case GLFW_KEY_LEFT:

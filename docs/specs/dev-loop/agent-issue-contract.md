@@ -1,8 +1,11 @@
 # Agent issue contract and attempt ledger
 
-Status: active — implemented 2026-12-04. Owner: work-metrics. Consumers: every
-agent, build-runtime-subagents, issue-review-sweeper, verification/invariants,
-dashboard-coordination.
+For substantial investigations, use [issue research packets](issue-research-packets.md)
+to collect source leads and organize the agent's findings before updating the issue.
+
+Status: active — implemented 2026-12-04; structured workflow extended 2026-12-21.
+Owner: work-metrics. Consumers: every agent, build-runtime-subagents,
+issue-review-sweeper, verification/invariants, dashboard-coordination.
 
 ## Purpose
 
@@ -98,6 +101,48 @@ the brief or mark `needs_clarification` with a question. Read-only discovery
 Report first-attempt success, attempts per issue, reopen rate, and time-to-green.
 "99.99% first-time" is a target, not a claim; the ledger is how the template is
 improved.
+
+## Structured workflow (2026-12-21)
+
+Legacy issues (`workflow_stage=''`) keep the Definition-of-Ready contract above.
+New issues may opt into the structured workflow without a second database:
+
+- `issue intake` creates an incomplete issue from a verbatim quote/context and
+  stable source reference, links the context once, and leaves readiness false.
+- `issue finding add` appends structured findings (interpretation, walkthrough,
+  related issues, current code, missing capabilities, hypotheses, alternatives,
+  events, external references, implementation, tests, Gate 1, Gate 2) to the
+  shared brain. `issue research check` validates source evidence against the
+  current checkout and records stale/moved/missing results.
+- `issue research complete` requires the structured sections or an explicit
+  `not-needed` reason. `issue stage` advances `intake -> research ->
+  implementation -> gate1 -> gate2 -> closed`; it refuses uninvestigated issues.
+- Readiness reports specific `missing_evidence` and `stale_evidence` entries.
+  `next --claim` refuses an unready issue. `issue brief --cold` and
+  `issue brief --prompt` render the same structured fields, original reports,
+  related issues, gates, stale evidence, attempts, and next action.
+- Gate 1 requires verified Level 1 runtime/regression evidence and a passing
+  `technical_review` finding covering evidence, coverage, duplication,
+  regressions, and efficiency. Gate 2 requires an explicit `human_review`
+  decision by a human reviewer, separate from Gate 1 and agent review; no
+  automatic human approval is recorded.
+- `issue render <issue>` generates report-first readable Markdown; existing
+  append-only `docs/issues/...` detail files remain usable and unchanged.
+
+## Decision log
+
+- 2026-12-21 — Extend the existing issue coordinator instead of adding a second
+  issue database. Append-only `issue_findings` and `issue_finding_checks` live
+  in `brain.db`; `workflow_stage` is opt-in so legacy issues and tests retain
+  their original readiness contract. Rationale: user asked for one shared brain,
+  readable Markdown, full original transcript preservation, stale-evidence
+  visibility, and separate Gate 1/Gate 2 records without breaking historical
+  issue commands. Falsifiable check: legacy issue tests pass; a multiline quote
+  linked to two issues appears verbatim in both readable views once per
+  context; a changed source file makes readiness fail with `stale_source:*`; a
+  cold brief for complete research includes code, hypotheses, events, tests,
+  gates, and next action. Context: handoff
+  `docs/handoffs/2026-12-21-issue-workflow-handoff.md`.
 
 ## Acceptance
 

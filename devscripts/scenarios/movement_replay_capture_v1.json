@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "id": "movement_replay_capture_v1",
+  "proof_grade": true,
+  "description": "Verify gameplay movement advances with replay capture disabled and enabled in Payload. Checks fixed ticks and position changes.",
+  "launch": {
+    "run_scope": "isolated",
+    "profile": "payload-24-actors",
+    "launch_mode": "79",
+    "map": "mimita-pipes"
+  },
+  "setup": [
+    {
+      "id": "human",
+      "command": "player_control",
+      "args": [
+        "human"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "capture_off",
+      "command": "replay_record",
+      "args": [
+        "0"
+      ]
+    },
+    {
+      "id": "forward_off",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "90"
+      ],
+      "delay_ms_after": 2300
+    },
+    {
+      "id": "left_off",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "90"
+      ],
+      "delay_ms_after": 2300
+    },
+    {
+      "id": "capture_on",
+      "command": "replay_record",
+      "args": [
+        "1"
+      ]
+    },
+    {
+      "id": "right_on",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "-1",
+        "90"
+      ],
+      "delay_ms_after": 2300
+    }
+  ],
+  "assertions": [
+    {
+      "id": "forward_off-sequence",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "agent.move.applied",
+          "where": {
+            "move_x": 0,
+            "move_y": 1,
+            "phase": "start"
+          },
+          "bind": {
+            "request": "request_id"
+          }
+        },
+        {
+          "event": "agent.move.applied",
+          "where": {
+            "phase": "end",
+            "request_id": {
+              "capture": "request"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "forward_off-ticks",
+      "type": "event_field_any_at_least",
+      "event": "agent.move.applied",
+      "field": "movement_simulation_tick",
+      "where": {
+        "move_x": 0,
+        "move_y": 1,
+        "phase": "end"
+      },
+      "value": 1
+    },
+    {
+      "id": "forward_off-positions",
+      "type": "event_field_distinct_at_least",
+      "event": "agent.move.applied",
+      "field": "player_position",
+      "where": {
+        "move_x": 0,
+        "move_y": 1
+      },
+      "minimum": 2
+    },
+    {
+      "id": "left_off-sequence",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "agent.move.applied",
+          "where": {
+            "move_x": 1,
+            "move_y": 0,
+            "phase": "start"
+          },
+          "bind": {
+            "request": "request_id"
+          }
+        },
+        {
+          "event": "agent.move.applied",
+          "where": {
+            "phase": "end",
+            "request_id": {
+              "capture": "request"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "left_off-ticks",
+      "type": "event_field_any_at_least",
+      "event": "agent.move.applied",
+      "field": "movement_simulation_tick",
+      "where": {
+        "move_x": 1,
+        "move_y": 0,
+        "phase": "end"
+      },
+      "value": 1
+    },
+    {
+      "id": "left_off-positions",
+      "type": "event_field_distinct_at_least",
+      "event": "agent.move.applied",
+      "field": "player_position",
+      "where": {
+        "move_x": 1,
+        "move_y": 0
+      },
+      "minimum": 2
+    },
+    {
+      "id": "right_on-sequence",
+      "type": "event_sequence",
+      "events": [
+        {
+          "event": "agent.move.applied",
+          "where": {
+            "move_x": -1,
+            "move_y": 0,
+            "phase": "start"
+          },
+          "bind": {
+            "request": "request_id"
+          }
+        },
+        {
+          "event": "agent.move.applied",
+          "where": {
+            "phase": "end",
+            "request_id": {
+              "capture": "request"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "right_on-ticks",
+      "type": "event_field_any_at_least",
+      "event": "agent.move.applied",
+      "field": "movement_simulation_tick",
+      "where": {
+        "move_x": -1,
+        "move_y": 0,
+        "phase": "end"
+      },
+      "value": 1
+    },
+    {
+      "id": "right_on-positions",
+      "type": "event_field_distinct_at_least",
+      "event": "agent.move.applied",
+      "field": "player_position",
+      "where": {
+        "move_x": -1,
+        "move_y": 0
+      },
+      "minimum": 2
+    }
+  ],
+  "timeout_seconds": 180
+}

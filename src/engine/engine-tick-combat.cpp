@@ -15,6 +15,7 @@
 #include "engine/engine.h"
 #include "terminal/terminal-state.h"
 #include "mapeditor/map-editor.h"
+#include "editor/creative-authoring.h"
 #include "interaction/interaction-system.h"
 #include "rpg/rpg-profile-store.h"
 #include "gui/hud/chat-window.h"
@@ -207,6 +208,8 @@ void engineTickCombat(Engine& engine, float dt)
             // spike-scope before and never appeared in the breakdown).
             MIMITA_PERF_SCOPE("PhysicsEntities::AdvanceKinematics");
             Perf::ScopedTimer entityPhysics("PhysicsEntities");
+            if (MapEditor::instance().active())
+                MimitaEditor::tickAuthoredPhysicsRuntime(g_clientSimulationTick);
             PhysicalEntitySystem::instance().advanceKinematics(dt, world);
         }
     }

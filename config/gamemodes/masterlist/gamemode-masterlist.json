@@ -1530,6 +1530,17 @@
           ],
           "description": "Overrides config/gameplay.json aim_mode for this mode. null inherits the shared value."
         },
+        "origin": {
+          "type": "string",
+          "required": false,
+          "default": null,
+          "nullable": true,
+          "enum": [
+            "muzzle",
+            "camera"
+          ],
+          "description": "Overrides config/gameplay.json aim_origin for this mode. null inherits the shared value."
+        },
         "body_mode": {
           "type": "string",
           "required": false,

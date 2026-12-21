@@ -32,6 +32,27 @@ The purpose is to answer, from each build attempt:
 
 ## Cache reuse and live phase reporting (2026-11-09)
 
+### R-BUILD-HEADER-IDENTITY-01 — Cached objects match their header inputs
+
+An object reused in a game DLL MUST have been compiled against the current
+snapshot's repository header contents. File timestamps alone cannot establish
+this across immutable snapshots. Record a dependency signature beside each
+compiled object using the compiler dependency file and manifest header hashes.
+Reject missing or mismatched signatures and rebuild those translation units.
+Invalidate legacy cache markers when introducing this contract. A failed build
+must not make an old signature valid for a newly written object.
+
+Good evidence is matching signatures for every linked cached object and a
+successful pinned server/join run. Bad evidence is a reused object with a
+different header signature or a mixed-layout crash. The first migration may
+recompile the legacy cache once.
+
+Decision 2026-12-20, issue-84b3d602c5ba. Generation 1434 linked an
+`AuthoredBlock` destructor from an older source snapshot with a newer
+`MapObjectiveConfig` move. Timestamp-only validation was insufficient.
+Per-object signatures preserve incremental reuse. A global header cache key
+would rebuild unrelated objects on every header edit.
+
 A lane build must reuse the coordinator's shared ccache when source, compiler,
 flags, and precompiled-header inputs match. The build worker normalizes cache
 inputs so absolute worktree paths do not create different keys:
@@ -178,6 +199,28 @@ after a compile-input change from accidental cache loss.
   format in [`../../architecture/time-and-formatting/time-and-formatting.md`](../../architecture/time-and-formatting/time-and-formatting.md).
 - Measure elapsed durations with a monotonic clock. Never derive a duration by
   subtracting wall-clock timestamps.
+- The dashboard distinguishes attempt wall time, current phase wall time, and
+  time since the last completed translation unit. A heartbeat alone does not
+  prove compile progress. During compilation, show a warning after 120 seconds
+  without a recorded completion, including when no completion has occurred
+  since the phase started. This warning does not establish that a worker is
+  hung. Display timestamps as approximate ages when crossing processes.
+- Prefer the worker's monotonic elapsed values for attempt, phase and subphase
+  clocks. Extrapolate only from a fresh snapshot (at most five seconds old).
+  Freeze displayed durations at the last reported value when the snapshot is
+  stale, and show its age. Missing durations remain unknown. A fresh heartbeat
+  and a recent compile completion are separate signals.
+- The dashboard/status must display these as separately labelled values rather
+  than one combined clock: attempt elapsed, phase elapsed, last completed file
+  and its duration, time since last completion, worker heartbeat age,
+  request ID and build attempt ID, published generation, and explicit
+  unknown/stale status when data is absent or older than the freshness limit.
+- Worker progress snapshots record `worker_pid`, executable, process creation
+  time, `heartbeat_utc`, `last_completed_path`, `last_completed_utc`,
+  `last_completion_ms`, `last_completion_status`, and bounded output-drop count
+  so the GUI and orphan recovery use the same truth. `worker_heartbeat_age`
+  advances independently of compile completions and is never presented as proof
+  that compilation is advancing.
 - Identify every record by build-attempt ID, checkout/lane ID, source
   generation, build mode, and source snapshot identity. On success, also link
   the published artifact ID and executable SHA-256. Failed attempts still
@@ -908,6 +951,9 @@ writer cannot block another.
 
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
+| 2026-12-20 | Use reported monotonic durations and freeze dashboard clocks when snapshots are older than five seconds. | An advancing wall clock can suggest ongoing work after the worker stops reporting. | issue-2791810bc8df / ctx-8ab021102b79 | agent proposal |
+| 2026-12-20 | Display attempt elapsed, phase elapsed, last completed file/duration, time since completion, worker heartbeat age, request/attempt IDs, published generation, and unknown/stale status as separate values. | Generation 1417 had a fresh progress-file heartbeat while no compile completions were recorded; combining clocks hid which signal was stale. | issue-2791810bc8df / ctx-871d244ed309 | agent proposal |
+| 2026-12-20 | Show the age of the last recorded compile completion separately from phase wall time. | Generation 1417 kept updating its heartbeat while its last recorded completion remained at 17:00:19Z. A live heartbeat cannot establish useful progress. | issue-7d3dcfd7433b / ctx-d85c7723d1e5 | agent proposal |
 | 2026-12-13 | Record normalized compiler/cache identity inputs, compare them to the previous published build, inventory the selected cache before compilation, aggregate typed invalidation reasons, and report external dependency caches separately | Attempt `game-dll-20261213T184928955535Z-8876c5` reported 739 `missing or invalid dependency file` invalidations under a new cache identity, but its record did not explain the changed setting. Review of the active worker diff verified the cause: RocketSim include directories changed from `-I` to `-idirafter` so Bullet's `VERSION` file could not shadow the standard C++ `<version>` header. This intentional global compile-input change required a new object identity. The attempt separately reported the RocketSim archive as a cache hit, so external-dependency reuse and game-object reuse must be visible independently. Never bypass compile-flag identity because stale objects can create invalid DLLs. | issue-1d8c82e7b1ee / ctx-642c53b3a129 | agent proposal |
 | 2026-12-10 | Normalize every depfile dependency through any `.dev/build-snapshots/<id>/source/` prefix to its live-tree path, and make the cache-marker fast path reject a set whose newest object is older than any project `src/`/`include/` header or source | Generation-1192 linked a `server-packets.o` compiled against a pre-growth `ServerGamemodeState` for over an hour. Its depfile named the 17:50 snapshot, so `relative_to(SOURCE_ROOT)` failed, the live header was never stat'ed, and the object stayed "fresh" while `server-gamemode.o` used the new layout. `matchMode` was read 0x68 bytes early, over the empty `std::vector<KillRewardRecord>`, and the json log copied `{data=nullptr,size=0}` as a std::string -> four ACCESS_VIOLATION reads at 0x0 in run 20261210_223230. The fast no-op marker additionally validated only the PCH and external deps, so a project edit could not invalidate it | User report; issue-91d829eed477 | agent proposal |
 | 2026-12-09 | Persist and display per-request creation, approval, dev-loop queue, and terminal timing separately from attempt wall time; use the ready artifact's `published_utc` as successful non-no-op request terminal | Natural attempt 5e50dd spent 195.258 s from request creation to approval, 6.933 s approval-to-queued, 0.038 s queued-to-building, 0.028 s building-to-attempt, and 966.302 s approval-to-ready. The attempt summary completion precedes `ready.json` by 27 ms, while the dashboard history exposed attempt timing only. The acceptance clock alone hides approval delay; the request-created clock alone hides which queue owned it | User's active build-observability goal; issue-136d4553ff92 | agent proposal |

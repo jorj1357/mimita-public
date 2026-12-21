@@ -1,0 +1,90 @@
+{
+  "evidence_kind": "local-mock",
+  "work": "C:\\mimita-v9\\.dev\\updater-local-proof",
+  "steps": [
+    {
+      "step": "install_A",
+      "returncode": 0,
+      "active": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pass": true
+    },
+    {
+      "step": "update_A_to_B",
+      "returncode": 0,
+      "active": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "build_info": {
+        "channel": "unstable",
+        "build_id": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "build_time": "2026-12-20T10:12:57.782Z",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "publisher": "local-mock",
+        "installed_sequence": 2,
+        "notes": [
+          "Updated music",
+          "Added texture"
+        ]
+      },
+      "mp3_updated": true,
+      "texture_added": true,
+      "user_config_preserved": true,
+      "user_save_preserved": true,
+      "pass": true
+    },
+    {
+      "step": "failed_C_rollback_B",
+      "returncode": 0,
+      "active": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "quarantine": "unstable-cccccccccccccccccccccccccccccccccccccccc",
+      "user_save_preserved": true,
+      "pass": true
+    },
+    {
+      "step": "offline_startup",
+      "returncode": 0,
+      "active": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "pass": true
+    },
+    {
+      "step": "K_dismiss_B_then_newer_C",
+      "returncode": 0,
+      "dismissed": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "active_after_dismiss": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "active_after_newer": "unstable-cccccccccccccccccccccccccccccccccccccccc",
+      "pass": true
+    },
+    {
+      "step": "reject_wrong_channel",
+      "returncode": 2,
+      "no_active": true,
+      "pass": true
+    },
+    {
+      "step": "reject_invalid_signature",
+      "returncode": 2,
+      "no_active": true,
+      "pass": true
+    },
+    {
+      "step": "reject_corrupt_archive",
+      "returncode": 2,
+      "no_active": true,
+      "pass": true
+    }
+  ],
+  "all_passed": true,
+  "hashes": {
+    "A": {
+      "build_id": "unstable-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "manifest_sha256": "01dbb0588a8d5e92abf5c265c9f796d1e89c972c0cf89c36afd3b06109c66e31"
+    },
+    "B": {
+      "build_id": "unstable-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "manifest_sha256": "5abb9bdc69c59b95368b4fef415ffe6142104e31560b85a5af223ba9abb17e61"
+    },
+    "C": {
+      "build_id": "unstable-cccccccccccccccccccccccccccccccccccccccc",
+      "manifest_sha256": "b20a6f54ad401632b954f4e3646f5bab06f2418ac1b67ed7e5d62ffe5f15e36f"
+    }
+  },
+  "mock_log": "C:\\mimita-v9\\.dev\\updater-local-proof\\mock-game.jsonl"
+}

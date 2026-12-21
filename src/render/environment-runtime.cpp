@@ -63,6 +63,7 @@ void EnvironmentRuntime::update(float dt)
         sWasPresent = false;
         if (mOverrideApplied) {
             gSkybox.clearOverride();
+            gSkybox.setAuthoredUV(false, 1, 1, 0, 0);
             LightingConfig::instance().clearAuthoredOverride();
             mOverrideApplied = false;
             mAppliedHash = 0;
@@ -92,10 +93,19 @@ void EnvironmentRuntime::update(float dt)
     resolved.worldTick = tick;
     resolved.skyboxEnabled = env.skyboxEnabled;
     resolved.skyboxFolder = env.skyboxFolder;
+    resolved.skyboxScaleX = env.skyboxScaleX;
+    resolved.skyboxScaleY = env.skyboxScaleY;
+    resolved.skyboxOffsetX = env.skyboxOffsetX;
+    resolved.skyboxOffsetY = env.skyboxOffsetY;
     resolved.fogEnabled = env.fogEnabled;
     resolved.fogColor = env.fogColor;
     resolved.fogDensity = env.fogDensity;
     resolved.rainEnabled = env.rainEnabled;
+    resolved.rainIntensity = env.rainIntensity;
+    resolved.rainSpeed = env.rainSpeed;
+    resolved.rainWindX = env.rainWindX;
+    resolved.rainWindY = env.rainWindY;
+    resolved.rainStreakLength = env.rainStreakLength;
 
     // Day/night: one deterministic phase for the shared tick. The sun travels
     // east to west; dayFactor blends night and day ambient intensity.
@@ -129,12 +139,13 @@ void EnvironmentRuntime::update(float dt)
 
     // Skybox: authored folder/enable wins; a missing folder falls back to the
     // shipped config and reports once.
+    gSkybox.setAuthoredUV(true, env.skyboxScaleX, env.skyboxScaleY,
+                           env.skyboxOffsetX, env.skyboxOffsetY);
     bool skyboxOk = true;
     if (!env.skyboxEnabled) {
         gSkybox.setFolderOverride(env.skyboxFolder, false);
     } else if (!env.skyboxFolder.empty()) {
         skyboxOk = gSkybox.setFolderOverride(env.skyboxFolder, true);
-        if (!skyboxOk) gSkybox.clearOverride();
     } else {
         gSkybox.clearOverride();
     }
@@ -175,6 +186,8 @@ void EnvironmentRuntime::update(float dt)
                 {"session_clock", session},
                 {"skybox_enabled", env.skyboxEnabled},
                 {"skybox_folder", env.skyboxFolder},
+                {"skybox_scale", {env.skyboxScaleX, env.skyboxScaleY}},
+                {"skybox_offset", {env.skyboxOffsetX, env.skyboxOffsetY}},
                 {"skybox_applied", skyboxOk},
                 {"fog_enabled", env.fogEnabled},
                 {"fog_color", {env.fogColor.r, env.fogColor.g, env.fogColor.b}},
@@ -183,6 +196,9 @@ void EnvironmentRuntime::update(float dt)
                 {"fog_density", data.fogDensity},
                 {"fog_density_mode", env.fogDensityMode},
                 {"rain_enabled", env.rainEnabled},
+                {"rain_intensity", env.rainIntensity}, {"rain_speed", env.rainSpeed},
+                {"rain_wind", {env.rainWindX, env.rainWindY}},
+                {"rain_streak_length", env.rainStreakLength},
                 {"ambient_color", {env.ambientColor.r, env.ambientColor.g,
                                    env.ambientColor.b}},
                 {"ambient_intensity", ambientIntensity},

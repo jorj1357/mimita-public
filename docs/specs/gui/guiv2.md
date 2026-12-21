@@ -1519,6 +1519,46 @@ Good events: gui.avatar_preview.viewport reports matching projection and viewpor
 
 Decision log 2026-12-17 — issue-b901e7815787. Add direct preview inspection and zoom/reset controls, and use the viewport dimensions for projection to preserve proportions as requested.
 
+## R-GUI-SCROLL-OWNERSHIP-01 — Scrollable windows
+
+Text, controls and hit regions in a scroll area share the same translation.
+The topmost scroll area under the pointer receives the wheel. Its track and
+thumb highlight while hovered or dragged. Scrolling over UI must not move the
+map camera. Outside UI, the editor wheel retains its camera behavior.
+
+Existing owners / reuse map: GuiCoordinateSystem owns translation, shared
+scroll widgets own the track and scroll offset, and UiInputOwnership owns
+pointer routing. The game input handler routes the wheel to the editor camera
+only when UI has no pointer ownership.
+
+Good evidence is a scroll target and offset change in `ui.scroll.wheel`, with
+matching text and control positions in the live editor. Bad behavior includes
+camera motion over a panel, wheel delivery to an obscured panel, or labels
+remaining stationary. Check at two viewport sizes and at both scroll limits.
+
+Decision log 2026-12-20 — ctx-a10f062ac188. Route wheel input through shared
+UI ownership and use the same coordinates for labels and controls because the
+map environment panel must scroll as a single surface.
+
+## R-GUI-LAYOUT-FIT-01 — Text and control spacing
+
+Lay out each row using measured text bounds and the available panel width.
+Reserve a label column and a control column, or place the label inside a compact
+control. When a label cannot fit, wrap it into a measured row or shorten the
+displayed value with an ellipsis and expose the full value on hover. Reserve
+scrollbar space. Text, controls and hit bounds use the same coordinate space.
+
+Record each interactive control's stable ID, bounds, enabled state and named
+action. A focused runtime scenario should assert that the expected action fires
+once, that unrelated actions stay inactive, and that visible text bounds do not
+intersect neighboring controls. Exercise narrow and wide windows, UI scale
+changes, scroll limits and overlapping windows. Keep visual review separate
+from action assertions.
+
+Decision log 2026-12-20 — user screenshot accompanying the editor report.
+Use shared text measurement and row bounds for editor controls to prevent
+labels from covering inputs when the viewport changes.
+
 
 ## Map editor configurable GUI cross-reference — 2026-12-18
 

@@ -54,6 +54,15 @@ static bool fileExists(const std::string& path) {
     return std::filesystem::exists(path, ec);
 }
 
+static std::string skyboxFacePath(const std::string& folder, const char* face) {
+    const std::filesystem::path base = std::filesystem::path("assets/skybox") / folder / face;
+    for (const char* extension : {".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".JPEG"}) {
+        const std::string path = base.string() + extension;
+        if (fileExists(path)) return path;
+    }
+    return {};
+}
+
 // ── Skybox implementation ───────────────────────────────────
 
 Skybox::Skybox() = default;
@@ -168,7 +177,7 @@ bool Skybox::loadConfig(const std::string& path) {
     if (!mFolder.empty()) {
         for (int i = 0; i < 6; i++) {
             if (mFaces[i].path.empty()) {
-                mFaces[i].path = "assets/skybox/" + mFolder + "/" + SKYBOX_FACE_NAMES[i] + ".png";
+                mFaces[i].path = skyboxFacePath(mFolder, SKYBOX_FACE_NAMES[i]);
             }
         }
     }
@@ -194,47 +203,36 @@ bool Skybox::loadConfig(const std::string& path) {
     return true;
 }
 
-void Skybox::loadCubemap() {
-    destroyCubemap();
-
-    std::uint32_t tex = 0;
-    tex = mimita::game::genTexture();
+bool Skybox::loadCubemap() {
+    unsigned char* pixels[6] = {};
+    int faceSize = 0;
+    for (int i = 0; i < 6; ++i) {
+        int w = 0, h = 0, channels = 0;
+        if (!mFaces[i].path.empty())
+            pixels[i] = stbi_load(mFaces[i].path.c_str(), &w, &h, &channels, 4);
+        if (!pixels[i] || w <= 0 || w != h || (faceSize && w != faceSize)) {
+            for (auto* data : pixels) if (data) stbi_image_free(data);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Skybox, StructuredLevel::Important,
+                "skybox.asset.rejected", "R-ENVIRONMENT-AUTHORING-PROOF-01",
+                "cubemap requires six matching square images; previous texture retained",
+                0, {{"face", i}, {"path", mFaces[i].path}, {"width", w}, {"height", h}},
+                __FILE__, __LINE__, __FUNCTION__);
+            return false;
+        }
+        faceSize = w;
+    }
+    std::uint32_t tex = mimita::game::genTexture();
+    if (!tex) {
+        for (auto* data : pixels) stbi_image_free(data);
+        return false;
+    }
     r::bindTexture(r::TextureTarget::TextureCube, tex);
-
-    bool anyLoaded = false;
-    for (int i = 0; i < 6; i++) {
-        const std::string& path = mFaces[i].path;
-        SKYDBG("  face[%d] '%s' exists=%d\n", i, path.c_str(), (int)fileExists(path));
-        if (path.empty() || !fileExists(path)) {
-            unsigned char magenta[] = {255, 0, 255, 255};
-            r::texImage2D(r::cubeFace(i), 0, r::TextureFormat::RGBA, 1, 1, 0,
-                          r::PixelFormat::RGBA, r::PixelType::UnsignedByte, magenta);
-            continue;
-        }
-        int w, h, comp;
-        unsigned char* data = stbi_load(path.c_str(), &w, &h, &comp, 4);
-        if (!data) {
-            SKYDBG("  stbi_load FAILED\n");
-            unsigned char magenta[] = {255, 0, 255, 255};
-            r::texImage2D(r::cubeFace(i), 0, r::TextureFormat::RGBA, 1, 1, 0,
-                          r::PixelFormat::RGBA, r::PixelType::UnsignedByte, magenta);
-            continue;
-        }
-        SKYDBG("  LOADED %dx%d\n", w, h);
-        r::texImage2D(r::cubeFace(i), 0, r::TextureFormat::RGBA, w, h, 0,
-                      r::PixelFormat::RGBA, r::PixelType::UnsignedByte, data);
-        stbi_image_free(data);
-        anyLoaded = true;
+    for (int i = 0; i < 6; ++i) {
+        r::texImage2D(r::cubeFace(i), 0, r::TextureFormat::RGBA, faceSize, faceSize,
+                      0, r::PixelFormat::RGBA, r::PixelType::UnsignedByte, pixels[i]);
+        stbi_image_free(pixels[i]);
     }
-
-    if (!anyLoaded) {
-        mimita::game::deleteTexture(tex);
-        mCubemapTex = 0;
-        SKYDBG("ALL FACES FAILED\n");
-        return;
-    }
-    SKYDBG("Cubemap loaded OK (tex=%u)\n", tex);
-
     r::texParameteri(r::TextureTarget::TextureCube, r::TextureParameter::MinFilter,
                      r::TextureValue::Linear);
     r::texParameteri(r::TextureTarget::TextureCube, r::TextureParameter::MagFilter,
@@ -245,9 +243,14 @@ void Skybox::loadCubemap() {
                      r::TextureValue::ClampToEdge);
     r::texParameteri(r::TextureTarget::TextureCube, r::TextureParameter::WrapR,
                      r::TextureValue::ClampToEdge);
-
+    destroyCubemap();
     mCubemapTex = tex;
-    Debug::log(Debug::Category::Render, "[SKYBOX] Cubemap loaded (tex=%u)\n", tex);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Skybox, StructuredLevel::Important,
+        "skybox.asset.loaded", "R-ENVIRONMENT-AUTHORING-PROOF-01",
+        "six cubemap faces decoded and uploaded", 0, {{"face_size", faceSize}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
 }
 
 void Skybox::pollReload() {
@@ -272,30 +275,36 @@ bool Skybox::applyFolder(const std::string& folder) {
     if (folder.empty()) return false;
     std::string paths[6];
     for (int i = 0; i < 6; ++i) {
-        paths[i] = "assets/skybox/" + folder + "/" +
-                   SKYBOX_FACE_NAMES[i] + ".png";
-        if (!fileExists(paths[i])) {
+        paths[i] = skyboxFacePath(folder, SKYBOX_FACE_NAMES[i]);
+        if (paths[i].empty()) {
             Debug::log(Debug::Category::Render,
-                       "[SKYBOX] override folder '%s' missing %s\n",
-                       folder.c_str(), paths[i].c_str());
+                       "[SKYBOX] override folder '%s' missing face %s\n",
+                       folder.c_str(), SKYBOX_FACE_NAMES[i]);
             return false;
         }
     }
+    SkyboxFaceConfig previousFaces[6];
+    SkyboxFaceAnim previousAnim[6];
     for (int i = 0; i < 6; ++i) {
+        previousFaces[i] = mFaces[i];
+        previousAnim[i] = mFaceAnim[i];
         mFaces[i] = SkyboxFaceConfig{};
         mFaces[i].path = paths[i];
         mFaceAnim[i] = SkyboxFaceAnim{};
     }
-    mFolder = folder;
-    mGlobalRotation = 0.0f;
-    mGlobalHue = 0.0f;
-    loadCubemap();
-    if (mCubemapTex == 0) {
+    if (!loadCubemap()) {
+        for (int i = 0; i < 6; ++i) {
+            mFaces[i] = previousFaces[i];
+            mFaceAnim[i] = previousAnim[i];
+        }
         Debug::log(Debug::Category::Render,
                    "[SKYBOX] override folder '%s' produced no cubemap\n",
                    folder.c_str());
         return false;
     }
+    mFolder = folder;
+    mGlobalRotation = 0.0f;
+    mGlobalHue = 0.0f;
     Debug::log(Debug::Category::Render,
                "[SKYBOX] map override applied folder=%s tex=%u\n",
                folder.c_str(), mCubemapTex);
@@ -306,17 +315,17 @@ bool Skybox::setFolderOverride(const std::string& folder, bool enabled) {
     if (!mInitialized) init();
     if (mOverrideActive && mOverrideFolder == folder &&
         mOverrideEnabled == enabled)
-        return true;
+        return !mOverrideFailed;
 
-    const std::string previousFolder = mFolder;
     const bool previousEnabled = mEnabled;
     const bool folderChanged = !folder.empty() && folder != mFolder;
     mOverrideActive = true;
     mOverrideFolder = folder;
     mOverrideEnabled = enabled;
+    mOverrideFailed = false;
     if (folderChanged && !applyFolder(folder)) {
-        mOverrideFolder = previousFolder;
-        mOverrideEnabled = previousEnabled;
+        mOverrideFailed = true;
+        mEnabled = previousEnabled;
         return false;
     }
     mEnabled = enabled;
@@ -328,6 +337,7 @@ void Skybox::clearOverride() {
     mOverrideActive = false;
     mOverrideFolder.clear();
     mOverrideEnabled = true;
+    mOverrideFailed = false;
     if (!mConfigPath.empty()) loadConfig(mConfigPath);
 }
 
@@ -394,7 +404,9 @@ void Skybox::setUniforms() {
 
     r::uniform1f(mProgram.uniform("uGlobalRotation"), mGlobalRotation);
     r::uniform1f(mProgram.uniform("uGlobalHue"), mGlobalHue);
-    r::uniform2f(mProgram.uniform("uGlobalScale"), mGlobalScaleX, mGlobalScaleY);
+    r::uniform2f(mProgram.uniform("uGlobalScale"), mAuthoredUV ? mUVScale.x : mGlobalScaleX,
+                 mAuthoredUV ? mUVScale.y : mGlobalScaleY);
+    r::uniform2f(mProgram.uniform("uGlobalUVOffset"), mUVOffset.x, mUVOffset.y);
 }
 
 void Skybox::render(const Camera& camera) {
@@ -422,7 +434,9 @@ void Skybox::render(const Camera& camera) {
 
     r::useProgram(mProgram.program());
     r::bindVertexArray(mVAO);
+    r::activeTexture(0);
     r::bindTexture(r::TextureTarget::TextureCube, mCubemapTex);
+    r::uniform1i(mProgram.uniform("uCubeMap"), 0);
 
     glm::mat4 view = camera.getView();
     const float projectionWidth = gRenderer

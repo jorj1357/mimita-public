@@ -1,0 +1,201 @@
+{
+  "schema": "mimita.dev_loop_jobs_verification.v1",
+  "started_utc": "2026-12-20T22:26:01.823Z",
+  "host": "V3",
+  "launcher": "C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe",
+  "exe": "C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe",
+  "game_dll": "C:\\mimita-v9\\glfw3.dll",
+  "scenarios": [
+    {
+      "name": "nested_python_chain",
+      "passed": true,
+      "returncode": 0,
+      "job_id": "job-20261220T222603-3c5ec298",
+      "job": {
+        "status": "exited",
+        "exit_code": 0,
+        "pid": 14948,
+        "owner": "verify-dev-loop-jobs",
+        "started_utc": "2026-12-20T22:26:03.424Z",
+        "process_started_utc": "2026-12-20T22:26:03.413Z",
+        "windows_job": true,
+        "log_path": "C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222603-3c5ec298\\output.log",
+        "command_line": "python C:\\mimita-v9\\devscripts\\quality\\job_nested_probe.py --mode chain --hold 0.2"
+      },
+      "role_pids": {
+        "root": 14948,
+        "child": 32884,
+        "grandchild": 22176
+      },
+      "console_window_handles": {
+        "root": 0,
+        "child": 0,
+        "grandchild": 0
+      },
+      "job_events": [
+        "dev-loop.job.started",
+        "dev-loop.job.finished",
+        "dev-loop.job.started",
+        "dev-loop.job.finished"
+      ],
+      "output": "ROOT pid=14948 ppid=30928 gw=0 job=job-20261220T222603-3c5ec298\n\nCHILD pid=32884 ppid=14948 gw=0 job=job-20261220T222603-3c5ec298\n\nGRANDCHILD pid=22176 ppid=32884 gw=0 job=job-20261220T222603-3c5ec298\n\nSLEEP_DONE\n\n",
+      "stderr": "[DEV JOB] id=job-20261220T222603-3c5ec298 owner=verify-dev-loop-jobs status=exited pid=14948 started=2026-12-20T22:26:03.424Z exit=0 log=C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222603-3c5ec298\\output.log cmd=python C:\\mimita-v9\\devscripts\\quality\\job_nested_probe.py --mode chain --hold 0.2\n",
+      "window_watcher": {
+        "samples": 154,
+        "initial_window_count": 43,
+        "new_visible_windows": [],
+        "new_console_windows": []
+      }
+    },
+    {
+      "name": "nested_python_stop",
+      "passed": true,
+      "job_id": "job-20261220T222607-4409f082",
+      "role_pids": {
+        "root": 1292,
+        "child": 31764,
+        "grandchild": 32700
+      },
+      "all_pids_in_job_before_stop": true,
+      "all_alive_before_stop": true,
+      "all_dead_after_stop": true,
+      "error": "",
+      "job": {
+        "status": "stopped",
+        "exit_code": 1,
+        "pid": 1292,
+        "owner": "verify-dev-loop-jobs",
+        "started_utc": "2026-12-20T22:26:07.148Z",
+        "process_started_utc": "2026-12-20T22:26:07.145Z",
+        "windows_job": true,
+        "log_path": "C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222607-4409f082\\output.log",
+        "command_line": "python C:\\mimita-v9\\devscripts\\quality\\job_nested_probe.py --mode sleep --seconds 60"
+      },
+      "stop_returncode": 0,
+      "stop_output": "[DEV JOB] id=job-20261220T222607-4409f082 owner=verify-dev-loop-jobs status=stopped pid=1292 started=2026-12-20T22:26:07.148Z exit=1 log=C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222607-4409f082\\output.log cmd=python C:\\mimita-v9\\devscripts\\quality\\job_nested_probe.py --mode sleep --seconds 60\n",
+      "window_watcher": {
+        "samples": 304,
+        "initial_window_count": 43,
+        "new_visible_windows": [],
+        "new_console_windows": []
+      }
+    },
+    {
+      "name": "job_exit_code_tracking",
+      "passed": true,
+      "returncode": 7,
+      "job_id": "job-20261220T222612-f8bfc073",
+      "job": {
+        "status": "failed",
+        "exit_code": 7,
+        "pid": 27448,
+        "owner": "verify-dev-loop-jobs",
+        "started_utc": "2026-12-20T22:26:13.030Z",
+        "windows_job": true,
+        "log_path": "C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222612-f8bfc073\\output.log",
+        "command_line": "python -c \"import sys; print('FAIL_OUT'); print('FAIL_ERR', file=sys.stderr); sys.exit(7)\""
+      }
+    },
+    {
+      "name": "normal_human_cli_preserved",
+      "passed": true,
+      "direct_returncode": 7,
+      "direct_stdout": "HUMAN_STDOUT\n",
+      "direct_stderr": "HUMAN_STDERR\n",
+      "dev_loop_status_returncode": 0
+    },
+    {
+      "name": "prove_launcher_local",
+      "passed": true,
+      "returncode": 0,
+      "job_id": "job-20261220T222617-933bb7f3",
+      "proof_all_passed": true,
+      "mock_log_events": 23,
+      "launcher": "C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe",
+      "job": {
+        "status": "exited",
+        "exit_code": 0,
+        "pid": 22748,
+        "owner": "verify-dev-loop-jobs",
+        "started_utc": "2026-12-20T22:26:17.612Z",
+        "process_started_utc": "2026-12-20T22:26:17.591Z",
+        "windows_job": true,
+        "log_path": "C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222617-933bb7f3\\output.log",
+        "command_line": "python C:\\mimita-v9\\devscripts\\quality\\prove_launcher_local.py --launcher C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe --exe C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe --game-dll C:\\mimita-v9\\glfw3.dll --work C:\\mimita-v9\\.dev\\updater-local-proof-watcher"
+      },
+      "stderr_tail": "[DEV JOB] id=job-20261220T222617-933bb7f3 owner=verify-dev-loop-jobs status=exited pid=22748 started=2026-12-20T22:26:17.612Z exit=0 log=C:\\mimita-v9\\.dev\\script-jobs\\job-20261220T222617-933bb7f3\\output.log cmd=python C:\\mimita-v9\\devscripts\\quality\\prove_launcher_local.py --launcher C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe --exe C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-20T22-19-13.397Z\\MimitaLauncher.exe --game-dll C:\\mimita-v9\\glfw3.dll --work C:\\mimita-v9\\.dev\\updater-local-proof-watcher\n",
+      "window_watcher": {
+        "samples": 1604,
+        "initial_window_count": 43,
+        "new_visible_windows": [
+          {
+            "hwnd": 591956,
+            "class": "XamlExplorerHostIslandWindow",
+            "title": "Task Switching",
+            "pid": 11072,
+            "first_seen_utc": "2026-12-20T22:26:23.146Z"
+          },
+          {
+            "hwnd": 24712646,
+            "class": "WINDOWSCLIENT",
+            "title": "Roblox",
+            "pid": 20844,
+            "first_seen_utc": "2026-12-20T22:26:43.665Z"
+          },
+          {
+            "hwnd": 6423126,
+            "class": "ApplicationFrameWindow",
+            "title": "",
+            "pid": 11072,
+            "first_seen_utc": "2026-12-20T22:26:47.916Z"
+          },
+          {
+            "hwnd": 12981188,
+            "class": "XamlExplorerHostIslandWindow",
+            "title": "",
+            "pid": 11072,
+            "first_seen_utc": "2026-12-20T22:26:55.204Z"
+          },
+          {
+            "hwnd": 1249494,
+            "class": "Windows.UI.Core.CoreWindow",
+            "title": "Microsoft Edge For Game Bar",
+            "pid": 20056,
+            "first_seen_utc": "2026-12-20T22:26:55.693Z"
+          },
+          {
+            "hwnd": 92475396,
+            "class": "XamlExplorerHostIslandWindow",
+            "title": "",
+            "pid": 0,
+            "first_seen_utc": "2026-12-20T22:26:56.284Z"
+          },
+          {
+            "hwnd": 792872,
+            "class": "Windows.UI.Core.CoreWindow",
+            "title": "XBOX Game Bar Widgets",
+            "pid": 18364,
+            "first_seen_utc": "2026-12-20T22:26:56.284Z"
+          },
+          {
+            "hwnd": 1576650,
+            "class": "Chrome_WidgetWin_1",
+            "title": "",
+            "pid": 19068,
+            "first_seen_utc": "2026-12-20T22:26:56.928Z"
+          },
+          {
+            "hwnd": 13046724,
+            "class": "Chrome_WidgetWin_0",
+            "title": "ClientVisualWindow",
+            "pid": 20056,
+            "first_seen_utc": "2026-12-20T22:26:56.928Z"
+          }
+        ],
+        "new_console_windows": []
+      }
+    }
+  ],
+  "finished_utc": "2026-12-20T22:27:10.381Z",
+  "all_passed": true
+}

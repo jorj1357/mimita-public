@@ -1084,3 +1084,21 @@ Raw truncated wait reason reproduced on issue-80209b94244d (wait game-dll-build:
 - Matches .dev/dev-loop-console.log lines 1573457-1573933 (35 repeated GAME BUILD progress status snapshots for attempt game-dll-20261216T022715333540Z-849363, target generation 1312, source_generation 304, same progress_write_ms 5.924 / record_overhead_ms 6.751).
 - Cause path unchanged: devscripts/dev-loop.py _record_game_build_output stores detail=line.rstrip()[-240:] in game_build_detail; check_wait_budget supplies self.game_build_detail or self.last_message as reason; build_friction.record_wait_incident stores it in wait evidence.
 - Underlying attempt succeeded and published generation 1312 at 2026-12-16T02:31:39.343Z (build summary total 261.749s); elapsed 60.691s vs 60.0s budget.
+
+## Agent suggestion
+
+### 2026-12-20T15:37:24.023Z — build-wait-reviewer
+
+Occurrence (build-wait-reviewer, wake-657becd07dcc, issue-2a7987141e06, wait game-dll-build:2026-12-16T04:26:46.820Z): evidence.reason is the 240-char mid-JSON tail `03.095,"build_attempt_id":"game-dll-20261216T042647222510Z-ca7385","source_generation":19,"generation":1318,"revision":"025b85c09f9c6278e3cb509bb38933fdd44b163cf0ebec971c78d6f0d4f5d452","progress_write_ms":9.517,"record_overhead_ms":10.065}`. Matches .dev/dev-loop-console.log lines 1638432-1638484 GAME BUILD phase=building detail for attempt game-dll-20261216T042647222510Z-ca7385. Same producer: devscripts/dev-loop.py _record_game_build_output detail=line.rstrip()[-240:] read at check_wait_budget reason=self.game_build_detail. Underlying attempt published generation 1318 at 2026-12-16T04:28:07.066Z. Read-only; no fix claimed.
+
+## Review (occurrences-appended)
+
+### 2026-12-20T19:26:49.864Z — build-wait-reviewer
+
+Reviewer: build-wait-reviewer
+
+Raw truncated wait reason reproduced on issue-1bd0abd897aa (wait game-dll-build:2026-12-16T05:10:23.795Z, wake-2c23d6144ee6). Read-only; no fix claimed.
+
+- issue.evidence.reason is exactly 240 characters, a mid-JSON tail beginning mid-number: `379.566,"build_attempt_id":"game-dll-20261216T051024192551Z-b785a9","source_generation":30,"generation":1323,"revision":"ecde8d16b9a5c5b8ba12c244af54888902274cb835fc1a1f32be79cd665c74ce","progress_write_ms":9.043,"record_overhead_ms":12.58}`.
+- Matches the raw GAME BUILD detail tail format still visible at .dev/dev-loop-console.log line 1657630 (`.249,"build_attempt_id":"game-dll-20261216T054005690153Z-6c24a1",...`); the 05:10 occurrence's own console rows survive only as DEV CONTROL line 1657593 and DEV GAME failed line 1657594.
+- Cause path unchanged: devscripts/dev-loop.py stores detail=line.rstrip()[-240:] in game_build_detail; check_wait_budget supplies it as reason; build_friction.record_wait_incident stores it in wait evidence. Underlying build-request-feda19bcca42 failed with "compile failed: 1 file(s) in 140.351s" at 2026-12-16T05:13:18.183Z.

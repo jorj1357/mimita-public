@@ -23,6 +23,7 @@ extern Renderer* gRenderer;
 #include "gui/gui-bindings.h"
 #include "gui/gui-editor.h"
 #include "gui/gui-text-focus.h"
+#include "gui/ui-input-ownership.h"
 #include "gui/ui-scale.h"
 #include "gui/ui-system-internal.h"
 #include "gui/hud/chat-window.h"
@@ -35,6 +36,7 @@ extern Renderer* gRenderer;
 #include "avatar/avatar-editor.h"
 #include "luau/luau-script-host.h"
 #include "network/multiplayer-context.h"
+#include "update/update-client.h"
 #include "game/resident-state-module.h"
 
 void requestSendChatMessage(const std::string& message);
@@ -105,6 +107,11 @@ void dispatchKeyEventToOwners(int key, int action, int mods) {
     if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
         LuauAppUi::handleKey(key, action, mods)) return;
 
+    // The active updater prompt owns J/K before gameplay, editor, and GUI
+    // bindings, but never before terminal/chat/text input.
+    if (!MapEditor::instance().wantsTextInput() &&
+        UpdateClient::handlePromptKey(key, action)) return;
+
     // Route host-dispatched keyboard events through the same editor owners as
     // the resident callback. A focused field gets text editing priority;
     // otherwise the editor handles its map shortcuts.
@@ -171,7 +178,12 @@ void handleGameInputScroll(double xOffset, double yOffset, int mods) {
         return;
     }
     Terminal::instance().handleScroll(yOffset);
-    UISys::gScrollYOffset = yOffset;
+    // UI consumes the wheel during its next draw. Keep the editor camera still
+    // while the pointer is over a UI region, including a panel's children.
+    GLFWwindow* window = gRenderer ? gRenderer->window : nullptr;
+    UISys::gScrollYOffset = !MapEditor::instance().active() ||
+        UiInputOwnership::instance().scrollRegionHovered(window) ? yOffset : 0.0;
+    if (UiInputOwnership::instance().pointerCaptured(window)) return;
     if (yOffset != 0.0 && MapEditor::instance().active() &&
         !MapEditor::instance().wantsTextInput()) {
         MapEditor::instance().handleScroll(yOffset);

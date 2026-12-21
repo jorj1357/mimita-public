@@ -80,6 +80,7 @@
 #include "duel/duel-ui.h"
 #include "network/multiplayer-context.h"
 #include "gui/menus/online-menu.h"
+#include "update/update-client.h"
 
 #include "debug/debug-log.h"
 #include "config/player-settings.h"
@@ -610,6 +611,7 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
     }
     MusicManager::instance().drawAllOverlay();
     NotificationSystem::instance().render(true);
+    UpdateClient::renderPrompt();
     RewardPopupSystem::instance().render();
     // Mouse lock indicator removed — belongs in ESC/Help menu.
     if (gFramePacer.showFPS() && (!mimita::game::replayExportRenderModeRef() || ReplayExportUI::showFps()))

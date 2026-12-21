@@ -243,6 +243,16 @@ and `logical id + explicit generation` for replay/debug.
 
 ## Journal events
 
+### Decision log
+
+- 2026-12-21, issue-e037f2648308: Sample device initialization and playback
+  results at the sound-effects owner. The silent-audio report could not be
+  resolved from spatial and music selection events alone. Bound samples per
+  failure stage and include effective volume so a failed voice can be
+  distinguished from a zero-volume voice. Verify with pinned builds and an
+  audio probe. Device initialization and voice acceptance do not prove
+  physical speaker output.
+
 Written through `LiveEventJournal::Fields`.
 
 ```text

@@ -323,6 +323,8 @@ struct GamemodeAimFov {
 struct GamemodeAimPolicy {
     bool hasMode = false;
     std::string mode;          // gameplay.json aim_mode
+    bool hasOrigin = false;
+    std::string origin;        // gameplay.json aim_origin: muzzle|camera
     bool hasBodyMode = false;
     std::string bodyMode;      // aimbody.json mode
     bool hasBodyEnabled = false;
@@ -522,6 +524,10 @@ public:
 
     void loadDirectory(const std::string& dir);
     bool pollReload();
+    // Load a creation-owned mode JSON (for example a world-project working
+    // mode.json) into the same registry without editing config/gamemodes.
+    bool loadCreationModeFile(const std::string& path,
+                              std::string* outId = nullptr);
 
     // Strict validation against config/gamemodes/masterlist/gamemode-masterlist.json.
     // The registry loads the masterlist with the mode directory. Returns true and

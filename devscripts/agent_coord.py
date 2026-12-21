@@ -134,6 +134,34 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def find_enclosing_function(lines: list[str], line_number: int) -> str:
+    """Best-effort lead for the enclosing function; agents must verify it."""
+    if not lines or line_number < 1:
+        return ""
+    index = min(int(line_number), len(lines)) - 1
+    control = ("if", "for", "while", "switch", "catch", "return", "else",
+               "case", "sizeof", "decltype")
+    for cursor in range(index, max(-1, index - 400), -1):
+        text = lines[cursor].strip()
+        if not text or text.startswith(("//", "#", "*", "/*")):
+            continue
+        match = re.match(r"(?:def|class)\s+([A-Za-z_]\w*)", text)
+        if match:
+            return match.group(1)
+        match = re.search(
+            r"([A-Za-z_~][A-Za-z0-9_:~]*)\s*\([^;{}]*\)\s*(?:const\s*)?"
+            r"(?:noexcept\s*)?(?:\{|$)", text)
+        if match:
+            name = match.group(1)
+            if name.split("::")[0] in control:
+                continue
+            # Avoid obvious call sites without a following block opener.
+            tail = lines[cursor + 1].strip() if cursor + 1 < len(lines) else ""
+            if "{" in text or tail.startswith("{"):
+                return name.split("::")[-1]
+    return ""
+
+
 class FileLock:
     """Short-lived cross-platform advisory lock for the audit stream."""
 
@@ -210,6 +238,52 @@ ISSUE_TEXT_FIELDS = (
     "proof_expectation",
 )
 
+# Workflow stages are opt-in for the structured issue workflow. Legacy issues
+# keep workflow_stage='' and retain the original Definition-of-Ready behavior.
+WORKFLOW_STAGES = (
+    "intake",
+    "research",
+    "implementation",
+    "gate1",
+    "gate2",
+    "closed",
+)
+
+FINDING_SECTIONS = (
+    "question",
+    "interpretation",
+    "user_experience",
+    "related_issue",
+    "current_code",
+    "missing_capability",
+    "hypothesis",
+    "alternative",
+    "event",
+    "external_reference",
+    "implementation",
+    "test",
+    "technical_review",
+    "human_review",
+)
+
+RESEARCH_REQUIRED_SECTIONS = (
+    "interpretation",
+    "user_experience",
+    "related_issue",
+    "current_code",
+    "missing_capability",
+    "hypothesis",
+    "alternative",
+    "event",
+    "external_reference",
+    "implementation",
+    "test",
+)
+
+SOURCE_FINDING_SECTIONS = ("current_code", "event", "test")
+GATE1_CHECKS = ("evidence", "coverage", "duplication", "regressions",
+                "efficiency")
+
 
 def has_control_chars(value: object) -> bool:
     return any(
@@ -236,8 +310,12 @@ class CoordStore:
         (self.root / "proposals").mkdir(parents=True, exist_ok=True)
         (self.root / "reviews").mkdir(parents=True, exist_ok=True)
         self.publish_docs = publish_docs
-        self.docs_root = docs_root or DECISION_DOC_ROOT
-        self.issue_docs_root = issue_docs_root or ISSUE_DOC_ROOT
+        default_root = (ROOT / ".dev" / "agent-coord").resolve()
+        isolated_root = self.root.resolve() != default_root
+        self.docs_root = docs_root or (
+            self.root / "decisions" if isolated_root else DECISION_DOC_ROOT)
+        self.issue_docs_root = issue_docs_root or (
+            self.root / "issues" if isolated_root else ISSUE_DOC_ROOT)
         self.conn = sqlite3.connect(self.root / "brain.db", timeout=10.0)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
@@ -702,6 +780,36 @@ class CoordStore:
                 notes TEXT NOT NULL DEFAULT '',
                 state TEXT NOT NULL DEFAULT 'active'
             );
+            CREATE TABLE IF NOT EXISTS issue_findings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                finding_id TEXT NOT NULL UNIQUE,
+                issue_id TEXT NOT NULL,
+                section TEXT NOT NULL,
+                claim_status TEXT NOT NULL DEFAULT 'observed',
+                author TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL DEFAULT '',
+                data TEXT NOT NULL DEFAULT '{}',
+                supersedes TEXT NOT NULL DEFAULT '',
+                created_utc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS issue_findings_issue_section
+                ON issue_findings(issue_id, section, id);
+            CREATE TABLE IF NOT EXISTS issue_finding_checks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                check_id TEXT NOT NULL UNIQUE,
+                issue_id TEXT NOT NULL,
+                finding_id TEXT NOT NULL,
+                state TEXT NOT NULL,
+                recorded_commit TEXT NOT NULL DEFAULT '',
+                current_commit TEXT NOT NULL DEFAULT '',
+                recorded_file_sha256 TEXT NOT NULL DEFAULT '',
+                current_file_sha256 TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                checked_by TEXT NOT NULL DEFAULT '',
+                created_utc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS issue_finding_checks_issue
+                ON issue_finding_checks(issue_id, finding_id, id);
             """
         )
         self._ensure_task_columns()
@@ -857,6 +965,12 @@ class CoordStore:
             "estimate_hours": "REAL NOT NULL DEFAULT 0",
             "plan_ready_utc": "TEXT NOT NULL DEFAULT ''",
             "first_intentional_work_utc": "TEXT NOT NULL DEFAULT ''",
+            "workflow_stage": "TEXT NOT NULL DEFAULT ''",
+            "research_complete": "INTEGER NOT NULL DEFAULT 0",
+            "research_not_needed_reason": "TEXT NOT NULL DEFAULT ''",
+            "research_summary": "TEXT NOT NULL DEFAULT ''",
+            "research_completed_utc": "TEXT NOT NULL DEFAULT ''",
+            "research_completed_by": "TEXT NOT NULL DEFAULT ''",
         }
         with self.conn:
             for name, definition in additions.items():
@@ -965,6 +1079,7 @@ class CoordStore:
         additions = {
             "why": "TEXT NOT NULL DEFAULT ''",
             "expected_seconds": "INTEGER NOT NULL DEFAULT 0",
+            "build_attempt_id": "TEXT NOT NULL DEFAULT ''",
             "snapshot_fingerprint": "TEXT NOT NULL DEFAULT ''",
             "snapshot_source": "TEXT NOT NULL DEFAULT ''",
         }
@@ -2008,17 +2123,15 @@ class CoordStore:
         for context in {item["context_id"]: item
                         for item in [*latest_context, *unread_context]}.values():
             context_id = str(context.get("context_id") or "")
-            row = self.conn.execute(
-                "SELECT fields FROM events WHERE event=? AND fields LIKE ? "
-                "ORDER BY seq DESC LIMIT 1",
-                ("coord.user_context.recurrence_checked",
-                 f'%"context_id":"{context_id}"%')).fetchone()
-            if row:
-                try:
-                    context["recurrence_check"] = json.loads(
-                        row["fields"] or "{}")
-                except (TypeError, ValueError):
-                    context["recurrence_check"] = {"status": "event_unreadable"}
+            check = self._context_latest_recurrence(context_id)
+            if check:
+                context["recurrence_check"] = check
+        ambiguous_context = [
+            context for context in
+            {item["context_id"]: item
+             for item in [*latest_context, *unread_context]}.values()
+            if (context.get("recurrence_check", {}).get("status") == "review"
+                or context.get("recurrence_check", {}).get("review_candidates"))]
         recurrence_by_issue: dict[str, dict] = {}
         recurrence_sources = [*latest_context, *unread_context]
         if current_issue_id:
@@ -2033,6 +2146,7 @@ class CoordStore:
             "current_issue": current_issue,
             "latest_user_context": latest_context,
             "unread_user_context": unread_context,
+            "ambiguous_user_context": ambiguous_context,
             "user_context_recurrence": list(recurrence_by_issue.values()),
             "next_work": ({
                 "issue": {key: next_issue.get(key) for key in
@@ -2677,6 +2791,543 @@ class CoordStore:
         result["context_id"] = context_id
         return result
 
+    def issue_intake(self, agent: str, title: str, quote: str = "", *,
+                     source: str = "user", source_ref: str = "",
+                     session: str = "", via_agent: str = "",
+                     kind: str = "bug", severity: str = "normal",
+                     priority: str = "normal", summary: str = "",
+                     context_id: str = "", parent: str = "",
+                     related: list[str] | None = None,
+                     question: str = "", tags: list[str] | None = None,
+                     evidence: object = None) -> dict:
+        """Create an incomplete intake issue without losing the user message."""
+        self.require_agent(agent)
+        title = " ".join(str(title or "").split())
+        if not title:
+            raise CoordError("issue intake requires a title", 2)
+        context = None
+        if context_id:
+            context = self._context_row(context_id)
+            if not quote:
+                quote = str(context["quote"] or "")
+        quote = str(quote or "")
+        if not quote.strip():
+            raise CoordError("issue intake requires a quote or linked context", 2)
+        if has_control_chars(quote):
+            raise CoordError(
+                "issue intake quote contains control characters; preserve the "
+                "verbatim text without C0/DEL bytes", 2)
+        if source_ref and not context_id:
+            context = self.user_context_add(
+                agent, quote, source=source, session=session,
+                source_ref=source_ref, priority=priority, tags=tags)
+            context_id = str(context["context_id"])
+        elif not context_id and source == "user":
+            context = self.user_context_add(
+                agent, quote, source=source, session=session,
+                priority=priority, tags=tags)
+            context_id = str(context["context_id"])
+        related_ids = [str(item) for item in (related or []) if str(item)]
+        dependencies = ([parent] if parent else []) + related_ids
+        issue_id = new_id("issue")
+        now = utc_now()
+        evidence_value = evidence if isinstance(evidence, dict) else {}
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO issues(id,title,kind,state,severity,priority,source,"
+                "reporter,via_agent,owner,human_quote,summary,evidence,"
+                "reproduction,expected_behavior,acceptance,paths,dependencies,"
+                "risk,proof_expectation,workflow_stage,created_utc,updated_utc) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (issue_id, title, kind, "new", severity, priority, source,
+                 agent, via_agent or agent, "", quote, summary,
+                 json.dumps(evidence_value, sort_keys=True), "", "", "", "[]",
+                 json.dumps(dependencies), "", "", "intake", now, now))
+        self.event("coord.issue.opened", agent, issue=issue_id, title=title,
+                   kind=kind, source=source, severity=severity,
+                   priority=priority, paths=[], workflow_stage="intake",
+                   quote_hash=hashlib.sha256(
+                       quote.encode("utf-8")).hexdigest())
+        self.event("coord.issue.intake", agent, issue=issue_id,
+                   context=context_id, source_ref=source_ref, title=title)
+        self._append_issue_doc(issue_id, "", "")
+        self._write_issue_index()
+        if context_id:
+            self.user_context_link(agent, context_id, issue_id,
+                                   reason="issue intake linked context",
+                                   append_context=False)
+        if question:
+            self.issue_clarify(agent, issue_id, question)
+        result = self.issue_show(issue_id)
+        result["context_id"] = context_id
+        return result
+
+    def _repo_base(self) -> Path:
+        return Path(self.repo_root).resolve() if self.repo_root else ROOT
+
+    def _git_output(self, *args: str) -> str:
+        try:
+            result = subprocess.run(
+                ["git", *args], cwd=self._repo_base(), capture_output=True,
+                text=True, encoding="utf-8", errors="replace", timeout=10,
+                **hidden_subprocess_kwargs())
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    def _source_snapshot(self, path_value: object, line_value: object = 0) -> dict:
+        raw = str(path_value or "").replace("\\", "/").strip()
+        if not raw:
+            raise CoordError("source path is required", 2)
+        base = self._repo_base()
+        candidate = Path(raw)
+        resolved = candidate.resolve() if candidate.is_absolute() else (
+            base / candidate).resolve()
+        try:
+            relative = resolved.relative_to(base).as_posix()
+        except ValueError as error:
+            raise CoordError(
+                f"source path is outside repository: {path_value}", 2) from error
+        line = 0
+        try:
+            line = int(line_value or 0)
+        except (TypeError, ValueError):
+            line = 0
+        result = {
+            "path": relative, "exists": resolved.is_file(),
+            "file_sha256": "", "line": line, "line_exists": False,
+            "line_text": "", "line_sha256": "", "function": "",
+        }
+        if not resolved.is_file():
+            return result
+        result["file_sha256"] = sha256_file(resolved)
+        lines = resolved.read_text(
+            encoding="utf-8", errors="replace").splitlines()
+        if line > 0:
+            if line <= len(lines):
+                text = lines[line - 1].strip()
+                result["line_exists"] = True
+                result["line_text"] = text
+                result["line_sha256"] = hashlib.sha256(
+                    text.encode("utf-8")).hexdigest()
+                result["function"] = find_enclosing_function(lines, line)
+        return result
+
+    def _finding_data(self, row: object) -> dict:
+        data = dict(row) if not isinstance(row, dict) else row
+        raw = data.get("data")
+        if isinstance(raw, str):
+            try:
+                data["data"] = json.loads(raw or "{}")
+            except json.JSONDecodeError:
+                data["data"] = {"raw": raw}
+        elif raw is None:
+            data["data"] = {}
+        if not isinstance(data.get("data"), dict):
+            data["data"] = {"value": data["data"]}
+        return data
+
+    def issue_finding_add(self, agent: str, issue_id: str, section: str,
+                          body: str = "", *, status: str = "observed",
+                          data: object = None, supersedes: str = "") -> dict:
+        self.require_agent(agent)
+        self._issue_row(issue_id)
+        section = str(section or "").strip()
+        if section not in FINDING_SECTIONS:
+            raise CoordError(
+                "unknown finding section; use one of: " +
+                ", ".join(FINDING_SECTIONS), 2)
+        status = str(status or "observed").strip() or "observed"
+        if has_control_chars(body):
+            raise CoordError(
+                "finding body contains control characters; remove them", 2)
+        value = data if isinstance(data, dict) else {}
+        value = json.loads(json.dumps(value))
+        if section in SOURCE_FINDING_SECTIONS:
+            path = str(value.get("path") or "").strip()
+            if not path:
+                if section == "current_code":
+                    raise CoordError(
+                        "current_code finding requires data.path and data.line", 2)
+                if not (value.get("planned") or value.get("not_applicable_reason")
+                        or value.get("missing_observability")
+                        or status in ("hypothesized", "unknown", "lead")):
+                    raise CoordError(
+                        f"{section} finding requires data.path or an explicit "
+                        "planned/missing_observability/not_applicable_reason", 2)
+            else:
+                snapshot = self._source_snapshot(path, value.get("line") or 0)
+                line = int(value.get("line") or 0)
+                if not snapshot["exists"] or (line and not snapshot["line_exists"]):
+                    if (section == "current_code"
+                            or not (value.get("planned")
+                                    or status in ("hypothesized", "unknown",
+                                                  "lead"))):
+                        raise CoordError(
+                            f"source location not found in current checkout: "
+                            f"{path}:{line or '?'}", 2)
+                value["path"] = snapshot["path"]
+                for key in ("file_sha256", "line_text", "line_sha256",
+                            "function"):
+                    if not value.get(key) and snapshot.get(key):
+                        value[key] = snapshot[key]
+                if line:
+                    value["line"] = line
+                if not value.get("commit"):
+                    value["commit"] = self._git_output("rev-parse", "HEAD")
+                if not value.get("collected_utc"):
+                    value["collected_utc"] = utc_now()
+                if "dirty" not in value:
+                    status_text = self._git_output(
+                        "status", "--porcelain", "--", snapshot["path"])
+                    value["dirty"] = bool(status_text) if status_text else False
+        supersedes = str(supersedes or "").strip()
+        if supersedes:
+            prior = self.conn.execute(
+                "SELECT issue_id FROM issue_findings WHERE finding_id=?",
+                (supersedes,)).fetchone()
+            if prior is None or str(prior["issue_id"]) != issue_id:
+                raise CoordError(
+                    f"unknown finding to supersede on this issue: {supersedes}", 2)
+        finding_id = new_id("finding")
+        now = utc_now()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO issue_findings(finding_id,issue_id,section,"
+                "claim_status,author,body,data,supersedes,created_utc) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (finding_id, issue_id, section, status, agent, body,
+                 json.dumps(value, sort_keys=True), supersedes, now))
+        self.event("coord.issue.finding_added", agent, issue=issue_id,
+                   finding=finding_id, section=section, status=status,
+                   supersedes=supersedes)
+        detail = body.strip()
+        if value:
+            detail = (detail + "\n\n" if detail else "") + (
+                "Data: " + json.dumps(value, indent=2, sort_keys=True))
+        self._issue_append(
+            agent, issue_id, f"Research finding ({section})",
+            f"Finding: `{finding_id}` ({status})\n\n{detail}")
+        row = self.conn.execute(
+            "SELECT * FROM issue_findings WHERE finding_id=?",
+            (finding_id,)).fetchone()
+        return self._finding_data(row)
+
+    def issue_finding_list(self, issue_id: str, section: str = "",
+                           limit: int = 200) -> list[dict]:
+        self._issue_row(issue_id)
+        clauses = ["issue_id=?"]
+        args: list[object] = [issue_id]
+        if section:
+            clauses.append("section=?")
+            args.append(section)
+        args.append(max(1, int(limit)))
+        rows = [self._finding_data(row) for row in self.conn.execute(
+            "SELECT * FROM issue_findings WHERE " + " AND ".join(clauses) +
+            " ORDER BY id LIMIT ?", args)]
+        superseded = {str(row.get("supersedes") or "") for row in rows
+                      if row.get("supersedes")}
+        for row in rows:
+            row["active"] = str(row.get("finding_id")) not in superseded
+        return rows
+
+    def _validate_finding_source(self, finding: dict) -> dict:
+        data = finding.get("data") if isinstance(finding.get("data"), dict) else {}
+        path = str(data.get("path") or "").strip()
+        if not path:
+            return {"state": "unchecked", "finding": finding.get("finding_id"),
+                    "detail": "no local source path recorded"}
+        try:
+            snapshot = self._source_snapshot(path, data.get("line") or 0)
+        except CoordError as error:
+            return {"state": "missing", "finding": finding.get("finding_id"),
+                    "detail": str(error), "current_file_sha256": "",
+                    "current_commit": self._git_output("rev-parse", "HEAD")}
+        recorded_file = str(data.get("file_sha256") or "")
+        current_file = str(snapshot.get("file_sha256") or "")
+        current_commit = self._git_output("rev-parse", "HEAD")
+        base = {
+            "finding": finding.get("finding_id"),
+            "section": finding.get("section"),
+            "path": snapshot.get("path", path),
+            "line": snapshot.get("line", data.get("line") or 0),
+            "recorded_commit": str(data.get("commit") or ""),
+            "current_commit": current_commit,
+            "recorded_file_sha256": recorded_file,
+            "current_file_sha256": current_file,
+        }
+        if not snapshot.get("exists"):
+            return {**base, "state": "missing", "detail": "file not found"}
+        if recorded_file and current_file and recorded_file != current_file:
+            return {**base, "state": "stale",
+                    "detail": "recorded file hash differs from current checkout"}
+        line = int(data.get("line") or 0)
+        if line and not snapshot.get("line_exists"):
+            return {**base, "state": "missing",
+                    "detail": "recorded line is outside the current file"}
+        recorded_line = str(data.get("line_sha256") or "")
+        if recorded_line and recorded_line != str(snapshot.get("line_sha256") or ""):
+            return {**base, "state": "moved",
+                    "detail": "file matches but recorded line text changed"}
+        return {**base, "state": "valid", "detail": "matches current checkout"}
+
+    def _latest_finding_checks(self, issue_id: str) -> dict[str, dict]:
+        latest: dict[str, dict] = {}
+        for row in self.conn.execute(
+                "SELECT * FROM issue_finding_checks WHERE issue_id=? "
+                "ORDER BY id", (issue_id,)):
+            latest[str(row["finding_id"])] = dict(row)
+        return latest
+
+    def issue_research_check(self, agent: str, issue_id: str) -> dict:
+        self.require_agent(agent)
+        self._issue_row(issue_id)
+        findings = self.issue_finding_list(issue_id, limit=1000)
+        results = []
+        counts = {"valid": 0, "stale": 0, "missing": 0, "moved": 0,
+                  "unchecked": 0}
+        now = utc_now()
+        for finding in findings:
+            if not finding.get("active"):
+                continue
+            if finding.get("section") not in SOURCE_FINDING_SECTIONS:
+                continue
+            check = self._validate_finding_source(finding)
+            state = str(check.get("state") or "unchecked")
+            counts[state] = counts.get(state, 0) + 1
+            check_id = new_id("check")
+            with self.conn:
+                self.conn.execute(
+                    "INSERT INTO issue_finding_checks(check_id,issue_id,"
+                    "finding_id,state,recorded_commit,current_commit,"
+                    "recorded_file_sha256,current_file_sha256,detail,"
+                    "checked_by,created_utc) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (check_id, issue_id, str(finding.get("finding_id") or ""),
+                     state, str(check.get("recorded_commit") or ""),
+                     str(check.get("current_commit") or ""),
+                     str(check.get("recorded_file_sha256") or ""),
+                     str(check.get("current_file_sha256") or ""),
+                     str(check.get("detail") or ""), agent, now))
+            results.append({**check, "check_id": check_id})
+        self.event("coord.issue.research_checked", agent, issue=issue_id,
+                   checked=len(results), counts=counts)
+        stale = [item for item in results if item.get("state") != "valid"
+                 and item.get("state") != "unchecked"]
+        if results:
+            self._issue_append(
+                agent, issue_id, "Research check",
+                f"Checked {len(results)} source finding(s): "
+                f"valid={counts.get('valid', 0)}, stale={counts.get('stale', 0)}, "
+                f"missing={counts.get('missing', 0)}, moved={counts.get('moved', 0)}."
+                + (("\n\n" + "\n".join(
+                    f"- {item.get('finding')} {item.get('state')}: "
+                    f"{item.get('path')}:{item.get('line')} — {item.get('detail')}"
+                    for item in stale)) if stale else ""))
+        return {"issue": issue_id, "checked": len(results), "counts": counts,
+                "results": results, "needs_attention": stale}
+
+    def _technical_review_status(self, issue_id: str) -> dict:
+        findings = [row for row in self.issue_finding_list(issue_id, limit=1000)
+                    if row.get("section") == "technical_review"
+                    and row.get("active")]
+        latest = findings[-1] if findings else None
+        passed = False
+        missing_checks: list[str] = []
+        if latest:
+            data = latest.get("data") or {}
+            verdict = str(data.get("verdict") or latest.get("claim_status")
+                          or "").lower()
+            checks = data.get("checks") if isinstance(data.get("checks"), dict) else {}
+            missing_checks = [name for name in GATE1_CHECKS
+                              if str(checks.get(name) or "").lower()
+                              not in ("pass", "passed", "not_applicable",
+                                      "not-applicable", "na", "n/a")]
+            passed = verdict in ("pass", "passed") and not missing_checks
+        return {"latest": latest, "passed": passed,
+                "missing_checks": missing_checks}
+
+    def _human_review_status(self, issue_id: str) -> dict:
+        findings = [row for row in self.issue_finding_list(issue_id, limit=1000)
+                    if row.get("section") == "human_review"
+                    and row.get("active")]
+        latest = findings[-1] if findings else None
+        decision = ""
+        if latest:
+            data = latest.get("data") or {}
+            decision = str(data.get("decision") or latest.get("claim_status")
+                           or "").lower()
+        return {"latest": latest, "decision": decision,
+                "recorded": decision in ("accepted", "rejected", "pass", "fail")}
+
+    def _issue_gate_status(self, issue_id: str) -> dict:
+        level1 = self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level1' "
+            "ORDER BY created_utc DESC, milestone_id DESC LIMIT 1",
+            (issue_id,)).fetchone()
+        level2 = self.conn.execute(
+            "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level2' "
+            "ORDER BY created_utc DESC, milestone_id DESC LIMIT 1",
+            (issue_id,)).fetchone()
+        technical = self._technical_review_status(issue_id)
+        human = self._human_review_status(issue_id)
+        return {
+            "level1": dict(level1) if level1 else None,
+            "level2": dict(level2) if level2 else None,
+            "technical_review": technical,
+            "human_review": human,
+            "gate1_passed": bool(level1 and technical.get("passed")),
+            "gate2_recorded": bool(level2 or human.get("recorded")),
+        }
+
+    def issue_research_status(self, issue_id: str) -> dict:
+        row = self._issue_row(issue_id)
+        findings = self.issue_finding_list(issue_id, limit=1000)
+        active = [item for item in findings if item.get("active")]
+        by_section: dict[str, list[dict]] = {}
+        for item in active:
+            by_section.setdefault(str(item.get("section") or ""), []).append(item)
+        required = bool(str(row["workflow_stage"] or ""))
+        not_needed = str(row["research_not_needed_reason"] or "").strip()
+        missing_sections: list[str] = []
+        if required and not not_needed:
+            missing_sections = [section for section in RESEARCH_REQUIRED_SECTIONS
+                                if not by_section.get(section)]
+        stale: list[dict] = []
+        missing: list[dict] = []
+        moved: list[dict] = []
+        checks: list[dict] = []
+        if required:
+            for item in active:
+                if item.get("section") not in SOURCE_FINDING_SECTIONS:
+                    continue
+                check = self._validate_finding_source(item)
+                checks.append(check)
+                state = check.get("state")
+                if state == "stale":
+                    stale.append(check)
+                elif state == "missing":
+                    missing.append(check)
+                elif state == "moved":
+                    moved.append(check)
+        return {
+            "required": required,
+            "complete": bool(row["research_complete"]),
+            "not_needed_reason": not_needed,
+            "summary": str(row["research_summary"] or ""),
+            "completed_utc": str(row["research_completed_utc"] or ""),
+            "completed_by": str(row["research_completed_by"] or ""),
+            "findings": findings,
+            "active_findings": active,
+            "by_section": by_section,
+            "missing_sections": missing_sections,
+            "stale_evidence": stale,
+            "missing_evidence": missing,
+            "moved_evidence": moved,
+            "source_checks": checks,
+            "latest_checks": list(self._latest_finding_checks(issue_id).values()),
+        }
+
+    def issue_research_complete(self, agent: str, issue_id: str, *,
+                                summary: str = "",
+                                not_needed_reason: str = "") -> dict:
+        self.require_agent(agent)
+        row = self._issue_row(issue_id)
+        reason = str(not_needed_reason or "").strip()
+        if reason:
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE issues SET research_complete=1, "
+                    "research_not_needed_reason=?, research_summary=?, "
+                    "research_completed_utc=?, research_completed_by=?, "
+                    "updated_utc=? WHERE id=?",
+                    (reason, summary, utc_now(), agent, utc_now(), issue_id))
+            self.event("coord.issue.research_complete", agent, issue=issue_id,
+                       not_needed=True, reason=reason)
+            self._issue_append(
+                agent, issue_id, "Research complete",
+                f"Research not needed: {reason}\n\nSummary: {summary or '(none)'}")
+        else:
+            status = self.issue_research_status(issue_id)
+            if status["missing_sections"]:
+                raise CoordError(
+                    "research is incomplete; missing sections: " +
+                    ", ".join(status["missing_sections"]), 2)
+            if status["stale_evidence"] or status["missing_evidence"]:
+                raise CoordError(
+                    "research source evidence is stale or missing; run "
+                    "'issue research check' and update the findings", 2)
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE issues SET research_complete=1, "
+                    "research_not_needed_reason='', research_summary=?, "
+                    "research_completed_utc=?, research_completed_by=?, "
+                    "updated_utc=? WHERE id=?",
+                    (summary, utc_now(), agent, utc_now(), issue_id))
+            self.event("coord.issue.research_complete", agent, issue=issue_id,
+                       not_needed=False, summary=summary)
+            self._issue_append(
+                agent, issue_id, "Research complete",
+                f"Summary: {summary or '(none)'}\n\n"
+                f"Structured findings: {len(status['active_findings'])}")
+        # Convenience: once intake/research is complete and the base brief is
+        # complete, advance to implementation. Readiness remains the gate.
+        updated = self._issue_row(issue_id)
+        if str(updated["workflow_stage"] or "") in ("intake", "research"):
+            base_missing = self._issue_missing_fields(updated)
+            if not base_missing:
+                with self.conn:
+                    self.conn.execute(
+                        "UPDATE issues SET workflow_stage='implementation', "
+                        "updated_utc=? WHERE id=?", (utc_now(), issue_id))
+        return self.issue_show(issue_id)
+
+    def issue_stage(self, agent: str, issue_id: str, stage: str) -> dict:
+        self.require_agent(agent)
+        row = self._issue_row(issue_id)
+        stage = str(stage or "").strip().lower()
+        if stage not in WORKFLOW_STAGES:
+            raise CoordError(
+                "workflow stage must be one of: " + ", ".join(WORKFLOW_STAGES), 2)
+        base_missing = self._issue_missing_fields(row)
+        if stage in ("implementation", "gate1", "gate2"):
+            if base_missing:
+                raise CoordError(
+                    "cannot advance to " + stage +
+                    "; base issue fields missing: " + ", ".join(base_missing), 2)
+            research = self.issue_research_status(issue_id)
+            if not research["not_needed_reason"] and (
+                    not research["complete"] or research["missing_sections"]
+                    or research["stale_evidence"]
+                    or research["missing_evidence"]):
+                details = list(research["missing_sections"])
+                if not research["complete"]:
+                    details.insert(0, "research_complete")
+                details += [f"stale:{item.get('finding')}"
+                            for item in research["stale_evidence"]]
+                details += [f"missing:{item.get('finding')}"
+                            for item in research["missing_evidence"]]
+                raise CoordError(
+                    "cannot advance to " + stage +
+                    "; research evidence incomplete: " + ", ".join(details), 2)
+        if stage == "gate2":
+            gates = self._issue_gate_status(issue_id)
+            if not gates["gate1_passed"]:
+                raise CoordError(
+                    "Gate 2 requires Gate 1: verified Level 1 runtime evidence "
+                    "and a passing technical_review finding", 2)
+        if stage == "closed" and str(row["state"] or "") != "done":
+            raise CoordError(
+                "use issue close to close an issue; stage=closed requires done", 2)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE issues SET workflow_stage=?, updated_utc=? WHERE id=?",
+                (stage, utc_now(), issue_id))
+        self.event("coord.issue.stage", agent, issue=issue_id, stage=stage,
+                   previous=str(row["workflow_stage"] or ""))
+        self._issue_append(agent, issue_id, "Stage",
+                           f"Workflow stage: {stage}")
+        return self.issue_show(issue_id)
+
     def issue_show(self, issue_id: str) -> dict:
         row = dict(self._issue_row(issue_id))
         row = self._owner_view("issue", row)
@@ -2690,6 +3341,9 @@ class CoordStore:
         row["quotes"] = [dict(item) for item in self.conn.execute(
             "SELECT * FROM issue_quotes WHERE issue_id=? ORDER BY id",
             (issue_id,))]
+        row["findings"] = self.issue_finding_list(issue_id)
+        row["research"] = self.issue_research_status(issue_id)
+        row["gates"] = self._issue_gate_status(issue_id)
         row["readiness"] = self.issue_readiness(issue_id)
         occurrences = []
         for item in self.conn.execute(
@@ -2793,6 +3447,241 @@ class CoordStore:
             "SELECT * FROM issue_attempts WHERE issue_id=? "
             "ORDER BY id DESC LIMIT ?", (issue_id, max(1, int(limit))))]
 
+    def _issue_original_reports(self, issue: dict) -> list[dict]:
+        issue_id = str(issue.get("id") or "")
+        reports: list[dict] = []
+        seen: set[str] = set()
+        for context in self.user_context_for_issue(issue_id):
+            context_id = str(context.get("context_id") or "")
+            quote = str(context.get("quote") or "")
+            if not quote or context_id in seen:
+                continue
+            seen.add(context_id)
+            links = [link for link in context.get("links", [])
+                     if link.get("issue_id") == issue_id and link.get("active")]
+            relations = sorted({str(link.get("relation") or "related")
+                                for link in links})
+            reports.append({
+                "context_id": context_id,
+                "quote": quote,
+                "source": context.get("source"),
+                "source_ref": context.get("source_ref"),
+                "created_utc": context.get("created_utc"),
+                "relations": relations or ["related"],
+                "canonical": bool(context.get("canonical_issue_id") == issue_id),
+            })
+        human_quote = str(issue.get("human_quote") or "")
+        if human_quote.strip() and not any(
+                report["quote"].strip() == human_quote.strip()
+                for report in reports):
+            reports.insert(0, {
+                "context_id": "",
+                "quote": human_quote,
+                "source": issue.get("source"),
+                "source_ref": "",
+                "created_utc": issue.get("created_utc"),
+                "relations": ["initial"],
+                "canonical": True,
+            })
+        return reports
+
+    def _issue_related_issues(self, issue: dict) -> list[dict]:
+        issue_id = str(issue.get("id") or "")
+        try:
+            dependencies = [str(item) for item in json.loads(
+                issue.get("dependencies") or "[]")]
+        except (TypeError, json.JSONDecodeError):
+            dependencies = []
+        related: list[dict] = []
+        seen: set[tuple[str, str]] = set()
+        for related_id in dependencies:
+            key = (related_id, "dependency")
+            if related_id and key not in seen:
+                seen.add(key)
+                related.append({"id": related_id, "relation": "dependency"})
+        for finding in issue.get("findings") or []:
+            if finding.get("section") != "related_issue" or not finding.get("active"):
+                continue
+            data = finding.get("data") or {}
+            related_id = str(data.get("issue_id") or "").strip()
+            if not related_id:
+                continue
+            relation = str(data.get("relation") or "related")
+            key = (related_id, relation)
+            if key in seen:
+                continue
+            seen.add(key)
+            related.append({"id": related_id, "relation": relation,
+                            "note": finding.get("body") or "",
+                            "finding_id": finding.get("finding_id")})
+        for item in related:
+            row = self.conn.execute(
+                "SELECT id,title,state,kind FROM issues WHERE id=?",
+                (item["id"],)).fetchone()
+            if row is not None:
+                item.update({"title": row["title"], "state": row["state"],
+                             "kind": row["kind"]})
+        return related
+
+    def _issue_sections(self, issue: dict) -> dict[str, list[dict]]:
+        sections: dict[str, list[dict]] = {}
+        for finding in issue.get("findings") or []:
+            if not finding.get("active"):
+                continue
+            sections.setdefault(str(finding.get("section") or ""), []).append(
+                finding)
+        return sections
+
+    @staticmethod
+    def _verbatim_block(text: str) -> list[str]:
+        body = str(text or "").rstrip("\n")
+        fence = "````" if "```" in body else "```"
+        return [fence + "text", body, fence]
+
+    def issue_render_markdown(self, issue_id: str) -> str:
+        issue = self.issue_show(issue_id)
+        readiness = issue.get("readiness") or self.issue_readiness(issue_id)
+        reports = self._issue_original_reports(issue)
+        related = self._issue_related_issues(issue)
+        sections = self._issue_sections(issue)
+        lines = [
+            f"# {issue.get('id')}: {issue.get('title')}",
+            "",
+            f"- State: `{issue.get('state')}`",
+            f"- Workflow stage: `{issue.get('workflow_stage') or 'legacy'}`",
+            f"- Owner: {issue.get('owner') or '(unowned)'}",
+            f"- Priority / severity: {issue.get('priority')} / {issue.get('severity')}",
+            f"- Readiness: {'ready' if readiness.get('ready') else 'NOT READY'}",
+            f"- Created: {issue.get('created_utc')}",
+            "",
+            "## Original user reports",
+            "",
+        ]
+        if not reports:
+            lines += ["_No original report recorded._", ""]
+        for index, report in enumerate(reports, start=1):
+            label = report.get("context_id") or "initial human report"
+            lines.append(
+                f"### {index}. {label} "
+                f"({', '.join(report.get('relations') or ['related'])}) — "
+                f"{report.get('created_utc') or ''}")
+            if report.get("source_ref"):
+                lines.append(f"Source reference: `{report['source_ref']}`")
+            lines.append("")
+            lines += self._verbatim_block(report.get("quote") or "")
+            lines.append("")
+        lines += ["## Related issues", ""]
+        if related:
+            for item in related:
+                title = item.get("title") or "(unknown issue)"
+                state = f" — {item.get('state')}" if item.get("state") else ""
+                note = f" — {item['note']}" if item.get("note") else ""
+                lines.append(
+                    f"- `{item['id']}` ({item.get('relation')}): {title}{state}{note}")
+        else:
+            lines.append("_None recorded._")
+        lines.append("")
+        section_titles = {
+            "question": "Open questions",
+            "interpretation": "Interpretation",
+            "user_experience": "User-visible outcome and first-person walkthrough",
+            "current_code": "Current code and owners",
+            "missing_capability": "Missing capabilities",
+            "hypothesis": "Hypotheses and discriminating checks",
+            "alternative": "Alternatives",
+            "event": "Events and observability",
+            "external_reference": "External references",
+            "implementation": "Implementation",
+            "test": "Tests",
+            "technical_review": "Technical review (Gate 1)",
+            "human_review": "Human review (Gate 2)",
+        }
+        for section in ("question", "interpretation", "user_experience",
+                        "current_code", "missing_capability", "hypothesis",
+                        "alternative", "event", "external_reference",
+                        "implementation", "test", "technical_review",
+                        "human_review"):
+            lines += [f"## {section_titles.get(section, section)}", ""]
+            items = sections.get(section) or []
+            if not items:
+                lines += ["_Pending._", ""]
+                continue
+            for finding in items:
+                lines.append(
+                    f"### {finding.get('finding_id')} — "
+                    f"{finding.get('claim_status')} — {finding.get('author')} — "
+                    f"{finding.get('created_utc')}")
+                if finding.get("supersedes"):
+                    lines.append(f"Supersedes: `{finding['supersedes']}`")
+                if finding.get("body"):
+                    lines += ["", str(finding["body"]).strip()]
+                data = finding.get("data") or {}
+                if data:
+                    lines += ["", "```json",
+                              json.dumps(data, indent=2, sort_keys=True),
+                              "```"]
+                lines.append("")
+        gates = issue.get("gates") or self._issue_gate_status(issue_id)
+        lines += [
+            "## Gate status",
+            "",
+            f"- Gate 1 (technical): "
+            f"{'passed' if gates.get('gate1_passed') else 'open'}",
+            f"- Gate 2 (human): "
+            f"{'recorded' if gates.get('gate2_recorded') else 'pending'}",
+            "",
+            "## Missing evidence",
+            "",
+        ]
+        missing_evidence = readiness.get("missing_evidence") or []
+        lines += ([f"- {item}" for item in missing_evidence]
+                  if missing_evidence else ["_None._"])
+        lines.append("")
+        attempts = issue.get("attempts") or []
+        if attempts:
+            lines += ["## Attempts", ""]
+            for attempt in attempts[:20]:
+                lines.append(
+                    f"- {attempt.get('created_utc')} {attempt.get('agent')} "
+                    f"result={attempt.get('result')} source={attempt.get('source')} "
+                    f"build={attempt.get('build_id') or '-'} "
+                    f"gen={attempt.get('game_generation') or 0} "
+                    f"run={attempt.get('run_id') or '-'}"
+                    + (f" — {attempt.get('hypothesis')}" if attempt.get("hypothesis") else ""))
+            lines.append("")
+        timeline = self.issue_timeline(issue_id, limit=50)
+        if timeline:
+            lines += ["## History", ""]
+            for item in timeline:
+                lines.append(
+                    f"- {item.get('utc')} `{item.get('kind')}` "
+                    f"{item.get('agent')}: {item.get('summary')}")
+            lines.append("")
+        return "\n".join(lines).rstrip() + "\n"
+
+    def issue_render(self, issue_id: str, *, out: str = "",
+                     publish: bool = False) -> dict:
+        markdown = self.issue_render_markdown(issue_id)
+        written = ""
+        if out:
+            path = Path(out)
+            if not path.is_absolute():
+                path = self._repo_base() / path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(markdown, encoding="utf-8", newline="\n")
+            written = self._doc_display_path(path)
+        if publish and self.publish_docs:
+            issue = self._issue_row(issue_id)
+            base = self.issue_docs_root / "readable"
+            original = Path(str(issue["doc_path"] or "")).name
+            if not original:
+                original = f"{issue_id}.md"
+            path = base / self._slug(str(issue["kind"]), 24) / original
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(markdown, encoding="utf-8", newline="\n")
+            written = self._doc_display_path(path)
+        return {"issue": issue_id, "markdown": markdown, "written": written}
+
     def issue_brief(self, issue_id: str, *, cold: bool = False) -> dict:
         issue = self.issue_show(issue_id)
         issue["user_context_recurrence"] = (
@@ -2853,12 +3742,19 @@ class CoordStore:
         missing = self._issue_missing_fields(issue)
         readiness = issue.get("readiness") or self.issue_readiness(issue_id)
         attempts = issue.get("attempts") or []
+        research = issue.get("research") or self.issue_research_status(issue_id)
+        sections = self._issue_sections(issue)
+        original_reports = self._issue_original_reports(issue)
+        related_issues = self._issue_related_issues(issue)
+        gates = issue.get("gates") or self._issue_gate_status(issue_id)
         next_action = ({"action": "claim_task", "task": next_task["id"]}
                        if next_task else
                        {"action": "claim_issue" if issue.get("state") == "new"
                         else "wait", "reason": issue.get("deferred_reason") or ""})
         prompt = self._issue_prompt_text(
-            issue, readiness, tasks, attempts, next_action, leases, paths)
+            issue, readiness, tasks, attempts, next_action, leases, paths,
+            research=research, sections=sections, reports=original_reports,
+            related=related_issues, gates=gates)
         time_summary = self._issue_time_summary(issue_id)
         result = {
             "issue": issue,
@@ -2871,6 +3767,13 @@ class CoordStore:
             "blockers": blockers,
             "attempts": attempts,
             "readiness": readiness,
+            "research": research,
+            "sections": sections,
+            "original_reports": original_reports,
+            "related_issues": related_issues,
+            "gates": gates,
+            "missing_evidence": readiness.get("missing_evidence") or [],
+            "stale_evidence": readiness.get("stale_evidence") or [],
             "prompt": prompt,
             "time": time_summary,
             "age": {
@@ -2899,7 +3802,11 @@ class CoordStore:
     def _issue_prompt_text(self, issue: dict, readiness: dict,
                            tasks: list[dict], attempts: list[dict],
                            next_action: dict, leases: list[dict],
-                           paths: list[str]) -> str:
+                           paths: list[str], *, research: dict | None = None,
+                           sections: dict | None = None,
+                           reports: list[dict] | None = None,
+                           related: list[dict] | None = None,
+                           gates: dict | None = None) -> str:
         """The 'do issue <id>' payload: self-contained enough to start cold."""
         def block(label: str, value: object) -> list[str]:
             text = str(value or "").strip()
@@ -2909,18 +3816,42 @@ class CoordStore:
             evidence = json.loads(issue.get("evidence") or "{}")
         except json.JSONDecodeError:
             evidence = {}
+        stage = str(issue.get("workflow_stage") or "")
+        missing_evidence = readiness.get("missing_evidence") or []
         lines = [
             f"DO ISSUE {issue.get('id')}: {issue.get('title')}",
             f"STATE: {issue.get('state')}  owner={issue.get('owner') or '(unowned)'}  "
             f"priority={issue.get('priority')}  severity={issue.get('severity')}",
+            f"WORKFLOW STAGE: {stage or 'legacy'}",
             "READINESS: " + ("ready" if readiness.get("ready") else
                              "NOT READY; missing=" +
                              ",".join(readiness.get("missing") or [])),
             *([f"INVALID FIELDS (control characters): {', '.join(readiness['invalid'])}"]
               if readiness.get("invalid") else []),
+            *([f"MISSING EVIDENCE: {', '.join(missing_evidence)}"]
+              if missing_evidence else []),
             "",
         ]
-        lines += block("HUMAN QUOTE", issue.get("human_quote"))
+        if reports:
+            lines += ["ORIGINAL USER REPORTS (verbatim):"]
+            for index, report in enumerate(reports, start=1):
+                label = report.get("context_id") or "initial human report"
+                lines.append(
+                    f"--- report {index}: {label} "
+                    f"({', '.join(report.get('relations') or ['related'])}) "
+                    f"{report.get('created_utc') or ''} ---")
+                lines.append(str(report.get("quote") or ""))
+                lines.append("")
+        else:
+            lines += block("HUMAN QUOTE", issue.get("human_quote"))
+        if related:
+            lines += ["RELATED ISSUES:"]
+            for item in related:
+                lines.append(
+                    f"- {item.get('id')} ({item.get('relation')}): "
+                    f"{item.get('title') or '(unknown)'}"
+                    + (f" [{item.get('state')}]" if item.get("state") else ""))
+            lines.append("")
         lines += block("DESIRED BEHAVIOR", issue.get("expected_behavior"))
         lines += block("REPRODUCTION", issue.get("reproduction"))
         lines += block("ACCEPTANCE", issue.get("acceptance"))
@@ -2934,6 +3865,53 @@ class CoordStore:
                        if evidence else "")
         if paths:
             lines += block("PATHS", "\n".join(paths))
+        section_titles = {
+            "question": "OPEN QUESTIONS",
+            "interpretation": "INTERPRETATION",
+            "user_experience": "USER-VISIBLE OUTCOME / WALKTHROUGH",
+            "current_code": "CURRENT CODE AND OWNERS",
+            "missing_capability": "MISSING CAPABILITIES",
+            "hypothesis": "HYPOTHESES AND DISCRIMINATING CHECKS",
+            "alternative": "ALTERNATIVES",
+            "event": "EVENTS AND OBSERVABILITY",
+            "external_reference": "EXTERNAL REFERENCES",
+            "implementation": "IMPLEMENTATION",
+            "test": "TESTS",
+            "technical_review": "TECHNICAL REVIEW (GATE 1)",
+            "human_review": "HUMAN REVIEW (GATE 2)",
+        }
+        for section, title in section_titles.items():
+            items = (sections or {}).get(section) or []
+            if not items:
+                if research and research.get("required"):
+                    lines += block(title, "Pending.")
+                continue
+            lines.append(title + ":")
+            for finding in items:
+                data = finding.get("data") or {}
+                lines.append(
+                    f"- [{finding.get('claim_status')}] "
+                    f"{finding.get('finding_id')} by {finding.get('author')}: "
+                    f"{str(finding.get('body') or '').strip()}")
+                if data:
+                    compact = json.dumps(data, sort_keys=True)
+                    lines.append(f"    data: {compact}")
+            lines.append("")
+        if research and research.get("required"):
+            lines += block(
+                "RESEARCH STATUS",
+                f"complete={bool(research.get('complete'))} "
+                f"not_needed={bool(research.get('not_needed_reason'))} "
+                f"missing_sections={','.join(research.get('missing_sections') or []) or 'none'} "
+                f"stale={len(research.get('stale_evidence') or [])} "
+                f"missing_sources={len(research.get('missing_evidence') or [])}")
+        if gates:
+            lines += block(
+                "GATES",
+                f"Gate 1 technical: "
+                f"{'passed' if gates.get('gate1_passed') else 'open'}; "
+                f"Gate 2 human: "
+                f"{'recorded' if gates.get('gate2_recorded') else 'pending'}")
         if leases:
             lines += block("ACTIVE LEASES", "\n".join(
                 f"{lease.get('path')} by {lease.get('holder')}" for lease in leases))
@@ -2981,6 +3959,7 @@ class CoordStore:
             "- Queue a build note, then an approved build request; never start a second build.",
             "- Record an attempt with build/run/result and the invariant report.",
             "- A behavior is done only with a pinned runtime proof or a reasoned exemption.",
+            "- Gate 2 human acceptance is a separate recorded human decision.",
             "",
         ]
         return "\n".join(lines).strip() + "\n"
@@ -3415,9 +4394,7 @@ class CoordStore:
         marker = f"<!-- user-context:{context_id} -->"
         if path.is_file() and marker in path.read_text(encoding="utf-8"):
             return False
-        quoted = "\n".join("> " + line for line in quote.splitlines())
-        if not quoted:
-            quoted = ">"
+        quoted = "\n".join(self._verbatim_block(quote))
         body = (f"{marker}\nContext: `{context_id}`\n"
                 f"Source reference: `{source_ref}`\n\n{quoted}")
         self._issue_append(agent, issue_id, "User context", body,
@@ -3649,7 +4626,34 @@ class CoordStore:
                                regression_attempt_id: int) -> dict:
         """Record Level 1 only when pinned runtime and regression evidence pass."""
         self.require_agent(agent)
-        self._issue_row(issue_id)
+        issue_row = self._issue_row(issue_id)
+        if str(issue_row["workflow_stage"] or ""):
+            base_missing = self._issue_missing_fields(issue_row)
+            if base_missing:
+                raise CoordError(
+                    "Gate 1 requires complete issue fields; missing: " +
+                    ", ".join(base_missing), 2)
+            research = self.issue_research_status(issue_id)
+            if not research["not_needed_reason"] and (
+                    research["missing_sections"] or research["stale_evidence"]
+                    or research["missing_evidence"]):
+                details = list(research["missing_sections"])
+                details += [f"stale:{item.get('finding')}"
+                            for item in research["stale_evidence"]]
+                details += [f"missing:{item.get('finding')}"
+                            for item in research["missing_evidence"]]
+                raise CoordError(
+                    "Gate 1 requires complete, current research evidence: " +
+                    ", ".join(details), 2)
+            technical = self._technical_review_status(issue_id)
+            if not technical["passed"]:
+                raise CoordError(
+                    "Gate 1 requires a passing technical_review finding covering "
+                    "evidence, coverage, duplication, regressions, and "
+                    "efficiency" + (
+                        "; missing/incomplete checks: " +
+                        ", ".join(technical["missing_checks"])
+                        if technical.get("missing_checks") else ""), 2)
         evidence = self.conn.execute(
             "SELECT * FROM issue_evidence WHERE evidence_id=? AND issue_id=?",
             (runtime_evidence_id, issue_id)).fetchone()
@@ -3696,6 +4700,10 @@ class CoordStore:
                  "verified runtime evidence and passing regression evidence", now))
             self.conn.execute(
                 "UPDATE issues SET updated_utc=? WHERE id=?", (now, issue_id))
+            self.conn.execute(
+                "UPDATE issues SET workflow_stage='gate2' WHERE id=? "
+                "AND workflow_stage IN ('intake','research','implementation',"
+                "'gate1')", (issue_id,))
         self.event("coord.issue.level1_proven", agent, issue=issue_id,
                    milestone=milestone_id, runtime_evidence=runtime_evidence_id,
                    regression_attempt=regression_attempt_id,
@@ -3709,11 +4717,23 @@ class CoordStore:
                                      reviewer: str, note: str) -> dict:
         """Record explicit human acceptance of the Level 1 artifact/run."""
         self.require_agent(agent)
-        self._issue_row(issue_id)
+        issue_row = self._issue_row(issue_id)
         reviewer = str(reviewer or "").strip()
         note = str(note or "").strip()
         if not reviewer or not note:
             raise CoordError("human acceptance requires reviewer and note", 2)
+        if str(issue_row["workflow_stage"] or ""):
+            if reviewer.lower() == agent.lower():
+                raise CoordError(
+                    "Gate 2 human review must name a human reviewer, not the "
+                    "recording agent", 2)
+            known_agent = self.conn.execute(
+                "SELECT 1 FROM agents WHERE lower(agent)=lower(?) LIMIT 1",
+                (reviewer,)).fetchone()
+            if known_agent is not None:
+                raise CoordError(
+                    "Gate 2 human review requires a human reviewer; "
+                    f"{reviewer!r} is a known agent identity", 2)
         level1 = self.conn.execute(
             "SELECT * FROM issue_milestones WHERE issue_id=? AND level='level1' "
             "AND runtime_evidence_id=? ORDER BY created_utc DESC LIMIT 1",
@@ -3742,6 +4762,16 @@ class CoordStore:
                    milestone=milestone_id, reviewer=reviewer,
                    runtime_evidence=runtime_evidence_id,
                    run=level1["run_id"], generation=level1["game_generation"])
+        if str(issue_row["workflow_stage"] or ""):
+            self.issue_finding_add(
+                agent, issue_id, "human_review", note,
+                status="accepted", data={
+                    "decision": "accepted", "reviewer": reviewer,
+                    "runtime_evidence_id": runtime_evidence_id,
+                    "run_id": level1["run_id"],
+                    "game_generation": int(level1["game_generation"] or 0),
+                    "gate": 2, "recorded_by": agent,
+                })
         return dict(self.conn.execute(
             "SELECT * FROM issue_milestones WHERE milestone_id=?",
             (milestone_id,)).fetchone())
@@ -3800,6 +4830,21 @@ class CoordStore:
         except json.JSONDecodeError:
             value["tags"] = []
         value["links"] = self._context_links(str(row["context_id"]))
+        return value
+
+    def _context_latest_recurrence(self, context_id: str) -> dict:
+        row = self.conn.execute(
+            "SELECT fields, created_utc FROM events WHERE event=? "
+            "AND fields LIKE ? ORDER BY seq DESC LIMIT 1",
+            ("coord.user_context.recurrence_checked",
+             f'%"context_id":"{context_id}"%')).fetchone()
+        if row is None:
+            return {}
+        try:
+            value = json.loads(row["fields"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            return {"status": "event_unreadable"}
+        value["checked_utc"] = row["created_utc"]
         return value
 
     def user_context_add(self, agent: str, quote: str, *,
@@ -4014,7 +5059,7 @@ class CoordStore:
             (context_id, issue_id, relation)).fetchone()
         if active is not None:
             linked = self._context_view(self._context_row(context_id))
-            if (append_context and relation == "primary" and
+            if (append_context and
                     str(context["source"] or "") == "user"):
                 self._append_user_context_to_issue(
                     agent, issue_id, context_id, str(context["quote"]),
@@ -4042,7 +5087,7 @@ class CoordStore:
         self.event("coord.user_context.linked", agent, context=context_id,
                    issue=issue_id, relation=relation, reason=reason)
         linked = self._context_view(self._context_row(context_id))
-        if (append_context and relation == "primary" and
+        if (append_context and
                 str(context["source"] or "") == "user"):
             self._append_user_context_to_issue(
                 agent, issue_id, context_id, str(context["quote"]),
@@ -4100,6 +5145,7 @@ class CoordStore:
                                link["active"] for link in row["links"])]
         multiple = []
         stale = []
+        ambiguous = []
         for row in rows:
             primary = [link for link in row["links"]
                        if link["relation"] == "primary" and link["active"]]
@@ -4109,8 +5155,17 @@ class CoordStore:
                     link["issue_id"] == row["canonical_issue_id"] and
                     link["active"] for link in row["links"]):
                 stale.append(row)
+            check = self._context_latest_recurrence(str(row["context_id"]))
+            if (check.get("status") == "review"
+                    or check.get("review_candidates")):
+                ambiguous.append({
+                    "context_id": row["context_id"],
+                    "quote_excerpt": str(row.get("quote") or "")[:240],
+                    "recurrence_check": check,
+                })
         return {"unlinked": unlinked, "multiple_primary": multiple,
-                "stale_canonical": stale, "total": len(rows)}
+                "stale_canonical": stale, "ambiguous": ambiguous,
+                "total": len(rows)}
 
     def user_context_for_issue(self, issue_id: str) -> list[dict]:
         rows = self.conn.execute(
@@ -4380,10 +5435,18 @@ class CoordStore:
             raise CoordError(
                 "issue close requires proven integration/unit evidence or an "
                 "explicit issue proof exemption with a reason", 5)
+        if str(issue["workflow_stage"] or "") and not exempt:
+            gates = self._issue_gate_status(issue_id)
+            if not gates.get("gate2_recorded"):
+                raise CoordError(
+                    "Gate 2 human acceptance must be recorded before closing a "
+                    "workflow behavior issue; record it with "
+                    "'issue milestone human-accept'", 5)
         with self.conn:
             self.conn.execute(
                 "UPDATE issues SET state='done', resolution=?, deferred_reason='', "
-                "deferred_until='', updated_utc=? WHERE id=?",
+                "deferred_until='', workflow_stage=CASE WHEN workflow_stage<>'' "
+                "THEN 'closed' ELSE workflow_stage END, updated_utc=? WHERE id=?",
                 (resolution, utc_now(), issue_id))
         if proven is None:
             proof_text = f"Proof exemption: {exempt}"
@@ -4737,17 +5800,58 @@ class CoordStore:
         tasks = self.conn.execute(
             "SELECT COUNT(*) FROM issue_tasks WHERE issue_id=?",
             (issue_id,)).fetchone()[0]
-        paths = json.loads(row["paths"] or "[]")
         missing = self._issue_missing_fields(row, int(quotes))
         invalid = self.issue_invalid_fields(row)
+        stage = str(row["workflow_stage"] or "")
+        missing_evidence: list[str] = []
+        stale_evidence: list[dict] = []
+        gate_missing: list[str] = []
+        if stage:
+            research = self.issue_research_status(issue_id)
+            if not research["not_needed_reason"]:
+                missing_evidence.extend(
+                    f"research:{section}"
+                    for section in research["missing_sections"])
+                if not research["missing_sections"] and not research["complete"]:
+                    missing_evidence.append("research_complete")
+            for item in research["stale_evidence"]:
+                stale_evidence.append(item)
+                missing_evidence.append(
+                    f"stale_source:{item.get('finding')}")
+            for item in research["missing_evidence"]:
+                stale_evidence.append(item)
+                missing_evidence.append(
+                    f"missing_source:{item.get('finding')}")
+            for item in research["moved_evidence"]:
+                stale_evidence.append(item)
+                missing_evidence.append(
+                    f"moved_source:{item.get('finding')}")
+            if stage in ("gate1", "gate2"):
+                gates = self._issue_gate_status(issue_id)
+                if not gates["level1"]:
+                    gate_missing.append("gate1_level1_evidence")
+                if not gates["technical_review"].get("passed"):
+                    gate_missing.append("gate1_technical_review")
+                    gate_missing.extend(
+                        "gate1_check:" + name
+                        for name in gates["technical_review"].get(
+                            "missing_checks", []))
+                if stage == "gate2" and not gates["gate2_recorded"]:
+                    gate_missing.append("gate2_human_review")
+                missing_evidence.extend(gate_missing)
+        ready = not missing and not invalid and not missing_evidence
         required_count = len(ISSUE_REQUIRED_FIELDS)
         return {
             "issue": issue_id,
-            "ready": not missing and not invalid,
+            "ready": ready,
             "score": required_count - len(missing),
             "possible": required_count,
             "missing": missing,
             "invalid": invalid,
+            "missing_evidence": missing_evidence,
+            "stale_evidence": stale_evidence,
+            "gate_missing": gate_missing,
+            "workflow_stage": stage,
             "tasks": int(tasks),
             "state": row["state"],
         }
@@ -5213,7 +6317,8 @@ class CoordStore:
         requests = {
             str(row["request_id"]): dict(row)
             for row in self.conn.execute(
-                "SELECT request_id,created_utc,status,kind FROM build_requests "
+                "SELECT request_id,created_utc,status,kind,build_attempt_id "
+                "FROM build_requests "
                 f"WHERE request_id IN ({placeholders})", ids)
         }
         lifecycle: dict[str, dict] = {request_id: {} for request_id in ids}
@@ -5264,6 +6369,7 @@ class CoordStore:
             values = lifecycle[request_id]
             result.append({
                 "request_id": request_id,
+                "build_attempt_id": str(request.get("build_attempt_id") or ""),
                 "requested_utc": request.get("created_utc"),
                 "approved_utc": values.get("approved_utc"),
                 "queued_utc": values.get("queued_utc"),
@@ -5279,27 +6385,32 @@ class CoordStore:
 
     def build_update(self, agent: str, request_id: str, status: str,
                      *, generation: int = 0, dll_path: str = "",
-                     dll_sha256: str = "", wait_reason: str = "") -> dict:
+                     dll_sha256: str = "", wait_reason: str = "",
+                     build_attempt_id: str = "") -> dict:
         self.require_agent(agent)
         if status not in ("approved", "queued", "building", "published",
                           "failed", "rejected", "superseded", "excluded"):
             raise CoordError("invalid build status", 2)
+        attempt_id = str(build_attempt_id or "")
         with self.conn:
             self.conn.execute(
                 "UPDATE build_requests SET status=?, generation=COALESCE(NULLIF(?,0),"
                 "generation), dll_path=CASE WHEN ?<>'' THEN ? ELSE dll_path END, "
                 "dll_sha256=CASE WHEN ?<>'' THEN ? ELSE dll_sha256 END, "
+                "build_attempt_id=CASE WHEN ?<>'' THEN ? ELSE build_attempt_id END, "
                 "wait_reason=?, updated_utc=? WHERE request_id=?",
                 (status, int(generation), dll_path, dll_path, dll_sha256,
-                 dll_sha256, wait_reason, utc_now(), request_id))
+                 dll_sha256, attempt_id, attempt_id, wait_reason, utc_now(),
+                 request_id))
         self.event("coord.build.updated", agent, request=request_id,
                    status=status, generation=generation, wait_reason=wait_reason,
-                   session=agent)
+                   build_attempt_id=attempt_id, session=agent)
         if status in ("published", "failed", "rejected", "superseded",
                       "excluded"):
             self.event("coord.build.finished", agent, request=request_id,
                        status=status, generation=generation,
-                       wait_reason=wait_reason, session=agent)
+                       wait_reason=wait_reason, build_attempt_id=attempt_id,
+                       session=agent)
         row = self.conn.execute(
             "SELECT issue_id, generation FROM build_requests WHERE request_id=?",
             (request_id,)).fetchone()
@@ -5350,7 +6461,7 @@ class CoordStore:
     def _build_active_request(self, request_id: str) -> dict | None:
         row = self.conn.execute(
             "SELECT request_id,agent,status,priority,created_utc,updated_utc,"
-            "snapshot_fingerprint "
+            "snapshot_fingerprint,build_attempt_id "
             "FROM build_requests "
             "WHERE status IN ('approved','queued','building') AND request_id<>? "
             "ORDER BY id DESC LIMIT 1", (request_id,)).fetchone()
@@ -5502,9 +6613,11 @@ class CoordStore:
         reaped: dict | None = None
         if active and reap_stale:
             age = age_minutes(str(active.get("updated_utc", "")))
-            if age > stale_minutes:
-                # A request left in approved/queued/building for far longer than
-                # any build must not wedge the tree. Record who reaped it and why.
+            if age > stale_minutes and str(active.get("status") or "") != "building":
+                # Approved/queued requests with no attempt update can be reaped.
+                # A building request is owned by the root dev-loop: only that
+                # owner may classify its attempt terminal, using verified
+                # attempt/worker evidence. Never silently supersede it here.
                 self.build_update(
                     agent, str(active["request_id"]), "superseded",
                     wait_reason="stale_no_update")
@@ -5515,6 +6628,12 @@ class CoordStore:
                 reaped = {"request": str(active["request_id"]),
                           "age_minutes": round(age, 1)}
                 active = self._build_active_request(request_id)
+            elif age > stale_minutes:
+                # Keep the active-build gate closed while the owner reconciles
+                # the attempt; report the pending recovery observably.
+                reaped = {"request": str(active["request_id"]),
+                          "age_minutes": round(age, 1),
+                          "deferred_reason": "building_owned_by_root_dev_loop"}
 
         working = [peer for peer in peers if peer.get("working")]
         ask_targets: list[dict] = []
@@ -6922,6 +8041,56 @@ def create_parser() -> argparse.ArgumentParser:
     i.add_argument("--risk", default="")
     i.add_argument("--proof-expectation", default="")
     i.add_argument("--context", default="")
+    i = isub.add_parser("intake")
+    i.add_argument("title")
+    i.add_argument("--quote", default="")
+    i.add_argument("--source", default="user")
+    i.add_argument("--source-ref", default="")
+    i.add_argument("--session", default="")
+    i.add_argument("--via", default="")
+    i.add_argument("--kind", default="bug")
+    i.add_argument("--severity", default="normal")
+    i.add_argument("--priority", default="normal")
+    i.add_argument("--summary", default="")
+    i.add_argument("--context", default="")
+    i.add_argument("--parent", default="")
+    i.add_argument("--related", nargs="*", default=[])
+    i.add_argument("--question", default="")
+    i.add_argument("--tags", nargs="*", default=[])
+    i.add_argument("--evidence", default="")
+    i = isub.add_parser("stage")
+    i.add_argument("issue_id")
+    i.add_argument("stage", choices=WORKFLOW_STAGES)
+    i = isub.add_parser("finding")
+    fsub = i.add_subparsers(dest="finding_command", required=True)
+    f = fsub.add_parser("add")
+    f.add_argument("issue_id")
+    f.add_argument("--section", required=True, choices=FINDING_SECTIONS)
+    f.add_argument("--status", default="observed")
+    f.add_argument("--body", default="")
+    f.add_argument("--data", default="",
+                   help="JSON object with structured finding fields")
+    f.add_argument("--data-file", default="",
+                   help="path to a JSON file with structured finding fields")
+    f.add_argument("--supersedes", default="")
+    f = fsub.add_parser("list")
+    f.add_argument("issue_id")
+    f.add_argument("--section", default="")
+    f.add_argument("--limit", type=int, default=200)
+    i = isub.add_parser("research")
+    rsub = i.add_subparsers(dest="research_command", required=True)
+    r = rsub.add_parser("check")
+    r.add_argument("issue_id")
+    r = rsub.add_parser("complete")
+    r.add_argument("issue_id")
+    r.add_argument("--summary", default="")
+    r.add_argument("--not-needed-reason", default="")
+    r = rsub.add_parser("status")
+    r.add_argument("issue_id")
+    i = isub.add_parser("render")
+    i.add_argument("issue_id")
+    i.add_argument("--out", default="")
+    i.add_argument("--publish", action="store_true")
     i = isub.add_parser("list")
     i.add_argument("--state", default="")
     i.add_argument("--kind", default="")
@@ -7356,9 +8525,13 @@ def run(args: argparse.Namespace) -> object:
         needs_agent = False
     if args.command == "issue" and (
             args.issue_command in {"list", "show", "readiness", "needs-info",
-                                   "brief", "lint", "metrics"} or
+                                   "brief", "lint", "metrics", "render"} or
             (args.issue_command == "attempt" and
-             getattr(args, "attempt_command", "") == "list")):
+             getattr(args, "attempt_command", "") == "list") or
+            (args.issue_command == "finding" and
+             getattr(args, "finding_command", "") == "list") or
+            (args.issue_command == "research" and
+             getattr(args, "research_command", "") == "status")):
         needs_agent = False
     if args.command == "context" and args.context_command in {"list", "lint"}:
         needs_agent = False
@@ -7487,6 +8660,63 @@ def run(args: argparse.Namespace) -> object:
                     dependencies=args.dependencies, risk=args.risk,
                     proof_expectation=args.proof_expectation,
                     context_id=args.context)
+            if args.issue_command == "intake":
+                evidence: object = {}
+                if args.evidence:
+                    try:
+                        evidence = json.loads(args.evidence)
+                    except json.JSONDecodeError:
+                        evidence = {"text": args.evidence}
+                return store.issue_intake(
+                    agent, args.title, quote=args.quote, source=args.source,
+                    source_ref=args.source_ref, session=args.session,
+                    via_agent=args.via, kind=args.kind, severity=args.severity,
+                    priority=args.priority, summary=args.summary,
+                    context_id=args.context, parent=args.parent,
+                    related=args.related, question=args.question,
+                    tags=args.tags, evidence=evidence)
+            if args.issue_command == "stage":
+                return store.issue_stage(agent, args.issue_id, args.stage)
+            if args.issue_command == "finding":
+                if args.finding_command == "add":
+                    data: dict = {}
+                    if args.data_file:
+                        try:
+                            loaded = json.loads(Path(args.data_file).read_text(
+                                encoding="utf-8"))
+                        except (OSError, json.JSONDecodeError) as error:
+                            raise CoordError(
+                                f"--data-file must be readable JSON: {error}", 2) from error
+                        if not isinstance(loaded, dict):
+                            raise CoordError(
+                                "--data-file must contain a JSON object", 2)
+                        data.update(loaded)
+                    if args.data:
+                        try:
+                            loaded = json.loads(args.data)
+                        except json.JSONDecodeError as error:
+                            raise CoordError(
+                                f"--data must be JSON: {error}", 2) from error
+                        if not isinstance(loaded, dict):
+                            raise CoordError("--data must be a JSON object", 2)
+                        data.update(loaded)
+                    return store.issue_finding_add(
+                        agent, args.issue_id, args.section, args.body,
+                        status=args.status, data=data,
+                        supersedes=args.supersedes)
+                return store.issue_finding_list(
+                    args.issue_id, section=args.section, limit=args.limit)
+            if args.issue_command == "research":
+                if args.research_command == "check":
+                    return store.issue_research_check(agent, args.issue_id)
+                if args.research_command == "complete":
+                    return store.issue_research_complete(
+                        agent, args.issue_id, summary=args.summary,
+                        not_needed_reason=args.not_needed_reason)
+                return store.issue_research_status(args.issue_id)
+            if args.issue_command == "render":
+                return store.issue_render(
+                    args.issue_id, out=args.out, publish=args.publish)
             if args.issue_command == "list":
                 return store.issue_list(
                     state=args.state, kind=args.kind, owner=args.owner,
@@ -7855,6 +9085,16 @@ def main(argv: list[str] | None = None) -> int:
                 getattr(args, "issue_command", "") == "brief" and
                 getattr(args, "prompt", False) and isinstance(result, dict)):
             print(result.get("prompt", ""))
+            return 0
+        if (args.command == "issue" and
+                getattr(args, "issue_command", "") == "render" and
+                isinstance(result, dict)):
+            if args.json:
+                _print(result, True)
+            elif result.get("written"):
+                print(result["written"])
+            else:
+                print(result.get("markdown", ""))
             return 0
         _print(result, args.json)
         if args.command == "wake-check" and isinstance(result, dict):

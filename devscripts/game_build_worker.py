@@ -26,6 +26,7 @@ import ctypes
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -63,6 +64,100 @@ IDENTITY_ONLY_SOURCES = {
     "src/physics/movement/actor-contact-policy-module.cpp",
 }
 IDENTITY_SOURCE_PATHS = set(FOLDED_MODULE_SYMBOLS) | IDENTITY_ONLY_SOURCES
+
+def _self_process_identity() -> dict:
+    try:
+        from devscripts.process_identity import windows_process_inventory
+        rows = windows_process_inventory(pids={os.getpid()})
+        for row in rows:
+            if int(row.get("pid") or 0) == os.getpid():
+                return dict(row)
+    except Exception:
+        pass
+    return {}
+
+
+class NonBlockingOutput:
+    """Best-effort stdout/stderr delivery that never blocks build progress."""
+
+    def __init__(self, stream=None, max_lines: int = 256):
+        self._fixed_stream = stream
+        self._queue = queue.Queue(maxsize=max(1, int(max_lines)))
+        self._lock = threading.Lock()
+        self.dropped = 0
+        self.written = 0
+        self._thread = threading.Thread(
+            target=self._run, name="game-build-output", daemon=True)
+        self._thread.start()
+
+    def emit(self, text: str, *, stream=None, wait: bool = False,
+             timeout: float = 2.0) -> bool:
+        target = stream or self._fixed_stream or sys.stdout
+        done = threading.Event() if wait else None
+        try:
+            self._queue.put_nowait((target, str(text), done))
+        except queue.Full:
+            with self._lock:
+                self.dropped += 1
+            if done is not None:
+                done.set()
+            return False
+        if done is not None:
+            done.wait(max(0.0, float(timeout)))
+        return True
+
+    def _run(self) -> None:
+        while True:
+            target, text, done = self._queue.get()
+            try:
+                try:
+                    target.write(text + "\n")
+                    target.flush()
+                    with self._lock:
+                        self.written += 1
+                except (BrokenPipeError, OSError, ValueError):
+                    pass
+            finally:
+                if done is not None:
+                    done.set()
+                self._queue.task_done()
+
+    def flush(self, timeout: float = 2.0) -> bool:
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        while self._queue.unfinished_tasks and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return not self._queue.unfinished_tasks
+
+
+_OUTPUT_LOCK = threading.Lock()
+OUTPUT: NonBlockingOutput | None = None
+
+
+def _stdout_writer() -> NonBlockingOutput:
+    global OUTPUT
+    with _OUTPUT_LOCK:
+        if OUTPUT is None:
+            OUTPUT = NonBlockingOutput()
+        return OUTPUT
+
+
+def _emit_stdout(text: str, *, wait: bool = False, timeout: float = 2.0) -> bool:
+    return _stdout_writer().emit(text, wait=wait, timeout=timeout)
+
+
+def _emit_stderr(text: str, *, wait: bool = False, timeout: float = 2.0) -> bool:
+    return _stdout_writer().emit(text, stream=sys.stderr, wait=wait, timeout=timeout)
+
+
+def safe_print(*args, file=None, sep: str = " ", end: str = "\n",
+               flush: bool = False, wait: bool = False) -> None:
+    """Print without allowing a blocked stdout/stderr pipe to stall the worker."""
+    text = sep.join(str(item) for item in args) + end
+    if text.endswith("\n"):
+        text = text[:-1]
+    target = file if file is not None else sys.stdout
+    _stdout_writer().emit(text, stream=target, wait=wait)
+
 
 _GCC_LOCATION_ERROR = re.compile(
     r"^\s*(?:[A-Za-z]:)?(?:[^:\r\n]+[\\/])*[^:\r\n]+:"
@@ -608,7 +703,7 @@ class Progress:
 
     def __init__(self, out_root: Path, revision: str, total: int, jobs: int,
                  priority: str, cache_dir: Path, seeded: int,
-                 context: dict | None = None):
+                 context: dict | None = None, output: NonBlockingOutput | None = None):
         self.out_root = out_root
         self.lock = threading.Lock()
         self.path = out_root / "progress.json"
@@ -632,10 +727,13 @@ class Progress:
         self.stop_heartbeat = threading.Event()
         self.dirty = True
         self.worker_started_monotonic: float | None = None
+        self.output = output or _stdout_writer()
+        self_identity = _self_process_identity()
         self.data = {
             "status": "running",
             "phase": "toolchain_setup",
             "build_attempt_id": str(context.get("build_attempt_id") or ""),
+            "request_ids": list(context.get("request_ids") or []),
             "source_generation": context.get("source_generation"),
             "build_mode": context.get("build_mode", "debug"),
             "generation": None,
@@ -649,6 +747,19 @@ class Progress:
             "cancelled": 0,
             "current": "",
             "last_completed": "",
+            "last_completed_path": "",
+            "last_completed_utc": "",
+            "last_completion_ms": None,
+            "last_completion_status": "",
+            "last_completion_compile_invoked": False,
+            "worker_pid": os.getpid(),
+            "worker_executable": str(sys.executable),
+            "worker_process_started_utc": str(
+                self_identity.get("process_started_utc") or ""),
+            "worker_started_utc": utc_now(),
+            "heartbeat_utc": "",
+            "heartbeat_count": 0,
+            "output_lines_dropped": 0,
             "active_sources": [],
             "file_events": [],
             "jobs": jobs,
@@ -701,6 +812,7 @@ class Progress:
             self.data["phase_elapsed_ms"] = round(
                 (time.monotonic() - self.phase_started_monotonic) * 1000, 3)
         self.data["updated_utc"] = utc_now()
+        self.data["output_lines_dropped"] = int(getattr(self.output, "dropped", 0))
         if self.worker_started_monotonic is not None:
             self.data["worker_elapsed_s"] = round(
                 time.monotonic() - self.worker_started_monotonic, 3)
@@ -719,6 +831,9 @@ class Progress:
             with self.lock:
                 if self.data.get("status") != "running":
                     return
+                self.data["heartbeat_utc"] = utc_now()
+                self.data["heartbeat_count"] = int(
+                    self.data.get("heartbeat_count") or 0) + 1
                 # Phase and nested-phase elapsed values move even when the
                 # worker has no file-level counter to update. Keep the live
                 # snapshot fresh at 2 Hz for the dashboard.
@@ -900,6 +1015,12 @@ class Progress:
             }
             if diagnostics is not None:
                 file_event["compiler_timing"] = diagnostics
+            self.data["last_completed_path"] = path
+            self.data["last_completed_utc"] = ended_utc
+            self.data["last_completion_ms"] = round(
+                ms if compile_invoked else check_elapsed_ms, 3)
+            self.data["last_completion_status"] = status
+            self.data["last_completion_compile_invoked"] = compile_invoked
             self.data["file_events"].append(file_event)
             del self.data["file_events"][:-100]
             if status == "skipped":
@@ -923,7 +1044,8 @@ class Progress:
                 "build_attempt_id": self.data.get("build_attempt_id"),
                 "revision": self.data.get("revision"),
             })
-            print("[GAME_FILE] " + json.dumps(file_event, separators=(",", ":")), flush=True)
+            self.output.emit("[GAME_FILE] " + json.dumps(
+                file_event, separators=(",", ":")))
 
     def _append_timing_rows_locked(self, rows: list[dict]) -> None:
         if self.timing_path is None or not rows:
@@ -1452,7 +1574,7 @@ def cache_marker_valid(marker: dict, object_dir: Path, objects: list[Path],
         published_generation = int(published.get("generation") or 0)
     except (TypeError, ValueError):
         return False
-    if schema != 1:
+    if schema != 2:
         return False
     if (str(marker.get("revision") or "") != revision
             or str(marker.get("flags_identity") or "") != flags_hash
@@ -1574,7 +1696,7 @@ def write_cache_marker(object_dir: Path, *, revision: str, generation: int,
     found = marker_objects(object_dir) or {}
     names = {path.name for path in objects}
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,
         "revision": revision,
         "generation": generation,
         "flags_identity": flags_hash,
@@ -1617,6 +1739,47 @@ def parse_depfile(dep: Path) -> list[str] | None:
         return None
     return [token for token in match.group(1).split()
             if not token.endswith(":") and not token.endswith("pch.h.gch")]
+
+
+def header_input_signature(tokens: list[str] | None, headers: dict[str, str],
+                           token_cache: dict[str, str]) -> str | None:
+    """Hash the manifest identities of the project headers used by one TU."""
+    if tokens is None:
+        return None
+    identities = set()
+    for token in tokens:
+        if token not in token_cache:
+            key = _dependency_cache_key(token)
+            token_cache[token] = f"{key}:{headers[key]}" if key in headers else ""
+        identity = token_cache[token]
+        if identity:
+            identities.add(identity)
+    return hashlib.sha256("\n".join(sorted(identities)).encode("utf-8")).hexdigest()
+
+
+def object_header_identity_matches(obj: Path, signature: str | None) -> bool:
+    if signature is None:
+        return False
+    try:
+        metadata = read_json(obj.with_suffix(".inputs.json"))
+        stat = obj.stat()
+        return (metadata.get("header_signature") == signature
+                and metadata.get("object_size") == stat.st_size
+                and metadata.get("object_mtime_ns") == stat.st_mtime_ns)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def write_object_header_identity(obj: Path, dep: Path, headers: dict[str, str],
+                                 token_cache: dict[str, str]) -> None:
+    signature = header_input_signature(parse_depfile(dep), headers, token_cache)
+    if signature is None:
+        return
+    stat = obj.stat()
+    write_json_atomic(obj.with_suffix(".inputs.json"), {
+        "header_signature": signature, "object_size": stat.st_size,
+        "object_mtime_ns": stat.st_mtime_ns,
+    })
 
 
 DEPENDENCY_INDEX_SCHEMA = 1
@@ -2075,8 +2238,8 @@ def build(args: argparse.Namespace) -> int:
     def emit_result(payload: dict) -> None:
         encoded = json.dumps(payload, separators=(",", ":"))
         if payload.get("status") == "failed":
-            print("[GAME_ERROR] " + encoded, flush=True)
-        print("[GAME_RESULT] " + encoded, flush=True)
+            _emit_stdout("[GAME_ERROR] " + encoded, wait=True, timeout=1.0)
+        _emit_stdout("[GAME_RESULT] " + encoded, wait=True, timeout=2.0)
 
     def write_last_attempt(status: str, phase: str, **fields) -> None:
         payload = {
@@ -2140,7 +2303,7 @@ def build(args: argparse.Namespace) -> int:
         emit_result({"status": "failed", "phase": phase, "error": message,
                      "build_attempt_id": attempt_id, "revision": revision,
                      **fields})
-        print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
+        safe_print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
         return exit_code
 
     def early_phase(name: str, started: float | None = None, *, completed: bool = False,
@@ -2241,9 +2404,9 @@ def build(args: argparse.Namespace) -> int:
         return early_fail("worker_input_validation",
                           "no game-owned sources in manifest", 3)
     if args.list:
-        print(f"[GAME BUILD] revision={manifest.get('revision')} game_sources={len(sources)}")
+        safe_print(f"[GAME BUILD] revision={manifest.get('revision')} game_sources={len(sources)}")
         for item in sources:
-            print(f"  {item['path']}")
+            safe_print(f"  {item['path']}")
         return 0
 
     coherence_started = early_phase("initial_source_coherence")
@@ -2351,7 +2514,7 @@ def build(args: argparse.Namespace) -> int:
             f"per_job_mb={job_resource.get('per_job_mb')}. "
             "Free memory or wait for the resource gate; not starting a "
             "one-job crawl.")
-        print(f"[GAME BUILD] resource_blocked: {message}", flush=True)
+        safe_print(f"[GAME BUILD] resource_blocked: {message}", flush=True)
         write_last_attempt("failed", "resource_blocked", error=message,
                            resource=job_resource)
         return 2
@@ -2495,7 +2658,7 @@ def build(args: argparse.Namespace) -> int:
             emit_result({"status": "failed", "phase": "rocketsim_dependency",
                          "error": message, "build_attempt_id": attempt_id,
                          "revision": revision})
-            print(f"[GAME BUILD] RocketSim dependency failed: {message}",
+            safe_print(f"[GAME BUILD] RocketSim dependency failed: {message}",
                   file=sys.stderr, flush=True)
             return 2
         progress.subphase_end(
@@ -2539,7 +2702,7 @@ def build(args: argparse.Namespace) -> int:
             emit_result({"status": "failed", "phase": "rl_physics_target",
                          "error": message, "build_attempt_id": attempt_id,
                          "revision": revision})
-            print(f"[GAME BUILD] RL physics target failed: {message}",
+            safe_print(f"[GAME BUILD] RL physics target failed: {message}",
                   file=sys.stderr, flush=True)
             return 2
         progress.subphase_end(
@@ -2588,7 +2751,7 @@ def build(args: argparse.Namespace) -> int:
             emit_result({"status": "failed", "phase": "rocketgpu_dependency",
                          "error": message, "build_attempt_id": attempt_id,
                          "revision": revision})
-            print(f"[GAME BUILD] RocketGPU dependency failed: {message}",
+            safe_print(f"[GAME BUILD] RocketGPU dependency failed: {message}",
                   file=sys.stderr, flush=True)
             return 2
         progress.subphase_end(
@@ -2629,7 +2792,7 @@ def build(args: argparse.Namespace) -> int:
         emit_result({"status": "failed", "phase": "rl_rocketgpu_target",
                      "error": message, "build_attempt_id": attempt_id,
                      "revision": revision})
-        print(f"[GAME BUILD] RL RocketGPU target failed: {message}",
+        safe_print(f"[GAME BUILD] RL RocketGPU target failed: {message}",
               file=sys.stderr, flush=True)
         return 2
     progress.subphase_end(
@@ -2671,7 +2834,7 @@ def build(args: argparse.Namespace) -> int:
         progress.log(
             f"[BUILD PRESSURE] host saturated ({job_resource.get('reason')}); "
             f"using aggressive memory-aware jobs={jobs}")
-    print(f"[GAME BUILD] revision={revision} sources={len(sources)} "
+    safe_print(f"[GAME BUILD] revision={revision} sources={len(sources)} "
           f"jobs={jobs} priority={args.priority} cache={object_cache_rel} "
           f"seeded={seeded} policy={job_resource.get('mode')} "
           f"cpu={job_resource.get('cpu_percent')} "
@@ -2693,6 +2856,17 @@ def build(args: argparse.Namespace) -> int:
         return str(path).replace("\\", "/")
 
     changed_header_paths: dict[str, str] = {}
+    header_hashes = {
+        _dependency_cache_key(str(item["path"])): str(item["sha256"])
+        for item in manifest.get("headers", [])
+    }
+    header_token_cache: dict[str, str] = {}
+
+    def object_inputs_current(obj: Path, dep: Path) -> bool:
+        return object_header_identity_matches(
+            obj, header_input_signature(parse_depfile(dep), header_hashes,
+                                        header_token_cache))
+
     if change_report:
         for path in ((change_report.get("changed_headers") or []) +
                      (change_report.get("added_headers") or [])):
@@ -2816,6 +2990,10 @@ def build(args: argparse.Namespace) -> int:
          started_utc, started_elapsed_ms, diagnostics, object_path) = result
         if status == "skipped":
             return status
+        if status == "compiled":
+            obj = Path(object_path)
+            write_object_header_identity(obj, obj.with_suffix(".d"),
+                                         header_hashes, header_token_cache)
         progress.record(status, item["path"], elapsed_ms, output,
                         queue_wait_ms=queue_wait_ms,
                         started_utc=started_utc,
@@ -3051,6 +3229,12 @@ def build(args: argparse.Namespace) -> int:
             is_stale = args.force or dep_tokens is None
             stale_reason = ("forced rebuild" if args.force else
                             "missing or invalid dependency file" if dep_tokens is None else "")
+            if not is_stale:
+                signature = header_input_signature(
+                    dep_tokens, header_hashes, header_token_cache)
+                if not object_header_identity_matches(obj, signature):
+                    is_stale = True
+                    stale_reason = "missing or changed header input identity"
             if not is_stale:
                 try:
                     object_stat = os.stat(obj)
@@ -3293,7 +3477,7 @@ def build(args: argparse.Namespace) -> int:
                      "object_scan_seconds": scan_seconds,
                      "total_seconds": total_seconds,
                      "worker_total_seconds": worker_seconds})
-        print(f"[GAME BUILD] no_op generation={generation} "
+        safe_print(f"[GAME BUILD] no_op generation={generation} "
               f"revision={revision} skipped={skipped} "
               f"scan={scan_seconds}s worker={worker_seconds}s "
               f"total={total_seconds}s", flush=True)
@@ -3378,7 +3562,8 @@ def build(args: argparse.Namespace) -> int:
         # Keep the fast source-only cache-marker path: these directly changed
         # TUs can be validated before reusing the unchanged object set.
         to_build = [entry for entry in changed_entries
-                    if args.force or dep_is_stale(
+                    if args.force or not object_inputs_current(entry[1], entry[2])
+                    or dep_is_stale(
                         entry[1], entry[2],
                         use_pch=source_uses_pch(entry[0]["path"], args.pch))]
         progress.set_phase("changed_source_preflight",
@@ -3416,7 +3601,7 @@ def build(args: argparse.Namespace) -> int:
                          "build_attempt_id": attempt_id,
                          "revision": revision,
                          "paths": [failure["path"]]})
-            print(message, file=sys.stderr, flush=True)
+            safe_print(message, file=sys.stderr, flush=True)
             return 1
         stop_event.clear()
     # Mixed source/header changes must discover header dependents before
@@ -3643,7 +3828,7 @@ def build(args: argparse.Namespace) -> int:
             emit_result({"status": "failed", "phase": "vendor_compile",
                          "error": message, "build_attempt_id": attempt_id,
                          "revision": revision})
-            print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
+            safe_print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
             return 1
         vendor_compile_seconds = round(time.monotonic() - vendor_started, 3)
     if glad_object.is_file():
@@ -3688,7 +3873,7 @@ def build(args: argparse.Namespace) -> int:
         emit_result({"status": "failed", "phase": "compile", "error": message,
                      "build_attempt_id": attempt_id, "revision": revision,
                      "paths": [failure["path"] for failure in failures[:args.max_errors]]})
-        print(message, file=sys.stderr, flush=True)
+        safe_print(message, file=sys.stderr, flush=True)
         return 1
 
     link_verify_started = progress.subphase_start("link.input_verify")
@@ -3782,7 +3967,7 @@ def build(args: argparse.Namespace) -> int:
                            link_seconds=link_seconds)
         emit_result({"status": "failed", "phase": "link", "error": message,
                      "build_attempt_id": attempt_id, "revision": revision})
-        print(f"[GAME BUILD] {message}; see {progress.log_path}",
+        safe_print(f"[GAME BUILD] {message}; see {progress.log_path}",
               file=sys.stderr, flush=True)
         return link_result.returncode or 1
 
@@ -3809,7 +3994,7 @@ def build(args: argparse.Namespace) -> int:
         emit_result({"status": "failed", "phase": "coherence_validation",
                      "error": message, "build_attempt_id": attempt_id,
                      "revision": revision, "paths": final_errors[:20]})
-        print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
+        safe_print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
         return 2
 
     live_drift = live_source_drift(
@@ -3842,7 +4027,7 @@ def build(args: argparse.Namespace) -> int:
                            link_seconds=link_seconds)
         emit_result({"status": "failed", "phase": "publish", "error": message,
                      "build_attempt_id": attempt_id, "revision": revision})
-        print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
+        safe_print(f"[GAME BUILD] {message}", file=sys.stderr, flush=True)
         return 1
     progress.subphase_end("publish.rename_and_hash", publish_hash_started,
                           outcome="ok", dll_size_bytes=dll_path.stat().st_size)
@@ -3853,6 +4038,8 @@ def build(args: argparse.Namespace) -> int:
     current = {
         "status": "ok",
         "no_op": False,
+        "build_attempt_id": attempt_id,
+        "request_ids": list(attempt_context.get("request_ids") or []),
         "abi_version": ABI_VERSION,
         "generation": generation,
         "revision": revision,
@@ -3994,18 +4181,18 @@ def build(args: argparse.Namespace) -> int:
                  "total_seconds": total_seconds,
                  "worker_total_seconds": worker_seconds,
                  "pending_after_generation": len(live_drift)})
-    print(f"[GAME BUILD] generation={generation} revision={revision} "
+    safe_print(f"[GAME BUILD] generation={generation} revision={revision} "
           f"compiled={current['compiled']} skipped={current['skipped']} "
           f"compile={compile_seconds}s link={link_seconds}s total={total_seconds}s "
           f"worker={worker_seconds}s dll={current['dll']}", flush=True)
     if live_drift:
-        print(f"[GAME BUILD] published from snapshot; {len(live_drift)} live "
+        safe_print(f"[GAME BUILD] published from snapshot; {len(live_drift)} live "
               f"source(s) queued for the next batch: "
               + ", ".join(item["path"] for item in live_drift[:5]), flush=True)
     for entry in current["slowest_compiles"][:5]:
-        print(f"[GAME BUILD] slow {entry['seconds']:.2f}s {entry['path']}", flush=True)
+        safe_print(f"[GAME BUILD] slow {entry['seconds']:.2f}s {entry['path']}", flush=True)
     if change_report is not None:
-        print(f"[GAME BUILD] change {change_report.get('old_revision')} -> "
+        safe_print(f"[GAME BUILD] change {change_report.get('old_revision')} -> "
               f"{change_report.get('new_revision')} "
               f"added={len(change_report.get('added', []))} "
               f"removed={len(change_report.get('removed', []))} "
@@ -4049,7 +4236,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return build(args)
     except OSError as error:
-        print(f"[GAME BUILD] {error}", file=sys.stderr)
+        safe_print(f"[GAME BUILD] {error}", file=sys.stderr)
         return 4
 
 

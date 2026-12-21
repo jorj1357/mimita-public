@@ -17,6 +17,7 @@ from pathlib import Path
 
 from devscripts.build_cache import prune_object_caches, remove_tree
 from devscripts.build_scheduler import acquire as acquire_build_slot
+from devscripts.dev_loop.build_stop import watch_build_process
 from devscripts.dev_loop.build_resource_sampler import BuildResourceSampler
 from devscripts.dev_loop.build_postmortem import build_postmortem
 from devscripts.source_manifest import build_manifest, diff_manifests, validate
@@ -1315,7 +1316,7 @@ def _terminal_attempt_failure_after_timeout(attempt_id: str,
 
 def _run_checked(root: Path, command: list[str], on_output,
                  timeout: float | None = None,
-                 terminal_failure_attempt: tuple[Path, str] | None = None) -> int:
+                 terminal_failure_attempt: tuple[Path, str] | None = None, stop_event=None) -> int:
     startupinfo = None
     creationflags = 0
     if os.name == "nt":
@@ -1335,7 +1336,9 @@ def _run_checked(root: Path, command: list[str], on_output,
         creationflags=creationflags,
         startupinfo=startupinfo,
         close_fds=os.name == "nt",
+        start_new_session=os.name != "nt",
     )
+    stop_done, stop_thread = watch_build_process(process, stop_event)
     timed_out = threading.Event()
     terminal_failure_stopped = threading.Event()
     monitor_stop = threading.Event()
@@ -1397,18 +1400,82 @@ def _run_checked(root: Path, command: list[str], on_output,
         timer = threading.Timer(timeout, kill_on_timeout)
         timer.daemon = True
         timer.start()
+    # Drain the worker pipe unconditionally. A slow output consumer must never
+    # fill the pipe and stall the worker's result recording. Non-terminal lines
+    # may be dropped when the bounded consumer queue is full; terminal result
+    # lines are preserved by evicting older queued output.
+    output_queue: queue.Queue[tuple[str, bool]] = queue.Queue(maxsize=256)
+    reader_done = threading.Event()
+    dropped_lock = threading.Lock()
+    dropped_output = [0]
+
+    def offer_output(line: str) -> None:
+        critical = line.startswith(("[GAME_RESULT] ", "[GAME_ERROR] "))
+        while True:
+            try:
+                output_queue.put_nowait((line, critical))
+                return
+            except queue.Full:
+                if critical:
+                    try:
+                        output_queue.get_nowait()
+                        output_queue.task_done()
+                        with dropped_lock:
+                            dropped_output[0] += 1
+                        continue
+                    except queue.Empty:
+                        pass
+                with dropped_lock:
+                    dropped_output[0] += 1
+                return
+
+    def read_worker_output() -> None:
+        try:
+            stream = process.stdout
+            if stream is None:
+                return
+            for line in stream:
+                offer_output(line.rstrip())
+        except (OSError, ValueError):
+            pass
+        finally:
+            reader_done.set()
+
+    reader = threading.Thread(
+        target=read_worker_output, name="game-build-output-reader", daemon=True)
+    reader.start()
     try:
-        assert process.stdout is not None
-        for line in process.stdout:
-            if on_output:
-                on_output(line.rstrip())
+        while True:
+            try:
+                line, _critical = output_queue.get(timeout=0.1)
+            except queue.Empty:
+                if reader_done.is_set() and output_queue.empty():
+                    break
+                continue
+            try:
+                if on_output:
+                    try:
+                        on_output(line)
+                    except Exception:
+                        # Output handling is telemetry; never lose the build result.
+                        pass
+            finally:
+                output_queue.task_done()
         code = process.wait()
     finally:
+        stop_done.set()
+        if stop_thread is not None:
+            stop_thread.join(timeout=6.0)
+        reader.join(timeout=2.0)
+        if process.stdout is not None and not reader.is_alive():
+            process.stdout.close()
         monitor_stop.set()
         if monitor is not None:
             monitor.join(timeout=1.25)
         if timer is not None:
             timer.cancel()
+    if stop_event is not None and stop_event.is_set():
+        return 126
     if timed_out.is_set():
         return 124
     if terminal_failure_stopped.is_set():
@@ -1419,7 +1486,7 @@ def _run_checked(root: Path, command: list[str], on_output,
 def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                     source_generation: int = 0, on_output=None,
                     attempt_id: str | None = None,
-                    build_metadata: dict | None = None) -> dict:
+                    build_metadata: dict | None = None, stop_event=None) -> dict:
     """Snapshot, validate, build, and publish one whole-game generation."""
     root = Path(root)
     attempt_id = attempt_id or f"game-dll-{uuid.uuid4().hex[:16]}"
@@ -1444,6 +1511,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     progress = {
         "status": "preparing", "phase": "codegen_check",
         "build_attempt_id": attempt_id,
+        "request_ids": list(request_ids),
         "attempt_timeout_seconds": attempt_timeout,
         "source_generation": source_generation,
         "build_mode": str(mode).lower(),
@@ -1468,6 +1536,8 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         return remaining_attempt_seconds() <= 0.0
 
     def check_attempt_budget(phase: str) -> None:
+        if stop_event is not None and stop_event.is_set():
+            raise RuntimeError("human_request_stop")
         if attempt_deadline_expired():
             raise _BuildAttemptDeadlineExceeded(
                 f"whole DLL build attempt exceeded {attempt_timeout:.0f}s "
@@ -1582,7 +1652,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             result = 124
         else:
             result = _run_checked(root, command, report_output,
-                                  timeout=effective_timeout)
+                                  timeout=effective_timeout, stop_event=stop_event)
         set_stage(name, "completed" if result == 0 else "failed",
                   duration_ms=round((time.monotonic() - started) * 1000, 3),
                   exit_code=result,
@@ -1590,9 +1660,13 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         return result
 
     def fail_attempt(error: str, **fields) -> dict:
+        if stop_event is not None and stop_event.is_set():
+            error = "Human requested build stop"
+            fields.update(cancelled=True, failed_phase="human_request_stop")
         completed_utc = _utc_now()
         elapsed = round(time.monotonic() - attempt_started, 3)
-        progress.update({"status": "failed", "phase": "failed",
+        progress.update({"status": "cancelled" if fields.get("cancelled") else "failed",
+                         "phase": "cancelled" if fields.get("cancelled") else "failed",
                          "error": error, "updated_utc": completed_utc,
                          "elapsed_s": elapsed})
         _write_json(progress_path, progress)
@@ -2113,6 +2187,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         raise RuntimeError("build context path resolves outside the repository") from error
     _write_json(context_path, {
         "build_attempt_id": attempt_id,
+        "request_ids": list(request_ids),
         "source_generation": source_generation,
         "build_mode": str(mode).lower(),
         "started_utc": attempt_started_utc,
@@ -2235,7 +2310,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             timed_out_phase="worker_start")
     try:
         return_code = _run_checked(root, command, report_output,
-                                   timeout=effective_build_timeout,
+                                   timeout=effective_build_timeout, stop_event=stop_event,
                                    terminal_failure_attempt=(
                                        last_attempt_path, attempt_id))
     finally:
@@ -2248,6 +2323,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     current = _read_json(output_root / "current.json")
     last_attempt = _read_json(last_attempt_path)
     attempt_records = (str(last_attempt.get("build_attempt_id") or "") == attempt_id)
+    cancelled = stop_event is not None and stop_event.is_set()
     worker_timed_out = return_code == 124
     terminal_worker_failure = return_code == 125
     if (terminal_worker_failure and
@@ -2271,7 +2347,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         set_stage("worker_supervised", "failed", reason="timeout",
                   timeout_seconds=effective_build_timeout,
                   attempt_timeout_seconds=attempt_timeout)
-    success = (return_code == 0 and str(current.get("status", "")) == "ok"
+    success = (not cancelled and return_code == 0 and str(current.get("status", "")) == "ok"
                and str(current.get("revision", "")) == revision)
     no_op = bool(success and attempt_records and last_attempt.get("no_op"))
     failed_phase = str(last_attempt.get("failed_phase")
@@ -2294,6 +2370,10 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     elif not success and not worker_error and worker_tail:
         worker_error = worker_tail
         worker_errors = [worker_tail]
+    if cancelled:
+        failed_phase = "human_request_stop"
+        worker_error = "Human requested build stop"
+        worker_errors = [worker_error]
     elapsed = round(time.monotonic() - attempt_started, 3)
     driver_file_events = []
     try:
@@ -2422,8 +2502,11 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     }
     summary["end_to_end"] = _end_to_end_timing(summary)
     _write_json(summary_path, summary)
-    progress["status"] = "no_op" if no_op else ("published" if success else "failed")
-    progress["phase"] = "done" if success else "failed"
+    summary["cancelled"] = cancelled
+    if cancelled:
+        _write_json(summary_path, summary)
+    progress["status"] = "cancelled" if cancelled else ("no_op" if no_op else ("published" if success else "failed"))
+    progress["phase"] = "cancelled" if cancelled else ("done" if success else "failed")
     progress["updated_utc"] = _utc_now()
     progress["elapsed_s"] = elapsed
     progress["build_attempt_id"] = attempt_id
@@ -2449,6 +2532,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             "error": worker_error or current.get("error")
             or f"game build failed with exit code {return_code}",
             "failed_phase": failed_phase,
+            "cancelled": cancelled,
             "errors": worker_errors[:20],
             "revision": revision,
             "request_ids": request_ids,
@@ -2496,14 +2580,19 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     }
 
 
+def new_attempt_id() -> str:
+    stamp = datetime.now(timezone.utc)
+    return (f"game-dll-{stamp:%Y%m%dT%H%M%S%fZ}-"
+            f"{uuid.uuid4().hex[:6]}")
+
+
 def run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                    source_generation: int = 0, on_output=None,
-                   build_metadata: dict | None = None) -> dict:
+                   build_metadata: dict | None = None,
+                   attempt_id: str | None = None, stop_event=None) -> dict:
     """Snapshot, validate, build, and publish one whole-game generation."""
     root = Path(root)
-    stamp = datetime.now(timezone.utc)
-    attempt_id = (f"game-dll-{stamp:%Y%m%dT%H%M%S%fZ}-"
-                  f"{uuid.uuid4().hex[:6]}")
+    attempt_id = str(attempt_id or "").strip() or new_attempt_id()
 
     started_utc = _utc_now()
     started = time.monotonic()
@@ -2517,7 +2606,7 @@ def run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     result = None
     try:
         result = _run_game_build(root, request_ids, mode, source_generation,
-                                 on_output, attempt_id, build_metadata)
+                                 on_output, attempt_id, build_metadata, stop_event)
     except Exception as error:  # noqa: BLE001 - convert to a durable failed attempt
         completed_utc = _utc_now()
         elapsed = round(time.monotonic() - started, 3)
@@ -2564,7 +2653,8 @@ def run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             pass
         result = {
             "success": False, "error": message,
-            "failed_phase": "harness_exception", "no_op": False,
+            "cancelled": bool(stop_event is not None and stop_event.is_set()),
+            "failed_phase": "human_request_stop" if stop_event is not None and stop_event.is_set() else "harness_exception", "no_op": False,
             "errors": [message],
             "request_ids": request_ids,
             "request_lifecycle": (build_metadata or {}).get(
