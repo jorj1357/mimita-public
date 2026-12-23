@@ -28,6 +28,7 @@
 #include "entities/player.h"
 #include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
+#include "motion/motion-policy.h"
 #include "config/camera-config.h"
 #include "world/world.h"
 #include "config.h"
@@ -73,6 +74,7 @@ static InputState inputStateFromFrame(const InputFrame& frame)
     state.freezeHeld = frame.freezeHeld;
     state.freezePressed = frame.freezePressed;
     state.sprintHeld = frame.sprintHeld;
+    state.crouchHeld = frame.crouchHeld;
     state.fisterTogglePressed = frame.fisterTogglePressed;
     state.fisterFistHeld = frame.fisterFistHeld;
     state.fisterParryHeld = frame.fisterParryHeld;
@@ -202,6 +204,9 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
     // Networking, map loading, and the spawn handshake continue in engineTickNet.
     auto& mpContext = MP_CONTEXT;
     auto& ragdoll = RagdollModeSystem::instance();
+    // R-ANIM-LUA-02: an active procedural policy enables the existing hybrid
+    // look-driven ragdoll body without mutating aimbody.json.
+    ragdoll.setProceduralRagdoll(LuauMotionPolicy::proceduralRagdollActive());
     { MIMITA_PERF_SCOPE("Simulation::Readiness");
       if (mpContext.active &&
           !MimitaNet::mpLocalGameplaySimulationReady(mpContext, *sim.player))
@@ -435,7 +440,7 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
             const bool headCameraMode =
                 CamConfig::instance().effectiveData().orientationMode == "head_world";
             if ((AimBodyConfig::instance().bodyPhysicsMode() || headCameraMode ||
-                 seatedArmRagdoll) &&
+                 seatedArmRagdoll || ragdoll.proceduralRagdoll()) &&
                 (!sim.player->usesMeleeAuthoredPose() || seatedArmRagdoll ||
                  headCameraMode)) {
                 MIMITA_PERF_SCOPE("SeatedAimBodyUpdate");
@@ -548,7 +553,7 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
             const bool headCameraMode =
                 CamConfig::instance().effectiveData().orientationMode == "head_world";
             if ((AimBodyConfig::instance().bodyPhysicsMode() ||
-                 headCameraMode || armRagdoll) &&
+                 headCameraMode || armRagdoll || ragdoll.proceduralRagdoll()) &&
                 (!sim.player->usesMeleeAuthoredPose() || armRagdoll ||
                  headCameraMode)) {
                 MIMITA_PERF_SCOPE("AimBodyUpdate");

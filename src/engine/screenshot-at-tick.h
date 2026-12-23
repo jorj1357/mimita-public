@@ -13,6 +13,11 @@ namespace mimita::game {
 // tick < 0 means "the next rendered frame". name is sanitized by the sink.
 void requestScreenshotAtTick(long long tick, const std::string& name);
 
+// Queue a framebuffer capture written directly to relativePath (.png or .bmp)
+// under logs/, with a sidecar JSON next to it. Replaces desktop BitBlt capture.
+bool requestScreenshotToPath(const std::string& relativePath,
+                             const std::string& name);
+
 // Called from engineTickRenderFrame after the UI pass and before swap.
 void capturePendingScreenshotAtRender();
 

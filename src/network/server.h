@@ -816,6 +816,10 @@ struct ServerNpc
     uint32_t entityId = 0;
     std::string name;
     std::string avatarName;
+    // R-ANIM-EDITOR-CLIP-01: index into the authoritative map npc_presets for
+    // this NPC's template binding (255 = none). Replicated so clients resolve
+    // the assigned animation clip through the same map config.
+    uint8_t npcPresetIndex = 255;
     glm::vec3 pos{0.0f};
     glm::vec3 vel{0.0f};
     glm::vec3 aim{1.0f, 0.0f, 0.0f};  // planar facing (n.currentFacing) replicated so clients orient the NPC muzzle like players

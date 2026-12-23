@@ -2519,10 +2519,10 @@ def build(args: argparse.Namespace) -> int:
                            resource=job_resource)
         return 2
     if job_resource.get("critical") and args.priority not in (
-            "below_normal", "idle"):
-        # Only extreme pressure lowers priority. Busy CPU alone is expected
-        # during a build; keep the build aggressive and quick.
-        args.priority = "below_normal"
+            "normal", "below_normal", "idle"):
+        # Only extreme pressure lowers high/realtime priority; an explicit
+        # normal build priority is preserved.
+        args.priority = "normal"
         worker_priority = set_process_priority(args.priority)
         compiler_creationflags = build_tool_creation_flags(args.priority)
     common_flags = [

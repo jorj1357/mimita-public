@@ -181,9 +181,34 @@ void handleGameInputScroll(double xOffset, double yOffset, int mods) {
     // UI consumes the wheel during its next draw. Keep the editor camera still
     // while the pointer is over a UI region, including a panel's children.
     GLFWwindow* window = gRenderer ? gRenderer->window : nullptr;
+    const bool scrollHovered =
+        UiInputOwnership::instance().scrollRegionHovered(window);
+    const bool uiHovered =
+        !UiInputOwnership::instance().pointerOwner(window).empty();
+    if (MapEditor::instance().active() && yOffset != 0.0) {
+        double cursorX = 0.0, cursorY = 0.0;
+        if (window) InputRouter::cursorPos(window, &cursorX, &cursorY);
+        const std::string owner = UiInputOwnership::instance().pointerOwner(window);
+        const bool captured = UiInputOwnership::instance().pointerCaptured(window);
+        const char* route = scrollHovered ? "ui_scroll" : captured ? "pointer_capture_or_ui"
+            : uiHovered ? "ui" : MapEditor::instance().wantsTextInput() ? "text_focus"
+            : "editor_camera";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "ui.scroll.route", "R-GUI-SCROLL-OWNERSHIP-01",
+            "map editor wheel input routing decision", 0,
+            {{"delta", yOffset}, {"owner", owner}, {"scroll_hovered", scrollHovered},
+             {"pointer_captured", captured}, {"window_cursor", {cursorX, cursorY}},
+             {"route", route}}, __FILE__, __LINE__, __FUNCTION__);
+    }
     UISys::gScrollYOffset = !MapEditor::instance().active() ||
-        UiInputOwnership::instance().scrollRegionHovered(window) ? yOffset : 0.0;
+        scrollHovered ? yOffset : 0.0;
     if (UiInputOwnership::instance().pointerCaptured(window)) return;
+    if (scrollHovered) return;
+    if (yOffset != 0.0 && MapEditor::instance().active() && uiHovered) {
+        UISys::gScrollYOffset = 0.0;
+        return;
+    }
     if (yOffset != 0.0 && MapEditor::instance().active() &&
         !MapEditor::instance().wantsTextInput()) {
         MapEditor::instance().handleScroll(yOffset);

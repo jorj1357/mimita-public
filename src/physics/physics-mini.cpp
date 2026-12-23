@@ -29,6 +29,7 @@
 #include "debug/structured-log.h"
 
 #include "physics/physics-mini.h"
+#include "motion/motion-policy.h"
 #include "physics/movement/physics-gravity.h"
 #include "physics/movement/physics-walk.h"
 #include "physics/movement/physics-jump.h"
@@ -213,7 +214,8 @@ static void physicsMainUpdate_Internal(
     { MIMITA_PERF_SCOPE("Physics::Config");
       movementConfig = overrideConfig
           ? applyRuntimeMovementTuning(*overrideConfig)
-          : makeCurrentRuntimeMovementConfig(); }
+          : makeCurrentRuntimeMovementConfig();
+      LuauMotionPolicy::applyMovementOverlay(movementConfig); }
     gPhysicsStageCost.configMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - configStart).count();
     dt = movementClampStepDelta(dt, movementConfig);
@@ -559,6 +561,15 @@ static void physicsMainUpdate_Internal(
       updateVisualFacingFromCamera(p, camForward, dt); }
     gPhysicsStageCost.facingMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - facingStart).count();
+
+    {
+        const glm::vec3 inputWorld(wishMoveXY.x, wishMoveXY.y, 0.0f);
+        LuauMotionPolicy::maybeEmitMovementSample(
+            p.isNpcActor ? p.username : std::string("local_player"),
+            p.isNpcActor, mimita::game::playerPtr() == &p,
+            p.movementSimulationTick, p.ground.onGround,
+            inputWorld.x, inputWorld.y, p.vel, p.pos);
+    }
 
     gPhysicsStageCost.animationUpdated = updateAnimation;
     if (updateAnimation) {

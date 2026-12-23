@@ -45,6 +45,7 @@
 #include "perf/perf.h"
 #include "persistence/persistence-rewards.h"
 #include "network/community-server-config.h"
+#include "motion/motion-policy.h"
 #include "gamemode/gamemode.h"
 #include "gamemode/match-roles.h"
 #include "gamemode/map-config.h"
@@ -3475,7 +3476,8 @@ void serverSendLuauSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
         "luau.snapshot.sent",
         snapshotKind == LUAU_SNAPSHOT_KIND_CLIENT_PROJECT
             ? "client_project"
-            : "interactions",
+            : snapshotKind == LuauMotionPolicy::kLuauMotionSnapshotKind
+                ? "motion_policy" : "interactions",
         "luau snapshot queued", tick,
         nlohmann::json{{"kind", static_cast<int>(snapshotKind)},
                        {"player", player.id},
@@ -3520,6 +3522,13 @@ void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
         serverSendLuauSnapshotToPlayer(sock, player,
                                        WorldLabels::kSnapshotKind, worldLabelJson,
                                        worldLabelRevision, tick, totalPacketsOut);
+    std::string motionJson;
+    std::uint64_t motionRevision = 0;
+    if (LuauMotionPolicy::snapshotJson(motionJson, motionRevision))
+        serverSendLuauSnapshotToPlayer(sock, player,
+                                       LuauMotionPolicy::kLuauMotionSnapshotKind,
+                                       motionJson, motionRevision, tick,
+                                       totalPacketsOut);
 }
 
 // Called from the publish phase every tick: broadcast snapshot changes the
@@ -3556,6 +3565,15 @@ void serverTickLuauSnapshots(
             serverSendLuauSnapshotToPlayer(
                 sock, kv.second, WorldLabels::kSnapshotKind, worldLabelJson,
                 worldLabelRevision, tick, totalPacketsOut);
+    }
+    std::string motionJson;
+    std::uint64_t motionRevision = 0;
+    if (LuauMotionPolicy::takeChanged(motionJson, motionRevision))
+    {
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, LuauMotionPolicy::kLuauMotionSnapshotKind,
+                motionJson, motionRevision, tick, totalPacketsOut);
     }
 }
 

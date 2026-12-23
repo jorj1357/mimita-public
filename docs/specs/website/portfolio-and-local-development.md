@@ -1,0 +1,112 @@
+# Portfolio and local website development
+
+## Intent
+
+Present Tyler Ali’s work through a minimal, responsive portfolio with interactive
+illustrations. Make local website development startable with one portable command.
+
+## Existing owners and behavior
+
+`website/src/pages/Portfolio.jsx` owns the portfolio at `/jorj1357/portfolio`.
+`Socials-jorj.jsx` owns the artist page. `Home.jsx` owns homepage content.
+`website/index.html` contains the server-delivered Random Web Game verification
+link. Keep that link available in HTML while showing the interactive component
+only on the homepage. Vite owns frontend serving and proxies API requests to port
+3002. The SSH tunnel supplies that port when remote API access is wanted.
+
+## Local launch contract
+
+`python website/run-dev.py` starts Vite and an optional SSH tunnel, then opens the
+local page once Vite responds. Use Python’s standard library and installed Node,
+npm and OpenSSH tools. Install dependencies with `npm ci` when absent. Expose
+options for the SSH destination, port, disabling the tunnel and disabling the
+browser. Stop only child processes started by the launcher on exit. Report missing
+tools, occupied ports, or failed child startup clearly. The no-tunnel option does
+not provide a local API by itself.
+
+## Portfolio contract
+
+Identify Tyler Ali and the Jorj1357 connection. Show C++, networking, real-time
+physics and collisions, interface design, 3D art, music and sound effects. Explain
+AI-assisted implementation, ongoing learning, and the current sub-second C++
+iteration goal without claiming it is achieved. Sound previews require a user
+action and offer a mute/stop control. Illustrations are conceptual and responsive.
+
+## Acceptance
+
+- The artist page links to the portfolio and the portfolio links back.
+- The random-game component is visible only at `/` during navigation. The raw HTML
+  retains its verification link.
+- The launcher supports Windows, macOS and Linux with the listed prerequisites.
+- Frontend build and tests pass. Verify the launcher help and local no-tunnel path.
+
+## Decision log
+
+- 2026-12-23, plain typography request. Use Times New Roman throughout the
+  portfolio and remove decorative outlines, borders and shadows. Keep editable
+  visual settings at the top of the portfolio stylesheet and retain native
+  keyboard focus indicators. Vite updates the local preview when CSS is saved.
+
+- 2026-12-23, portfolio project and history request. Lead with the C++ game and
+  systems role, a short muted looping gameplay slot, and contact links. Show
+  expandable skills, MiMITA and Rocket League simulation projects, working style
+  and support areas. Put the longer Jorj1357 timeline on a separate linked page.
+  Use dated, qualified evidence and source links for public metric snapshots.
+  Keep uncertain years approximate and personal relationship details private.
+
+- 2026-12-23, portfolio follow-up. Use a replaceable video placeholder so the
+  creator can record the final footage. The first screen should identify the
+  C++ game/engine role and show a visual. Keep optional proof details, simple
+  sound controls and a clearly playful cookie dialog available on click.
+  Show recorded run evidence without inventing a first-proof timestamp.
+
+- 2026-12-23, interactive portfolio answers. Target C++ game and engine roles.
+  Lead with a short visual of the user's work, using a stepped 24 fps presentation
+  and the existing half-brightness wall. Keep the main reading path under 15
+  seconds as a design target. Put proof dates, attempts and outcomes behind
+  optional interactions. Use a clearly labeled silly cookie message. Render a
+  preview from the actual Badhouse map if no verified gameplay capture is found.
+  Avoid claiming an unverified first-proof date.
+
+- 2026-12-23, portfolio background request. Center all portfolio text and use
+  `assets/textureshq/backroomswall.png` at 50% brightness. Keep text at full
+  brightness. Explore a small stepped animation inspired by old Flash games
+  and collect the user's answers before settling the content hierarchy.
+  Verify the production build includes the background and the centered layout.
+
+- 2026-12-23, portfolio-web visual reference. Use a plain early-web presentation
+  with black background, serif text, red headings, yellow copy and blue links.
+  The previous panel-based design was more elaborate than requested. Keep
+  sound previews and expandable details available through simple controls.
+  Verify the production build and inspect the responsive page.
+
+- 2026-12-23, portfolio-web request. Reuse the existing portfolio and Vite proxy.
+  A platform-specific batch file limits portability, and a separate frontend
+  would duplicate the existing site. Choose a standard-library Python launcher
+  and a homepage-owned React link. Verify with a production build, route checks,
+  and launcher startup checks.
+
+## Portfolio reading and evidence
+
+- Use left-aligned Times New Roman, clear heading levels and horizontal rules.
+  Keep the wall at half brightness. Request crisp text where the browser supports
+  it and preserve keyboard focus indicators.
+- Show contact details in a disclosure. Copy the personal email on request and
+  show confirmation only after copying succeeds. Keep mail opening optional.
+- Use native disclosures for skills and evidence. Link to a separate About
+  page and label page changes. Keep the homepage focused on the role, work and
+  featured projects.
+- Show measured successful DLL build wall times with generation, change notes
+  and phase timings. These measure builds, not time from editing to live
+  activation. Describe replay accuracy using the recorded verification scope.
+- 2026-12-23 decision. Prefer native HTML disclosures and plain CSS so the
+  portfolio stays readable and easy to edit. A custom panel selector was
+  rejected because it obscured the section structure and required extra state.
+  Keep detailed workflows and
+  technical evidence expandable, with personal history on a separate page.
+  Verify the production build and contact interaction behavior.
+
+## Open gaps
+
+SSH access requires a configured destination and authentication. Real audio output
+and visual preference require human review.

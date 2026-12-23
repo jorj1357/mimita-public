@@ -1,0 +1,1080 @@
+{
+  "schema_version": 1,
+  "bomb_sites": [],
+  "bomb": {
+    "plant_seconds": 3.0,
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0
+  },
+  "entities": [
+    {
+      "id": "spawn_player",
+      "name": "Aim Trainer Spawn",
+      "type": "spawnpoint",
+      "position": [
+        0,
+        -12,
+        1.0
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "yaw": 90,
+      "radius": 1,
+      "enabled": true,
+      "visible": true,
+      "tag": "player_spawn"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "floor_main",
+      "name": "Matte Black Floor",
+      "shape": "box",
+      "position": [
+        0,
+        0,
+        -0.1
+      ],
+      "size": [
+        48,
+        48,
+        0.5
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.018,
+        0.018,
+        0.022,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "wall_back",
+      "name": "Back Wall",
+      "shape": "box",
+      "position": [
+        0,
+        24,
+        5
+      ],
+      "size": [
+        48,
+        0.5,
+        10
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.012,
+        0.012,
+        0.015,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "wall_front",
+      "name": "Front Wall",
+      "shape": "box",
+      "position": [
+        0,
+        -24,
+        5
+      ],
+      "size": [
+        48,
+        0.5,
+        10
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.012,
+        0.012,
+        0.015,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "wall_left",
+      "name": "Left Wall",
+      "shape": "box",
+      "position": [
+        -24,
+        0,
+        5
+      ],
+      "size": [
+        0.5,
+        48,
+        10
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.012,
+        0.012,
+        0.015,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "wall_right",
+      "name": "Right Wall",
+      "shape": "box",
+      "position": [
+        24,
+        0,
+        5
+      ],
+      "size": [
+        0.5,
+        48,
+        10
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.012,
+        0.012,
+        0.015,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "ceiling",
+      "name": "Black Ceiling",
+      "shape": "box",
+      "position": [
+        0,
+        0,
+        10.1
+      ],
+      "size": [
+        48,
+        48,
+        0.2
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.006,
+        0.006,
+        0.008,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_landing",
+      "name": "Stair Landing",
+      "shape": "box",
+      "position": [
+        -16,
+        -6,
+        2.2
+      ],
+      "size": [
+        6,
+        4,
+        3.0
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.045,
+        0.045,
+        0.055,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_01",
+      "name": "Stair Step 1",
+      "shape": "box",
+      "position": [
+        -12.75,
+        -6,
+        0.65
+      ],
+      "size": [
+        0.5,
+        4,
+        0.30000000000000004
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_02",
+      "name": "Stair Step 2",
+      "shape": "box",
+      "position": [
+        -12.25,
+        -6,
+        0.8
+      ],
+      "size": [
+        0.5,
+        4,
+        0.6000000000000001
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_03",
+      "name": "Stair Step 3",
+      "shape": "box",
+      "position": [
+        -11.75,
+        -6,
+        0.95
+      ],
+      "size": [
+        0.5,
+        4,
+        0.8999999999999999
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_04",
+      "name": "Stair Step 4",
+      "shape": "box",
+      "position": [
+        -11.25,
+        -6,
+        1.1
+      ],
+      "size": [
+        0.5,
+        4,
+        1.2
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_05",
+      "name": "Stair Step 5",
+      "shape": "box",
+      "position": [
+        -10.75,
+        -6,
+        1.25
+      ],
+      "size": [
+        0.5,
+        4,
+        1.5
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_06",
+      "name": "Stair Step 6",
+      "shape": "box",
+      "position": [
+        -10.25,
+        -6,
+        1.4
+      ],
+      "size": [
+        0.5,
+        4,
+        1.7999999999999998
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_07",
+      "name": "Stair Step 7",
+      "shape": "box",
+      "position": [
+        -9.75,
+        -6,
+        1.55
+      ],
+      "size": [
+        0.5,
+        4,
+        2.1
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_08",
+      "name": "Stair Step 8",
+      "shape": "box",
+      "position": [
+        -9.25,
+        -6,
+        1.7
+      ],
+      "size": [
+        0.5,
+        4,
+        2.4
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_09",
+      "name": "Stair Step 9",
+      "shape": "box",
+      "position": [
+        -8.75,
+        -6,
+        1.8499999999999999
+      ],
+      "size": [
+        0.5,
+        4,
+        2.6999999999999997
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "stair_step_10",
+      "name": "Stair Step 10",
+      "shape": "box",
+      "position": [
+        -8.25,
+        -6,
+        2.0
+      ],
+      "size": [
+        0.5,
+        4,
+        3.0
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.06,
+        0.06,
+        0.07,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    }
+  ],
+  "environment": {
+    "present": true,
+    "daynight_enabled": false,
+    "ambient_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ambient_intensity": 1.25,
+    "fog_enabled": true,
+    "fog_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "fog_start_m": 25.0,
+    "fog_end_m": 80.0,
+    "fog_density": 0.015,
+    "fog_density_mode": false,
+    "rain_enabled": false,
+    "skybox_enabled": false,
+    "skybox_folder": "blue",
+    "start_hour": 12.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "night_intensity": 0.5
+  }
+}

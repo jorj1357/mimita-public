@@ -11,6 +11,7 @@
 #include "physics/movement/movement-step.h"
 #include "physics/config.h"
 #include "debug/structured-log.h"
+#include "motion/motion-policy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1811,10 +1812,25 @@ static MovementStepResult applyPostCollisionMovementInternal(
         updateDashMomentumProtectionForWalk(state, command);
     }
 
+    // Luau-authored policy crouch speed (metres/second). Applied in the shared
+    // kernel so client prediction and server authority use the same value.
+    MovementConfig walkConfig = config;
+    if (command.crouchHeld)
+    {
+        const float crouchSpeed = LuauMotionPolicy::crouchSpeedOverride();
+        if (crouchSpeed > 0.0f)
+        {
+            walkConfig.groundSpeed = std::min(walkConfig.groundSpeed, crouchSpeed);
+            if (walkConfig.sourceMaxSpeed > 0.0f)
+                walkConfig.sourceMaxSpeed =
+                    std::min(walkConfig.sourceMaxSpeed, crouchSpeed);
+        }
+    }
+
     if (sourceMode) {
         // Source step runs every tick (friction always applies on the ground,
         // input never overwrites velocity).
-        applyBasicWalk(state, command, config, dt);
+        applyBasicWalk(state, command, walkConfig, dt);
     } else {
         const bool walkingMayOverwriteDash =
             !specialMovementEnabled ||
@@ -1822,7 +1838,7 @@ static MovementStepResult applyPostCollisionMovementInternal(
         if (command.movementDirectionPressed &&
             state.dash.frictionOverride >= 1.0f &&
             walkingMayOverwriteDash) {
-            applyBasicWalk(state, command, config, dt);
+            applyBasicWalk(state, command, walkConfig, dt);
         }
     }
 

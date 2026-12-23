@@ -9,6 +9,8 @@
 */
 
 #include <cstdio>
+#include <cmath>
+#include "camera.h"
 #include <string>
 #include <vector>
 #include "devtools/terminal.h"
@@ -22,6 +24,32 @@
 
 void registerCameraCommands()
 {
+    // R-MOUSE-SENS-01: use the same multiplier as mouse look and player settings.
+    Terminal::instance().registerCommand({
+        "sensitivity", "Set mouse look sensitivity multiplier", "sensitivity [number]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[SENSITIVITY] " + std::to_string(CAMERA_SENS));
+                return;
+            }
+            float value = 0.0f;
+            try {
+                size_t consumed = 0;
+                value = std::stof(args[0], &consumed);
+                if (args.size() != 1 || consumed != args[0].size() ||
+                    !std::isfinite(value) || value < 0.0f)
+                    throw std::invalid_argument("invalid sensitivity");
+            } catch (const std::exception&) {
+                Terminal::instance().addLog("[ERROR] Usage: sensitivity <non-negative number>");
+                return;
+            }
+            GetPlayerSettings().sensitivity = value;
+            CAMERA_SENS = value;
+            SavePlayerSettings();
+            Terminal::instance().addLog("[SENSITIVITY] " + std::to_string(value));
+        },
+        "2026-12-22", CommandCategory::UI
+    });
     Terminal::instance().registerCommand({
         "freecamav", "Enable or disable avatar-creator preview free look", "freecamav [0|1]",
         [](const std::vector<std::string>& args) {

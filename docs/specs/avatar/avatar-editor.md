@@ -1084,6 +1084,55 @@ Build success alone is not completion. A normalized model is not accepted until
 the real game proves that the visible body, shotgun, camera aim, collision,
 hybrid body, ragdoll, and replicated presentation use the same frame.
 
+## Arbitrary rig joint sockets (2026-12-22)
+
+`rig_editor_select <part>` accepts any named skeleton node base name from the
+loaded avatar/model, in addition to the five canonical sockets. `rig_editor_move`
+and `rig_editor_rot` edit that node's socket transform in place, `rig_editor_save`
+persists canonical sockets plus the selected joint into
+`config/rig-sockets.json`, and `applyAvatarBodyRig` applies every saved entry for
+the matching model/avatar key (model entries first, avatar entries override).
+`rig_editor_reset` restores the captured model-rest transform. Created joints
+have no new mesh or skin weights; weighted/custom joint creation and per-actor
+cosmetic overrides remain open.
+
+Continuation 2026-12-23: `rig_editor_parent` reparents a custom joint within
+the shared skeleton hierarchy (`rig.joint.reparented`); `rig_editor_bind`
+rigidly binds a generated box render mesh to one custom joint with weight 1
+and persists it in the joint's `mesh` record (`rig.joint.mesh_bound`);
+`rig_editor_bind_clear` removes it; `rig_editor_probe` emits `rig.pose.sample`
+with node/parent/local/world/mesh-center values. Weighted multi-joint binding
+(2026-12-23): `rig_editor_bind <joint> box <sx> <sy> <sz> [ox oy oz
+[bone:weight ...]]` with two to four `bone:weight` tokens binds one generated
+box through CPU linear-blend skinning along the box's longest local axis
+(piecewise between the listed bones), persisted as `mesh.binding =
+"linear_blend_multi_joint"`, `mesh.weights`, and `mesh.skinning_axis`; rigid
+single-joint weight 1 remains the default. Invalid/duplicate bones or weights
+are rejected (`weight_bone_not_found`, `invalid_weight_strength`,
+`weighted_binding_needs_two_bones`, `weighted_binding_max_four_bones`).
+`rig_editor_probe` reports `skinning`, `skin_bone_count`, `skin_bones`,
+`skin_axis`, and skinned `mesh_center_world`/`mesh_world_min`/`mesh_world_max`.
+The live renderer draws weighted extra meshes in world space from the current
+pose skeleton and rest transforms; rigid extras keep the combined part-matrix
+path. Custom joints are still presentation/render-only unless their own collider
+is authored separately.
+
+### Custom rig joint creation (2026-12-23)
+
+`rig_editor_add <name> <parent> <dx> <dy> <dz> [rx ry rz]` creates a named
+custom joint node under any existing skeleton node and persists it in
+`config/rig-sockets.json` under `avatars.<avatarKey>.custom_joints` (or
+`models.<modelKey>` when no avatar key exists). On model load,
+`applyAvatarBodyRig` appends persisted custom joints before the shared pose
+sync so `rig.hierarchy`/`rig.verdict` include them, `rig_editor_select` and the
+animation editor part list can target them, and `rig_editor_move/rot/save`
+operate on them like model nodes. Events: `rig.joint.created` with name,
+parent, offset, rotation, node index, total nodes, section/key. Decision
+2026-12-23 (`issue-848a5ba01470`): keep the authoring command surface in a
+small `rig-joint-authoring.h` declaration to avoid rebuilding `player.h`
+consumers. Open: weighted skinning/mesh binding for custom joints and per-actor
+cosmetic hierarchy overrides.
+
 ## Related documents
 
 - `docs/ROUTER.md`

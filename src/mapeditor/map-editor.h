@@ -44,7 +44,9 @@ enum class EditorObjectKind {
     GoalVolume,
     Attachment,
     Rope,
-    Actor
+    Actor,
+    // Slice 8 persisted authored actor placement (distinct from read-only live Actor).
+    AuthoredActor
 };
 
 enum class MapEditorTool {
@@ -92,6 +94,9 @@ public:
     bool wantsTextInput() const;
     float cameraSpeedMultiplier() const;
     void setCameraSpeedMultiplier(float multiplier);
+    // R-MAP-EDITOR-VIEW-01: align the editor camera to a named view preset and
+    // record map-editor.view.changed.
+    bool setViewPreset(const std::string& preset);
     void handleScroll(double yOffset);
     void setSnapEnabled(bool enabled);
     void setSnapIncrement(float meters);
@@ -147,6 +152,14 @@ public:
     bool animationPlay(const std::string& clip, bool loop = true);
     bool animationStop();
     bool animationScrub(int tick);
+    bool animationPause();
+    bool animationResume();
+    bool animationSetSpeed(float speed);
+    bool animationStep(int ticks);
+    bool animationToggleAutoKey();
+    bool animationAutoKey() const;
+    bool animationPaused() const;
+    float animationTransportSpeed() const;
     const std::string& animationClip() const { return mAnimationClip; }
 
     // M2/M3 edit surface shared by the panel and terminal commands.
@@ -161,6 +174,23 @@ public:
     bool animationUndo();
     bool animationRedo();
     std::string animationPart() const;
+    // R-ANIM-EDITOR-TIMELINE-01: named timeline markers and per-key selection.
+    bool animationAddMarker(const std::string& name, int tick = -1);
+    bool animationDeleteMarker(const std::string& name);
+    bool animationRenameMarker(const std::string& oldName,
+                               const std::string& newName);
+    bool animationMoveMarker(const std::string& name, int tick);
+    bool animationSelectKey(int tick);
+    bool animationDeleteKey(int tick = -1);
+    bool animationMoveKey(int fromTick, int toTick);
+    bool animationSetKeyInterp(const std::string& interpName,
+                               int tick = -1);
+    // R-ANIM-EDITOR-CLIP-01: create a standalone authored clip for the
+    // current animation target avatar and assign a clip to the selected
+    // authored actor's NpcPreset animation field.
+    bool animationNewClip(const std::string& clip, int durationTicks = 60,
+                          bool loop = true);
+    bool animationAssignClip(const std::string& clip = {});
 
     // Attack timeline draft (phases + active sphere tracks) owned by the
     // animation editor. Client-side authoring only; no damage runs here.
@@ -191,7 +221,7 @@ public:
     bool save(bool writeBackup = true);
     bool autosave();
     bool reload();
-    bool playTest();
+    bool playTest(bool publicHost = false);
     bool returnFromPlayTest(bool reactivateEditor = true);
     bool playtestActive() const { return mPlaytest.valid; }
     void flushCollisionNow();
@@ -209,6 +239,18 @@ public:
     std::string mapId() const;
     size_t selectionCount() const { return mSelection.size(); }
     bool dirty() const;
+    // Slice 2 / issue-d73c3dfb4d78: shared selection query for overlay
+    // presentation and durable project-explorer state kept on the resident
+    // editor instance across generation swaps.
+    bool isEditorObjectSelected(EditorObjectKind kind,
+                                const std::string& id) const;
+    bool explorerSectionOpen(const std::string& key) const;
+    void setExplorerSectionOpen(const std::string& key, bool open);
+    const std::string& explorerProjectId() const { return mExplorerProjectId; }
+    void setExplorerProjectId(const std::string& id) {
+        mExplorerProjectId = id;
+    }
+    void clearExplorerExpanded() { mExplorerExpanded.clear(); }
 
     // Host-side adapters used by the reloadable map-editor module. They do not
     // call back into module code.
@@ -221,9 +263,7 @@ public:
     }
     bool moduleSelectionAt(unsigned int index, int* kind, char* id,
                            unsigned int idCapacity) const;
-    void moduleSetSelection(const std::vector<EditorObjectRef>& refs) {
-        mSelection = refs;
-    }
+    bool moduleSetSelection(const std::vector<EditorObjectRef>& refs);
     unsigned int moduleWorldObjectCount() const;
     bool moduleWorldObjectAt(unsigned int index,
                              MapEditorWorldObjectView& out) const;
@@ -256,6 +296,15 @@ public:
     void selectModelById(const std::string& groupId);
     std::string addPlayerSpawn(const std::string& tag = "player_spawn");
     std::string addMonsterVolume(const std::string& monsterPool = "default");
+    // Slice 8: place a persisted authored actor record referencing a map-local
+    // NpcPreset (or empty for the default role) at the editor camera target.
+    std::string addAuthoredActor(const std::string& presetId = {});
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: edit the selected authored actor's reusable
+    // preset/behavior/avatar reference or enabled state. Invalid references are
+    // rejected; changes persist in the project map document with undo.
+    bool setSelectedAuthoredActorField(const std::string& field,
+                                       const std::string& value);
+    bool cycleSelectedAuthoredActorField(const std::string& field);
     std::string addChunk(const std::string& id = {});
     std::string addChunkWithFootprint(const std::string& id,
                                       const glm::vec3& footprint);
@@ -265,6 +314,7 @@ public:
     void previewConnections();
     std::string previewConnectionsReport() const;
     void openContextMenu(const EditorObjectRef& target);
+    void openWorldContextMenu();
     std::string createAttachment();
     // R-MAP-EDITOR-OBJECT-01: shared typed child creation/parenting and rope
     // authoring used by GUI, commands, Luau and external agent requests.
@@ -405,6 +455,11 @@ private:
         Rotate = 4
     };
 
+    // Resident-session layout marker (Slice 2). Bump this value whenever
+    // MapEditor's data layout or a resident-owned nested state type changes so
+    // a hot-swapped generation rejects an incompatible previous object instead
+    // of misreading it.
+    std::uint64_t mResidentSchema = 1;
     // Animation-editor controls remain on mGizmoMode. World manipulation uses
     // the independent shared tool state below.
     MapEditorTool mMapTool = MapEditorTool::Select;
@@ -435,8 +490,7 @@ private:
     // preview player (a visible actor) when preview targeting is enabled.
     Player* animationTargetPlayer() const;
 
-    // M2 editable clip state. Heap-owned so map-editor.h does not pull the
-    // animation override/player headers into every module consumer.
+    // AnimationEditState: clip override draft plus editor transport state.
     struct AnimationEditState;
     std::unique_ptr<AnimationEditState> mAnimationEdit;
 
@@ -615,6 +669,7 @@ private:
     glm::vec2 mBoxEndScreen{0.0f};
     PlaytestSnapshot mPlaytest;
     bool mContextMenuOpen = false;
+    bool mContextMenuRoot = false;
     glm::vec2 mContextMenuPos{0.0f};
     EditorObjectRef mContextMenuTarget;
     // Add Object submenu state: deferred hover timer counts client ticks.
@@ -625,7 +680,12 @@ private:
     bool mAddObjectSearchFocused = false;
     std::string mAddObjectLastQuery;
     bool mAddObjectSuppressReopen = false;
+    UIScrollState mAddObjectScroll;
     std::unordered_map<std::string, bool> mExpandedObjects;
+    // Durable project-explorer state; transient script caches stay local to
+    // the generation and repopulate on the next scan.
+    std::string mExplorerProjectId;
+    std::unordered_map<std::string, bool> mExplorerExpanded;
     bool mSimulationPaused = false;
     float mRopeDraftLength = 20.0f;
     std::string mRopeEndpointA;
@@ -637,6 +697,7 @@ private:
 
     void collectEditorObjects(std::vector<EditorObjectRef>& out) const;
     int outlinerRowAt(double screenX, double screenY) const;
+    void reattachResidentPresentation();
     void syncPropertyPositionFields();
     void applyPropertyPosition();
     void applyPropertySize();
@@ -656,6 +717,7 @@ private:
     void selectOnly(const EditorObjectRef& ref);
     void toggleSelection(const EditorObjectRef& ref);
     bool isSelected(const EditorObjectRef& ref) const;
+    bool editorObjectRefAvailable(const EditorObjectRef& ref) const;
     const MapEntity* entityFor(const EditorObjectRef& ref) const;
     const AuthoredBlock* blockFor(const EditorObjectRef& ref) const;
     const MapAttachment* attachmentFor(const EditorObjectRef& ref) const;
@@ -686,6 +748,10 @@ private:
     void applyGLBOverridesToWorld();
 
     bool pickAtCursor(EditorObjectRef& out, float& outDistance) const;
+    // R-MAP-EDITOR-SELECTION-01: every object under the cursor ordered by
+    // distance, used by repeated-click cycling on overlapping objects.
+    bool pickAllAtCursor(std::vector<EditorObjectRef>& outRefs,
+                         std::vector<float>& outDistances) const;
     bool handleAtCursor(EditorObjectRef& out, int& axis) const;
     struct GizmoFrame {
         glm::vec3 pivot{0.0f};

@@ -1615,3 +1615,33 @@ we just reuse the glb for parts of the body but the animations need to be differ
 ### 2026-12-21T23:33:20.175Z — ffatest-lua-presentation
 
 User context ctx-8609dc495549 requests Lua-owned movement, FOV and stable mode-specific animation using existing body GLBs. Proposed rules R-HEADSHOT-08 through 10 are in headshot-ffa-luau.md. Audit and implement generic mode-scoped policy interfaces through existing movement, camera and animation owners. Current ffatest selects JSON movement and FOV, while npc.set_move_input only covers NPC input. Prove prediction agreement, ground/air separation, live edits, clip blending for both avatars and restoration. Exact tuning values and clips remain open.
+
+## Agent suggestion
+
+### 2026-12-21T23:38:27.282Z — lua-motion-handoff
+
+Follow-up capability issue issue-f7861e3563d0 covers Lua-authored player and NPC movement, FOV and animation. ffatest is the integration proof.
+
+## User context
+
+### 2026-12-22T00:45:22.989Z — ffa-targeting-review
+
+<!-- user-context:ctx-6b8bd62512aa -->
+Context: `ctx-6b8bd62512aa`
+Source reference: `chat:ffa-targeting-review:1`
+
+```text
+and the visuals for the gun like need to be able to make tracer differnet or appear after some ticks client side  adn npcs dont attack me either need to make them attack me and each other like pick random target unless u damage them then htey attack them , coutsn for npcs vs plrs and npcs vs npcs but if u shoot them then they get shot from somewhere else then they still focus u
+```
+
+## Agent suggestion
+
+### 2026-12-22T00:46:20.727Z — ffa-targeting-review
+
+Context ctx-6b8bd62512aa clarifies R-HEADSHOT-06/07: eligible random target when idle, retain a human attacker despite later third-party damage while eligible, cover human and NPC opponents, expose cosmetic tracer appearance and client tick delay. See headshot-ffa-luau.md decision log. Reported ffatest engagement failure needs a matching live run; recent run 20261222_003533 was mode current, map funworld3, liveness unverified.
+
+## Agent suggestion
+
+### 2026-12-22T01:00:50.223Z — procedural-animation-issue
+
+Related procedural animation issue issue-00cc93774728. Expand ffatest with Luau-authored look tracking, planted-foot stepping and look-driven ragdoll motion. Reuse R-ANIM-LUA-01 and R-LUA-MOTION-05. Prior generation 1465 proves clip policy, not full procedural pose authoring. C++ raycasts and physics primitives are acceptable; model creation is deferred. See new issue for tasks and proof requirements.

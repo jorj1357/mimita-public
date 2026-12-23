@@ -1275,9 +1275,12 @@ void admitServerNpc(std::unordered_map<uint32_t, ServerNpc>& npcs,
     record.avatarName = npc.avatarName;
     record.pos = npc.body.pos;
     record.vel = npc.body.vel;
-    record.aim = (glm::length(npc.currentFacing) > 0.001f)
-        ? glm::normalize(npc.currentFacing)
-        : glm::vec3(1.0f, 0.0f, 0.0f);
+    {
+        glm::vec3 aim = npc.lastAcceptedInput.camForward;
+        if (glm::length(aim) < 0.001f) aim = npc.currentFacing;
+        if (glm::length(aim) < 0.001f) aim = glm::vec3(1.0f, 0.0f, 0.0f);
+        record.aim = glm::normalize(aim);
+    }
     record.yaw = npc.body.yaw;
     record.sizeScale = npc.body.sizeScale;
     record.health = npc.body.currentHp;
@@ -1813,6 +1816,22 @@ static void broadcastNpcFiring(SOCKET sock,
     }
 }
 
+static uint8_t resolveNpcPresetIndex(const Npc& n)
+{
+    // R-ANIM-EDITOR-CLIP-01: replicate the map preset index bound to this NPC's
+    // template so clients can resolve the assigned animation through the same
+    // authoritative map config.
+    MimitaNpcTemplate::Binding binding;
+    if (!MimitaNpcTemplate::getBinding(n.id, binding))
+        return 255;
+    const auto& presets = MapConfigRegistry::instance().current().npcPresets;
+    for (std::size_t i = 0; i < presets.size() && i < 254; ++i) {
+        if (presets[i].id == binding.templateId)
+            return static_cast<uint8_t>(i);
+    }
+    return 255;
+}
+
 // Rebuild the snapshot/broadcast ServerNpc map from the simulated NPCs.
 // History is preserved across the rebuild so hit-rewind validation keeps the
 // per-tick poses the clients actually saw (the map is cleared and repopulated
@@ -1847,11 +1866,15 @@ static void rebuildServerNpcMap(std::unordered_map<uint32_t, ServerNpc>& npcs,
             ? "NPC " + std::to_string(n.id)
             : n.body.username;
         sn.avatarName = n.avatarName;
+        sn.npcPresetIndex = resolveNpcPresetIndex(n);
         sn.pos = n.body.pos;
         sn.vel = n.body.vel;
-        sn.aim = (glm::length(n.currentFacing) > 0.001f)
-            ? glm::normalize(n.currentFacing)
-            : glm::vec3(1.0f, 0.0f, 0.0f);
+        {
+            glm::vec3 aim = n.lastAcceptedInput.camForward;
+            if (glm::length(aim) < 0.001f) aim = n.currentFacing;
+            if (glm::length(aim) < 0.001f) aim = glm::vec3(1.0f, 0.0f, 0.0f);
+            sn.aim = glm::normalize(aim);
+        }
         sn.yaw = n.body.yaw;
         sn.sizeScale = n.body.sizeScale;
         sn.health = n.body.currentHp;
@@ -3093,6 +3116,244 @@ static void syncAuthoredNpcTemplates(NpcSystem& npcSystem, uint32_t tick)
     }
 }
 
+// R-MAP-EDITOR-AUTHORED-ACTOR-01: spawn persisted authored map actor records
+// as runtime-owned server NPCs during Play Test. This mirrors the Luau
+// actor.spawn/disaster primitive path (spawnNpc -> role/preset identity ->
+// finalizeServerNpcSpawn -> admitServerNpc) so authored actors share the one
+// authoritative NPC simulation, snapshot, and animation owner. It is idempotent
+// per map/server session and never writes runtime IDs back to map.json.
+struct AuthoredActorPlaytestState {
+    std::string mapId;
+    uint32_t lastTick = 0;
+    bool templatesSynced = false;
+    std::unordered_map<std::string, uint32_t> spawned;
+    std::unordered_set<std::string> skipped;
+};
+static AuthoredActorPlaytestState gAuthoredActorPlaytest;
+
+static void syncAuthoredMapActorsForPlaytest(
+    const std::unordered_map<uint32_t, ServerPlayer>& players,
+    std::unordered_map<uint32_t, ServerNpc>& npcs,
+    NpcSystem& npcSystem,
+    std::unordered_set<uint32_t>& npcIdsAlive,
+    uint32_t tick)
+{
+    const ServerGamemodeState& modeState = serverGamemodeState();
+    if (gAuthoredActorPlaytest.mapId != modeState.mapId ||
+        tick < gAuthoredActorPlaytest.lastTick) {
+        gAuthoredActorPlaytest = AuthoredActorPlaytestState{};
+        gAuthoredActorPlaytest.mapId = modeState.mapId;
+    }
+    gAuthoredActorPlaytest.lastTick = tick;
+    const MapObjectiveConfig& map = MapConfigRegistry::instance().current();
+    if (map.mapId != modeState.mapId) return;
+    if (!gAuthoredActorPlaytest.templatesSynced) {
+        // R-ANIM-EDITOR-CLIP-01 / R-NPC-IDLE-ANIM-01: dedicated servers do not
+        // run the client Play Test pre-sync. Mirror the authoritative map's
+        // templates before spawn/adoption so respawn keeps the authored
+        // appearance/animation instead of falling back to mode defaults.
+        MimitaNpcTemplate::syncFromRegistry(map.npcPresets);
+        gAuthoredActorPlaytest.templatesSynced = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "npc.template.registry-synced", map.mapId,
+            "server synced authored NPC templates from authoritative map config",
+            tick,
+            nlohmann::json{{"map", map.mapId},
+                           {"preset_count", map.npcPresets.size()},
+                           {"source", "syncAuthoredMapActorsForPlaytest"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+
+    auto emitSkipped = [&](const AuthoredActor& actor, const char* reason) {
+        if (!gAuthoredActorPlaytest.skipped.insert(actor.id).second) return;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.playtest.skipped", actor.id,
+            "authored map actor not spawned for play test", tick,
+            nlohmann::json{{"actor_id", actor.id},
+                           {"reason", reason},
+                           {"preset_id", actor.presetId},
+                           {"mode", modeState.matchMode},
+                           {"map", map.mapId},
+                           {"source", "playtest"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    };
+
+    for (const AuthoredActor& actor : map.authoredActors) {
+        if (actor.id.empty()) continue;
+        if (gAuthoredActorPlaytest.spawned.find(actor.id) !=
+            gAuthoredActorPlaytest.spawned.end())
+            continue;
+        if (!actor.enabled) {
+            emitSkipped(actor, "disabled");
+            continue;
+        }
+        if (!std::isfinite(actor.position.x) ||
+            !std::isfinite(actor.position.y) ||
+            !std::isfinite(actor.position.z) ||
+            !std::isfinite(actor.yaw)) {
+            emitSkipped(actor, "invalid_position");
+            continue;
+        }
+
+        const NpcPreset* preset = nullptr;
+        for (const NpcPreset& candidate : map.npcPresets) {
+            if (candidate.id != actor.presetId || !candidate.enabled) continue;
+            preset = &candidate;
+            break;
+        }
+        const MatchRoleDefinition* role =
+            preset && !preset->roleId.empty()
+                ? MatchRoleRegistry::instance().get(preset->roleId)
+                : nullptr;
+
+        std::string avatar = actor.avatar;
+        if (avatar.empty() && preset) avatar = preset->appearance;
+        if (avatar.empty() && role) avatar = role->avatarName;
+        std::string behavior = actor.behaviorProfile;
+        if (behavior.empty() && role) behavior = role->behaviorProfile;
+        if (!behavior.empty() &&
+            !BehaviorProfileRegistry::instance().get(behavior))
+            behavior.clear();
+        std::string movement;
+        if (preset && !preset->movementProfile.empty())
+            movement = preset->movementProfile;
+        else if (role)
+            movement = role->movementPreset;
+        const int team = role && role->team >= 0 ? role->team : 1;
+        const int health = role && role->health > 0 ? role->health : 100;
+
+        // R-MAP-EDITOR-AUTHORED-ACTOR-01: authored actors are not mode roster
+        // slots. Spawn them in a reserved high ID namespace so a later RPG/TDM
+        // round-reset match actor (for example id 100 or 2000xx) cannot take
+        // over the authored actor identity/avatar/behavior.
+        static uint32_t nextAuthoredActorId = 0x40000000u;
+        if (nextAuthoredActorId < 0x40000000u || nextAuthoredActorId >= 0x7ffff000u)
+            nextAuthoredActorId = 0x40000000u;
+        uint32_t id = nextAuthoredActorId++;
+        bool idAvailable = false;
+        for (int attempt = 0; attempt < 64; ++attempt) {
+            bool inNpcSystem = false;
+            for (const Npc& candidate : npcSystem.all()) {
+                if (candidate.id == id) { inNpcSystem = true; break; }
+            }
+            if (!npcs.count(id) && !players.count(id) &&
+                !modeState.matchActors.count(id) && !inNpcSystem) {
+                idAvailable = true;
+                break;
+            }
+            if (nextAuthoredActorId < 0x40000000u || nextAuthoredActorId >= 0x7ffff000u)
+                nextAuthoredActorId = 0x40000000u;
+            id = nextAuthoredActorId++;
+        }
+        if (!idAvailable) {
+            emitSkipped(actor, "id_exhausted");
+            continue;
+        }
+
+        const std::string name =
+            actor.name.empty() ? actor.id : actor.name;
+        npcSystem.spawnNpc(id, 1.0f, actor.position, name);
+        Npc* npc = nullptr;
+        for (Npc& candidate : npcSystem.all()) {
+            if (candidate.id == id) { npc = &candidate; break; }
+        }
+        if (!npc) {
+            emitSkipped(actor, "spawn_failed");
+            continue;
+        }
+
+        auto applyAuthoredIdentity = [&]() {
+            npc->body.matchTeam = team;
+            npc->body.maxHp = health;
+            npc->body.currentHp = health;
+            if (!avatar.empty()) {
+                npc->avatarName = avatar;
+                npc->avatarIsPlaceholder = false;
+            }
+            if (!movement.empty())
+                npc->movementProfileId = movement;
+            if (role && !role->actorPresetId.empty())
+                npc->actorPresetId = role->actorPresetId;
+            if (!behavior.empty()) {
+                npc->behaviorProfileId = behavior;
+                npc->behavior = resolveNpcBehavior(behavior);
+                npcApplyBehaviorDifficulty(*npc);
+                if (npc->behavior.active && npc->behavior.aggression >= 0.0f)
+                    npc->tuning.aggression = npc->behavior.aggression;
+            }
+            if (role && !role->startingWeapon.empty())
+                npcApplyLoadout(*npc, {role->startingWeapon},
+                                role->startingWeapon);
+            npc->body.pos = actor.position;
+            npc->body.respawnPosition = actor.position;
+            npc->body.yaw = actor.yaw;
+            const float yawRadians = glm::radians(actor.yaw);
+            npc->currentFacing = glm::vec3(std::cos(yawRadians),
+                                           std::sin(yawRadians), 0.0f);
+            npc->body.updateModelWorldTransforms();
+        };
+
+        if (preset) {
+            MimitaNpcTemplate::Binding binding;
+            binding.actorId = id;
+            binding.templateId = preset->id;
+            binding.revision = std::max(1, preset->revision);
+            binding.avatar = avatar;
+            binding.animation = preset->animation;
+            MimitaNpcTemplate::bindActor(binding);
+        }
+        applyAuthoredIdentity();
+        finalizeServerNpcSpawn(*npc, ActorSpawnReason::NpcCreate);
+        // finalize can resolve mode/team defaults; authored actor fields own
+        // the spawned identity for this Play Test instance.
+        applyAuthoredIdentity();
+        if (preset) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "npc.template.spawned", std::to_string(id),
+                "NPC instance spawned from authored template revision", tick,
+                nlohmann::json{{"actor", id},
+                               {"name", name},
+                               {"template", preset->id},
+                               {"template_revision", preset->revision},
+                               {"animation", preset->animation},
+                               {"update_mode", preset->updateMode},
+                               {"source", "map_editor_authored_actor"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        admitServerNpc(npcs, *npc, "map_editor_authored_actor");
+        npcIdsAlive.insert(id);
+        gAuthoredActorPlaytest.spawned[actor.id] = id;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.playtest.spawned", actor.id,
+            "authored map actor spawned as play test NPC", tick,
+            nlohmann::json{
+                {"actor_id", actor.id},
+                {"npc_id", id},
+                {"name", name},
+                {"preset_id", preset ? preset->id : actor.presetId},
+                {"preset_revision", preset ? preset->revision : 0},
+                {"preset_animation",
+                 preset ? preset->animation : std::string()},
+                {"role_id", role ? role->id : std::string()},
+                {"avatar", npc->avatarName},
+                {"behavior_profile", npc->behaviorProfileId},
+                {"movement_profile", npc->movementProfileId},
+                {"position", {actor.position.x, actor.position.y,
+                              actor.position.z}},
+                {"yaw_deg", actor.yaw},
+                {"team", team},
+                {"health", health},
+                {"mode", modeState.matchMode},
+                {"map", map.mapId},
+                {"source", "playtest"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
+
 void simulateSharedNpcs(SOCKET sock,
                         std::unordered_map<uint32_t, ServerPlayer>& players,
                         std::unordered_map<uint32_t, ServerNpc>& npcs,
@@ -3186,6 +3447,7 @@ void simulateSharedNpcs(SOCKET sock,
             __FILE__, __LINE__, __FUNCTION__);
     }
     preludeStageStart = std::chrono::steady_clock::now();
+    syncAuthoredMapActorsForPlaytest(players, npcs, npcSystem, npcIdsAlive, tick);
     adoptNewServerNpcs(npcs, npcSystem, npcIdsAlive, world);
     npcAdoptionMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - preludeStageStart).count();
@@ -5067,6 +5329,8 @@ SnapshotEntity makeNpcEntity(const ServerNpc& npc)
     copyName(out.displayName, npc.name);
     std::memset(out.avatarName, 0, sizeof(out.avatarName));
     std::strncpy(out.avatarName, npc.avatarName.c_str(), sizeof(out.avatarName) - 1);
+    // R-ANIM-EDITOR-CLIP-01: reserved snapshot wire slot carries the preset index.
+    out.vipReserved = npc.npcPresetIndex;
     return out;
 }
 

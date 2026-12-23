@@ -2360,3 +2360,381 @@ Implementation evidence and migration work belong in the linked issue.
 The current C++ and JSON paths remain active until the script path is proven.
 
 Migration and runtime proof are tracked in issue-aba1be512746.
+
+### 2026-12-22 — R-ANIM-LUA-02 procedural pose, planted feet and look ragdoll
+
+Status: implementation contract for issue-00cc93774728 (spec written before
+engine behavior changes). This extends R-ANIM-LUA-01 and R-LUA-MOTION-05.
+
+#### Luau schema (animation.procedural)
+
+motion.set_policy animation may carry a validated procedural object. When
+it is active for an actor, the procedural owner is the only pose source in
+Player::updateProceduralAnimation; legacy clips, idle sway, gait, weapon
+poses, ADS gestures and AimBody look offsets do not leak into the pose.
+
+- nabled (bool, default false).
+- 
+eutral: optional per-part table keyed head, 	orso, leftArm,
+  
+ightArm, leftLeg, 
+ightLeg. Each part accepts 
+otation (Euler XYZ
+  degrees, finite, each axis -180..180), 	ranslation (metres, each axis
+  -1..1), and scale (each axis 0.25..2.5). Omitted parts default to zero
+  rotation, zero translation, unit scale. Neutral is the pose held while no
+  authored look offset applies; movement does not select a clip.
+- look: optional table with nabled (default true) and per-part rules for
+  	orso, head, leftArm, 
+ightArm. Each rule accepts pitch_weight and
+  yaw_weight (-2..2), pitch_limit_deg and yaw_limit_deg (0..120), and
+  smoothing_seconds (0..2). Look input is the actor's look elevation
+  (look_pitch_deg, positive up) and look yaw relative to body facing
+  (look_yaw_deg). The offset is clamped to the limits, exponentially smoothed
+  at the fixed 60 Hz tick with the part's smoothing seconds, then composed in
+  the part's local frame: pitch about the lateral axis (local Z, positive up
+  bends the torso backward about the hips; negative bends forward), yaw about
+  the local up axis (local Y). Torso, head and arms follow the camera/aim look
+  direction; legs remain neutral except foot IK.
+- oot_ik: optional table with nabled (default false), step_distance_m
+  (0.1..1.5), lift_height_m (0..0.6), step_seconds (0.05..1.0),
+  max_reach_m (0.2..1.5), ground_offset_m (-0.2..0.2),
+  max_step_height_m (0.05..0.8), 
+esponse_seconds (0..0.5), and
+  max_hip_angle_deg (5..80). C++ raycasts the world below the desired foot
+  position, checks the ground normal and step height, clamps to the rigid-leg
+  reach, and keeps each foot planted at its world anchor while the anchor is
+  within step_distance_m and reachable. When either limit is exceeded, one
+  foot steps at a time: its target moves with smoothstep interpolation over
+  step_seconds and vertical lift sin(pi*t) * lift_height_m; on completion
+  it becomes the new plant. If no safe reachable ground exists the old plant
+  is retained and the reach/residual diagnostic reports the limit.
+- 
+agdoll: optional table with nabled (bool, default false) and mode
+  (hybrid, default). When enabled, the existing RagdollModeSystem active
+  ragdoll body runs for players and NPCs in hybrid mode: the procedural pose
+  is the limb target, look direction drives torso/head torque, joints/world
+  collision apply, and the movement root stays authoritative. Clearing or
+  disabling the policy returns to legacy animation without changing the saved
+  camera/settings.
+
+#### Authority and ownership
+
+- Luau owns neutral pose values, look weights/limits/smoothing, foot step
+  parameters and ragdoll enable/mode. C++ owns validation, raycasts, rigid-leg
+  IK math, spring/damping, quaternion math, world collision and the single
+  final pose application in Player::updateProceduralAnimation. The existing
+  RagdollModeSystem remains the only ragdoll physics owner.
+- Policy validation and replication use the existing MotionPolicy revision
+  and PACKET_LUAU_SNAPSHOT kind 4. Invalid procedural fields reject the whole
+  save with motion.policy.rejected / nim.script.rejected and retain the
+  last valid revision. Live reload swaps the validated revision at the next
+  safe tick without a C++ rebuild.
+- Other modes have no active policy and keep legacy animation unchanged.
+
+#### Good and bad events
+
+- Good: nim.procedural.pose (bounded per actor: actor, actor_kind, avatar,
+  revision, script_hash, tick, look input, per-part applied pitch/yaw,
+  torso/head world forward Z, finite, planted/stepping/slip/lift/reach/step
+  count, ragdoll enabled) and nim.procedural.ragdoll (bounded per actor:
+  mode, torso/head target error degrees, max angular speed, tether error,
+  finite). motion.policy.activated includes procedural enable/look/foot/ragdoll
+  fields and nim.script.activated includes procedural counts.
+- Bad: nim.procedural.invalid for non-finite pose output or invalid runtime
+  state; nim.procedural.foot_violation when a planted foot's slip or a
+  step's clearance/reach violates the configured budget. nim.script.rejected
+  reports invalid policy edits with retained hash.
+
+#### Acceptance and measurement
+
+- A moving player and NPC holding neutral shows no legacy locomotion leakage;
+  a live edit changes neutral/look/foot/ragdoll parameters and the running
+  pose without rebuilding.
+- Look up produces positive torso pitch and torso-forward-up (backward lean
+  about hips); look down produces negative pitch and forward lean; head/arms
+  follow smoothly within the configured limits and smoothing.
+- Planted feet stay within the configured slip tolerance at rest and between
+  steps; each step clears the ground by at least 0.02 m and lands at a safe
+  reachable point; step_count advances only after reach/step threshold.
+- Ragdoll body stays finite, bounded in angular speed and target error, and
+  recovers toward the look target without drift; player and NPC are sampled
+  separately.
+- Invalid procedural edits retain the last valid revision/hash; default-mode
+  run records zero procedural/policy events. Human visual review remains
+  separate from technical proof.
+
+### 2026-12-22 — Scripted foot IK units and pose-local correction
+
+Decision: scripted `foot_ik` metre fields are converted at the solver
+boundary using 2 world units per metre (matching the 3.6-unit = 1.8 m avatar
+capsule and the 2 units/meter movement scale). `max_reach_m` is the maximum
+horizontal anchor-to-hip reach in metres and is clamped to 0.80 of the
+measured rigid leg reach. The rigid-leg correction is solved as a total
+pose-local rotation composed incrementally from the current foot direction to
+the target direction, using the parent rest linear transform so non-uniform
+avatar rest scales do not distort the applied rotation. Samples from the
+previous tick's world transforms are moved into the current root frame
+(position, yaw and render-root offset delta) before solving. Slip, lift,
+residual and clearance diagnostics are reported in metres.
+
+Evidence: run 20261222_023031 on generation 1473 showed script thresholds
+treated as world units triggering perpetual stepping at rest, world-space
+quaternion conjugation with scaled rest matrices leaving the leg stuck at the
+70 degree clamp with 1.70 -> 1.615 foot-hip length change, and stale-root
+sampling adding root displacement to planted slip. Context
+`issue-00cc93774728`.
+
+Alternatives rejected because: scaling avatars or movement to 1 unit/m would
+change unrelated gameplay and collision behaviour; world-space quaternion
+conjugation cannot represent an arbitrary rotation through non-uniform rig
+scale; converting diagnostics only would leave the controller thresholds and
+reach clamps wrong.
+
+Falsifiable check: on the pinned generation, a stationary player and NPC hold
+zero planted slip without advancing `step_count`, moving actors step only
+when the horizontal threshold is exceeded, steps clear the ground by at least
+0.02 m, and `anim.procedural.foot_violation` count is zero.
+
+Follow-up decision (same day): the solver refreshes part world transforms from
+the current movement root once at entry (`Player::updateModelWorldTransforms`)
+instead of applying a root delta, because some callers already refreshed after
+movement and a delta double-shifted samples. Dynamic root height considers
+only planted legs (balanced between two planted feet), and a stepping rigid
+leg is aimed at the target height on its leg sphere; the swing landing target
+is refreshed each tick relative to the current hip and capped to the configured
+horizontal reach so the body cannot outrun the landing point. The scripted
+solver does not call `AnimGait::observeGrounding`; it captures the prior root
+offset before sampling and logs `root_offset_before` / `root_offset_desired`
+so offset math is self-contained. Evidence: run 20261222_033410 on generation
+1475 showed `observeGrounding` mutating the offset during reset while samples
+used the old offset, and fixed swing targets drifting beyond reach while the
+actor moved (root clamped at -1.2, feet below ground, reach-limited). Earlier
+run 20261222_024529 on generation 1474 showed planted slip 0.03-0.05 m for
+normal NPC stance, larger spikes when a stepping target lowered the body, and
+lift overshoot when a lifted target was closer than the rigid leg length.
+
+Second follow-up decision (same day): `anim.procedural.pose` slip and step
+clearance are reported from the predicted post-correction foot (computed from
+the applied pose-local rotation), not from the pre-correction sample, because
+the root can move up to 0.108 m in one 60 Hz tick at 6.5 m/s and pre-correction
+slip would count root displacement as planted slip. Server weapon-contact
+proxies (`contact_actor_*`, CPU-only collision poses) set
+`Player::collisionPoseOnly` and skip creator script animation policy. Remote
+presentation forces `animationStrideTicks = 1` while a procedural policy is
+active so planted-foot IK solves against the root every tick. Scripted foot IK
+returns skipReason 2 while `ground.onGround` is false, keeping anchors through
+the 0.15 s grace without lowering the render root during jumps. Evidence: run
+20261222_034952 on generation 1476 showed pre-correction slip spikes, 118
+violations from contact proxies, remote LOD stride drift, and an airborne
+player root pulled to -1.2 with feet below ground.
+
+Third follow-up decision (same day): on a script revision change (including
+initial activation) the procedural runtime skips foot IK for one tick
+(`skipReason = 6`) so the authored neutral pose is applied before sampling
+foot anchors; otherwise anchors captured from the legacy idle pose can need
+more than `max_hip_angle_deg` to hold. When a step completes and the other
+planted foot already exceeds its step/reach threshold, its step starts on the
+same tick so the completion tick never tries to hold an unreachable anchor.
+Evidence: run 20261222_044459 on generation 1478 had 30 player violations from
+spawn anchors captured from the legacy pose (86 degree correction clamped at
+70) and one NPC completion-tick violation at ffatest_npc_4 tick 998.
+
+Fourth follow-up decision (same day): under procedural ragdoll,
+`RagdollModeSystem::syncAimToPlayer` preserves the leg nodes' animation world
+transforms across the physical torso/head/arm writeback. It captures each leg
+node's world transform before the writeback, refreshes parent world transforms
+after the torso write, and sets the leg local transform to
+`inverse(parentWorld) * preservedLegWorld`. Evidence: run 20261222_052614 on
+generation 1481 showed actual leg hip world transforms rotating with physical
+torso motion (left/right hip separation changed from X to Z) while predicted
+post-IK foot stayed on target; avatar legs are descendants of torso.
+
+Final implementation decision (same day): scripted foot IK now returns an
+absolute local leg pose rotation computed from the current actual leg pose and
+the target direction in the parent rest frame, clamped relative to the
+authored neutral leg rotation. Player::updateProceduralAnimation computes look
+targets and applies the script torso pose before the solver samples parent
+world transforms, so the parent frame used by the solver matches the rendered
+pose. Ragdoll writeback restores authored skeleton ancestors instead of
+leaving them at identity and preserves leg node world transforms for the
+rendered ragdoll frame; the next animation tick resets leg local transforms
+from the script pose before solving. Evidence: run 20261222_062818 on
+generation 1486 passes 14/14 assertions with zero foot violations; player
+planted slip max 0.065 m, NPC 0.037 m, step_count up to 28 (player) and 86
+(NPC), look/torso/head ranges measured; pinned default-mode run 20261222_063056
+on the same generation passes 9/9 with zero policy/procedural/ragdoll events.
+Gate 2 human visual review remains pending.
+
+### 2026-12-22 — Procedural animation and ragdoll direction
+
+Issue `issue-00cc93774728` records the creator's decisions. Expand ffatest.
+Creators should define upper-body look tracking and planted-foot stepping in
+Luau. C++ may supply bounded raycasts, IK and physics primitives. The creator
+also wants physical ragdoll body motion driven by look direction. Specify
+the relationship between normal locomotion, active ragdoll and recovery
+before implementing that behavior. Keep a single final pose owner and
+preserve other modes. New model creation is deferred.
+
+The earlier generation 1465 clip-selection proof does not demonstrate
+procedural pose authoring or ragdoll behavior. Reuse R-ANIM-LUA-01 and
+R-LUA-MOTION-05 as the starting contracts. Add bounded pose, foot contact,
+stability and live-reload evidence to the implementation spec.
+
+### 2026-12-22 — R-ANIM-EDITOR-TRANSPORT-01 editor transport, timeline ruler, auto-key
+
+User request (animations.md top: play/pause/reverse, fractional and negative
+speeds, one play/pause toggle, tick timeline with draggable playhead, big
+auto-key on/off indicator, marker authoring). First implementation slice
+(issues `issue-aba1be512746`, `issue-00cc93774728`, `issue-848a5ba01470`):
+
+- MapEditor animation preview owns a deterministic editor transport clock in
+  `MapEditor::tick`: speed (`-8..8`, finite non-zero), paused state, loop/end
+  clamping, bounded `anim.editor.transport` samples (max ~4/s), and exact tick
+  sampling through `Player::playOneShotAtTick`. Preview never writes gameplay
+  authority, collision, or damage.
+- `anim_pause`, `anim_resume`, `anim_speed <mult>`, `anim_step <ticks>`, and
+  `anim_autokey [0|1]` terminal commands; panel Pause/Resume, speed, Step +/-5,
+  and Auto Key ON/OFF controls.
+- Auto Key defaults ON to preserve prior behavior; OFF rejects viewport gizmo
+  and nudge edits with `anim.editor.key.rejected` (`reason=auto_key_off`) while
+  explicit Key still works.
+- Animation part lookup now searches `physicalBody.extraParts` as well as
+  `physicalBody.parts` (fixes pick/gizmo mismatch for render-only rig parts).
+- Edit panel draws a tick timeline ruler with key markers and playhead for the
+  selected part; `anim.editor.scrubbed` includes part.
+
+Good events: `anim.editor.transport` (mode play/pause/resume/speed/step, tick,
+duration_ticks, speed, paused, loop), `anim.editor.auto_key` (enabled),
+`anim.editor.key.rejected` for auto-key-off edits, and `anim.editor.scrubbed`
+with part. Pending: single Play/Pause toggle button matching the request,
+project-scoped clip lifecycle/assignment, Luau arbitrary clip playback,
+click-drag playhead, marker authoring/retime, per-key selection/drag/easing,
+rig authoring, and general property keyframes (slices 9–12). Visual and
+pinned-runtime proof are required; compile/link is not acceptance.
+
+### 2026-12-22 — R-ANIM-EDITOR-CLIP-01 standalone new-clip lifecycle and assignment
+
+Owners: `AnimationOverrideRegistry` (per-avatar files under
+`config/animations/overrides/<avatar>/<clip>.json`), `AvatarAnimationRegistry`
+(per-avatar clip sets), `MapEditor` clip draft/transport, and `NpcPreset`
+(map-local preset assignment consumed by `MimitaNpcTemplate`/Play Test).
+
+A standalone clip file has `"standalone": true`, `clip`, `avatar`,
+`duration_ticks`, `loop`, `tick_rate`, and the existing per-part
+rotation/translation/scale track format. `anim_new <clip> [duration_ticks]
+[loop 0|1]` creates it from the current animation preview target's avatar with
+one identity key at tick 0 for each current physical/extra part, selects it,
+and rejects an existing clip id, empty id, or out-of-range duration
+(`1..600`, default 60). `MapEditor` lists the standalone clip together with the
+avatar set's base clips, uses its authored duration/loop, and saves edits
+through the existing override save path (`anim.editor.override.saved` gains
+`standalone`, `duration_ticks`, `loop`). `AvatarAnimationRegistry` loads
+standalone override files discovered for the avatar (as well as normal base
+clips), so save, invalidate/reload, `anim_list`, panel selection, `anim_play`,
+and scrub/transport work after reopening or a generation reload. A standalone
+clip is authored-pose playback: speed is not velocity-scaled, root translation
+is kept (`rootTranslationMode=1`), and procedural aim layer is off
+(`aimLayer=false`).
+
+`anim_assign [clip]` assigns the current/new clip id to the selected authored
+actor's resolved `NpcPreset.animation` when the actor has a map-local preset;
+validation failures emit `anim.editor.clip.assign_rejected` and leave document
+revision unchanged, while success pushes undo, marks the map dirty, and emits
+`anim.editor.clip.assigned` with actor/preset/before/after/clip/revision. Play
+Test spawn events and `npc.template.spawned` include the assigned
+`preset_animation` so the existing template binding owns propagation.
+
+Good events: `anim.editor.clip.created` (clip, avatar, path, duration_ticks,
+loop, parts, standalone=true, content_hash, revision), `anim.editor.override.saved`,
+`anim.editor.reloaded`, `anim.editor.preview.started`/`anim.editor.scrubbed`
+for the new clip, `anim.override.applied` during sampled playback,
+`anim.editor.clip.assigned`, and Play Test `map-editor.actor.playtest.spawned`
+with `preset_animation=clip`. Bad events: `anim.editor.clip.rejected`
+(empty/duplicate/range), `anim.editor.save.rejected`,
+`anim.editor.reload_rejected`, or an assigned clip that disappears from the
+avatar set after reload. Rejected alternatives: editing built-in library files
+under `config/animations/library` (would mutate shared base content instead of
+an authored override), a second clip storage format (duplicates the existing
+override parser/sampler), or writing per-actor animation blobs into
+`map.json` (bypasses `NpcPreset`/`MimitaNpcTemplate` ownership).
+
+### 2026-12-22 — R-ANIM-EDITOR-TIMELINE-01 draggable timeline playhead/keys and live part preview
+
+The animation panel timeline ruler is interactive on the shared UI input
+router: clicking/dragging on the ruler scrubs the preview to the nearest
+integer authored tick, and clicking/dragging a key marker on the selected
+part's track moves that key (all authored channels at that tick) with one undo
+snapshot per drag. Key ticks are clamped to `0..duration_ticks-1`; duplicate
+ticks merge by last-authored position; dragging updates `mAnimationScrubTick`
+and the live pose via `playOneShotAtTick` at the new tick so the preview and
+saved key tick stay aligned. The panel continues to list every physical and
+extra body part (`anim_part <name|next|prev>`), easing cycles through
+linear/smooth/ease-in/ease-out/in-out/step and applies to the selected key,
+and auto-key ON commits nudges/gizmo edits at the current tick while OFF
+rejects them with `anim.editor.key.rejected` (`reason=auto_key_off`).
+
+Good events: `anim.editor.key.moved` (clip, part, from_tick, tick, channels,
+revision/dirty) on drag release when the tick changed, `anim.editor.scrubbed`
+with the exact new tick during drag/scrub, `anim.editor.key.added` with
+interpolation, and `anim.editor.preview.started` showing the preview path.
+Bad events: a key dragged outside the clip range, preview tick differing from
+the key tick, a key move without undo snapshot, or gameplay events while
+scrubbing (the preview is presentation-only). Falsifiable check: on a pinned
+run with a new/standalone clip, drag the ruler from tick 0 to tick N so
+`anim.editor.scrubbed` reports N and pose/preview tick matches; click the key
+marker, drag it to a new tick, verify `anim.editor.key.moved` and saved JSON
+key tick; cycle easing and verify the key's `interp` changes; choose a
+supported limb (`leftArm`) and key/nudge it; repeat with auto-key OFF and
+confirm rejection; then play and sample the clip (`anim.override.applied`),
+save/reload and verify the same key tick/interp. Remaining scope: timeline
+marker authoring/retime, gizmo handle dragging per key, per-key selection
+within a dense track, and custom rig/joint authoring (slices 11-12).
+
+### 2026-12-22 — R-ANIM-EDITOR-CLIP-01 remote NPC assigned-clip replication
+
+Owner: existing snapshot wire `vipReserved` reserved byte on `SnapshotEntity` /
+`CompactEntityData` (same 187-byte compact layout, carries the map
+`npc_presets` index; `255` means none), `ServerNpc` (`src/network/server.h`),
+`rebuildServerNpcMap` / `makeNpcEntity`
+(`src/network/server-npcs.cpp`), client snapshot apply
+(`src/network/multiplayer-tick.cpp`), and the per-thread assigned-clip map in
+`src/entities/player-avatar-animations.cpp` (`npcAssignedAnimationClip` /
+`setNpcAssignedAnimationClip`) consumed by `updateProceduralAnimation`
+(`src/entities/player-animation.cpp`). This keeps the widely included
+`packet-snapshot.h` and `player.h` layouts untouched while preserving the same
+single preset/animation owners.
+
+The server resolves each live NPC's `MimitaNpcTemplate::Binding` against the
+authoritative map's `npc_presets` list and replicates the preset index (`255`
+means no assigned preset). Authored map actors use reserved high IDs
+(`0x40000000+`) so mode roster/round-reset actors cannot overwrite them. Before spawning or adopting authored actors on a
+new map session, the server mirrors the authoritative `npc_presets` into
+`MimitaNpcTemplate::syncFromRegistry` (including dedicated/isolated servers
+that do not run the client Play Test pre-sync) and emits one
+`npc.template.registry-synced` event (`map`, `preset_count`), so mode
+round-reset/respawn keeps the authored appearance and assigned animation.
+The client reads the same authoritative map config
+snapshot already delivered for the map, resolves the preset's `animation`
+clip id, and stores it on the remote NPC replica. For a stationary/idle remote
+NPC, `updateProceduralAnimation` selects that assigned clip as its idle clip
+when the clip exists in the NPC avatar's `AvatarAnimationRegistry` set;
+locomotion, reactions and one-shot actions keep their existing priority and
+clip owner. Missing assigned clips fall back to the avatar default and emit
+bounded `anim.editor.clip_missing` events (`actor`, `avatar`, `clip`).
+
+Good events: `anim.override.applied` with the assigned clip id and authored
+clip tick on each client rendering that NPC, `anim.state.changed` with
+`assigned_clip`, and Play Test `map-editor.actor.playtest.spawned` /
+`npc.template.spawned` carrying `preset_animation`. Bad events: the client
+renders the avatar default while the assigned clip exists in its set,
+different clients select different clips for the same actor identity, a
+non-NPC player inherits the field, or `anim.editor.clip_missing` without a
+matching fallback. Falsifiable check: create a standalone clip, assign it to
+an authored actor preset, run Play Test with two clients against one server,
+and observe both client journals emitting `anim.override.applied` for the same
+NPC entity name/identity with the assigned clip and advancing clip ticks. No
+custom animation/network protocol beyond the existing snapshot + map-config
+owners is introduced; rejected alternatives were a second clip packet, a
+per-client local-only animation table, and encoding clip names in the
+existing 32-byte avatar field.

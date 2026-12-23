@@ -438,3 +438,124 @@ Current read-only measurement (2026-12-09): python devscripts/dependency_graph.p
 ### 2026-12-17T02:11:05.891Z — forensics-analysis
 
 Forensic measured targets (2026-12-16): recent postmortems show header fan-in src/pch.h 760, structured-log.h 384, physics-types.h 314, map-mesh-types.h 300, movement-types.h 293, weapon-types.h 289, vip-appearance.h 287, avatar-rig.h 283, config.h 280, actor-body.h 275, debug-log.h 272, avatar.h 263, chat-bubble.h 252, weapon-collision-config.h 251, player.h 251, actor-final-pose.h 251; invalidations recent dominated server.h 26, packet-header.h 20, ui-system.h 20, physical-entity.h 5-15. 27 recent failed attempts compiled 328 TUs (5,233.8s) for no DLL, e.g. 132 TUs/1673.8s and 97 TUs/1429.2s. Use dependency_graph.py include budgets report-only->enforce after baseline; split top headers/required list per hot-modules-and-header-boundaries.md and mega-TUs (creative-video.cpp 325,328 bytes/192.9s compile; map-editor-commands 607s recorded) with before/after fan-out and compile second measurements; add extracted module targets to module_verify.py. Tests: dependency_graph_gate tests for over-budget rejection, before/after fanout fixture, existing behavior scenarios pass.
+
+## User context
+
+### 2026-12-22T18:00:51.476Z — rebuild-investigation
+
+<!-- user-context:ctx-15f5c1ea0be1 -->
+Context: `ctx-15f5c1ea0be1`
+Source reference: `codex-rebuild-investigation-20261222:message-1`
+
+```text
+im confused on what to even do  tho 
+yes how come we have random  like build everthing in the whole project build all files  again for some erason 
+somtimes at random i want to not have that
+```
+
+## Agent suggestion
+
+### 2026-12-22T18:04:23.048Z — rebuild-investigation
+
+2026-12-22 investigation: generation 1478 compiled 130/792 with zero reported changed paths, after generation 1476 was stopped by human after 125 compiled. Both report generic header identity mismatches, same flags/cache directory. These records cannot distinguish missing metadata from a changed header signature, or establish a specific header cause. Generation 1492 compiled 3/792. Recommend record per-TU invalidation reason and header identities, preserve valid partial cache on interruption, and verify exact affected closure before any full-cache quarantine. Historical whole-cache quarantine issue-f9cc49c2ea26 forced 651 TUs for a 98-TU NPC closure. Avoid moving the whole cache as a first repair.
+
+## User context
+
+### 2026-12-22T18:17:49.512Z — rebuild-followup
+
+<!-- user-context:ctx-0c32e50c6fa0 -->
+Context: `ctx-0c32e50c6fa0`
+Source reference: `codex-rebuild-followup-20261222:message-1`
+
+```text
+can u find why gen 1478 rejected?  and then explain more how we can do better headers lke
+cpp 20 moduless? or pimpl? 
+or a pthon script that scans for unecessary includes adn fixes?
+how to get it so 
+edit 1 file = compile 1 file
+how to avoid having headers even  recompile things at all
+```
+
+## Agent suggestion
+
+### 2026-12-22T18:20:49.997Z — rebuild-followup
+
+Correction to prior generation 1478 investigation: retained 1470 and 1476 source manifests differ in player.h, motion-policy.h and animation-procedural-solver.h. Using current depfiles for the 1476 source identities, 253 TUs depend on those changed headers. The stopped prior attempt completed 124 of these plus one generated identity provider. The 1478 cache.invalidation events name the remaining 129, with zero overlap. Recomputing signatures against both manifests differs for all 129. Its changed_paths=[] reflects same revision as the stopped build. This is strong evidence of a real header closure and partial cache reuse, not a fresh 130-file rebuild. Current depfiles are later artifacts, so original per-object sidecar state is unavailable. Improve attribution to name changed headers and report partial reuse.
+
+## User context
+
+### 2026-12-22T18:23:36.472Z — player-header-reduction
+
+<!-- user-context:ctx-7845ffacf7f6 -->
+Context: `ctx-7845ffacf7f6`
+Source reference: `codex-player-header-reduction-20261222:message-1`
+
+```text
+yes can u do that measure what player.h  why is so much in it
+and how to get it to as little as possible
+and how to do that for all headerrs
+```
+
+## Agent discussion and suggestions
+
+### 2026-12-22T18:25:39.261Z — player-header-reduction
+
+Message: `msg-7809626c6106` (question)
+
+Subject: Cross-agent ownership signal
+
+Existing collisionPoseOnly edit in player.h: are you still editing it? I plan to extract animation clip declarations while preserving that edit.
+
+Sender: player-header-reduction
+Paths: src/entities/player.h
+
+This is a cross-agent signal. Please reply with whether this work is yours, the exact owner if known, and the first missing or failing step. Do not assume the sender will stop or overwrite your work.
+
+## Attempt
+
+### 2026-12-22T18:29:31.727Z — player-header-reduction
+
+Source: build (build-request-c40d9436eb32:requested)
+Hypothesis: Verify behavior-neutral animation type extraction and player header fanout reduction
+Result: unknown
+Files: src/entities/player.h, src/entities/animation-clip-sampling.h, src/entities/animation-clip-types.h
+Build: build-request-c40d9436eb32 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-22T18:55:58.884Z — player-header-reduction
+
+Build game-dll-20261222T183021759946Z-4933a8 published generation 1493 successfully. 252 compiled, 540 skipped, 1355.239 s total, compile phase 1320.003 s, link 4.336 s. Postmortem .dev/build-timings/game-dll-20261222T183021759946Z-4933a8.json records player.h fanout 250. Narrow clip ownership removed two paths in textual graph simulation (256 to 254), subject to conditional includes. Further reduce public header dependencies in small measured batches. Resource evidence tracked under issue-df0adc4dcad8.
+
+## User context
+
+### 2026-12-23T17:09:56.433Z — hot-reload-analysis
+
+<!-- user-context:ctx-0af5f69628a6 -->
+Context: `ctx-0af5f69628a6`
+Source reference: `codex-hot-reload-analysis-20261223:message-1`
+
+```text
+so what  do we do ? can u explain in simler terms how to get 
+c++ hot reoad sub 1 sec 
+what is left to do that 
+we have hot reload but 
+
+mutliple agnets working together make friction
+and 
+
+if a task is gonan need multiple passes, just split it into multiple agents so that in 1 session the entire thing is complete end to end
+bc u gona spend the moneu regardless 
+and it will get  done faster 
+
+but c++ hot reload i wan to o look more into
+pimpl, and header fanout etc
+```
+
+## Agent suggestion
+
+### 2026-12-23T17:11:26.729Z — hot-reload-analysis
+
+Subsecond C++ assessment: current gen 1530 build .dev/build-timings/game-dll-20261223T051603218618Z-50c5fb.json took 109.754s. changed_source_preflight 89.138s runs real compilation via run_compile_batch (game_build_worker.py:3569), later compile 1.349s, link 3.815s, object scan 2.434s. Save-to-visible latency unmeasured. Current graph player.h 258 affected, 25 stale records. Recommend bounded batches: forward declare Player in void-death.h, physics-freeze.h, death-system.h with implementation includes; separate cold render/model data, audit Player copy/move and hot-reload ABI before PImpl. Measure closure and compile/link/activation separately. User requests delegated independent passes with one integration owner.

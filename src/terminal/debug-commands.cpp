@@ -20,6 +20,7 @@
 #include "debug/structured-log.h"
 #include "debug/config-npc.h"
 #include "debug/debug-visuals.h"
+#include "debug/entity-visibility.h"
 #include "debug/validate-assets.h"
 #include "physics/movement/physics-collision.h"
 #include "config/player-settings.h"
@@ -777,6 +778,22 @@ void registerDebugCommands()
             DebugVis::setMasterEnabled(enabled);
             DebugVis::saveConfig();
             Terminal::instance().addLog(std::string("[DEBUG VISUALS] ") + (enabled ? "enabled" : "disabled"));
+        }
+    });
+    Terminal::instance().registerCommand({
+        "overlay_xray", "Show debug/editor overlays through geometry (X-ray)", "overlay_xray <0|1>",
+        [](const std::vector<std::string>& args) {
+            const bool enabled = args.empty() ? !EntityVisibility::overlayXray()
+                                              : (args[0] != "0" && args[0] != "off");
+            EntityVisibility::setOverlayXray(enabled);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Rendering, StructuredLevel::Important,
+                "overlay.xray.changed", "overlay",
+                "editor/debug overlay depth mode changed", 0,
+                {{"xray", enabled}, {"depth_tested", !enabled}},
+                __FILE__, __LINE__, __FUNCTION__);
+            Terminal::instance().addLog(std::string("[OVERLAY] xray=") +
+                                        (enabled ? "1" : "0"));
         }
     });
     Terminal::instance().registerCommand({

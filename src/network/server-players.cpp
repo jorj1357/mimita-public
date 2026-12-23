@@ -32,6 +32,7 @@
 #include "config/collision-config.h"
 #include "config/spawn-velocity-config.h"
 #include "config/movement-config.h"
+#include "motion/motion-policy.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 
@@ -1656,9 +1657,10 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
         // actor; otherwise the global movement config applies.
         const MovementConfig* roleMove =
             RoleMovementCache::instance().get(p.movementProfileId);
-        const MovementConfig cfg = roleMove
+        MovementConfig cfg = roleMove
             ? applyRuntimeMovementTuning(*roleMove)
             : makeCurrentRuntimeMovementConfig();
+        LuauMotionPolicy::applyMovementOverlay(cfg);
         MovementState state = movementStateFromServerPlayer(p);
         const MovementConfig effectiveCfg =
             applySprintToMovementConfig(state, cmd, cfg, SERVER_DT);
@@ -1685,6 +1687,10 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
             state, cmd, effectiveCfg, collision, SERVER_DT, preEvents);
         applyMovementStateToServerPlayer(stepResult.state, p);
         p.clientStateUpdated = false;
+        LuauMotionPolicy::maybeEmitMovementSample(
+            std::to_string(p.id), false, false,
+            cmd.clientSimulationTick,
+            p.onGround, cmd.moveAxes.x, cmd.moveAxes.y, p.vel, p.pos);
 
         {
             static uint64_t lastDivergenceLogMs = 0;

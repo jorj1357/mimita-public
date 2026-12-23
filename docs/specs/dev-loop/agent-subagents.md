@@ -191,3 +191,13 @@ The parent must link the subagent evidence into the issue trace.
 - Should a cohort pointer be created at cohort creation or first build?
 - What is the default maximum active subagent count?
 - Can a parent delegate issue closure, or only task completion?
+
+## Decision log
+
+- 2026-12-23 — For tasks requiring multiple passes, use bounded subagents
+  for independent work so the parent can complete integration and verification
+  in the same session. The parent keeps one task owner and coordinates file
+  boundaries and the shared build. Avoid parallel work that would create
+  conflicting edits or duplicate builds. Rationale: the user prefers end-to-end
+  completion and wants to reduce handoff friction. Context:
+  issue-196c3045b4cb, codex-hot-reload-analysis-20261223:message-1.

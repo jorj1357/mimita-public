@@ -1480,6 +1480,46 @@ offline `devscripts/quality/test_lua_app_layer.py` validates the static
 contract and 5 mutations; runtime PASS evidence is tracked on the issue. Context:
 `issue-85403918c14e`, `ctx-59a8f7e88486`.
 
+### 2026-12-23 — Persistent map GUI callbacks and cosmetic effect zones
+
+- `mimita.object.on_click(fn)` (`object.on_click`, client/editor contexts)
+  registers a bounded callback consumed by clicks on persistent map-authored
+  `Button` attachments rendered by `src/luau/luau-app-ui.cpp`. The callback
+  receives `{id, event="click"}` and selection emits `luau.object.click` with
+  `object_id`, `event`, and `callbacks`; gameplay/profile authority is not
+  exposed. Scripts without the capability are denied with no callback.
+- Map `CosmeticEffect` attachments are evaluated client-side once per frame:
+  entering the authored radius spawns one `EffectPart` through the existing
+  effect owner and emits `creative.effect.zone.triggered` with label, centre,
+  radius, distance, lifetime, cooldown, max triggers, and trigger count.
+  Leaving re-arms; cooldown/max triggers bound repeated spawns.
+- `child_set_value`/`child_add` decode `\n`/`\t` escapes so inline multiline
+  Luau Script attachments keep their capability/context headers when authored
+  from commands.
+
+- `mimita.object.on_hover(fn)` (`object.on_hover`, client/editor contexts)
+  registers a bounded callback for persistent map-authored GUI hover
+  transitions; `Frame`/`Label`/`Button` widgets dispatch `{id,event}` with
+  `event="hover"|"leave"` and emit `luau.object.hover`. `object.on_click`
+  dispatches for `Button`, `Frame` (panel), and `Label` clicks; non-button
+  clicks emit `map-editor.gui.object.clicked` and the same `luau.object.click`
+  callback event. Neither callback exposes gameplay/profile authority.
+- World-space persistent GUI (`mapeditor gui_world` / `gui_screen`):
+  `LuauAppUi` projects the authored world anchor each render through
+  `DebugVis::projectToScreen`, culls behind-camera or beyond
+  `max_distance_m`, converts to design space, and emits changed-projection
+  `map-editor.gui.world.rendered` samples. Clicks use the same projected rect.
+- Reusable effect presets: `mimita.effect.spawn({preset="spark_burst" |
+  "heal_glow" | "ring_pulse" | "confetti_pop", ...})` and map
+  `CosmeticEffect` attachments with a `preset` key call the one shared
+  `effects/cosmetic-effect-presets` owner, spawning a bounded composite via
+  `EffectPartSystem` and emitting `creative.effect.preset.spawned`; unknown
+  presets emit `creative.effect.preset.rejected` and spawn nothing.
+
+Decision: reuse `LuauAppUi` as the one persistent map-GUI renderer and
+`EffectPartSystem` as the one effect owner; do not add a second GUI/effect
+engine. Context `issue-848a5ba01470`.
+
 ### 2026-12-19 — Script safety quarantine and compile diagnostics (R-LUAU-EDIT-01)
 
 Context: creative RPG handoff item 2 (`issue-565902eed8a7`). Problem observed:
@@ -1511,3 +1551,12 @@ script (expects execution-budget quarantine while `peer` keeps ticking), and a
 1 MiB-allocation-loop `leak` script (expects memory-cap quarantine while the
 server remains responsive), with no `luau.api.denied`, no authority attempt,
 and no `process.crash`.
+
+Decision log 2026-12-23 — issue-848a5ba01470. Server actor.spawn accepts an
+optional spawn_zone ID referencing an existing monster_zone. Validate the
+reference before spawning; reject unknown or wrong-type IDs. Bind the
+admitted NPC to that zone for the existing server reward calculation.
+The zone may be disabled for automatic spawning when a script owns activation.
+This lets a creator move proximity spawning into Luau while retaining the
+authoritative zone reward. Verify a single spawned NPC receives the zone
+reward and an invalid reference creates no NPC.

@@ -181,7 +181,6 @@
       1.0
     ]
   },
-  "camera_fov": 100.0,
   "force_first_person": true,
   "hide_healthbars": false,
   "ragdoll_enabled": null,
@@ -189,7 +188,6 @@
   "blood_enabled": null,
   "roles": {},
   "actor_preset": "ffatest",
-  "movement_preset": "ffatest",
   "vehicle_profile": "",
   "npc_behavior_profile": "beginner",
   "npc_targeting": {
@@ -203,15 +201,6 @@
     "objective_bias": 1.0,
     "hunt_bias": 0.0,
     "explore_bias": 1.0
-  },
-  "camera": {
-    "aim_fov": {
-      "enabled": true,
-      "input": "right_mouse",
-      "multiplier": 0.5,
-      "duration": 0.5,
-      "easing": "ease_in_out"
-    }
   },
   "aim": {
     "mode": "crosshair",

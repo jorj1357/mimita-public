@@ -2,7 +2,9 @@
 #include "mapeditor/map-editor-projects.h"
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,10 +13,14 @@
 
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "game/resident-state-module.h"
+#include "game/state-bridge-module.h"
+#include "host/abi/state-capability.h"
 #include "gamemode/map-config.h"
 #include "luau/luau-code-editor.h"
 #include "luau/luau-script-host.h"
 #include "mapeditor/map-editor.h"
+#include "mapeditor/property-animation-overlay.h"
 #include "worldproject/world-project-sha256.h"
 #include "worldproject/world-project-store.h"
 
@@ -29,9 +35,15 @@ constexpr const char* kCreatorBaseMapPath = "assets/maps/arena1.glb";
 constexpr const char* kCreatorStarterFloorId = "floor_starter";
 constexpr const char* kCreatorStarterSpawnId = "spawn_player";
 
-std::string gCurrentProjectId;
-std::string gCurrentProjectMapPath;
-std::string gCurrentProjectBaseMapPath;
+// R-MAP-EDITOR-SESSION-01: current creator project identity is resident across
+// whole-game generation swaps. Keep the exact working map and base map paths.
+struct ProjectSessionState
+{
+    std::uint64_t schema = 1;
+    std::string projectId;
+    std::string mapPath;
+    std::string baseMapPath;
+};
 
 void log(const std::string& message)
 {
@@ -46,10 +58,85 @@ void event(const char* name, const std::string& subject,
         "world project operation", 0, fields, __FILE__, __LINE__, __func__);
 }
 
+ProjectSessionState& projectState()
+{
+    static ProjectSessionState* sResident = nullptr;
+    if (sResident) return *sResident;
+    bool created = false;
+    void* storage = mimita::game::ensureResidentObject(
+        mimita::host::StateObjectId::MapEditorProjects,
+        sizeof(ProjectSessionState), alignof(ProjectSessionState), &created);
+    if (storage) {
+        auto* state = static_cast<ProjectSessionState*>(storage);
+        if (created) new (state) ProjectSessionState();
+        if (state->schema == 1) {
+            sResident = state;
+            static bool sLogged = false;
+            if (!sLogged) {
+                sLogged = true;
+                event(created ? "world-project.session-created"
+                              : "world-project.session-attached",
+                      state->projectId,
+                      {{"project_id", state->projectId},
+                       {"working_path", state->mapPath},
+                       {"base_map_path", state->baseMapPath},
+                       {"created", created}});
+            }
+            return *sResident;
+        }
+        static bool sMismatchLogged = false;
+        if (!sMismatchLogged) {
+            sMismatchLogged = true;
+            event("world-project.session-rejected", "",
+                  {{"found_schema", state->schema}, {"expected_schema", 1}});
+        }
+    }
+    static ProjectSessionState fallback;
+    return fallback;
+}
+
 std::string workingPath(const std::string& projectId)
 {
     return (fs::path(WorldProjectStore::instance().root()) / projectId /
             "working" / "map.json").string();
+}
+
+// Hot reload recreates this module's globals. The resident active map path is
+// still "assets/maps/<project-id>.glb" for an edit-mode creation, so use it to
+// restore the active project identity when the working map exists. Ordinary
+// gameplay maps have no working project and are left untouched.
+bool recoverCurrentProjectFromResidentMap()
+{
+    ProjectSessionState& state = projectState();
+    if (!state.projectId.empty()) {
+        std::error_code ec;
+        if (WorldProjectStore::validProjectId(state.projectId) &&
+            fs::is_regular_file(workingPath(state.projectId), ec))
+            return true;
+        state.projectId.clear();
+        state.mapPath.clear();
+        state.baseMapPath.clear();
+    }
+    const std::string& active = mimita::game::activeMapPathRef();
+    constexpr const char* prefix = "assets/maps/";
+    constexpr const char* suffix = ".glb";
+    if (active.rfind(prefix, 0) != 0 || active.size() <= strlen(prefix) + strlen(suffix) ||
+        active.compare(active.size() - strlen(suffix), strlen(suffix), suffix) != 0)
+        return false;
+    const std::string projectId = active.substr(
+        strlen(prefix), active.size() - strlen(prefix) - strlen(suffix));
+    if (!WorldProjectStore::validProjectId(projectId)) return false;
+    std::error_code ec;
+    if (!fs::is_regular_file(workingPath(projectId), ec)) return false;
+    state.projectId = projectId;
+    state.mapPath = workingPath(projectId);
+    state.baseMapPath = kCreatorBaseMapPath;
+    event("world-project.session-recovered", projectId,
+          {{"project_id", projectId}, {"map_id", projectId},
+           {"working_path", state.mapPath},
+           {"base_map_path", state.baseMapPath},
+           {"source", "resident_active_map_path"}});
+    return true;
 }
 
 std::string starterMapJson()
@@ -66,7 +153,7 @@ std::string starterMapJson()
         {"id", kCreatorStarterSpawnId},
         {"name", "Player Spawn"},
         {"type", "spawnpoint"},
-        {"position", {0.0f, 0.0f, 2.0f}},
+        {"position", {0.0f, 0.0f, 10.0f}},
         {"size", {1.0f, 1.0f, 1.0f}},
         {"yaw", 0.0f},
         {"radius", 1.0f},
@@ -74,30 +161,15 @@ std::string starterMapJson()
         {"visible", true},
         {"oneShot", false},
         {"tag", "creator_spawn"}});
-    doc["entities"].push_back({
-        {"id", "starter_actor_zone"},
-        {"name", "Starter Actor"},
-        {"type", "monster_zone"},
-        {"position", {8.0f, 8.0f, 0.0f}},
-        {"radius", 8.0f},
-        {"activationRadius", 80.0f},
-        {"spawnCount", 1},
-        {"maxAlive", 1},
-        {"spawnCooldownTicks", 600},
-        {"monsterPool", "rpg_grasslands"},
-        {"rewardGold", 0},
-        {"rewardXp", 0},
-        {"enabled", true},
-        {"visible", false}});
     doc["blocks"] = nlohmann::json::array();
     doc["blocks"].push_back({
         {"id", kCreatorStarterFloorId},
         {"name", "Starter Floor"},
         {"shape", "box"},
-        {"position", {0.0f, 0.0f, 0.25f}},
-        {"size", {60.0f, 60.0f, 0.5f}},
+        {"position", {0.0f, 0.0f, 0.5f}},
+        {"size", {50.0f, 50.0f, 1.0f}},
         {"rotationEuler", {0.0f, 0.0f, 0.0f}},
-        {"material", ""},
+        {"material", "grass"},
         {"faces", {"", "", "", "", "", ""}},
         {"enabled", true},
         {"tags", nlohmann::json::array()}});
@@ -265,9 +337,10 @@ bool openProject(const std::string& projectId, const std::string& version,
         error = "project map could not be loaded";
         return false;
     }
-    gCurrentProjectId = projectId;
-    gCurrentProjectMapPath = workingPath(projectId);
-    gCurrentProjectBaseMapPath = kCreatorBaseMapPath;
+    ProjectSessionState& state = projectState();
+    state.projectId = projectId;
+    state.mapPath = workingPath(projectId);
+    state.baseMapPath = kCreatorBaseMapPath;
     return true;
 }
 
@@ -403,33 +476,38 @@ bool createWorldProjectScript(const std::string& projectId)
 
 std::string currentWorldProjectId()
 {
-    return gCurrentProjectId;
+    recoverCurrentProjectFromResidentMap();
+    return projectState().projectId;
 }
 
 const std::string& currentWorldProjectMapPath()
 {
-    return gCurrentProjectMapPath;
+    recoverCurrentProjectFromResidentMap();
+    return projectState().mapPath;
 }
 
 const std::string& currentWorldProjectBaseMapPath()
 {
-    return gCurrentProjectBaseMapPath;
+    recoverCurrentProjectFromResidentMap();
+    return projectState().baseMapPath;
 }
 
 void clearCurrentWorldProject()
 {
-    gCurrentProjectId.clear();
-    gCurrentProjectMapPath.clear();
-    gCurrentProjectBaseMapPath.clear();
+    ProjectSessionState& state = projectState();
+    state.projectId.clear();
+    state.mapPath.clear();
+    state.baseMapPath.clear();
 }
 
 void activateWorldProject(const std::string& projectId,
                           const std::string& workingPath,
                           const std::string& baseMapPath)
 {
-    gCurrentProjectId = projectId;
-    gCurrentProjectMapPath = workingPath;
-    gCurrentProjectBaseMapPath = baseMapPath;
+    ProjectSessionState& state = projectState();
+    state.projectId = projectId;
+    state.mapPath = workingPath;
+    state.baseMapPath = baseMapPath;
 }
 
 bool creatorProjectCreate(const std::string& projectId,
@@ -557,17 +635,18 @@ bool creatorProjectForkLive(const std::string& projectId,
         out.error = "invalid fork project id";
         return false;
     }
-    if (gCurrentProjectId.empty()) {
+    ProjectSessionState& state = projectState();
+    if (state.projectId.empty()) {
         out.error = "no active creator project; open or create one first";
         return false;
     }
-    if (projectId == gCurrentProjectId) {
+    if (projectId == state.projectId) {
         out.error = "fork project id must differ from the active project";
         return false;
     }
     MimitaWorldProject::WorldProjectManifest source;
     std::string error;
-    if (!store.readManifest(gCurrentProjectId, source, &error)) {
+    if (!store.readManifest(state.projectId, source, &error)) {
         out.error = error.empty() ? "active project is unavailable" : error;
         return false;
     }
@@ -578,17 +657,18 @@ bool creatorProjectForkLive(const std::string& projectId,
     }
 
     out.failedStep = "save_source";
-    const std::string mapJson = MapConfigRegistry::instance().toJsonString();
+    const std::string mapJson =
+        MapEditorPropertyOverlay::serializeAuthoredMapJson();
     std::string sourceVersion;
-    if (!store.writeWorking(gCurrentProjectId, mapJson, &error) ||
-        !store.saveVersion(gCurrentProjectId, "local", mapJson, "",
+    if (!store.writeWorking(state.projectId, mapJson, &error) ||
+        !store.saveVersion(state.projectId, "local", mapJson, "",
                            &sourceVersion, &error)) {
         out.error = error;
         return false;
     }
 
     out.failedStep = "fork";
-    if (!store.fork(gCurrentProjectId, sourceVersion, projectId, "local",
+    if (!store.fork(state.projectId, sourceVersion, projectId, "local",
                     title.empty() ? projectId : title, "public", &error)) {
         out.error = error;
         return false;
@@ -601,7 +681,7 @@ bool creatorProjectForkLive(const std::string& projectId,
     }
     out.failedStep.clear();
     event("world-project.live-forked", projectId,
-          {{"source_project", gCurrentProjectId},
+          {{"source_project", state.projectId},
            {"source_version", sourceVersion},
            {"previous_head", source.head},
            {"fork_project", projectId},
@@ -714,14 +794,15 @@ void registerWorldProjectCommands()
                 }
                 const std::string title = args.size() >= 3 ? args[2] : args[1];
                 if (!store.createFromMap(args[1], "local", title, "public",
-                                         MapConfigRegistry::instance().toJsonString(),
+                                         MapEditorPropertyOverlay::serializeAuthoredMapJson(),
                                          &error)) {
                     log("[WORLDPROJECT] create failed: " + error);
                     return;
                 }
-                gCurrentProjectId = args[1];
-                gCurrentProjectMapPath = workingPath(args[1]);
-                gCurrentProjectBaseMapPath = kCreatorBaseMapPath;
+                ProjectSessionState& state = projectState();
+                state.projectId = args[1];
+                state.mapPath = workingPath(args[1]);
+                state.baseMapPath = kCreatorBaseMapPath;
                 event("world-project.created", args[1],
                       {{"project", args[1]}, {"owner", "local"},
                        {"root", store.root()}, {"source", "map_editor"}});
@@ -749,24 +830,25 @@ void registerWorldProjectCommands()
             }
 
             if (command == "save") {
-                if (gCurrentProjectId.empty()) {
+                ProjectSessionState& saveState = projectState();
+                if (saveState.projectId.empty()) {
                     log("[WORLDPROJECT] no current project; create or open one");
                     return;
                 }
                 const std::string mapJson =
-                    MapConfigRegistry::instance().toJsonString();
+                    MapEditorPropertyOverlay::serializeAuthoredMapJson();
                 std::string version;
-                if (!store.writeWorking(gCurrentProjectId, mapJson, &error) ||
-                    !store.saveVersion(gCurrentProjectId, "local", mapJson,
+                if (!store.writeWorking(saveState.projectId, mapJson, &error) ||
+                    !store.saveVersion(saveState.projectId, "local", mapJson,
                                        args.size() >= 2 ? args[1] : "",
                                        &version, &error)) {
                     log("[WORLDPROJECT] save failed: " + error);
                     return;
                 }
-                event("world-project.version-saved", gCurrentProjectId,
-                      {{"project", gCurrentProjectId}, {"version", version},
+                event("world-project.version-saved", saveState.projectId,
+                      {{"project", saveState.projectId}, {"version", version},
                        {"author", "local"}, {"root", store.root()}});
-                log("[WORLDPROJECT] saved " + gCurrentProjectId + " @" +
+                log("[WORLDPROJECT] saved " + saveState.projectId + " @" +
                     version.substr(0, 12));
                 return;
             }

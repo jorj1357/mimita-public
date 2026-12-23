@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -31,6 +32,7 @@
 #include "utils/path_utils.h"
 #include "world/texture-store.h"
 #include "entities/actor-body.h"
+#include "entities/rig-skin-binding.h"
 #include "render/render-command.h"
 
 namespace r = mimita::game::render;
@@ -1145,10 +1147,15 @@ static int findRigNode(const std::vector<TransformNode>& nodes, const char* base
     return -1;
 }
 
-static bool rigPartNameValid(const std::string& name)
+static bool rigPartNameValid(const Player& player, const std::string& name)
 {
     for (const char* part : kRigSocketPartNames)
         if (name == part)
+            return true;
+    // R-RIG-JOINT-01: any named skeleton node is an editable rig joint/socket.
+    if (name.empty()) return false;
+    for (const TransformNode& node : player.nodes)
+        if (playerBodyPartBaseName(node.name) == name)
             return true;
     return false;
 }
@@ -1396,6 +1403,219 @@ static void emitRigLayoutEvents(const Player& player,
             {"valid", valid}});
 }
 
+// R-RIG-JOINT-01: author-created custom joints are named skeleton nodes with
+// no mesh binding. They live under avatars.<key>.custom_joints (or models for
+// an avatar-less model) and are appended to the shared pose skeleton so the
+// rig editor and animation editor can target them like any model node.
+static int ensureCustomRigJoint(Player& player, const std::string& name,
+                                const std::string& parentName,
+                                const glm::vec3& offset,
+                                const glm::vec3& rotationDeg)
+{
+    if (name.empty() || parentName.empty()) return -1;
+    int parentIndex = findRigNode(player.nodes, parentName.c_str());
+    if (parentIndex < 0) return -1;
+    const glm::mat4 local =
+        glm::translate(glm::mat4(1.0f), offset) *
+        glm::mat4_cast(glm::quat(glm::radians(rotationDeg)));
+    const int existing = findRigNode(player.nodes, name.c_str());
+    if (existing >= 0 && existing < (int)player.restLocalTransforms.size()) {
+        player.restLocalTransforms[existing] = local;
+        player.perfectPoseSkeleton.restLocalTransforms[existing] = local;
+        player.nodes[existing].parent = parentIndex;
+        player.perfectPoseSkeleton.nodes[existing].parent = parentIndex;
+        return existing;
+    }
+    const int index = (int)player.nodes.size();
+    if ((int)player.perfectPoseSkeleton.nodes.size() != index ||
+        (int)player.restLocalTransforms.size() != index ||
+        (int)player.perfectPoseSkeleton.restLocalTransforms.size() != index)
+        return -1;
+    TransformNode node;
+    node.name = name;
+    node.parent = parentIndex;
+    node.localTransform = local;
+    node.worldTransform = local;
+    player.nodes.push_back(node);
+    player.restLocalTransforms.push_back(local);
+    player.perfectPoseSkeleton.nodes.push_back(node);
+    player.perfectPoseSkeleton.restLocalTransforms.push_back(local);
+    player.nodes[parentIndex].children.push_back(index);
+    player.perfectPoseSkeleton.nodes[parentIndex].children.push_back(index);
+    return index;
+}
+
+static Mesh makeRigBindingBoxMesh(const glm::vec3& size,
+                                  const glm::vec3& offset)
+{
+    Mesh mesh;
+    const glm::vec3 half = glm::clamp(size, glm::vec3(0.01f), glm::vec3(8.0f)) * 0.5f;
+    const glm::vec3 mn = offset - half;
+    const glm::vec3 mx = offset + half;
+    auto addQuad = [&](const glm::vec3& a, const glm::vec3& b,
+                       const glm::vec3& c, const glm::vec3& d,
+                       const glm::vec3& normal) {
+        const glm::vec2 uvA(0.0f, 0.0f), uvB(1.0f, 0.0f);
+        const glm::vec2 uvC(1.0f, 1.0f), uvD(0.0f, 1.0f);
+        mesh.verts.push_back({a, normal, uvA});
+        mesh.verts.push_back({b, normal, uvB});
+        mesh.verts.push_back({c, normal, uvC});
+        mesh.verts.push_back({a, normal, uvA});
+        mesh.verts.push_back({c, normal, uvC});
+        mesh.verts.push_back({d, normal, uvD});
+    };
+    addQuad({mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z},
+            {mx.x, mx.y, mx.z}, {mx.x, mn.y, mx.z}, {1, 0, 0});
+    addQuad({mn.x, mn.y, mx.z}, {mn.x, mx.y, mx.z},
+            {mn.x, mx.y, mn.z}, {mn.x, mn.y, mn.z}, {-1, 0, 0});
+    addQuad({mn.x, mx.y, mn.z}, {mn.x, mx.y, mx.z},
+            {mx.x, mx.y, mx.z}, {mx.x, mx.y, mn.z}, {0, 1, 0});
+    addQuad({mn.x, mn.y, mx.z}, {mn.x, mn.y, mn.z},
+            {mx.x, mn.y, mn.z}, {mx.x, mn.y, mx.z}, {0, -1, 0});
+    addQuad({mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z},
+            {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z}, {0, 0, 1});
+    addQuad({mx.x, mn.y, mn.z}, {mn.x, mn.y, mn.z},
+            {mn.x, mx.y, mn.z}, {mx.x, mx.y, mn.z}, {0, 0, -1});
+    Mesh::Batch batch;
+    batch.materialIndex = -1;
+    batch.materialName = "default";
+    batch.texture = 0;
+    batch.first = 0;
+    batch.count = mesh.verts.size();
+    batch.tint = glm::vec4(0.92f, 0.78f, 0.42f, 1.0f);
+    batch.opacity = 1.0f;
+    batch.boundsMin = offset - half;
+    batch.boundsMax = offset + half;
+    batch.hasBounds = true;
+    mesh.batches.push_back(batch);
+    return mesh;
+}
+
+static int ensureRigBoundMesh(
+    Player& player, const std::string& jointName, int nodeIndex,
+    const glm::vec3& size, const glm::vec3& offset,
+    const std::vector<std::pair<std::string, float>>& weights = {})
+{
+    if (nodeIndex < 0 || nodeIndex >= (int)player.nodes.size()) return -1;
+    const std::string& meshName = jointName;
+    int boundIndex = -1;
+    for (size_t i = 0; i < player.physicalBody.extraParts.size(); ++i) {
+        if (player.physicalBody.extraParts[i].name != meshName) continue;
+        player.physicalBody.extraParts[i].nodeIndex = nodeIndex;
+        player.physicalBody.extraParts[i].collider = Collider{};
+        if (i >= player.physicalBody.extraPartMeshes.size())
+            player.physicalBody.extraPartMeshes.resize(i + 1);
+        player.physicalBody.extraPartMeshes[i] =
+            makeRigBindingBoxMesh(size, offset);
+        boundIndex = (int)i;
+        break;
+    }
+    if (boundIndex < 0) {
+        PhysicalBodyPart part;
+        part.name = meshName;
+        part.nodeIndex = nodeIndex;
+        player.physicalBody.extraParts.push_back(part);
+        player.physicalBody.extraPartMeshes.push_back(
+            makeRigBindingBoxMesh(size, offset));
+        boundIndex = (int)player.physicalBody.extraParts.size() - 1;
+    }
+    std::vector<std::string> validBones;
+    std::vector<float> validStrength;
+    for (const auto& weight : weights) {
+        if (findRigNode(player.nodes, weight.first.c_str()) < 0) continue;
+        if (!std::isfinite(weight.second) || weight.second <= 0.0f) continue;
+        if (std::find(validBones.begin(), validBones.end(), weight.first) !=
+            validBones.end())
+            continue;
+        validBones.push_back(weight.first);
+        validStrength.push_back(weight.second);
+    }
+    if (validBones.size() >= 2) {
+        RigSkinBinding binding;
+        binding.meshName = meshName;
+        binding.baseBone = jointName;
+        binding.bones = std::move(validBones);
+        binding.strengths = std::move(validStrength);
+        const glm::vec3 axisSize(std::fabs(size.x), std::fabs(size.y),
+                                 std::fabs(size.z));
+        binding.axis = axisSize.x >= axisSize.y && axisSize.x >= axisSize.z
+            ? 0 : (axisSize.y >= axisSize.z ? 1 : 2);
+        rigSkinRegister(&player, std::move(binding));
+    } else {
+        rigSkinClearMesh(&player, meshName);
+    }
+    player.updateModelWorldTransforms();
+    return boundIndex;
+}
+
+static void removeRigBoundMesh(Player& player, const std::string& jointName)
+{
+    const std::string& meshName = jointName;
+    rigSkinClearMesh(&player, meshName);
+    for (size_t i = player.physicalBody.extraParts.size(); i-- > 0;) {
+        if (player.physicalBody.extraParts[i].name != meshName) continue;
+        player.physicalBody.extraParts.erase(
+            player.physicalBody.extraParts.begin() + (std::ptrdiff_t)i);
+        if (i < player.physicalBody.extraPartMeshes.size())
+            player.physicalBody.extraPartMeshes.erase(
+                player.physicalBody.extraPartMeshes.begin() +
+                (std::ptrdiff_t)i);
+    }
+}
+
+static void applyCustomRigJointsFromConfig(Player& player,
+                                           const nlohmann::json& root,
+                                           const char* section,
+                                           const std::string& key)
+{
+    if (section == nullptr || key.empty() || !root.is_object() ||
+        !root.contains(section) || !root[section].is_object() ||
+        !root[section].contains(key) || !root[section][key].is_object())
+        return;
+    const auto& entry = root[section][key];
+    if (!entry.contains("custom_joints") ||
+        !entry["custom_joints"].is_object())
+        return;
+    // First create every joint so a weighted mesh may reference joints that
+    // appear later in the JSON object iteration order.
+    for (auto it = entry["custom_joints"].begin();
+         it != entry["custom_joints"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        const std::string parent = it.value().value("parent", std::string());
+        glm::vec3 offset(0.0f), rotation(0.0f);
+        readRigVec3(it.value(), "offset", offset);
+        readRigVec3(it.value(), "rotation", rotation);
+        ensureCustomRigJoint(player, it.key(), parent, offset, rotation);
+    }
+    for (auto it = entry["custom_joints"].begin();
+         it != entry["custom_joints"].end(); ++it) {
+        if (!it.value().is_object()) continue;
+        const int index = findRigNode(player.nodes, it.key().c_str());
+        if (index < 0) continue;
+        if (!it.value().contains("mesh") || !it.value()["mesh"].is_object())
+            continue;
+        const auto& mesh = it.value()["mesh"];
+        if (mesh.value("shape", std::string()) != "box") continue;
+        glm::vec3 meshSize(0.18f), meshOffset(0.0f);
+        readRigVec3(mesh, "size", meshSize);
+        readRigVec3(mesh, "offset", meshOffset);
+        std::vector<std::pair<std::string, float>> weights;
+        if (mesh.contains("weights") && mesh["weights"].is_array()) {
+            for (const auto& w : mesh["weights"]) {
+                if (!w.is_object()) continue;
+                const std::string bone = w.value("bone", std::string());
+                const float strength = static_cast<float>(
+                    w.value("weight", 0.0));
+                if (!bone.empty() && std::isfinite(strength) &&
+                    strength > 0.0f)
+                    weights.emplace_back(bone, strength);
+            }
+        }
+        ensureRigBoundMesh(player, it.key(), index, meshSize, meshOffset,
+                           weights);
+    }
+}
+
 // Apply the socket hierarchy to one loaded player. Called after body-part
 // overrides and after damage-layer meshes (those use root-relative node
 // translations), and before the first world-transform update.
@@ -1403,6 +1623,7 @@ void applyAvatarBodyRig(Player& player, const std::string& modelPath)
 {
     // Keys identify this player's avatar and model. They must follow the player
     // being edited, never whichever avatar happened to load last.
+    rigSkinClearPlayer(&player);
     gRigAvatarKey = player.avatarName();
     gRigModelKey = player.renderModelKey();
     std::vector<glm::mat4> originalRest;
@@ -1413,21 +1634,54 @@ void applyAvatarBodyRig(Player& player, const std::string& modelPath)
 
     const int torso = findRigNode(player.nodes, "torso");
     if (torso >= 0) {
-        for (const char* partName : kRigSocketPartNames) {
-            const int idx = findRigNode(player.nodes, partName);
-            if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
-                continue;
-            baseSockets[std::string(partName)] =
-                player.restLocalTransforms[idx];
-            const RigSocketValue authored =
-                lookupRigSocket(socketConfig, partName);
-            if (!authored.present)
-                continue;
-            player.restLocalTransforms[idx] = composeRigSocket(authored);
-            player.perfectPoseSkeleton.restLocalTransforms[idx] =
-                player.restLocalTransforms[idx];
+        for (int idx = 0; idx < (int)player.restLocalTransforms.size(); ++idx) {
+            if (idx >= (int)player.nodes.size()) break;
+            const std::string base = playerBodyPartBaseName(player.nodes[idx].name);
+            if (!base.empty()) baseSockets[base] = player.restLocalTransforms[idx];
         }
+        // Apply saved model-level first, then avatar-level sockets so avatar
+        // entries win, matching lookupRigSocket precedence.
+        const auto applySection = [&](const char* section, const std::string& key) {
+            if (key.empty() || !socketConfig.contains(section) ||
+                !socketConfig[section].is_object() ||
+                !socketConfig[section].contains(key) ||
+                !socketConfig[section][key].is_object())
+                return;
+            const auto& entry = socketConfig[section][key];
+            for (auto it = entry.begin(); it != entry.end(); ++it) {
+                if (it.key() == "custom_joints") continue;
+                const int idx = findRigNode(player.nodes, it.key().c_str());
+                if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+                    continue;
+                RigSocketValue v;
+                if (!it.value().is_object()) continue;
+                if (readRigVec3(it.value(), "offset", v.offset)) v.present = true;
+                if (it.value().contains("quat") &&
+                    it.value()["quat"].is_array() &&
+                    it.value()["quat"].size() == 4) {
+                    v.rotation = glm::normalize(glm::quat(
+                        it.value()["quat"][3].get<float>(),
+                        it.value()["quat"][0].get<float>(),
+                        it.value()["quat"][1].get<float>(),
+                        it.value()["quat"][2].get<float>()));
+                    v.present = true;
+                }
+                if (readRigVec3(it.value(), "scale", v.scale)) v.present = true;
+                if (!v.present) continue;
+                player.restLocalTransforms[idx] = composeRigSocket(v);
+                player.perfectPoseSkeleton.restLocalTransforms[idx] =
+                    player.restLocalTransforms[idx];
+            }
+        };
+        applySection("models", gRigModelKey);
+        applySection("avatars", gRigAvatarKey);
     }
+    // Custom joints load before the shared rest/pose sync so every later
+    // animation/rig query sees the appended skeleton nodes.
+    applyCustomRigJointsFromConfig(player, socketConfig, "models",
+                                   gRigModelKey);
+    applyCustomRigJointsFromConfig(player, socketConfig, "avatars",
+                                   gRigAvatarKey);
 
     syncPoseSkeletonFromRestLocal(player);
     player.updateModelWorldTransforms();
@@ -1470,9 +1724,9 @@ void playerRigEditorToggle(Player& player)
 void playerRigEditorSelect(Player& player, const std::string& part)
 {
     syncRigEditorKeys(player);
-    if (!rigPartNameValid(part)) {
+    if (!rigPartNameValid(player, part)) {
         Terminal::instance().addLog(
-            "[RIG] usage: rig_editor_select <head|leftArm|rightArm|leftLeg|rightLeg>");
+            "[RIG] unknown rig part; rig_editor_print lists available nodes");
         return;
     }
     gRigEditorSelected = part;
@@ -1541,17 +1795,22 @@ bool playerRigEditorSave(Player& player)
     if (!entry.is_object())
         entry = nlohmann::json::object();
     int saved = 0;
-    for (const char* partName : kRigSocketPartNames) {
-        const int idx = findRigNode(player.nodes, partName);
+    auto writePart = [&](const std::string& partName) {
+        if (partName.empty()) return;
+        const int idx = findRigNode(player.nodes, partName.c_str());
         if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
-            continue;
+            return;
         const RigSocketValue v = decomposeRigSocket(player.restLocalTransforms[idx]);
         entry[partName] = {
             {"offset", {v.offset.x, v.offset.y, v.offset.z}},
             {"quat", {v.rotation.x, v.rotation.y, v.rotation.z, v.rotation.w}},
             {"scale", {v.scale.x, v.scale.y, v.scale.z}}};
         ++saved;
-    }
+    };
+    for (const char* partName : kRigSocketPartNames)
+        writePart(partName);
+    if (!gRigEditorSelected.empty())
+        writePart(gRigEditorSelected);
     std::ofstream out(kRigSocketConfigPath, std::ios::trunc);
     if (!out.is_open()) {
         Terminal::instance().addLog("[RIG] cannot write config/rig-sockets.json");
@@ -1576,21 +1835,470 @@ void playerRigEditorReset(Player& player)
     int restored = 0;
     const auto baseIt = gRigBaseSockets.find(rigBaseKey());
     if (baseIt != gRigBaseSockets.end()) {
-        for (const char* partName : kRigSocketPartNames) {
-            const int idx = findRigNode(player.nodes, partName);
+        auto restorePart = [&](const std::string& partName) {
+            const int idx = findRigNode(player.nodes, partName.c_str());
             if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
-                continue;
+                return;
             const auto it = baseIt->second.find(partName);
-            if (it == baseIt->second.end())
-                continue;
+            if (it == baseIt->second.end()) return;
             player.restLocalTransforms[idx] = it->second;
             player.perfectPoseSkeleton.restLocalTransforms[idx] = it->second;
             ++restored;
-        }
+        };
+        for (const char* partName : kRigSocketPartNames)
+            restorePart(partName);
+        if (!gRigEditorSelected.empty())
+            restorePart(gRigEditorSelected);
     }
     player.updateModelWorldTransforms();
     Terminal::instance().addLog(
         "[RIG] reset " + std::to_string(restored) + " sockets to model rest");
+}
+
+bool playerRigEditorAddJoint(Player& player, const std::string& name,
+                             const std::string& parent,
+                             const glm::vec3& offset,
+                             const glm::vec3& rotationDeg,
+                             std::string& error)
+{
+    syncRigEditorKeys(player);
+    if (name.empty() || name.size() > 48 || name == "custom_joints") {
+        error = "invalid_joint_name";
+        return false;
+    }
+    for (char c : name)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-') {
+            error = "invalid_joint_name";
+            return false;
+        }
+    if (!std::isfinite(offset.x) || !std::isfinite(offset.y) ||
+        !std::isfinite(offset.z) || !std::isfinite(rotationDeg.x) ||
+        !std::isfinite(rotationDeg.y) || !std::isfinite(rotationDeg.z)) {
+        error = "invalid_joint_transform";
+        return false;
+    }
+    if (findRigNode(player.nodes, parent.c_str()) < 0) {
+        error = "parent_not_found";
+        return false;
+    }
+    if (findRigNode(player.nodes, name.c_str()) >= 0) {
+        error = "joint_exists";
+        return false;
+    }
+    const bool useModelKey = gRigAvatarKey.empty();
+    const std::string& key = useModelKey ? gRigModelKey : gRigAvatarKey;
+    if (key.empty()) {
+        error = "no_avatar_or_model_key";
+        return false;
+    }
+    const int index = ensureCustomRigJoint(player, name, parent, offset,
+                                           rotationDeg);
+    if (index < 0) {
+        error = "skeleton_capacity";
+        return false;
+    }
+    nlohmann::json root = loadRigSocketJson();
+    if (!root.is_object()) root = nlohmann::json::object();
+    const char* section = useModelKey ? "models" : "avatars";
+    if (!root.contains(section) || !root[section].is_object())
+        root[section] = nlohmann::json::object();
+    auto& entry = root[section][key];
+    if (!entry.is_object()) entry = nlohmann::json::object();
+    if (!entry.contains("custom_joints") ||
+        !entry["custom_joints"].is_object())
+        entry["custom_joints"] = nlohmann::json::object();
+    entry["custom_joints"][name] = {
+        {"parent", parent},
+        {"offset", {offset.x, offset.y, offset.z}},
+        {"rotation", {rotationDeg.x, rotationDeg.y, rotationDeg.z}}};
+    std::ofstream out(kRigSocketConfigPath, std::ios::trunc);
+    if (!out.is_open()) {
+        error = "config_write_failed";
+        return false;
+    }
+    out << root.dump(2) << "\n";
+    out.close();
+    gRigEditorSelected = name;
+    player.updateModelWorldTransforms();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Avatar, StructuredLevel::Important,
+        "rig.joint.created", player.username.empty() ? "local" : player.username,
+        "custom rig joint created and persisted", 0,
+        nlohmann::json{{"name", name}, {"parent", parent},
+                       {"offset", {offset.x, offset.y, offset.z}},
+                       {"rotation", {rotationDeg.x, rotationDeg.y,
+                                     rotationDeg.z}},
+                       {"node_index", index},
+                       {"total_nodes", player.nodes.size()},
+                       {"section", section}, {"key", key}});
+    Terminal::instance().addLog(
+        "[RIG] created joint " + name + " parent=" + parent +
+        " node=" + std::to_string(index));
+    return true;
+}
+
+static bool writeRigSocketConfig(const nlohmann::json& root)
+{
+    std::ofstream out(kRigSocketConfigPath, std::ios::trunc);
+    if (!out.is_open()) return false;
+    out << root.dump(2) << "\n";
+    out.flush();
+    return out.good();
+}
+
+static nlohmann::json& ensureCustomJointConfigEntry(
+    nlohmann::json& root, const char* section, const std::string& key,
+    const std::string& name, const Player& player, int nodeIndex)
+{
+    if (!root.is_object()) root = nlohmann::json::object();
+    if (!root.contains(section) || !root[section].is_object())
+        root[section] = nlohmann::json::object();
+    if (!root[section].contains(key) || !root[section][key].is_object())
+        root[section][key] = nlohmann::json::object();
+    auto& entry = root[section][key];
+    if (!entry.contains("custom_joints") ||
+        !entry["custom_joints"].is_object())
+        entry["custom_joints"] = nlohmann::json::object();
+    auto& joints = entry["custom_joints"];
+    if (!joints.contains(name) || !joints[name].is_object()) {
+        const RigSocketValue v = nodeIndex >= 0 &&
+                nodeIndex < (int)player.restLocalTransforms.size()
+            ? decomposeRigSocket(player.restLocalTransforms[(size_t)nodeIndex])
+            : RigSocketValue{};
+        const int parentIndex = nodeIndex >= 0 &&
+                nodeIndex < (int)player.nodes.size()
+            ? player.nodes[(size_t)nodeIndex].parent : -1;
+        const std::string parentName = parentIndex >= 0 &&
+                parentIndex < (int)player.nodes.size()
+            ? player.nodes[(size_t)parentIndex].name : std::string("torso");
+        joints[name] = {
+            {"parent", parentName},
+            {"offset", {v.offset.x, v.offset.y, v.offset.z}},
+            {"rotation", {0.0f, 0.0f, 0.0f}}};
+    }
+    return joints[name];
+}
+
+bool playerRigEditorReparentJoint(Player& player, const std::string& name,
+                                  const std::string& parent,
+                                  std::string& error)
+{
+    syncRigEditorKeys(player);
+    const int childIndex = findRigNode(player.nodes, name.c_str());
+    const int parentIndex = findRigNode(player.nodes, parent.c_str());
+    if (childIndex < 0) { error = "joint_not_found"; return false; }
+    if (parentIndex < 0) { error = "parent_not_found"; return false; }
+    if (parentIndex == childIndex) { error = "parent_is_self"; return false; }
+    for (int walk = parentIndex, guard = 0; walk >= 0 && guard++ < 128;
+         walk = walk < (int)player.nodes.size() ? player.nodes[(size_t)walk].parent : -1) {
+        if (walk == childIndex) {
+            error = "parent_cycle";
+            return false;
+        }
+    }
+    const int oldParentIndex = player.nodes[(size_t)childIndex].parent;
+    const std::string oldParent = oldParentIndex >= 0 &&
+            oldParentIndex < (int)player.nodes.size()
+        ? player.nodes[(size_t)oldParentIndex].name : std::string();
+    auto reparentNodeList = [&](std::vector<TransformNode>& nodes) {
+        if (oldParentIndex >= 0 && oldParentIndex < (int)nodes.size()) {
+            auto& siblings = nodes[(size_t)oldParentIndex].children;
+            siblings.erase(std::remove(siblings.begin(), siblings.end(),
+                                       childIndex), siblings.end());
+        }
+        nodes[(size_t)childIndex].parent = parentIndex;
+        auto& nextSiblings = nodes[(size_t)parentIndex].children;
+        if (std::find(nextSiblings.begin(), nextSiblings.end(), childIndex) ==
+            nextSiblings.end())
+            nextSiblings.push_back(childIndex);
+    };
+    reparentNodeList(player.nodes);
+    reparentNodeList(player.perfectPoseSkeleton.nodes);
+    const bool useModelKey = gRigAvatarKey.empty();
+    const std::string& key = useModelKey ? gRigModelKey : gRigAvatarKey;
+    if (key.empty()) { error = "no_avatar_or_model_key"; return false; }
+    nlohmann::json root = loadRigSocketJson();
+    auto& joint = ensureCustomJointConfigEntry(
+        root, useModelKey ? "models" : "avatars", key, name, player,
+        childIndex);
+    joint["parent"] = parent;
+    if (!writeRigSocketConfig(root)) {
+        error = "config_write_failed";
+        return false;
+    }
+    player.updateModelWorldTransforms();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Avatar, StructuredLevel::Important,
+        "rig.joint.reparented", player.username.empty() ? "local" : player.username,
+        "custom rig joint hierarchy parent updated", 0,
+        nlohmann::json{{"name", name}, {"old_parent", oldParent},
+                       {"parent", parent}, {"node_index", childIndex},
+                       {"section", useModelKey ? "models" : "avatars"},
+                       {"key", key}});
+    Terminal::instance().addLog(
+        "[RIG] reparented " + name + " -> " + parent);
+    return true;
+}
+
+static bool bindJointMeshInternal(
+    Player& player, const std::string& name, const std::string& shape,
+    const glm::vec3& size, const glm::vec3& offset,
+    const std::vector<std::pair<std::string, float>>& requestedWeights,
+    std::string& error)
+{
+    syncRigEditorKeys(player);
+    const int index = findRigNode(player.nodes, name.c_str());
+    if (index < 0) { error = "joint_not_found"; return false; }
+    if (shape != "box") { error = "unsupported_shape"; return false; }
+    if (!std::isfinite(size.x) || !std::isfinite(size.y) ||
+        !std::isfinite(size.z) || !std::isfinite(offset.x) ||
+        !std::isfinite(offset.y) || !std::isfinite(offset.z) ||
+        size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f) {
+        error = "invalid_mesh_transform";
+        return false;
+    }
+    std::vector<std::pair<std::string, float>> weights;
+    for (const auto& item : requestedWeights) {
+        if (findRigNode(player.nodes, item.first.c_str()) < 0) {
+            error = "weight_bone_not_found:" + item.first;
+            return false;
+        }
+        if (!std::isfinite(item.second) || item.second <= 0.0f) {
+            error = "invalid_weight_strength";
+            return false;
+        }
+        const bool duplicate = std::any_of(
+            weights.begin(), weights.end(),
+            [&](const auto& w) { return w.first == item.first; });
+        if (!duplicate) weights.push_back(item);
+    }
+    if (requestedWeights.size() == 1 &&
+        requestedWeights[0].first == name &&
+        std::fabs(requestedWeights[0].second - 1.0f) < 0.0001f)
+        weights.clear();
+    if (!weights.empty() && weights.size() < 2) {
+        error = "weighted_binding_needs_two_bones";
+        return false;
+    }
+    if (weights.size() > 4) { error = "weighted_binding_max_four_bones"; return false; }
+    const int boundIndex = ensureRigBoundMesh(player, name, index, size,
+                                               offset, weights);
+    if (boundIndex < 0) { error = "mesh_bind_failed"; return false; }
+    const bool useModelKey = gRigAvatarKey.empty();
+    const std::string& key = useModelKey ? gRigModelKey : gRigAvatarKey;
+    if (key.empty()) { error = "no_avatar_or_model_key"; return false; }
+    nlohmann::json root = loadRigSocketJson();
+    auto& joint = ensureCustomJointConfigEntry(
+        root, useModelKey ? "models" : "avatars", key, name, player, index);
+    joint["mesh"] = {{"shape", "box"},
+                     {"size", {size.x, size.y, size.z}},
+                     {"offset", {offset.x, offset.y, offset.z}},
+                     {"binding", weights.size() >= 2
+                                      ? "linear_blend_multi_joint"
+                                      : "rigid_single_joint_weight_1"}};
+    const RigSkinBinding* active = rigSkinFind(&player, name);
+    nlohmann::json weightsJson = nlohmann::json::array();
+    if (!weights.empty() && active != nullptr) {
+        joint["mesh"]["skinning_axis"] = active->axis;
+        for (const auto& w : weights) {
+            joint["mesh"]["weights"].push_back(
+                {{"bone", w.first}, {"weight", w.second}});
+            weightsJson.push_back({{"bone", w.first}, {"weight", w.second}});
+        }
+    }
+    if (!writeRigSocketConfig(root)) {
+        error = "config_write_failed";
+        return false;
+    }
+    player.updateModelWorldTransforms();
+    const std::string bindingName = weights.size() >= 2
+        ? "linear_blend_multi_joint" : "rigid_single_joint_weight_1";
+    nlohmann::json event{
+        {"name", name}, {"node_index", index},
+        {"shape", shape},
+        {"size", {size.x, size.y, size.z}},
+        {"offset", {offset.x, offset.y, offset.z}},
+        {"binding", bindingName},
+        {"weighted", weights.size() >= 2},
+        {"bone_count", weights.empty() ? 1 : (int)weights.size()},
+        {"weights", weightsJson},
+        {"mesh_vertices", player.physicalBody.extraPartMeshes.empty()
+             ? 0u : (unsigned)player.physicalBody.extraPartMeshes
+                         [(size_t)boundIndex].verts.size()},
+        {"extra_part_count", player.physicalBody.extraParts.size()},
+        {"section", useModelKey ? "models" : "avatars"},
+        {"key", key}};
+    if (weights.size() >= 2 && active != nullptr)
+        event["skinning_axis"] = active->axis;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Avatar, StructuredLevel::Important,
+        "rig.joint.mesh_bound", player.username.empty() ? "local" : player.username,
+        weights.size() >= 2
+            ? "mesh bound with weighted multi-joint skinning"
+            : "mesh bound rigidly to custom rig joint",
+        0, event);
+    Terminal::instance().addLog(
+        std::string("[RIG] bound ") +
+        (weights.size() >= 2 ? "weighted" : "rigid") + " box mesh to " + name);
+    return true;
+}
+
+bool playerRigEditorBindJointMesh(Player& player, const std::string& name,
+                                  const std::string& shape,
+                                  const glm::vec3& size,
+                                  const glm::vec3& offset,
+                                  std::string& error)
+{
+    return bindJointMeshInternal(player, name, shape, size, offset, {}, error);
+}
+
+bool playerRigEditorBindJointMeshWeighted(
+    Player& player, const std::string& name, const std::string& shape,
+    const glm::vec3& size, const glm::vec3& offset,
+    const std::vector<std::pair<std::string, float>>& weights,
+    std::string& error)
+{
+    return bindJointMeshInternal(player, name, shape, size, offset, weights,
+                                 error);
+}
+
+bool playerRigEditorClearJointMesh(Player& player, const std::string& name,
+                                   std::string& error)
+{
+    syncRigEditorKeys(player);
+    const int index = findRigNode(player.nodes, name.c_str());
+    if (index < 0) { error = "joint_not_found"; return false; }
+    removeRigBoundMesh(player, name);
+    const bool useModelKey = gRigAvatarKey.empty();
+    const std::string& key = useModelKey ? gRigModelKey : gRigAvatarKey;
+    if (key.empty()) { error = "no_avatar_or_model_key"; return false; }
+    nlohmann::json root = loadRigSocketJson();
+    auto& joint = ensureCustomJointConfigEntry(
+        root, useModelKey ? "models" : "avatars", key, name, player, index);
+    joint.erase("mesh");
+    if (!writeRigSocketConfig(root)) {
+        error = "config_write_failed";
+        return false;
+    }
+    player.updateModelWorldTransforms();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Avatar, StructuredLevel::Important,
+        "rig.joint.mesh_cleared", player.username.empty() ? "local" : player.username,
+        "custom rig joint mesh binding cleared", 0,
+        nlohmann::json{{"name", name}, {"node_index", index},
+                       {"section", useModelKey ? "models" : "avatars"},
+                       {"key", key}});
+    return true;
+}
+
+void playerRigEditorProbe(Player& player, const std::string& name)
+{
+    syncRigEditorKeys(player);
+    player.updateModelWorldTransforms();
+    const int index = findRigNode(player.nodes, name.c_str());
+    if (index < 0) {
+        Terminal::instance().addLog("[RIG] probe unknown node " + name);
+        return;
+    }
+    const TransformNode& node = player.perfectPoseSkeleton.nodes[(size_t)index];
+    const int parentIndex = node.parent;
+    const std::string parentName = parentIndex >= 0 &&
+            parentIndex < (int)player.nodes.size()
+        ? player.nodes[(size_t)parentIndex].name : std::string();
+    const glm::vec3 worldPos = glm::vec3(node.worldTransform[3]);
+    const glm::vec3 localOffset = index < (int)player.restLocalTransforms.size()
+        ? glm::vec3(player.restLocalTransforms[(size_t)index][3]) : glm::vec3(0.0f);
+    const std::string& meshName = name;
+    bool hasMesh = false;
+    int meshVerts = 0;
+    glm::vec3 meshWorldCenter(0.0f);
+    glm::vec3 meshWorldMin(0.0f), meshWorldMax(0.0f);
+    const RigSkinBinding* skinBinding = rigSkinFind(&player, meshName);
+    for (size_t i = 0; i < player.physicalBody.extraParts.size(); ++i) {
+        if (player.physicalBody.extraParts[i].name != meshName) continue;
+        hasMesh = true;
+        if (i < player.physicalBody.extraPartMeshes.size()) {
+            const Mesh& mesh = player.physicalBody.extraPartMeshes[i];
+            meshVerts = (int)mesh.verts.size();
+            if (!mesh.verts.empty()) {
+                if (skinBinding) {
+                    const std::vector<RigSkinnedVertex> skinned =
+                        skinRigBindingMesh(player, *skinBinding, mesh);
+                    if (!skinned.empty()) {
+                        bool first = true;
+                        for (const RigSkinnedVertex& v : skinned) {
+                            meshWorldCenter += v.pos;
+                            if (first) {
+                                meshWorldMin = meshWorldMax = v.pos;
+                                first = false;
+                            } else {
+                                meshWorldMin = glm::min(meshWorldMin, v.pos);
+                                meshWorldMax = glm::max(meshWorldMax, v.pos);
+                            }
+                        }
+                        meshWorldCenter /= (float)skinned.size();
+                    }
+                } else {
+                    glm::vec3 localCenter(0.0f);
+                    for (const Vertex& v : mesh.verts) localCenter += v.pos;
+                    localCenter /= (float)mesh.verts.size();
+                    meshWorldCenter = glm::vec3(
+                        player.physicalBody.extraParts[i].worldTransform *
+                        glm::vec4(localCenter, 1.0f));
+                    bool first = true;
+                    for (const Vertex& v : mesh.verts) {
+                        const glm::vec3 world = glm::vec3(
+                            player.physicalBody.extraParts[i].worldTransform *
+                            glm::vec4(v.pos, 1.0f));
+                        if (first) {
+                            meshWorldMin = meshWorldMax = world;
+                            first = false;
+                        } else {
+                            meshWorldMin = glm::min(meshWorldMin, world);
+                            meshWorldMax = glm::max(meshWorldMax, world);
+                        }
+                    }
+                }
+            }
+        }
+        break;
+    }
+    nlohmann::json skinBones = nlohmann::json::array();
+    if (skinBinding) {
+        for (const std::string& bone : skinBinding->bones)
+            skinBones.push_back(bone);
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Avatar, StructuredLevel::Important,
+        "rig.pose.sample", player.username.empty() ? "local" : player.username,
+        "custom rig joint live pose and bound mesh sample", 0,
+        nlohmann::json{{"name", name}, {"node_index", index},
+                       {"parent", parentName}, {"parent_index", parentIndex},
+                       {"local_offset", {localOffset.x, localOffset.y, localOffset.z}},
+                       {"world_position", {worldPos.x, worldPos.y, worldPos.z}},
+                       {"has_mesh", hasMesh}, {"mesh_name", hasMesh ? meshName : ""},
+                       {"mesh_vertices", meshVerts},
+                       {"skinning", skinBinding
+                            ? "linear_blend_multi_joint"
+                            : "rigid_single_joint_weight_1"},
+                       {"skin_bone_count", skinBinding
+                            ? (int)skinBinding->bones.size() : 1},
+                       {"skin_bones", skinBones},
+                       {"skin_axis", skinBinding ? skinBinding->axis : -1},
+                       {"mesh_center_world", {meshWorldCenter.x,
+                                              meshWorldCenter.y,
+                                              meshWorldCenter.z}},
+                       {"mesh_world_min", {meshWorldMin.x, meshWorldMin.y,
+                                           meshWorldMin.z}},
+                       {"mesh_world_max", {meshWorldMax.x, meshWorldMax.y,
+                                           meshWorldMax.z}}});
+    char line[256];
+    std::snprintf(line, sizeof(line),
+                  "[RIG] probe %s node=%d parent=%s world=(%.3f %.3f %.3f) mesh=%s verts=%d",
+                  name.c_str(), index, parentName.c_str(), worldPos.x,
+                  worldPos.y, worldPos.z, hasMesh ? meshName.c_str() : "-",
+                  meshVerts);
+    Terminal::instance().addLog(line);
 }
 
 void playerRigEditorPrint(const Player& player)

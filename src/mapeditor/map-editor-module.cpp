@@ -626,9 +626,12 @@ std::uint32_t exportState(std::uint8_t* buffer, std::uint32_t capacity)
     if (gEditor && gEditor->getSelectionItem) {
         for (std::uint32_t i = 0; i < count; ++i) {
             gSelection[i] = {};
-            gEditor->getSelectionItem(
-                i, &gSelection[i].kind, gSelection[i].id,
-                sizeof(gSelection[i].id));
+            if (!gEditor->getSelectionItem(
+                    i, &gSelection[i].kind, gSelection[i].id,
+                    sizeof(gSelection[i].id))) {
+                count = i;
+                break;
+            }
         }
     }
     gSelectionCount = count;
@@ -671,17 +674,36 @@ int importState(const std::uint8_t* buffer, std::uint32_t size)
     std::memcpy(&header, buffer, sizeof(header));
     if (header.version != 1 || header.count > kMaxSelection)
         return 0;
-    const std::uint32_t expected =
+    const std::uint64_t expected64 =
         sizeof(SelectionStateHeader) +
-        header.count * sizeof(mimita_map_editor::EditorSelectionRefV1);
-    if (size < expected)
+        static_cast<std::uint64_t>(header.count) *
+            sizeof(mimita_map_editor::EditorSelectionRefV1);
+    if (expected64 != size || expected64 > UINT32_MAX)
         return 0;
-    if (header.count > 0)
-        std::memcpy(gSelection, buffer + sizeof(header),
+    const std::uint32_t expected = static_cast<std::uint32_t>(expected64);
+    static mimita_map_editor::EditorSelectionRefV1 staged[kMaxSelection];
+    if (header.count > 0) {
+        std::memcpy(staged, buffer + sizeof(header),
                     header.count * sizeof(mimita_map_editor::EditorSelectionRefV1));
+    }
+    // Validate the complete incoming selection before touching the live blob
+    // or host selection: reject unknown kinds, empty/overlong/non-NUL ids.
+    for (std::uint32_t i = 0; i < header.count; ++i) {
+        if (staged[i].kind < 0 || staged[i].kind > 16) return 0;
+        const void* nul = std::memchr(staged[i].id, '\0', sizeof(staged[i].id));
+        if (!nul) return 0;
+        if (staged[i].id[0] == '\0') return 0;
+    }
+    if (gEditor && gEditor->setSelection) {
+        if (!gEditor->setSelection(
+                header.count, header.count > 0 ? staged : nullptr))
+            return 0;
+    }
+    if (header.count > 0) {
+        std::memcpy(gSelection, staged,
+                    header.count * sizeof(mimita_map_editor::EditorSelectionRefV1));
+    }
     gSelectionCount = header.count;
-    if (gEditor && gEditor->setSelection)
-        gEditor->setSelection(header.count, gSelection);
     if (gHost && gHost->log) {
         char fields[160];
         std::snprintf(fields, sizeof(fields),

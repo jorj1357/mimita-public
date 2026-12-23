@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_session_end_v1",
+  "description": "Run a short persisted static-micro session: enter Play Test, hit the first target, let the tick-based session expire, and observe the summary/restart lifecycle.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_e2e2"
+      ],
+      "delay_ms_after": 7000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_e2e2"
+      ],
+      "delay_ms_after": 12000
+    },
+    {
+      "id": "teleport_spawn",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-12",
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "equip_weapon",
+      "command": "equipweapon",
+      "args": [
+        "ffatest_rifle"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "aim_target",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "-6",
+        "2.2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "screenshot_before",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_end_before"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "shoot",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "wait_results",
+      "wait_seconds": 12
+    },
+    {
+      "id": "screenshot_results",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_end_results"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLAYTEST-START",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "aimtrainer_e2e2"
+      }
+    },
+    {
+      "id": "A-INTERACTION-PADS",
+      "type": "event_count_at_least",
+      "event": "luau.interaction.add",
+      "minimum": 4
+    },
+    {
+      "id": "A-TARGET-PARTS",
+      "type": "event_count_at_least",
+      "event": "luau.world.part_spawned",
+      "minimum": 2
+    },
+    {
+      "id": "A-RAYCASTS",
+      "type": "event_count_at_least",
+      "event": "luau.world.raycast",
+      "minimum": 60
+    },
+    {
+      "id": "A-SCRIPT-NO-FAIL",
+      "type": "event_count_at_most",
+      "event": "luau.script.failed",
+      "maximum": 0
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

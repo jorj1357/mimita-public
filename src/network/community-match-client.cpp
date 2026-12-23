@@ -29,6 +29,7 @@
 #include "gamemode/match-roles.h"
 #include "config/player-settings.h"
 #include "config/movement-config.h"
+#include "motion/motion-policy.h"
 #include "combat/actor-preset-weapons.h"
 #include "gui/hud/healthbar-config.h"
 #include "debug/debug-log.h"
@@ -145,6 +146,7 @@ std::string CommunityMatchClient::teamName(int team) const
 
 void CommunityMatchClient::reset()
 {
+    LuauMotionPolicy::clearClient("match_reset");
     GamemodeRuntimeResolver::clearClient();
     resetActorPreset();
     if (mModeMovementPresetApplied) {

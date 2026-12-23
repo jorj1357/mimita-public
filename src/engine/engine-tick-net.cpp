@@ -857,7 +857,20 @@ void engineTickNet(Engine& engine, float dt)
                        mpContext.requiredMapId.c_str(), requiredPath.c_str());
 
                 GAME_STATE = GAME_LOADING_MAP;
-                bool loadOk = loadWorldFromGLB(world, requiredPath.c_str());
+                // R-CREATION-HOST-01: creations share the arena base. The
+                // reliable snapshot supplies its identity before map-ready.
+                bool creationBase = false;
+                if (mpContext.pendingMapConfigSnapshot &&
+                    mpContext.pendingMapConfigSnapshot->mapId == mpContext.requiredMapId) {
+                    const auto document = nlohmann::json::parse(
+                        mpContext.pendingMapConfigSnapshot->json, nullptr, false);
+                    creationBase = document.is_object() &&
+                        document.contains("creation_base_map") &&
+                        document["creation_base_map"] == "arena1";
+                }
+                bool loadOk = creationBase
+                    ? loadWorldFromGLB(world, "assets/maps/arena1.glb", mpContext.requiredMapId)
+                    : loadWorldFromGLB(world, requiredPath.c_str());
                 const uint64_t loadElapsedMs = MimitaNet::nowMs() - now;
                 MimitaNet::mpLogConnectStage(mpContext, "map_load",
                     loadOk ? "ok" : "failed", loadElapsedMs, 0,

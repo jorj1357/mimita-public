@@ -1,11 +1,15 @@
 #include "video/video-presentation.h"
 #include "debug/debug-visuals.h"
+#include "debug/structured-log.h"
 
+#include <chrono>
 #include <cstdio>
 #include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include <glm/glm.hpp>
 
@@ -14,6 +18,11 @@
 #include "gui/ui-system.h"
 #include "gui/font-stuff/font-loader.h"
 #include "config.h"
+#include "debug/entity-visibility.h"
+#include "game/resident-state-module.h"
+#include "physics/movement/physics-collision.h"
+#include "physics/physics-types.h"
+#include "world/world.h"
 
 extern Renderer* gRenderer;
 
@@ -24,6 +33,7 @@ struct DebugTextLabel
     glm::vec4 color{1.0f};
     float nearAlpha = 1.0f;
     float farDistance = 0.0f;
+    bool depthTested = false;
 };
 
 extern std::vector<DebugTextLabel> gTextLabels;
@@ -80,13 +90,60 @@ bool projectToScreenUnclamped(const Camera& camera, glm::vec3 worldPos,
     return true;
 }
 
+// Screen-space labels cannot read the post-FX depth buffer here; use the same
+// world collision ray query as gameplay line of sight when the owning overlay
+// category is depth-tested. Returns true only when scene geometry blocks the
+// camera-to-label segment (clear near-camera and target margins).
+static bool labelOccludedByWorld(const Camera& camera, glm::vec3 worldPos)
+{
+    const World* world = mimita::game::worldPtr();
+    if (!world || world->collisionMesh.triangles.empty()) return false;
+    glm::vec3 dir = worldPos - camera.pos;
+    const float maxDist = glm::length(dir);
+    if (maxDist < 0.75f) return false;
+    dir /= maxDist;
+    AABB rayBounds;
+    rayBounds.min = glm::min(camera.pos, worldPos);
+    rayBounds.max = glm::max(camera.pos, worldPos);
+    static thread_local std::vector<int> candidates;
+    candidates.clear();
+    appendChunkTrianglesForAABB(*world, rayBounds, 0.1f, candidates,
+                                "debugLabelOcclusion");
+    const auto& triangles = world->collisionMesh.triangles;
+    for (int ti : candidates) {
+        if (ti < 0 || ti >= (int)triangles.size()) continue;
+        const CollisionTriangle& tri = triangles[ti];
+        const glm::vec3 e1 = tri.b - tri.a;
+        const glm::vec3 e2 = tri.c - tri.a;
+        const glm::vec3 pVec = glm::cross(dir, e2);
+        const float det = glm::dot(e1, pVec);
+        if (std::fabs(det) < 0.0001f) continue;
+        const float invDet = 1.0f / det;
+        const glm::vec3 tVec = camera.pos - tri.a;
+        const float u = glm::dot(tVec, pVec) * invDet;
+        if (u < 0.0f || u > 1.0f) continue;
+        const glm::vec3 qVec = glm::cross(tVec, e1);
+        const float v = glm::dot(dir, qVec) * invDet;
+        if (v < 0.0f || u + v > 1.0f) continue;
+        const float t = glm::dot(e2, qVec) * invDet;
+        if (t > 0.25f && t < maxDist - 0.5f)
+            return true;
+    }
+    return false;
+}
+
 void drawWorldLabel(glm::vec3 worldPos, const char* text, glm::vec4 color)
 {
     if (!text || !*text)
         return;
     if (gTextLabels.size() >= 96)
         return;
-    gTextLabels.push_back({worldPos, text, color});
+    DebugTextLabel label;
+    label.worldPos = worldPos;
+    label.text = text;
+    label.color = color;
+    label.depthTested = EntityVisibility::activeOverlayDepthTested();
+    gTextLabels.push_back(std::move(label));
 }
 
 void drawWorldLabelFaded(glm::vec3 worldPos, const char* text, glm::vec4 color,
@@ -98,7 +155,8 @@ void drawWorldLabelFaded(glm::vec3 worldPos, const char* text, glm::vec4 color,
         return;
     DebugTextLabel label{worldPos, text, color,
                          std::clamp(nearAlpha, 0.0f, 1.0f),
-                         std::max(0.001f, farDistance)};
+                         std::max(0.001f, farDistance),
+                         EntityVisibility::activeOverlayDepthTested()};
     gTextLabels.push_back(std::move(label));
 }
 
@@ -108,11 +166,36 @@ void drawDebugLabels(const Camera& camera)
         return;
 
     uiBeginFrame(gWindow, "player-architecture-labels");
+    static long long sLastOccludedLogMs = 0;
     for (const DebugTextLabel& label : gTextLabels)
     {
         float x = 0.0f;
         float y = 0.0f;
         if (projectToScreen(camera, label.worldPos, x, y)) {
+            if (label.depthTested &&
+                labelOccludedByWorld(camera, label.worldPos)) {
+                const long long nowMs = std::chrono::duration_cast<
+                    std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                if (nowMs - sLastOccludedLogMs >= 2000) {
+                    sLastOccludedLogMs = nowMs;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Rendering,
+                        StructuredLevel::Important,
+                        "overlay.label.occluded", label.text,
+                        "depth-tested overlay label hidden behind world geometry",
+                        0,
+                        nlohmann::json{{"text", label.text},
+                                       {"world_pos",
+                                        {label.worldPos.x, label.worldPos.y,
+                                         label.worldPos.z}},
+                                       {"camera_pos",
+                                        {camera.pos.x, camera.pos.y,
+                                         camera.pos.z}}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                continue;
+            }
             glm::vec4 color = label.color;
             if (label.farDistance > 0.0f) {
                 const float distance = glm::distance(camera.pos, label.worldPos);

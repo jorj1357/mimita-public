@@ -24,9 +24,13 @@ struct FootIkLegResult {
     bool planted = false;
     bool reachLimited = false;
     float deltaDeg = 0.0f;
+    float incrementalDeg = 0.0f;
     // World-space rotation about the hip that moves the foot toward target.
-    // Conjugated into the leg's rest frame and pre-multiplied by the caller.
+    // Legacy procedural gait path; conjugated into the leg's rest frame and
+    // pre-multiplied by the caller. Scripted foot IK sets correctionIsLocal
+    // and supplies a pose-local total correction instead.
     glm::quat correction{1.0f, 0.0f, 0.0f, 0.0f};
+    bool correctionIsLocal = false;
     float groundZ = 0.0f;
     float footZ = 0.0f;
     float targetZ = 0.0f;
@@ -42,7 +46,8 @@ struct FootIkLegResult {
 struct FootIkResult {
     bool valid = false;
     // Diagnostic reason when invalid: 1 disabled, 2 airborne, 3 no legs,
-    // 4 no ground sample, 5 degenerate leg frame.
+    // 4 no ground sample, 5 degenerate leg frame, 6 awaiting neutral-pose
+    // re-anchor after a script revision.
     int skipReason = 0;
     // Gait policy for this tick (diagnostics and the render-root offset).
     bool moving = false;
@@ -65,6 +70,74 @@ struct FootIkResult {
 // tether clamp. Call once per fixed tick.
 FootIkResult solveFootIk(const Player& player, const World& world,
                          const AnimationProceduralProfile& profile, float dt);
+
+// Scripted planted-foot stepping (R-ANIM-LUA-02 / R-LUA-MOTION-05). Luau owns
+// the thresholds; C++ owns raycasts, safe-ground checks and the rigid-leg IK
+// solve. State is per actor and supplied by the pose owner.
+struct ScriptFootIkParams {
+    float stepDistanceM = 0.45f;
+    float liftHeightM = 0.16f;
+    float stepSeconds = 0.22f;
+    float maxReachM = 0.75f;
+    float groundOffsetM = 0.0f;
+    float maxStepHeightM = 0.35f;
+    float responseSeconds = 0.08f;
+    float maxHipAngleDeg = 55.0f;
+    // Authored neutral local pose rotations for left/right legs. Scripted foot
+    // IK returns an absolute local pose rotation clamped relative to these.
+    glm::quat basePoseLeft{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat basePoseRight{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct ScriptFootIkLegState {
+    bool hasAnchor = false;
+    bool hasLocalFoot = false;
+    glm::vec3 localFoot{0.0f};
+    glm::vec3 anchor{0.0f};
+    float groundZ = 0.0f;
+    float lateralM = 0.0f;
+    bool stepping = false;
+    float stepTime = 0.0f;
+    glm::vec3 stepFrom{0.0f};
+    glm::vec3 stepTo{0.0f};
+    float stepFromZ = 0.0f;
+    float stepToZ = 0.0f;
+    glm::quat correction{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct ScriptFootIkState {
+    bool initialized = false;
+    bool hasLastHip = false;
+    glm::vec3 lastHip{0.0f};
+    float reachM = 0.0f;
+    float airborneTime = 0.0f;
+    int stepCount = 0;
+    ScriptFootIkLegState legs[2];
+};
+
+struct ScriptFootIkResult {
+    FootIkResult ik;
+    bool stepping[2] = {false, false};
+    float stepProgress[2] = {0.0f, 0.0f};
+    float groundClearanceM[2] = {0.0f, 0.0f};
+    float slipM[2] = {0.0f, 0.0f};
+    float stepTime[2] = {0.0f, 0.0f};
+    int stepCount = 0;
+    // Per-leg anchor diagnostics: 0 ok, 1 ray miss, 2 bad normal,
+    // 3 step-height mismatch, 5 no valid sample.
+    bool sampleValid[2] = {false, false};
+    int anchorStatus[2] = {0, 0};
+    glm::vec3 sampleFoot[2]{};
+    glm::vec3 sampleHip[2]{};
+    float sampleGroundZ[2] = {0.0f, 0.0f};
+    float safeGroundZ[2] = {0.0f, 0.0f};
+    float rootOffsetBefore = 0.0f;
+    float rootOffsetDesired = 0.0f;
+};
+
+ScriptFootIkResult solveScriptFootIk(Player& player, const World& world,
+                                     const ScriptFootIkParams& params,
+                                     ScriptFootIkState& state, float dt);
 
 // Post-pose lead measurement. Call after updateModelWorldTransforms so the
 // sample is the pose that will be rendered and hit-tested.

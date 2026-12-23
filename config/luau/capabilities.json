@@ -1475,7 +1475,7 @@
         },
         {
           "name": "input",
-          "type": "{x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, duration_seconds?}",
+          "type": "{x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, look_pitch_deg?, look_yaw_deg?, duration_seconds?}",
           "required": true,
           "default": null,
           "description": ""
@@ -1485,7 +1485,7 @@
       "returns": "applied: integer",
       "source_location": "src/luau/luau-script-host.cpp",
       "owner": "npcSetScriptMoveInput -> NpcSystem::updateOneNpc shared movement kernel",
-      "description": "Provide bounded raw server-authored movement input for one or more living NPCs. While active the script input owns the shared movement kernel for the actor and native behavior/navigation policy does not choose its movement; shared physics, collision and ability legality still execute.",
+      "description": "Provide bounded raw server-authored movement input for one or more living NPCs. While active the script input owns the shared movement kernel for the actor and native behavior/navigation policy does not choose its movement; shared physics, collision and ability legality still execute. Optional look_pitch_deg (-89..89) and look_yaw_deg (-180..180, relative to facing) drive the actor look direction for procedural animation.",
       "authority": "server-only, bounded duration (duration_seconds in (0, 30]); direction clamped to unit length",
       "failure": "malformed request emits luau.world.npc_move_input.rejected with reason_code; unknown ids emit a rejection; replaced/expired/cleared decisions emit npc.move-input.outcome",
       "side_effects": "queues NPC movement input applied by shared physics/collision",
@@ -1497,7 +1497,7 @@
         "creative.capability.called",
         "luau.api.call"
       ],
-      "example": "mimita.npc.set_move_input(actor_id, { x = 1, y = 0, duration_seconds = 2 })",
+      "example": "mimita.npc.set_move_input(actor_id, { x = 1, y = 0, look_pitch_deg = 20, look_yaw_deg = 0, duration_seconds = 2 })",
       "remote_safe": false,
       "proof_event": "luau.world.npc_move_input"
     },
@@ -1924,6 +1924,86 @@
       "example": "mimita.combat.on_hit(function(record) end)",
       "remote_safe": false,
       "proof_event": "luau.combat.hit"
+    },
+    {
+      "name": "object.on_click",
+      "version": "1",
+      "namespace": "object",
+      "kind": "lua",
+      "context": "client",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "object.on_click",
+      "permission": "object.on_click",
+      "args": [
+        {
+          "name": "fn",
+          "type": "function",
+          "required": true,
+          "default": null,
+          "description": ""
+        }
+      ],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> LuauAppUi authored map GUI",
+      "description": "Register a client callback invoked when an authored map GUI object (button, panel, or label) is clicked.",
+      "authority": "client presentation callback only; no gameplay authority",
+      "failure": "capability denial leaves no callback registered",
+      "side_effects": "invokes the callback with the clicked object id",
+      "reversibility": "callback clears on script reload or close",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.object.click",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.object.on_click(function(ev) end)",
+      "remote_safe": false,
+      "proof_event": "luau.object.click"
+    },
+    {
+      "name": "object.on_hover",
+      "version": "1",
+      "namespace": "object",
+      "kind": "lua",
+      "context": "client",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "object.on_hover",
+      "permission": "object.on_hover",
+      "args": [
+        {
+          "name": "fn",
+          "type": "function",
+          "required": true,
+          "default": null,
+          "description": ""
+        }
+      ],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> LuauAppUi authored map GUI",
+      "description": "Register a client callback invoked when an authored map GUI object hover state changes (hover/leave).",
+      "authority": "client presentation callback only; no gameplay authority",
+      "failure": "capability denial leaves no callback registered",
+      "side_effects": "invokes the callback with {id, event=hover|leave}",
+      "reversibility": "callback clears on script reload or close",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.object.hover",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.object.on_hover(function(ev) end)",
+      "remote_safe": false,
+      "proof_event": "luau.object.hover"
     },
     {
       "name": "effect.spawn",
@@ -6600,6 +6680,130 @@
       "remote_safe": false,
       "proof_event": "luau.api.call",
       "date_added": "2026-12-17"
+    },
+    {
+      "name": "motion.set_policy",
+      "version": "1",
+      "namespace": "motion",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "motion.set_policy",
+      "permission": "motion.set_policy",
+      "args": [
+        {
+          "name": "spec",
+          "type": "table {movement?, camera?, animation?}",
+          "required": true,
+          "default": null,
+          "description": "Validated mode-scoped motion policy. movement: mode (mimita|accel|source|smash), ground_speed/air_speed/crouch_speed in m/s, ground_acceleration, ground_deceleration, friction, stopspeed, air_acceleration, air_max_wishspeed, air_control (0..1), air_speed_gain_multiplier, jump_velocity, gravity, max_fall_speed, jump_buffer_time/coyote_time in seconds, max_air_jumps, air_strafing, auto_bhop, dash/down_dash/freeze gates. camera: base_fov degrees 30..130, aim_fov_scale 0.05..1, aim_transition_seconds/transition_seconds seconds 0..2, aim_input right_mouse|none, easing. animation: default_blend_seconds, states keyed idle/walk/run/strafe_left/strafe_right/crouch/crouch_walk/jump/fall/land/dead with clip/speed/blend_seconds, layers with clip, canonical parts mask, actor coordinate space, weight 0..1, blend_seconds, phase_offset_ticks, speed; procedural: enabled, neutral per-part rotation/translation/scale, look per-part pitch_weight/yaw_weight/limits/smoothing_seconds for torso/head/arms, foot_ik step_distance_m/lift_height_m/step_seconds/max_reach_m/ground_offset_m/max_step_height_m/response_seconds/max_hip_angle_deg, ragdoll enabled/mode hybrid."
+        }
+      ],
+      "result": "integer policy revision, 0 when rejected",
+      "returns": "integer policy revision, 0 when rejected",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> src/motion/motion-policy.cpp; movement kernel, camera and Player::updateProceduralAnimation consume the replicated revision",
+      "description": "Validate and activate one shared Luau-authored movement, camera FOV and animation composition policy for the current creation. The server publishes the validated revision for client prediction, camera presentation and pose evaluation; invalid policies retain the last valid revision.",
+      "authority": "server-authoritative authored policy; C++ owns validation, collision, deterministic integration and final pose evaluation",
+      "failure": "returns 0, emits motion.policy.rejected (and anim.script.rejected for animation errors) with retained revision/hash",
+      "side_effects": "updates the active policy revision, replays the validated snapshot to clients, and emits bounded motion/camera/animation evidence",
+      "reversibility": "reversible via motion.clear_policy, script reload, despawn or mode exit",
+      "persistent_state": false,
+      "emitted_events": [
+        "motion.policy.activated",
+        "motion.policy.rejected",
+        "motion.policy.cleared",
+        "motion.movement.sample",
+        "camera.policy.applied",
+        "camera.policy.restored",
+        "anim.script.activated",
+        "anim.script.pose_applied",
+        "anim.script.rejected",
+        "luau.motion.policy_set",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.motion.set_policy({movement={mode='source',ground_speed=6.5,ground_acceleration=7,friction=6,air_acceleration=1.2,jump_velocity=7.5,gravity=-20},camera={base_fov=95},animation={procedural={enabled=true,neutral={torso={rotation={0,0,0}}},look={torso={pitch_weight=0.5,pitch_limit_deg=40,smoothing_seconds=0.15}},foot_ik={enabled=true},ragdoll={enabled=true}}}})",
+      "remote_safe": false,
+      "proof_event": "motion.policy.activated",
+      "date_added": "2026-12-21"
+    },
+    {
+      "name": "motion.clear_policy",
+      "version": "1",
+      "namespace": "motion",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "motion.clear_policy",
+      "permission": "motion.clear_policy",
+      "args": [],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> src/motion/motion-policy.cpp",
+      "description": "Clear the active Luau motion/camera/animation policy and restore the legacy movement, camera FOV and animation defaults.",
+      "authority": "server-authoritative authored policy lifecycle",
+      "failure": "false when no active policy exists",
+      "side_effects": "clears the active policy and broadcasts a cleared revision",
+      "reversibility": "reversible via motion.set_policy",
+      "persistent_state": false,
+      "emitted_events": [
+        "motion.policy.cleared",
+        "camera.policy.restored",
+        "anim.script.cleared",
+        "luau.motion.policy_cleared",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.motion.clear_policy()",
+      "remote_safe": false,
+      "proof_event": "motion.policy.cleared",
+      "date_added": "2026-12-21"
+    },
+    {
+      "name": "editor.request",
+      "version": "1",
+      "namespace": "editor",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "editor.request",
+      "permission": "creative.submit",
+      "args": [
+        {
+          "name": "request",
+          "type": "string|table",
+          "required": true,
+          "default": null,
+          "description": "Editor command payload routed through the shared terminal command surface."
+        }
+      ],
+      "result": "table",
+      "returns": "table",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> Terminal::executeWithRequestId",
+      "description": "Submit one structured editor request through the shared terminal/editor command surface and return its structured result.",
+      "authority": "local editor automation through the existing creative/editor command owner",
+      "failure": "returns ok=false with error when the request is not a string/table or has no structured result",
+      "side_effects": "may modify the open editor/project through the shared editor request handler",
+      "reversibility": "command-dependent; routed through existing editor undo/history",
+      "persistent_state": false,
+      "emitted_events": [
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.editor.request({command='mapeditor status'})",
+      "remote_safe": false,
+      "proof_event": "luau.api.call",
+      "date_added": "2026-12-21"
     }
   ]
 }

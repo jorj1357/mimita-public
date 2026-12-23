@@ -13,7 +13,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "player.h"
+#include "animation-clip-types.h"
 
 namespace AnimSampling {
 

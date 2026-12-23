@@ -1,4 +1,5 @@
 #include "debug/debug-visuals.h"
+#include "debug/entity-visibility.h"
 #include "game/gl-resource-bridge-module.h"
 
 #include <algorithm>
@@ -36,6 +37,7 @@ struct DebugTriVertex
 };
 
 extern std::vector<DebugLineVertex> gLineVerts;
+extern std::vector<DebugLineVertex> gLineVertsNoDepth;
 extern std::vector<DebugTriVertex> gTriVerts;
 extern std::vector<DebugVis::CollisionEvent> gCollisionEvents;
 extern GLFWwindow* gWindow;
@@ -74,10 +76,11 @@ void setLineState(const Camera& camera, glm::vec4 color)
 
 void flushDebugLines(const Camera& camera)
 {
-    if (gLineVerts.empty())
+    if (gLineVerts.empty() && gLineVertsNoDepth.empty())
         return;
     if (!gRenderer || !r::worldShader().ensureLoaded()) {
         gLineVerts.clear();
+        gLineVertsNoDepth.clear();
         return;
     }
 
@@ -88,67 +91,60 @@ void flushDebugLines(const Camera& camera)
         gLineVbo = mimita::game::genBuffer();
     }
 
-    MIMITA_GL_CLEAR_STAGE("flushDebugLines");
-    r::disable(r::Capability::DepthTest);
+    auto flushBuffer = [&](std::vector<DebugLineVertex>& verts, bool depthTested)
+    {
+        if (verts.empty()) return;
+        MIMITA_GL_CLEAR_STAGE("flushDebugLines");
+        r::pushState();
+        if (depthTested)
+            r::enable(r::Capability::DepthTest);
+        else
+            r::disable(r::Capability::DepthTest);
+        r::depthMask(false);
+        r::enable(r::Capability::Blend);
+        r::blendFunc(r::BlendFactor::SrcAlpha, r::BlendFactor::OneMinusSrcAlpha);
 
-    r::useProgram(r::worldShader().program());
+        r::useProgram(r::worldShader().program());
 
-    glm::mat4 model(1.0f);
-    glm::mat4 view = camera.getView();
-    glm::mat4 proj = camera.getProj(
-        (float)gRenderer->sceneWidth,
-        (float)gRenderer->sceneHeight
-    );
+        glm::mat4 model(1.0f);
+        glm::mat4 view = camera.getView();
+        glm::mat4 proj = camera.getProj(
+            (float)gRenderer->sceneWidth,
+            (float)gRenderer->sceneHeight
+        );
 
-    r::uniformMatrix4fv(
-        r::worldShader().uniform("model"),
-        1,
-        &model[0][0]
-    );
+        r::uniformMatrix4fv(r::worldShader().uniform("model"), 1, &model[0][0]);
+        r::uniformMatrix4fv(r::worldShader().uniform("view"), 1, &view[0][0]);
+        r::uniformMatrix4fv(r::worldShader().uniform("projection"), 1, &proj[0][0]);
+        r::uniform1i(r::worldShader().uniform("uUseColor"), 2);
 
-    r::uniformMatrix4fv(
-        r::worldShader().uniform("view"),
-        1,
-        &view[0][0]
-    );
+        r::bindVertexArray(gLineVao);
+        r::bindBuffer(r::BufferTarget::Array, gLineVbo);
+        r::bufferData(r::BufferTarget::Array, gLineVbo, verts.data(),
+                      static_cast<std::uint32_t>(verts.size() * sizeof(DebugLineVertex)),
+                      r::BufferUsage::Dynamic);
 
-    r::uniformMatrix4fv(
-        r::worldShader().uniform("projection"),
-        1,
-        &proj[0][0]
-    );
+        r::vertexAttribPointer(0, 3, r::VertexType::Float, false,
+                               sizeof(DebugLineVertex),
+                               static_cast<std::uint32_t>(offsetof(DebugLineVertex, pos)));
+        r::enableVertexAttribArray(0);
+        r::vertexAttribPointer(3, 4, r::VertexType::Float, false,
+                               sizeof(DebugLineVertex),
+                               static_cast<std::uint32_t>(offsetof(DebugLineVertex, color)));
+        r::enableVertexAttribArray(3);
+        r::disableVertexAttribArray(1);
+        r::disableVertexAttribArray(2);
 
-    r::uniform1i(
-        r::worldShader().uniform("uUseColor"),
-        2
-    );
+        r::drawArrays(r::Primitive::Lines, 0,
+                      static_cast<std::int32_t>(verts.size()));
 
-    r::bindVertexArray(gLineVao);
-    r::bindBuffer(r::BufferTarget::Array, gLineVbo);
-    r::bufferData(r::BufferTarget::Array, gLineVbo, gLineVerts.data(),
-                  static_cast<std::uint32_t>(gLineVerts.size() * sizeof(DebugLineVertex)),
-                  r::BufferUsage::Dynamic);
+        r::popState();
+        verts.clear();
+    };
 
-    // position
-    r::vertexAttribPointer(0, 3, r::VertexType::Float, false,
-                           sizeof(DebugLineVertex),
-                           static_cast<std::uint32_t>(offsetof(DebugLineVertex, pos)));
-    r::enableVertexAttribArray(0);
-
-    // per-line debug color
-    r::vertexAttribPointer(3, 4, r::VertexType::Float, false,
-                           sizeof(DebugLineVertex),
-                           static_cast<std::uint32_t>(offsetof(DebugLineVertex, color)));
-    r::enableVertexAttribArray(3);
-    r::disableVertexAttribArray(1);
-    r::disableVertexAttribArray(2);
-
-    r::drawArrays(r::Primitive::Lines, 0,
-                  static_cast<std::int32_t>(gLineVerts.size()));
-
-    r::enable(r::Capability::DepthTest);
-
-    gLineVerts.clear();
+    // Depth-tested category overlays first, then explicit through-wall lines.
+    flushBuffer(gLineVerts, true);
+    flushBuffer(gLineVertsNoDepth, false);
 }
 
 // =====================================================
@@ -158,8 +154,10 @@ void flushDebugLines(const Camera& camera)
 void drawLine(const Camera& camera, glm::vec3 a, glm::vec3 b, glm::vec4 color)
 {
     (void)camera;
-    gLineVerts.push_back({ a, color });
-    gLineVerts.push_back({ b, color });
+    auto& verts = EntityVisibility::activeOverlayDepthTested()
+        ? gLineVerts : gLineVertsNoDepth;
+    verts.push_back({ a, color });
+    verts.push_back({ b, color });
 }
 
 void drawPointCross(const Camera& camera, glm::vec3 p, float size, glm::vec4 color)

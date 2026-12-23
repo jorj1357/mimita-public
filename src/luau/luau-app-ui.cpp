@@ -1,5 +1,9 @@
 #include "luau/luau-app-ui.h"
+#include "luau/luau-object-events.h"
 
+#include "camera.h"
+#include "debug/debug-visuals.h"
+#include "game/resident-state-module.h"
 #include "debug/structured-log.h"
 #include "game/window-bridge-module.h"
 #include "gui/gui-coord.h"
@@ -11,6 +15,7 @@
 #include "gui/ui-system-internal.h"
 #include "gui/font-stuff/font-loader.h"
 #include "gui/ui-text-input.h"
+#include "gamemode/map-config.h"
 #include "input/input-router.h"
 #include "render/render-command.h"
 
@@ -18,6 +23,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -223,6 +229,222 @@ void configureRect(const GuiCoordinateSystem& cs, const Widget& w,
                    UIRect& out)
 {
     out = cs.designToScreen({w.x, w.y, w.w, w.h});
+}
+
+void readJsonColor(const nlohmann::json& spec, const char* key,
+                   float& r, float& g, float& b, float& a)
+{
+    if (!spec.is_object() || !spec.contains(key)) return;
+    const nlohmann::json& c = spec[key];
+    if (c.is_array() && c.size() >= 3) {
+        if (c[0].is_number()) r = c[0].get<float>();
+        if (c[1].is_number()) g = c[1].get<float>();
+        if (c[2].is_number()) b = c[2].get<float>();
+        if (c.size() >= 4 && c[3].is_number()) a = c[3].get<float>();
+    } else if (c.is_object()) {
+        if (c.contains("r") && c["r"].is_number()) r = c["r"].get<float>();
+        if (c.contains("g") && c["g"].is_number()) g = c["g"].get<float>();
+        if (c.contains("b") && c["b"].is_number()) b = c["b"].get<float>();
+        if (c.contains("a") && c["a"].is_number()) a = c["a"].get<float>();
+    }
+}
+
+void populateAuthoredMapGui()
+{
+    State& s = state();
+    static const std::string kScriptId = "__map_authored_gui__";
+    ScriptUi& script = s.scripts[kScriptId];
+    script.widgets.clear();
+    script.dropTargets.clear();
+    script.activeApp = "map";
+    script.requestedApp = "map";
+    std::vector<std::string> ids;
+    for (const MapAttachment& attachment :
+         MapConfigRegistry::instance().attachments()) {
+        const std::string& type = attachment.type;
+        std::string widgetType;
+        if (type == "Frame") widgetType = "panel";
+        else if (type == "Label") widgetType = "label";
+        else if (type == "Button") widgetType = "button";
+        else if (type == "ScreenGui") continue;
+        else continue;
+        nlohmann::json spec = nlohmann::json::object();
+        std::string fallbackText;
+        try {
+            if (!attachment.value.empty() && attachment.value.front() == '{') {
+                nlohmann::json parsed = nlohmann::json::parse(
+                    attachment.value, nullptr, false);
+                if (!parsed.is_discarded() && parsed.is_object())
+                    spec = std::move(parsed);
+            } else {
+                fallbackText = attachment.value;
+            }
+        } catch (...) {
+            fallbackText = attachment.value;
+        }
+        Widget w;
+        w.scriptId = kScriptId;
+        w.appId = "map";
+        w.id = attachment.id;
+        w.type = widgetType;
+        const float fallbackW = widgetType == "label" ? 320.0f
+            : (widgetType == "button" ? 190.0f : 300.0f);
+        const float fallbackH = widgetType == "button" ? 38.0f
+            : (widgetType == "label" ? 28.0f : 160.0f);
+        const float scaleW = attachment.localScale.x > 1.01f
+            ? attachment.localScale.x : fallbackW;
+        const float scaleH = attachment.localScale.y > 1.01f
+            ? attachment.localScale.y : fallbackH;
+        w.x = spec.value("x", attachment.localPosition.x);
+        w.y = spec.value("y", attachment.localPosition.y);
+        w.w = spec.value("w", scaleW);
+        w.h = spec.value("h", scaleH);
+        w.text = spec.value("text", fallbackText.empty()
+            ? spec.value("title", std::string()) : fallbackText);
+        w.title = spec.value("title", w.text);
+        w.visible = spec.value("visible", true);
+        w.enabled = spec.value("enabled", true);
+        w.fontSize = spec.value("font_size", 0.32f);
+        if (widgetType == "label") {
+            w.bgR = 0.0f; w.bgG = 0.0f; w.bgB = 0.0f; w.bgA = 0.0f;
+            w.fgR = 0.95f; w.fgG = 0.97f; w.fgB = 1.0f; w.fgA = 1.0f;
+        } else if (widgetType == "button") {
+            w.bgR = 0.16f; w.bgG = 0.34f; w.bgB = 0.58f; w.bgA = 0.96f;
+            w.fgR = 0.96f; w.fgG = 0.98f; w.fgB = 1.0f; w.fgA = 1.0f;
+        } else {
+            w.bgR = 0.08f; w.bgG = 0.10f; w.bgB = 0.16f; w.bgA = 0.92f;
+            w.fgR = 0.90f; w.fgG = 0.94f; w.fgB = 1.0f; w.fgA = 1.0f;
+        }
+        readJsonColor(spec, "color", w.bgR, w.bgG, w.bgB, w.bgA);
+        readJsonColor(spec, "background", w.bgR, w.bgG, w.bgB, w.bgA);
+        readJsonColor(spec, "text_color", w.fgR, w.fgG, w.fgB, w.fgA);
+        readJsonColor(spec, "foreground", w.fgR, w.fgG, w.fgB, w.fgA);
+        // World-space persistent project GUI: project the authored world
+        // anchor through the shared DebugVis projection into design space.
+        const bool worldSpace = spec.value("space", std::string("screen")) == "world";
+        const bool surfaceSpace = spec.value("space", std::string("screen")) == "surface";
+        if (worldSpace || surfaceSpace) {
+            glm::vec3 worldPos = attachment.localPosition;
+            if (spec.contains("world_pos") && spec["world_pos"].is_array() &&
+                spec["world_pos"].size() >= 3) {
+                for (int i = 0; i < 3; ++i)
+                    if (spec["world_pos"][i].is_number())
+                        worldPos[i] = spec["world_pos"][i].get<float>();
+            }
+            std::string surfaceParent;
+            glm::vec3 surfaceOffset(0.0f);
+            if (surfaceSpace) {
+                surfaceParent = spec.value("surface_parent", std::string());
+                if (spec.contains("surface_offset") &&
+                    spec["surface_offset"].is_array() &&
+                    spec["surface_offset"].size() >= 3) {
+                    for (int i = 0; i < 3; ++i)
+                        if (spec["surface_offset"][i].is_number())
+                            surfaceOffset[i] =
+                                spec["surface_offset"][i].get<float>();
+                }
+                const MapConfigRegistry& registry =
+                    MapConfigRegistry::instance();
+                glm::vec3 parentPos(0.0f);
+                bool parentFound = false;
+                if (const AuthoredBlock* block =
+                        registry.findBlock(surfaceParent)) {
+                    parentPos = block->position;
+                    parentFound = true;
+                } else if (const MapEntity* entity =
+                               registry.findEntity(surfaceParent)) {
+                    parentPos = entity->position;
+                    parentFound = true;
+                } else if (const MapVehicleSpawn* vehicle =
+                               registry.findVehicle(surfaceParent)) {
+                    parentPos = vehicle->position;
+                    parentFound = true;
+                } else {
+                    for (const MapAttachment& parent :
+                         registry.attachments())
+                        if (parent.id == surfaceParent) {
+                            parentPos = parent.localPosition;
+                            parentFound = true;
+                            break;
+                        }
+                }
+                // Surface-anchored GUI follows the live authored object; if the
+                // parent is missing after a reload fall back to the saved
+                // world_pos/localPosition instead of vanishing silently.
+                if (parentFound)
+                    worldPos = parentPos + surfaceOffset;
+            }
+            const float maxDistance = std::max(
+                1.0f, static_cast<float>(spec.value("max_distance_m", 40.0)));
+            Camera* camera = mimita::game::cameraPtr();
+            float screenX = 0.0f, screenY = 0.0f;
+            float distance = camera
+                ? glm::length(worldPos - camera->pos) : 1.0e9f;
+            const bool projected = camera &&
+                DebugVis::projectToScreen(*camera, worldPos, screenX, screenY);
+            const bool worldVisible = projected && distance <= maxDistance;
+            if (!worldVisible)
+                w.visible = false;
+            else {
+                GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+                w.x = cs.screenToDesignX(screenX) - w.w * 0.5f;
+                w.y = cs.screenToDesignY(screenY) - w.h * 0.5f;
+            }
+            static std::unordered_map<std::string, std::uint64_t> lastWorldEmitMs;
+            static std::unordered_map<std::string, std::string> lastWorldKey;
+            const std::uint64_t nowMs = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+            const std::string key = std::to_string(projected ? 1 : 0) + "|" +
+                std::to_string(worldVisible ? 1 : 0) + "|" +
+                std::to_string((int)std::lround(screenX)) + "|" +
+                std::to_string((int)std::lround(screenY)) + "|" +
+                std::to_string((int)std::lround(distance * 10.0f)) + "|" +
+                (surfaceSpace ? surfaceParent : std::string());
+            if (key != lastWorldKey[attachment.id] &&
+                nowMs - lastWorldEmitMs[attachment.id] >= 200) {
+                lastWorldKey[attachment.id] = key;
+                lastWorldEmitMs[attachment.id] = nowMs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Gui, StructuredLevel::Important,
+                    "map-editor.gui.world.rendered", attachment.id,
+                    "world-space authored GUI projected into view", 0,
+                    nlohmann::json{{"id", attachment.id},
+                                   {"type", attachment.type},
+                                   {"space", surfaceSpace ? "surface" : "world"},
+                                   {"surface_parent", surfaceParent},
+                                   {"surface_offset", {surfaceOffset.x,
+                                                       surfaceOffset.y,
+                                                       surfaceOffset.z}},
+                                   {"world_pos", {worldPos.x, worldPos.y, worldPos.z}},
+                                   {"screen_x", screenX}, {"screen_y", screenY},
+                                   {"design_x", w.x}, {"design_y", w.y},
+                                   {"distance_m", distance},
+                                   {"max_distance_m", maxDistance},
+                                   {"visible", worldVisible}},
+                    __FILE__, __LINE__, __func__);
+            }
+        }
+        script.widgets.push_back(std::move(w));
+        ids.push_back(attachment.id);
+    }
+    static std::string lastIdsKey;
+    std::string idsKey;
+    for (const std::string& id : ids) {
+        idsKey += id;
+        idsKey.push_back('\x1f');
+    }
+    if (idsKey != lastIdsKey) {
+        lastIdsKey = idsKey;
+        nlohmann::json idList = nlohmann::json::array();
+        for (const std::string& id : ids) idList.push_back(id);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "map-editor.gui.rendered", "__map_authored_gui__",
+            "persistent authored GUI objects rendered from map attachments", 0,
+            nlohmann::json{{"count", ids.size()}, {"ids", idList}},
+            __FILE__, __LINE__, __func__);
+    }
 }
 
 } // namespace
@@ -586,6 +808,7 @@ void render(GLFWwindow* window)
 {
     if (!window)
         return;
+    populateAuthoredMapGui();
     State& s = state();
     const bool down = InputRouter::mouseDown(0);
     const bool downEdge = down && !s.prevMouseDown;
@@ -770,6 +993,41 @@ void render(GLFWwindow* window)
                 rslot.y = w.y;
                 rslot.w = w.w;
                 rslot.h = w.h;
+                if (scriptId == "__map_authored_gui__")
+                {
+                    const std::string hoverKey = keyJoin(appId, w.id);
+                    const bool wasHovered = script.hoverPrev[hoverKey];
+                    if (hovered != wasHovered)
+                    {
+                        script.hoverPrev[hoverKey] = hovered;
+                        emit("gui.widget.hover", scriptId, appId, w.id,
+                             hovered ? "enter" : "leave",
+                             {{"hovered", hovered}, {"type", w.type}});
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Gui, StructuredLevel::Important,
+                            "map-editor.gui.hover", w.id,
+                            "persistent authored GUI object hover changed", 0,
+                            nlohmann::json{{"id", w.id}, {"event",
+                                           hovered ? "hover" : "leave"},
+                                           {"type", w.type}},
+                            __FILE__, __LINE__, __func__);
+                        LuauScriptHost::notifyAuthoredGuiObjectEvent(
+                            w.id, hovered ? "hover" : "leave");
+                    }
+                    if (rslot.clicked)
+                    {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Gui, StructuredLevel::Important,
+                            "map-editor.gui.object.clicked", w.id,
+                            "persistent authored GUI panel clicked", 0,
+                            nlohmann::json{{"id", w.id}, {"type", w.type},
+                                           {"x", w.x}, {"y", w.y},
+                                           {"w", w.w}, {"h", w.h}},
+                            __FILE__, __LINE__, __func__);
+                        LuauScriptHost::notifyAuthoredGuiObjectEvent(w.id,
+                                                                     "click");
+                    }
+                }
                 UIRect fb{};
                 configureRect(cs, w, fb);
                 UiInputOwnership::instance().registerRegion(
@@ -800,6 +1058,47 @@ void render(GLFWwindow* window)
             }
             if (w.type == "label" || w.type == "draw_text")
             {
+                if (scriptId == "__map_authored_gui__")
+                {
+                    const bool hovered = pointerX >= w.x &&
+                        pointerX <= w.x + w.w && pointerY >= w.y &&
+                        pointerY <= w.y + w.h;
+                    rslot.hovered = hovered;
+                    rslot.clicked = hovered && downEdge;
+                    const std::string hoverKey = keyJoin(appId, w.id);
+                    const bool wasHovered = script.hoverPrev[hoverKey];
+                    if (hovered != wasHovered)
+                    {
+                        script.hoverPrev[hoverKey] = hovered;
+                        emit("gui.widget.hover", scriptId, appId, w.id,
+                             hovered ? "enter" : "leave",
+                             {{"hovered", hovered}, {"type", w.type}});
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Gui, StructuredLevel::Important,
+                            "map-editor.gui.hover", w.id,
+                            "persistent authored GUI label hover changed", 0,
+                            nlohmann::json{{"id", w.id},
+                                           {"event", hovered ? "hover" : "leave"},
+                                           {"type", w.type}},
+                            __FILE__, __LINE__, __func__);
+                        LuauScriptHost::notifyAuthoredGuiObjectEvent(
+                            w.id, hovered ? "hover" : "leave");
+                    }
+                    if (rslot.clicked)
+                    {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Gui, StructuredLevel::Important,
+                            "map-editor.gui.object.clicked", w.id,
+                            "persistent authored GUI label clicked", 0,
+                            nlohmann::json{{"id", w.id},
+                                           {"type", w.type},
+                                           {"x", w.x}, {"y", w.y},
+                                           {"w", w.w}, {"h", w.h}},
+                            __FILE__, __LINE__, __func__);
+                        LuauScriptHost::notifyAuthoredGuiObjectEvent(w.id,
+                                                                     "click");
+                    }
+                }
                 drawLabel(window, w, colorOf(w, true), w.text, w.fontSize);
                 resultSlot(script, w.id) = rslot;
                 continue;
@@ -837,6 +1136,20 @@ void render(GLFWwindow* window)
                     emit("gui.widget.hover", scriptId, appId, w.id,
                          clicked.hovered ? "enter" : "leave",
                          {{"hovered", clicked.hovered}, {"type", w.type}});
+                    if (scriptId == "__map_authored_gui__")
+                    {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Gui, StructuredLevel::Important,
+                            "map-editor.gui.hover", w.id,
+                            "persistent authored GUI object hover changed", 0,
+                            nlohmann::json{{"id", w.id},
+                                           {"event", clicked.hovered
+                                               ? "hover" : "leave"},
+                                           {"type", w.type}},
+                            __FILE__, __LINE__, __func__);
+                        LuauScriptHost::notifyAuthoredGuiObjectEvent(
+                            w.id, clicked.hovered ? "hover" : "leave");
+                    }
                 }
                 if (clicked.clicked)
                 {
@@ -845,6 +1158,18 @@ void render(GLFWwindow* window)
                           {"w", w.w}, {"h", w.h}});
                     emit("gui.widget.focus", scriptId, appId, w.id, "focus",
                          {{"focused", true}});
+                    if (scriptId == "__map_authored_gui__") {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Gui, StructuredLevel::Important,
+                            "map-editor.gui.button.clicked", w.id,
+                            "persistent authored GUI button clicked", 0,
+                            nlohmann::json{{"id", w.id}, {"text", w.text},
+                                           {"x", w.x}, {"y", w.y},
+                                           {"w", w.w}, {"h", w.h}},
+                            __FILE__, __LINE__, __func__);
+                        LuauScriptHost::notifyAuthoredGuiObjectEvent(w.id,
+                                                                     "click");
+                    }
                 }
                 continue;
             }

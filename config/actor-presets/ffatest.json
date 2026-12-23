@@ -3,12 +3,9 @@
   "id": "ffatest",
   "display_name": "FFA Test",
   "camera": {
-    "fov": 100,
-    "force_fov": true,
     "perspective": "first_person",
     "force_perspective": true
   },
-  "movement_preset": "ffatest",
   "weapon_set": "ffatest",
   "starting_weapon": "ffatest_sniper",
   "avatar": {

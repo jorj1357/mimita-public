@@ -319,7 +319,9 @@ std::uint64_t clientTick() { return gClientTick; }
 std::uint64_t serverTick() { return gServerTick; }
 
 void applyPendingLook(Camera& camera) {
-    if (!focused()) {
+    // Agent look input is explicitly focus-independent (agent.input contract);
+    // host/desktop look still requires the gameplay window to be focused.
+    if (!focused() && gLookSource != Source::Agent) {
         gPendingLookX = 0.0f;
         gPendingLookY = 0.0f;
         gLookSource = Source::Unknown;

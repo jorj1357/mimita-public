@@ -16,6 +16,7 @@
 #include "host/host-session-identity.h"
 #endif
 #include "network/server-gamemode.h"
+#include "gamemode/map-config.h"
 #include "network/server-gamemode.h"
 #include "host/generated/packet-registry-v1.h"
 #include "network/packet-route.h"
@@ -54,6 +55,7 @@
 #include <cstring>
 #include <chrono>
 #include <map>
+#include <filesystem>
 #include <cstddef>
 #include <random>
 #include <unordered_map>
@@ -1673,6 +1675,12 @@ void handleHello(SOCKET sock, const sockaddr_in& from, const char* buffer, int b
                  : "retry or terminal"}},
             __FILE__, __LINE__, __func__);
     }
+    // R-CREATION-HOST-01: the client needs the creation base identity before
+    // it can acknowledge the map. The normal map-ready snapshot follows later.
+    const std::filesystem::path configPath(MapConfigRegistry::instance().configPath());
+    if (welcomeSent && configPath.filename() == "map.json" &&
+        configPath.parent_path().filename() == "working")
+        serverSendMapConfigSnapshotToPlayer(sock, p, totalPacketsOut);
     sendStoredAvatarManifestsToPlayer(sock, p, players, totalPacketsOut);
 
     // Broadcast join message for new players

@@ -346,7 +346,8 @@ void engineTickState(Engine& engine, float dt)
                     ? std::string("create") : creatorLaunch.action;
                 bool playtestStarted = false;
                 if (worldOk && editorActive && creatorLaunch.playtest)
-                    playtestStarted = MapEditor::instance().playTest();
+                    playtestStarted = MapEditor::instance().playTest(
+                        creatorLaunch.action == "host_public");
                 const bool applied = worldOk && editorActive &&
                     (!creatorLaunch.playtest || playtestStarted);
                 const uint64_t projectRevision =

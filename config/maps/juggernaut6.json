@@ -1,0 +1,51 @@
+{
+  "attachments": [],
+  "authored_actors": [],
+  "blocks": [],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boost_pads": [],
+  "chunks": [],
+  "entities": [],
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:1110",
+      "instance_id": "",
+      "material": "",
+      "name": "Cube.6445",
+      "position": [
+        -2688.509033203125,
+        4698.44091796875,
+        1280.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": true
+    }
+  ],
+  "interactions": [],
+  "npc_presets": [],
+  "object_groups": [],
+  "ropes": [],
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

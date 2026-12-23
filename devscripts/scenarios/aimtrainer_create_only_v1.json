@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_create_only_v1",
+  "description": "Create the aimtrainer creation project from its template without entering Play Test, so persisted configuration can be prepared for a scenario run.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {"id": "template", "command": "creator_template", "args": ["aimtrainer_probe17", "aimtrainer"], "delay_ms_after": 5000}
+  ],
+  "assertions": [
+    {"id": "A-TEMPLATE", "type": "event_present", "event": "world-project.template.applied", "where": {"project_id": "aimtrainer_probe17", "template": "aimtrainer", "mode": "mode.json"}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 120
+}

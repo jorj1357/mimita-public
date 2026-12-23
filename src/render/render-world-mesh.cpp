@@ -1,3 +1,4 @@
+// Behavior rule R-OVERLAY-VISIBILITY-01 / issue-848a5ba01470
 #include "render-world.h"
 #include "game/gl-resource-bridge-module.h"
 #include "render/render-command.h"
@@ -23,6 +24,7 @@
 #include "render/lighting-config.h"
 #include "render/environment-runtime.h"
 #include "config/camera-config.h"
+#include "mapeditor/map-editor.h"
 #include "render/camera-world-occlusion.h"
 #include "render/dynamic-light.h"
 #include "effects/zombie-tower-effects.h"
@@ -359,6 +361,10 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
     setMat4(shader, "projection", proj);
 
     setUniforms(shader, cam.pos);
+    const bool editorView = MapEditor::instance().active();
+    // Authoring must show opaque geometry at its authored opacity.
+    if (editorView)
+        setInt(shader, "uCameraProximityFadeEnabled", 0);
 
     // Camera world occlusion is presentation-only. Targets were captured from
     // the final vehicle-camera pose; easing runs on render time, not sim ticks.
@@ -371,7 +377,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
         lastOcclusionTime = now;
         CameraWorldOcclusion::update(dt);
         const auto& occ = CameraWorldOcclusion::frame();
-        setInt(shader, "uCameraOcclusionEnabled", occ.enabled ? 1 : 0);
+        setInt(shader, "uCameraOcclusionEnabled", occ.enabled && !editorView ? 1 : 0);
         setInt(shader, "uCameraOcclusionCategoryMask", occ.categoryMask);
         setFloat(shader, "uCameraOcclusionStrength", occ.strength);
         setFloat(shader, "uCameraOcclusionMinOpacity", occ.minimumOpacity);
@@ -380,7 +386,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
                  occ.obstructionDistanceMeters);
         setFloat(shader, "uCameraOcclusionProximity",
                  occ.proximityDistanceMeters);
-        setVec3(shader, "uCameraPos", occ.camera);
+        setVec3(shader, "uCameraPos", editorView ? cam.pos : occ.camera);
         setInt(shader, "uCameraOcclusionTargetCount", occ.targetCount);
         setVec3(shader, "uCameraOcclusionTarget0", occ.targets[0]);
         setVec3(shader, "uCameraOcclusionTarget1", occ.targets[1]);
@@ -424,10 +430,12 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
     auto& renderPerf = Perf::state().renderPerf;
     renderPerf.worldBatches += static_cast<uint32_t>(mesh.batches.size());
     renderPerf.worldBackfaceCulling = gRenderBackfaces ? 0u : 1u;
-    const CameraConfigData proximityConfig = CamConfig::instance().effectiveData();
+    const CameraConfigData proximityConfig =
+        CamConfig::instance().effectiveData();
+    const bool proximityBlendEnabled = !editorView && proximityConfig.proximityFadeEnabled;
     const double proximityDiagNow = glfwGetTime();
     static double proximityDiagLast = -1.0;
-    const bool captureProximityDiag = proximityConfig.proximityFadeEnabled &&
+    const bool captureProximityDiag = proximityBlendEnabled &&
         (proximityDiagLast < 0.0 || proximityDiagNow - proximityDiagLast >= 1.0);
     float nearestVisibleBoundsDistance = std::numeric_limits<float>::infinity();
     uint32_t visibleBoundsCount = 0;
@@ -472,24 +480,30 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
     r::activeTexture(0);
 
     { MIMITA_PERF_SCOPE("Rendering::World::BatchLoop");
-    for (const auto& batch : mesh.batches)
+    // Own the world pass state explicitly. Opaque geometry always writes depth;
+    // transparent batches are deferred and drawn back-to-front without writing
+    // depth so opaque objects occlude them and transparent surfaces order
+    // consistently regardless of mesh submission order.
+    r::enable(r::Capability::DepthTest);
+    r::depthFunc(r::DepthFunc::Less);
+    r::depthMask(true);
+    if (proximityBlendEnabled) {
+        r::enable(r::Capability::Blend);
+        r::blendFunc(r::BlendFactor::SrcAlpha, r::BlendFactor::OneMinusSrcAlpha);
+    } else {
+        r::disable(r::Capability::Blend);
+    }
+
+    struct TransparentBatchRef {
+        const Mesh::Batch* batch = nullptr;
+        float distanceSq = 0.0f;
+        size_t first = 0;
+    };
+    static thread_local std::vector<TransparentBatchRef> transparentBatches;
+    transparentBatches.clear();
+
+    auto drawBatch = [&](const Mesh::Batch& batch)
     {
-        if (!batchVisible(batch, viewProjection)) {
-            renderPerf.worldSkippedBatches++;
-            ++skippedBatches;
-            continue;
-        }
-        if (captureProximityDiag && batch.hasBounds) {
-            const glm::vec3 outside = glm::max(
-                glm::max(batch.boundsMin - cam.pos, cam.pos - batch.boundsMax),
-                glm::vec3(0.0f));
-            const float boundsDistance = glm::length(outside);
-            nearestVisibleBoundsDistance = std::min(
-                nearestVisibleBoundsDistance, boundsDistance);
-            ++visibleBoundsCount;
-            if (boundsDistance < proximityConfig.proximityFadeEndDistanceMeters)
-                ++nearFadeCandidateCount;
-        }
         const bool transparentBatch = batch.opacity < 0.999f ||
             batch.tint.a < 0.999f;
         setVec3(shader, "uTint",
@@ -561,9 +575,68 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
             r::enable(r::Capability::CullFace);
         if (transparentBatch) {
             r::depthMask(true);
-            r::disable(r::Capability::Blend);
+            if (proximityBlendEnabled) {
+                r::enable(r::Capability::Blend);
+                r::blendFunc(r::BlendFactor::SrcAlpha,
+                             r::BlendFactor::OneMinusSrcAlpha);
+            } else {
+                r::disable(r::Capability::Blend);
+            }
         }
+    };
+
+    for (const auto& batch : mesh.batches)
+    {
+        if (!batchVisible(batch, viewProjection)) {
+            renderPerf.worldSkippedBatches++;
+            ++skippedBatches;
+            continue;
+        }
+        if (captureProximityDiag && batch.hasBounds) {
+            const glm::vec3 outside = glm::max(
+                glm::max(batch.boundsMin - cam.pos, cam.pos - batch.boundsMax),
+                glm::vec3(0.0f));
+            const float boundsDistance = glm::length(outside);
+            nearestVisibleBoundsDistance = std::min(
+                nearestVisibleBoundsDistance, boundsDistance);
+            ++visibleBoundsCount;
+            if (boundsDistance < proximityConfig.proximityFadeEndDistanceMeters)
+                ++nearFadeCandidateCount;
+        }
+        if (batch.opacity < 0.999f || batch.tint.a < 0.999f) {
+            glm::vec3 center(0.0f);
+            if (batch.hasBounds)
+                center = (batch.boundsMin + batch.boundsMax) * 0.5f;
+            else if (batch.first < mesh.verts.size() && batch.count > 0)
+                center = mesh.verts[batch.first].pos;
+            const glm::vec3 delta = center - cam.pos;
+            transparentBatches.push_back({&batch, glm::dot(delta, delta),
+                                          batch.first});
+            continue;
+        }
+        drawBatch(batch);
     }
+    if (!transparentBatches.empty()) {
+        MIMITA_PERF_SCOPE("Rendering::World::TransparentSort");
+        std::sort(transparentBatches.begin(), transparentBatches.end(),
+                  [](const TransparentBatchRef& a, const TransparentBatchRef& b) {
+                      if (a.distanceSq != b.distanceSq)
+                          return a.distanceSq > b.distanceSq;
+                      if (a.first != b.first)
+                          return a.first < b.first;
+                      return a.batch < b.batch;
+                  });
+        for (const TransparentBatchRef& ref : transparentBatches)
+            drawBatch(*ref.batch);
+    }
+    if (proximityBlendEnabled) {
+        r::enable(r::Capability::Blend);
+        r::blendFunc(r::BlendFactor::SrcAlpha, r::BlendFactor::OneMinusSrcAlpha);
+    } else {
+        r::disable(r::Capability::Blend);
+    }
+    r::depthMask(true);
+    r::enable(r::Capability::DepthTest);
     }
     setInt(shader, "uCameraOcclusionEnabled", 0);
     diagRenderWorldCounts(mesh.batches.size(), mesh.verts.size(), drawCalls);

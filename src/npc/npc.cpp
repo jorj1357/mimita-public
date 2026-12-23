@@ -1256,7 +1256,22 @@ InputState buildInputState(Npc& npc, glm::vec3 moveDir, bool jump, bool dash,
     // The rendered model yaw follows the smoothly-turned facing (this is the
     // ONLY place body.yaw updates — no snapping on fire).
     npc.body.yaw = glm::degrees(std::atan2(npc.currentFacing.y, npc.currentFacing.x));
-    input.camForward = npc.currentFacing;
+    glm::vec3 lookForward = npc.currentFacing;
+    if (intent.targetActorId != 0) {
+        const glm::vec3 eye = npc.body.pos + glm::vec3(0.0f, 0.0f, 0.8f);
+        const glm::vec3 toAim = intent.aimPoint - eye;
+        const float horizontal = glm::length(glm::vec2(toAim.x, toAim.y));
+        if (horizontal > 0.05f) {
+            const float yawRad = std::atan2(npc.currentFacing.y,
+                                            npc.currentFacing.x);
+            const float pitchRad = std::atan2(toAim.z, horizontal);
+            lookForward = glm::normalize(glm::vec3(
+                std::cos(pitchRad) * std::cos(yawRad),
+                std::cos(pitchRad) * std::sin(yawRad),
+                std::sin(pitchRad)));
+        }
+    }
+    input.camForward = lookForward;
     return input;
 }
 
@@ -1504,6 +1519,8 @@ struct ScriptMoveInputState
     bool downDash = false;
     bool sprint = false;
     bool crouch = false;
+    float lookPitchDeg = 0.0f;
+    float lookYawDeg = 0.0f;
     bool prevJump = false;
     bool prevWish = false;
     bool prevDash = false;
@@ -1635,7 +1652,17 @@ InputState buildScriptMoveInputState(Npc& npc, ScriptMoveInputState& state)
     input.freezeHeld = false;
     input.freezePressed = false;
     input.groundReturnPressed = false;
-    input.camForward = npc.currentFacing;
+    {
+        const float baseYaw = std::atan2(npc.currentFacing.y,
+                                         npc.currentFacing.x);
+        const float yawRad = baseYaw + glm::radians(state.lookYawDeg);
+        const float pitchRad = glm::radians(
+            glm::clamp(state.lookPitchDeg, -89.0f, 89.0f));
+        input.camForward = glm::normalize(glm::vec3(
+            std::cos(pitchRad) * std::cos(yawRad),
+            std::cos(pitchRad) * std::sin(yawRad),
+            std::sin(pitchRad)));
+    }
     state.prevWish = moving;
     state.prevJump = state.jump;
     state.prevDash = state.dash;
@@ -1715,6 +1742,8 @@ bool npcSetScriptMoveInput(NpcSystem& system, std::uint32_t npcId,
         state.downDash = request.downDash;
         state.sprint = request.sprint;
         state.crouch = request.crouch;
+        state.lookPitchDeg = request.lookPitchDeg;
+        state.lookYawDeg = request.lookYawDeg;
         state.startPos = npc.body.pos;
         state.lastPos = npc.body.pos;
         return true;
@@ -4885,8 +4914,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         // NPCs use the same AimBody hybrid body/animation solver as players.
         // Navigation supplies movement intent only; target/facing supplies the
         // equivalent aim input and the solver writes the final body transforms.
-        glm::vec3 aimPoint = npc.body.pos + npc.currentFacing * 100.0f;
-        glm::vec3 aimForward = npc.currentFacing;
+        glm::vec3 aimForward = glm::length(npc.body.aimDirection) > 0.1f
+            ? glm::normalize(npc.body.aimDirection) : npc.currentFacing;
+        glm::vec3 aimPoint = npc.body.pos + aimForward * 100.0f;
         if (npc.sensors.hasTarget) {
             aimPoint = npc.sensors.predictedTarget;
             aimForward = aimPoint - npc.body.pos;

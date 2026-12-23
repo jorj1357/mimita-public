@@ -207,105 +207,6 @@ bool postAgentMousePosition(double x, double y)
     return true;
 }
 
-bool captureAgentWindowBmp(const std::string& relativePath,
-                           int& width, int& height, std::string& error)
-{
-    const std::filesystem::path relative(relativePath);
-    if (relative.is_absolute() || relative.has_root_name() ||
-        relative.extension() != ".bmp") {
-        error = "use a relative .bmp path under logs/";
-        return false;
-    }
-    for (const auto& part : relative) {
-        if (part == "..") {
-            error = "parent traversal is not allowed";
-            return false;
-        }
-    }
-    if (relative.generic_string().rfind("logs/", 0) != 0) {
-        error = "screenshot must be stored under logs/";
-        return false;
-    }
-
-    int windowX = 0, windowY = 0;
-    if (!mimita::game::hostWindowPosition(windowX, windowY) ||
-        !mimita::game::hostWindowSize(width, height) ||
-        width <= 0 || height <= 0 || width > 8192 || height > 8192) {
-        error = "could not read a valid client window rectangle";
-        return false;
-    }
-    const auto root = std::filesystem::weakly_canonical(
-        std::filesystem::current_path() / "logs");
-    const auto output = std::filesystem::weakly_canonical(
-        std::filesystem::current_path() / relative);
-    const auto rootText = root.native();
-    const auto outputText = output.native();
-    if (outputText.size() <= rootText.size() ||
-        outputText.compare(0, rootText.size(), rootText) != 0 ||
-        outputText[rootText.size()] != L'\\') {
-        error = "resolved screenshot path escaped logs/";
-        return false;
-    }
-    std::error_code ec;
-    std::filesystem::create_directories(output.parent_path(), ec);
-    if (ec) {
-        error = "could not create screenshot directory";
-        return false;
-    }
-
-    const std::size_t pixelCount = static_cast<std::size_t>(width) *
-                                   static_cast<std::size_t>(height);
-    if (pixelCount > std::numeric_limits<std::size_t>::max() / 4) {
-        error = "screenshot dimensions overflow";
-        return false;
-    }
-    std::vector<std::uint8_t> pixels(pixelCount * 4);
-    HDC desktop = GetDC(nullptr);
-    HDC memory = desktop ? CreateCompatibleDC(desktop) : nullptr;
-    HBITMAP bitmap = desktop ? CreateCompatibleBitmap(desktop, width, height) : nullptr;
-    HGDIOBJ previous = memory && bitmap ? SelectObject(memory, bitmap) : nullptr;
-    const bool copied = previous &&
-        BitBlt(memory, 0, 0, width, height, desktop, windowX, windowY,
-               SRCCOPY | CAPTUREBLT) != 0;
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = width;
-    info.bmiHeader.biHeight = -height;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    info.bmiHeader.biCompression = BI_RGB;
-    const bool read = copied && GetDIBits(memory, bitmap, 0,
-        static_cast<UINT>(height), pixels.data(), &info, DIB_RGB_COLORS) != 0;
-    if (previous) SelectObject(memory, previous);
-    if (bitmap) DeleteObject(bitmap);
-    if (memory) DeleteDC(memory);
-    if (desktop) ReleaseDC(nullptr, desktop);
-    if (!read) {
-        error = "window pixels could not be captured; ensure the client is visible";
-        return false;
-    }
-
-    BITMAPFILEHEADER header{};
-    header.bfType = 0x4D42;
-    header.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
-    header.bfSize = static_cast<DWORD>(header.bfOffBits + pixels.size());
-    std::ofstream file(output, std::ios::binary | std::ios::trunc);
-    if (!file) {
-        error = "could not open screenshot output";
-        return false;
-    }
-    file.write(reinterpret_cast<const char*>(&header), sizeof(header));
-    file.write(reinterpret_cast<const char*>(&info.bmiHeader), sizeof(info.bmiHeader));
-    file.write(reinterpret_cast<const char*>(pixels.data()),
-               static_cast<std::streamsize>(pixels.size()));
-    if (!file) {
-        error = "could not write screenshot output";
-        return false;
-    }
-    error.clear();
-    return true;
-}
-
 }  // namespace
 
 struct MigrationProbeV1 {
@@ -973,23 +874,23 @@ void registerAgentCommands()
     });
 
     Terminal::instance().registerCommand({
-        "agent.screenshot", "Save the current client window to a run-local BMP.",
-        "agent.screenshot <logs/date/run/client-N/screenshot.bmp>",
+        "agent.screenshot",
+        "Queue a framebuffer capture of this client at the next rendered frame",
+        "agent.screenshot <logs/date/run/client-N/screenshot.png|bmp>",
         [](const std::vector<std::string>& args) {
             if (args.empty()) {
                 Terminal::instance().addLog(
-                    "[AGENT] Usage: agent.screenshot <logs/date/run/client-N/screenshot.bmp>");
+                    "[AGENT] Usage: agent.screenshot <logs/date/run/client-N/screenshot.png|bmp>");
                 return;
             }
-            int width = 0, height = 0;
-            std::string error;
-            const bool captured = captureAgentWindowBmp(
-                args[0], width, height, error);
+            const bool queued = mimita::game::requestScreenshotToPath(
+                args[0], "agent_screenshot");
             writeAgentCommandEvent(
-                captured ? "agent.screenshot.saved" : "agent.screenshot.failed",
-                captured ? "saved visible client window screenshot" : error,
-                {{"path", args[0]}, {"width", width}, {"height", height},
-                 {"captured", captured}});
+                queued ? "agent.screenshot.queued" : "agent.screenshot.failed",
+                queued ? "queued framebuffer capture for the next rendered frame"
+                       : "use a relative .png or .bmp path under logs/",
+                {{"path", args[0]}, {"backend", "framebuffer"},
+                 {"queued", queued}});
         }, "2026-11-19", CommandCategory::Debug
     });
 

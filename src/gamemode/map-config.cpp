@@ -9,7 +9,9 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <filesystem>
 #include <cctype>
+#include <new>
 #include <random>
 #include <sstream>
 #include <system_error>
@@ -19,6 +21,7 @@
 
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
+#include "game/state-bridge-module.h"
 #include "gamemode/gamemode.h"
 #include "utils/json-comments.h"
 #include "utils/path_utils.h"
@@ -420,6 +423,16 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"update_mode", preset.updateMode},
         });
     }
+    root["authored_actors"] = json::array();
+    for (const auto& actor : current.authoredActors) {
+        root["authored_actors"].push_back({
+            {"id", actor.id}, {"name", actor.name},
+            {"preset_id", actor.presetId},
+            {"behavior_profile", actor.behaviorProfile},
+            {"avatar", actor.avatar},
+            {"position", {actor.position.x, actor.position.y, actor.position.z}},
+            {"yaw", actor.yaw}, {"enabled", actor.enabled}});
+    }
     root["weapon_overrides"] = json::array();
     for (const auto& overrideValue : current.weaponOverrides) {
         root["weapon_overrides"].push_back({
@@ -576,10 +589,49 @@ bool mapEntityContainsPoint(const MapEntity& entity, const glm::vec3& point)
     return glm::dot(d, d) <= entity.radius * entity.radius;
 }
 
+namespace {
+bool gResidentRegistryRejected = false;
+}
+
+bool MapConfigRegistry::residentRejected()
+{
+    return gResidentRegistryRejected;
+}
+
 MapConfigRegistry& MapConfigRegistry::instance()
 {
-    static MapConfigRegistry registry;
-    return registry;
+    // R-MAP-EDITOR-SESSION-01 / issue-d73c3dfb4d78: keep the authored map
+    // document (including unsaved draft and revision history) in the host's
+    // resident object store so a whole-game generation swap cannot reset it.
+    // A layout-incompatible build rejects the resident object and falls back
+    // to a fresh local registry rather than corrupting/misreading its memory.
+    static MapConfigRegistry* sResident = nullptr;
+    if (sResident) return *sResident;
+    bool created = false;
+    constexpr std::uint64_t kResidentSchema = 2;
+    void* storage = mimita::game::ensureResidentObject(
+        mimita::host::StateObjectId::MapConfigRegistry,
+        sizeof(MapConfigRegistry), alignof(MapConfigRegistry), &created);
+    if (storage) {
+        auto* resident = static_cast<MapConfigRegistry*>(storage);
+        if (created) new (resident) MapConfigRegistry();
+        if (resident->mResidentSchema == kResidentSchema) {
+            sResident = resident;
+            return *sResident;
+        }
+        if (!gResidentRegistryRejected) {
+            gResidentRegistryRejected = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.session.rejected", "map-config",
+                "resident map registry layout mismatch; using fresh registry",
+                0, nlohmann::json{{"expected_schema", kResidentSchema},
+                                  {"found_schema", resident->mResidentSchema}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+    static MapConfigRegistry fallback;
+    return fallback;
 }
 
 std::string MapConfigRegistry::pathForMap(const std::string& mapId)
@@ -604,6 +656,15 @@ std::string MapConfigRegistry::resolveConfigPath() const
 
 bool MapConfigRegistry::load(const std::string& mapId)
 {
+    // R-CREATION-HOST-01: retain the active creation's working map when the
+    // authoritative session reloads its map by ID.
+    const std::filesystem::path currentPath(mPath);
+    if (!mRemoteSnapshot && mCurrent.mapId == mapId &&
+        currentPath.filename() == "map.json" &&
+        currentPath.parent_path().filename() == "working") {
+        const std::string workingPath = mPath;
+        return loadFromFile(mapId, workingPath);
+    }
     return loadFromFile(mapId, resolveUnderConfig(pathForMap(mapId)));
 }
 
@@ -1193,6 +1254,35 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
             }
         }
 
+        if (root.contains("authored_actors") && root["authored_actors"].is_array()) {
+            for (const auto& item : root["authored_actors"]) {
+                if (!item.is_object()) continue;
+                AuthoredActor actor;
+                actor.id = item.value("id", std::string{});
+                if (actor.id.empty()) continue;
+                actor.name = item.value("name", actor.id);
+                actor.presetId = item.value("preset_id",
+                    item.value("presetId", std::string{}));
+                actor.behaviorProfile = item.value("behavior_profile",
+                    item.value("behaviorProfile", std::string{}));
+                actor.avatar = item.value("avatar", std::string{});
+                if (item.contains("position") && item["position"].is_array() &&
+                    item["position"].size() >= 3) {
+                    actor.position = glm::vec3(
+                        item["position"][0].get<float>(),
+                        item["position"][1].get<float>(),
+                        item["position"][2].get<float>());
+                }
+                actor.yaw = item.value("yaw", 0.0f);
+                actor.enabled = item.value("enabled", true);
+                if (std::isfinite(actor.position.x) &&
+                    std::isfinite(actor.position.y) &&
+                    std::isfinite(actor.position.z) &&
+                    std::isfinite(actor.yaw))
+                    next.authoredActors.push_back(std::move(actor));
+            }
+        }
+
         if (root.contains("weapon_overrides") && root["weapon_overrides"].is_array()) {
             for (const auto& item : root["weapon_overrides"]) {
                 if (!item.is_object()) continue;
@@ -1522,7 +1612,15 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
 
 std::string MapConfigRegistry::toJsonString(bool pretty) const
 {
-    const json document = buildAuthoredDocument(mCurrent, json::object());
+    json document = buildAuthoredDocument(mCurrent, json::object());
+    const std::filesystem::path currentPath(mPath);
+    if (!mRemoteSnapshot && currentPath.filename() == "map.json" &&
+        currentPath.parent_path().filename() == "working") {
+        // R-CREATION-HOST-01: creators use the shared arena1 base world.
+        // Send its identity with the authored geometry for clients without a
+        // local copy of the project. Never accept arbitrary asset paths.
+        document["creation_base_map"] = "arena1";
+    }
     return pretty ? document.dump(2) + "\n" : document.dump() + "\n";
 }
 
@@ -1690,6 +1788,10 @@ std::string MapConfigRegistry::uniqueId(const std::string& prefix) const
             if (preset.id == id) return true;
         for (const auto& interaction : mCurrent.interactions)
             if (interaction.id == id) return true;
+        for (const auto& rope : mCurrent.ropes)
+            if (rope.id == id) return true;
+        for (const auto& attachment : mCurrent.attachments)
+            if (attachment.id == id) return true;
         return false;
     };
     static std::atomic<uint64_t> allocationCounter{0};
@@ -1710,6 +1812,52 @@ std::string MapConfigRegistry::uniqueId(const std::string& prefix) const
         const std::string id = stem + "_" + suffix;
         if (!used(id)) return id;
     }
+}
+
+const AuthoredActor* MapConfigRegistry::findAuthoredActor(const std::string& id) const
+{
+    for (const AuthoredActor& actor : mCurrent.authoredActors)
+        if (actor.id == id) return &actor;
+    return nullptr;
+}
+
+AuthoredActor* MapConfigRegistry::findAuthoredActorMutable(const std::string& id)
+{
+    for (AuthoredActor& actor : mCurrent.authoredActors)
+        if (actor.id == id) return &actor;
+    return nullptr;
+}
+
+std::string MapConfigRegistry::createAuthoredActor(const std::string& presetId,
+                                                   const glm::vec3& position,
+                                                   float yaw,
+                                                   const std::string& requestedId)
+{
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z) || !std::isfinite(yaw))
+        return {};
+    std::string id = requestedId.empty() ? uniqueId("actor") : requestedId;
+    for (const AuthoredActor& actor : mCurrent.authoredActors)
+        if (actor.id == id) return {};
+    AuthoredActor actor;
+    actor.id = id;
+    actor.name = id;
+    actor.presetId = presetId;
+    actor.position = position;
+    actor.yaw = yaw;
+    actor.enabled = true;
+    mCurrent.authoredActors.push_back(std::move(actor));
+    return id;
+}
+
+bool MapConfigRegistry::deleteAuthoredActor(const std::string& id)
+{
+    const auto it = std::remove_if(mCurrent.authoredActors.begin(),
+        mCurrent.authoredActors.end(),
+        [&](const AuthoredActor& actor) { return actor.id == id; });
+    if (it == mCurrent.authoredActors.end()) return false;
+    mCurrent.authoredActors.erase(it, mCurrent.authoredActors.end());
+    return true;
 }
 
 std::string MapConfigRegistry::createEntity(const std::string& type, const glm::vec3& position,

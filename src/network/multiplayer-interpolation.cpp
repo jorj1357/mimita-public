@@ -22,6 +22,7 @@
 #include "entities/player-avatar-animations.h"
 #include "config/player-settings.h"
 #include "ragdoll/ragdoll-mode.h"
+#include "motion/motion-policy.h"
 #include "combat/death-system.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-runtime.h"
@@ -2127,8 +2128,12 @@ void updateRenderedReplica(
     // cadence table): near actors keep 60 Hz, mid animate at 30 Hz, far at
     // 15 Hz, and beyond 150 m the pose is frozen (the draw is culled too).
     const float animLodDistanceM = glm::length(player.pos - THE_CAMERA.pos);
+    // Creator-authored procedural foot IK needs the root and leg pose solved
+    // together every render tick, otherwise a planted foot drifts by the root
+    // displacement between strided pose updates.
     const uint32_t animationStrideTicks =
-        animLodDistanceM < 25.0f ? 1u : (animLodDistanceM < 75.0f ? 2u : 4u);
+        LuauMotionPolicy::proceduralActive() ? 1u
+        : (animLodDistanceM < 25.0f ? 1u : (animLodDistanceM < 75.0f ? 2u : 4u));
     const uint32_t animTickDelta =
         render.serverTick - interpolation.lastAnimationServerTick;
     const bool animTickForward =
@@ -2249,10 +2254,24 @@ void updateRenderedReplica(
             player.pos,
             remoteWalking
         );
+        if (player.isNpcActor && LuauMotionPolicy::proceduralRagdollActive() &&
+            mimita::game::worldPtr()) {
+            glm::vec3 aimForward = player.aimDirection;
+            if (glm::length(aimForward) < 1e-4f)
+                aimForward = glm::vec3(
+                    std::cos(glm::radians(player.yaw)),
+                    std::sin(glm::radians(player.yaw)), 0.0f);
+            aimForward = glm::normalize(aimForward);
+            RagdollModeSystem::instance().updateRemoteAim(
+                advanceDt, *mimita::game::worldPtr(), player, aimForward,
+                player.pos + aimForward * 100.0f);
+        }
         interpolation.lastAnimationServerTick = render.serverTick;
     }
     else if (!remotePresentationAlive)
     {
+        if (player.isNpcActor)
+            RagdollModeSystem::instance().clearRemoteAim(&player);
         // Advance serial cursors without presenting stale one-shot events if
         // an old snapshot crosses the network after the actor died.
         player.networkLastDashSerial = render.dashSerial;

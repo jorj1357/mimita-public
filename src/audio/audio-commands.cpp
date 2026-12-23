@@ -9,7 +9,9 @@
 #include <glm/glm.hpp>
 
 #include "audio/audio.h"
+#include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "perf/perf.h"
 
 namespace {
 
@@ -69,7 +71,18 @@ void registerAudioCommands()
                 offset = -forward;
 
             const glm::vec3 position = audioListenerPosition() + offset * distance;
+            const auto started = Perf::state().audioPerf.soundsStarted;
+            const auto rejected = Perf::state().audioPerf.soundsRejected;
             playWorldSound(sound, position, 1.0f, 1.0f, distance);
+            // R-AUDIO-LIFECYCLE-01: explicit probes retain their result even
+            // after the ordinary per-generation playback diagnostics saturate.
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Audio, StructuredLevel::Important,
+                "audio.probe_result", sound, "explicit audio probe completed", 0,
+                {{"sound", sound},
+                 {"started", Perf::state().audioPerf.soundsStarted != started},
+                 {"rejected", Perf::state().audioPerf.soundsRejected != rejected}},
+                __FILE__, __LINE__, __FUNCTION__);
 
             char message[256] = {};
             std::snprintf(message, sizeof(message),

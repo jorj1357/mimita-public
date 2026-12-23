@@ -1971,6 +1971,20 @@ static MyCreationsMenuResult drawMyCreationsMenu(GLFWwindow* win)
             } else {
                 gMyStatus = "no editor is available for this project type yet";
             }
+        } else if (id == "hostPublicButton") {
+            const auto* selected = selectedProjectSummary();
+            if (!selected) {
+                gMyStatus = "select a project";
+            } else if (selected->kind == "map" || selected->kind == "game") {
+                CreatorProjectResult opened;
+                if (!creatorProjectOpen(selected->sourceId, "", opened)) {
+                    gMyStatus = opened.error;
+                } else {
+                    setCreatorLaunchFromProject(*selected, opened, "host_public", true, result);
+                }
+            } else {
+                gMyStatus = "HOST PUBLIC is only available for map/game projects";
+            }
         } else if (id == "playLocalButton") {
             const auto* selected = selectedProjectSummary();
             if (!selected) {

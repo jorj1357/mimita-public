@@ -114,6 +114,27 @@ devices `PID 09CC`/`05C4`:
 - Both are explicit and may evolve independently.
 - New source types must not change gameplay action semantics.
 
+### 2026-12-22 — R-MOUSE-SENS-01
+
+The user requested direct multipliers including 0.01, 1 and 10. The settings
+loader previously clamped values to 0.01–2 and no sensitivity command was
+registered. Use the existing camera multiplier and player settings so the
+command and mouse input share one value. A separate multiplier would introduce
+competing sensitivity values. Verify by setting each value, checking look
+deltas and reloading the saved setting.
+
+## Mouse sensitivity console multiplier
+
+R-MOUSE-SENS-01: `sensitivity N` sets the mouse look multiplier directly.
+`1` applies one degree per input unit, `10` applies ten, and `0.01`
+applies one hundredth. The value is saved in player settings and restored
+without a minimum of 1 or an upper cap. Reject invalid, negative and
+non-finite values without changing the setting. Zero disables mouse look.
+
+Proof: `sensitivity` reports the stored multiplier. Compare `camera.look-input`
+input deltas and resulting yaw and pitch at 1, 10 and 0.01.
+Invalid values must leave the previous setting unchanged.
+
 ## Frame and tick contract
 
 Render frame:

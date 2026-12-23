@@ -414,3 +414,57 @@ meshes, and author a more stable mode-specific animation set.
 Rationale: Creators should be able to change the feel in the game without
 editing C++ or changing the default mode.
 Context: `ctx-8609dc495549`, issue-66dded389b23.
+
+### 2026-12-21 — ffatest motion policy migrated to Luau
+
+Decision: the ffatest template script owns movement tuning, base/aim camera
+FOV and animation state/layer composition through `motion.set_policy`
+(`docs/specs/movement/luau-player-npc-motion.md`); the ffatest template mode
+and actor preset no longer select competing `movement_preset`, `camera_fov`,
+`camera.aim_fov`, or forced FOV settings. Exact values are creator-editable
+tuning choices in `config/world-projects/templates/ffatest/scripts/main.luau`.
+Rationale: live creator edits must take effect without a C++ rebuild and
+default modes must remain unchanged. Context: `ctx-8609dc495549`,
+issue-66dded389b23, issue-f7861e3563d0.
+Falsifiable check: a live script edit changes ffatest player/NPC speed, FOV
+and clips while another mode reports no active motion policy and keeps its
+default movement config.
+
+### 2026-12-22 — ffatest motion policy runtime proof
+
+Status: runtime-proven on game-DLL generation 1465
+(`game-dll-20261222T000901883904Z-a9952b`, SHA-256
+`a23bc518a80970dd18234fcd2808c0b79517e008896d86d90457dfc1c0a6894a`) with
+main scenario run `20261222_000958` (PASS 17/17) and default-mode run
+`20261222_001116` (PASS 7/7). The live script save changed policy revision
+1 (6.5 m/s, FOV 95) to revision 2 (12.0 m/s, FOV 110, edited idle/walk clips)
+without a rebuild; compile-error and range-invalid saves were rejected while
+retaining revision 2; restoring the template produced revision 3 and
+`camera.policy.restored` 95 -> 100 on Play Test exit. Clean post-teleport
+reconciliation windows reported zero corrections and zero hard corrections.
+Details and measurements: `docs/specs/movement/luau-player-npc-motion.md`
+"Runtime proof (2026-12-22)". Human visual review (Gate 2) remains pending.
+
+### 2026-12-22 — NPC attention and cosmetic timing clarification
+
+Context `ctx-6b8bd62512aa`, issue `issue-66dded389b23`.
+
+For R-HEADSHOT-06, NPCs should participate with both humans and other NPCs.
+When no retaliation target is held, select an eligible opponent at random.
+When an NPC is damaged by a participant, prioritize that participant. If a
+different participant subsequently damages the NPC, retain the original human
+target when that human is still eligible. Define and expose the retention
+duration and release conditions before implementation. Dead, disconnected or
+otherwise ineligible targets must be released. Record target selection and
+release reasons so human-versus-NPC and NPC-versus-NPC cases can be checked.
+
+For R-HEADSHOT-07, creators need editable cosmetic tracer appearance and a
+client-side delay measured in client ticks. The effect should preserve actor
+attribution. Cosmetic timing must not change authoritative outcomes. Validate
+zero and nonzero delays and ensure effects do not appear after their lifetime
+or after leaving the creation.
+
+The reported lack of NPC engagement is unverified for ffatest in this review.
+Recent dev-loop state referenced run `20261222_003533`, mode `current`, map
+`funworld3`; process liveness could not be verified by native discovery.
+This run does not establish ffatest behavior. Runtime investigation remains open.

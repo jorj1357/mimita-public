@@ -121,6 +121,7 @@ void Player::reset()
     proceduralTime = 0.0f;
     animStateTime = 0.0f;
     currentAnimName = "idle";
+    clearNpcAssignedAnimationClip(*this);
     dashPoseTimer = -1.0f;
     forceDashPose = false;
     freezePoseTimer = -1.0f;

@@ -63,6 +63,9 @@ import Friends from "./pages/Friends"
 import AdminReports from "./pages/AdminReports"
 import AdminAnalytics from "./pages/AdminAnalytics"
 import Portfolio from "./pages/Portfolio"
+import PortfolioHistory from "./pages/PortfolioHistory"
+import PortfolioAbout from "./pages/PortfolioAbout"
+import Threecage from "./pages/Socials-Threecage"
 
 /* =========================
    APP
@@ -119,6 +122,9 @@ ReactDOM.createRoot(
         <Route path="/clientsignin" element={<ClientSignIn />} />
         <Route path="/jorj1357" element={<Jorj />} />
         <Route path="/jorj1357/portfolio" element={<Portfolio />} />
+        <Route path="/jorj1357/portfolio/about" element={<PortfolioAbout />} />
+        <Route path="/jorj1357/history" element={<PortfolioHistory />} />
+        <Route path="/3cage" element={<Threecage />} />
 
         <Route path="/games" element={<Games />} />
         <Route path="/games/aim-test-v1" element={<AimTestV1 />} />

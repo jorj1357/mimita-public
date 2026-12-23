@@ -1,0 +1,40 @@
+{
+  "template_id": "aimtrainer",
+  "version": 1,
+  "title": "Aim Trainer",
+  "description": "Luau-authored shared-arena aim trainer with five scenarios, editable presets, force-driven 3D targets, camera raycast scoring, tracking metrics, adaptive difficulty, and interaction pads for restart and configuration.",
+  "map": "map.json",
+  "mode": "mode.json",
+  "scripts": [
+    {
+      "script_id": "main",
+      "path": "scripts/main.luau",
+      "kind": "world",
+      "context": "server",
+      "api_version": "1",
+      "capabilities": [
+        "actor.get_state",
+        "entity.remove_part",
+        "entity.spawn_part",
+        "environment.set",
+        "interaction.add",
+        "interaction.on_activate",
+        "log.error",
+        "log.warn",
+        "on_attack",
+        "part.apply_force",
+        "part.get_state",
+        "player.input",
+        "player.weapon_state",
+        "project.file_read",
+        "project.file_write",
+        "ui.announce",
+        "world.find_actors",
+        "world.get_time",
+        "world.raycast",
+        "world.return_to_spawn",
+        "world.set_spawn"
+      ]
+    }
+  ]
+}

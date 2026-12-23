@@ -20,6 +20,7 @@
 #include "debug/structured-log.h"
 #include "debug/gl-debug.h"
 #include "replay/replay-scene.h"
+#include "entities/rig-skin-binding.h"
 #include "world/texture-store.h"
 
 #include "render/render-command.h"
@@ -608,10 +609,11 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             r::uniform4f(uColorLoc, outlineColor.r, outlineColor.g,
                          outlineColor.b, outlineColor.a);
         }
-        if (moduleDrawPlan && drawPlan.combineAllowed)
+        if (moduleDrawPlan && drawPlan.combineAllowed && !rigSkinHasAny(this))
             combinedDrawn = drawCombinedBodyParts(*this, shader, outlinePass);
         if (!moduleDrawPlan && allPartsSkin && !hideHead &&
-            (!whiteOverride || outlinePass) && !DebugConfig::DEBUG_CULL) {
+            (!whiteOverride || outlinePass) && !DebugConfig::DEBUG_CULL &&
+            !rigSkinHasAny(this)) {
             bool validPartSet = true;
             for (const PhysicalBodyPart& part : physicalBody.parts) {
                 if (part.nodeIndex >= 0 &&
@@ -788,6 +790,8 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             const Mesh& mesh = physicalBody.extraPartMeshes[i];
             if (part.nodeIndex < 0 || part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
                 continue;
+            if (rigSkinFind(this, part.name) != nullptr)
+                continue;
 
             ++drawableParts;
             drawableBatches += mesh.batches.size();
@@ -849,6 +853,16 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                               static_cast<std::int32_t>(batch.count));
                 diagRenderCountPlayerDraw();
             }
+        }
+        if (rigSkinHasAny(this)) {
+            const glm::vec4 skinColor = outlinePass
+                ? outlineColor
+                : glm::vec4(0.95f, 0.72f, 0.25f, deathAlpha);
+            if (drawSkinnedRigParts(*this, shader, outlinePass, skinColor)) {
+                drawableParts += physicalBody.extraParts.size();
+                diagRenderCountPlayerDraw();
+            }
+            r::uniform1i(shader.uniform("uHoleCount"), 0);
         }
         } // !combinedDrawn
 

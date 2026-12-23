@@ -5,6 +5,7 @@
 // forwards each bounded callback here. No map data or game state crosses back.
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -55,18 +56,23 @@ int setSelection(MapEditorHostCallV1& call)
 {
     const auto* refs =
         static_cast<const mimita_map_editor::EditorSelectionRefV1*>(call.ptr0);
-    if (!refs && call.u0 != 0)
+    if ((!refs && call.u0 != 0) || call.u0 > 256)
         return 0;
     std::vector<EditorObjectRef> selection;
     selection.reserve(call.u0);
     for (std::uint32_t i = 0; i < call.u0; ++i) {
+        const int kind = refs[i].kind;
+        const void* nul = std::memchr(refs[i].id, '\0', sizeof(refs[i].id));
+        if (kind < static_cast<int>(EditorObjectKind::Entity) ||
+            kind > static_cast<int>(EditorObjectKind::AuthoredActor) ||
+            !nul || refs[i].id[0] == '\0')
+            return 0;
         EditorObjectRef ref;
-        ref.kind = static_cast<EditorObjectKind>(refs[i].kind);
+        ref.kind = static_cast<EditorObjectKind>(kind);
         ref.id = refs[i].id;
         selection.push_back(std::move(ref));
     }
-    MapEditor::instance().moduleSetSelection(selection);
-    return 1;
+    return MapEditor::instance().moduleSetSelection(selection) ? 1 : 0;
 }
 
 int getWorldObjectInfo(MapEditorHostCallV1& call)

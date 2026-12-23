@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_adaptive_v1",
+  "description": "Run a stationary auto-fire tracking session against the deterministic first tracking target, land repeated hits, and observe adaptive difficulty increase with the configured window and cooldown.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_e2e2"
+      ],
+      "delay_ms_after": 7000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_e2e2"
+      ],
+      "delay_ms_after": 15000
+    },
+    {
+      "id": "teleport_spawn",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-12",
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "equip_weapon",
+      "command": "equipweapon",
+      "args": [
+        "ffatest_rifle"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "aim_target",
+      "command": "agent.aim",
+      "args": [
+        "5.808",
+        "-2.494",
+        "2.929"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot1",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot2",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot3",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot4",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot5",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot6",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shoot7",
+      "command": "agent.shoot",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_results",
+      "wait_seconds": 12
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_adaptive"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-CREATION-MODE-LOADED",
+      "type": "event_present",
+      "event": "gamemode.creation-mode.loaded",
+      "where": {
+        "mode": "aimtrainer",
+        "loaded": true
+      }
+    },
+    {
+      "id": "A-RAYCASTS",
+      "type": "event_count_at_least",
+      "event": "luau.world.raycast",
+      "minimum": 60
+    },
+    {
+      "id": "A-SCRIPT-NO-FAIL",
+      "type": "event_count_at_most",
+      "event": "luau.script.failed",
+      "maximum": 0
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

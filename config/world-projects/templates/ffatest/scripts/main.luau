@@ -1,8 +1,10 @@
 -- @bind world
--- ffatest creation policy (issue-66dded389b23).
+-- @capabilities actor.get_state, actor.remove, actor.spawn, game.on_round_phase, game.round, log.error, log.warn, motion.set_policy, npc.clear_move_input, npc.set_behavior, npc.set_loadout, npc.set_move_input, player.equip_weapon, player.grant_weapon, world.find_actors
+-- ffatest creation policy (issue-66dded389b23, issue-f7861e3563d0).
 -- Native shared FFA mode owns phases, timers, scoring, winner/draw and results.
--- This Luau script owns the creation's NPC roster, loadouts, movement policy
--- and player preset grants; native engine owners own physics, hitscan and
+-- This Luau script owns the creation's NPC roster, loadouts, movement/camera/
+-- animation motion policy and player preset grants. Native engine owners own
+-- physics, collision, hitscan, camera rendering, pose evaluation and
 -- server-confirmed head-only damage via the mode actor preset.
 local CONFIG = {
     actor_count = 8,
@@ -12,6 +14,82 @@ local CONFIG = {
     human_weapon = "ffatest_sniper",
     npc_weapons = {"ffatest_sniper", "ffatest_rifle"},
 }
+
+-- Editable slower Counter Strike style policy. Saving this script in the in-game
+-- Luau editor re-validates and activates a new revision without a C++ rebuild.
+local POLICY = {
+    movement = {
+        mode = "source",
+        ground_speed = 20.0,
+        air_speed = 20.0,
+        ground_acceleration = 7.0,
+        ground_deceleration = 12.0,
+        friction = 6.0,
+        stopspeed = 2.0,
+        air_acceleration = 1.2,
+        air_max_wishspeed = 1.2,
+        air_control = 0.0,
+        air_speed_gain_multiplier = 1.0,
+        jump_velocity = 7.5,
+        gravity = -20.0,
+        max_fall_speed = 45.0,
+        jump_buffer_time = 0.08,
+        coyote_time = 0.05,
+        max_air_jumps = 0,
+        crouch_speed = 3.0,
+        air_strafing = true,
+        auto_bhop = false,
+        dash = false,
+        down_dash = false,
+        freeze = false,
+    },
+    camera = {
+        base_fov = 95.0,
+        -- aim_fov_scale = 0.7,
+        aim_fov_scale = 0.35,
+        aim_transition_seconds = 0.25,
+        transition_seconds = 0.22,
+        aim_input = "right_mouse",
+        easing = "ease_in_out",
+    },
+    animation = {
+        procedural = {
+            enabled = true,
+            neutral = {
+                head = { rotation = {0.05, 2.29, -2.29}, translation = {0.11, -0.03, -0.01}, scale = {1, 1, 1} },
+                torso = { rotation = {0.10, 3.44, -3.45}, translation = {0.04, 0.01, 0.01}, scale = {1, 1, 1} },
+                leftArm = { rotation = {-1.11, 1.18, -3.43}, translation = {0.01, -0.03, 0.01}, scale = {1, 0.99, 0.99} },
+                rightArm = { rotation = {-76.65, -83.31, -74.25}, translation = {0.09, -0.02, 0.0}, scale = {1, 1, 1} },
+                leftLeg = { rotation = {-0.03, -1.15, -3.44}, translation = {0.0, -0.03, 0.04}, scale = {1, 1, 1} },
+                rightLeg = { rotation = {0.02, 1.15, -2.29}, translation = {0.04, -0.07, 0.0}, scale = {1, 1, 1} },
+            },
+            look = {
+                enabled = true,
+                torso = { pitch_weight = 0.55, yaw_weight = 0.35, pitch_limit_deg = 40, yaw_limit_deg = 35, smoothing_seconds = 0.18 },
+                head = { pitch_weight = 0.85, yaw_weight = 0.85, pitch_limit_deg = 55, yaw_limit_deg = 60, smoothing_seconds = 0.08 },
+                leftArm = { pitch_weight = 0.30, yaw_weight = 0.45, pitch_limit_deg = 45, yaw_limit_deg = 50, smoothing_seconds = 0.14 },
+                rightArm = { pitch_weight = 0.30, yaw_weight = 0.45, pitch_limit_deg = 45, yaw_limit_deg = 50, smoothing_seconds = 0.14 },
+            },
+            foot_ik = {
+                enabled = true,
+                step_distance_m = 0.35,
+                lift_height_m = 0.16,
+                step_seconds = 0.07,
+                max_reach_m = 0.78,
+                ground_offset_m = 0.0,
+                max_step_height_m = 0.35,
+                response_seconds = 0.0,
+                max_hip_angle_deg = 70,
+            },
+            ragdoll = { enabled = true, mode = "hybrid" },
+        },
+    },
+}
+
+local policy_revision = mimita.motion.set_policy(POLICY)
+if policy_revision <= 0 then
+    mimita.log.error("ffatest motion policy rejected by native validator")
+end
 
 local spawned = {}
 local local_tick = 0
@@ -124,11 +202,14 @@ local function refresh_npc_movement()
             x = 1.0
             y = 0.0
         end
+        local look_pitch = (math.floor(local_tick / 90) % 2 == 0) and 35.0 or -35.0
         mimita.npc.set_move_input(id, {
             x = x,
             y = y,
             jump = (next_random() % 7) == 0,
             crouch = (next_random() % 5) == 0,
+            look_pitch_deg = look_pitch,
+            look_yaw_deg = math.sin(local_tick * 0.03) * 20.0,
             duration_seconds = 0.75,
         })
     end
@@ -141,7 +222,7 @@ mimita.on_tick(function()
     if not announced and (#players > 0 or tick > 120) then
         announced = true
         mimita.log.warn("ffatest policy active actors_target=" .. tostring(CONFIG.actor_count) ..
-            " behavior=" .. CONFIG.behavior)
+            " behavior=" .. CONFIG.behavior .. " motion_revision=" .. tostring(policy_revision))
     end
     grant_human_weapons(players, tick)
     if tick >= next_spawn_tick then

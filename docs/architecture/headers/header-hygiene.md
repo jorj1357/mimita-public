@@ -1,5 +1,40 @@
 # Header hygiene and fan-out budget
 
+## R-HEADER-USAGE-01 — Header usage analysis
+
+The dependency graph tool should report which declarations in a selected
+header are mentioned by files that directly include it. Report source and
+header consumers separately, alongside the compiler-derived affected-source
+count and stale-dependency coverage. This lexical analysis identifies candidates
+for review. It cannot establish that an include is safe to remove.
+
+Use `python devscripts/dependency_graph.py --usage src/entities/player.h` for
+the summary and `--usage-json` for the consumer details. Scan project sources
+and headers under `src`. Preserve the existing graph and gate behavior.
+
+Use `--usage-top 20` to rank and summarize multiple headers from one scan.
+Use `--usage-top 0` to include all headers in the dependency graph.
+The JSON form includes consumer details for each selected header.
+
+Good evidence is a direct include with its source location and observed
+declaration names. Bad evidence is an automatic removal based solely on a
+missing name, since macros, inferred types and transitive dependencies may
+require the include. Validate proposed changes through the root dev-loop.
+
+### Decision log
+
+2026-12-22, `ctx-7845ffacf7f6`, `issue-196c3045b4cb`. Extend the existing
+dependency graph with a read-only usage report. A separate scanner would
+duplicate the dependency inventory. Measure the player header and repeat the
+report on other high-fan-out headers to check its usefulness.
+
+The first separation moves the existing animation clip declarations into
+`src/entities/animation-clip-types.h`. The animation sampler includes that
+header directly. `player.h` continues to expose the declarations to existing
+consumers. This preserves their source compatibility while removing the
+sampler's dependency on the full player definition. The initial move causes
+a one-time rebuild of existing player consumers.
+
 Status: active architecture rule; NPC/FCS tranche in progress, broader split
 tracked by `issue-196c3045b4cb`.
 

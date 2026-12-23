@@ -8,7 +8,9 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <string>
 
 #include "debug/structured-log.h"
@@ -125,7 +127,35 @@ StructuredLogger& StructuredLogger::instance() {
 
 StructuredLogger::~StructuredLogger() = default;
 
-void StructuredLogger::init() {}
+void StructuredLogger::init() {
+    // The resident EXE owns the canonical journal and exports its path/identity
+    // to this process. Populate the bridge's accessors without opening a second
+    // sink so hot-DLL commands report the real active journal.
+    mEventsPath.clear();
+    mRunId.clear();
+    mLogDir.clear();
+    if (const char* envPath = std::getenv("MIMITA_EVENTS_FILE");
+        envPath && *envPath) {
+        std::error_code ec;
+        const std::filesystem::path absolute =
+            std::filesystem::absolute(envPath, ec);
+        mEventsPath = ec ? std::string(envPath)
+                         : absolute.lexically_normal().string();
+        mLogDir = std::filesystem::path(mEventsPath).parent_path().string();
+        if (const char* envRun = std::getenv("MIMITA_RUN_ID");
+            envRun && *envRun) {
+            mRunId = envRun;
+        } else {
+            std::filesystem::path dir = std::filesystem::path(mEventsPath).parent_path();
+            if (const char* instance = std::getenv("MIMITA_INSTANCE_ID");
+                instance && *instance && dir.filename().string() == instance &&
+                dir.has_parent_path()) {
+                dir = dir.parent_path();
+            }
+            mRunId = dir.filename().string();
+        }
+    }
+}
 
 void StructuredLogger::shutdown() {}
 

@@ -1,14 +1,21 @@
+// Behavior rule R-OVERLAY-VISIBILITY-01 / issue-848a5ba01470
 // 2026-10-23
 // 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
 #include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
 #include "npc/npc.h"
+#include "npc/npc-behavior.h"
 #include "npc/npc-template-runtime.h"
 #include "game/resident-state-module.h"
+#include "game/state-bridge-module.h"
+#include "host/abi/state-capability.h"
 #include "debug/structured-log.h"
 #include "mapeditor/map-editor-projects.h"
 #include "mapeditor/map-editor-config.h"
+#include "mapeditor/animation-curve.h"
+#include "mapeditor/property-animation-overlay.h"
+#include "camera-projection.h"
 #include "editor/gizmo-math.h"
 #include "editor/authored-physics-preview.h"
 #include "gui/gui-coord.h"
@@ -28,10 +35,12 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <new>
 #include <process.h>
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -44,6 +53,7 @@
 #include "config.h"
 #include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
+#include "debug/entity-visibility.h"
 #include "debug/crash-handler.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
@@ -54,6 +64,8 @@
 #include "entities/animation-procedural.h"
 #include "combat/weapon-pose.h"
 #include "entities/animation-rotation.h"
+#include "creative/creative-property.h"
+#include "physics/physical-entity.h"
 #include "game/game-state.h"
 #include "game/resident-state-module.h"
 #include "rpg/rpg-profile-store.h"
@@ -101,6 +113,28 @@ constexpr float kOutlinerHeaderHeight = 68.0f;
 constexpr float kOutlinerListGap = 8.0f;
 constexpr size_t kMaxHistory = 60;
 
+// R-ANIM-EDITOR-TARGET-01: transient picker and placed-rig preview state.
+struct RigPickerState {
+    bool open = false;
+    std::string avatar;
+    UIScrollState scroll;
+    std::string targetActor;
+    bool targetReady = false;
+    std::string targetAvatar;
+    std::size_t clipPage = 0;
+    std::string lastClip;
+};
+RigPickerState sRigPicker;
+
+std::string placedRigAvatar(const AuthoredActor& actor)
+{
+    if (!actor.avatar.empty()) return actor.avatar;
+    for (const NpcPreset& preset : MapConfigRegistry::instance().npcPresets())
+        if (preset.id == actor.presetId && !preset.appearance.empty())
+            return preset.appearance;
+    return AvatarSystem::instance().currentName();
+}
+
 float screenWidth();
 float screenHeight();
 
@@ -113,10 +147,8 @@ struct ProjectRow {
     int depth;
     bool expandable;
 };
-std::string explorerProject;
 std::string explorerHead;
 std::vector<MimitaWorldProject::WorldProjectScriptDocument> explorerScripts;
-std::unordered_map<std::string, bool> explorerExpanded;
 double explorerNextRefresh = 0.0;
 double explorerLastClick = -1.0;
 std::string explorerLastScript;
@@ -125,8 +157,7 @@ glm::vec2 explorerMenuPos{};
 
 bool explorerIsOpen(const std::string& key)
 {
-    const auto it = explorerExpanded.find(key);
-    return it == explorerExpanded.end() || it->second;
+    return MapEditor::instance().explorerSectionOpen(key);
 }
 
 std::vector<ProjectRow> projectExplorerRows(bool& showWorld)
@@ -135,11 +166,12 @@ std::vector<ProjectRow> projectExplorerRows(bool& showWorld)
     const std::string project = currentWorldProjectId();
     if (project.empty()) return {};
     const double now = glfwGetTime();
-    if (project != explorerProject) {
-        explorerProject = project;
+    MapEditor& editor = MapEditor::instance();
+    if (project != editor.explorerProjectId()) {
+        editor.setExplorerProjectId(project);
         explorerHead.clear();
         explorerScripts.clear();
-        explorerExpanded.clear();
+        editor.clearExplorerExpanded();
         explorerNextRefresh = 0;
         explorerMenu = false;
     }
@@ -357,6 +389,38 @@ glm::vec2 cursorScreen(GLFWwindow* window, double mouseX, double mouseY)
     };
 }
 
+// R-GUI-SCROLL-OWNERSHIP-01 / popup fit: one clamped geometry owner for the
+// object context menu and its Add Object submenu, shared by input and render.
+UIRect contextMenuScreenRect(const glm::vec2& pos, float viewW, float viewH)
+{
+    const float w = std::min(210.0f, std::max(60.0f, viewW - 16.0f));
+    const float h = std::min(150.0f, std::max(40.0f, viewH - 16.0f));
+    return {
+        std::clamp(pos.x, 8.0f, std::max(8.0f, viewW - w - 8.0f)),
+        std::clamp(pos.y, 8.0f, std::max(8.0f, viewH - h - 8.0f)),
+        w, h
+    };
+}
+
+UIRect addObjectMenuScreenRect(const glm::vec2& pos, float viewW, float viewH)
+{
+    const UIRect ctx = contextMenuScreenRect(pos, viewW, viewH);
+    const float subW = std::min(300.0f, std::max(80.0f, viewW - 16.0f));
+    const float subH = std::min(388.0f, std::max(80.0f, viewH - 16.0f));
+    float sx = ctx.x + ctx.w;
+    if (sx + subW > viewW - 8.0f && ctx.x - subW >= 8.0f)
+        sx = ctx.x - subW;
+    sx = std::clamp(sx, 8.0f, std::max(8.0f, viewW - subW - 8.0f));
+    const float sy = std::clamp(ctx.y, 8.0f, std::max(8.0f, viewH - subH - 8.0f));
+    return {sx, sy, subW, subH};
+}
+
+bool screenPointInRect(const UIRect& r, const glm::vec2& p)
+{
+    return r.w > 0.0f && r.h > 0.0f && p.x >= r.x && p.x <= r.x + r.w &&
+           p.y >= r.y && p.y <= r.y + r.h;
+}
+
 bool isNumberChar(unsigned int codepoint)
 {
     return (codepoint >= '0' && codepoint <= '9') || codepoint == '.' ||
@@ -392,6 +456,20 @@ glm::vec3 rayAxisPoint(const glm::vec3& rayOrigin, const glm::vec3& rayDir,
     return axisOrigin + axisDir * tAxis;
 }
 
+// R-OVERLAY-VISIBILITY-01: offset coincident wire edges toward the camera
+// without changing their screen projection or disabling scene depth.
+void drawEditorLine(const Camera& camera, glm::vec3 a, glm::vec3 b,
+                    glm::vec4 color)
+{
+    const auto bias = [&](glm::vec3 point) {
+        const glm::vec3 toward = camera.pos - point;
+        const float distance = glm::length(toward);
+        if (distance <= 0.0001f) return point;
+        return point + toward * (std::clamp(distance * 0.002f, 0.002f, 0.05f) / distance);
+    };
+    DebugVis::drawDiagnosticLine(camera, bias(a), bias(b), color);
+}
+
 void drawOrientedBox(const Camera& camera, const glm::vec3& center,
                      const glm::vec3& size, const glm::vec3& rotationEuler,
                      const glm::vec4& color)
@@ -415,15 +493,169 @@ void drawOrientedBox(const Camera& camera, const glm::vec3& center,
         {0,4},{1,5},{2,6},{3,7}
     };
     for (const auto& edge : edges)
-        DebugVis::drawLine(camera, corners[edge[0]], corners[edge[1]], color);
+        drawEditorLine(camera, corners[edge[0]], corners[edge[1]], color);
+}
+
+// Editor overlays are independent of the legacy debug-visual master.
+void drawEditorWireBox(const Camera& camera, glm::vec3 center,
+                       glm::vec3 half, glm::vec4 color)
+{
+    drawOrientedBox(camera, center, half * 2.0f, glm::vec3(0.0f), color);
+}
+
+void drawEditorPointCross(const Camera& camera, glm::vec3 p, float size,
+                          glm::vec4 color)
+{
+    for (int axis = 0; axis < 3; ++axis) {
+        glm::vec3 delta(0.0f);
+        delta[axis] = size;
+        drawEditorLine(camera, p - delta, p + delta, color);
+    }
 }
 
 } // namespace
 
+namespace DebugVis { void flushDiagnosticLines(const Camera& camera); }
+
 MapEditor& MapEditor::instance()
 {
-    static MapEditor editor;
-    return editor;
+    // R-MAP-EDITOR-SESSION-01 / issue-d73c3dfb4d78: the whole editor session
+    // (active state, selection, undo/redo, clipboard, camera speed, overlays,
+    // animation draft, explorer state) lives in the host's resident opaque
+    // object store so a whole-game generation swap keeps it alive. A
+    // layout-incompatible generation rejects the old object and uses a fresh
+    // local editor instead of misreading resident memory.
+    static MapEditor* sResident = nullptr;
+    if (sResident) return *sResident;
+    bool created = false;
+    constexpr std::uint64_t kResidentSchema = 1;
+    void* storage = mimita::game::ensureResidentObject(
+        mimita::host::StateObjectId::MapEditor,
+        sizeof(MapEditor), alignof(MapEditor), &created);
+    if (storage) {
+        auto* resident = static_cast<MapEditor*>(storage);
+        if (created) new (resident) MapEditor();
+        if (resident->mResidentSchema != kResidentSchema) {
+            static bool sMismatchLogged = false;
+            if (!sMismatchLogged) {
+                sMismatchLogged = true;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.session.rejected", "map-editor",
+                    "resident editor session layout mismatch; using fresh editor",
+                    0, nlohmann::json{{"expected_schema", kResidentSchema},
+                                      {"found_schema", resident->mResidentSchema}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        } else {
+            sResident = resident;
+            if (!created)
+                resident->reattachResidentPresentation();
+            if (!created) {
+                // R-MAP-EDITOR-SESSION-01: transient gesture/UI state must not
+                // survive a swap as a stuck drag or open popup; durable drafts
+                // and search text/scroll/expansion stay intact.
+                resident->mDrag = DragState{};
+                resident->mClick = ClickCandidate{};
+                resident->mBoxSelecting = false;
+                resident->mContextMenuOpen = false;
+                resident->mAddObjectMenuOpen = false;
+                resident->mAddObjectSearchFocused = false;
+                resident->mAddObjectHoverTicks = 0;
+                resident->mAddObjectHoverActive = false;
+                resident->mAddObjectSearch.focused = false;
+                resident->mMaterialPickerOpen = false;
+                resident->mChunkPreviewValid = false;
+                resident->mHoverValid = false;
+                resident->mHoverAxis = -1;
+                resident->mHoverHandle = -1;
+                resident->mHoverHandleValid = false;
+                resident->mLooking = false;
+                resident->mLeftPrev = false;
+                resident->mRightPrev = false;
+                resident->mOutlinerSearchFocused = false;
+                resident->mOutlinerSearch.focused = false;
+                resident->mPropertyName.focused = false;
+                for (UITextInputState& field : resident->mPropertyPosition)
+                    field.focused = false;
+                for (UITextInputState& field : resident->mPropertySize)
+                    field.focused = false;
+                for (UITextInputState& field : resident->mPropertyRotation)
+                    field.focused = false;
+                for (UITextInputState& field : resident->mPropertyScale)
+                    field.focused = false;
+                for (UITextInputState& field : resident->mPropertyUvScale)
+                    field.focused = false;
+                resident->mPropertyMaterial.focused = false;
+                resident->mEnvironmentSkyboxFolder.focused = false;
+                if (MapConfigRegistry::residentRejected()) {
+                    resident->mUndo.clear();
+                    resident->mRedo.clear();
+                    resident->mUndoLabels.clear();
+                    resident->mRedoLabels.clear();
+                    resident->mClipboard.clear();
+                    resident->mSelection.clear();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.session.history-cleared", "map-editor",
+                        "map registry layout changed; incompatible undo/selection cleared",
+                        0, nlohmann::json{{"undo_cleared", true},
+                                          {"selection_cleared", true}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+            }
+            // Revalidate restored selection against the resident map/world so
+            // a stale or hand-edited reference cannot drive later edits.
+            if (!created && !resident->mSelection.empty()) {
+                std::vector<EditorObjectRef> kept;
+                kept.reserve(resident->mSelection.size());
+                for (const EditorObjectRef& ref : resident->mSelection)
+                    if (resident->editorObjectRefAvailable(ref))
+                        kept.push_back(ref);
+                if (kept.size() != resident->mSelection.size()) {
+                    const std::size_t removed =
+                        resident->mSelection.size() - kept.size();
+                    resident->mSelection = std::move(kept);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.session.selection-pruned", "map-editor",
+                        "invalid selected object references removed on session attach",
+                        0,
+                        nlohmann::json{{"removed", removed},
+                                       {"remaining",
+                                        resident->mSelection.size()}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+            }
+            static bool sSessionLogged = false;
+            if (!sSessionLogged) {
+                sSessionLogged = true;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    created ? "map-editor.session.created"
+                            : "map-editor.session.attached",
+                    "map-editor",
+                    created ? "new resident editor session object created"
+                            : "existing editor session object attached after generation swap",
+                    0,
+                    nlohmann::json{{"schema", kResidentSchema},
+                                   {"active", resident->mActive},
+                                   {"freeze_world", resident->mFreezeWorld},
+                                   {"selection_count", resident->mSelection.size()},
+                                   {"undo_count", resident->mUndo.size()},
+                                   {"redo_count", resident->mRedo.size()},
+                                   {"animation_open", resident->mAnimationOpen},
+                                   {"explorer_project",
+                                    resident->mExplorerProjectId},
+                                   {"explorer_sections",
+                                    resident->mExplorerExpanded.size()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            return *sResident;
+        }
+    }
+    static MapEditor fallback;
+    return fallback;
 }
 
 // M2 editable clip state. Defined here so every MapEditor method in this TU
@@ -438,6 +670,25 @@ struct MapEditor::AnimationEditState {
     std::vector<AnimationClipOverride> redo;
     std::string status;
 
+    // Slice 9 transport + Slice 10 auto-key state.
+    bool transportPaused = false;
+    float transportSpeed = 1.0f;
+    bool autoKey = true;
+    // R-ANIM-EDITOR-CLIP-01: standalone clip draft state, separate from base
+    // clip overrides so new clips can be saved/reopened/played.
+    bool standalone = false;
+    std::string standaloneClipId;
+    AnimClip standaloneClip;
+    // R-ANIM-EDITOR-TIMELINE-01: timeline playhead/key drag state.
+    bool timelineScrubbing = false;
+    bool timelineDraggingKey = false;
+    bool timelineKeyModified = false;
+    int timelineDragKeyTick = -1;
+    int timelineDragStartTick = -1;
+    // R-ANIM-EDITOR-TIMELINE-01: per-key selection and marker focus.
+    int selectedKeyTick = -1;
+    std::string selectedMarker;
+    // AnimationEditState: clip override draft plus editor transport state.
     // M3 procedural profile draft for live tuning.
     AnimationProceduralProfile procDraft;
     bool procLoaded = false;
@@ -464,6 +715,28 @@ struct MapEditor::AnimationEditState {
     glm::vec3 gizmoStartScale{1.0f};
     bool gizmoMoved = false;
 };
+
+void MapEditor::reattachResidentPresentation()
+{
+    // Registry preview pointers are generation-local; rebind them to the
+    // resident draft objects after a swap so previews stay live.
+    // The generation-local picker is reset on a DLL swap. Reattach the
+    // preview to the selected placed actor when possible.
+    if (mAnimationTargetPreview && mAnimationOpen && mSelection.size() == 1 &&
+        mSelection.front().kind == EditorObjectKind::AuthoredActor) {
+        sRigPicker.targetActor = mSelection.front().id;
+        sRigPicker.targetReady = false;
+    }
+    if (!mAnimationEdit) return;
+    if (mAnimationEdit->loaded)
+        AnimationOverrideRegistry::instance().setPreview(&mAnimationEdit->draft);
+    if (mAnimationEdit->procOpen && mAnimationEdit->procLoaded)
+        AnimationProceduralConfig::instance().setPreview(
+            &mAnimationEdit->procDraft);
+    if (mAnimationEdit->weaponPoseLoaded)
+        WeaponPoseCatalog::instance().setPreview(
+            &mAnimationEdit->weaponPoseDraft);
+}
 
 MapEditor::~MapEditor()
 {
@@ -556,6 +829,26 @@ bool MapEditor::dirty() const
 std::string MapEditor::mapId() const
 {
     return activeMapId();
+}
+
+bool MapEditor::isEditorObjectSelected(EditorObjectKind kind,
+                                       const std::string& id) const
+{
+    EditorObjectRef ref;
+    ref.kind = kind;
+    ref.id = id;
+    return isSelected(ref);
+}
+
+bool MapEditor::explorerSectionOpen(const std::string& key) const
+{
+    const auto it = mExplorerExpanded.find(key);
+    return it == mExplorerExpanded.end() || it->second;
+}
+
+void MapEditor::setExplorerSectionOpen(const std::string& key, bool open)
+{
+    mExplorerExpanded[key] = open;
 }
 
 void MapEditor::notify(const std::string& message)
@@ -706,11 +999,83 @@ static bool containsLiveActor(const std::vector<EditorObjectRef>& selection)
     });
 }
 
+bool MapEditor::editorObjectRefAvailable(const EditorObjectRef& ref) const
+{
+    if (ref.id.empty()) return false;
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const MapObjectiveConfig& config = registry.current();
+    switch (ref.kind) {
+    case EditorObjectKind::Entity:
+        return registry.findEntity(ref.id) != nullptr;
+    case EditorObjectKind::Block:
+        return registry.findBlock(ref.id) != nullptr;
+    case EditorObjectKind::Vehicle:
+        return registry.findVehicle(ref.id) != nullptr;
+    case EditorObjectKind::BombSite:
+        return registry.findSite(ref.id) != nullptr;
+    case EditorObjectKind::PayloadRoutePoint:
+        return registry.findPayloadRoutePoint(ref.id) != nullptr;
+    case EditorObjectKind::PayloadCartOrigin:
+        return config.payload.hasCartOrigin;
+    case EditorObjectKind::MapGLBObject:
+        return mapObjectFor(ref) != nullptr;
+    case EditorObjectKind::ChunkPart:
+        return chunkPartFor(ref) != nullptr;
+    case EditorObjectKind::ChunkConnector:
+        return chunkConnectorFor(ref) != nullptr;
+    case EditorObjectKind::ChunkSpawn:
+        return chunkSpawnFor(ref) != nullptr;
+    case EditorObjectKind::Chunk:
+        return chunkFor(ref) != nullptr;
+    case EditorObjectKind::GenerationZone:
+        for (const GenerationZone& zone : config.generationZones)
+            if (zone.id == ref.id) return true;
+        return false;
+    case EditorObjectKind::GoalVolume:
+        return goalFor(ref) != nullptr;
+    case EditorObjectKind::Attachment:
+        return attachmentFor(ref) != nullptr;
+    case EditorObjectKind::Rope:
+        return ropeFor(ref) != nullptr;
+    case EditorObjectKind::Actor: {
+        bool found = false;
+        visitEditorActors([&](const EditorActorView& actor) {
+            if (actor.id == ref.id) found = true;
+        });
+        return found;
+    }
+    case EditorObjectKind::AuthoredActor:
+        return registry.findAuthoredActor(ref.id) != nullptr;
+    }
+    return false;
+}
+
+bool MapEditor::moduleSetSelection(const std::vector<EditorObjectRef>& refs)
+{
+    if (refs.size() > 256) return false;
+    for (const EditorObjectRef& ref : refs) {
+        const int kind = static_cast<int>(ref.kind);
+        if (kind < static_cast<int>(EditorObjectKind::Entity) ||
+            kind > static_cast<int>(EditorObjectKind::AuthoredActor) ||
+            ref.id.empty() || ref.id.size() >= 128)
+            return false;
+        if (!editorObjectRefAvailable(ref)) return false;
+    }
+    mSelection = refs;
+    return true;
+}
+
 glm::vec3 MapEditor::objectPosition(const EditorObjectRef& ref) const
 {
     if (ref.kind == EditorObjectKind::Actor) {
         const auto actor = editorActorFor(ref.id);
         return actor.body ? actor.body->pos : glm::vec3(0.0f);
+    }
+    if (ref.kind == EditorObjectKind::AuthoredActor) {
+        if (const AuthoredActor* actor =
+                MapConfigRegistry::instance().findAuthoredActor(ref.id))
+            return actor->position;
+        return glm::vec3(0.0f);
     }
     if (ref.kind == EditorObjectKind::Attachment) {
         const MapAttachment* attachment = attachmentFor(ref);
@@ -1049,6 +1414,14 @@ glm::vec3 MapEditor::objectPositionLegacy(const EditorObjectRef& ref) const
 void MapEditor::setObjectPosition(const EditorObjectRef& ref, const glm::vec3& position)
 {
     if (ref.kind == EditorObjectKind::Actor) return;
+    if (ref.kind == EditorObjectKind::AuthoredActor) {
+        if (AuthoredActor* actor =
+                MapConfigRegistry::instance().findAuthoredActorMutable(ref.id)) {
+            actor->position = position;
+            MapConfigRegistry::instance().markChanged();
+        }
+        return;
+    }
     auto& reg = MapConfigRegistry::instance();
     const auto chunkByRef = [&](const EditorObjectRef& r) -> AuthoredChunk* {
         std::string chunkId;
@@ -1378,6 +1751,17 @@ bool MapEditor::rayOBB(glm::vec3 origin, glm::vec3 direction, const glm::vec3& c
     return rayAABB(localOrigin, localDirection, -half, half, distance);
 }
 
+static float gPickMinDistance = 0.0f;
+static const std::vector<EditorObjectRef>* gPickExcludedRefs = nullptr;
+
+static bool isPickExcluded(EditorObjectKind kind, const std::string& id)
+{
+    if (!gPickExcludedRefs) return false;
+    for (const EditorObjectRef& ref : *gPickExcludedRefs)
+        if (ref.kind == kind && ref.id == id) return true;
+    return false;
+}
+
 bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
 {
     glm::vec3 origin{0.0f};
@@ -1387,11 +1771,17 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
     float best = std::numeric_limits<float>::max();
     EditorObjectRef bestRef;
     bool found = false;
+    const auto pickable = [&](EditorObjectKind kind, const std::string& id,
+                              float distance) {
+        return distance >= gPickMinDistance &&
+               distance < best && !isPickExcluded(kind, id);
+    };
 
     visitEditorActors([&](const EditorActorView& actor) {
         float distance = 0.0f;
         if (raySphere(origin, direction, actor.body->pos + glm::vec3(0, 0, 0.8f),
-                      0.65f, distance) && distance < best) {
+                      0.65f, distance) &&
+            pickable(EditorObjectKind::Actor, actor.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::Actor, actor.id};
             found = true;
@@ -1412,7 +1802,7 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
             hit = raySphere(origin, direction, entity.position,
                             std::max(0.45f, entity.radius), distance);
         }
-        if (hit && distance < best) {
+        if (hit && pickable(EditorObjectKind::Entity, entity.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::Entity, entity.id};
             found = true;
@@ -1433,7 +1823,7 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
         }
         if (!hit)
             hit = raySphere(origin, direction, site.position, 0.7f, distance);
-        if (hit && distance < best) {
+        if (hit && pickable(EditorObjectKind::BombSite, site.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::BombSite, site.id};
             found = true;
@@ -1443,7 +1833,8 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
         if (!block.enabled || !block.visible) continue;
         float distance = 0.0f;
         if (rayOBB(origin, direction, block.position, block.size,
-                   block.rotationEuler, distance) && distance < best) {
+                   block.rotationEuler, distance) &&
+            pickable(EditorObjectKind::Block, block.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::Block, block.id};
             found = true;
@@ -1453,7 +1844,7 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
         float distance = 0.0f;
         if (rayAABB(origin, direction, goal.center - goal.halfExtents,
                     goal.center + goal.halfExtents, distance) &&
-            distance < best) {
+            pickable(EditorObjectKind::GoalVolume, goal.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::GoalVolume, goal.id};
             found = true;
@@ -1467,7 +1858,7 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
         float distance = 0.0f;
         if (rayOBB(origin, direction, vehicle.position, half * 2.0f,
                    glm::vec3(0.0f, 0.0f, glm::degrees(vehicle.yaw)), distance) &&
-            distance < best) {
+            pickable(EditorObjectKind::Vehicle, vehicle.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::Vehicle, vehicle.id};
             found = true;
@@ -1476,7 +1867,8 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
     for (const auto& route : config.payload.route) {
         float distance = 0.0f;
         if (raySphere(origin, direction, route.position,
-                      std::max(0.35f, route.radius), distance) && distance < best) {
+                      std::max(0.35f, route.radius), distance) &&
+            pickable(EditorObjectKind::PayloadRoutePoint, route.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::PayloadRoutePoint, route.id};
             found = true;
@@ -1485,7 +1877,7 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
     if (config.payload.hasCartOrigin) {
         float distance = 0.0f;
         if (raySphere(origin, direction, config.payload.cartOrigin, 0.7f, distance) &&
-            distance < best) {
+            pickable(EditorObjectKind::PayloadCartOrigin, "cart_origin", distance)) {
             best = distance;
             bestRef = {EditorObjectKind::PayloadCartOrigin, "cart_origin"};
             found = true;
@@ -1499,7 +1891,8 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
                 continue;
             float distance = 0.0f;
             if (rayAABB(origin, direction, object.boundsMin, object.boundsMax,
-                        distance) && distance < best) {
+                        distance) &&
+                pickable(EditorObjectKind::MapGLBObject, object.id, distance)) {
                 best = distance;
                 bestRef = {EditorObjectKind::MapGLBObject, object.id};
                 found = true;
@@ -1514,7 +1907,9 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
                 float distance = 0.0f;
                 if (rayOBB(origin, direction,
                            mChunkPreviewOrigin + part.position, part.size,
-                           part.rotationEuler, distance) && distance < best) {
+                           part.rotationEuler, distance) &&
+                    pickable(EditorObjectKind::ChunkPart,
+                             chunk.id + "/" + part.id, distance)) {
                     best = distance;
                     bestRef = {EditorObjectKind::ChunkPart,
                                chunk.id + "/" + part.id};
@@ -1525,7 +1920,9 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
                 float distance = 0.0f;
                 if (raySphere(origin, direction,
                               mChunkPreviewOrigin + connector.position, 0.4f,
-                              distance) && distance < best) {
+                              distance) &&
+                    pickable(EditorObjectKind::ChunkConnector,
+                             chunk.id + "/" + connector.id, distance)) {
                     best = distance;
                     bestRef = {EditorObjectKind::ChunkConnector,
                                chunk.id + "/" + connector.id};
@@ -1538,7 +1935,8 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
                 if (raySphere(origin, direction,
                               mChunkPreviewOrigin + spawn.position,
                               std::max(0.4f, spawn.radius), distance) &&
-                    distance < best) {
+                    pickable(EditorObjectKind::ChunkSpawn,
+                             chunk.id + "/" + spawn.id, distance)) {
                     best = distance;
                     bestRef = {EditorObjectKind::ChunkSpawn,
                                chunk.id + "/" + spawn.id};
@@ -1551,6 +1949,28 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
     out = bestRef;
     outDistance = best;
     return true;
+}
+
+bool MapEditor::pickAllAtCursor(std::vector<EditorObjectRef>& outRefs,
+                                std::vector<float>& outDistances) const
+{
+    outRefs.clear();
+    outDistances.clear();
+    const float savedMin = gPickMinDistance;
+    const std::vector<EditorObjectRef>* savedExcluded = gPickExcludedRefs;
+    gPickMinDistance = 0.0f;
+    gPickExcludedRefs = &outRefs;
+    for (int i = 0; i < 16; ++i) {
+        EditorObjectRef ref;
+        float distance = 0.0f;
+        if (!pickAtCursor(ref, distance))
+            break;
+        outRefs.push_back(ref);
+        outDistances.push_back(distance);
+    }
+    gPickExcludedRefs = savedExcluded;
+    gPickMinDistance = savedMin;
+    return !outRefs.empty();
 }
 
 bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
@@ -1572,7 +1992,7 @@ bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
     };
     (void)colors;
 
-    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+    const float handleLength = mapGizmoLength(center);
     const bool allowScale = mSelection.size() == 1 &&
         (blockFor(mSelection.front()) || chunkPartFor(mSelection.front()));
     if (ModuleHost::instance().mapEditorLoaded()) {
@@ -1582,12 +2002,13 @@ bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
         input.center[0] = cx;
         input.center[1] = cy;
         input.allowScale = allowScale ? 1 : 0;
-        input.pickPixels = cfg.handlePickPixels;
+        input.pickPixels = std::max(4.0f,
+            EntityVisibility::mapGizmoScale().pickPx);
         bool projected = true;
         for (int i = 0; i < 3; ++i) {
             float ex = 0.0f, ey = 0.0f;
             if (!DebugVis::projectToScreenUnclamped(THE_CAMERA,
-                    center + axes[i] * cfg.handleLength, ex, ey)) {
+                    center + axes[i] * handleLength, ex, ey)) {
                 projected = false;
                 break;
             }
@@ -1596,7 +2017,7 @@ bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
             float sx = cx, sy = cy;
             if (allowScale)
                 DebugVis::projectToScreenUnclamped(THE_CAMERA,
-                    center - axes[i] * cfg.handleLength, sx, sy);
+                    center - axes[i] * handleLength, sx, sy);
             input.scaleEnd[i][0] = sx;
             input.scaleEnd[i][1] = sy;
         }
@@ -1612,10 +2033,10 @@ bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
     }
 
     int bestAxis = -1;
-    float bestDistance = cfg.handlePickPixels;
+    float bestDistance = EntityVisibility::mapGizmoScale().pickPx;
     for (int i = 0; i < 3; ++i) {
         float ex = 0.0f, ey = 0.0f;
-        if (!DebugVis::projectToScreenUnclamped(THE_CAMERA, center + axes[i] * cfg.handleLength, ex, ey))
+        if (!DebugVis::projectToScreenUnclamped(THE_CAMERA, center + axes[i] * handleLength, ex, ey))
             continue;
         const float distance = pointSegmentDistance(px, py, cx, cy, ex, ey);
         if (distance < bestDistance) {
@@ -1626,7 +2047,7 @@ bool MapEditor::handleAtCursor(EditorObjectRef& out, int& axis) const
             (blockFor(mSelection.front()) || chunkPartFor(mSelection.front()))) {
             float sx = 0.0f, sy = 0.0f;
             if (DebugVis::projectToScreenUnclamped(THE_CAMERA,
-                center - axes[i] * cfg.handleLength, sx, sy)) {
+                center - axes[i] * handleLength, sx, sy)) {
                 const float scaleDistance = glm::length(glm::vec2(px - sx, py - sy));
                 if (scaleDistance < bestDistance) {
                     bestDistance = scaleDistance;
@@ -1669,25 +2090,26 @@ MapEditor::GizmoFrame MapEditor::mapGizmoFrame() const
 
 float MapEditor::mapGizmoLength(const glm::vec3& pivot) const
 {
-    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
     const float distance = glm::length(pivot - THE_CAMERA.pos);
-    // Constant apparent size: the world-space handle length grows with camera
-    // distance, so it stays clickable near and far without changing pixels.
-    return std::max(1.0f, distance * 0.18f);
+    // Shared overlay scale policy: screen-constant pixels (clamped to a useful
+    // world range) or an explicit world-space size. The same helper can drive
+    // animation and visibility gizmos without three incompatible formulas.
+    return EntityVisibility::gizmoWorldLength(
+        EntityVisibility::mapGizmoScale(), distance, THE_CAMERA.fov,
+        static_cast<float>(gRenderer ? gRenderer->sceneHeight : 1080));
 }
 
 bool MapEditor::mapGizmoHandleAtCursor(int& handle) const
 {
     handle = -1;
     if (mSelection.empty() || mMapTool == MapEditorTool::Select) return false;
-    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
     const GizmoFrame frame = mapGizmoFrame();
     const float length = mapGizmoLength(frame.pivot);
     const glm::vec2 cursor = cursorScreen(nullptr, mMouseX, mMouseY);
     float cx = 0.0f, cy = 0.0f;
     if (!DebugVis::projectToScreen(THE_CAMERA, frame.pivot, cx, cy)) return false;
 
-    float best = cfg.handlePickPixels;
+    float best = std::max(4.0f, EntityVisibility::mapGizmoScale().pickPx);
     int bestHandle = -1;
     if (mMapTool == MapEditorTool::Move) {
         for (int axis = 0; axis < 3; ++axis) {
@@ -1893,17 +2315,22 @@ void MapEditor::renderMapGizmo(Camera& camera, const GizmoFrame& frame,
     const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
     const int activeHandle = mDrag.mode != DragMode::None ? mDrag.gizmoHandle
                                                           : -1;
+    const auto fadeGizmo = [&](glm::vec4 color) {
+        return EntityVisibility::applyFade(
+            EntityVisibility::Category::MapObjects, true,
+            glm::length(frame.pivot - camera.pos), color);
+    };
     const glm::vec4 colors[3] = {{1.0f, 0.22f, 0.22f, 1.0f},
                                  {0.25f, 1.0f, 0.32f, 1.0f},
                                  {0.32f, 0.52f, 1.0f, 1.0f}};
     const auto colorFor = [&](int handle) {
-        if (handle == activeHandle) return glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
+        if (handle == activeHandle) return fadeGizmo({1.0f, 1.0f, 1.0f, 1.0f});
         if (handle == mHoverHandle && mHoverHandleValid)
-            return glm::vec4(1.0f, 0.95f, 0.35f, 1.0f);
-        return colors[handle % 3];
+            return fadeGizmo({1.0f, 0.95f, 0.35f, 1.0f});
+        return fadeGizmo(colors[handle % 3]);
     };
     DebugVis::drawOverlayFilledSphere(camera, frame.pivot,
-        std::max(0.08f, length * 0.035f), {1.0f, 0.9f, 0.25f, 1.0f});
+        std::max(0.08f, length * 0.035f), fadeGizmo({1.0f, 0.9f, 0.25f, 1.0f}));
     if (mMapTool == MapEditorTool::Move) {
         for (int axis = 0; axis < 3; ++axis) {
             const glm::vec4 color = colorFor(axis);
@@ -1939,7 +2366,7 @@ void MapEditor::renderMapGizmo(Camera& camera, const GizmoFrame& frame,
                 const float a = (float)s / kSegments * 6.28318530718f;
                 const glm::vec3 next = frame.pivot +
                     (u * std::cos(a) + v * std::sin(a)) * length;
-                DebugVis::drawLine(camera, prev, next, color);
+                drawEditorLine(camera, prev, next, color);
                 prev = next;
             }
         }
@@ -1991,7 +2418,7 @@ glm::vec3 MapEditor::nearestWorldVertex(const glm::vec3& nearPoint, float maxDis
         const glm::vec3 verts[3] = {tri.a, tri.b, tri.c};
         for (const glm::vec3& vertex : verts) {
             const float distance = glm::length(vertex - nearPoint);
-            if (distance < best) {
+            if (distance >= gPickMinDistance && distance < best) {
                 best = distance;
                 bestVertex = vertex;
             }
@@ -2487,7 +2914,7 @@ void MapEditor::updateDrag()
         input.cameraUp[1] = THE_CAMERA.up.y;
         input.cameraUp[2] = THE_CAMERA.up.z;
         input.unitsPerPixel = unitsPerPixel;
-        input.handleLength = MapEditorConfig::instance().data().handleLength;
+        input.handleLength = mapGizmoLength(mDrag.startCenter);
 
         bool haveAxisScreen = mDrag.mode == DragMode::ObjectPlane;
         if (!haveAxisScreen) {
@@ -2529,17 +2956,17 @@ void MapEditor::updateDrag()
                                    mDrag.mode == DragMode::AxisY || mDrag.mode == DragMode::ScaleY ? glm::vec3(0, 1, 0) :
                                                                    glm::vec3(0, 0, 1);
             float cx = 0.0f, cy = 0.0f, ex = 0.0f, ey = 0.0f;
-            const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+            const float handleLength = mapGizmoLength(mDrag.startCenter);
             if (DebugVis::projectToScreen(THE_CAMERA, mDrag.startCenter, cx, cy) &&
                 DebugVis::projectToScreenUnclamped(THE_CAMERA,
-                    mDrag.startCenter + axis * cfg.handleLength *
+                    mDrag.startCenter + axis * handleLength *
                         (mDrag.mode == DragMode::ScaleX || mDrag.mode == DragMode::ScaleY ||
                          mDrag.mode == DragMode::ScaleZ ? -1.0f : 1.0f), ex, ey)) {
                 const glm::vec2 axisScreen(ex - cx, ey - cy);
                 const float axisScreenLength = glm::length(axisScreen);
                 if (axisScreenLength > 1.0f) {
                     const float alongPixels = glm::dot(mouseDelta, axisScreen / axisScreenLength);
-                    delta = axis * (alongPixels * cfg.handleLength / axisScreenLength);
+                    delta = axis * (alongPixels * handleLength / axisScreenLength);
                 }
             }
         }
@@ -2863,6 +3290,7 @@ std::string MapEditor::kindName(EditorObjectKind kind)
         case EditorObjectKind::Attachment: return "attachment";
         case EditorObjectKind::Rope: return "rope";
         case EditorObjectKind::Actor: return "actor";
+        case EditorObjectKind::AuthoredActor: return "authored_actor";
     }
     return "object";
 }
@@ -3098,6 +3526,12 @@ glm::vec3 MapEditor::editorPlacementPosition(float fallbackDistance,
 std::string MapEditor::objectName(const EditorObjectRef& ref) const
 {
     if (ref.kind == EditorObjectKind::Actor) return editorActorFor(ref.id).name;
+    if (ref.kind == EditorObjectKind::AuthoredActor) {
+        if (const AuthoredActor* actor =
+                MapConfigRegistry::instance().findAuthoredActor(ref.id))
+            return actor->name;
+        return {};
+    }
     if (const auto* entity = entityFor(ref)) return entity->name;
     if (const auto* block = blockFor(ref)) return block->name;
     if (const auto* vehicle = vehicleFor(ref)) return vehicle->name;
@@ -3127,6 +3561,12 @@ bool MapEditor::setSelectedName(const std::string& name)
     if (auto* entity = MapConfigRegistry::instance().findEntityMutable(ref.id);
         entity && ref.kind == EditorObjectKind::Entity) {
         entity->name = name;
+        changed = true;
+    }
+    if (AuthoredActor* actor =
+            MapConfigRegistry::instance().findAuthoredActorMutable(ref.id);
+        actor && ref.kind == EditorObjectKind::AuthoredActor) {
+        actor->name = name;
         changed = true;
     }
     if (AuthoredBlock* block = MapConfigRegistry::instance().findBlockMutable(ref.id);
@@ -3288,8 +3728,85 @@ void MapEditor::deleteSelection()
         if (ref.kind == EditorObjectKind::Entity) {
             MapConfigRegistry::instance().deleteEntity(ref.id);
             deleted.push_back({"entity", ref.id, "", 0, 0, 0});
+        } else if (ref.kind == EditorObjectKind::Attachment) {
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            std::vector<std::string> removeIds{ref.id};
+            for (std::size_t i = 0; i < removeIds.size(); ++i) {
+                for (const MapAttachment& attachment : registry.attachments())
+                    if (attachment.parentKind == "attachment" &&
+                        attachment.parentId == removeIds[i] &&
+                        std::find(removeIds.begin(), removeIds.end(), attachment.id) ==
+                            removeIds.end())
+                        removeIds.push_back(attachment.id);
+            }
+            const size_t before = registry.attachments().size();
+            auto& attachments = registry.attachmentsMutable();
+            attachments.erase(std::remove_if(attachments.begin(), attachments.end(),
+                [&](const MapAttachment& attachment) {
+                    return std::find(removeIds.begin(), removeIds.end(),
+                                     attachment.id) != removeIds.end();
+                }), attachments.end());
+            if (attachments.size() != before) {
+                registry.markChanged();
+                for (const std::string& id : removeIds)
+                    deleted.push_back({"attachment", id, "", 0, 0, 0});
+                registry.pruneObjectGroupMembers("attachment", ref.id);
+            }
+        } else if (ref.kind == EditorObjectKind::AuthoredActor) {
+            if (MapConfigRegistry::instance().deleteAuthoredActor(ref.id))
+                deleted.push_back({"authored_actor", ref.id, "", 0, 0, 0});
+        } else if (ref.kind == EditorObjectKind::Rope) {
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            const size_t before = registry.ropes().size();
+            auto& ropes = registry.ropesMutable();
+            ropes.erase(std::remove_if(ropes.begin(), ropes.end(),
+                [&](const AuthoredRope& rope) { return rope.id == ref.id; }),
+                ropes.end());
+            if (ropes.size() != before) {
+                registry.markChanged();
+                deleted.push_back({"rope", ref.id, "", 0, 0, 0});
+                registry.pruneObjectGroupMembers("rope", ref.id);
+            }
         } else if (ref.kind == EditorObjectKind::Block) {
-            MapConfigRegistry::instance().deleteBlock(ref.id);
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            std::vector<std::string> removeAttachmentIds;
+            for (const MapAttachment& attachment : registry.attachments())
+                if (attachment.parentKind == "block" &&
+                    attachment.parentId == ref.id)
+                    removeAttachmentIds.push_back(attachment.id);
+            for (std::size_t i = 0; i < removeAttachmentIds.size(); ++i) {
+                for (const MapAttachment& attachment : registry.attachments())
+                    if (attachment.parentKind == "attachment" &&
+                        attachment.parentId == removeAttachmentIds[i] &&
+                        std::find(removeAttachmentIds.begin(),
+                                  removeAttachmentIds.end(), attachment.id) ==
+                            removeAttachmentIds.end())
+                        removeAttachmentIds.push_back(attachment.id);
+            }
+            if (!removeAttachmentIds.empty()) {
+                auto& attachments = registry.attachmentsMutable();
+                attachments.erase(std::remove_if(attachments.begin(), attachments.end(),
+                    [&](const MapAttachment& attachment) {
+                        return std::find(removeAttachmentIds.begin(),
+                                         removeAttachmentIds.end(),
+                                         attachment.id) != removeAttachmentIds.end();
+                    }), attachments.end());
+                auto& ropes = registry.ropesMutable();
+                ropes.erase(std::remove_if(ropes.begin(), ropes.end(),
+                    [&](const AuthoredRope& rope) {
+                        return std::find(removeAttachmentIds.begin(),
+                                         removeAttachmentIds.end(), rope.from) !=
+                                   removeAttachmentIds.end() ||
+                               std::find(removeAttachmentIds.begin(),
+                                         removeAttachmentIds.end(), rope.to) !=
+                                   removeAttachmentIds.end();
+                    }), ropes.end());
+                for (const std::string& id : removeAttachmentIds) {
+                    registry.pruneObjectGroupMembers("attachment", id);
+                    deleted.push_back({"attachment", id, "", 0, 0, 0});
+                }
+            }
+            registry.deleteBlock(ref.id);
             deleted.push_back({"block", ref.id, "", 0, 0, 0});
         } else if (ref.kind == EditorObjectKind::MapGLBObject) {
             MapGLBObject* object = mapObjectFor(ref);
@@ -3613,6 +4130,11 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
             out.push_back({EditorObjectKind::Entity, entity.id});
     }
     const auto& attachments = config.attachments;
+    for (const AuthoredActor& actor : config.authoredActors) {
+        if (matches(actor.id + " " + actor.name + " " + actor.presetId +
+                    " " + actor.behaviorProfile + " authored actor"))
+            out.push_back({EditorObjectKind::AuthoredActor, actor.id});
+    }
     auto appendChildren = [&](auto&& self, const std::string& parentKind,
                               const std::string& parentId) -> void {
         for (const MapAttachment& attachment : attachments) {
@@ -4402,6 +4924,9 @@ bool MapEditor::setObjectRotation(const EditorObjectRef& ref,
     } else if (MapVehicleSpawn* vehicle = reg.findVehicleMutable(ref.id);
                vehicle && ref.kind == EditorObjectKind::Vehicle) {
         vehicle->yaw = rotation.z;
+    } else if (AuthoredActor* actor = reg.findAuthoredActorMutable(ref.id);
+               actor && ref.kind == EditorObjectKind::AuthoredActor) {
+        actor->yaw = rotation.z;
     } else if (ArenaGoalConfig* goal =
                    findArenaGoalMutable(reg.currentMutable(), ref.id);
                goal && ref.kind == EditorObjectKind::GoalVolume) {
@@ -4759,6 +5284,8 @@ bool MapEditor::handleTextKey(int key, int mods, int action)
             mAddObjectMenuOpen = false;
             mContextMenuOpen = false;
             mAddObjectSearchFocused = false;
+            mAddObjectSearch.focused = false;
+            mAddObjectScroll.scrollY = 0.0f;
             return true;
         }
         uiTextInputHandleKey(nullptr, mAddObjectSearch, key, action, mods, options);
@@ -5014,6 +5541,11 @@ void MapEditor::syncPropertyTransformFields()
     } else if (const MapVehicleSpawn* vehicle = vehicleFor(ref)) {
         rotation.z = vehicle->yaw;
         haveRotation = true;
+    } else if (const AuthoredActor* actor =
+                   MapConfigRegistry::instance().findAuthoredActor(ref.id);
+               actor && ref.kind == EditorObjectKind::AuthoredActor) {
+        rotation.z = actor->yaw;
+        haveRotation = true;
     } else if (const PayloadRoutePoint* route = routeFor(ref)) {
         scale = glm::vec3(std::max(0.01f, route->radius));
         haveScale = true;
@@ -5195,10 +5727,547 @@ void MapEditor::applyPropertySize()
     syncPropertyPositionFields();
 }
 
+namespace {
+
+bool splitPropertyChunkRef(const std::string& targetId, std::string& chunkId,
+                           std::string& partId)
+{
+    const std::size_t slash = targetId.find('/');
+    if (slash == std::string::npos || slash == 0 ||
+        slash + 1 >= targetId.size())
+        return false;
+    chunkId = targetId.substr(0, slash);
+    partId = targetId.substr(slash + 1);
+    return true;
+}
+
+bool readAttachmentOpacityValue(const MapAttachment& attachment, float& out)
+{
+    out = 1.0f;
+    if (attachment.value.empty() || attachment.value.front() != '{')
+        return true;
+    const nlohmann::json spec = nlohmann::json::parse(
+        attachment.value, nullptr, false);
+    if (spec.is_discarded() || !spec.is_object()) return false;
+    if (spec.contains("opacity") && spec["opacity"].is_number())
+        out = std::clamp(spec["opacity"].get<float>(), 0.0f, 1.0f);
+    return true;
+}
+
+bool writeAttachmentOpacityValue(MapAttachment& attachment, float opacity)
+{
+    nlohmann::json spec = nlohmann::json::object();
+    if (!attachment.value.empty() && attachment.value.front() == '{') {
+        nlohmann::json parsed = nlohmann::json::parse(
+            attachment.value, nullptr, false);
+        if (!parsed.is_discarded() && parsed.is_object())
+            spec = std::move(parsed);
+        else
+            spec["text"] = attachment.value;
+    } else if (!attachment.value.empty()) {
+        spec["text"] = attachment.value;
+    }
+    spec["opacity"] = std::clamp(opacity, 0.0f, 1.0f);
+    attachment.value = spec.dump();
+    return true;
+}
+
+bool applyPropertyValueToMapObject(MapConfigRegistry& registry,
+                                   const std::string& targetId,
+                                   const std::string& property,
+                                   const nlohmann::json& value)
+{
+    const auto vec3 = [&](glm::vec3& out) -> bool {
+        if (!value.is_array() || value.size() < 3) return false;
+        if (!value[0].is_number() || !value[1].is_number() ||
+            !value[2].is_number()) return false;
+        out = glm::vec3(value[0].get<float>(), value[1].get<float>(),
+                        value[2].get<float>());
+        return std::isfinite(out.x) && std::isfinite(out.y) && std::isfinite(out.z);
+    };
+    const auto scalar = [&](float& out) -> bool {
+        if (!value.is_number()) return false;
+        out = value.get<float>();
+        return std::isfinite(out);
+    };
+    if (AuthoredBlock* block = registry.findBlockMutable(targetId)) {
+        if (property == "position") return vec3(block->position);
+        if (property == "rotation") return vec3(block->rotationEuler);
+        if (property == "scale") {
+            glm::vec3 v(1.0f);
+            if (!vec3(v)) return false;
+            block->size = glm::max(glm::vec3(0.01f), v);
+            return true;
+        }
+        if (property == "opacity") {
+            float v = 1.0f;
+            if (!scalar(v)) return false;
+            block->opacity = std::clamp(v, 0.0f, 1.0f);
+            return true;
+        }
+        return false;
+    }
+    if (MapEntity* entity = registry.findEntityMutable(targetId)) {
+        if (property == "position") return vec3(entity->position);
+        if (property == "rotation") {
+            glm::vec3 v(0.0f);
+            if (!vec3(v)) return false;
+            entity->yaw = v.z;
+            return true;
+        }
+        if (property == "scale") {
+            glm::vec3 v(1.0f);
+            if (!vec3(v)) return false;
+            entity->size = glm::max(glm::vec3(0.01f), v);
+            return true;
+        }
+        return false;
+    }
+    if (AuthoredActor* actor = registry.findAuthoredActorMutable(targetId)) {
+        if (property == "position") return vec3(actor->position);
+        if (property == "rotation") {
+            glm::vec3 v(0.0f);
+            if (!vec3(v)) return false;
+            actor->yaw = v.z;
+            return true;
+        }
+        return false;
+    }
+    std::string chunkId, partId;
+    if (splitPropertyChunkRef(targetId, chunkId, partId)) {
+        for (AuthoredChunk& chunk : registry.chunksMutable()) {
+            if (chunk.id != chunkId) continue;
+            for (ChunkPart& part : chunk.parts) {
+                if (part.id != partId) continue;
+                if (property == "position") return vec3(part.position);
+                if (property == "rotation") return vec3(part.rotationEuler);
+                if (property == "scale") {
+                    glm::vec3 v(1.0f);
+                    if (!vec3(v)) return false;
+                    part.size = glm::max(glm::vec3(0.01f), v);
+                    return true;
+                }
+                if (property == "opacity") {
+                    float v = 1.0f;
+                    if (!scalar(v)) return false;
+                    part.opacity = std::clamp(v, 0.0f, 1.0f);
+                    return true;
+                }
+                return false;
+            }
+        }
+    }
+    if (MapGLBObjectOverride* object =
+            registry.findGLBObjectOverrideMutable(targetId)) {
+        if (property == "position") return vec3(object->position);
+        if (property == "rotation") return vec3(object->rotation);
+        if (property == "scale") {
+            glm::vec3 v(1.0f);
+            if (!vec3(v)) return false;
+            object->scale = glm::max(glm::vec3(0.01f), v);
+            return true;
+        }
+        return false;
+    }
+    for (MapAttachment& attachment : registry.attachmentsMutable()) {
+        if (attachment.id != targetId) continue;
+        if (property == "position") return vec3(attachment.localPosition);
+        if (property == "rotation") return vec3(attachment.localRotation);
+        if (property == "scale") {
+            glm::vec3 v(1.0f);
+            if (!vec3(v)) return false;
+            attachment.localScale = glm::max(glm::vec3(0.01f), v);
+            return true;
+        }
+        if (property == "opacity") {
+            float v = 1.0f;
+            if (!scalar(v)) return false;
+            return writeAttachmentOpacityValue(attachment, v);
+        }
+        return false;
+    }
+    if (MapVehicleSpawn* vehicle = registry.findVehicleMutable(targetId)) {
+        if (property == "position") return vec3(vehicle->position);
+        if (property == "rotation") {
+            glm::vec3 v(0.0f);
+            if (!vec3(v)) return false;
+            vehicle->yaw = glm::radians(v.z);
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+bool readPropertyValueFromMapObject(MapConfigRegistry& registry,
+                                    const std::string& targetId,
+                                    const std::string& property,
+                                    nlohmann::json& out)
+{
+    const auto setVec3 = [&](const glm::vec3& v) {
+        out = nlohmann::json::array({v.x, v.y, v.z});
+        return true;
+    };
+    if (const AuthoredBlock* block = registry.findBlock(targetId)) {
+        if (property == "position") return setVec3(block->position);
+        if (property == "rotation") return setVec3(block->rotationEuler);
+        if (property == "scale") return setVec3(block->size);
+        if (property == "opacity") { out = block->opacity; return true; }
+        return false;
+    }
+    if (const MapEntity* entity = registry.findEntity(targetId)) {
+        if (property == "position") return setVec3(entity->position);
+        if (property == "rotation") return setVec3({0.0f, 0.0f, entity->yaw});
+        if (property == "scale") return setVec3(entity->size);
+        return false;
+    }
+    if (const AuthoredActor* actor = registry.findAuthoredActor(targetId)) {
+        if (property == "position") return setVec3(actor->position);
+        if (property == "rotation")
+            return setVec3({0.0f, 0.0f, actor->yaw});
+        return false;
+    }
+    std::string chunkId, partId;
+    if (splitPropertyChunkRef(targetId, chunkId, partId)) {
+        for (const AuthoredChunk& chunk : registry.chunks()) {
+            if (chunk.id != chunkId) continue;
+            for (const ChunkPart& part : chunk.parts) {
+                if (part.id != partId) continue;
+                if (property == "position") return setVec3(part.position);
+                if (property == "rotation") return setVec3(part.rotationEuler);
+                if (property == "scale") return setVec3(part.size);
+                if (property == "opacity") { out = part.opacity; return true; }
+                return false;
+            }
+        }
+    }
+    if (const MapGLBObjectOverride* object =
+            registry.findGLBObjectOverride(targetId)) {
+        if (property == "position") return setVec3(object->position);
+        if (property == "rotation") return setVec3(object->rotation);
+        if (property == "scale") return setVec3(object->scale);
+        return false;
+    }
+    for (const MapAttachment& attachment : registry.attachments()) {
+        if (attachment.id != targetId) continue;
+        if (property == "position") return setVec3(attachment.localPosition);
+        if (property == "rotation") return setVec3(attachment.localRotation);
+        if (property == "scale") return setVec3(attachment.localScale);
+        if (property == "opacity") {
+            float opacity = 1.0f;
+            if (!readAttachmentOpacityValue(attachment, opacity)) return false;
+            out = opacity;
+            return true;
+        }
+        return false;
+    }
+    if (const MapVehicleSpawn* vehicle = registry.findVehicle(targetId)) {
+        if (property == "position") return setVec3(vehicle->position);
+        if (property == "rotation")
+            return setVec3({0.0f, 0.0f, glm::degrees(vehicle->yaw)});
+        return false;
+    }
+    return false;
+}
+
+struct AuthoredPropertyBaseEntry {
+    std::string targetId;
+    std::string property;
+    nlohmann::json value;
+};
+
+std::unordered_map<std::string, AuthoredPropertyBaseEntry> gPropertyAuthoredBase;
+std::unordered_map<std::string, nlohmann::json> gPropertyLastApplied;
+bool gPropertySerializationSuspended = false;
+
+std::string propertyBaseKey(const std::string& targetId,
+                            const std::string& property)
+{
+    return targetId + "\x1f" + property;
+}
+
+bool applyPropertyAnimationTracks(bool captureAuthored, bool markDirty,
+                                  bool forceApply = false)
+{
+    if (gPropertySerializationSuspended) return false;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    static std::string lastOverlayMapId;
+    if (lastOverlayMapId != registry.mapId()) {
+        gPropertyAuthoredBase.clear();
+        gPropertyLastApplied.clear();
+        lastOverlayMapId = registry.mapId();
+    }
+    const auto& attachments = registry.attachments();
+    const long long tick = static_cast<long long>(
+        PhysicalEntitySystem::instance().simulationTick());
+    const std::int64_t timeUs = tick * 1000000LL / 60LL;
+    static std::unordered_map<std::string, std::uint64_t> lastEmitMs;
+    const std::uint64_t now = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    bool changed = false;
+    bool geometryChanged = false;
+    bool collisionChanged = false;
+    std::string collisionTarget;
+    std::string collisionProperty;
+    nlohmann::json collisionValue = nullptr;
+    std::unordered_set<std::string> activeKeys;
+    for (const MapAttachment& attachment : attachments) {
+        if (attachment.type != "PropertyTrack" || attachment.value.empty())
+            continue;
+        MimitaCreative::PropertyTrack track;
+        std::string error;
+        nlohmann::json parsed = nlohmann::json::parse(
+            attachment.value, nullptr, false);
+        if (parsed.is_discarded() ||
+            !MimitaCreative::PropertyTrack::fromJson(parsed, track, &error)) {
+            static std::string lastReject;
+            if (lastReject != attachment.id) {
+                lastReject = attachment.id;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Errors,
+                    "map-editor.property.rejected", attachment.id,
+                    "property track JSON rejected", 0,
+                    nlohmann::json{{"attachment_id", attachment.id},
+                                   {"error", error}});
+            }
+            continue;
+        }
+        nlohmann::json evaluated;
+        if (!MimitaCreative::evaluatePropertyTrack(track, timeUs, evaluated,
+                                                   nullptr, &error))
+            continue;
+        const std::string baseKey = propertyBaseKey(track.target_id,
+                                                    track.property);
+        activeKeys.insert(baseKey);
+        if (captureAuthored && gPropertyAuthoredBase.find(baseKey) ==
+                gPropertyAuthoredBase.end()) {
+            nlohmann::json authored;
+            if (readPropertyValueFromMapObject(registry, track.target_id,
+                                               track.property, authored)) {
+                gPropertyAuthoredBase[baseKey] = {
+                    track.target_id, track.property, authored};
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.authored.captured", track.target_id,
+                    "authored base value separated from animated preview", 0,
+                    nlohmann::json{{"attachment_id", attachment.id},
+                                   {"target_id", track.target_id},
+                                   {"property", track.property},
+                                   {"authored_value", authored}});
+            }
+        }
+        auto last = gPropertyLastApplied.find(attachment.id);
+        const bool sameAsLast = !forceApply && last != gPropertyLastApplied.end() &&
+                                last->second == evaluated;
+        if (sameAsLast) continue;
+        if (!applyPropertyValueToMapObject(registry, track.target_id,
+                                           track.property, evaluated))
+            continue;
+        gPropertyLastApplied[attachment.id] = evaluated;
+        changed = true;
+        geometryChanged = true;
+        if (track.property == "position" || track.property == "rotation" ||
+            track.property == "scale") {
+            collisionChanged = true;
+            collisionTarget = track.target_id;
+            collisionProperty = track.property;
+            collisionValue = evaluated;
+        }
+        if (captureAuthored && now - lastEmitMs[attachment.id] >= 250) {
+            lastEmitMs[attachment.id] = now;
+            const auto base = gPropertyAuthoredBase.find(baseKey);
+            nlohmann::json authored = base != gPropertyAuthoredBase.end()
+                ? base->second.value : nlohmann::json();
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.property.applied", track.target_id,
+                "general property track evaluated on runtime overlay", 0,
+                nlohmann::json{{"attachment_id", attachment.id},
+                               {"target_id", track.target_id},
+                               {"property", track.property},
+                               {"time_us", timeUs},
+                               {"value", evaluated},
+                               {"authored_value", authored},
+                               {"overlay", true},
+                               {"value_hash", track.canonicalHash()}});
+        }
+    }
+    // Tracks removed while the editor was open release their authored values.
+    for (auto it = gPropertyAuthoredBase.begin();
+         it != gPropertyAuthoredBase.end();) {
+        if (activeKeys.find(it->first) == activeKeys.end()) {
+            applyPropertyValueToMapObject(registry, it->second.targetId,
+                                          it->second.property, it->second.value);
+            geometryChanged = true;
+            if (it->second.property == "position" ||
+                it->second.property == "rotation" ||
+                it->second.property == "scale") {
+                collisionChanged = true;
+                collisionTarget = it->second.targetId;
+                collisionProperty = it->second.property;
+                collisionValue = it->second.value;
+            }
+            it = gPropertyAuthoredBase.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (geometryChanged) {
+        if (collisionChanged) {
+            // Live transform parity: property-driven geometry and collision are
+            // rebuilt in the same fixed tick before later gameplay queries run.
+            MapEditor::instance().rebuildGeometry();
+            static std::uint64_t lastCollisionSyncEmitMs = 0;
+            if (now - lastCollisionSyncEmitMs >= 200) {
+                lastCollisionSyncEmitMs = now;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.collision.synced", collisionTarget,
+                    "property track live geometry and collision rebuilt together",
+                    static_cast<std::uint32_t>(tick),
+                    nlohmann::json{
+                        {"target_id", collisionTarget},
+                        {"property", collisionProperty},
+                        {"value", collisionValue},
+                        {"tick", tick},
+                        {"render_revision", mimita::game::worldPtr()
+                            ? mimita::game::worldPtr()->renderRevision : 0},
+                        {"collision_triangles", mimita::game::worldPtr()
+                            ? mimita::game::worldPtr()->collisionMesh.triangles.size() : 0},
+                        {"synchronous", true}});
+            }
+        } else {
+            MapEditor::instance().rebuildAuthoredRenderGeometry();
+        }
+    }
+    if (changed && markDirty)
+        registry.markChanged();
+    return changed;
+}
+
+void applyPropertyAnimationTracks()
+{
+    applyPropertyAnimationTracks(true, true, false);
+}
+
+}  // namespace
+
+namespace MapEditorPropertyOverlay {
+
+void prepareSerialization()
+{
+    if (gPropertySerializationSuspended) return;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    int restored = 0;
+    for (const auto& entry : gPropertyAuthoredBase) {
+        if (applyPropertyValueToMapObject(registry, entry.second.targetId,
+                                          entry.second.property,
+                                          entry.second.value))
+            ++restored;
+    }
+    gPropertySerializationSuspended = true;
+    if (restored > 0) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.property.serialized_authored",
+            registry.mapId(),
+            "map serialization restored authored property values instead of animated preview",
+            0,
+            nlohmann::json{{"restored_values", restored},
+                           {"overlay_values", gPropertyAuthoredBase.size()},
+                           {"serialization_suspended", true}});
+    }
+}
+
+void finishSerialization()
+{
+    if (!gPropertySerializationSuspended) return;
+    gPropertySerializationSuspended = false;
+    gPropertyLastApplied.clear();
+    applyPropertyAnimationTracks(false, false, true);
+}
+
+std::string serializeAuthoredMapJson(bool pretty)
+{
+    prepareSerialization();
+    std::string json;
+    try {
+        json = MapConfigRegistry::instance().toJsonString(pretty);
+    } catch (...) {
+        finishSerialization();
+        throw;
+    }
+    finishSerialization();
+    return json;
+}
+
+void resetOverlay()
+{
+    gPropertyAuthoredBase.clear();
+    gPropertyLastApplied.clear();
+    gPropertySerializationSuspended = false;
+}
+
+}  // namespace MapEditorPropertyOverlay
+
 void MapEditor::tick(float dt)
 {
-    (void)dt;
+    // General property animation runs even during play so authored property
+    // tracks drive the live scene; map editor authoring continues to share the
+    // same map-config owner.
+    applyPropertyAnimationTracks();
     if (!mActive) return;
+    // Slice 9 animation transport clock: deterministic editor-owned tick
+    // preview; gameplay authority stays untouched.
+    if (mAnimationOpen && mAnimationPlaying && !mAnimationClip.empty() &&
+        animationTargetPlayer() != nullptr) {
+        if (!mAnimationEdit)
+            mAnimationEdit = std::make_unique<AnimationEditState>();
+        AnimationEditState& animState = *mAnimationEdit;
+        const int duration = std::max(1, animationClipDurationTicks(mAnimationClip));
+        if (!animState.transportPaused && std::fabs(animState.transportSpeed) >= 0.01f)
+        {
+            float next = mAnimationScrubTick + dt * 60.0f * animState.transportSpeed;
+            if (mAnimationLoop) {
+                next = std::fmod(next, static_cast<float>(duration));
+                if (next < 0.0f) next += static_cast<float>(duration);
+            } else {
+                if (next >= static_cast<float>(duration - 1)) {
+                    next = static_cast<float>(duration - 1);
+                    mAnimationPlaying = false;
+                } else if (next < 0.0f) {
+                    next = 0.0f;
+                    mAnimationPlaying = false;
+                }
+            }
+            mAnimationScrubTick = next;
+            const int tick = std::clamp(static_cast<int>(std::floor(next)), 0,
+                                        std::max(0, duration - 1));
+            animationTargetPlayer()->playOneShotAtTick(mAnimationClip, tick);
+            static long long sLastTransportLogMs = 0;
+            const long long nowMs = std::chrono::duration_cast<
+                std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (nowMs - sLastTransportLogMs >= 250) {
+                sLastTransportLogMs = nowMs;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.editor.transport",
+                    animationTargetPlayer()->username,
+                    "animation editor transport advanced", 0,
+                    nlohmann::json{{"actor", animationTargetPlayer()->username},
+                                   {"clip", mAnimationClip},
+                                   {"mode", "play"},
+                                   {"tick", tick},
+                                   {"duration_ticks", duration},
+                                   {"speed", animState.transportSpeed},
+                                   {"paused", false},
+                                   {"loop", mAnimationLoop}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+    }
     mSelection.erase(std::remove_if(mSelection.begin(), mSelection.end(),
         [](const EditorObjectRef& ref) {
             return ref.kind == EditorObjectKind::Actor && !editorActorFor(ref.id).body;
@@ -5219,7 +6288,9 @@ bool MapEditor::autosave()
     if (!MapConfigRegistry::instance().dirty()) return true;
     mLastAutosaveAttempt = glfwGetTime();
     const auto started = std::chrono::steady_clock::now();
+    MapEditorPropertyOverlay::prepareSerialization();
     const bool ok = MapConfigRegistry::instance().save(false);
+    MapEditorPropertyOverlay::finishSerialization();
     const double ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - started).count();
     if (ok) {
@@ -5262,6 +6333,44 @@ float MapEditor::cameraSpeedMultiplier() const
 void MapEditor::setCameraSpeedMultiplier(float multiplier)
 {
     mCameraSpeedMultiplier = std::clamp(multiplier, 0.01f, 1000.0f);
+}
+
+bool MapEditor::setViewPreset(const std::string& preset)
+{
+    std::string lower;
+    for (char c : preset)
+        lower.push_back(static_cast<char>(std::tolower(
+            static_cast<unsigned char>(c))));
+    float yaw = THE_CAMERA.yaw;
+    float pitch = THE_CAMERA.pitch;
+    if (lower == "front") { yaw = -90.0f; pitch = 0.0f; }
+    else if (lower == "back") { yaw = 90.0f; pitch = 0.0f; }
+    else if (lower == "right") { yaw = 0.0f; pitch = 0.0f; }
+    else if (lower == "left") { yaw = 180.0f; pitch = 0.0f; }
+    else if (lower == "top") { yaw = -90.0f; pitch = -89.0f; }
+    else if (lower == "bottom") { yaw = -90.0f; pitch = 89.0f; }
+    else if (lower == "iso" || lower == "isometric") { yaw = -45.0f; pitch = 25.0f; }
+    else return false;
+    THE_CAMERA.yaw = yaw;
+    THE_CAMERA.pitch = pitch;
+    THE_CAMERA.firstMouse = true;
+    THE_CAMERA.updateVectors();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.view.changed", mapId(),
+        "editor camera aligned to view preset", 0,
+        nlohmann::json{{"preset", lower}, {"yaw", THE_CAMERA.yaw},
+                       {"pitch", THE_CAMERA.pitch},
+                       {"front", {THE_CAMERA.front.x, THE_CAMERA.front.y,
+                                  THE_CAMERA.front.z}},
+                       {"projection", cameraOrthographicEnabled()
+                                            ? "orthographic" : "perspective"},
+                       {"orthographic", cameraOrthographicEnabled()},
+                       {"ortho_half_height_m", cameraOrthographicHalfHeight()},
+                       {"grid_visible", mGridVisible}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("view " + lower);
+    return true;
 }
 
 void MapEditor::handleScroll(double yOffset)
@@ -5576,19 +6685,33 @@ std::string MapEditor::mapMode() const
 Player* MapEditor::animationTargetPlayer() const
 {
     if (mAnimationTargetPreview) {
-        if (Player* preview = avatarEditorPreviewPlayer())
-            return preview;
+        Player* preview = avatarEditorPreviewPlayer();
+        if (!sRigPicker.targetActor.empty()) {
+            const AuthoredActor* actor = MapConfigRegistry::instance()
+                .findAuthoredActor(sRigPicker.targetActor);
+            return actor && preview && preview->modelLoaded &&
+                preview->avatarName() == placedRigAvatar(*actor)
+                ? preview : nullptr;
+        }
+        if (preview) return preview;
+        return nullptr;
     }
     return mimita::game::playerPtr();
 }
 
 bool MapEditor::setAnimationTargetPreview(bool preview)
 {
-    if (mAnimationTargetPreview == preview)
+    std::string actorId;
+    if (preview && mSelection.size() == 1 &&
+        mSelection.front().kind == EditorObjectKind::AuthoredActor)
+        actorId = mSelection.front().id;
+    if (mAnimationTargetPreview == preview && sRigPicker.targetActor == actorId)
         return true;
-    if (mAnimationOpen)
+    if (mAnimationOpen && animationTargetPlayer())
         stopAnimationClip();
     mAnimationTargetPreview = preview;
+    sRigPicker.targetActor = actorId;
+    sRigPicker.targetReady = false;
     if (mAnimationOpen)
         refreshAnimationDraft();
     StructuredLogger::instance().writeEvent(
@@ -5603,8 +6726,8 @@ bool MapEditor::setAnimationTargetPreview(bool preview)
 bool MapEditor::setAnimationOpen(bool open)
 {
     const bool hasPlayer = animationTargetPlayer() != nullptr;
-    if (open && !hasPlayer) {
-        notify("animation editor needs a local player");
+    if (open && !hasPlayer && sRigPicker.targetActor.empty()) {
+        notify("animation editor needs a player or placed rig");
         return false;
     }
     if (mAnimationOpen == open)
@@ -5620,6 +6743,7 @@ bool MapEditor::setAnimationOpen(bool open)
         refreshAnimationDraft();
     } else {
         stopAnimationClip();
+        sRigPicker.targetReady = false;
         AnimationOverrideRegistry::instance().setPreview(nullptr);
         AnimationProceduralConfig::instance().setPreview(nullptr);
         if (mAnimationEdit) {
@@ -6112,6 +7236,9 @@ bool MapEditor::animationPlay(const std::string& clip, bool loop)
     }
     if (clip.empty())
         return false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportPaused = false;
     playAnimationClip(clip, loop);
     return true;
 }
@@ -6128,8 +7255,437 @@ bool MapEditor::animationScrub(int tick)
 {
     if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
         return false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportPaused = true;
     scrubAnimationClip(tick);
     return true;
+}
+
+bool MapEditor::animationPause()
+{
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
+        return false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportPaused = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.transport", animationTargetPlayer()->username,
+        "animation editor transport paused", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()->username},
+                       {"clip", mAnimationClip},
+                       {"mode", "pause"},
+                       {"tick", editingAnimationTick()},
+                       {"duration_ticks", animationClipDurationTicks(mAnimationClip)},
+                       {"speed", mAnimationEdit->transportSpeed},
+                       {"paused", true},
+                       {"loop", mAnimationLoop}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+bool MapEditor::animationResume()
+{
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
+        return false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportPaused = false;
+    mAnimationPlaying = true;
+    animationTargetPlayer()->playOneShotAtTick(mAnimationClip,
+                                               editingAnimationTick());
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.transport", animationTargetPlayer()->username,
+        "animation editor transport resumed", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()->username},
+                       {"clip", mAnimationClip},
+                       {"mode", "resume"},
+                       {"tick", editingAnimationTick()},
+                       {"duration_ticks", animationClipDurationTicks(mAnimationClip)},
+                       {"speed", mAnimationEdit->transportSpeed},
+                       {"paused", false},
+                       {"loop", mAnimationLoop}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+bool MapEditor::animationSetSpeed(float speed)
+{
+    if (!std::isfinite(speed))
+        return false;
+    const float clamped = std::clamp(speed, -8.0f, 8.0f);
+    if (std::fabs(clamped) < 0.01f)
+        return false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportSpeed = clamped;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.transport", animationTargetPlayer()
+            ? animationTargetPlayer()->username : std::string("map-editor"),
+        "animation editor transport speed changed", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()
+            ? animationTargetPlayer()->username : std::string()},
+                       {"clip", mAnimationClip},
+                       {"mode", "speed"},
+                       {"tick", editingAnimationTick()},
+                       {"speed", clamped},
+                       {"paused", mAnimationEdit->transportPaused}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+bool MapEditor::animationStep(int ticks)
+{
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
+        return false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportPaused = true;
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const int target = std::clamp(static_cast<int>(std::lround(mAnimationScrubTick)) + ticks,
+                                  0, std::max(0, duration - 1));
+    scrubAnimationClip(target);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.transport", animationTargetPlayer()->username,
+        "animation editor transport stepped", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()->username},
+                       {"clip", mAnimationClip},
+                       {"mode", "step"},
+                       {"tick", target},
+                       {"delta", ticks},
+                       {"duration_ticks", duration},
+                       {"speed", mAnimationEdit->transportSpeed},
+                       {"paused", true}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+bool MapEditor::animationToggleAutoKey()
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->autoKey = !mAnimationEdit->autoKey;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.auto_key", animationTargetPlayer()
+            ? animationTargetPlayer()->username : std::string("map-editor"),
+        "animation editor auto-key toggled", 0,
+        nlohmann::json{{"enabled", mAnimationEdit->autoKey},
+                       {"actor", animationTargetPlayer()
+                            ? animationTargetPlayer()->username : std::string()},
+                       {"clip", mAnimationClip},
+                       {"tick", editingAnimationTick()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return mAnimationEdit->autoKey;
+}
+
+bool MapEditor::animationAutoKey() const
+{
+    return !mAnimationEdit || mAnimationEdit->autoKey;
+}
+
+bool MapEditor::animationPaused() const
+{
+    return mAnimationEdit && mAnimationEdit->transportPaused;
+}
+
+float MapEditor::animationTransportSpeed() const
+{
+    return mAnimationEdit ? mAnimationEdit->transportSpeed : 1.0f;
+}
+
+// R-ANIM-EDITOR-TIMELINE-01: named markers and per-key selection on the clip
+// timeline. Markers are labels only and never change gameplay phase timing.
+bool MapEditor::animationAddMarker(const std::string& name, int tick)
+{
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    if (name.empty() || name.size() > 48 || mAnimationClip.empty())
+        return false;
+    for (char c : name)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-')
+            return false;
+    AnimationEditState& state = *mAnimationEdit;
+    for (const AnimTimelineMarker& marker : state.draft.markers)
+        if (marker.name == name) return false;
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const int at = std::clamp(tick < 0 ? editingAnimationTick() : tick,
+                              0, std::max(0, duration - 1));
+    pushAnimationUndo();
+    state.draft.markers.push_back({name, at});
+    std::stable_sort(state.draft.markers.begin(), state.draft.markers.end(),
+        [](const AnimTimelineMarker& a, const AnimTimelineMarker& b) {
+            return a.tick < b.tick;
+        });
+    state.selectedMarker = name;
+    state.dirty = true;
+    state.status = "marker " + name + " @ " + std::to_string(at);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.marker.added",
+        animationTargetPlayer() ? animationTargetPlayer()->username
+                                : std::string("map-editor"),
+        "timeline marker added", 0,
+        nlohmann::json{{"clip", mAnimationClip}, {"name", name},
+                       {"tick", at}, {"count", state.draft.markers.size()},
+                       {"dirty", state.dirty}});
+    notify(state.status);
+    return true;
+}
+
+bool MapEditor::animationDeleteMarker(const std::string& name)
+{
+    if (!mAnimationEdit) return false;
+    AnimationEditState& state = *mAnimationEdit;
+    auto it = std::find_if(state.draft.markers.begin(),
+                           state.draft.markers.end(),
+        [&](const AnimTimelineMarker& m) { return m.name == name; });
+    if (it == state.draft.markers.end()) return false;
+    pushAnimationUndo();
+    const int tick = it->tick;
+    state.draft.markers.erase(it);
+    if (state.selectedMarker == name) state.selectedMarker.clear();
+    state.dirty = true;
+    state.status = "deleted marker " + name;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.marker.deleted",
+        animationTargetPlayer() ? animationTargetPlayer()->username
+                                : std::string("map-editor"),
+        "timeline marker deleted", 0,
+        nlohmann::json{{"clip", mAnimationClip}, {"name", name},
+                       {"tick", tick}, {"count", state.draft.markers.size()}});
+    notify(state.status);
+    return true;
+}
+
+bool MapEditor::animationRenameMarker(const std::string& oldName,
+                                      const std::string& newName)
+{
+    if (!mAnimationEdit || oldName.empty() || newName.empty() ||
+        newName.size() > 48) return false;
+    for (char c : newName)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-')
+            return false;
+    AnimationEditState& state = *mAnimationEdit;
+    for (const AnimTimelineMarker& marker : state.draft.markers)
+        if (marker.name == newName) return false;
+    for (AnimTimelineMarker& marker : state.draft.markers) {
+        if (marker.name != oldName) continue;
+        pushAnimationUndo();
+        marker.name = newName;
+        if (state.selectedMarker == oldName) state.selectedMarker = newName;
+        state.dirty = true;
+        state.status = "renamed marker " + oldName + " -> " + newName;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Important,
+            "anim.editor.marker.renamed",
+            animationTargetPlayer() ? animationTargetPlayer()->username
+                                    : std::string("map-editor"),
+            "timeline marker renamed", 0,
+            nlohmann::json{{"clip", mAnimationClip}, {"from", oldName},
+                           {"name", newName}, {"tick", marker.tick}});
+        notify(state.status);
+        return true;
+    }
+    return false;
+}
+
+bool MapEditor::animationMoveMarker(const std::string& name, int tick)
+{
+    if (!mAnimationEdit) return false;
+    AnimationEditState& state = *mAnimationEdit;
+    for (AnimTimelineMarker& marker : state.draft.markers) {
+        if (marker.name != name) continue;
+        const int duration = animationClipDurationTicks(mAnimationClip);
+        const int at = std::clamp(tick, 0, std::max(0, duration - 1));
+        if (at == marker.tick) return true;
+        pushAnimationUndo();
+        const int from = marker.tick;
+        marker.tick = at;
+        std::stable_sort(state.draft.markers.begin(),
+                         state.draft.markers.end(),
+            [](const AnimTimelineMarker& a, const AnimTimelineMarker& b) {
+                return a.tick < b.tick;
+            });
+        state.selectedMarker = name;
+        state.dirty = true;
+        state.status = "marker " + name + " @ " + std::to_string(at);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Important,
+            "anim.editor.marker.moved",
+            animationTargetPlayer() ? animationTargetPlayer()->username
+                                    : std::string("map-editor"),
+            "timeline marker retimed", 0,
+            nlohmann::json{{"clip", mAnimationClip}, {"name", name},
+                           {"from_tick", from}, {"tick", at},
+                           {"source_tick_preserved", true}});
+        notify(state.status);
+        return true;
+    }
+    return false;
+}
+
+bool MapEditor::animationSelectKey(int tick)
+{
+    if (!mAnimationEdit || editingAnimationClip() == nullptr) return false;
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const int at = std::clamp(tick, 0, std::max(0, duration - 1));
+    const std::string part = editingAnimationPart();
+    bool exists = false;
+    auto it = mAnimationEdit->draft.tracks.find(part);
+    if (it != mAnimationEdit->draft.tracks.end()) {
+        for (const auto* keys : {&it->second.rotation, &it->second.translation,
+                                 &it->second.scale})
+            for (const AnimOverrideKey& key : *keys)
+                if (key.tick == at) exists = true;
+    }
+    mAnimationEdit->selectedKeyTick = exists ? at : -1;
+    mAnimationScrubTick = static_cast<float>(at);
+    scrubAnimationClip(at);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.key.selected",
+        animationTargetPlayer() ? animationTargetPlayer()->username
+                                : std::string("map-editor"),
+        "timeline key selected", 0,
+        nlohmann::json{{"clip", mAnimationClip}, {"part", part},
+                       {"tick", at}, {"exists", exists}});
+    return exists;
+}
+
+bool MapEditor::animationDeleteKey(int tick)
+{
+    if (!mAnimationEdit || editingAnimationClip() == nullptr) return false;
+    if (tick >= 0 && !animationSelectKey(tick)) return false;
+    const int at = mAnimationEdit->selectedKeyTick >= 0
+        ? mAnimationEdit->selectedKeyTick : editingAnimationTick();
+    const std::string part = editingAnimationPart();
+    const auto it = mAnimationEdit->draft.tracks.find(part);
+    if (it == mAnimationEdit->draft.tracks.end()) return false;
+    bool exists = false;
+    for (const auto* keys : {&it->second.rotation, &it->second.translation,
+                             &it->second.scale})
+        for (const AnimOverrideKey& key : *keys)
+            if (key.tick == at) exists = true;
+    if (!exists) return false;
+    deleteAnimationKey();
+    return true;
+}
+
+bool MapEditor::animationMoveKey(int fromTick, int toTick)
+{
+    if (!mAnimationEdit || editingAnimationClip() == nullptr) return false;
+    const std::string part = editingAnimationPart();
+    auto it = mAnimationEdit->draft.tracks.find(part);
+    if (it == mAnimationEdit->draft.tracks.end()) return false;
+    const int duration = animationClipDurationTicks(mAnimationClip);
+    const int target = std::clamp(toTick, 0, std::max(0, duration - 1));
+    bool moved = false;
+    auto moveChannel = [&](std::vector<AnimOverrideKey>& keys) {
+        auto old = std::find_if(keys.begin(), keys.end(),
+            [fromTick](const AnimOverrideKey& key) { return key.tick == fromTick; });
+        if (old == keys.end()) return;
+        AnimOverrideKey key = *old;
+        key.tick = target;
+        keys.erase(old);
+        auto existing = std::find_if(keys.begin(), keys.end(),
+            [target](const AnimOverrideKey& k) { return k.tick == target; });
+        if (existing != keys.end()) *existing = key;
+        else keys.push_back(key);
+        std::stable_sort(keys.begin(), keys.end(),
+            [](const AnimOverrideKey& a, const AnimOverrideKey& b) {
+                return a.tick < b.tick;
+            });
+        moved = true;
+    };
+    if (fromTick == target) return true;
+    // Check existence before snapshotting undo.
+    const AnimOverrideTrack& track = it->second;
+    bool exists = false;
+    for (const auto* keys : {&track.rotation, &track.translation, &track.scale})
+        for (const AnimOverrideKey& key : *keys)
+            if (key.tick == fromTick) exists = true;
+    if (!exists) return false;
+    pushAnimationUndo();
+    auto& trackMut = mAnimationEdit->draft.tracks[part];
+    moveChannel(trackMut.rotation);
+    moveChannel(trackMut.translation);
+    moveChannel(trackMut.scale);
+    mAnimationEdit->selectedKeyTick = target;
+    mAnimationScrubTick = static_cast<float>(target);
+    scrubAnimationClip(target);
+    mAnimationEdit->dirty = true;
+    mAnimationEdit->status = "moved key " + part + " " + std::to_string(fromTick) +
+        " -> " + std::to_string(target);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.key.moved",
+        animationTargetPlayer() ? animationTargetPlayer()->username
+                                : std::string("map-editor"),
+        "animation key retimed by command", 0,
+        nlohmann::json{{"clip", mAnimationClip}, {"part", part},
+                       {"from_tick", fromTick}, {"tick", target},
+                       {"channels", 3}, {"source", "command"}});
+    notify(mAnimationEdit->status);
+    return true;
+}
+
+bool MapEditor::animationSetKeyInterp(const std::string& interpName,
+                                      int tick)
+{
+    if (!mAnimationEdit || editingAnimationClip() == nullptr) return false;
+    static const char* names[] = {
+        "linear", "smooth", "ease_in", "ease_out", "ease_in_out", "step"};
+    int value = -1;
+    for (int i = 0; i < 6; ++i)
+        if (interpName == names[i]) value = i;
+    if (value < 0) {
+        try { value = std::stoi(interpName); } catch (...) { return false; }
+        if (value < 0 || value > 5) return false;
+    }
+    const int at = tick >= 0 ? tick
+        : (mAnimationEdit->selectedKeyTick >= 0
+               ? mAnimationEdit->selectedKeyTick
+               : editingAnimationTick());
+    const std::string part = editingAnimationPart();
+    auto it = mAnimationEdit->draft.tracks.find(part);
+    bool updated = false;
+    if (it != mAnimationEdit->draft.tracks.end()) {
+        for (const auto* keys : {&it->second.rotation, &it->second.translation,
+                                 &it->second.scale})
+            for (const AnimOverrideKey& key : *keys)
+                if (key.tick == at) updated = true;
+        if (updated) {
+            pushAnimationUndo();
+            for (auto* keys : {&it->second.rotation, &it->second.translation,
+                               &it->second.scale})
+                for (AnimOverrideKey& key : *keys)
+                    if (key.tick == at) key.interp = value;
+            mAnimationEdit->dirty = true;
+            mAnimationEdit->selectedKeyTick = at;
+            mAnimationEdit->status = std::string("interp ") + names[value] +
+                " @ " + std::to_string(at);
+        }
+    }
+    mAnimationEdit->newKeyInterp = value;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.key.interp",
+        animationTargetPlayer() ? animationTargetPlayer()->username
+                                : std::string("map-editor"),
+        "animation key interpolation set", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()
+                           ? animationTargetPlayer()->username : std::string()},
+                       {"clip", mAnimationClip}, {"part", part},
+                       {"tick", at}, {"interp", value},
+                       {"interp_name", names[value]},
+                       {"key_updated", updated}});
+    return updated || it == mAnimationEdit->draft.tracks.end();
 }
 
 bool MapEditor::animationSelectPart(const std::string& part)
@@ -6474,8 +8030,12 @@ std::string MapEditor::animationPart() const
 // ── M2 editable clip state ────────────────────────────────────────
 const AnimClip* MapEditor::editingAnimationClip() const
 {
-    if (animationTargetPlayer() == nullptr || mAnimationClip.empty())
+    if (animationTargetPlayer() == nullptr || mAnimationClip.empty() ||
+        animationTargetPlayer()->avatarName().empty())
         return nullptr;
+    if (mAnimationEdit && mAnimationEdit->standalone &&
+        mAnimationEdit->standaloneClipId == mAnimationClip)
+        return &mAnimationEdit->standaloneClip;
     const AvatarAnimationSet* set =
         AvatarAnimationRegistry::instance().getAnimationSet(
             animationTargetPlayer()->avatarName());
@@ -6489,9 +8049,24 @@ std::vector<std::string> MapEditor::animationPartNames() const
 {
     std::vector<std::string> names;
     if (animationTargetPlayer() != nullptr) {
-        names.reserve(animationTargetPlayer()->physicalBody.parts.size());
-        for (const PhysicalBodyPart& part : animationTargetPlayer()->physicalBody.parts)
-            names.push_back(part.name);
+        const auto append = [&](const std::vector<PhysicalBodyPart>& parts) {
+            for (const PhysicalBodyPart& part : parts) {
+                if (part.name.empty()) continue;
+                if (std::find(names.begin(), names.end(), part.name) == names.end())
+                    names.push_back(part.name);
+            }
+        };
+        append(animationTargetPlayer()->physicalBody.parts);
+        append(animationTargetPlayer()->physicalBody.extraParts);
+        // R-ANIM-EDITOR-TARGET-01: arbitrary skeleton/rig nodes are selectable
+        // targets, not only the physical avatar parts.
+        for (const TransformNode& node : animationTargetPlayer()->nodes) {
+            if (node.name.empty()) continue;
+            const std::string base = playerBodyPartBaseName(node.name);
+            if (!base.empty() &&
+                std::find(names.begin(), names.end(), base) == names.end())
+                names.push_back(base);
+        }
     }
     if (names.empty())
         names = {"torso", "head", "leftArm", "rightArm", "leftLeg", "rightLeg"};
@@ -6530,9 +8105,35 @@ void MapEditor::refreshAnimationDraft()
                                                   : std::string();
     state.draft.clip = mAnimationClip;
     state.draft.baseClipSha256.clear();
+    state.standalone = false;
+    state.standaloneClipId.clear();
+    state.standaloneClip = AnimClip{};
 
     AnimationOverrideRegistry& registry = AnimationOverrideRegistry::instance();
     registry.setPreview(nullptr);
+    if (!state.draft.avatar.empty() && !mAnimationClip.empty()) {
+        AnimClip standalone;
+        if (registry.standaloneFor(state.draft.avatar, mAnimationClip,
+                                   standalone)) {
+            state.standalone = true;
+            state.standaloneClipId = mAnimationClip;
+            state.standaloneClip = standalone;
+            if (const AnimationClipOverride* file =
+                    registry.activeFor(state.draft.avatar, mAnimationClip)) {
+                state.draft = *file;
+                state.draft.avatar = animationTargetPlayer()->avatarName();
+                state.draft.clip = mAnimationClip;
+            } else {
+                state.draft.standalone = true;
+                state.draft.durationTicks = standalone.durationTicks;
+                state.draft.loop = standalone.loop;
+            }
+            registry.setPreview(&state.draft);
+            state.loaded = true;
+            state.status.clear();
+            return;
+        }
+    }
     const AnimClip* clip = editingAnimationClip();
     if (clip != nullptr && !state.draft.avatar.empty()) {
         state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
@@ -6644,6 +8245,7 @@ void MapEditor::keyAnimationPart()
     pushAnimationUndo();
     ensureAnimationKeyAtTick();
     AnimationEditState& state = *mAnimationEdit;
+    state.selectedKeyTick = editingAnimationTick();
     state.dirty = true;
     state.status = "key " + editingAnimationPart() + " @ " +
         std::to_string(editingAnimationTick());
@@ -6662,10 +8264,17 @@ void MapEditor::deleteAnimationKey()
     if (!mAnimationEdit || animationTargetPlayer() == nullptr)
         return;
     const std::string part = editingAnimationPart();
-    const int tick = editingAnimationTick();
+    const int tick = mAnimationEdit->selectedKeyTick >= 0
+        ? mAnimationEdit->selectedKeyTick : editingAnimationTick();
     auto it = mAnimationEdit->draft.tracks.find(part);
     if (it == mAnimationEdit->draft.tracks.end())
         return;
+    bool exists = false;
+    for (const auto* keys : {&it->second.rotation, &it->second.translation,
+                             &it->second.scale})
+        for (const AnimOverrideKey& key : *keys)
+            if (key.tick == tick) exists = true;
+    if (!exists) return;
     pushAnimationUndo();
     auto removeTick = [tick](std::vector<AnimOverrideKey>& keys) {
         keys.erase(std::remove_if(keys.begin(), keys.end(),
@@ -6677,6 +8286,7 @@ void MapEditor::deleteAnimationKey()
     removeTick(it->second.scale);
     if (it->second.empty())
         mAnimationEdit->draft.tracks.erase(it);
+    mAnimationEdit->selectedKeyTick = -1;
     mAnimationEdit->dirty = true;
     mAnimationEdit->status = "deleted key " + part + " @ " + std::to_string(tick);
     StructuredLogger::instance().writeEvent(
@@ -6694,9 +8304,22 @@ void MapEditor::nudgeAnimationChannel(int channel, int axis, float delta)
         return;
     if (editingAnimationClip() == nullptr)
         return;
+    const std::string part = editingAnimationPart();
+    if (!mAnimationEdit->autoKey) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Important,
+            "anim.editor.key.rejected", animationTargetPlayer()
+                ? animationTargetPlayer()->username : std::string("map-editor"),
+            "nudge rejected while auto-key is off", 0,
+            nlohmann::json{{"reason", "auto_key_off"},
+                           {"clip", mAnimationClip},
+                           {"part", part},
+                           {"tick", editingAnimationTick()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
     pushAnimationUndo();
     ensureAnimationKeyAtTick();
-    const std::string part = editingAnimationPart();
     const int tick = editingAnimationTick();
     auto it = mAnimationEdit->draft.tracks.find(part);
     if (it == mAnimationEdit->draft.tracks.end())
@@ -6742,18 +8365,39 @@ void MapEditor::cycleAnimationInterp()
         (mAnimationEdit->newKeyInterp + 1) %
         (static_cast<int>(AnimInterp::Step) + 1);
     const std::string part = editingAnimationPart();
-    const int tick = editingAnimationTick();
+    const int tick = mAnimationEdit->selectedKeyTick >= 0
+        ? mAnimationEdit->selectedKeyTick : editingAnimationTick();
     auto it = mAnimationEdit->draft.tracks.find(part);
+    bool keyUpdated = false;
     if (it != mAnimationEdit->draft.tracks.end()) {
         pushAnimationUndo();
         for (auto* keys : {&it->second.rotation, &it->second.translation,
                            &it->second.scale}) {
             for (AnimOverrideKey& key : *keys)
-                if (key.tick == tick)
+                if (key.tick == tick) {
                     key.interp = mAnimationEdit->newKeyInterp;
+                    keyUpdated = true;
+                }
         }
-        mAnimationEdit->dirty = true;
+        mAnimationEdit->dirty = keyUpdated;
     }
+    static const char* interpNames[] = {
+        "linear", "smooth", "ease_in", "ease_out", "ease_in_out", "step"};
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.key.interp",
+        animationTargetPlayer() ? animationTargetPlayer()->username
+                                : std::string("map-editor"),
+        "animation key interpolation cycled", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()
+                           ? animationTargetPlayer()->username : std::string()},
+                       {"clip", mAnimationClip}, {"part", part},
+                       {"tick", tick},
+                       {"interp", mAnimationEdit->newKeyInterp},
+                       {"interp_name",
+                        interpNames[std::clamp(mAnimationEdit->newKeyInterp, 0, 5)]},
+                       {"key_updated", keyUpdated}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 void MapEditor::cycleAnimationPart()
@@ -6811,7 +8455,17 @@ bool MapEditor::saveAnimationOverride()
     AnimationEditState& state = *mAnimationEdit;
     state.draft.avatar = animationTargetPlayer()->avatarName();
     state.draft.clip = mAnimationClip;
-    state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
+    if (state.standalone) {
+        state.draft.standalone = true;
+        state.draft.durationTicks =
+            std::clamp(state.standaloneClip.durationTicks, 1, 600);
+        state.draft.loop = state.standaloneClip.loop;
+        state.draft.baseClipSha256.clear();
+    } else {
+        state.draft.standalone = false;
+        state.draft.baseClipSha256 =
+            AnimationOverrideRegistry::baseClipHash(*clip);
+    }
     std::string error;
     if (!AnimationOverrideRegistry::instance().save(state.draft, &error)) {
         state.status = "save failed: " + error;
@@ -6825,6 +8479,11 @@ bool MapEditor::saveAnimationOverride()
         return false;
     }
     AnimationOverrideRegistry::instance().setPreview(&state.draft);
+    AvatarAnimationRegistry::instance().invalidate(state.draft.avatar);
+    if (Player* target = animationTargetPlayer())
+        target->animationSet =
+            AvatarAnimationRegistry::instance().getAnimationSet(
+                target->avatarName());
     state.dirty = false;
     const std::string path = AnimationOverrideRegistry::pathFor(
         state.draft.avatar, state.draft.clip);
@@ -6837,6 +8496,9 @@ bool MapEditor::saveAnimationOverride()
         {{"actor", animationTargetPlayer()->username}, {"avatar", state.draft.avatar},
          {"clip", state.draft.clip}, {"path", path},
          {"base_clip_sha256", state.draft.baseClipSha256},
+         {"standalone", state.draft.standalone},
+         {"duration_ticks", state.draft.durationTicks},
+         {"loop", state.draft.loop},
          {"content_hash", contentHash},
          {"target", mAnimationTargetPreview ? "avatar_preview" : "local_player"},
          {"parts", state.draft.tracks.size()}});
@@ -6845,41 +8507,214 @@ bool MapEditor::saveAnimationOverride()
 }
 
 bool MapEditor::reloadAnimationOverride()
-{    const AnimClip* clip = editingAnimationClip();
-    if (!mAnimationEdit || clip == nullptr || mAnimationClip.empty())
+{
+    if (animationTargetPlayer() == nullptr || !mAnimationEdit ||
+        mAnimationClip.empty())
         return false;
-    AnimationEditState& state = *mAnimationEdit;
+    const std::string avatar = animationTargetPlayer()->avatarName();
     AnimationOverrideRegistry& registry = AnimationOverrideRegistry::instance();
     registry.setPreview(nullptr);
-    registry.invalidate(state.draft.avatar, state.draft.clip);
-    const AnimationClipOverride* file =
-        registry.activeFor(state.draft.avatar, state.draft.clip);
-    if (file != nullptr) {
-        state.draft = *file;
-        state.draft.avatar = animationTargetPlayer()->avatarName();
-        state.draft.clip = mAnimationClip;
-        state.status = "reloaded override";
-    } else {
-        state.draft = AnimationClipOverride{};
-        state.draft.avatar = animationTargetPlayer()->avatarName();
-        state.draft.clip = mAnimationClip;
-        state.draft.baseClipSha256 = AnimationOverrideRegistry::baseClipHash(*clip);
-        state.status = "no override file; draft reset to base";
-    }
-    registry.setPreview(&state.draft);
-    state.undo.clear();
-    state.redo.clear();
-    state.dirty = false;
+    registry.invalidate(avatar, mAnimationClip);
+    AvatarAnimationRegistry::instance().invalidate(avatar);
+    animationTargetPlayer()->animationSet =
+        AvatarAnimationRegistry::instance().getAnimationSet(avatar);
+    refreshAnimationDraft();
+    AnimationEditState& state = *mAnimationEdit;
+    const bool found = !state.draft.empty() || state.standalone;
+    state.status = found
+        ? (state.standalone ? "reloaded standalone clip" : "reloaded override")
+        : "no override file; draft reset to base";
+    const int duration = animationClipDurationTicks(mAnimationClip);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
         "anim.editor.reloaded", animationTargetPlayer()->username,
         "animation clip override reloaded", 0,
         {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
-         {"found", file != nullptr},
-         {"path", AnimationOverrideRegistry::pathFor(
-                      animationTargetPlayer()->avatarName(), mAnimationClip)}});
+         {"found", found}, {"standalone", state.standalone},
+         {"duration_ticks", duration}, {"loop", state.standaloneClip.loop},
+         {"path", AnimationOverrideRegistry::pathFor(avatar, mAnimationClip)}},
+        __FILE__, __LINE__, __FUNCTION__);
     notify(state.status);
-    return file != nullptr;
+    return found;
+}
+
+bool MapEditor::animationNewClip(const std::string& clip, int durationTicks,
+                                 bool loop)
+{
+    auto reject = [&](const std::string& reason) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Errors,
+            "anim.editor.clip.rejected", animationTargetPlayer()
+                ? animationTargetPlayer()->username : std::string("map-editor"),
+            "standalone animation clip creation rejected", 0,
+            nlohmann::json{{"clip", clip}, {"reason", reason},
+                           {"duration_ticks", durationTicks},
+                           {"loop", loop}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify("new clip rejected: " + reason);
+        return false;
+    };
+    if (animationTargetPlayer() == nullptr)
+        return reject("no_animation_target");
+    if (clip.empty() || clip.size() > 64)
+        return reject("invalid_clip_id");
+    for (unsigned char c : clip)
+        if (!std::isalnum(c) && c != '_' && c != '-' && c != '.')
+            return reject("invalid_clip_id");
+    if (durationTicks < 1 || durationTicks > 600)
+        return reject("duration_out_of_range_1_600");
+    const std::string avatar = animationTargetPlayer()->avatarName();
+    if (avatar.empty())
+        return reject("target_has_no_avatar");
+    const std::vector<std::string> existing = animationClipIds();
+    if (std::find(existing.begin(), existing.end(), clip) != existing.end())
+        return reject("clip_already_exists");
+
+    AnimationClipOverride draft;
+    draft.avatar = avatar;
+    draft.clip = clip;
+    draft.standalone = true;
+    draft.durationTicks = durationTicks;
+    draft.loop = loop;
+    draft.tickRate = 60;
+    draft.baseClipSha256.clear();
+    // Seed only the physical/render parts, not every skeleton node, so a new
+    // clip stays compact while arbitrary rig nodes remain keyable on demand.
+    const auto seedParts = [&](const std::vector<PhysicalBodyPart>& parts) {
+        for (const PhysicalBodyPart& part : parts) {
+            if (part.name.empty()) continue;
+            if (draft.tracks.find(part.name) != draft.tracks.end()) continue;
+            AnimOverrideKey key;
+            key.tick = 0;
+            key.interp = static_cast<int>(AnimInterp::Linear);
+            key.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            key.translation = glm::vec3(0.0f);
+            key.scale = glm::vec3(1.0f);
+            AnimOverrideTrack& track = draft.tracks[part.name];
+            track.rotation.push_back(key);
+            track.translation.push_back(key);
+            track.scale.push_back(key);
+        }
+    };
+    if (animationTargetPlayer() != nullptr) {
+        seedParts(animationTargetPlayer()->physicalBody.parts);
+        seedParts(animationTargetPlayer()->physicalBody.extraParts);
+    }
+    if (draft.tracks.empty()) {
+        for (const char* part : {"torso", "head", "leftArm", "rightArm",
+                                 "leftLeg", "rightLeg"}) {
+            AnimOverrideKey key;
+            key.rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+            AnimOverrideTrack& track = draft.tracks[part];
+            track.rotation.push_back(key);
+            track.translation.push_back(key);
+            track.scale.push_back(key);
+        }
+    }
+    std::string error;
+    if (!AnimationOverrideRegistry::instance().save(draft, &error))
+        return reject("save_failed: " + error);
+
+    AvatarAnimationRegistry::instance().invalidate(avatar);
+    animationTargetPlayer()->animationSet =
+        AvatarAnimationRegistry::instance().getAnimationSet(avatar);
+    mAnimationClip = clip;
+    mAnimationLoop = loop;
+    mAnimationScrubTick = 0.0f;
+    mAnimationPlaying = false;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    refreshAnimationDraft();
+    const std::string path =
+        AnimationOverrideRegistry::pathFor(avatar, clip);
+    const std::string contentHash = MimitaWorldProject::sha256File(path);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.clip.created", animationTargetPlayer()->username,
+        "standalone authored animation clip created", 0,
+        nlohmann::json{{"actor", animationTargetPlayer()->username},
+                       {"avatar", avatar}, {"clip", clip}, {"path", path},
+                       {"duration_ticks", durationTicks}, {"loop", loop},
+                       {"parts", draft.tracks.size()},
+                       {"standalone", true}, {"content_hash", contentHash},
+                       {"target", mAnimationTargetPreview ? "avatar_preview"
+                                                          : "local_player"}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("new clip " + clip + " " + std::to_string(durationTicks) + " ticks");
+    return true;
+}
+
+bool MapEditor::animationAssignClip(const std::string& clipArg)
+{
+    const std::string clip = clipArg.empty() ? mAnimationClip : clipArg;
+    auto reject = [&](const EditorObjectRef* actorRef, const char* reason) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Errors,
+            "anim.editor.clip.assign_rejected",
+            actorRef ? actorRef->id : std::string("map-editor"),
+            "animation clip assignment rejected", 0,
+            nlohmann::json{{"clip", clip}, {"reason", reason},
+                           {"actor_id", actorRef ? actorRef->id
+                                                 : std::string()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify(std::string("assign rejected: ") + reason);
+        return false;
+    };
+    if (clip.empty()) return reject(nullptr, "no_clip");
+    if (mSelection.empty() ||
+        mSelection.front().kind != EditorObjectKind::AuthoredActor)
+        return reject(nullptr, "select_an_authored_actor");
+    const EditorObjectRef ref = mSelection.front();
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    AuthoredActor* actor = registry.findAuthoredActorMutable(ref.id);
+    if (!actor) return reject(&ref, "actor_missing");
+    if (actor->presetId.empty()) return reject(&ref, "actor_has_no_preset");
+    NpcPreset* preset = nullptr;
+    for (NpcPreset& candidate : registry.npcPresetsMutable()) {
+        if (candidate.id != actor->presetId) continue;
+        preset = &candidate;
+        break;
+    }
+    if (!preset) return reject(&ref, "preset_missing");
+    std::string actorAvatar = actor->avatar;
+    if (actorAvatar.empty()) actorAvatar = preset->appearance;
+    if (actorAvatar.empty()) actorAvatar = animationTargetPlayer()
+        ? animationTargetPlayer()->avatarName() : std::string();
+    bool clipAvailable = false;
+    if (!actorAvatar.empty()) {
+        AnimClip standalone;
+        if (AnimationOverrideRegistry::instance().standaloneFor(
+                actorAvatar, clip, standalone))
+            clipAvailable = true;
+        else {
+            const AvatarAnimationSet* set =
+                AvatarAnimationRegistry::instance().getAnimationSet(actorAvatar);
+            clipAvailable = set && set->clips.find(clip) != set->clips.end();
+        }
+    }
+    if (!clipAvailable) return reject(&ref, "clip_unavailable_for_actor_avatar");
+    const std::string before = preset->animation;
+    if (before != clip) {
+        pushUndo("assign animation " + clip);
+        preset->animation = clip;
+        preset->revision = std::max(1, preset->revision) + 1;
+        registry.markChanged();
+        MimitaNpcTemplate::upsertTemplate(*preset);
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Animation, StructuredLevel::Important,
+        "anim.editor.clip.assigned", actor->id,
+        "animation clip assigned to authored actor preset", 0,
+        nlohmann::json{{"actor_id", actor->id},
+                       {"preset_id", preset->id},
+                       {"preset_revision", preset->revision},
+                       {"clip", clip}, {"before", before}, {"after", clip},
+                       {"avatar", actorAvatar},
+                       {"revision", registry.revision()},
+                       {"map", mapId()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("assigned " + clip + " to " + preset->id);
+    return true;
 }
 
 static const PhysicalBodyPart* animationPartByName(Player* player,
@@ -6888,6 +8723,9 @@ static const PhysicalBodyPart* animationPartByName(Player* player,
     if (player == nullptr || name.empty())
         return nullptr;
     for (const PhysicalBodyPart& part : player->physicalBody.parts)
+        if (part.name == name)
+            return &part;
+    for (const PhysicalBodyPart& part : player->physicalBody.extraParts)
         if (part.name == name)
             return &part;
     return nullptr;
@@ -6945,9 +8783,20 @@ int MapEditor::animationGizmoAxisAtCursor() const
     rayDir = glm::normalize(rayDir);
     const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
     const glm::mat3 rotation(part->worldTransform);
-    const float handleLength = 0.4f;
+    const EntityVisibility::GizmoScaleSettings& gizmoScale =
+        EntityVisibility::mapGizmoScale();
+    const float handleLength = EntityVisibility::gizmoWorldLength(
+        gizmoScale, glm::length(origin - THE_CAMERA.pos), THE_CAMERA.fov,
+        static_cast<float>(gRenderer ? gRenderer->sceneHeight : 1080));
+    const float depth = std::max(0.1f,
+        glm::length(origin - THE_CAMERA.pos));
+    const float worldPerPixel = 2.0f * depth *
+        std::tan(glm::radians(std::max(1.0f, THE_CAMERA.fov)) * 0.5f) /
+        std::max(1.0f, (float)(gRenderer ? gRenderer->sceneHeight : 1080));
+    const float pickRadius = std::max(0.02f,
+        std::max(4.0f, gizmoScale.pickPx) * worldPerPixel);
     int bestAxis = -1;
-    float bestDistance = 0.08f;
+    float bestDistance = pickRadius;
     for (int axis = 0; axis < 3; ++axis) {
         glm::vec3 direction = rotation[axis];
         const float len = glm::length(direction);
@@ -6981,6 +8830,22 @@ bool MapEditor::beginAnimationGizmo()
         return false;
 
     AnimationEditState& state = *mAnimationEdit;
+    if (!state.autoKey) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Animation, StructuredLevel::Important,
+            "anim.editor.key.rejected",
+            animationTargetPlayer() ? animationTargetPlayer()->username
+                                    : std::string("map-editor"),
+            "viewport gizmo rejected while auto-key is off", 0,
+            nlohmann::json{{"reason", "auto_key_off"},
+                           {"clip", mAnimationClip},
+                           {"part", partName},
+                           {"tick", editingAnimationTick()},
+                           {"mode", static_cast<int>(mGizmoMode)}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify("auto-key off: press Key to create a frame");
+        return false;
+    }
     const int tick = editingAnimationTick();
     pushAnimationUndo();
     ensureAnimationKeyAtTick();
@@ -7172,6 +9037,430 @@ void MapEditor::renderAnimationEditSection(GLFWwindow* window, float x,
     drawEditorDesignText(line, x, y, 0.23f, state.dirty ? glm::vec4{1.0f, 0.78f, 0.35f, 1.0f}
                                              : dim);
     y += 26.0f;
+
+    // Slice 10 timeline ruler: one row showing key ticks and the playhead for
+    // the selected part, bounded to the current clip duration.
+    {
+        const int duration = std::max(1, animationClipDurationTicks(mAnimationClip));
+        GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+        const UIRect bar = cs.designToScreen({x, y, w, 24.0f});
+        uiDrawRect(bar, {0.07f, 0.09f, 0.13f, 0.96f}, "anim-timeline-ruler");
+        uiDrawRectOutline(bar, {0.30f, 0.48f, 0.62f, 0.85f},
+                          "anim-timeline-ruler-outline");
+        std::vector<int> keyTicks;
+        auto addTicks = [&](const std::vector<AnimOverrideKey>& keys) {
+            for (const AnimOverrideKey& key : keys)
+                if (std::find(keyTicks.begin(), keyTicks.end(), key.tick) ==
+                    keyTicks.end())
+                    keyTicks.push_back(key.tick);
+        };
+        if (state.draft.tracks.find(part) != state.draft.tracks.end()) {
+            const AnimOverrideTrack& track = state.draft.tracks.at(part);
+            addTicks(track.rotation);
+            addTicks(track.translation);
+            addTicks(track.scale);
+        }
+        std::sort(keyTicks.begin(), keyTicks.end());
+        const float span = std::max(1.0f, static_cast<float>(duration - 1));
+        for (int keyTick : keyTicks) {
+            const float kx = x + std::clamp(static_cast<float>(keyTick) / span,
+                                            0.0f, 1.0f) * (w - 6.0f);
+            const UIRect marker = cs.designToScreen({kx, y + 3.0f, 5.0f, 18.0f});
+            const bool isSelected = state.selectedKeyTick == keyTick;
+            uiDrawRect(marker, isSelected
+                           ? glm::vec4{0.35f, 1.0f, 0.55f, 1.0f}
+                           : (keyTick == tick
+                                  ? glm::vec4{1.0f, 0.85f, 0.25f, 1.0f}
+                                  : glm::vec4{0.35f, 0.70f, 1.0f, 0.95f}),
+                       "anim-timeline-key");
+        }
+        for (const AnimTimelineMarker& marker : state.draft.markers) {
+            const float mx = x + std::clamp(
+                static_cast<float>(marker.tick) / span, 0.0f, 1.0f) * (w - 2.0f);
+            uiDrawRect(cs.designToScreen({mx, y, 2.0f, 7.0f}),
+                       marker.name == state.selectedMarker
+                           ? glm::vec4{1.0f, 0.45f, 0.95f, 1.0f}
+                           : glm::vec4{1.0f, 0.62f, 0.18f, 1.0f},
+                       "anim-timeline-marker");
+            drawEditorDesignText(marker.name.c_str(), mx + 2.0f, y + 15.0f,
+                                 0.12f, {1.0f, 0.78f, 0.45f, 0.95f});
+        }
+        const float px = x + std::clamp(static_cast<float>(tick) / span,
+                                        0.0f, 1.0f) * (w - 2.0f);
+        uiDrawRect(cs.designToScreen({px, y, 2.0f, 24.0f}),
+                   {1.0f, 1.0f, 1.0f, 1.0f}, "anim-timeline-playhead");
+        std::snprintf(line, sizeof(line), "0 .. %d   tick %d",
+                      std::max(0, duration - 1), tick);
+        drawEditorDesignText(line, x + 4.0f, y + 6.0f, 0.17f,
+                             {0.75f, 0.82f, 0.92f, 1.0f});
+
+        // R-ANIM-EDITOR-TIMELINE-01: direct playhead scrub and key drag.
+        UiInputOwnership::instance().registerRegion(
+            "map-editor-anim-timeline", bar);
+        double rawX = 0.0, rawY = 0.0;
+        InputRouter::cursorPos(window, &rawX, &rawY);
+        double cursorX = rawX, cursorY = rawY;
+        cs.cursorWindowToScreen(rawX, rawY, cursorX, cursorY);
+        const float curX = static_cast<float>(cursorX);
+        const float curY = static_cast<float>(cursorY);
+        const bool inBar = curX >= bar.x && curX <= bar.x + bar.w &&
+                           curY >= bar.y && curY <= bar.y + bar.h;
+        const bool leftDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+        static bool sTimelineLeftWasDown = false;
+        const bool pressEdge = leftDown && !sTimelineLeftWasDown;
+        const int maxTick = std::max(0, duration - 1);
+        auto tickAtCursor = [&]() {
+            const float u = std::clamp((curX - bar.x) /
+                                       std::max(1.0f, bar.w), 0.0f, 1.0f);
+            return std::clamp(static_cast<int>(
+                std::lround(u * static_cast<float>(maxTick))), 0, maxTick);
+        };
+        auto markerScreenX = [&](int keyTick) {
+            const float kx = x + std::clamp(static_cast<float>(keyTick) / span,
+                                            0.0f, 1.0f) * (w - 6.0f);
+            return cs.designToScreenX(kx + 2.5f);
+        };
+        if (pressEdge && inBar) {
+            int nearestKey = -1;
+            float bestDistance = 9.0f;
+            for (int keyTick : keyTicks) {
+                const float distance = std::fabs(curX - markerScreenX(keyTick));
+                if (distance <= bestDistance) {
+                    bestDistance = distance;
+                    nearestKey = keyTick;
+                }
+            }
+            int nearestMarker = -1;
+            float bestMarker = 7.0f;
+            for (const AnimTimelineMarker& marker : state.draft.markers) {
+                const float mx = cs.designToScreenX(x + std::clamp(
+                    static_cast<float>(marker.tick) / span, 0.0f, 1.0f) *
+                    (w - 2.0f));
+                const float distance = std::fabs(curX - mx);
+                if (distance <= bestMarker) {
+                    bestMarker = distance;
+                    nearestMarker = marker.tick;
+                }
+                if (distance <= bestMarker) state.selectedMarker = marker.name;
+            }
+            state.transportPaused = true;
+            mAnimationPlaying = false;
+            if (nearestMarker >= 0 && (nearestKey < 0 || bestMarker < bestDistance)) {
+                state.timelineDraggingKey = false;
+                state.timelineScrubbing = true;
+                state.selectedKeyTick = -1;
+                mAnimationScrubTick = static_cast<float>(nearestMarker);
+                scrubAnimationClip(nearestMarker);
+            } else if (nearestKey >= 0) {
+                state.selectedKeyTick = nearestKey;
+                state.timelineDraggingKey = true;
+                state.timelineKeyModified = false;
+                state.timelineDragKeyTick = nearestKey;
+                state.timelineDragStartTick = nearestKey;
+                state.timelineScrubbing = false;
+                mAnimationScrubTick = static_cast<float>(nearestKey);
+                scrubAnimationClip(nearestKey);
+            } else {
+                state.selectedKeyTick = -1;
+                state.timelineScrubbing = true;
+                state.timelineDraggingKey = false;
+                const int newTick = tickAtCursor();
+                mAnimationScrubTick = static_cast<float>(newTick);
+                scrubAnimationClip(newTick);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.editor.timeline.scrub",
+                    animationTargetPlayer() ? animationTargetPlayer()->username
+                                            : std::string("map-editor"),
+                    "timeline playhead clicked", 0,
+                    nlohmann::json{{"clip", mAnimationClip},
+                                   {"part", part},
+                                   {"tick", newTick},
+                                   {"duration_ticks", duration},
+                                   {"phase", "press"},
+                                   {"source", "timeline"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+        if (state.timelineDraggingKey && leftDown) {
+            const int target = tickAtCursor();
+            if (target != state.timelineDragKeyTick) {
+                if (!state.timelineKeyModified) {
+                    pushAnimationUndo();
+                    state.timelineKeyModified = true;
+                }
+                const int oldTick = state.timelineDragKeyTick;
+                auto trackIt = state.draft.tracks.find(part);
+                if (trackIt != state.draft.tracks.end()) {
+                    auto moveChannel = [&](std::vector<AnimOverrideKey>& keys) {
+                        auto old = std::find_if(keys.begin(), keys.end(),
+                            [oldTick](const AnimOverrideKey& key) {
+                                return key.tick == oldTick;
+                            });
+                        if (old == keys.end()) return;
+                        AnimOverrideKey moved = *old;
+                        moved.tick = target;
+                        keys.erase(old);
+                        auto existing = std::find_if(keys.begin(), keys.end(),
+                            [target](const AnimOverrideKey& key) {
+                                return key.tick == target;
+                            });
+                        if (existing != keys.end()) *existing = moved;
+                        else keys.push_back(moved);
+                        std::stable_sort(keys.begin(), keys.end(),
+                            [](const AnimOverrideKey& a,
+                               const AnimOverrideKey& b) {
+                                return a.tick < b.tick;
+                            });
+                    };
+                    moveChannel(trackIt->second.rotation);
+                    moveChannel(trackIt->second.translation);
+                    moveChannel(trackIt->second.scale);
+                    state.timelineDragKeyTick = target;
+                    state.dirty = true;
+                    state.status = "drag key " + part + " @ " +
+                                   std::to_string(target);
+                    mAnimationScrubTick = static_cast<float>(target);
+                    scrubAnimationClip(target);
+                }
+            }
+        }
+        if (state.timelineScrubbing && leftDown) {
+            const int newTick = tickAtCursor();
+            if (newTick != static_cast<int>(
+                               std::lround(mAnimationScrubTick))) {
+                mAnimationScrubTick = static_cast<float>(newTick);
+                scrubAnimationClip(newTick);
+            }
+        }
+        if (!leftDown &&
+            (state.timelineDraggingKey || state.timelineScrubbing)) {
+            const std::string actor = animationTargetPlayer()
+                ? animationTargetPlayer()->username : std::string("map-editor");
+            if (state.timelineDraggingKey && state.timelineKeyModified) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.editor.key.moved", actor,
+                    "timeline key marker dragged", 0,
+                    nlohmann::json{{"actor", actor}, {"clip", mAnimationClip},
+                                   {"part", part},
+                                   {"from_tick", state.timelineDragStartTick},
+                                   {"tick", state.timelineDragKeyTick},
+                                   {"channels", 3}, {"dirty", state.dirty},
+                                   {"source", "timeline"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                notify(state.status);
+            } else if (state.timelineScrubbing) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.editor.timeline.scrub", actor,
+                    "timeline playhead drag completed", 0,
+                    nlohmann::json{{"actor", actor}, {"clip", mAnimationClip},
+                                   {"part", part},
+                                   {"tick", static_cast<int>(
+                                       std::lround(mAnimationScrubTick))},
+                                   {"duration_ticks", duration},
+                                   {"phase", "release"},
+                                   {"source", "timeline"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            state.timelineDraggingKey = false;
+            state.timelineScrubbing = false;
+            state.timelineKeyModified = false;
+            state.timelineDragKeyTick = -1;
+            state.timelineDragStartTick = -1;
+        }
+        sTimelineLeftWasDown = leftDown;
+        y += 32.0f;
+
+        // Animation curve/keyframe editor: one sampled channel curve for the
+        // selected part, bounded to the clip duration, with clickable channel
+        // and axis controls. Uses the same draft sampler as the live preview.
+        {
+            GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+            struct CurveChannel {
+                const char* key;
+                const char* label;
+            };
+            static const CurveChannel channels[3] = {
+                {"rot", "ROT"}, {"move", "POS"}, {"scl", "SCL"}};
+            static const char* axes[3] = {"X", "Y", "Z"};
+            for (int c = 0; c < 3; ++c) {
+                char id[48];
+                std::snprintf(id, sizeof(id), "map-editor-anim-curve-%s",
+                              channels[c].key);
+                const bool selected = AnimationCurveUi::channel() == c;
+                if (uiButton(window, channels[c].label,
+                             {x + c * ((w * 0.5f) / 3.0f), y, (w * 0.5f) / 3.0f - 3.0f, 22.0f},
+                             selected ? active : accent, id, nullptr, nullptr,
+                             nullptr, nullptr, 0.18f).clicked) {
+                    AnimationCurveUi::channel() = c;
+                }
+            }
+            for (int a = 0; a < 3; ++a) {
+                char id[48];
+                std::snprintf(id, sizeof(id), "map-editor-anim-curve-%s", axes[a]);
+                const bool selected = AnimationCurveUi::axis() == a;
+                if (uiButton(window, axes[a],
+                             {x + w * 0.5f + 3.0f + a * ((w * 0.5f) / 3.0f), y,
+                              (w * 0.5f) / 3.0f - 3.0f, 22.0f},
+                             selected ? active : accent, id, nullptr, nullptr,
+                             nullptr, nullptr, 0.18f).clicked) {
+                    AnimationCurveUi::axis() = a;
+                }
+            }
+            y += 28.0f;
+            const float curveH = 64.0f;
+            const UIRect curveScreen = cs.designToScreen({x, y, w, curveH});
+            uiDrawRect(curveScreen, {0.045f, 0.06f, 0.09f, 0.96f},
+                       "anim-curve-strip");
+            uiDrawRectOutline(curveScreen, {0.26f, 0.43f, 0.60f, 0.85f},
+                              "anim-curve-strip-outline");
+            uiDrawRect(cs.designToScreen({x, y + curveH * 0.5f, w, 1.0f}),
+                       {0.22f, 0.32f, 0.44f, 0.7f}, "anim-curve-midline");
+
+            const int curveChannel = std::clamp(AnimationCurveUi::channel(), 0, 2);
+            const AnimClip* curveClip = editingAnimationClip();
+            const int curveAxis = std::clamp(AnimationCurveUi::axis(), 0, 2);
+            const int curveDuration = std::max(1, duration);
+            const int sampleCount = 48;
+            std::vector<float> samples(static_cast<size_t>(sampleCount + 1), 0.0f);
+            std::vector<int> keyTickSamples;
+            std::vector<AnimOverrideKey> curveKeys;
+            const AnimOverrideTrack* partTrack =
+                state.draft.tracks.find(part) != state.draft.tracks.end()
+                    ? &state.draft.tracks.at(part) : nullptr;
+            if (partTrack) {
+                const auto& channelKeys = curveChannel == 0
+                    ? partTrack->rotation
+                    : (curveChannel == 1 ? partTrack->translation
+                                         : partTrack->scale);
+                for (const AnimOverrideKey& key : channelKeys) {
+                    if (std::find(keyTickSamples.begin(), keyTickSamples.end(),
+                                  key.tick) == keyTickSamples.end())
+                        keyTickSamples.push_back(key.tick);
+                    curveKeys.push_back(key);
+                }
+            }
+            float sampleMin = 1.0e30f, sampleMax = -1.0e30f;
+            for (int s = 0; s <= sampleCount; ++s) {
+                const float u = static_cast<float>(s) /
+                                static_cast<float>(sampleCount);
+                const int sampleTick = std::clamp(
+                    static_cast<int>(std::lround(
+                        u * static_cast<float>(std::max(0, curveDuration - 1)))),
+                    0, std::max(0, curveDuration - 1));
+                AnimSampling::Sample curveBase;
+                if (curveClip != nullptr && !part.empty())
+                    AnimationOverrideRegistry::captureBasePart(
+                        *curveClip, part, static_cast<float>(sampleTick), curveBase);
+                AnimSampling::OverlayResult curveValue;
+                curveValue.translation = curveBase.translation;
+                curveValue.rotation =
+                    AnimRotation::eulerXyzDegreesFromQuat(curveBase.rotation);
+                curveValue.scale = curveBase.scale;
+                AnimationOverrideRegistry::applyToPart(
+                    state.draft, part, static_cast<float>(sampleTick),
+                    curveClip ? curveClip->durationTicks : 60,
+                    curveClip ? curveClip->loop : true, curveValue);
+                const float channelValue =
+                    curveChannel == 0
+                        ? curveValue.rotation[curveAxis]
+                        : (curveChannel == 1
+                               ? curveValue.translation[curveAxis]
+                               : curveValue.scale[curveAxis]);
+                samples[static_cast<size_t>(s)] = channelValue;
+                sampleMin = std::min(sampleMin, channelValue);
+                sampleMax = std::max(sampleMax, channelValue);
+            }
+            if (sampleMax - sampleMin < 1.0e-4f) {
+                sampleMin -= 1.0f;
+                sampleMax += 1.0f;
+            } else {
+                const float pad = (sampleMax - sampleMin) * 0.12f;
+                sampleMin -= pad;
+                sampleMax += pad;
+            }
+            const float innerX = x + 6.0f;
+            const float innerW = w - 12.0f;
+            const float innerTop = y + 4.0f;
+            const float innerH = curveH - 8.0f;
+            auto samplePoint = [&](int s) {
+                const float u = static_cast<float>(s) /
+                                static_cast<float>(sampleCount);
+                const float v = (samples[static_cast<size_t>(s)] - sampleMin) /
+                                (sampleMax - sampleMin);
+                return glm::vec2(innerX + u * innerW,
+                                 innerTop + (1.0f - v) * innerH);
+            };
+            for (int s = 1; s <= sampleCount; ++s) {
+                const glm::vec2 a = samplePoint(s - 1);
+                const glm::vec2 b = samplePoint(s);
+                // Overlapping short vertical spans make a continuous polyline
+                // at every framebuffer scale (uiDrawRect has no line primitive).
+                constexpr int substeps = 6;
+                for (int k = 1; k <= substeps; ++k) {
+                    const float t = static_cast<float>(k) /
+                                    static_cast<float>(substeps);
+                    const glm::vec2 prev = glm::mix(a, b, (k - 1.0f) / substeps);
+                    const glm::vec2 cur = glm::mix(a, b, t);
+                    const float minY = std::min(prev.y, cur.y);
+                    const float maxY = std::max(prev.y, cur.y);
+                    uiDrawRect(cs.designToScreen({cur.x - 1.5f, minY, 3.0f,
+                                                  std::max(3.0f, maxY - minY)}),
+                               {0.30f, 0.92f, 0.72f, 0.96f}, "anim-curve-line");
+                }
+            }
+            for (int keyTick : keyTickSamples) {
+                const float u = static_cast<float>(keyTick) /
+                                static_cast<float>(std::max(1, curveDuration - 1));
+                const float keyX = innerX + std::clamp(u, 0.0f, 1.0f) * innerW;
+                uiDrawRect(cs.designToScreen({keyX - 2.5f, y + 2.0f, 5.0f, 5.0f}),
+                           keyTick == tick
+                               ? glm::vec4{1.0f, 0.86f, 0.25f, 1.0f}
+                               : glm::vec4{0.42f, 0.70f, 1.0f, 1.0f},
+                           "anim-curve-key");
+            }
+            const float playU = static_cast<float>(tick) /
+                                static_cast<float>(std::max(1, curveDuration - 1));
+            const float playX = innerX + std::clamp(playU, 0.0f, 1.0f) * innerW;
+            uiDrawRect(cs.designToScreen({playX, y, 2.0f, curveH}),
+                       {1.0f, 1.0f, 1.0f, 0.95f}, "anim-curve-playhead");
+            std::snprintf(line, sizeof(line), "curve %s %s  %.2f..%.2f  keys %zu",
+                          channels[curveChannel].label, axes[curveAxis],
+                          sampleMin, sampleMax, curveKeys.size());
+            drawEditorDesignText(line, x + 8.0f, y + 4.0f, 0.17f,
+                                 {0.86f, 0.92f, 1.0f, 1.0f});
+            UiInputOwnership::instance().registerRegion(
+                "map-editor-anim-curve-strip", curveScreen);
+            y += curveH + 8.0f;
+        }
+
+        // R-ANIM-EDITOR-TIMELINE-01: marker add/delete buttons at the playhead.
+        const float markerButtonW = (w - 6.0f) / 2.0f;
+        if (uiButton(window, "Marker +", {x, y, markerButtonW, 24.0f}, accent,
+                     "map-editor-anim-marker-add", nullptr, nullptr, nullptr,
+                     nullptr, 0.20f).clicked) {
+            int suffix = 1;
+            char candidate[32];
+            for (;;) {
+                std::snprintf(candidate, sizeof(candidate), "marker_%d", suffix++);
+                bool exists = false;
+                for (const AnimTimelineMarker& m : state.draft.markers)
+                    if (m.name == candidate) exists = true;
+                if (!exists) break;
+            }
+            animationAddMarker(candidate, editingAnimationTick());
+        }
+        if (uiButton(window, "Marker -", {x + markerButtonW + 6.0f, y,
+                                          markerButtonW, 24.0f}, accent,
+                     "map-editor-anim-marker-delete", nullptr, nullptr, nullptr,
+                     nullptr, 0.20f).clicked) {
+            if (!state.selectedMarker.empty())
+                animationDeleteMarker(state.selectedMarker);
+        }
+        y += 32.0f;
+    }
 
     const float bw = (w - 18.0f) / 4.0f;
     if (uiButton(window, "< part", {x, y, bw, 28.0f}, accent,
@@ -7676,31 +9965,50 @@ std::vector<std::string> MapEditor::animationClipIds() const
 {
     std::vector<std::string> ids;
     if (animationTargetPlayer() == nullptr) return ids;
+    const std::string avatar = animationTargetPlayer()->avatarName();
+    if (avatar.empty()) return ids;
     const AvatarAnimationSet* set =
-        AvatarAnimationRegistry::instance().getAnimationSet(
-            animationTargetPlayer()->avatarName());
-    if (set == nullptr) return ids;
-    ids.reserve(set->clips.size());
-    for (const auto& entry : set->clips) ids.push_back(entry.first);
+        AvatarAnimationRegistry::instance().getAnimationSet(avatar);
+    if (set != nullptr)
+        for (const auto& entry : set->clips) ids.push_back(entry.first);
+    for (const std::string& path :
+         AnimationOverrideRegistry::listStandaloneClipFiles(avatar)) {
+        AnimClip ignored;
+        std::string clipId;
+        if (AnimationOverrideRegistry::loadStandaloneClipFile(
+                path, ignored, &clipId) && !clipId.empty())
+            ids.push_back(clipId);
+    }
     std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
     return ids;
 }
 
 int MapEditor::animationClipDurationTicks(const std::string& clip) const
 {
     if (animationTargetPlayer() == nullptr || clip.empty()) return 0;
+    const std::string avatar = animationTargetPlayer()->avatarName();
+    if (avatar.empty()) return 0;
     const AvatarAnimationSet* set =
-        AvatarAnimationRegistry::instance().getAnimationSet(
-            animationTargetPlayer()->avatarName());
-    if (set == nullptr) return 0;
-    const auto it = set->clips.find(clip);
-    if (it == set->clips.end()) return 0;
-    return std::max(1, it->second.durationTicks);
+        AvatarAnimationRegistry::instance().getAnimationSet(avatar);
+    if (set != nullptr) {
+        const auto it = set->clips.find(clip);
+        if (it != set->clips.end())
+            return std::max(1, it->second.durationTicks);
+    }
+    AnimClip standalone;
+    if (AnimationOverrideRegistry::instance().standaloneFor(
+            avatar, clip, standalone))
+        return std::max(1, standalone.durationTicks);
+    return 0;
 }
 
 void MapEditor::playAnimationClip(const std::string& clip, bool loop)
 {
     if (animationTargetPlayer() == nullptr || clip.empty()) return;
+    if (!mAnimationEdit)
+        mAnimationEdit = std::make_unique<AnimationEditState>();
+    mAnimationEdit->transportPaused = false;
     const bool clipChanged = clip != mAnimationClip;
     mAnimationClip = clip;
     mAnimationLoop = loop;
@@ -7715,6 +10023,8 @@ void MapEditor::playAnimationClip(const std::string& clip, bool loop)
         "animation editor play", 0,
         {{"actor", animationTargetPlayer()->username}, {"avatar", animationTargetPlayer()->avatarName()},
          {"clip", clip}, {"loop", loop},
+         {"speed", mAnimationEdit->transportSpeed},
+         {"paused", false},
          {"duration_ticks", animationClipDurationTicks(clip)}},
         __FILE__, __LINE__, __FUNCTION__);
     notify("anim play " + clip + (loop ? " loop" : " once"));
@@ -7729,12 +10039,16 @@ void MapEditor::stopAnimationClip()
     const bool wasPlaying = mAnimationPlaying;
     animationTargetPlayer()->clearOneShot();
     mAnimationPlaying = false;
+    if (mAnimationEdit)
+        mAnimationEdit->transportPaused = true;
     if (!wasPlaying) return;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Animation, StructuredLevel::Important,
         "anim.editor.preview.stopped", animationTargetPlayer()->username,
         "animation editor stop", 0,
-        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip}},
+        {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
+         {"tick", editingAnimationTick()},
+         {"duration_ticks", animationClipDurationTicks(mAnimationClip)}},
         __FILE__, __LINE__, __FUNCTION__);
     notify("anim stop");
 }
@@ -7757,8 +10071,8 @@ void MapEditor::scrubAnimationClip(int tick)
         "anim.editor.scrubbed", animationTargetPlayer()->username,
         "animation editor scrub", 0,
         {{"actor", animationTargetPlayer()->username}, {"clip", mAnimationClip},
-         {"tick", clamped}, {"duration_ticks", duration}},
-        __FILE__, __LINE__, __FUNCTION__);
+         {"part", editingAnimationPart()},
+         {"tick", clamped}, {"duration_ticks", duration}});
 }
 
 void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& screenRect)
@@ -7768,8 +10082,10 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& screenRec
     const float headerH = 78.0f;
     const float rowH = 30.0f;
     const float transportH = 178.0f;
-    const float editH = 780.0f;
-    const float contentH = headerH + std::max<std::size_t>(1, ids.size()) * rowH +
+    const auto parts = animationPartNames();
+    constexpr std::size_t clipsPerPage = 3;
+    const float editH = 1010.0f + ((parts.size() + 1) / 2) * 26.0f;
+    const float contentH = headerH + (clipsPerPage + 1) * rowH +
                            editH + transportH;
     const glm::vec4 panel{0.03f, 0.05f, 0.08f, 0.94f};
     const glm::vec4 text{0.92f, 0.95f, 1.0f, 1.0f};
@@ -7807,41 +10123,92 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& screenRec
         setAnimationTargetPreview(!mAnimationTargetPreview);
     }
     y += 26.0f;
+    if (uiButton(window, "New clip", {x, y, 110, 24},
+                 accent, "map-editor-anim-new-clip", nullptr, nullptr,
+                 nullptr, nullptr, 0.22f).clicked && hasPlayer) {
+        int suffix = 1;
+        std::string name;
+        do { name = "rig_clip_" + std::to_string(suffix++); }
+        while (std::find(ids.begin(), ids.end(), name) != ids.end());
+        animationNewClip(name, 60, true);
+    }
+    y += 28.0f;
     std::snprintf(line, sizeof(line), "clip: %s   ticks: %d",
                   mAnimationClip.empty() ? "-" : mAnimationClip.c_str(),
                   animationClipDurationTicks(mAnimationClip));
     drawLabel(line, x, y, 0.24f, dim);
     y += 26.0f;
 
+    const std::size_t pages = std::max<std::size_t>(1,
+        (ids.size() + clipsPerPage - 1) / clipsPerPage);
+    if (sRigPicker.lastClip != mAnimationClip) {
+        sRigPicker.lastClip = mAnimationClip;
+        const auto it = std::find(ids.begin(), ids.end(), mAnimationClip);
+        if (it != ids.end()) sRigPicker.clipPage =
+            static_cast<std::size_t>(it - ids.begin()) / clipsPerPage;
+    }
+    sRigPicker.clipPage = std::min(sRigPicker.clipPage, pages - 1);
     if (ids.empty()) {
         drawLabel("no clips for this avatar", x, y, 0.24f, dim);
         y += rowH;
     } else {
-        for (std::size_t i = 0; i < ids.size(); ++i) {
+        const std::size_t first = sRigPicker.clipPage * clipsPerPage;
+        for (std::size_t i = first; i < std::min(ids.size(), first + clipsPerPage); ++i) {
             const bool selected = ids[i] == mAnimationClip;
             std::snprintf(line, sizeof(line), "%zu  %s", i + 1, ids[i].c_str());
-            char clipButtonId[64];
-            std::snprintf(clipButtonId, sizeof(clipButtonId),
-                          "map-editor-anim-clip-%zu", i);
+            const std::string id = "map-editor-anim-clip-" + std::to_string(i);
             if (uiButton(window, line, {x, y, w, 26.0f},
-                         selected ? active : accent,
-                         clipButtonId, nullptr, nullptr, nullptr,
-                         nullptr, 0.24f).clicked) {
+                         selected ? active : accent, id.c_str(),
+                         nullptr, nullptr, nullptr, nullptr, 0.24f).clicked)
                 playAnimationClip(ids[i], mAnimationLoop);
-            }
             y += rowH;
         }
     }
+    if (pages > 1) {
+        if (uiButton(window, "< Clips", {x, y, 90, 24}, accent,
+                     "anim-clips-prev", nullptr, nullptr, nullptr, nullptr, 0.22f).clicked &&
+            sRigPicker.clipPage > 0) --sRigPicker.clipPage;
+        std::snprintf(line, sizeof(line), "%zu / %zu", sRigPicker.clipPage + 1, pages);
+        drawLabel(line, x + 100, y + 4, 0.22f, dim);
+        if (uiButton(window, "Clips >", {x + w - 90, y, 90, 24}, accent,
+                     "anim-clips-next", nullptr, nullptr, nullptr, nullptr, 0.22f).clicked &&
+            sRigPicker.clipPage + 1 < pages) ++sRigPicker.clipPage;
+        y += rowH;
+    }
 
     y += 6.0f;
+    drawLabel("LIMBS / RIG NODES", x, y, 0.24f, dim);
+    y += 22.0f;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const std::string id = "map-editor-anim-part-" + std::to_string(i);
+        const float partWidth = (w - 4.0f) * 0.5f;
+        if (uiButton(window, parts[i].c_str(),
+                     {x + (i % 2) * (partWidth + 4), y, partWidth, 24},
+                     editingAnimationPart() == parts[i] ? active : accent,
+                     id.c_str(), nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+            animationSelectPart(parts[i]);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.editor.rig.part.selected", sRigPicker.targetActor,
+                "animation part selected from list", 0,
+                {{"actor_id", sRigPicker.targetActor}, {"part", parts[i]},
+                 {"source", "list"}}, __FILE__, __LINE__, __FUNCTION__);
+        }
+        if (i % 2 == 1 || i + 1 == parts.size()) y += 26.0f;
+    }
     renderAnimationEditSection(window, x, y, w);
     y += 6.0f;
     const float bw = (w - 12.0f) / 3.0f;
-    if (uiButton(window, mAnimationPlaying ? "Replay" : "Play",
+    const bool transportRunning = mAnimationPlaying && !animationPaused();
+    const char* playPauseLabel = transportRunning ? "Pause" :
+        (mAnimationClip.empty() ? "Play" : "Resume");
+    if (uiButton(window, playPauseLabel,
                  {x, y, bw, 30.0f}, accent, "map-editor-anim-play",
                  nullptr, nullptr, nullptr, nullptr, 0.26f).clicked) {
         if (mAnimationClip.empty() && !ids.empty()) mAnimationClip = ids.front();
-        playAnimationClip(mAnimationClip, mAnimationLoop);
+        if (transportRunning) animationPause();
+        else if (!mAnimationClip.empty() && animationPaused()) animationResume();
+        else playAnimationClip(mAnimationClip, mAnimationLoop);
     }
     if (uiButton(window, "Stop", {x + bw + 6.0f, y, bw, 30.0f}, accent,
                  "map-editor-anim-stop", nullptr, nullptr, nullptr, nullptr,
@@ -7857,7 +10224,43 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& screenRec
     }
     y += 38.0f;
 
-    uiCheckbox(window, "Loop", {x, y, 110.0f, 28.0f}, &mAnimationLoop);
+    // Slice 9/10 transport speed and auto-key controls (play/pause is the
+    // single Play/Pause button above).
+    const float tw = (w - 6.0f) / 2.0f;
+    if (uiButton(window, animationTransportSpeed() < 0.0f ? "Speed <<" : "Speed <",
+                 {x, y, tw, 28.0f}, accent,
+                 "map-editor-anim-speed-down", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        animationSetSpeed(animationTransportSpeed() - (animationTransportSpeed() < 0.0f ? -0.25f : 0.25f));
+    }
+    if (uiButton(window, animationTransportSpeed() < 0.0f ? "Speed >>" : "Speed >",
+                 {x + tw + 6.0f, y, tw, 28.0f}, accent,
+                 "map-editor-anim-speed-up", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        animationSetSpeed(animationTransportSpeed() + 0.25f);
+    }
+    y += 34.0f;
+    if (uiButton(window, animationAutoKey() ? "Auto Key ON" : "Auto Key OFF",
+                 {x, y, w * 0.5f - 3.0f, 26.0f},
+                 animationAutoKey() ? active : accent,
+                 "map-editor-anim-autokey", nullptr, nullptr, nullptr,
+                 nullptr, 0.22f).clicked) {
+        animationToggleAutoKey();
+    }
+    if (uiButton(window, "Step -5", {x + w * 0.5f + 3.0f, y, w * 0.25f - 3.0f, 26.0f},
+                 accent, "map-editor-anim-step-back5", nullptr, nullptr, nullptr,
+                 nullptr, 0.20f).clicked) {
+        animationStep(-5);
+    }
+    if (uiButton(window, "Step +5", {x + w * 0.75f + 3.0f, y, w * 0.25f - 3.0f, 26.0f},
+                 accent, "map-editor-anim-step-forward5", nullptr, nullptr, nullptr,
+                 nullptr, 0.20f).clicked) {
+        animationStep(5);
+    }
+    y += 32.0f;
+    if (uiCheckbox(window, "Loop", {x, y, 110.0f, 28.0f}, &mAnimationLoop)) {
+        /* loop flag consumed by transport */
+    }
     if (uiButton(window, "-1 tick", {x + 120.0f, y, 90.0f, 28.0f}, accent,
                  "map-editor-anim-step-back", nullptr, nullptr, nullptr, nullptr,
                  0.24f).clicked) {
@@ -8000,7 +10403,6 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                                      input.mappedCursor[1]);
         }
     }
-    const MapEditorConfigData& editorCfg = MapEditorConfig::instance().data();
     {
         static double lastCursorMapLog = -1.0;
         const double now = glfwGetTime();
@@ -8015,11 +10417,12 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                     THE_CAMERA, center, gizmoX, gizmoY);
                 const glm::vec3 axes[3] = {
                     {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+                const float handleLength = mapGizmoLength(center);
                 for (int i = 0; i < 3; ++i) {
                     float ex = 0.0f, ey = 0.0f;
                     const bool ok = DebugVis::projectToScreenUnclamped(
                         THE_CAMERA,
-                        center + axes[i] * editorCfg.handleLength, ex, ey);
+                        center + axes[i] * handleLength, ex, ey);
                     axisScreens.push_back(
                         {{"axis", i}, {"ok", ok}, {"x", ex}, {"y", ey}});
                 }
@@ -8053,18 +10456,23 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         UiInputOwnership::instance().pointerCaptureOwner();
     const bool pointerCapturedByGizmo = captureOwner == "map-editor.gizmo";
     const bool pointerOverUi = !uiOwner.empty();
+    if (sRigPicker.open) {
+        mLeftPrev = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+        mRightPrev = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_RIGHT);
+        return;
+    }
     const bool manipulateActive = mDrag.mode != DragMode::None ||
                                   pointerCapturedByGizmo;
 
     // Add Object submenu opens after 15 consecutive client ticks hovering the
     // arrow row; leaving resets the timer. Click/keyboard opens immediately.
     if (mContextMenuOpen && !mAddObjectMenuOpen) {
-        const float menuW = 210.0f;
-        const float menuH = 150.0f;
-        const float mx = std::min(mContextMenuPos.x, screenWidth() - menuW - 8.0f);
-        const float my = std::min(mContextMenuPos.y, screenHeight() - menuH - 8.0f);
+        const UIRect ctx = contextMenuScreenRect(
+            mContextMenuPos, screenWidth(), screenHeight());
+        const float mx = ctx.x;
+        const float my = ctx.y;
         const bool overAdd = screenCursor.x >= mx + 5.0f &&
-            screenCursor.x <= mx + menuW - 5.0f &&
+            screenCursor.x <= mx + ctx.w - 5.0f &&
             screenCursor.y >= my + 5.0f &&
             screenCursor.y <= my + 33.0f;
         if (overAdd) {
@@ -8076,6 +10484,7 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             if (mAddObjectHoverTicks >= 15) {
                 mAddObjectMenuOpen = true;
                 mAddObjectSearchFocused = true;
+                mAddObjectScroll.scrollY = 0.0f;
                 mAddObjectSearch.value.clear();
                 mAddObjectLastQuery.clear();
                 StructuredLogger::instance().writeEvent(
@@ -8119,6 +10528,20 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             if (row < (int)objects.size()) {
                 selectOnly(objects[(size_t)row]);
                 openContextMenu(objects[(size_t)row]);
+                mRightPrev = rightDown;
+                return;
+            }
+        }
+        // R-MAP-EDITOR-OBJECT-01: right-click on empty Object Explorer space
+        // opens the world-root Add Object menu instead of camera navigation.
+        if (!pointerCapturedByGizmo) {
+            const MapEditorConfigData& ecfg = MapEditorConfig::instance().data();
+            const float panelX = screenWidth() - ecfg.outlinerWidth;
+            const float panelTop = ecfg.outlinerTop;
+            const float panelBottom = screenHeight() - ecfg.outlinerBottomPadding;
+            if (screenCursor.x >= panelX && screenCursor.x <= screenWidth() &&
+                screenCursor.y >= panelTop && screenCursor.y <= panelBottom) {
+                openWorldContextMenu();
                 mRightPrev = rightDown;
                 return;
             }
@@ -8188,6 +10611,38 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         }
     }
     if (leftDown && !mLeftPrev) {
+        if (mContextMenuOpen) {
+            const float viewW = screenWidth();
+            const float viewH = screenHeight();
+            const UIRect ctxRect = contextMenuScreenRect(
+                mContextMenuPos, viewW, viewH);
+            const UIRect subRect = addObjectMenuScreenRect(
+                mContextMenuPos, viewW, viewH);
+            const bool inside = screenPointInRect(ctxRect, screenCursor) ||
+                (mAddObjectMenuOpen && screenPointInRect(subRect, screenCursor));
+            if (!inside) {
+                const std::string targetId = mContextMenuTarget.id;
+                mContextMenuOpen = false;
+                mContextMenuRoot = false;
+                mAddObjectMenuOpen = false;
+                mAddObjectSearchFocused = false;
+                mAddObjectSearch.focused = false;
+                mAddObjectScroll.scrollY = 0.0f;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.context_menu.dismissed", targetId,
+                    "context popup closed on outside click", 0,
+                    nlohmann::json{{"target_id", targetId},
+                                   {"cause", "outside_click"},
+                                   {"cursor", {screenCursor.x, screenCursor.y}}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            // Popup owns the press; UI buttons consume it during render.
+            // World picking must not act through an open popup.
+            mLeftPrev = leftDown;
+            updateMapCursorState(window);
+            return;
+        }
         if (explorerMenu && !(screenCursor.x >= explorerMenuPos.x &&
             screenCursor.x <= explorerMenuPos.x + 150 &&
             screenCursor.y >= explorerMenuPos.y && screenCursor.y <= explorerMenuPos.y + 32))
@@ -8199,10 +10654,10 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             const auto& item = rows[(size_t)projectRow];
             const double now = glfwGetTime();
             if (item.expandable) {
-                explorerExpanded[item.key] = !explorerIsOpen(item.key);
+                setExplorerSectionOpen(item.key, !explorerIsOpen(item.key));
             } else if (item.kind == ProjectRowKind::Script) {
                 if (explorerLastScript == item.key && now - explorerLastClick < 0.4)
-                    openWorldProjectScript(explorerProject, item.key);
+                    openWorldProjectScript(explorerProjectId(), item.key);
                 explorerLastScript = item.key;
                 explorerLastClick = now;
             }
@@ -8297,6 +10752,57 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
         updateMapCursorState(window);
         return;
     }
+    // Pick the nearest visible rig part in the shared preview's local bounds.
+    // The animation gizmo has already had first chance to capture this press.
+    if (leftDown && !mLeftPrev && !pointerOverUi && mAnimationOpen &&
+        !sRigPicker.targetActor.empty()) {
+        Player* target = animationTargetPlayer();
+        glm::vec3 origin, direction;
+        if (target && rayFromCursor(origin, direction)) {
+            float nearest = std::numeric_limits<float>::max();
+            std::string selected;
+            const auto testParts = [&](const std::vector<PhysicalBodyPart>& parts) {
+                for (const PhysicalBodyPart& part : parts) {
+                    if (part.name.empty()) continue;
+                    const glm::vec3 lo = part.collider.localMin;
+                    const glm::vec3 hi = part.collider.localMax;
+                    if (glm::any(glm::lessThanEqual(hi, lo))) continue;
+                    const glm::mat4 inverse = glm::inverse(part.worldTransform);
+                    const glm::vec3 o = glm::vec3(inverse * glm::vec4(origin, 1));
+                    const glm::vec3 d = glm::vec3(inverse * glm::vec4(direction, 0));
+                    float enter = 0.0f, leave = nearest;
+                    for (int axis = 0; axis < 3 && enter <= leave; ++axis) {
+                        if (std::abs(d[axis]) < 0.000001f) {
+                            if (o[axis] < lo[axis] || o[axis] > hi[axis])
+                                leave = -1.0f;
+                            continue;
+                        }
+                        float a = (lo[axis] - o[axis]) / d[axis];
+                        float b = (hi[axis] - o[axis]) / d[axis];
+                        if (a > b) std::swap(a, b);
+                        enter = std::max(enter, a);
+                        leave = std::min(leave, b);
+                    }
+                    if (enter <= leave && enter < nearest) {
+                        nearest = enter;
+                        selected = playerBodyPartBaseName(part.name);
+                    }
+                }
+            };
+            testParts(target->physicalBody.parts);
+            testParts(target->physicalBody.extraParts);
+            if (!selected.empty() && animationSelectPart(selected)) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Important,
+                    "anim.editor.rig.part.selected", sRigPicker.targetActor,
+                    "animation part selected in viewport", 0,
+                    {{"actor_id", sRigPicker.targetActor}, {"part", selected},
+                     {"source", "viewport"}}, __FILE__, __LINE__, __FUNCTION__);
+                mLeftPrev = true;
+                return;
+            }
+        }
+    }
     const glm::vec2 cursorNow = screenCursor;
     const bool shiftNow = InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
                           InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT);
@@ -8366,6 +10872,52 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             else action = 5;
         }
 
+        // R-MAP-EDITOR-SELECTION-01: repeated clicks on the same cursor point
+        // cycle through overlapping objects from nearest to farthest.
+        static glm::vec2 sCycleCursor{-9999.0f, -9999.0f};
+        static std::string sCycleId;
+        static int sCycleIndex = 0;
+        bool cycledCandidate = false;
+        const bool sameCycleCursor = !sCycleId.empty() &&
+            glm::length(cursorNow - sCycleCursor) <= 4.0f;
+        const bool repeatedCycleClick = objectHit && sameCycleCursor &&
+            action != 3 && !shiftNow && !altNow;
+        if (objectHit && (action == 4 || repeatedCycleClick)) {
+            const bool samePick = hit.id == sCycleId && sameCycleCursor;
+            std::vector<EditorObjectRef> candidates;
+            std::vector<float> candidateDistances;
+            if (pickAllAtCursor(candidates, candidateDistances) &&
+                candidates.size() > 1) {
+                if (samePick || repeatedCycleClick) {
+                    sCycleIndex = (sCycleIndex + 1) % (int)candidates.size();
+                } else {
+                    sCycleIndex = 0;
+                    for (int i = 0; i < (int)candidates.size(); ++i)
+                        if (candidates[(size_t)i].id == hit.id) {
+                            sCycleIndex = i;
+                            break;
+                        }
+                }
+                hit = candidates[(size_t)sCycleIndex];
+                distance = candidateDistances[(size_t)sCycleIndex];
+                cycledCandidate = repeatedCycleClick;
+            }
+            sCycleId = hit.id;
+            sCycleCursor = cursorNow;
+        } else if (objectHit) {
+            sCycleId = hit.id;
+            sCycleCursor = cursorNow;
+            std::vector<EditorObjectRef> candidates;
+            std::vector<float> candidateDistances;
+            sCycleIndex = 0;
+            if (pickAllAtCursor(candidates, candidateDistances))
+                for (int i = 0; i < (int)candidates.size(); ++i)
+                    if (candidates[(size_t)i].id == hit.id) {
+                        sCycleIndex = i;
+                        break;
+                    }
+        }
+
         const char* chosenAction = "box_select";
         if (action == 3) {
             if (mMapTool != MapEditorTool::Select && axis >= 0) {
@@ -8399,6 +10951,18 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             } else if (model) {
                 selectModelMembers(*model, false);
                 chosenAction = "select_model";
+            } else if (cycledCandidate) {
+                selectOnly(hit);
+                chosenAction = "cycle_object";
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.pick.cycled", hit.id,
+                    "repeated click cycled to overlapping object", 0,
+                    nlohmann::json{{"kind", kindName(hit.kind)},
+                                   {"id", hit.id},
+                                   {"distance", distance},
+                                   {"selection_count", mSelection.size()},
+                                   {"cursor", {cursorNow.x, cursorNow.y}}});
             } else if (!isSelected(hit)) {
                 selectOnly(hit);
                 chosenAction = "select_object";
@@ -8804,6 +11368,11 @@ void MapEditor::handleEscape()
     mEscapeHandledFrame = escapeFrame;
     if (mContextMenuOpen) {
         mContextMenuOpen = false;
+        mContextMenuRoot = false;
+        mAddObjectMenuOpen = false;
+        mAddObjectSearchFocused = false;
+        mAddObjectSearch.focused = false;
+        mAddObjectScroll.scrollY = 0.0f;
         return;
     }
     if (mDrag.mode != DragMode::None) {
@@ -8822,7 +11391,9 @@ void MapEditor::handleEscape()
 bool MapEditor::save(bool writeBackup)
 {
     const auto started = std::chrono::steady_clock::now();
+    MapEditorPropertyOverlay::prepareSerialization();
     const bool ok = MapConfigRegistry::instance().save(writeBackup);
+    MapEditorPropertyOverlay::finishSerialization();
     if (ok) {
         const std::string projectId = currentWorldProjectId();
         if (!projectId.empty()) {
@@ -8830,8 +11401,8 @@ bool MapEditor::save(bool writeBackup)
             std::string error;
             if (!MimitaWorldProject::WorldProjectStore::instance().saveVersion(
                     projectId, "local",
-                    MapConfigRegistry::instance().toJsonString(), "", &version,
-                    &error)) {
+                    MapEditorPropertyOverlay::serializeAuthoredMapJson(), "",
+                    &version, &error)) {
                 notify("saved working map but version failed: " + error);
             } else {
                 StructuredLogger::instance().writeEvent(
@@ -8878,6 +11449,7 @@ bool MapEditor::reload()
         ? registry.load(mapId())
         : registry.loadFromFile(projectId, currentWorldProjectMapPath());
     if (ok) {
+        MapEditorPropertyOverlay::resetOverlay();
         mUndo.clear();
         mRedo.clear();
         mUndoLabels.clear();
@@ -8920,7 +11492,7 @@ static std::string creationModeIdForWorkingMap(const std::string& workingMapPath
     }
 }
 
-bool MapEditor::playTest()
+bool MapEditor::playTest(bool publicHost)
 {
     if (!mActive) {
         notify("enter the map editor before Play Test");
@@ -8964,7 +11536,11 @@ bool MapEditor::playTest()
     setFreezeWorld(false);
 
     MimitaNet::ServerLaunchSettings settings;
-    settings.startLocalServer = true;
+    // R-CREATION-HOST-01: public hosting uses the existing room registration policy.
+    settings.startLocalServer = !publicHost;
+    settings.serverName = projectId;
+    settings.hostPlayerName = THE_PLAYER.username;
+    settings.autoMapRotation = false;
     settings.mapName = projectId;
     settings.resolvedMapPath = base;
     settings.gameMode = creationModeIdForWorkingMap(working, "sandbox");
@@ -8997,6 +11573,21 @@ bool MapEditor::playTest()
             started = MimitaNet::mpInit(
                 MP_CONTEXT,
                 "127.0.0.1:" + std::to_string(playtestPort), name);
+            if (started && listen && !listen->serverCode.empty()) {
+                // Creation-host sessions start the listen server in this
+                // process; mirror the room code into the shared HUD context
+                // just like the dedicated-server room-code handoff.
+                MP_CONTEXT.currentRoomCode = listen->serverCode;
+                MP_CONTEXT.serverName = settings.serverName;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "network.room-code.hud-source-updated", listen->serverCode,
+                    "creation host room code became available to the gameplay HUD", 0,
+                    {{"room_code", listen->serverCode},
+                     {"public_host", publicHost},
+                     {"source", "creation_host"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
         }
     }
     if (!started) {
@@ -9025,12 +11616,19 @@ bool MapEditor::playTest()
         {{"project_id", projectId}, {"map_id", projectId},
          {"project_revision", revision}, {"working_path", working},
          {"base_map_path", base}, {"mode_id", settings.gameMode},
-         {"playtest_port", playtestPort},
+         {"playtest_port", playtestPort}, {"public_host", publicHost},
+         {"room_code", listen ? listen->serverCode : std::string()},
          {"run_id", StructuredLogger::instance().runId()},
          {"pid", static_cast<long long>(_getpid())},
          {"editor_active", false}, {"gameplay_active", true}},
         __FILE__, __LINE__, __FUNCTION__);
-    notify("play test started project=" + projectId);
+    if (publicHost && listen) {
+        const std::string message = "Public server started. Room code: " + listen->serverCode;
+        Terminal::instance().addLog("[CREATION HOST] " + message);
+        notify(message);
+    } else {
+        notify("play test started project=" + projectId);
+    }
     return true;
 }
 
@@ -9051,6 +11649,8 @@ bool MapEditor::returnFromPlayTest(bool reactivateEditor)
     MimitaNet::mpShutdown(MP_CONTEXT);
     if (MimitaNet::ListenServerState* listen = getListenServerState())
         MimitaNet::stopListenServer(*listen);
+    MP_CONTEXT.currentRoomCode.clear();
+    MP_CONTEXT.serverName.clear();
     MimitaEditor::authoredPhysicsPreviewActive() = false;
 
     const bool configOk = MapConfigRegistry::instance().loadFromFile(
@@ -9354,6 +11954,173 @@ std::string MapEditor::addMonsterVolume(const std::string& monsterPool)
     return created;
 }
 
+std::string MapEditor::addAuthoredActor(const std::string& presetId)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::string resolvedPreset = presetId;
+    if (resolvedPreset.empty()) {
+        for (const NpcPreset& preset : registry.npcPresets()) {
+            if (!preset.enabled) continue;
+            resolvedPreset = preset.id;
+            break;
+        }
+    }
+    pushUndo("add actor");
+    const glm::vec3 position = THE_CAMERA.pos + THE_CAMERA.front * 8.0f;
+    const std::string created = registry.createAuthoredActor(
+        resolvedPreset, position, 0.0f);
+    if (created.empty()) {
+        notify("add actor failed");
+        return {};
+    }
+    registry.markChanged();
+    selectOnly({EditorObjectKind::AuthoredActor, created});
+    notify("added authored actor " + created +
+           (resolvedPreset.empty() ? std::string() : " preset=" + resolvedPreset));
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.authored.added", created,
+        "authored actor placement created in the project map", 0,
+        nlohmann::json{{"map", mapId()}, {"actor_id", created},
+                       {"preset_id", resolvedPreset},
+                       {"position", {position.x, position.y, position.z}},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return created;
+}
+
+bool MapEditor::setSelectedAuthoredActorField(const std::string& field,
+                                              const std::string& value)
+{
+    if (mSelection.empty() ||
+        mSelection.front().kind != EditorObjectKind::AuthoredActor) {
+        notify("select an authored actor first");
+        return false;
+    }
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const AuthoredActor* current =
+        registry.findAuthoredActor(mSelection.front().id);
+    if (!current) return false;
+    AuthoredActor next = *current;
+    std::string beforeValue;
+    if (field == "preset") {
+        if (!value.empty()) {
+            bool found = false;
+            for (const NpcPreset& preset : registry.npcPresets())
+                if (preset.id == value) { found = true; break; }
+            if (!found) {
+                notify("npc preset not found: " + value);
+                return false;
+            }
+        }
+        beforeValue = current->presetId;
+        next.presetId = value;
+    } else if (field == "behavior") {
+        if (!value.empty() && !BehaviorProfileRegistry::instance().get(value)) {
+            notify("behavior profile not found: " + value);
+            return false;
+        }
+        beforeValue = current->behaviorProfile;
+        next.behaviorProfile = value;
+    } else if (field == "avatar") {
+        if (!value.empty()) {
+            const std::vector<std::string> avatars =
+                AvatarSystem::instance().listAvatars();
+            if (std::find(avatars.begin(), avatars.end(), value) == avatars.end()) {
+                notify("avatar not found: " + value);
+                return false;
+            }
+        }
+        beforeValue = current->avatar;
+        next.avatar = value;
+    } else if (field == "enabled") {
+        beforeValue = current->enabled ? "1" : "0";
+        next.enabled = value == "1" || value == "true" || value == "on";
+    } else {
+        notify("unknown actor field: " + field);
+        return false;
+    }
+    const std::string afterValue = field == "preset" ? next.presetId :
+        field == "behavior" ? next.behaviorProfile :
+        field == "avatar" ? next.avatar : (next.enabled ? "1" : "0");
+    if (beforeValue == afterValue) return true;
+    pushUndo("edit actor " + field);
+    *registry.findAuthoredActorMutable(mSelection.front().id) = next;
+    registry.markChanged();
+    const NpcPreset* preset = nullptr;
+    if (!next.presetId.empty()) {
+        for (const NpcPreset& candidate : registry.npcPresets()) {
+            if (candidate.id != next.presetId) continue;
+            preset = &candidate;
+            break;
+        }
+    }
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.field.changed", mSelection.front().id,
+        "authored actor inspector field changed", 0,
+        nlohmann::json{{"map", mapId()}, {"actor_id", mSelection.front().id},
+                       {"field", field}, {"before", beforeValue},
+                       {"after", afterValue},
+                       {"preset_id", next.presetId},
+                       {"behavior_profile", next.behaviorProfile},
+                       {"avatar", next.avatar},
+                       {"preset_role", preset ? preset->roleId : std::string()},
+                       {"preset_movement",
+                        preset ? preset->movementProfile : std::string()},
+                       {"preset_appearance",
+                        preset ? preset->appearance : std::string()},
+                       {"preset_animation",
+                        preset ? preset->animation : std::string()},
+                       {"enabled", next.enabled},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("actor " + field + " = " + afterValue);
+    syncPropertyPositionFields();
+    return true;
+}
+
+bool MapEditor::cycleSelectedAuthoredActorField(const std::string& field)
+{
+    if (mSelection.empty() ||
+        mSelection.front().kind != EditorObjectKind::AuthoredActor) {
+        notify("select an authored actor first");
+        return false;
+    }
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const AuthoredActor* actor =
+        registry.findAuthoredActor(mSelection.front().id);
+    if (!actor) return false;
+    if (field == "enabled")
+        return setSelectedAuthoredActorField(field, actor->enabled ? "0" : "1");
+    std::vector<std::string> choices{""};
+    std::string current;
+    if (field == "preset") {
+        for (const NpcPreset& preset : registry.npcPresets())
+            if (preset.enabled) choices.push_back(preset.id);
+        current = actor->presetId;
+    } else if (field == "behavior") {
+        for (const BehaviorProfileDefinition& profile :
+             BehaviorProfileRegistry::instance().all())
+            choices.push_back(profile.id);
+        current = actor->behaviorProfile;
+    } else if (field == "avatar") {
+        std::vector<std::string> avatars = AvatarSystem::instance().listAvatars();
+        std::sort(avatars.begin(), avatars.end());
+        avatars.erase(std::unique(avatars.begin(), avatars.end()), avatars.end());
+        for (const std::string& avatar : avatars)
+            if (!avatar.empty()) choices.push_back(avatar);
+        current = actor->avatar;
+    } else {
+        notify("unknown actor field: " + field);
+        return false;
+    }
+    auto it = std::find(choices.begin(), choices.end(), current);
+    if (it == choices.end() || std::next(it) == choices.end())
+        return setSelectedAuthoredActorField(field, choices.front());
+    return setSelectedAuthoredActorField(field, *std::next(it));
+}
+
 std::string MapEditor::addChunk(const std::string& id)
 {
     return addChunkWithFootprint(id, glm::vec3(10.0f, 10.0f, 4.0f));
@@ -9555,7 +12322,13 @@ std::string MapEditor::addChunkSpawn(const std::string& allowedActors)
 void MapEditor::openContextMenu(const EditorObjectRef& target)
 {
     mContextMenuTarget = target;
+    mContextMenuRoot = false;
     mContextMenuOpen = true;
+    mAddObjectMenuOpen = false;
+    mAddObjectHoverTicks = 0;
+    mAddObjectHoverActive = false;
+    mAddObjectSearchFocused = false;
+    mAddObjectScroll.scrollY = 0.0f;
     mContextMenuPos = cursorScreen(nullptr, mMouseX, mMouseY);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
@@ -9565,11 +12338,31 @@ void MapEditor::openContextMenu(const EditorObjectRef& target)
         __FILE__, __LINE__, __func__);
 }
 
+void MapEditor::openWorldContextMenu()
+{
+    mContextMenuTarget = {EditorObjectKind::Entity, ""};
+    mContextMenuRoot = true;
+    mContextMenuOpen = true;
+    mAddObjectMenuOpen = false;
+    mAddObjectHoverTicks = 0;
+    mAddObjectHoverActive = false;
+    mAddObjectSearchFocused = false;
+    mAddObjectScroll.scrollY = 0.0f;
+    mContextMenuPos = cursorScreen(nullptr, mMouseX, mMouseY);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.context_menu", "world", "world-root context menu opened", 0,
+        {{"kind", "world"}, {"id", ""},
+         {"cursor", {mContextMenuPos.x, mContextMenuPos.y}}},
+        __FILE__, __LINE__, __func__);
+}
+
 static std::string normalizeChildType(const std::string& raw)
 {
     std::string lower = raw;
     std::transform(lower.begin(), lower.end(), lower.begin(),
         [](unsigned char c) { return (char)std::tolower(c); });
+    if (lower == "propertytrack" || lower == "property_track") return "PropertyTrack";
     if (lower == "attachment") return "Attachment";
     if (lower == "rope") return "Rope";
     if (lower == "spring") return "Spring";
@@ -9580,6 +12373,8 @@ static std::string normalizeChildType(const std::string& raw)
     if (lower == "frame") return "Frame";
     if (lower == "label") return "Label";
     if (lower == "button") return "Button";
+    if (lower == "cosmeticeffect" || lower == "cosmetic_effect" ||
+        lower == "effect") return "CosmeticEffect";
     if (lower == "script") return "Script";
     if (lower == "tag") return "Tag";
     if (lower == "boolvalue" || lower == "bool") return "BoolValue";
@@ -9607,6 +12402,26 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
         return {};
     }
     bool parentFound = parentKind == "block" && registry.findBlock(parentId) != nullptr;
+    if (!parentFound && registry.findEntity(parentId) != nullptr)
+        parentFound = true;
+    if (!parentFound && registry.findAuthoredActor(parentId) != nullptr)
+        parentFound = true;
+    if (!parentFound && registry.findVehicle(parentId) != nullptr)
+        parentFound = true;
+    if (!parentFound && registry.findGLBObjectOverride(parentId) != nullptr)
+        parentFound = true;
+    if (!parentFound && parentKind == "chunk_part") {
+        const std::size_t slash = parentId.find('/');
+        if (slash != std::string::npos) {
+            const std::string chunkId = parentId.substr(0, slash);
+            const std::string partId = parentId.substr(slash + 1);
+            for (const AuthoredChunk& chunk : registry.chunks()) {
+                if (chunk.id != chunkId) continue;
+                for (const ChunkPart& part : chunk.parts)
+                    if (part.id == partId) parentFound = true;
+            }
+        }
+    }
     if (!parentFound)
         for (const MapAttachment& candidate : registry.attachments())
             if (candidate.id == parentId) { parentFound = true; break; }
@@ -9617,7 +12432,11 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
     std::string id = requestedId;
     const auto idExists = [&](const std::string& candidate) {
         if (candidate.empty() || registry.findBlock(candidate) ||
-            registry.findRope(candidate)) return true;
+            registry.findRope(candidate) || registry.findEntity(candidate) ||
+            registry.findVehicle(candidate) || registry.findObjectGroup(candidate) ||
+            registry.findPayloadRoutePoint(candidate) ||
+            registry.findSite(candidate))
+            return true;
         for (const MapAttachment& attachment : registry.attachments())
             if (attachment.id == candidate) return true;
         return false;
@@ -9625,8 +12444,8 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
     if (id.empty()) {
         const std::string prefix = normalizedType == "Attachment"
             ? "attachment" : std::string("child");
-        int suffix = 1;
-        do { id = prefix + std::to_string(suffix++); } while (idExists(id));
+        id = registry.uniqueId(prefix);
+        while (idExists(id)) id = registry.uniqueId(prefix);
     } else if (idExists(id)) {
         error = "duplicate_id";
         return {};
@@ -9691,10 +12510,37 @@ bool MapEditor::reparentAuthoredChild(const std::string& id,
         for (const MapAttachment& attachment : registry.attachments())
             if (attachment.id == parentId) { parentExists = true; break; }
     if (!parentExists) { error = "parent_not_found"; return false; }
+    // R-MAP-EDITOR-OBJECT-01: preserve the child's world position across a
+    // parent change by rebasing localPosition against the new parent world.
+    const glm::vec3 childWorld = attachmentWorldPosition(*child);
+    glm::vec3 parentWorld(0.0f);
+    if (parentKind == "block") {
+        if (const AuthoredBlock* parent = registry.findBlock(parentId))
+            parentWorld = parent->position;
+    } else if (parentKind == "attachment") {
+        for (const MapAttachment& candidate : registry.attachments())
+            if (candidate.id == parentId) {
+                parentWorld = attachmentWorldPosition(candidate);
+                break;
+            }
+    }
     pushUndo("reparent " + id);
     child->parentKind = parentKind;
     child->parentId = parentId;
+    child->localPosition = childWorld - parentWorld;
     registry.markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.object.reparented", id, "authored child reparented preserving world position",
+        0,
+        nlohmann::json{{"map", mapId()}, {"id", id},
+                       {"old_world_position", {childWorld.x, childWorld.y, childWorld.z}},
+                       {"parent_kind", parentKind}, {"parent_id", parentId},
+                       {"local_position", {child->localPosition.x,
+                                           child->localPosition.y,
+                                           child->localPosition.z}},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
     return true;
 }
 
@@ -9703,10 +12549,22 @@ bool MapEditor::unparentAuthoredChild(const std::string& id, std::string& error)
     MapConfigRegistry& registry = MapConfigRegistry::instance();
     for (MapAttachment& attachment : registry.attachmentsMutable()) {
         if (attachment.id != id) continue;
+        const glm::vec3 world = attachmentWorldPosition(attachment);
         pushUndo("unparent " + id);
         attachment.parentKind = "world";
         attachment.parentId.clear();
+        attachment.localPosition = world;
         registry.markChanged();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.object.reparented", id,
+            "authored child unparented preserving world position", 0,
+            nlohmann::json{{"map", mapId()}, {"id", id},
+                           {"parent_kind", "world"}, {"parent_id", ""},
+                           {"world_position", {world.x, world.y, world.z}},
+                           {"local_position", {world.x, world.y, world.z}},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
         return true;
     }
     error = "child_not_found";
@@ -9942,25 +12800,57 @@ bool MapEditor::removeAttachmentForSelection()
 {
     if (mSelection.empty()) return false;
     const EditorObjectRef ref = mSelection.front();
-    auto& attachments = MapConfigRegistry::instance().attachmentsMutable();
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::vector<std::string> removeIds{ref.id};
+    for (std::size_t i = 0; i < removeIds.size(); ++i) {
+        for (const MapAttachment& attachment : registry.attachments())
+            if (attachment.parentKind == "attachment" &&
+                attachment.parentId == removeIds[i] &&
+                std::find(removeIds.begin(), removeIds.end(), attachment.id) ==
+                    removeIds.end())
+                removeIds.push_back(attachment.id);
+    }
+    size_t removable = 0;
+    for (const MapAttachment& attachment : registry.attachments())
+        if (std::find(removeIds.begin(), removeIds.end(), attachment.id) !=
+            removeIds.end())
+            ++removable;
+    if (removable == 0) return false;
+    pushUndo("remove attachment " + ref.id);
+    auto& attachments = registry.attachmentsMutable();
     const size_t before = attachments.size();
     attachments.erase(
         std::remove_if(attachments.begin(), attachments.end(),
                        [&](const MapAttachment& attachment) {
                            return attachment.parentId == ref.id ||
-                                  attachment.childId == ref.id;
+                                  attachment.childId == ref.id ||
+                                  std::find(removeIds.begin(), removeIds.end(),
+                                            attachment.id) != removeIds.end();
                        }),
         attachments.end());
+    // Remove ropes that referenced any removed attachment endpoint.
+    auto& ropes = registry.ropesMutable();
+    ropes.erase(std::remove_if(ropes.begin(), ropes.end(),
+        [&](const AuthoredRope& rope) {
+            return std::find(removeIds.begin(), removeIds.end(), rope.from) !=
+                       removeIds.end() ||
+                   std::find(removeIds.begin(), removeIds.end(), rope.to) !=
+                       removeIds.end();
+        }), ropes.end());
     const bool changed = attachments.size() != before;
     if (changed) {
-        MapConfigRegistry::instance().markChanged();
+        registry.markChanged();
+        for (const std::string& id : removeIds)
+            registry.pruneObjectGroupMembers("attachment", id);
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Important,
             "map-editor.attachment.removed", ref.id,
             "attachment removed through context menu", 0,
-            {{"object", ref.id}, {"removed", before - attachments.size()}},
+            {{"object", ref.id}, {"removed", before - attachments.size()},
+             {"removed_ids", removeIds}},
             __FILE__, __LINE__, __func__);
         notify("removed attachment");
+        rebuildGeometry();
     }
     return changed;
 }
@@ -11001,6 +13891,7 @@ bool MapEditor::routeStartToCartOrigin()
 void MapEditor::renderWorld(Camera& camera)
 {
     if (!mActive) return;
+    EntityVisibility::setActiveDrawCategory(EntityVisibility::Category::MapObjects);
 
     // In-world animation preview actor: the avatar editor's preview player is
     // otherwise rendered only in the avatar-creator screen. While the animation
@@ -11010,11 +13901,48 @@ void MapEditor::renderWorld(Camera& camera)
         MenuAvatarPreview& preview = MenuAvatarPreview::instance();
         preview.update(1.0f / 60.0f, camera.front);
         if (Player* actor = avatarEditorPreviewPlayer()) {
-            const std::string avatar = AvatarSystem::instance().currentName();
-            if (!avatar.empty() && actor->avatarName() != avatar &&
-                AvatarSystem::instance().applyAvatarToPlayer(*actor, avatar)) {
-                actor->setAvatarName(avatar);
+            const AuthoredActor* placed = sRigPicker.targetActor.empty() ? nullptr :
+                MapConfigRegistry::instance().findAuthoredActor(sRigPicker.targetActor);
+            const std::string avatar = placed ? placedRigAvatar(*placed) :
+                (sRigPicker.targetActor.empty() ? AvatarSystem::instance().currentName()
+                                                : std::string());
+            static std::string lastAttemptAvatar;
+            static double nextAttempt = 0.0;
+            if (lastAttemptAvatar != avatar) {
+                lastAttemptAvatar = avatar;
+                nextAttempt = 0.0;
             }
+            if (!avatar.empty() && actor->avatarName() != avatar &&
+                glfwGetTime() >= nextAttempt) {
+                if (AvatarSystem::instance().applyAvatarToPlayer(*actor, avatar))
+                    actor->setAvatarName(avatar);
+                nextAttempt = glfwGetTime() + 0.25;
+            }
+            if (placed && actor->modelLoaded && actor->avatarName() == avatar) {
+                if (!sRigPicker.targetReady || sRigPicker.targetAvatar != avatar) {
+                    sRigPicker.targetReady = true;
+                    sRigPicker.targetAvatar = avatar;
+                    const auto clips = animationClipIds();
+                    if (std::find(clips.begin(), clips.end(), mAnimationClip) == clips.end())
+                        mAnimationClip = clips.empty() ? std::string() : clips.front();
+                    // A resident draft can survive a DLL swap. Keep its edits
+                    // when it still belongs to the same avatar and clip.
+                    if (!mAnimationEdit || !mAnimationEdit->loaded ||
+                        mAnimationEdit->draft.avatar != avatar ||
+                        mAnimationEdit->draft.clip != mAnimationClip)
+                        refreshAnimationDraft();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Animation, StructuredLevel::Important,
+                        "anim.editor.rig.target.ready", placed->id,
+                        "placed rig ready for animation editing", 0,
+                        {{"actor_id", placed->id}, {"avatar", avatar}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                actor->pos = placed->position;
+                actor->yaw = placed->yaw;
+                actor->username = placed->name.empty() ? placed->id : placed->name;
+                renderNetworkPlayer(*actor, camera, 0, false, -1, -1);
+            } else if (sRigPicker.targetActor.empty()) {
             glm::vec3 forward = camera.front;
             forward.z = 0.0f;
             if (glm::length(forward) > 0.001f)
@@ -11023,6 +13951,7 @@ void MapEditor::renderWorld(Camera& camera)
             pos.z = camera.pos.z - 1.4f;
             actor->pos = pos;
             renderNetworkPlayer(*actor, camera, 0, false, -1, -1);
+            }
             static std::uint64_t lastPreviewEventMs = 0;
             const std::uint64_t nowMs = static_cast<std::uint64_t>(
                 std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -11035,9 +13964,131 @@ void MapEditor::renderWorld(Camera& camera)
                     "anim.editor.preview.actor", "avatar_preview",
                     "in-world animation preview actor rendered", 0,
                     {{"actor", actor->username}, {"avatar", actor->avatarName()},
-                     {"position", {pos.x, pos.y, pos.z}},
+                     {"position", {actor->pos.x, actor->pos.y, actor->pos.z}},
                      {"clip", mAnimationClip},
-                     {"target", "avatar_preview"}});
+                     {"target", sRigPicker.targetActor.empty()
+                         ? "avatar_preview" : sRigPicker.targetActor}});
+            }
+        }
+    }
+
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: selected authored actor preview body.
+    // Reuse the shared preview player and per-avatar AvatarSystem path so the
+    // editor shows the actor's resolved body/avatar/cosmetics without creating
+    // a runtime NPC or writing transient state into map.json. The animation
+    // preview owns the same preview player while targeting the avatar preview.
+    if (!(mAnimationOpen && mAnimationTargetPreview) &&
+        mSelection.size() == 1 &&
+        mSelection.front().kind == EditorObjectKind::AuthoredActor) {
+        MapConfigRegistry& registry = MapConfigRegistry::instance();
+        const AuthoredActor* actor =
+            registry.findAuthoredActor(mSelection.front().id);
+        if (actor && actor->enabled) {
+            const NpcPreset* preset = nullptr;
+            if (!actor->presetId.empty()) {
+                for (const NpcPreset& candidate : registry.npcPresets()) {
+                    if (candidate.id != actor->presetId) continue;
+                    preset = &candidate;
+                    break;
+                }
+            }
+            std::string avatar = actor->avatar;
+            if (avatar.empty() && preset) avatar = preset->appearance;
+            if (avatar.empty()) avatar = AvatarSystem::instance().currentName();
+            MenuAvatarPreview& preview = MenuAvatarPreview::instance();
+            preview.update(1.0f / 60.0f, camera.front);
+            if (Player* body = avatarEditorPreviewPlayer()) {
+                static std::string sPreviewActor;
+                static std::string sPreviewAvatar;
+                static double sPreviewNextAttempt = 0.0;
+                static bool sPreviewLastFailed = false;
+                if (sPreviewActor != actor->id || sPreviewAvatar != avatar) {
+                    sPreviewActor = actor->id;
+                    sPreviewAvatar = avatar;
+                    sPreviewNextAttempt = 0.0;
+                    sPreviewLastFailed = false;
+                }
+                bool avatarReady = !avatar.empty() &&
+                    body->avatarName() == avatar;
+                const double nowSec = glfwGetTime();
+                if (!avatar.empty() && !avatarReady &&
+                    nowSec >= sPreviewNextAttempt) {
+                    if (AvatarSystem::instance().isAvatarLoadPending(avatar)) {
+                        // Shared AvatarSystem loads new avatars asynchronously;
+                        // poll at a bounded cadence instead of treating the
+                        // first queued load as a failure.
+                        sPreviewNextAttempt = nowSec + 0.25;
+                    } else {
+                        const bool applied = AvatarSystem::instance()
+                            .applyAvatarToPlayer(*body, avatar);
+                        if (applied) {
+                            avatarReady = true;
+                            sPreviewLastFailed = false;
+                        } else if (AvatarSystem::instance()
+                                       .isAvatarLoadPending(avatar)) {
+                            sPreviewNextAttempt = nowSec + 0.25;
+                            sPreviewLastFailed = false;
+                        } else {
+                            sPreviewLastFailed = true;
+                            sPreviewNextAttempt = nowSec + 2.0;
+                        }
+                    }
+                }
+                if (avatarReady) {
+                    body->pos = actor->position;
+                    body->yaw = actor->yaw;
+                    body->username = actor->name.empty()
+                        ? actor->id : actor->name;
+                    renderNetworkPlayer(*body, camera, 0, false, -1, -1);
+                    static std::uint64_t lastAuthoredPreviewMs = 0;
+                    const std::uint64_t nowMs = static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count());
+                    if (nowMs - lastAuthoredPreviewMs >= 1000) {
+                        lastAuthoredPreviewMs = nowMs;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World, StructuredLevel::Important,
+                            "map-editor.actor.preview.rendered", actor->id,
+                            "selected authored actor body rendered in world preview", 0,
+                            nlohmann::json{
+                                {"actor_id", actor->id},
+                                {"preset_id", preset ? preset->id
+                                                     : actor->presetId},
+                                {"avatar", body->avatarName()},
+                                {"cosmetic_count", body->getCosmetics().size()},
+                                {"position", {actor->position.x,
+                                              actor->position.y,
+                                              actor->position.z}},
+                                {"yaw", actor->yaw},
+                                {"model_loaded", body->modelLoaded},
+                                {"part_count", body->physicalBody.parts.size()},
+                                {"animation", preset ? preset->animation
+                                                     : std::string()},
+                                {"source", "map_editor_preview"}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                } else if (!avatar.empty() && sPreviewLastFailed) {
+                    static std::uint64_t lastFailedPreviewMs = 0;
+                    const std::uint64_t nowMs = static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count());
+                    if (nowMs - lastFailedPreviewMs >= 1000) {
+                        lastFailedPreviewMs = nowMs;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World, StructuredLevel::Important,
+                            "map-editor.actor.preview.failed", actor->id,
+                            "authored actor preview avatar could not be applied", 0,
+                            nlohmann::json{{"actor_id", actor->id},
+                                           {"avatar", avatar},
+                                           {"preset_id",
+                                            preset ? preset->id
+                                                   : actor->presetId},
+                                           {"source", "map_editor_preview"}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
             }
         }
     }
@@ -11132,6 +14183,25 @@ void MapEditor::renderWorld(Camera& camera)
         color.a *= alpha;
         return color;
     };
+    auto fadeMapOverlay = [&](bool selected, const glm::vec3& position,
+                              glm::vec4 color) {
+        return EntityVisibility::applyFade(
+            EntityVisibility::Category::MapObjects, selected,
+            glm::length(position - camera.pos), color);
+    };
+
+    // R-OVERLAY-VISIBILITY-01: large objects can surround the camera even
+    // when their center is beyond the fade range. Sample their bounds.
+    auto fadeMapBounds = [&](bool selected, const glm::vec3& center,
+                             const glm::vec3& size, const glm::vec3& rotation,
+                             glm::vec4 color) {
+        const glm::quat q = MimitaEditor::eulerXyzDegreesToQuat(rotation);
+        const glm::vec3 local = glm::conjugate(q) * (camera.pos - center);
+        const glm::vec3 half = glm::abs(size) * 0.5f;
+        const glm::vec3 nearest = glm::clamp(local, -half, half);
+        return EntityVisibility::applyFade(EntityVisibility::Category::MapObjects,
+            selected, glm::length(local - nearest), color);
+    };
 
     if (mGridVisible) {
         const float spacing = std::max(0.001f,
@@ -11148,9 +14218,9 @@ void MapEditor::renderWorld(Camera& camera)
             const float offset = (float)i * spacing;
             const glm::vec4 color = (i == 0) ? glm::vec4(0.9f, 0.92f, 1.0f, 0.6f)
                                    : (i % majorEvery == 0) ? major : minor;
-            DebugVis::drawLine(camera, {origin.x + offset, origin.y - reach, z},
+            drawEditorLine(camera, {origin.x + offset, origin.y - reach, z},
                                {origin.x + offset, origin.y + reach, z}, color);
-            DebugVis::drawLine(camera, {origin.x - reach, origin.y + offset, z},
+            drawEditorLine(camera, {origin.x - reach, origin.y + offset, z},
                                {origin.x + reach, origin.y + offset, z}, color);
         }
     }
@@ -11167,8 +14237,9 @@ void MapEditor::renderWorld(Camera& camera)
                                  0.08f, 0.5f);
         DebugVis::drawOverlayFilledSphere(
             camera, point, markerRadius,
-            selectedPoint ? glm::vec4(0.45f, 1.0f, 0.55f, 1.0f)
-                          : glm::vec4(0.15f, 0.85f, 0.30f, 0.95f));
+            fadeMapOverlay(selectedPoint, point,
+                selectedPoint ? glm::vec4(0.45f, 1.0f, 0.55f, 1.0f)
+                              : glm::vec4(0.15f, 0.85f, 0.30f, 0.95f)));
     }
     for (const AuthoredRope& rope : config.ropes) {
         glm::vec3 fromPos(0.0f), toPos(0.0f);
@@ -11195,11 +14266,15 @@ void MapEditor::renderWorld(Camera& camera)
                 haveTo = true;
             }
         }
-        if (haveFrom && haveTo)
-            DebugVis::drawLine(camera, fromPos, toPos,
-                               isSelected({EditorObjectKind::Rope, rope.id})
-                                   ? glm::vec4(1.0f, 0.9f, 0.3f, 1.0f)
-                                   : glm::vec4(0.9f, 0.75f, 0.25f, 0.8f));
+        if (haveFrom && haveTo) {
+            const bool ropeSelected =
+                isSelected({EditorObjectKind::Rope, rope.id});
+            drawEditorLine(camera, fromPos, toPos,
+                               fadeMapOverlay(ropeSelected, fromPos,
+                                   ropeSelected
+                                       ? glm::vec4(1.0f, 0.9f, 0.3f, 1.0f)
+                                       : glm::vec4(0.9f, 0.75f, 0.25f, 0.8f)));
+        }
     }
 
     // Animation part-local gizmo handles. The selected part's three local axes
@@ -11210,6 +14285,10 @@ void MapEditor::renderWorld(Camera& camera)
         if (part != nullptr) {
             const glm::vec3 origin = glm::vec3(part->worldTransform[3]);
             const glm::mat3 rotation(part->worldTransform);
+            const float handleLength = EntityVisibility::gizmoWorldLength(
+                EntityVisibility::mapGizmoScale(),
+                glm::length(origin - THE_CAMERA.pos), THE_CAMERA.fov,
+                static_cast<float>(gRenderer ? gRenderer->sceneHeight : 1080));
             const glm::vec4 axisColors[3] = {
                 {1.0f, 0.28f, 0.28f, 0.95f},
                 {0.30f, 1.0f, 0.36f, 0.95f},
@@ -11220,8 +14299,8 @@ void MapEditor::renderWorld(Camera& camera)
                 if (len < 1e-5f)
                     continue;
                 direction /= len;
-                DebugVis::drawLine(camera, origin,
-                                   origin + direction * 0.4f,
+                drawEditorLine(camera, origin,
+                                   origin + direction * handleLength,
                                    axisColors[axis]);
             }
         }
@@ -11241,9 +14320,9 @@ void MapEditor::renderWorld(Camera& camera)
             ? chunk.origin + relCenter : relCenter;
         const glm::vec4 color = selected ? glm::vec4(1.0f, 0.9f, 0.2f, 1.0f)
                                          : glm::vec4(0.35f, 0.75f, 1.0f, 0.8f);
-        DebugVis::drawWireBox(camera, center, half, color);
+        drawEditorWireBox(camera, center, half, color);
         if (chunk.parts.empty())
-            DebugVis::drawWireSphere(camera, center, 0.5f, color);
+            DebugVis::drawDiagnosticWireSphere(camera, center, 0.5f, color);
     }
 
     for (const BombSite& site : config.bombSites) {
@@ -11263,15 +14342,15 @@ void MapEditor::renderWorld(Camera& camera)
             const float angle = (float)i / (float)kSegments * 6.2831853f;
             const glm::vec3 point = site.position + glm::vec3(
                 std::cos(angle) * site.radius, std::sin(angle) * site.radius, 0.0f);
-            if (i > 0) DebugVis::drawLine(camera, previous, point, color);
+            if (i > 0) drawEditorLine(camera, previous, point, color);
             previous = point;
         }
-        DebugVis::drawPointCross(camera, site.position, 0.5f, color);
+        drawEditorPointCross(camera, site.position, 0.5f, color);
         char label[128];
         std::snprintf(label, sizeof(label), "BOMB SITE %s r%.1f",
             site.id.c_str(), site.radius);
         if (showLabel({EditorObjectKind::BombSite, site.id}, false))
-            DebugVis::drawWorldLabel(site.position + glm::vec3(0, 0, 0.8f),
+            DebugVis::drawDiagnosticWorldLabel(site.position + glm::vec3(0, 0, 0.8f),
                 label, color);
     }
 
@@ -11311,11 +14390,11 @@ void MapEditor::renderWorld(Camera& camera)
                 {0,1},{2,3},{4,5},{6,7},{0,2},{1,3},
                 {4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
             for (const auto& edge : kEdges)
-                DebugVis::drawLine(camera, corners[edge[0]],
+                drawEditorLine(camera, corners[edge[0]],
                                    corners[edge[1]], color);
-            DebugVis::drawLine(camera, goal.center,
+            drawEditorLine(camera, goal.center,
                                goal.center + facing * half.x, color);
-            DebugVis::drawPointCross(camera, goal.center, 0.35f, color);
+            drawEditorPointCross(camera, goal.center, 0.35f, color);
             char label[192];
             std::snprintf(label, sizeof(label),
                           "GOAL %s team=%s ext=(%.2f %.2f %.2f) %s",
@@ -11324,7 +14403,7 @@ void MapEditor::renderWorld(Camera& camera)
                           goal.halfExtents.z,
                           goal.enabled ? "ON" : "OFF");
             if (showLabel(ref, hovered))
-                DebugVis::drawWorldLabel(
+                DebugVis::drawDiagnosticWorldLabel(
                     goal.center + glm::vec3(0, 0, half.z + 0.5f), label,
                     color);
             const std::string key = mapId() + ":" + goal.id;
@@ -11360,10 +14439,10 @@ void MapEditor::renderWorld(Camera& camera)
 
     if (config.payload.hasCartOrigin) {
         const bool selected = isSelected({EditorObjectKind::PayloadCartOrigin, "cart_origin"});
-        DebugVis::drawWireSphere(camera, config.payload.cartOrigin, 0.65f,
+        DebugVis::drawDiagnosticWireSphere(camera, config.payload.cartOrigin, 0.65f,
             selected ? glm::vec4(1, 0.9f, 0.2f, 1) : glm::vec4(1, 0.55f, 0.1f, 1));
         if (showLabel({EditorObjectKind::PayloadCartOrigin, "cart_origin"}, false))
-            DebugVis::drawWorldLabel(config.payload.cartOrigin + glm::vec3(0, 0, 1),
+            DebugVis::drawDiagnosticWorldLabel(config.payload.cartOrigin + glm::vec3(0, 0, 1),
                 "CART ORIGIN", selected ? glm::vec4(1, 0.9f, 0.2f, 1) : glm::vec4(1, 0.55f, 0.1f, 1));
     }
 
@@ -11376,9 +14455,9 @@ void MapEditor::renderWorld(Camera& camera)
                 : (point.final ? glm::vec4(1.0f, 0.25f, 0.2f, 1)
                 : (point.checkpoint ? glm::vec4(1.0f, 0.85f, 0.25f, 1)
                                     : glm::vec4(1, 0.45f, 0.1f, 1))));
-            DebugVis::drawWireSphere(camera, point.position,
+            DebugVis::drawDiagnosticWireSphere(camera, point.position,
                 std::max(0.3f, point.radius * 0.25f), color);
-            DebugVis::drawPointCross(camera, point.position, 0.6f, color);
+            drawEditorPointCross(camera, point.position, 0.6f, color);
             char label[192];
             std::snprintf(label, sizeof(label),
                 "ROUTE %d %s%s%s r%.1f w%d%s%.0fs",
@@ -11389,9 +14468,9 @@ void MapEditor::renderWorld(Camera& camera)
                 point.final ? " FINAL" : "",
                 point.timeBonusSeconds);
             if (showLabel({EditorObjectKind::PayloadRoutePoint, point.id}, false))
-                DebugVis::drawWorldLabel(point.position + glm::vec3(0, 0, 0.7f), label, color);
+                DebugVis::drawDiagnosticWorldLabel(point.position + glm::vec3(0, 0, 0.7f), label, color);
             if (i + 1 < config.payload.route.size())
-                DebugVis::drawLine(camera, point.position,
+                drawEditorLine(camera, point.position,
                     config.payload.route[i + 1].position, color);
         }
     }
@@ -11404,31 +14483,35 @@ void MapEditor::renderWorld(Camera& camera)
             const bool selected = isSelected({EditorObjectKind::MapGLBObject, object.id});
             const bool hovered = mHoverValid && mHover.kind == EditorObjectKind::MapGLBObject &&
                                  mHover.id == object.id;
-            const glm::vec4 color = selected ? glm::vec4(1, 0.9f, 0.2f, 1)
-                : hovered ? glm::vec4(0.4f, 1, 1, 1)
-                          : withAlpha(glm::vec4(0.45f, 0.8f, 0.45f, 1),
-                                      cfg.glbAlpha);
             const glm::vec3 center = (object.boundsMin + object.boundsMax) * 0.5f;
             const glm::vec3 half = glm::max(
                 (object.boundsMax - object.boundsMin) * 0.5f, glm::vec3(0.05f));
-            DebugVis::drawWireBox(camera, center, half, color);
-            DebugVis::drawWorldLabel(object.boundsMax + glm::vec3(0, 0, 0.3f),
-                ("GLB " + object.name).c_str(), color);
+            const glm::vec4 objectColor = fadeMapBounds(selected, center, half * 2.0f,
+                glm::vec3(0.0f),
+                selected ? glm::vec4(1, 0.9f, 0.2f, 1)
+                : hovered ? glm::vec4(0.4f, 1, 1, 1)
+                          : withAlpha(glm::vec4(0.45f, 0.8f, 0.45f, 1),
+                                      cfg.glbAlpha));
+            drawEditorWireBox(camera, center, half, objectColor);
+            DebugVis::drawDiagnosticWorldLabel(object.boundsMax + glm::vec3(0, 0, 0.3f),
+                ("GLB " + object.name).c_str(), objectColor);
         }
     }
 
     for (const auto& block : config.blocks) {
         if (!block.enabled) continue;
         const bool selected = isSelected({EditorObjectKind::Block, block.id});
-        const glm::vec4 color = selected ? glm::vec4(1, 0.9f, 0.2f, 1)
-            : block.visible
-                ? withAlpha(glm::vec4(0.3f, 0.85f, 1, cfg.blockWireAlpha),
-                            cfg.blockAlpha)
-                : glm::vec4(0.55f, 0.55f, 0.6f, 0.35f);
+            const glm::vec4 color = fadeMapBounds(selected, block.position, block.size,
+                block.rotationEuler,
+                selected ? glm::vec4(1, 0.9f, 0.2f, 1)
+                : block.visible
+                    ? withAlpha(glm::vec4(0.3f, 0.85f, 1, cfg.blockWireAlpha),
+                                cfg.blockAlpha)
+                    : glm::vec4(0.55f, 0.55f, 0.6f, 0.35f));
         drawOrientedBox(camera, block.position, block.size, block.rotationEuler, color);
         const std::string label = block.visible ? block.id
                                                 : (block.id + " [hidden]");
-        DebugVis::drawWorldLabel(block.position + glm::vec3(0, 0, block.size.z * 0.5f + 0.4f),
+        DebugVis::drawDiagnosticWorldLabel(block.position + glm::vec3(0, 0, block.size.z * 0.5f + 0.4f),
             label.c_str(), color);
     }
 
@@ -11437,15 +14520,16 @@ void MapEditor::renderWorld(Camera& camera)
         const bool selected = isSelected({EditorObjectKind::Vehicle, vehicle.id});
         const bool hovered = mHoverValid && mHover.kind == EditorObjectKind::Vehicle &&
                              mHover.id == vehicle.id;
-        const glm::vec4 color = selected ? glm::vec4(1, 0.9f, 0.2f, 1)
+        const glm::vec4 color = fadeMapOverlay(selected, vehicle.position,
+            selected ? glm::vec4(1, 0.9f, 0.2f, 1)
             : hovered ? glm::vec4(0.4f, 1, 1, 1)
-                      : glm::vec4(0.9f, 0.55f, 0.2f, 1);
+                      : glm::vec4(0.9f, 0.55f, 0.2f, 1));
         const VehicleSpec* spec =
             VehicleConfigRegistry::instance().find(vehicle.templateId);
         const glm::vec3 half = spec ? spec->halfExtents : glm::vec3(2.5f, 1.5f, 0.5f);
         const glm::quat yawRotation =
             glm::angleAxis(vehicle.yaw, glm::vec3(0.0f, 0.0f, 1.0f));
-        DebugVis::drawWireBox(camera, vehicle.position, half, color);
+        drawEditorWireBox(camera, vehicle.position, half, color);
         if (spec) {
             for (size_t i = 0; i < spec->wheels.size(); ++i) {
                 const VehicleWheelSpec& wheel = spec->wheels[i];
@@ -11454,12 +14538,12 @@ void MapEditor::renderWorld(Camera& camera)
                 DebugVis::drawFilledCylinder(
                     camera, hub, axle, wheel.radius, wheel.width,
                     glm::vec4(0.75f, 0.78f, 0.82f, selected ? 0.9f : 0.55f));
-                DebugVis::drawWireSphere(camera, hub,
+                DebugVis::drawDiagnosticWireSphere(camera, hub,
                     std::max(0.08f, wheel.radius * 0.2f), color);
             }
         }
         if (showLabel({EditorObjectKind::Vehicle, vehicle.id}, hovered))
-            DebugVis::drawWorldLabel(
+            DebugVis::drawDiagnosticWorldLabel(
                 vehicle.position + glm::vec3(0, 0, half.z + 0.6f),
                 (vehicle.id + " " + vehicle.templateId).c_str(), color);
     }
@@ -11469,12 +14553,13 @@ void MapEditor::renderWorld(Camera& camera)
         const bool selected = isSelected({EditorObjectKind::Entity, entity.id});
         const bool hovered = mHoverValid && mHover.kind == EditorObjectKind::Entity &&
                              mHover.id == entity.id;
-        glm::vec4 color = selected ? glm::vec4(1, 0.9f, 0.2f, 1)
+        glm::vec4 color = fadeMapOverlay(selected, entity.position,
+            selected ? glm::vec4(1, 0.9f, 0.2f, 1)
             : hovered ? glm::vec4(0.4f, 1, 1, 1)
-                      : withAlpha(glm::vec4(0.2f, 0.8f, 1, 1), cfg.entityAlpha);
+                      : withAlpha(glm::vec4(0.2f, 0.8f, 1, 1), cfg.entityAlpha));
         const glm::vec3 half = glm::max(entity.size * 0.5f, glm::vec3(0.25f));
-        DebugVis::drawWireBox(camera, entity.position, half, color);
-        DebugVis::drawWorldLabel(entity.position + glm::vec3(0, 0, half.z + 0.4f),
+        drawEditorWireBox(camera, entity.position, half, color);
+        DebugVis::drawDiagnosticWorldLabel(entity.position + glm::vec3(0, 0, half.z + 0.4f),
             (entity.type + " " + entity.id).c_str(), color);
     }
 
@@ -11494,7 +14579,7 @@ void MapEditor::renderWorld(Camera& camera)
                 drawOrientedBox(camera, mChunkPreviewOrigin + part.position,
                                 part.size, part.rotationEuler, color);
                 if (showLabel(ref, hovered))
-                    DebugVis::drawWorldLabel(
+                    DebugVis::drawDiagnosticWorldLabel(
                         mChunkPreviewOrigin + part.position +
                             glm::vec3(0, 0, part.size.z * 0.5f + 0.4f),
                         ("PART " + part.id + " " + part.kind).c_str(), color);
@@ -11516,11 +14601,11 @@ void MapEditor::renderWorld(Camera& camera)
                 else if (connector.side == "south") direction = {0, -1, 0};
                 else if (connector.side == "up") direction = {0, 0, 1};
                 else if (connector.side == "down") direction = {0, 0, -1};
-                DebugVis::drawWireSphere(camera, center, 0.35f, color);
-                DebugVis::drawLine(camera, center, center + direction * 1.2f,
+                DebugVis::drawDiagnosticWireSphere(camera, center, 0.35f, color);
+                drawEditorLine(camera, center, center + direction * 1.2f,
                                    color);
                 if (showLabel(ref, hovered))
-                    DebugVis::drawWorldLabel(
+                    DebugVis::drawDiagnosticWorldLabel(
                         center + glm::vec3(0, 0, 0.5f),
                         ("CONNECTOR " + connector.id + " " + connector.side)
                             .c_str(),
@@ -11538,11 +14623,11 @@ void MapEditor::renderWorld(Camera& camera)
                               : withAlpha(glm::vec4(0.35f, 1.0f, 0.55f, 1),
                                           cfg.spawnAlpha);
                 const glm::vec3 center = mChunkPreviewOrigin + spawn.position;
-                DebugVis::drawWireSphere(camera, center, spawn.radius, color);
-                DebugVis::drawLine(camera, center,
+                DebugVis::drawDiagnosticWireSphere(camera, center, spawn.radius, color);
+                drawEditorLine(camera, center,
                                    center + glm::vec3(0, 0, 1.2f), color);
                 if (showLabel(ref, hovered))
-                    DebugVis::drawWorldLabel(
+                    DebugVis::drawDiagnosticWorldLabel(
                         center + glm::vec3(0, 0, spawn.radius + 0.4f),
                         ("SPAWN " + spawn.id + " " + spawn.allowedActors).c_str(),
                         color);
@@ -11553,18 +14638,18 @@ void MapEditor::renderWorld(Camera& camera)
     if (!mSelection.empty()) {
         const GizmoFrame frame = mapGizmoFrame();
         const float length = mapGizmoLength(frame.pivot);
-        DebugVis::drawPointCross(camera, frame.pivot, 0.3f,
+        drawEditorPointCross(camera, frame.pivot, 0.3f,
                                  {1, 0.9f, 0.2f, 1});
         renderMapGizmo(camera, frame, length);
     }
 
     if (mSnapTargetValid)
-        DebugVis::drawPointCross(camera, mSnapTarget, 0.45f, {1, 1, 0.2f, 1});
+        drawEditorPointCross(camera, mSnapTarget, 0.45f, {1, 1, 0.2f, 1});
     if (mVertexTargetValid || (mDrag.mode != DragMode::None &&
                                mDrag.vertexTargetValid)) {
         const glm::vec3 target = mDrag.mode != DragMode::None
             ? mDrag.vertexTarget : mVertexTarget;
-        DebugVis::drawPointCross(camera, target, 0.55f,
+        drawEditorPointCross(camera, target, 0.55f,
                                  {1.0f, 0.25f, 1.0f, 1.0f});
     }
     if (mHasSourceVertex || (mDrag.mode != DragMode::None &&
@@ -11574,12 +14659,16 @@ void MapEditor::renderWorld(Camera& camera)
                   (objectPosition(mDrag.primary) - mDrag.originalPositions.front()) +
                   mDrag.sourceVertexOffset
             : mSourceVertex;
-        DebugVis::drawPointCross(camera, source, 0.45f,
+        drawEditorPointCross(camera, source, 0.45f,
                                  {0.2f, 1.0f, 1.0f, 1.0f});
         if (mVertexTargetValid && mDrag.mode != DragMode::None)
-            DebugVis::drawLine(camera, source, mDrag.vertexTarget,
+            drawEditorLine(camera, source, mDrag.vertexTarget,
                                {1.0f, 0.25f, 1.0f, 0.9f});
     }
+    // The normal debug pass runs before the editor and may be disabled.
+    DebugVis::flushTris(camera);
+    DebugVis::flushDiagnosticLines(camera);
+    EntityVisibility::clearActiveDrawCategory();
 }
 
 void MapEditor::renderUI(GLFWwindow* window)
@@ -11968,13 +15057,13 @@ void MapEditor::renderUI(GLFWwindow* window)
     }
     uiEndScreenScrollArea(listRect, contentHeight, mOutlinerScroll,
         cfg.scrollbarWidth, cfg.scrollbarInset);
-    if (explorerMenu && !explorerProject.empty()) {
+    if (explorerMenu && !MapEditor::instance().explorerProjectId().empty()) {
         const UIRect menuRect{explorerMenuPos.x, explorerMenuPos.y, 150.0f, 32.0f};
         UiInputOwnership::instance().registerRegion("map.project-explorer-menu", menuRect);
         if (uiButton(window, "Add Script", GuiCoordinateSystem::instance().screenToDesign(menuRect), glm::vec4(0.15f, 0.24f, 0.35f, 1),
             "map.project-explorer-add-script").clicked) {
             explorerMenu = false;
-            createWorldProjectScript(explorerProject);
+            createWorldProjectScript(MapEditor::instance().explorerProjectId());
             explorerNextRefresh = 0;
         }
     }
@@ -12117,7 +15206,21 @@ void MapEditor::renderUI(GLFWwindow* window)
         glm::vec3 rotation(0.0f);
         glm::vec3 scale(1.0f);
         std::string details;
-        if (const AuthoredBlock* block = blockFor(ref)) {
+        if (const AuthoredActor* actor =
+                MapConfigRegistry::instance().findAuthoredActor(ref.id);
+            actor && ref.kind == EditorObjectKind::AuthoredActor) {
+            rotation.z = actor->yaw;
+            details = "preset=" + (actor->presetId.empty()
+                                      ? std::string("default")
+                                      : actor->presetId) +
+                " behavior=" + (actor->behaviorProfile.empty()
+                                    ? std::string("default")
+                                    : actor->behaviorProfile) +
+                " avatar=" + (actor->avatar.empty()
+                                  ? std::string("preset/default")
+                                  : actor->avatar) +
+                " enabled=" + (actor->enabled ? "1" : "0");
+        } else if (const AuthoredBlock* block = blockFor(ref)) {
             rotation = block->rotationEuler;
             scale = block->size;
             details = block->shape + " material=" +
@@ -12212,11 +15315,115 @@ void MapEditor::renderUI(GLFWwindow* window)
             details = "from=" + rope->from + " to=" + rope->to +
                 " length_m=" + std::to_string(rope->length);
         }
+        // R-MAP-EDITOR-PROPERTY-ANIM-01 inspector: show authored and live
+        // values side by side while a property track drives the selected object.
+        {
+            const auto& attachments = MapConfigRegistry::instance().attachments();
+            const long long tick = static_cast<long long>(
+                PhysicalEntitySystem::instance().simulationTick());
+            for (const MapAttachment& attachment : attachments) {
+                if (attachment.type != "PropertyTrack" || attachment.value.empty())
+                    continue;
+                nlohmann::json parsed = nlohmann::json::parse(
+                    attachment.value, nullptr, false);
+                if (parsed.is_discarded() || !parsed.is_object()) continue;
+                if (parsed.value("target_id", std::string()) != ref.id) continue;
+                const std::string property = parsed.value("property", std::string());
+                if (property.empty()) continue;
+                nlohmann::json live = nullptr;
+                readPropertyValueFromMapObject(MapConfigRegistry::instance(), ref.id,
+                                               property, live);
+                nlohmann::json authored = live;
+                const auto baseIt = gPropertyAuthoredBase.find(
+                    propertyBaseKey(ref.id, property));
+                if (baseIt != gPropertyAuthoredBase.end())
+                    authored = baseIt->second.value;
+                const std::string label = "ANIM " + property +
+                    " authored=" + authored.dump() + " live=" + live.dump() + " | ";
+                details = label + details;
+                static std::unordered_map<std::string, std::uint64_t> lastInspectorMs;
+                const std::uint64_t nowMs = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+                if (nowMs - lastInspectorMs[ref.id] >= 500) {
+                    lastInspectorMs[ref.id] = nowMs;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.property.inspector.capture", ref.id,
+                        "property inspector shows authored versus live animated value",
+                        static_cast<std::uint32_t>(tick),
+                        nlohmann::json{{"track_id", attachment.id},
+                                       {"target_id", ref.id},
+                                       {"property", property},
+                                       {"authored_value", authored},
+                                       {"live_value", live},
+                                       {"overlay", baseIt != gPropertyAuthoredBase.end()},
+                                       {"tick", tick}});
+                }
+                break;
+            }
+        }
         // Keep the summary inside its row, above the material input.
         while (!details.empty() && uiMeasureText(details.c_str(), cfg.rowScale) > pw - 24.0f)
             details.pop_back();
         uiDrawText(details.c_str(), px + 10.0f, propY + 145.0f, cfg.rowScale, dim);
-        if (ref.kind == EditorObjectKind::Rope) {
+        if (ref.kind == EditorObjectKind::AuthoredActor) {
+            if (const AuthoredActor* actor =
+                    MapConfigRegistry::instance().findAuthoredActor(ref.id)) {
+                const float gap = 4.0f;
+                const float buttonW = (pw - 32.0f - gap) / 2.0f;
+                const float x1 = px + 12.0f;
+                const float x2 = x1 + buttonW + gap;
+                const auto actorButtonLabel = [](const char* prefix,
+                                                 const std::string& value) {
+                    std::string shown = value.empty() ? "default" : value;
+                    if (shown.size() > 14) shown = shown.substr(0, 13) + "~";
+                    return std::string(prefix) + " " + shown;
+                };
+                if (uiButton(window,
+                        actorButtonLabel("Preset:", actor->presetId).c_str(),
+                        GuiCoordinateSystem::instance().screenToDesign(
+                            {x1, propY + 166.0f, buttonW, 24.0f}),
+                        {0.16f, 0.24f, 0.34f, 0.95f},
+                        "mapeditor_actor_preset_cycle", nullptr, nullptr,
+                        nullptr, nullptr, 0.22f).clicked)
+                    cycleSelectedAuthoredActorField("preset");
+                if (uiButton(window,
+                        actorButtonLabel("Behavior:",
+                                         actor->behaviorProfile).c_str(),
+                        GuiCoordinateSystem::instance().screenToDesign(
+                            {x2, propY + 166.0f, buttonW, 24.0f}),
+                        {0.16f, 0.24f, 0.34f, 0.95f},
+                        "mapeditor_actor_behavior_cycle", nullptr, nullptr,
+                        nullptr, nullptr, 0.22f).clicked)
+                    cycleSelectedAuthoredActorField("behavior");
+                if (uiButton(window,
+                        actorButtonLabel("Avatar:", actor->avatar).c_str(),
+                        GuiCoordinateSystem::instance().screenToDesign(
+                            {x1, propY + 194.0f, buttonW, 24.0f}),
+                        {0.16f, 0.24f, 0.34f, 0.95f},
+                        "mapeditor_actor_avatar_cycle", nullptr, nullptr,
+                        nullptr, nullptr, 0.22f).clicked)
+                    cycleSelectedAuthoredActorField("avatar");
+                if (uiButton(window,
+                        actor->enabled ? "Enabled: ON" : "Enabled: OFF",
+                        GuiCoordinateSystem::instance().screenToDesign(
+                            {x2, propY + 194.0f, buttonW, 24.0f}),
+                        actor->enabled ? glm::vec4(0.17f, 0.38f, 0.24f, 0.95f)
+                                       : glm::vec4(0.36f, 0.20f, 0.18f, 0.95f),
+                        "mapeditor_actor_enabled_toggle", nullptr, nullptr,
+                        nullptr, nullptr, 0.22f).clicked)
+                    cycleSelectedAuthoredActorField("enabled");
+                if (uiButton(window, "Animate rig",
+                        GuiCoordinateSystem::instance().screenToDesign(
+                            {x1, propY + 222.0f, buttonW * 2 + gap, 24.0f}),
+                        {0.18f, 0.38f, 0.55f, 1}, "mapeditor_actor_animate",
+                        nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                    setAnimationTargetPreview(true);
+                    setAnimationOpen(true);
+                }
+            }
+        } else if (ref.kind == EditorObjectKind::Rope) {
             const AuthoredRope* rope = ropeFor(ref);
             if (rope) {
                 if (uiButton(window, "Use Selected Endpoints",
@@ -12466,12 +15673,13 @@ void MapEditor::renderUI(GLFWwindow* window)
     }
 
     if (mContextMenuOpen) {
-        const float menuW = 210.0f;
+        const UIRect ctx = contextMenuScreenRect(mContextMenuPos, w, h);
+        const float menuW = ctx.w;
+        const float mx = ctx.x;
+        const float my = ctx.y;
         const float rowH = 28.0f;
-        const int itemCount = 5;
-        const float menuH = rowH * itemCount + 10.0f;
-        const float mx = std::min(mContextMenuPos.x, w - menuW - 8.0f);
-        const float my = std::min(mContextMenuPos.y, h - menuH - 8.0f);
+        const int itemCount = mContextMenuRoot ? 2 : 5;
+        const float menuH = ctx.h;
         UiInputOwnership::instance().registerRegion(
             "map.context-menu", {mx, my, menuW, menuH}, 20);
         uiDrawRect({mx, my, menuW, menuH},
@@ -12485,32 +15693,44 @@ void MapEditor::renderUI(GLFWwindow* window)
                                "Remove Attachment", "Close"};
         const float contextFont = fontOf("map-editor.context-button", 0.28f);
         for (int i = 0; i < itemCount; ++i) {
-            if (uiButton(window, items[i],
-                         {mx + 5.0f, my + 5.0f + i * rowH,
-                          menuW - 10.0f, rowH - 2.0f},
+            const char* label = (mContextMenuRoot && i == 1) ? "Close" : items[i];
+            if (uiButton(window, label,
+                         GuiCoordinateSystem::instance().screenToDesign(
+                             {mx + 5.0f, my + 5.0f + i * rowH,
+                              menuW - 10.0f, rowH - 2.0f}),
                          bgOf("map-editor.context-button",
                               {0.14f, 0.20f, 0.28f, 0.95f}),
-                         items[i], nullptr, nullptr, nullptr, nullptr,
+                         label, nullptr, nullptr, nullptr, nullptr,
                          contextFont).clicked) {
                 if (i == 0) {
                     mAddObjectMenuOpen = true;
                     mAddObjectHoverTicks = 0;
+                    mAddObjectScroll.scrollY = 0.0f;
                     mAddObjectSearch.value.clear();
                     mAddObjectLastQuery.clear();
                     mAddObjectSearchFocused = true;
                     StructuredLogger::instance().writeEvent(
                         StructuredCategory::World, StructuredLevel::Important,
-                        "map-editor.add_object.opened", mContextMenuTarget.id,
+                        "map-editor.add_object.opened",
+                        mContextMenuRoot ? std::string("world")
+                                         : mContextMenuTarget.id,
                         "Add Object submenu opened by click", 0,
                         nlohmann::json{{"target_id", mContextMenuTarget.id},
+                                       {"root", mContextMenuRoot},
                                        {"cause", "click"}},
                         __FILE__, __LINE__, __FUNCTION__);
                 } else {
-                    if (i == 1) setAttachmentAnchored(true);
-                    else if (i == 2) setAttachmentAnchored(false);
-                    else if (i == 3) removeAttachmentForSelection();
+                    if (!mContextMenuRoot) {
+                        if (i == 1) setAttachmentAnchored(true);
+                        else if (i == 2) setAttachmentAnchored(false);
+                        else if (i == 3) removeAttachmentForSelection();
+                    }
                     mContextMenuOpen = false;
+                    mContextMenuRoot = false;
                     mAddObjectMenuOpen = false;
+                    mAddObjectSearchFocused = false;
+                    mAddObjectSearch.focused = false;
+                    mAddObjectScroll.scrollY = 0.0f;
                 }
                 return;
             }
@@ -12518,15 +15738,12 @@ void MapEditor::renderUI(GLFWwindow* window)
     }
 
     if (mContextMenuOpen && mAddObjectMenuOpen) {
-        const float subW = 300.0f;
+        const UIRect sub = addObjectMenuScreenRect(mContextMenuPos, w, h);
+        const float sx = sub.x;
+        const float sy = sub.y;
+        const float subW = sub.w;
+        const float subH = sub.h;
         const float rowH = 26.0f;
-        const float subH = 388.0f;
-        const float ctxW = 210.0f;
-        const float ctxH = 150.0f;
-        const float ctxX = std::min(mContextMenuPos.x, w - ctxW - 8.0f);
-        const float ctxY = std::min(mContextMenuPos.y, h - ctxH - 8.0f);
-        const float sx = std::min(ctxX + ctxW, w - subW - 8.0f);
-        const float sy = std::clamp(ctxY, 8.0f, std::max(8.0f, h - subH - 8.0f));
         UiInputOwnership::instance().registerRegion(
             "map.add-object-menu", {sx, sy, subW, subH}, 22);
         uiDrawRect({sx, sy, subW, subH}, {0.05f, 0.06f, 0.09f, 0.98f},
@@ -12546,6 +15763,7 @@ void MapEditor::renderUI(GLFWwindow* window)
         std::string query = mAddObjectSearch.value;
         if (query != mAddObjectLastQuery) {
             mAddObjectLastQuery = query;
+            mAddObjectScroll.scrollY = 0.0f;
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::World, StructuredLevel::Important,
                 "map-editor.add_object.search", mContextMenuTarget.id,
@@ -12566,31 +15784,81 @@ void MapEditor::renderUI(GLFWwindow* window)
             {"Utilities", "BoolValue"}, {"Utilities", "IntValue"},
             {"Utilities", "Script"}, {"Utilities", "StringValue"},
             {"Utilities", "Tag"}};
-        float y = sy + 42.0f;
+        static const MenuEntry kRootEntries[] = {
+            {"Create", "Block"}, {"Create", "Spawn Point"},
+            {"Create", "Monster Zone"}, {"Create", "Actor"}, {"Create", "Rig"}};
+        struct MenuRow { const char* group; const char* type; bool header; };
+        std::vector<MenuRow> rows;
         const char* lastGroup = nullptr;
-        int shown = 0;
-        for (const MenuEntry& entry : kEntries) {
+        const auto addEntry = [&](const MenuEntry& entry) {
             std::string hay = std::string(entry.group) + " " + entry.type;
             std::transform(hay.begin(), hay.end(), hay.begin(),
                 [](unsigned char ch) { return (char)std::tolower(ch); });
             if (!lowerQuery.empty() && hay.find(lowerQuery) == std::string::npos)
-                continue;
+                return;
             if (!lastGroup || std::strcmp(lastGroup, entry.group) != 0) {
+                rows.push_back({entry.group, nullptr, true});
                 lastGroup = entry.group;
-                uiDrawText(entry.group, sx + 12.0f, y, 0.25f,
+            }
+            rows.push_back({nullptr, entry.type, false});
+        };
+        if (mContextMenuRoot) {
+            for (const MenuEntry& entry : kRootEntries) addEntry(entry);
+        } else {
+            for (const MenuEntry& entry : kEntries) addEntry(entry);
+        }
+        const UIRect listRect{sx + 4.0f, sy + 40.0f, subW - 8.0f,
+                              std::max(20.0f, subH - 46.0f)};
+        const float contentH = (float)rows.size() * rowH + 8.0f;
+        const float maxScroll = std::max(0.0f, contentH - listRect.h);
+        mAddObjectScroll.scrollY = std::clamp(mAddObjectScroll.scrollY,
+                                              0.0f, maxScroll);
+        uiBeginScreenScrollArea(window, listRect, contentH, mAddObjectScroll);
+        float y = listRect.y + 2.0f - mAddObjectScroll.scrollY;
+        int shown = 0;
+        for (const MenuRow& row : rows) {
+            if (y + rowH <= listRect.y || y >= listRect.y + listRect.h) {
+                y += rowH;
+                continue;
+            }
+            if (row.header) {
+                uiDrawText(row.group, sx + 12.0f, y + 4.0f, 0.25f,
                            {0.55f, 0.8f, 1.0f, 1.0f});
                 y += rowH;
+                continue;
             }
-            if (y + rowH > sy + subH - 8.0f) break;
             const std::string buttonId = std::string("mapeditor_add_object_") +
-                entry.type;
-            if (uiButton(window, entry.type,
-                         {sx + 12.0f, y, subW - 24.0f, rowH - 2.0f},
+                row.type;
+            const UIRect buttonDesign =
+                GuiCoordinateSystem::instance().screenToDesign(
+                    {sx + 12.0f, y, subW - 24.0f, rowH - 2.0f});
+            if (uiButton(window, row.type, buttonDesign,
                          {0.14f, 0.20f, 0.28f, 0.95f}, buttonId.c_str(),
                          nullptr, nullptr, nullptr, nullptr, 0.25f).clicked) {
                 std::string error;
                 std::string created;
-                if (std::strcmp(entry.type, "Rope") == 0) {
+                if (mContextMenuRoot) {
+                    if (std::strcmp(row.type, "Block") == 0) {
+                        created = addBlock();
+                    } else if (std::strcmp(row.type, "Spawn Point") == 0) {
+                        created = addPlayerSpawn();
+                    } else if (std::strcmp(row.type, "Monster Zone") == 0) {
+                        created = addMonsterVolume();
+                    } else if (std::strcmp(row.type, "Rig") == 0) {
+                        sRigPicker.open = true;
+                        sRigPicker.avatar.clear();
+                        sRigPicker.scroll.scrollY = 0.0f;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World, StructuredLevel::Important,
+                            "map-editor.rig.picker.opened", "map-editor",
+                            "rig body picker opened", 0, {},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    } else if (std::strcmp(row.type, "Actor") == 0) {
+                        created = addAuthoredActor();
+                    } else {
+                        error = "unsupported_root_type";
+                    }
+                } else if (std::strcmp(row.type, "Rope") == 0) {
                     std::vector<std::string> endpoints;
                     for (const EditorObjectRef& ref : mSelection)
                         if (ref.kind == EditorObjectKind::Attachment)
@@ -12620,38 +15888,112 @@ void MapEditor::renderUI(GLFWwindow* window)
                 } else {
                     created = createAuthoredChild(
                         kindName(mContextMenuTarget.kind), mContextMenuTarget.id,
-                        entry.type, {}, glm::vec3(0.0f, 0.0f, 1.0f), {}, error);
+                        row.type, {}, glm::vec3(0.0f, 0.0f, 1.0f), {}, error);
                     if (!created.empty()) {
                         mExpandedObjects[mContextMenuTarget.id] = true;
-                        if (entry.type == std::string("Rope"))
+                        if (row.type == std::string("Rope"))
                             selectOnly({EditorObjectKind::Rope, created});
                         else
                             selectOnly({EditorObjectKind::Attachment, created});
                     }
                 }
+                if (sRigPicker.open) {
+                    mAddObjectMenuOpen = false;
+                    mContextMenuOpen = false;
+                    mContextMenuRoot = false;
+                    mAddObjectSearchFocused = false;
+                    mAddObjectSearch.focused = false;
+                    mAddObjectScroll.scrollY = 0.0f;
+                    uiEndScreenScrollArea(listRect, contentH, mAddObjectScroll);
+                    return;
+                }
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::World, StructuredLevel::Important,
-                    "map-editor.add_object.result", mContextMenuTarget.id,
+                    "map-editor.add_object.result",
+                    mContextMenuRoot ? std::string("world")
+                                     : mContextMenuTarget.id,
                     created.empty() ? "Add Object entry rejected"
                                     : "Add Object entry created object", 0,
-                    nlohmann::json{{"type", entry.type},
+                    nlohmann::json{{"type", row.type},
                                    {"created_id", created},
                                    {"ok", !created.empty()},
+                                   {"root", mContextMenuRoot},
                                    {"error", error},
-                                   {"search_query", query}},
+                                   {"search_query", query},
+                                   {"scroll_y", mAddObjectScroll.scrollY}},
                     __FILE__, __LINE__, __FUNCTION__);
                 if (created.empty()) notify(error);
                 mAddObjectMenuOpen = false;
                 mContextMenuOpen = false;
+                mContextMenuRoot = false;
                 mAddObjectSearchFocused = false;
+                mAddObjectSearch.focused = false;
+                mAddObjectScroll.scrollY = 0.0f;
+                uiEndScreenScrollArea(listRect, contentH, mAddObjectScroll);
                 return;
             }
             y += rowH;
             ++shown;
         }
-        if (shown == 0) {
-            uiDrawText("no matching objects", sx + 12.0f, y + 4.0f, 0.26f,
-                       {0.8f, 0.55f, 0.55f, 1.0f});
+        if (rows.empty()) {
+            uiDrawText("no matching objects", sx + 12.0f, listRect.y + 4.0f,
+                       0.26f, {0.8f, 0.55f, 0.55f, 1.0f});
+        }
+        uiEndScreenScrollArea(listRect, contentH, mAddObjectScroll);
+        (void)shown;
+    }
+    if (sRigPicker.open) {
+        const float pw = std::min(460.0f, w - 24.0f);
+        const float ph = std::min(440.0f, h - 24.0f);
+        const float x = (w - pw) * 0.5f, y = (h - ph) * 0.5f;
+        UiInputOwnership::instance().registerRegion(
+            "map.rig.modal-backdrop", {0, 0, w, h}, 110);
+        UiInputOwnership::instance().registerRegion(
+            "map.rig.modal", {x, y, pw, ph}, 111);
+        uiDrawRect({0, 0, w, h}, {0, 0, 0, 0.55f}, "rig-picker-backdrop");
+        uiDrawRect({x, y, pw, ph}, {0.05f, 0.07f, 0.10f, 0.98f}, "rig-picker");
+        uiDrawText("ADD RIG - Choose body", x + 12, y + 10, 0.32f,
+                   {0.9f, 0.95f, 1, 1});
+        const auto avatars = AvatarSystem::instance().listAvatars();
+        const UIRect list{x + 10, y + 44, pw - 20, std::max(20.0f, ph - 100)};
+        const float content = std::max<std::size_t>(1, avatars.size()) * 28.0f;
+        sRigPicker.scroll.scrollY = std::clamp(sRigPicker.scroll.scrollY, 0.0f,
+                                               std::max(0.0f, content - list.h));
+        uiBeginScreenScrollArea(window, list, content, sRigPicker.scroll);
+        for (std::size_t i = 0; i < avatars.size(); ++i) {
+            const float rowY = list.y + i * 28.0f - sRigPicker.scroll.scrollY;
+            if (rowY + 26 <= list.y || rowY >= list.y + list.h) continue;
+            const std::string id = "rig-avatar-" + std::to_string(i);
+            if (uiButton(window, avatars[i].c_str(),
+                    GuiCoordinateSystem::instance().screenToDesign(
+                        {list.x + 2, rowY, list.w - 8, 26}),
+                    sRigPicker.avatar == avatars[i] ? glm::vec4{0.22f, 0.52f, 0.34f, 1}
+                                                    : glm::vec4{0.16f, 0.24f, 0.34f, 1},
+                    id.c_str(), nullptr, nullptr, nullptr, nullptr, 0.24f).clicked)
+                sRigPicker.avatar = avatars[i];
+        }
+        if (avatars.empty())
+            uiDrawText("No body models available", list.x + 4, list.y + 4, 0.24f,
+                       {0.8f, 0.7f, 0.6f, 1});
+        uiEndScreenScrollArea(list, content, sRigPicker.scroll);
+        const auto button = [&](const char* label, float bx, const char* id) {
+            return uiButton(window, label, GuiCoordinateSystem::instance().screenToDesign(
+                {bx, y + ph - 40, 110, 28}), {0.16f, 0.30f, 0.40f, 1}, id,
+                nullptr, nullptr, nullptr, nullptr, 0.24f).clicked;
+        };
+        if (button("Cancel", x + 12, "rig-picker-cancel")) sRigPicker.open = false;
+        if (button("Add rig", x + pw - 122, "rig-picker-add") &&
+            !sRigPicker.avatar.empty()) {
+            const std::string avatar = sRigPicker.avatar;
+            const std::string id = addAuthoredActor();
+            if (!id.empty() && setSelectedAuthoredActorField("avatar", avatar)) {
+                sRigPicker.open = false;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.rig.added", id, "placed rig created", 0,
+                    {{"actor_id", id}, {"avatar", avatar}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
         }
     }
     if (mMaterialPickerOpen) {

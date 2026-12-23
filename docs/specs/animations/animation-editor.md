@@ -165,6 +165,29 @@ rejects the preview/save and preserves the last valid asset. Human-visible
 acceptance confirms the blade, active volume, target volume, and intersection
 are easy to distinguish while scrubbing and in the Mode 3 match.
 
+## Animation curve strip and weighted rig deformation (2026-12-23)
+
+The in-game animation editor timeline includes a sampled channel curve strip
+under the ruler. `anim_curve <rotation|translation|scale> <x|y|z>` (or the
+ROT/POS/SCL and X/Y/Z buttons) selects the displayed channel and axis and emits
+`anim.editor.curve.channel` (`clip`, `channel`, `axis`, indices). The strip
+samples the same draft/base override evaluator used by live preview at 48
+points across the clip duration, draws the curve polyline, keyframe markers,
+selection/playhead line, and min/max range, so interpolation changes
+(`anim_key_interp linear|smooth|ease_in|ease_out|ease_in_out|step`) and key
+edits are visible in the editor. Playhead/key drag, `anim_key_move`,
+`anim_key_interp`, and `anim_key_delete` continue to operate on the same draft.
+
+Weighted custom rig meshes authored in `avatar-editor.md` render through the
+same pose skeleton and live tick-preview path as the body; scrubbing/keying the
+bound joints deforms the mesh visibly in the viewport (presentation-only, no
+gameplay/collision delta). Good events: `anim.editor.curve.channel`,
+`anim.editor.scrubbed`/`anim.editor.key.*`, `rig.pose.sample` with
+`skinning="linear_blend_multi_joint"` and changing skinned bounds, and a
+framebuffer screenshot showing the curve strip and deformed mesh. Bad events:
+curve samples disagree with the preview value at the playhead, a weighted mesh
+stays rigid or disappears, or previewing changes collision/damage/movement.
+
 ## Save contract
 
 - Save into `config/animations/overrides/<avatar-or-set>.json` by default. The
@@ -371,9 +394,108 @@ transform and verify one key update at the current tick. Check the existing
 key-added and scrubbed events and save hash. Verify markers do not change
 gameplay authority. A visible editor review remains required.
 
+### 2026-12-22 continuation — markers, per-key selection, arbitrary rig nodes
+
+- `AnimationClipOverride` persists `markers: [{name,tick}]`. Timeline markers
+  are labels only; `anim_marker <add|delete|rename|move>` and the
+  Marker +/− buttons edit them with undo, and clicking a marker scrubs to its
+  tick (`anim.editor.marker.added|deleted|renamed|moved`).
+- Timeline keys support sparse or dense per-key selection:
+  `anim_key_select <tick>` and clicking a key marker select one key;
+  `anim_key_move <from> <to>` or marker drag retimes it; `Delete key` deletes
+  the selected key else the playhead key; `anim_key_interp <linear|smooth|
+  ease_in|ease_out|ease_in_out|step> [tick]` sets easing on the selected/current
+  key and for new keys. Events: `anim.editor.key.selected`,
+  `anim.editor.key.moved`, `anim.editor.key.interp`, `anim.editor.key.deleted`.
+- `anim_part <name>` and the part cycle include every named avatar skeleton
+  node (`Player::nodes` base names), not only physical/render parts. Authored
+  overlay tracks on non-part rig nodes are applied to the shared
+  `perfectPoseSkeleton` each tick when an overlay entry exists; untouched nodes
+  keep their rest transform. `anim_new` seeds only physical/render parts so new
+  clips stay compact.
+- To date the framebuffer-backed visual capture is proven separately; human
+  visual review of the editor timeline remains open.
+
+### Decision log addition (2026-12-22)
+
+- Persist timeline markers inside the same override file as tracks, keyed by
+  name and tick, rather than creating a second clip-metadata store. Markers
+  never enter gameplay phase timing; attack phases remain the existing
+  `attack_phase` owner. Context `issue-848a5ba01470`.
+
+### 2026-12-23 continuation — phase preview and custom rig joints
+
+### R-ANIM-EDITOR-KEY-DELETE-01 / R-RIG-JOINT-HIERARCHY-01 (2026-12-23)
+
+- `anim_key_delete [tick]` selects the requested/current key tick and deletes
+  that key across the current part's rotation/translation/scale channels
+  through the same undo-backed editor owner, emitting
+  `anim.editor.key.deleted`.
+- `rig_editor_parent <joint> <parent>` reparents an existing custom joint
+  under another skeleton node, rejecting cycles/self/unknown parents,
+  rewriting both `Player::nodes` and `perfectPoseSkeleton`, updating
+  `config/rig-sockets.json` and emitting `rig.joint.reparented`.
+- `rig_editor_bind <joint> box <sx> <sy> <sz> [ox oy oz]` binds a rigid
+  single-joint (weight 1) render mesh to a custom joint through
+  `physicalBody.extraParts`/`extraPartMeshes`; the binding persists under the
+  joint's `mesh` block in `config/rig-sockets.json`, is restored on model load,
+  and emits `rig.joint.mesh_bound`. `rig_editor_bind_clear <joint>` removes it
+  (`rig.joint.mesh_cleared`).
+- `rig_editor_probe <joint>` emits `rig.pose.sample` with node index, parent,
+  local offset, world position, bound-mesh name/vertex count and bound-mesh
+  world center so keyed hierarchy motion and mesh binding can be compared
+  numerically and visually in framebuffer captures.
+- Bad evidence: reparenting creates a cycle or drops children, a bound mesh
+  detaches from its joint during pose motion, or a deleted key remains in the
+  saved override.
+
+- `anim_phase_preview <windup|active|recovery|return>` requires an active
+  `attack_edit <id>` attack draft and an active animation clip. It scrubs the
+  timeline to the midpoint of the selected phase's authored tick range and
+  emits `anim.editor.phase.preview` with clip, attack, phase, tick, phase
+  start/length, total ticks, sphere count, and `damage_authority=false`; the
+  existing non-damaging attack sphere overlay draws at the scrubbed tick.
+- Custom rig joints created with `rig_editor_add <name> <parent> <dx> <dy>
+  <dz> [rx ry rz]` are appended to the shared `Player::nodes` /
+  `perfectPoseSkeleton` hierarchy, selectable by `rig_editor_select` and
+  `anim_part`, and persisted under `config/rig-sockets.json`
+  `avatars.<key>.custom_joints` (or `models` when no avatar key exists).
+  `rig.joint.created` records name/parent/offset/rotation/node index. Custom
+  joints have no mesh/skin weights yet.
+
+Good evidence: phase preview event and visible active sphere overlay at the
+preview tick; custom joint appears in `rig_editor_print`, can be keyed via
+`anim_part <joint>`, survives reload/save, and appears in `rig.hierarchy`
+loading. Bad evidence: preview mutates damage/authority, custom joint missing
+after reopen, or duplicate nodes.
+
 ### Decision log addition
+
+- 2026-12-23 — Store custom joints as named no-mesh skeleton nodes in the
+  existing rig-sockets config instead of adding a second rig store or editing
+  the broad `player.h`; phase preview reuses the existing attack timeline and
+  scrub/overlay owners. Context `issue-848a5ba01470`.
 
 - 2026-12-20 — Use Blender's timeline, keying and marker workflow as the
   interaction reference. Independently implement it with MiMITA's existing
   pose, command and save owners. This supports the requested workflow while
   avoiding unreviewed GPL code incorporation. Context `ctx-7f38bda92d9b`.
+
+### Placed rig workflow
+
+- 2026-12-23 — R-ANIM-EDITOR-TARGET-01: Add Object > Rig opens a body
+  picker. Add creates an authored actor in the map and selects it in the
+  Object Explorer. Animate Rig targets that placed actor's avatar and pose.
+  Limb selection in the viewport and the editor's part list share the existing
+  animation draft and timeline. Saved clips belong to the avatar.
+- Reuse authored actors and the shared avatar preview. Keep authored placement
+  separate from animated pose. Wait for the selected avatar to load before
+  editing, and reject edits while the target is unavailable. Switching targets
+  must not save a draft under the wrong avatar.
+- Evidence: `map-editor.rig.picker.opened`, `map-editor.rig.added` with actor
+  and avatar IDs, `anim.editor.rig.target.ready` with matching IDs and
+  `anim.editor.rig.part.selected` with the selected part. Save/reopen must
+  retain the actor avatar and a keyed limb. Wrong avatar, lost placement or
+  an edit against an unavailable target are failures.
+- Context: issue-848a5ba01470, user request for an in-game body picker and
+  clickable limbs in the timeline editor.

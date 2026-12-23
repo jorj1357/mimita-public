@@ -4164,6 +4164,11 @@ class DevLoop:
                 if value.get("linker"):
                     build_metadata["linker"] = value["linker"]
                     break
+            for value in metadata.values():
+                requested_priority = str(value.get("priority") or "").strip().lower()
+                if requested_priority in {"idle", "below_normal", "normal", "high"}:
+                    build_metadata["priority"] = requested_priority
+                    break
             build_metadata["request_lifecycle"] = (
                 _coord_build_request_lifecycle(request_ids))
             result = run_game_build_worker(

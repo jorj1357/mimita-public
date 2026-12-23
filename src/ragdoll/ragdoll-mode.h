@@ -157,6 +157,16 @@ public:
                           const ArmRagdollConfig& config);
     void deactivateArmRagdoll(Player& player);
     bool armRagdollActive() const { return mAimActive && mAim.armRagdollActive; }
+    // Luau procedural ragdoll policy (R-ANIM-LUA-02): makes the active aim body
+    // hybrid while the policy is active without mutating aimbody.json.
+    void setProceduralRagdoll(bool enabled) { mProceduralRagdoll = enabled; }
+    bool proceduralRagdoll() const { return mProceduralRagdoll; }
+    // Client-side presentation ragdoll for remote NPC replicas under an active
+    // Luau procedural policy. Keyed by the replica Player; never writes pos/vel.
+    void updateRemoteAim(float dt, const World& world, Player& player,
+                         const glm::vec3& aimForward,
+                         const glm::vec3& aimPoint);
+    void clearRemoteAim(const Player* player);
     // NPCs use the same AimBody hybrid solver as players.  The caller supplies
     // an authoritative aim direction/point; no camera or input state is used.
     void updateNpcAim(float dt, const World& world, Npc& npc,
@@ -307,12 +317,15 @@ private:
     void clampAimRanges(const Player& player, RagdollBody& b, float beta);
     void cacheReplicatedPose(const Player& player, const RagdollBody& b,
                              uint8_t mode, uint32_t sourceTick);
+    void emitProceduralRagdollSample(const Player& player, const RagdollBody& b,
+                                     bool isNpc, const char* actorLabel);
 
     // Physics-only step shared by corpses (no input, no motors).
     void stepBody(RagdollBody& b, const World& world, float dt);
     void sprayCorpseBlood(RagdollCorpse& corpse, float dt);
 
     bool mActive = false;
+    bool mProceduralRagdoll = false;
     RagdollBody mAlive;
     RagdollBody mAim;
     bool mAimActive = false;
@@ -323,6 +336,8 @@ private:
     std::unordered_map<uint32_t, RagdollBody> mNpcAimBodies;
     std::unordered_map<uint32_t, std::string> mNpcAimAvatarNames;
     std::unordered_map<uint32_t, uint64_t> mNpcAimLogTicks;
+    std::unordered_map<const Player*, RagdollBody> mRemoteAimBodies;
+    std::unordered_map<const Player*, std::string> mRemoteAimAvatars;
     RagdollReplicationPose mReplicated;
     std::unordered_map<uint32_t, RagdollBody> mReplicatedBodies;
     std::vector<RagdollCorpse> mCorpses;

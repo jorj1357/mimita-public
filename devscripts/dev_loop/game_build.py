@@ -2215,6 +2215,9 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
 
     driver_phase_started = time.monotonic()
     set_driver_subphase("worker_command_prepare", "started", driver_phase_started)
+    build_priority = str(metadata.get("priority") or "normal").strip().lower()
+    if build_priority not in {"idle", "below_normal", "normal", "high"}:
+        build_priority = "normal"
     command = [
         sys.executable,
         "-u",
@@ -2224,7 +2227,7 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         "--out", str(output_root),
         "--revision", revision,
         "--jobs", "0",
-        "--priority", "below_normal",
+        "--priority", build_priority,
         "--attempt-context", str(context_path),
     ]
     linker = str((build_metadata or {}).get("linker") or "auto").strip().lower()

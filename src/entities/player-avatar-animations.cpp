@@ -23,6 +23,7 @@
 
 #include "utils/path_utils.h"
 #include "utils/json-file-watch.h"
+#include "entities/animation-overrides.h"
 #include "player-animation-config.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
@@ -510,6 +511,26 @@ AvatarAnimationRegistry::Entry& AvatarAnimationRegistry::load(const std::string&
         // explicit JSON flag look slow/procedural even when its authored clips
         // were loaded. Individual avatars may still opt out explicitly.
         next.set.npcTickLocked = animRoot.value("npcTickLocked", true);
+        // R-ANIM-EDITOR-CLIP-01: standalone authored clips live beside normal
+        // override files and become first-class clips in this avatar's set.
+        std::size_t standaloneClips = 0;
+        if (!sharedProfile && !avatarName.empty()) {
+            const std::string standaloneDir =
+                AnimationOverrideRegistry::directoryFor(avatarName);
+            next.dependencyWrites[standaloneDir] =
+                fileWriteStamp(standaloneDir);
+            for (const std::string& path :
+                 AnimationOverrideRegistry::listStandaloneClipFiles(avatarName)) {
+                next.dependencyWrites[path] = fileWriteStamp(path);
+                AnimClip standalone;
+                std::string clipId;
+                if (AnimationOverrideRegistry::loadStandaloneClipFile(
+                        path, standalone, &clipId)) {
+                    next.set.clips[clipId] = std::move(standalone);
+                    ++standaloneClips;
+                }
+            }
+        }
         next.set.valid = !next.set.clips.empty();
         valid = next.set.valid;
         if (!valid)
@@ -551,6 +572,21 @@ AvatarAnimationRegistry::Entry& AvatarAnimationRegistry::load(const std::string&
                            return paths;
                        }()},
                        {"clip_count", entry.set.clips.size()},
+                       {"standalone_clips", [&entry, &avatarName]() {
+                           std::size_t count = 0;
+                           for (const std::string& path :
+                                AnimationOverrideRegistry::listStandaloneClipFiles(
+                                    avatarName)) {
+                               AnimClip ignored;
+                               std::string clipId;
+                               if (AnimationOverrideRegistry::loadStandaloneClipFile(
+                                       path, ignored, &clipId) &&
+                                   entry.set.clips.find(clipId) !=
+                                       entry.set.clips.end())
+                                   ++count;
+                           }
+                           return count;
+                       }()},
                        {"rig_parts", entry.rig.parts.size()},
                        {"movement_mode", entry.rig.movement.mode},
                        {"npc_tick_locked", entry.set.npcTickLocked},
@@ -624,4 +660,27 @@ void AvatarAnimationRegistry::pollReload(std::uint32_t activationTick)
     // observes the same complete set for the whole tick.
     for (const auto& name : changedAvatars)
         load(name, activationTick);
+}
+
+namespace {
+thread_local std::unordered_map<const Player*, std::string> gNpcAssignedClips;
+}
+
+std::string npcAssignedAnimationClip(const Player& player)
+{
+    const auto it = gNpcAssignedClips.find(&player);
+    return it == gNpcAssignedClips.end() ? std::string() : it->second;
+}
+
+void setNpcAssignedAnimationClip(const Player& player, const std::string& clip)
+{
+    if (clip.empty())
+        gNpcAssignedClips.erase(&player);
+    else
+        gNpcAssignedClips[&player] = clip;
+}
+
+void clearNpcAssignedAnimationClip(const Player& player)
+{
+    gNpcAssignedClips.erase(&player);
 }

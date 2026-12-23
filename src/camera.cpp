@@ -4,6 +4,7 @@
 // Owner spec: docs/specs/vehicles/rl-freeplay-1to1.md#R-RL-CAMERA-LIVE-TUNING-01
 
 #include "camera.h"
+#include "camera-projection.h"
 #include "camera-collision-probe.h"
 #include "config/camera-config.h"
 #include <algorithm>
@@ -28,6 +29,8 @@ bool sLastCameraCollisionHit = false;
 float sNextCollisionIntoSurfacePerSec = 12.0f;
 float sNextCollisionAwayFromSurfacePerSec = 7.0f;
 bool sHasNextCollisionResponseOverride = false;
+bool sOrthographicProjection = false;
+float sOrthographicHalfHeight = 6.0f;
 }
 
 float cameraLastCollisionDistance() { return sLastCameraCollisionDistance; }
@@ -213,7 +216,23 @@ glm::mat4 Camera::getProj(float width, float height) const {
     const float aspect = width / height;
     if (!std::isfinite(aspect) || aspect <= 0.0f)
         return glm::mat4(1.0f);
+    if (sOrthographicProjection) {
+        const float halfH = std::clamp(sOrthographicHalfHeight, 0.05f, 5000.0f);
+        const float halfW = halfH * aspect;
+        return glm::ortho(-halfW, halfW, -halfH, halfH, 0.01f, 5000.0f);
+    }
     return glm::perspective(glm::radians(fov), aspect, 0.01f, 5000.0f);
+}
+
+bool cameraOrthographicEnabled() { return sOrthographicProjection; }
+
+float cameraOrthographicHalfHeight() { return sOrthographicHalfHeight; }
+
+void setCameraOrthographic(bool enabled, float halfHeightMeters)
+{
+    sOrthographicProjection = enabled;
+    if (std::isfinite(halfHeightMeters))
+        sOrthographicHalfHeight = std::clamp(halfHeightMeters, 0.05f, 5000.0f);
 }
 
 void Camera::smoothCollision(

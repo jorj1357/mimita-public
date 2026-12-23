@@ -14,8 +14,10 @@
 #include "animation-overrides.h"
 #include "animation-procedural.h"
 #include "animation-procedural-solver.h"
+#include "animation-gait.h"
 #include "animation-tick-rate.h"
 #include "animation-movement-state.h"
+#include "motion/motion-policy.h"
 #include "debug/structured-log.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-config.h"
@@ -317,6 +319,76 @@ struct AnimOverlayBuffer {
     }
 };
 
+// Per-actor Luau animation composition state. Bounded static table avoids a
+// player.h fan-out; entries are cleared when the table grows too large.
+struct ScriptAnimPartValue {
+    glm::vec3 rotation{0.0f};
+    glm::vec3 translation{0.0f};
+    glm::vec3 scale{1.0f};
+};
+struct ScriptAnimLayerTrack {
+    std::string clip;
+    float time = 0.0f;
+    float weight = 0.0f;
+};
+struct ScriptAnimRuntime {
+    std::uint64_t revision = 0;
+    std::string stateKey;
+    bool hasFrom = false;
+    bool hasComposed = false;
+    float blendElapsed = 0.0f;
+    float blendDuration = 0.0f;
+    std::unordered_map<std::string, ScriptAnimPartValue> composed;
+    std::unordered_map<std::string, ScriptAnimPartValue> from;
+    std::vector<ScriptAnimLayerTrack> layers;
+    std::uint32_t lastLogTick = 0;
+    std::string lastLogState;
+    std::uint64_t lastRejectMs = 0;
+
+    // R-ANIM-LUA-02 procedural runtime state (per actor).
+    bool procInitialized = false;
+    std::uint64_t procRevision = 0;
+    float procPitch[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float procYaw[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    std::uint32_t procLastLogTick = 0;
+    std::uint64_t procLastLogRevision = 0;
+    AnimationProc::ScriptFootIkState procFootState;
+    AnimationProc::ScriptFootIkResult procFootResult;
+    bool procFootNeedsAnchor = false;
+};
+static std::unordered_map<const Player*, ScriptAnimRuntime> gScriptAnimRuntimes;
+
+static int scriptPartIndex(const std::string& name)
+{
+    if (name == "head") return 0;
+    if (name == "torso") return 1;
+    if (name == "leftArm") return 2;
+    if (name == "rightArm") return 3;
+    if (name == "leftLeg") return 4;
+    if (name == "rightLeg") return 5;
+    return -1;
+}
+
+static ScriptAnimPartValue scriptPartFromOverlay(const AnimSampling::OverlayResult& o)
+{
+    return ScriptAnimPartValue{o.rotation, o.translation, o.scale};
+}
+
+static ScriptAnimPartValue scriptBlendPart(const ScriptAnimPartValue& a,
+                                           const ScriptAnimPartValue& b,
+                                           float t)
+{
+    ScriptAnimPartValue out;
+    out.translation = glm::mix(a.translation, b.translation, t);
+    out.scale = glm::mix(a.scale, b.scale, t);
+    const glm::quat qa = AnimRotation::eulerXyzDegreesToQuat(a.rotation);
+    const glm::quat qb = AnimRotation::eulerXyzDegreesToQuat(b.rotation);
+    const glm::quat q = AnimRotation::safeNormalize(
+        AnimRotation::slerpShortest(qa, qb, t));
+    out.rotation = AnimRotation::eulerXyzDegreesFromQuat(q);
+    return out;
+}
+
 static glm::mat4 poseMatrix(const ProceduralPose& pose)
 {
     glm::mat4 m = glm::translate(glm::mat4(1.0f), pose.translation);
@@ -477,6 +549,20 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     // See docs/specs/gamemodes/supersmashbrosmelee.md §57 and the "Exclusive
     // authored-pose policy" in docs/specs/animations/animations.md.
     const bool meleeExclusivePose = usesMeleeAuthoredPose();
+    const auto scriptMotionPolicy = LuauMotionPolicy::active();
+    const bool scriptProceduralActive =
+        scriptMotionPolicy && scriptMotionPolicy->active &&
+        scriptMotionPolicy->animation.enabled &&
+        scriptMotionPolicy->animation.procedural.enabled &&
+        !meleeExclusivePose && !collisionPoseOnly;
+    const MotionProceduralPolicy* scriptProcPolicy =
+        scriptProceduralActive
+            ? &scriptMotionPolicy->animation.procedural : nullptr;
+    const MotionAnimationPolicy* scriptAnimPolicy =
+        (scriptMotionPolicy && scriptMotionPolicy->active &&
+         scriptMotionPolicy->animation.enabled && !scriptProceduralActive &&
+         !meleeExclusivePose && !collisionPoseOnly)
+            ? &scriptMotionPolicy->animation : nullptr;
 
     if (perfectPoseSkeleton.nodes.empty() ||
         perfectPoseSkeleton.restLocalTransforms.size() != perfectPoseSkeleton.nodes.size())
@@ -543,6 +629,24 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     const AnimationProceduralProfile& proceduralProfile =
         AnimationProceduralConfig::instance().forAvatar(avatarName());
     const World* proceduralWorld = mimita::game::worldPtr();
+    ScriptAnimRuntime* procRt = nullptr;
+    if (scriptProceduralActive) {
+        if (gScriptAnimRuntimes.size() > 512)
+            gScriptAnimRuntimes.clear();
+        procRt = &gScriptAnimRuntimes[this];
+        if (!procRt->procInitialized ||
+            procRt->procRevision != scriptMotionPolicy->revision) {
+            procRt->procInitialized = true;
+            procRt->procRevision = scriptMotionPolicy->revision;
+            for (int i = 0; i < 6; ++i) {
+                procRt->procPitch[i] = 0.0f;
+                procRt->procYaw[i] = 0.0f;
+            }
+            procRt->procFootState = AnimationProc::ScriptFootIkState{};
+            procRt->procFootResult = AnimationProc::ScriptFootIkResult{};
+            procRt->procFootNeedsAnchor = true;
+        }
+    }
     weaponSwayTime += dt;
 
     glm::vec2 planarVel = glm::vec2(vel.x, vel.y);
@@ -640,7 +744,39 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         if (mode == "swim") return sm->swim;
         return sm->walk;
     };
+    const std::string assignedNpcClip =
+        isNpcActor ? npcAssignedAnimationClip(*this) : std::string();
     auto defaultClip = [&]() -> std::string {
+        // R-ANIM-EDITOR-CLIP-01: a replicated NPC whose map preset assigns an
+        // authored animation uses it as its idle clip when the avatar animation
+        // set contains the clip. Locomotion/reaction/one-shot priorities stay
+        // owned by the existing state selection above.
+        if (isNpcActor && !assignedNpcClip.empty()) {
+            if (animationSet && animationSet->valid &&
+                animationSet->clips.count(assignedNpcClip))
+                return assignedNpcClip;
+            static std::unordered_map<std::string, uint64_t> lastMissingMs;
+            const std::string missingKey =
+                username + "|" + avatarName() + "|" + assignedNpcClip;
+            const uint64_t nowMissing = nowMs();
+            auto missingIt = lastMissingMs.find(missingKey);
+            if (missingIt == lastMissingMs.end() ||
+                nowMissing - missingIt->second >= 1000) {
+                if (lastMissingMs.size() > 512)
+                    lastMissingMs.clear();
+                lastMissingMs[missingKey] = nowMissing;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Animation, StructuredLevel::Errors,
+                    "anim.editor.clip_missing", avatarName(),
+                    "assigned NPC template animation missing on avatar rig; default idle retained",
+                    (uint32_t)movementSimulationTick,
+                    {{"actor", username}, {"avatar", avatarName()},
+                     {"clip", assignedNpcClip},
+                     {"fallback_clip", sm ? sm->def : std::string("idle")},
+                     {"source", "map_preset_animation"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
         // A held tool may supply the actor's base idle pose. Movement states
         // still come from the avatar profile and can use the legacy arm overlay.
         if (weaponAnimationSet && weaponAnimationSet->valid &&
@@ -877,6 +1013,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         candidateJson = nlohmann::json::array();
     std::string selectedState;
     int selectedPriority = -1;
+    std::string scriptStateKey;
+    const MotionAnimationStatePolicy* scriptStateCfg = nullptr;
+    bool scriptAnimActive = false;
     if (!lockedClip.empty()) {
         activeAnim = lockedClip;
         selectedState = "locked";
@@ -1013,6 +1152,127 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         selectedPriority = animationStatePriority("idle");
     }
 
+    // Luau-authored state/clip policy (R-LUA-MOTION-03). Movement presentation
+    // states are owned by the script; locked actions and transient combat
+    // reactions keep their shared one-shot clips.
+    if (scriptAnimPolicy && lockedClip.empty())
+    {
+        const bool scriptPreservesReaction =
+            selectedState == "hurt" || selectedState == "freeze" ||
+            selectedState == "downDash" || selectedState == "dash" ||
+            selectedState == "knockback" || selectedState == "respawn";
+        if (!scriptPreservesReaction)
+        {
+            std::string state;
+            if (dead)
+                state = "dead";
+            else if (!ground.stableOnGround)
+                state = vel.z > 0.5f ? "jump" : "fall";
+            else if (crouching)
+                state = nowMoving ? "crouch_walk" : "crouch";
+            else if (!nowMoving && (ground.didLand || landAnimTimer > 0.0f) &&
+                     scriptAnimPolicy->states.count("land") != 0)
+                state = "land";
+            else if (nowMoving)
+            {
+                state = "walk";
+                if (glm::length(planarVel) > 0.05f &&
+                    glm::length(glm::vec2(camForward)) > 0.01f)
+                {
+                    const glm::vec2 velDir = glm::normalize(planarVel);
+                    const glm::vec2 fwd = glm::normalize(
+                        glm::vec2(camForward.x, camForward.y));
+                    const float fwdDot = glm::dot(velDir, fwd);
+                    const float sideDot = velDir.x * (-fwd.y) + velDir.y * fwd.x;
+                    if (std::fabs(sideDot) > std::fabs(fwdDot) * 1.15f &&
+                        std::fabs(sideDot) > 0.35f)
+                        state = sideDot > 0.0f ? "strafe_right" : "strafe_left";
+                    else if (move01 > 1.02f && scriptAnimPolicy->states.count("run") != 0)
+                        state = "run";
+                }
+            }
+            else
+                state = "idle";
+
+            auto findStatePolicy = [&](const std::string& name)
+                -> const MotionAnimationStatePolicy*
+            {
+                const auto it = scriptAnimPolicy->states.find(name);
+                if (it != scriptAnimPolicy->states.end() && it->second.present)
+                    return &it->second;
+                return nullptr;
+            };
+            const MotionAnimationStatePolicy* chosen = findStatePolicy(state);
+            std::string chosenState = state;
+            if (!chosen && (state == "strafe_left" || state == "strafe_right" ||
+                            state == "run" || state == "crouch_walk"))
+            {
+                const char* fallback = state == "crouch_walk" ? "crouch" : "walk";
+                chosen = findStatePolicy(fallback);
+                chosenState = fallback;
+            }
+            if (!chosen && (state == "jump" || state == "fall"))
+            {
+                chosen = findStatePolicy("jump");
+                if (!chosen) chosen = findStatePolicy("fall");
+                chosenState = chosen ? "jump" : state;
+            }
+            if (!chosen && state == "land")
+            {
+                chosen = findStatePolicy("idle");
+                chosenState = "idle";
+            }
+            if (!chosen && !scriptAnimPolicy->layers.empty())
+            {
+                selectedState = "script:" + state;
+                scriptStateKey = state;
+                scriptAnimActive = true;
+            }
+            if (chosen)
+            {
+                if (findClip(chosen->clip))
+                {
+                    activeAnim = chosen->clip;
+                    selectedState = "script:" + chosenState;
+                    selectedPriority = 1000;
+                    scriptStateKey = chosenState;
+                    scriptStateCfg = chosen;
+                    scriptAnimActive = true;
+                }
+                else
+                {
+                    const std::uint64_t nowReject = nowMs();
+                    static std::uint64_t lastScriptClipRejectMs = 0;
+                    if (nowReject - lastScriptClipRejectMs >= 1000)
+                    {
+                        lastScriptClipRejectMs = nowReject;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Avatar, StructuredLevel::Errors,
+                            "anim.script.rejected", avatarName(),
+                            "scripted animation clip missing on avatar rig; legacy fallback retained",
+                            static_cast<std::uint32_t>(movementSimulationTick),
+                            {{"actor", username}, {"avatar", avatarName()},
+                             {"script_hash", scriptMotionPolicy->sourceHash},
+                             {"revision", scriptMotionPolicy->revision},
+                             {"state", chosenState}, {"clip", chosen->clip},
+                             {"reason", "clip_missing_on_rig"},
+                             {"fallback", "legacy_locomotion"}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+            }
+        }
+    }
+
+    if (scriptProceduralActive) {
+        // R-ANIM-LUA-02: procedural pose owns every part; legacy clips and
+        // their state candidates are bypassed completely.
+        activeAnim = "procedural";
+        selectedState = "script:procedural";
+        selectedPriority = 1000;
+        scriptAnimActive = false;
+    }
+
     if (gAnimationPriorityDebug) {
         static uint64_t lastPriorityLogMs = 0;
         const uint64_t nowPriority = nowMs();
@@ -1090,6 +1350,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
              {"movement_mode", rig.movement.mode},
              {"animation_source", !lockedClip.empty() ? "locked_clip" :
                                   (sm && meleeExclusivePose ? "melee_locomotion" : "locomotion")},
+             {"assigned_clip", assignedNpcClip},
              {"locked_clip", lockedClip},
              {"on_ground", ground.onGround},
              {"stable_on_ground", ground.stableOnGround},
@@ -1254,9 +1515,14 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     }
     if (sm && !sm->freeze.empty() && activeAnim == sm->freeze)
         freezeWeight = 0.0f;
+    if (scriptAnimActive || scriptProceduralActive) {
+        dashWeight = 0.0f;
+        freezeWeight = 0.0f;
+    }
 
     // === COMPUTE JSON KEYFRAME ANIMATION ===
-    const AnimClip* activeClip = findClip(activeAnim);
+    const AnimClip* activeClip = scriptProceduralActive
+        ? nullptr : findClip(activeAnim);
     // Melee exclusive: a missing selected clip must not fall through to the rest
     // pose, AimBody, ragdoll, or another profile. Use this profile's configured
     // fallback (idle) and emit a bounded diagnostic.
@@ -1308,6 +1574,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             animSpeedScale *= std::max(0.01f,
                 gPlayerProcedural.walkFrequency *
                 gPlayerProcedural.walkFrequencyMultiplier);
+        if (scriptAnimActive && scriptStateCfg)
+            animSpeedScale = std::max(0.05f, scriptStateCfg->speed);
 
         if (DebugConfig::DEBUG_ANIMATION) {
             Debug::log(Debug::Category::Animation,
@@ -1396,6 +1664,203 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                      {"speed_mps", speed}, {"playback_scale", animSpeedScale}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
+        }
+    }
+
+    // Luau-authored layer composition and transition blending. One pose owner:
+    // the composed result is written into the same animOverlay buffer that
+    // feeds the shared part loop, then rendered/interpolated as before.
+    if (scriptAnimActive && scriptAnimPolicy && scriptMotionPolicy)
+    {
+        if (gScriptAnimRuntimes.size() > 512)
+            gScriptAnimRuntimes.clear();
+        ScriptAnimRuntime& rt = gScriptAnimRuntimes[this];
+        const std::string key =
+            std::to_string(scriptMotionPolicy->revision) + ":" + scriptStateKey;
+        const float stateBlend = scriptStateCfg
+            ? scriptStateCfg->blendSeconds
+            : scriptAnimPolicy->defaultBlendSeconds;
+        if (rt.stateKey != key)
+        {
+            rt.from = rt.composed;
+            rt.hasFrom = rt.hasComposed && !rt.from.empty();
+            rt.blendElapsed = 0.0f;
+            rt.blendDuration = stateBlend;
+            rt.stateKey = key;
+            rt.revision = scriptMotionPolicy->revision;
+        }
+        rt.layers.resize(scriptAnimPolicy->layers.size());
+        for (size_t li = 0; li < scriptAnimPolicy->layers.size(); ++li)
+        {
+            const auto& layer = scriptAnimPolicy->layers[li];
+            auto& track = rt.layers[li];
+            if (track.clip != layer.clip)
+            {
+                track.clip = layer.clip;
+                track.time = 0.0f;
+                track.weight = 0.0f;
+            }
+            track.time += dt * std::max(0.05f, layer.speed);
+            const float targetWeight = layer.weight;
+            if (layer.blendSeconds <= 0.0001f)
+                track.weight = targetWeight;
+            else
+            {
+                const float step = std::max(0.0f, dt) / layer.blendSeconds;
+                track.weight += glm::clamp(targetWeight - track.weight,
+                                           -step, step);
+            }
+        }
+
+        static const std::string kScriptParts[6] = {
+            "head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"};
+        std::unordered_map<std::string, ScriptAnimPartValue> toParts;
+        toParts.reserve(6);
+        for (const std::string& partName : kScriptParts)
+        {
+            ScriptAnimPartValue value;
+            if (const AnimOverlayResult* base = animOverlay.find(partName))
+                value = scriptPartFromOverlay(*base);
+            for (size_t li = 0; li < scriptAnimPolicy->layers.size(); ++li)
+            {
+                const auto& layer = scriptAnimPolicy->layers[li];
+                if (std::find(layer.parts.begin(), layer.parts.end(), partName) ==
+                    layer.parts.end())
+                    continue;
+                if (rt.layers[li].weight <= 0.0001f)
+                    continue;
+                const AnimClip* layerClip = findClip(layer.clip);
+                if (!layerClip)
+                {
+                    const std::uint64_t nowReject = nowMs();
+                    if (nowReject - rt.lastRejectMs >= 1000)
+                    {
+                        rt.lastRejectMs = nowReject;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Avatar, StructuredLevel::Errors,
+                            "anim.script.rejected", avatarName(),
+                            "scripted animation layer clip missing; layer skipped",
+                            static_cast<std::uint32_t>(movementSimulationTick),
+                            {{"actor", username}, {"avatar", avatarName()},
+                             {"script_hash", scriptMotionPolicy->sourceHash},
+                             {"revision", scriptMotionPolicy->revision},
+                             {"layer", static_cast<int>(li)},
+                             {"clip", layer.clip},
+                             {"reason", "layer_clip_missing"},
+                             {"retained_hash", scriptMotionPolicy->sourceHash}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                    continue;
+                }
+                float sampleAt = AnimSampling::sampleTick(
+                    *layerClip, rt.layers[li].time, 1.0f) +
+                    layer.phaseOffsetTicks;
+                const float duration =
+                    static_cast<float>(std::max(1, layerClip->durationTicks));
+                if (layerClip->loop)
+                {
+                    sampleAt = std::fmod(sampleAt, duration);
+                    if (sampleAt < 0.0f) sampleAt += duration;
+                }
+                else
+                {
+                    sampleAt = std::clamp(sampleAt, 0.0f,
+                                          std::max(0.0f, duration - 1.0f));
+                }
+                AnimSampling::Sample sample;
+                if (!AnimSampling::samplePart(*layerClip, partName,
+                                              sampleAt, sample))
+                    continue;
+                const ScriptAnimPartValue layerValue{
+                    AnimRotation::eulerXyzDegreesFromQuat(sample.rotation),
+                    sample.translation, sample.scale};
+                const float weight = glm::clamp(rt.layers[li].weight, 0.0f, 1.0f);
+                value = scriptBlendPart(value, layerValue, weight);
+            }
+            toParts[partName] = value;
+        }
+
+        float blendT = 1.0f;
+        if (rt.hasFrom && rt.blendDuration > 0.0001f)
+        {
+            blendT = glm::clamp(rt.blendElapsed / rt.blendDuration, 0.0f, 1.0f);
+            blendT = blendT * blendT * (3.0f - 2.0f * blendT);
+        }
+        for (const std::string& partName : kScriptParts)
+        {
+            const ScriptAnimPartValue& targetValue = toParts[partName];
+            ScriptAnimPartValue finalValue = targetValue;
+            if (rt.hasFrom && blendT < 0.9999f)
+            {
+                const auto fromIt = rt.from.find(partName);
+                if (fromIt != rt.from.end())
+                    finalValue = scriptBlendPart(fromIt->second, targetValue,
+                                                 blendT);
+            }
+            rt.composed[partName] = finalValue;
+            AnimOverlayResult* overlayValue = animOverlay.findMutable(partName);
+            if (overlayValue == nullptr)
+            {
+                animOverlay.add(partName, AnimOverlayResult{});
+                overlayValue = animOverlay.findMutable(partName);
+            }
+            if (overlayValue)
+            {
+                overlayValue->rotation = finalValue.rotation;
+                overlayValue->translation = finalValue.translation;
+                overlayValue->scale = finalValue.scale;
+            }
+        }
+        rt.hasComposed = true;
+        if (rt.blendElapsed < rt.blendDuration)
+            rt.blendElapsed = std::min(rt.blendDuration,
+                                       rt.blendElapsed + std::max(0.0f, dt));
+
+        const std::uint32_t tickNow =
+            static_cast<std::uint32_t>(movementSimulationTick);
+        if (tickNow % 30 == 1 || rt.lastLogState != rt.stateKey)
+        {
+            rt.lastLogState = rt.stateKey;
+            nlohmann::json layersJson = nlohmann::json::array();
+            nlohmann::json masksJson = nlohmann::json::array();
+            nlohmann::json weightsJson = nlohmann::json::array();
+            for (size_t li = 0; li < scriptAnimPolicy->layers.size(); ++li)
+            {
+                const auto& layer = scriptAnimPolicy->layers[li];
+                layersJson.push_back(layer.clip);
+                masksJson.push_back(layer.parts);
+                weightsJson.push_back(rt.layers[li].weight);
+            }
+            nlohmann::json poseJson = nlohmann::json::object();
+            for (const std::string& partName : kScriptParts)
+            {
+                const auto& pv = rt.composed[partName];
+                poseJson[partName] = {
+                    {"rotation", {pv.rotation.x, pv.rotation.y, pv.rotation.z}},
+                    {"translation",
+                     {pv.translation.x, pv.translation.y, pv.translation.z}},
+                    {"scale", {pv.scale.x, pv.scale.y, pv.scale.z}}};
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Avatar, StructuredLevel::Important,
+                "anim.script.pose_applied", avatarName().empty() ? username : avatarName(),
+                "scripted animation state/layers applied to pose",
+                tickNow,
+                {{"actor", username},
+                 {"avatar", avatarName()},
+                 {"script_hash", scriptMotionPolicy->sourceHash},
+                 {"revision", scriptMotionPolicy->revision},
+                 {"tick", tickNow},
+                 {"state", scriptStateKey},
+                 {"clip", activeAnim},
+                 {"layers", layersJson},
+                 {"masks", masksJson},
+                 {"weights", weightsJson},
+                 {"blend_seconds", rt.blendDuration},
+                 {"blend_alpha", blendT},
+                 {"coordinate_space", "actor"},
+                 {"applied_pose", poseJson}},
+                __FILE__, __LINE__, __FUNCTION__);
         }
     }
 
@@ -1488,6 +1953,12 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     // weapon pose must not replace its arm channels before AimBody is layered.
     if (activeClip && weaponAnimationSet &&
         weaponAnimationSet->clips.count(activeAnim)) {
+        hasWeaponPose = false;
+        weaponPoseCfg = nullptr;
+    }
+    // Script animation composition owns the rendered pose; do not let the
+    // legacy weapon pose silently overwrite scripted arm layers.
+    if (scriptAnimActive || scriptProceduralActive) {
         hasWeaponPose = false;
         weaponPoseCfg = nullptr;
     }
@@ -1603,6 +2074,73 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     double tetherMaxBudget = 0.0;
     int tetherOverBudget = 0;
 
+    // R-ANIM-LUA-02 procedural neutral + look tracking. Luau owns the values,
+    // weights, limits and smoothing; this pose owner composes them into the
+    // same per-part target used by the shared final pose application. Computed
+    // before foot IK so the solver sees the same torso parent pose that will
+    // render this tick.
+    ScriptAnimPartValue procTargets[6];
+    if (scriptProceduralActive && scriptProcPolicy && procRt) {
+        for (int i = 0; i < 6; ++i) {
+            const auto& n = scriptProcPolicy->neutral[i];
+            procTargets[i].rotation = n.present ? n.rotation : glm::vec3(0.0f);
+            procTargets[i].translation =
+                n.present ? n.translation : glm::vec3(0.0f);
+            procTargets[i].scale = n.present ? n.scale : glm::vec3(1.0f);
+        }
+        const bool lookActive = scriptProcPolicy->lookEnabled &&
+            glm::length(camForward) > 0.001f;
+        for (int i = 0; i < 4; ++i) {
+            const auto& rule = scriptProcPolicy->look[i];
+            if (!lookActive || !rule.present) continue;
+            const float targetPitch = glm::clamp(
+                desiredLookPitch * rule.pitchWeight,
+                -rule.pitchLimitDeg, rule.pitchLimitDeg);
+            const float targetYaw = glm::clamp(
+                lookYawRelDeg * rule.yawWeight,
+                -rule.yawLimitDeg, rule.yawLimitDeg);
+            const float alpha = rule.smoothingSeconds <= 0.0001f
+                ? 1.0f
+                : 1.0f - std::exp(-std::max(0.0f, dt) /
+                                  rule.smoothingSeconds);
+            procRt->procPitch[i] +=
+                (targetPitch - procRt->procPitch[i]) * alpha;
+            procRt->procYaw[i] +=
+                (targetYaw - procRt->procYaw[i]) * alpha;
+            const auto& n = scriptProcPolicy->neutral[i];
+            const glm::vec3 neutralRotation =
+                n.present ? n.rotation : glm::vec3(0.0f);
+            const glm::quat qNeutral =
+                AnimRotation::eulerXyzDegreesToQuat(neutralRotation);
+            const glm::quat qYaw = glm::angleAxis(
+                glm::radians(procRt->procYaw[i]), glm::vec3(0.0f, 1.0f, 0.0f));
+            const glm::quat qPitch = glm::angleAxis(
+                glm::radians(procRt->procPitch[i]), glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::quat q = AnimRotation::safeNormalize(
+                qNeutral * qYaw * qPitch);
+            procTargets[i].rotation =
+                AnimRotation::eulerXyzDegreesFromQuat(q);
+        }
+        // Ragdoll writeback may have replaced torso/limb local transforms with
+        // physical poses after the previous animation tick. Restore the script
+        // frame (torso with this tick's look pose, legs with the previous
+        // script pose) before the solver samples parent world transforms.
+        for (PhysicalBodyPart& part : physicalBody.parts) {
+            if (part.nodeIndex < 0 ||
+                part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size())
+                continue;
+            if (part.name == "torso") {
+                part.pose.rotationEuler = procTargets[1].rotation;
+                part.pose.translation = procTargets[1].translation;
+                part.pose.scale = procTargets[1].scale;
+            }
+            const glm::mat4 restM =
+                perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
+            perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
+                restM * poseMatrix(part.pose);
+        }
+    }
+
     // Foot IK is solved from the actor's current world transforms once per
     // fixed tick; the per-leg pitch delta is applied in the part loop before
     // the tether clamp so tether remains the final translation constraint.
@@ -1610,10 +2148,41 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     const bool localProceduralActor = mimita::game::playerPtr() == this;
     const bool nearCameraForIk = localProceduralActor ||
         glm::distance(pos, camPos) < 60.0f;
-    if (proceduralWorld != nullptr && proceduralProfile.footIk.enabled &&
-        !dead && !ragdollModeActive && nearCameraForIk) {
-        footIk = AnimationProc::solveFootIk(
-            *this, *proceduralWorld, proceduralProfile, dt);
+    if (proceduralWorld != nullptr && !dead && !ragdollModeActive &&
+        nearCameraForIk) {
+        if (scriptProceduralActive && procRt && scriptProcPolicy &&
+            scriptProcPolicy->footIk.enabled) {
+            if (procRt->procFootNeedsAnchor) {
+                // First tick of a revision: apply the authored neutral pose
+                // before sampling foot anchors so legacy-pose feet do not
+                // become anchors that exceed the hip-angle budget.
+                procRt->procFootNeedsAnchor = false;
+                procRt->procFootResult = AnimationProc::ScriptFootIkResult{};
+                procRt->procFootResult.ik.skipReason = 6;
+                footIk = procRt->procFootResult.ik;
+            } else {
+                AnimationProc::ScriptFootIkParams params;
+                params.stepDistanceM = scriptProcPolicy->footIk.stepDistanceM;
+                params.liftHeightM = scriptProcPolicy->footIk.liftHeightM;
+                params.stepSeconds = scriptProcPolicy->footIk.stepSeconds;
+                params.maxReachM = scriptProcPolicy->footIk.maxReachM;
+                params.groundOffsetM = scriptProcPolicy->footIk.groundOffsetM;
+                params.maxStepHeightM = scriptProcPolicy->footIk.maxStepHeightM;
+                params.responseSeconds = scriptProcPolicy->footIk.responseSeconds;
+                params.maxHipAngleDeg = scriptProcPolicy->footIk.maxHipAngleDeg;
+                params.basePoseLeft = AnimRotation::eulerXyzDegreesToQuat(
+                    procTargets[4].rotation);
+                params.basePoseRight = AnimRotation::eulerXyzDegreesToQuat(
+                    procTargets[5].rotation);
+                procRt->procFootResult = AnimationProc::solveScriptFootIk(
+                    *this, *proceduralWorld, params, procRt->procFootState, dt);
+                footIk = procRt->procFootResult.ik;
+            }
+        } else if (!scriptProceduralActive &&
+                   proceduralProfile.footIk.enabled && !scriptAnimActive) {
+            footIk = AnimationProc::solveFootIk(
+                *this, *proceduralWorld, proceduralProfile, dt);
+        }
     }
 
     // === PERFECT POSE GENERATION ===
@@ -1718,7 +2287,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         // Axis locks: clamp unwanted axes to 0
         applyAxisLocks(target, part.name);
 
-        if (activeAnim == "idle") {
+        if (activeAnim == "idle" && !scriptAnimActive) {
             auto& c = gPlayerProcedural;
             float t = weaponSwayTime, str = c.idleDebugStrength;
             float breathMult = freeze.freezeActive ? 0.2f : 1.0f;
@@ -1750,7 +2319,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             }
         }
 
-        if (adsPose.blend > 0.001f && !meleeExclusivePose) {
+        if (adsPose.blend > 0.001f && !meleeExclusivePose && !scriptAnimActive) {
             if (part.name == "torso") {
                 target.rotationEuler.z += adsTorsoYaw;
                 target.rotationEuler.x += adsTorsoPitch;
@@ -1760,6 +2329,18 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             } else if (part.name == "leftArm" || part.name == "rightArm") {
                 target.rotationEuler.z += adsArmYaw;
                 target.rotationEuler.x += adsArmPitch;
+            }
+        }
+
+        // R-ANIM-LUA-02: procedural target replaces every legacy overlay
+        // (clip, idle sway, weapon, ADS, melee) for this part. Foot IK below
+        // then applies the planted-foot / step correction on the legs.
+        if (scriptProceduralActive) {
+            const int procIndex = scriptPartIndex(part.name);
+            if (procIndex >= 0) {
+                target.rotationEuler = procTargets[procIndex].rotation;
+                target.translation = procTargets[procIndex].translation;
+                target.scale = procTargets[procIndex].scale;
             }
         }
 
@@ -1774,22 +2355,37 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             else if (part.name == "rightLeg" && footIk.right.valid)
                 leg = &footIk.right;
             if (leg != nullptr && leg->grounded) {
-                // The world transform was built from the spring-smoothed
-                // `part.pose`, not from `perfectPose`. Using the perfect pose
-                // here gives the wrong rest frame whenever the spring lags,
-                // which discarded most of the correction (run 20261203_190213).
-                const glm::quat prevPose = AnimRotation::eulerXyzDegreesToQuat(
-                    part.pose.rotationEuler);
-                const glm::mat3 poseRot = glm::mat3_cast(prevPose);
-                const glm::mat3 worldRot(part.worldTransform);
-                glm::mat3 rest = worldRot;
-                if (std::fabs(glm::determinant(poseRot)) > 1e-8f)
-                    rest = worldRot * glm::inverse(poseRot);
-                if (std::isfinite(glm::determinant(rest)) &&
-                    std::fabs(glm::determinant(rest)) > 1e-8f) {
-                    const glm::quat restQuat = glm::quat_cast(rest);
-                    const glm::quat local = glm::normalize(
-                        glm::inverse(restQuat) * leg->correction * restQuat);
+                glm::quat local(1.0f, 0.0f, 0.0f, 0.0f);
+                bool applyCorrection = true;
+                if (leg->correctionIsLocal) {
+                    // Scripted foot IK returns an absolute local pose rotation
+                    // (already clamped relative to the authored neutral pose).
+                    local = leg->correction;
+                    const glm::quat posed = glm::normalize(local);
+                    if (std::isfinite(posed.w) && std::isfinite(posed.x) &&
+                        std::isfinite(posed.y) && std::isfinite(posed.z))
+                        target.rotationEuler =
+                            AnimRotation::eulerXyzDegreesFromQuat(posed);
+                    applyCorrection = false;
+                } else {
+                    // Legacy gait correction is world-space; conjugate it into
+                    // the leg's rest frame and pre-multiply the base pose.
+                    const glm::quat prevPose =
+                        AnimRotation::eulerXyzDegreesToQuat(part.pose.rotationEuler);
+                    const glm::mat3 poseRot = glm::mat3_cast(prevPose);
+                    const glm::mat3 worldRot(part.worldTransform);
+                    glm::mat3 rest = worldRot;
+                    if (std::fabs(glm::determinant(poseRot)) > 1e-8f)
+                        rest = worldRot * glm::inverse(poseRot);
+                    applyCorrection = std::isfinite(glm::determinant(rest)) &&
+                        std::fabs(glm::determinant(rest)) > 1e-8f;
+                    if (applyCorrection) {
+                        const glm::quat restQuat = glm::quat_cast(rest);
+                        local = glm::normalize(
+                            glm::inverse(restQuat) * leg->correction * restQuat);
+                    }
+                }
+                if (applyCorrection) {
                     const glm::quat basePose =
                         AnimRotation::eulerXyzDegreesToQuat(target.rotationEuler);
                     const glm::quat posed = glm::normalize(local * basePose);
@@ -1832,10 +2428,14 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         // Store the clean perfect pose (exact JSON target, no smoothing)
         part.perfectPose = target;
 
-        if (meleeExclusivePose) {
-            // Exclusive authored pose: use the sampled authored transform exactly,
-            // with no spring smoothing that could lag or alter it.
+        if (meleeExclusivePose || scriptProceduralActive) {
+            // Exclusive authored pose or Luau procedural pose: use the target
+            // exactly; Luau's smoothing is the only temporal smoothing.
             part.pose = target;
+            part.translationSpring.value = target.translation;
+            part.translationSpring.velocity = glm::vec3(0.0f);
+            part.rotationSpring.value = target.rotationEuler;
+            part.rotationSpring.velocity = glm::vec3(0.0f);
         } else {
             // Physical body follows perfect pose with spring smoothing
             part.pose.translation =
@@ -1865,8 +2465,10 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             // over that pose unless this particular clip opts out. Authored-only
             // still suppresses the unrelated procedural pose layers above.
             const LimbAim* limb = aimBodyConfig.limb(part.name);
-            const bool selectedClipAllowsAim = activeClip
-                ? activeClip->aimLayer : !meleeExclusivePose;
+            const bool selectedClipAllowsAim =
+                (scriptProceduralActive || scriptAnimActive)
+                    ? false
+                    : (activeClip ? activeClip->aimLayer : !meleeExclusivePose);
             const ProceduralAimConfig& aimCfg = proceduralProfile.aim;
             constexpr float cameraPoseWeight = 0.99f;
             float partYawWeight = 0.0f;
@@ -2479,6 +3081,35 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             restM * poseMatrix(part.pose);
     }
 
+    // R-ANIM-EDITOR-TARGET-01: arbitrary rig/joint nodes not bound to a
+    // physical or render part still accept authored overlay tracks. Nodes with
+    // no overlay entry keep their rest transform unchanged.
+    {
+        std::vector<bool> handled(perfectPoseSkeleton.nodes.size(), false);
+        for (const PhysicalBodyPart& part : physicalBody.parts)
+            if (part.nodeIndex >= 0 && part.nodeIndex < (int)handled.size())
+                handled[(size_t)part.nodeIndex] = true;
+        for (const PhysicalBodyPart& part : physicalBody.extraParts)
+            if (part.nodeIndex >= 0 && part.nodeIndex < (int)handled.size())
+                handled[(size_t)part.nodeIndex] = true;
+        for (int i = 0; i < (int)perfectPoseSkeleton.nodes.size(); ++i) {
+            if (handled[(size_t)i]) continue;
+            if (i >= (int)perfectPoseSkeleton.restLocalTransforms.size()) break;
+            std::string base;
+            if (i < (int)nodes.size()) base = playerBodyPartBaseName(nodes[(size_t)i].name);
+            if (base.empty()) continue;
+            const AnimOverlayResult* overlay = animOverlay.find(base);
+            if (overlay == nullptr) continue;
+            ProceduralPose pose;
+            pose.translation = overlay->translation;
+            pose.rotationEuler = overlay->rotation;
+            pose.scale = overlay->scale;
+            const glm::mat4 restM = perfectPoseSkeleton.restLocalTransforms[(size_t)i];
+            perfectPoseSkeleton.nodes[(size_t)i].localTransform =
+                restM * poseMatrix(pose);
+        }
+    }
+
     if (tetherDiag) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Avatar, StructuredLevel::Important,
@@ -2795,6 +3426,225 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     }
 
     updateModelWorldTransforms();
+
+    // R-ANIM-LUA-02 bounded procedural pose/foot/ragdoll evidence. The local
+    // player is sampled at 6 Hz and NPCs at 2 Hz so look response and foot
+    // contact can be measured without flooding the journal.
+    if (scriptProceduralActive && procRt && scriptProcPolicy &&
+        scriptMotionPolicy) {
+        const std::uint32_t tickNow =
+            static_cast<std::uint32_t>(movementSimulationTick);
+        const std::uint32_t interval = localProceduralActor ? 10u : 30u;
+        if (procRt->procLastLogTick == 0 ||
+            tickNow < procRt->procLastLogTick ||
+            tickNow - procRt->procLastLogTick >= interval ||
+            procRt->procLastLogRevision != scriptMotionPolicy->revision) {
+            procRt->procLastLogTick = tickNow;
+            procRt->procLastLogRevision = scriptMotionPolicy->revision;
+            bool finite = true;
+            float torsoForwardZ = 0.0f;
+            float headForwardZ = 0.0f;
+            glm::vec3 torsoWorld(0.0f);
+            glm::vec3 headWorld(0.0f);
+            glm::vec3 leftPoseRot(0.0f);
+            glm::vec3 rightPoseRot(0.0f);
+            glm::vec3 leftWorldFoot(0.0f);
+            glm::vec3 rightWorldFoot(0.0f);
+            glm::vec3 leftWorldHip(0.0f);
+            glm::vec3 rightWorldHip(0.0f);
+            for (const PhysicalBodyPart& part : physicalBody.parts) {
+                const glm::vec3& p = part.pose.translation;
+                const glm::vec3& r = part.pose.rotationEuler;
+                const glm::vec3& s = part.pose.scale;
+                if (!std::isfinite(p.x) || !std::isfinite(p.y) ||
+                    !std::isfinite(p.z) || !std::isfinite(r.x) ||
+                    !std::isfinite(r.y) || !std::isfinite(r.z) ||
+                    !std::isfinite(s.x) || !std::isfinite(s.y) ||
+                    !std::isfinite(s.z))
+                    finite = false;
+                if (part.name == "torso") {
+                    torsoForwardZ = part.worldTransform[0].z;
+                    torsoWorld = glm::vec3(part.worldTransform[3]);
+                } else if (part.name == "head") {
+                    headForwardZ = part.worldTransform[0].z;
+                    headWorld = glm::vec3(part.worldTransform[3]);
+                } else if (part.name == "leftLeg") {
+                    leftPoseRot = part.pose.rotationEuler;
+                    leftWorldHip = glm::vec3(part.worldTransform[3]);
+                    const glm::vec3 lf =
+                        procRt->procFootState.legs[0].hasLocalFoot
+                            ? procRt->procFootState.legs[0].localFoot
+                            : glm::vec3(0.0f);
+                    leftWorldFoot = glm::vec3(
+                        part.worldTransform * glm::vec4(lf, 1.0f));
+                } else if (part.name == "rightLeg") {
+                    rightPoseRot = part.pose.rotationEuler;
+                    rightWorldHip = glm::vec3(part.worldTransform[3]);
+                    const glm::vec3 rf =
+                        procRt->procFootState.legs[1].hasLocalFoot
+                            ? procRt->procFootState.legs[1].localFoot
+                            : glm::vec3(0.0f);
+                    rightWorldFoot = glm::vec3(
+                        part.worldTransform * glm::vec4(rf, 1.0f));
+                }
+            }
+            const auto& fr = procRt->procFootResult;
+            nlohmann::json fields = {
+                {"actor", username},
+                {"actor_kind", isNpcActor ? "npc" : "player"},
+                {"avatar", avatarName()},
+                {"script_hash", scriptMotionPolicy->sourceHash},
+                {"revision", scriptMotionPolicy->revision},
+                {"tick", tickNow},
+                {"state", "procedural"},
+                {"neutral_mode", true},
+                {"legacy_clip_active", false},
+                {"look_pitch_deg", desiredLookPitch},
+                {"look_yaw_deg", lookYawRelDeg},
+                {"torso_pitch_deg", procRt->procPitch[1]},
+                {"torso_yaw_deg", procRt->procYaw[1]},
+                {"head_pitch_deg", procRt->procPitch[0]},
+                {"head_yaw_deg", procRt->procYaw[0]},
+                {"left_arm_pitch_deg", procRt->procPitch[2]},
+                {"right_arm_pitch_deg", procRt->procPitch[3]},
+                {"left_arm_yaw_deg", procRt->procYaw[2]},
+                {"right_arm_yaw_deg", procRt->procYaw[3]},
+                {"torso_forward_z", torsoForwardZ},
+                {"head_forward_z", headForwardZ},
+                {"torso_world",
+                 {torsoWorld.x, torsoWorld.y, torsoWorld.z}},
+                {"head_world", {headWorld.x, headWorld.y, headWorld.z}},
+                {"finite", finite},
+                {"foot_ik_enabled", scriptProcPolicy->footIk.enabled},
+                {"foot_ik_valid", fr.ik.valid},
+                {"foot_ik_skip_reason", fr.ik.skipReason},
+                {"ragdoll_active", ragdollModeActive},
+                {"grounded", ground.onGround},
+                {"world_available", proceduralWorld != nullptr},
+                {"left_planted", fr.ik.left.planted},
+                {"right_planted", fr.ik.right.planted},
+                {"left_stepping", fr.stepping[0]},
+                {"right_stepping", fr.stepping[1]},
+                {"left_step_progress", fr.stepProgress[0]},
+                {"right_step_progress", fr.stepProgress[1]},
+                {"left_step_time", fr.stepTime[0]},
+                {"right_step_time", fr.stepTime[1]},
+                {"foot_state_initialized", procRt->procFootState.initialized},
+                {"foot_state_step_count", procRt->procFootState.stepCount},
+                {"player_pos", {pos.x, pos.y, pos.z}},
+                {"root_offset_z", AnimGait::renderRootOffsetZ(*this)},
+                {"root_offset_before", fr.rootOffsetBefore},
+                {"root_offset_desired", fr.rootOffsetDesired},
+                {"left_sample_valid", fr.sampleValid[0]},
+                {"right_sample_valid", fr.sampleValid[1]},
+                {"left_anchor_status", fr.anchorStatus[0]},
+                {"right_anchor_status", fr.anchorStatus[1]},
+                {"left_sample_foot",
+                 {fr.sampleFoot[0].x, fr.sampleFoot[0].y, fr.sampleFoot[0].z}},
+                {"right_sample_foot",
+                 {fr.sampleFoot[1].x, fr.sampleFoot[1].y, fr.sampleFoot[1].z}},
+                {"left_sample_hip",
+                 {fr.sampleHip[0].x, fr.sampleHip[0].y, fr.sampleHip[0].z}},
+                {"right_sample_hip",
+                 {fr.sampleHip[1].x, fr.sampleHip[1].y, fr.sampleHip[1].z}},
+                {"left_sample_ground_z", fr.sampleGroundZ[0]},
+                {"right_sample_ground_z", fr.sampleGroundZ[1]},
+                {"left_safe_ground_z", fr.safeGroundZ[0]},
+                {"right_safe_ground_z", fr.safeGroundZ[1]},
+                {"left_slip_m", fr.slipM[0]},
+                {"right_slip_m", fr.slipM[1]},
+                {"left_lift_m", fr.groundClearanceM[0]},
+                {"right_lift_m", fr.groundClearanceM[1]},
+                {"left_clearance_m",
+                 fr.ik.left.valid
+                     ? (fr.ik.left.foot.z - fr.ik.left.groundZ) * 0.5f : 0.0f},
+                {"right_clearance_m",
+                 fr.ik.right.valid
+                     ? (fr.ik.right.foot.z - fr.ik.right.groundZ) * 0.5f : 0.0f},
+                {"left_residual_m", fr.ik.left.residualM},
+                {"right_residual_m", fr.ik.right.residualM},
+                {"left_delta_deg", fr.ik.left.deltaDeg},
+                {"right_delta_deg", fr.ik.right.deltaDeg},
+                {"left_incremental_deg", fr.ik.left.incrementalDeg},
+                {"right_incremental_deg", fr.ik.right.incrementalDeg},
+                {"left_pose_rot",
+                 {leftPoseRot.x, leftPoseRot.y, leftPoseRot.z}},
+                {"right_pose_rot",
+                 {rightPoseRot.x, rightPoseRot.y, rightPoseRot.z}},
+                {"left_world_foot",
+                 {leftWorldFoot.x, leftWorldFoot.y, leftWorldFoot.z}},
+                {"right_world_foot",
+                 {rightWorldFoot.x, rightWorldFoot.y, rightWorldFoot.z}},
+                {"left_world_hip",
+                 {leftWorldHip.x, leftWorldHip.y, leftWorldHip.z}},
+                {"right_world_hip",
+                 {rightWorldHip.x, rightWorldHip.y, rightWorldHip.z}},
+                {"left_correction_q",
+                 {fr.ik.left.correction.w, fr.ik.left.correction.x,
+                  fr.ik.left.correction.y, fr.ik.left.correction.z}},
+                {"right_correction_q",
+                 {fr.ik.right.correction.w, fr.ik.right.correction.x,
+                  fr.ik.right.correction.y, fr.ik.right.correction.z}},
+                {"left_reach_limited", fr.ik.left.reachLimited},
+                {"right_reach_limited", fr.ik.right.reachLimited},
+                {"left_foot", {fr.ik.left.foot.x, fr.ik.left.foot.y,
+                               fr.ik.left.foot.z}},
+                {"right_foot", {fr.ik.right.foot.x, fr.ik.right.foot.y,
+                                fr.ik.right.foot.z}},
+                {"left_target", {fr.ik.left.target.x, fr.ik.left.target.y,
+                                 fr.ik.left.target.z}},
+                {"right_target", {fr.ik.right.target.x, fr.ik.right.target.y,
+                                  fr.ik.right.target.z}},
+                {"left_ground_z", fr.ik.left.groundZ},
+                {"right_ground_z", fr.ik.right.groundZ},
+                {"step_count", fr.stepCount},
+                {"ragdoll_enabled", scriptProcPolicy->ragdoll.enabled},
+                {"ragdoll_mode", scriptProcPolicy->ragdoll.mode}};
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Avatar, StructuredLevel::Important,
+                "anim.procedural.pose",
+                avatarName().empty() ? username : avatarName(),
+                "Luau procedural pose, look tracking and planted-foot sample",
+                tickNow, fields, __FILE__, __LINE__, __FUNCTION__);
+            if (!finite) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Avatar, StructuredLevel::Errors,
+                    "anim.procedural.invalid",
+                    avatarName().empty() ? username : avatarName(),
+                    "procedural pose produced a non-finite value",
+                    tickNow,
+                    {{"actor", username},
+                     {"actor_kind", isNpcActor ? "npc" : "player"},
+                     {"revision", scriptMotionPolicy->revision},
+                     {"tick", tickNow}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+            const bool footViolation =
+                (fr.ik.left.planted && fr.slipM[0] > 0.08f) ||
+                (fr.ik.right.planted && fr.slipM[1] > 0.08f) ||
+                (fr.stepping[0] && fr.stepProgress[0] > 0.05f &&
+                 fr.stepProgress[0] < 0.95f && fr.groundClearanceM[0] < 0.02f) ||
+                (fr.stepping[1] && fr.stepProgress[1] > 0.05f &&
+                 fr.stepProgress[1] < 0.95f && fr.groundClearanceM[1] < 0.02f);
+            if (footViolation) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Avatar, StructuredLevel::Errors,
+                    "anim.procedural.foot_violation",
+                    avatarName().empty() ? username : avatarName(),
+                    "planted-foot slip or step clearance exceeded budget",
+                    tickNow,
+                    {{"actor", username},
+                     {"actor_kind", isNpcActor ? "npc" : "player"},
+                     {"revision", scriptMotionPolicy->revision},
+                     {"tick", tickNow},
+                     {"left_slip_m", fr.slipM[0]},
+                     {"right_slip_m", fr.slipM[1]},
+                     {"left_lift_m", fr.groundClearanceM[0]},
+                     {"right_lift_m", fr.groundClearanceM[1]}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+    }
 
     // Post-pose lead proof: sample the visible/hit pose, not the pre-correction
     // foot transform used by the solver.

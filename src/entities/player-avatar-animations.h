@@ -120,6 +120,16 @@ private:
     std::uint64_t mLastPollMs = 0;
 };
 
+// R-ANIM-EDITOR-CLIP-01: assigned animation clip for a replicated NPC,
+// resolved from the authoritative map preset via the snapshot preset index.
+// Stored beside the player-animation state so game logic lives in the
+// animation owner; keyed by actor pointer on the owning thread to avoid
+// extending the widely included player.h layout.
+std::string npcAssignedAnimationClip(const Player& player);
+void setNpcAssignedAnimationClip(const Player& player,
+                                 const std::string& clip);
+void clearNpcAssignedAnimationClip(const Player& player);
+
 // Stops and joins the config watcher thread. The generation calls this on
 // unload so a hot reload cannot leak another recursive watcher.
 void shutdownAnimationFileWatch();

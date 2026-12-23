@@ -921,3 +921,150 @@ The final design principle for this system is:
 And architecturally:
 
 > **Do not build an outline feature. Build a generalized entity-visual layer system whose first real layer happens to be an outline.**
+
+# 11. Local overlay visibility policy (2026-12-22)
+
+Status: first implementation slice in progress. Issue `issue-848a5ba01470`
+RPG creative authoring follow-up.
+
+## R-OVERLAY-VISIBILITY-01 — Configurable overlay fade and scale
+
+The local presentation owner `EntityVisibility` loads
+`config/entity-visibility.json` and owns the effective policy for debug/editor
+entity overlays. The config is local-only and never changes authored material
+opacity, collision, gameplay, or network state.
+
+- Per category (`actor_capsules`, `weapon_hitboxes`, `npc_positions`,
+  `map_objects`): `enabled`, `depth_occlusion`, and separate `selected`/`other`
+  fade groups.
+- Fade group: `fade_enabled`, `near_m`, `far_m`, `near_alpha`, `far_alpha`,
+  and `curve` (`linear`, `smoothstep`, `smootherstep`, `ease_in`, `ease_out`,
+  `ease_in_out`). Units are metres and alpha is clamped to 0..1. At or inside
+  `near_m` alpha is `near_alpha`; at or beyond `far_m` alpha is `far_alpha`;
+  between them it is eased with `curve`. `far_m` must be greater than
+  `near_m`.
+- `gizmos.map_transform` sets shared gizmo sizing: `scale_mode` is `screen`
+  (constant apparent pixel size derived from camera distance/FOV/viewport) or
+  `world` (fixed world metres), clamped by `min_world_m`/`max_world_m`.
+  `pick_px` is the screen-space pick radius consumed by map and animation
+  transform picks; map/animation gizmo draw lengths, drag math, and pick bounds
+  resolve through `EntityVisibility::gizmoWorldLength` so they cannot diverge.
+- `overlay_xray` controls whether editor/debug overlay lines, labels, and
+  overlay triangles bypass scene depth. Global X-ray always wins. Per category,
+  `depth_occlusion` true makes that category's line/marker/label overlays
+  depth-tested against scene geometry; false keeps them visible through
+  geometry (legacy editor behavior). Overlay triangles/gizmo fills remain on
+  the global X-ray toggle.
+- The `selected` fade group applies to the local controlled actor's capsule and
+  weapon-hitbox overlays and to map entities selected in the Map Editor; remote
+  players, NPCs and unselected map objects use the `other` group. Live
+  remote/NPC actor selection fade by actor ref remains open.
+- Screen-space world labels record the effective depth policy when queued.
+  Depth-tested labels are skipped when a world collision ray blocks the
+  camera-to-label segment and emit bounded `overlay.label.occluded` samples.
+- A rejected config reload retains the complete previous policy snapshot and
+  `policy_revision`. A valid reload increments `policy_revision` and emits
+  `overlay.xray.changed` when the effective X-ray value changes.
+
+Good events: `entity_visibility.config.applied` with path and policy snapshot,
+`overlay.xray.changed` with xray/depth_tested, bounded
+`entity_visibility.fade.sample` with category/selected/distance_m/alpha, and
+bounded `overlay.label.occluded`. Bad event:
+`entity_visibility.config.rejected` with error, retained policy snapshot, and
+`policy_revision`.
+
+Acceptance: editing the file changes fade/scale on existing overlays live;
+malformed JSON or invalid ranges retain the full previous policy; alpha 1 at
+1 m and 0 at 100 m for the sample policy; material opacity unaffected; gizmo
+drawing and pick bounds share one resolved size. Visual proof is required.
+
+Decision log 2026-12-22 — user request. Promote distance-based readability and
+occlusion from future notes to a local presentation contract; keep the default
+master off and preserve existing entity visibility through-wall behavior unless
+configured.
+
+Decision log 2026-12-22 (follow-up) — issue-848a5ba01470 / issue-b7a20b157571.
+Apply the selected fade group to the local controlled actor and keep the other
+group for remote/NPC/map overlays; resolve map and animation gizmo sizing
+through one shared helper. Per-object selection fade, per-category depth
+occlusion, and visual proof remain open.
+
+Decision log 2026-12-22 (runtime fix) — run 20261222_191847. A previous local
+master toggle (`entity_visibility on`) was discarded by a valid fade-policy
+reload because `master_default` overwrote the live master; the master now takes
+`master_default` only on first load and survives policy reloads, while invalid
+reloads still retain the complete previous category/gizmo policy.
+
+Decision log 2026-12-22 (Slice 6 completion) — issue-848a5ba01470. Default
+`depth_occlusion` is true for all categories so normal viewing is depth-tested;
+setting a category false makes that category's line/marker/label overlay
+through-wall unless global `overlay_xray` is on. Line and label batches now
+carry the active category's effective depth decision separately, labels use a
+bounded collision-ray occlusion test, and `pick_px` plus the shared
+`gizmoWorldLength` drive map and animation gizmo drawing/picking. Rejected
+config events include the complete retained snapshot and policy revision;
+valid reloads emit `overlay.xray.changed` when X-ray changes. Overlay
+triangles/gizmo fills and remote/NPC per-actor selection fade remain open and
+are not claimed complete by this entry.
+
+Decision log 2026-12-22 (continuation) — `mapeditor xray <0|1>` now exposes the
+global overlay X-ray toggle at runtime and emits `overlay.xray.changed` with
+`xray`, `map_depth_tested`, and `map_depth_occlusion`. The framebuffer-backed
+capture path (`agent.screenshot` + `screenshot_at_tick`) is now the visual
+proof mechanism; desktop window capture was removed. Per-object selection fade
+for blocks/gizmo overlays and material-opacity visual proof remain open.
+
+Decision log 2026-12-23 (continuation) — orthographic editor projection is
+owned by `camera-projection.h`/`camera.cpp` (`mapeditor ortho <0|1>
+[half_height_m]` -> `map-editor.projection.changed`, and
+`map-editor.view.changed` reports `projection=orthographic|perspective` while
+keeping the gameplay camera authority unchanged). World mesh transparent
+batches already sort back-to-front with depth writes disabled while opaque
+geometry keeps depth writes; live per-object visibility/opacity commands apply
+to authored blocks and chunk parts. Visual proof uses framebuffer captures
+only; human visual acceptance remains separate. Context
+`issue-848a5ba01470`.
+
+Decision log 2026-12-23 (continuation 2) — Map Editor block, vehicle, entity,
+GLB, attachment-marker, rope and transform-gizmo overlays now pass through
+`EntityVisibility::applyFade(MapObjects, selected, distance, color)`, so
+per-object selection fade uses the same selected/other policy and bounded fade
+sample events as actor/entity overlays. Live property-driven transform
+changes rebuild authored render and collision geometry in the same fixed tick;
+`collision_probe` verifies the solid moves with the evaluated value. Material
+opacity remains an authored block/chunk-part property and is separate from
+overlay alpha. Context `issue-848a5ba01470`.
+
+Decision log 2026-12-23 — issue-848a5ba01470. Map Editor world geometry
+bypasses camera proximity fade and vehicle camera occlusion while the editor
+is active. These presentation effects can reveal geometry through otherwise
+opaque surfaces. Authored material transparency and explicit overlay X-ray
+remain independent. Normal gameplay retains its camera policy. Verify an
+opaque block at less than the fade end distance hides a rear block in editor
+view, while an intentionally transparent block still blends.
+
+Decision log 2026-12-23 - R-OVERLAY-VISIBILITY-01, issue-848a5ba01470.
+For editor block and GLB bounds overlays, sample camera distance to the
+nearest point of the oriented bounds. Center distance can exceed the fade
+limit while the camera is beside a large surface. Retain point distance for
+point markers and gizmos. Verify a large nearby block has nonzero overlay
+alpha and distant bounds still follow the configured fade policy.
+
+Decision log 2026-12-23 - R-OVERLAY-VISIBILITY-01, issue-848a5ba01470.
+Map Editor owns its overlays independently of the legacy debug master. Queue
+editor lines and labels through ungated diagnostic primitives and flush editor
+submissions after renderWorld. Apply the map_objects depth policy to the pass.
+Verify a selected block and gizmo are visible with the debug master off, while
+X-ray remains an explicit choice.
+
+Decision log 2026-12-23 - R-OVERLAY-VISIBILITY-01, issue-848a5ba01470.
+Submit editor 3D overlays while the scene framebuffer and its depth are bound.
+Draw projected labels after postprocessing. With depth occlusion enabled,
+an opaque front block must hide rear overlay lines. Explicit X-ray bypasses
+depth for overlays. Verify both modes against a controlled front/rear pair.
+
+Decision log 2026-12-23 - R-OVERLAY-VISIBILITY-01, issue-848a5ba01470.
+Depth-tested editor wire edges coincident with a solid face need a small
+camera-directed depth bias. Keep screen projection unchanged and bound the
+bias to 5 cm. Verify the front edges remain visible and the rear block stays
+hidden with X-ray off.

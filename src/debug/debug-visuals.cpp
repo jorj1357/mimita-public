@@ -36,10 +36,16 @@ struct DebugTextLabel
     glm::vec3 worldPos{0.0f};
     std::string text;
     glm::vec4 color{1.0f};
+    float nearAlpha = 1.0f;
+    float farDistance = 0.0f;
+    bool depthTested = false;
 };
 
 // idk where put this 6 3 2026 its for better rendering no crasihng 
 std::vector<DebugLineVertex> gLineVerts;
+// Overlay lines queued while the effective category/X-ray policy bypasses
+// scene depth. Separated so per-category depth_occlusion can flush two passes.
+std::vector<DebugLineVertex> gLineVertsNoDepth;
 
 // CHANGED: Added solid triangle buffer for filled decals (blood splats), jun 6 2026
 // Previously blood was drawn as wireframe lines via DebugVis::drawLine
@@ -69,6 +75,7 @@ void DebugVis::setMasterEnabled(bool enabled) {
     DebugConfig::DEBUG_VISUALS_MASTER = enabled;
     if (!enabled) {
         gLineVerts.clear();
+        gLineVertsNoDepth.clear();
         gTriVerts.clear();
         gCollisionEvents.clear();
         gTextLabels.clear();

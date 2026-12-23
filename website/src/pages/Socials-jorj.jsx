@@ -2,6 +2,7 @@
 import "../App.css"
 
 import Layout from "../components/Layout"
+import { Link } from "react-router-dom"
 
 export default function Jorj() {
   return (
@@ -12,6 +13,12 @@ export default function Jorj() {
         <h1 className="socialsTitle">
           jorj1357 socials
         </h1>
+
+        <div className="socialsLinks">
+          <Link className="socialLink" to="/jorj1357/portfolio">
+            Tyler Ali · Portfolio ↗
+          </Link>
+        </div>
 
         <div className="socialsLinks">
 

@@ -1429,19 +1429,70 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
     if (b.torsoIndex < 0 || b.torsoIndex >= (int)b.parts.size()) return;
     b.torsoPosition = b.parts[b.torsoIndex].body.position;
 
+    // R-ANIM-LUA-02: legs are owned by the procedural planted-foot IK.
+    // Ragdoll physics drives torso/head/arms; writing leg physics back would
+    // break planted contacts. Because leg nodes can be descendants of torso in
+    // avatar rigs, capture their animation-driven world transforms first and
+    // re-compensate their local transforms after the torso write so physical
+    // torso motion cannot drag planted feet with it.
+    struct PreservedLeg {
+        int nodeIndex = -1;
+        glm::mat4 world{1.0f};
+    };
+    PreservedLeg preservedLegs[2];
+    int preservedCount = 0;
+    if (mProceduralRagdoll && !player.dead) {
+        const int legIndices[2] = {b.leftLegIndex, b.rightLegIndex};
+        for (int legIndex : legIndices) {
+            if (legIndex < 0 || legIndex >= (int)b.parts.size()) continue;
+            const int nodeIndex = b.parts[legIndex].nodeIndex;
+            if (nodeIndex < 0 ||
+                nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+                continue;
+            preservedLegs[preservedCount].nodeIndex = nodeIndex;
+            preservedLegs[preservedCount].world =
+                player.perfectPoseSkeleton.nodes[nodeIndex].worldTransform;
+            ++preservedCount;
+        }
+    }
+
     // Authoritative movement root. Unlike ragdoll sync, player.pos/vel are owned
     // by the movement controller and are never written here.
-    glm::mat4 rootWorld = glm::translate(glm::mat4(1.0f), player.pos)
+    glm::mat4 baseRoot = glm::translate(glm::mat4(1.0f), player.pos)
                         * glm::mat4_cast(glm::angleAxis(
                               glm::radians(player.yaw), glm::vec3(0.0f, 0.0f, 1.0f)));
 
-    for (int anc : b.rootAncestorNodes)
-        player.perfectPoseSkeleton.nodes[anc].localTransform = glm::mat4(1.0f);
+    // Restore authored ancestors (e.g. plrOrigin) instead of leaving them at
+    // identity: procedural animation samples the skeleton on the next tick and
+    // needs the authored ancestor frame. Include that frame in the ragdoll
+    // parent basis so physical part world transforms stay unchanged.
+    for (int anc : b.rootAncestorNodes) {
+        if (anc >= 0 && anc < (int)player.perfectPoseSkeleton.nodes.size())
+            player.perfectPoseSkeleton.nodes[anc].localTransform =
+                player.perfectPoseSkeleton.restLocalTransforms[anc];
+    }
+    glm::mat4 ancestorWorld(1.0f);
+    if (b.torsoIndex >= 0 && b.torsoIndex < (int)b.parts.size()) {
+        auto& nodes = player.perfectPoseSkeleton.nodes;
+        int anc = nodes[b.parts[b.torsoIndex].nodeIndex].parent;
+        int guard = 0;
+        while (anc >= 0 && anc < (int)nodes.size() && guard++ < 64) {
+            ancestorWorld = nodes[anc].localTransform * ancestorWorld;
+            anc = nodes[anc].parent;
+        }
+    }
+    glm::mat4 rootWorld = baseRoot * ancestorWorld;
 
     // No render smoothing: the visible transform must equal the physics
     // transform so damage hitboxes line up with what is drawn.
     for (int i = 0; i < (int)b.parts.size(); ++i) {
         RagdollModePart& part = b.parts[i];
+        // R-ANIM-LUA-02: legs are owned by the procedural planted-foot IK.
+        // Ragdoll physics drives torso/head/arms; writing leg physics back
+        // would break planted contacts under the Luau policy.
+        if (mProceduralRagdoll &&
+            (part.name == "leftLeg" || part.name == "rightLeg"))
+            continue;
         if (part.nodeIndex < 0
             || part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
             continue;
@@ -1458,6 +1509,24 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
 
         player.perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
             glm::inverse(parentWorld) * childWorld;
+    }
+
+    if (preservedCount > 0) {
+        // Refresh parent world transforms after the torso/limb writeback, then
+        // counter-rotate each leg's local transform to keep its animation
+        // world transform (and therefore its planted foot) fixed.
+        player.updateModelWorldTransforms();
+        auto& nodes = player.perfectPoseSkeleton.nodes;
+        for (int i = 0; i < preservedCount; ++i) {
+            const int nodeIndex = preservedLegs[i].nodeIndex;
+            const int parent = nodes[nodeIndex].parent;
+            const glm::mat4 parentWorld =
+                (parent >= 0 && parent < (int)nodes.size())
+                    ? nodes[parent].worldTransform : rootWorld;
+            const glm::mat4 local =
+                glm::inverse(parentWorld) * preservedLegs[i].world;
+            nodes[nodeIndex].localTransform = local;
+        }
     }
 }
 
@@ -1491,9 +1560,81 @@ void RagdollModeSystem::updateAim(float dt, const World& world, Player& player,
     }
 
     cacheReplicatedPose(player, b,
-        AimBodyConfig::instance().hybridMode()
+        (AimBodyConfig::instance().hybridMode() || mProceduralRagdoll)
             ? RAGDOLL_NET_HYBRID : RAGDOLL_NET_PHYSICAL,
         (uint32_t)player.movementSimulationTick);
+    if (mProceduralRagdoll)
+        emitProceduralRagdollSample(player, b, false, player.username.c_str());
+}
+
+void RagdollModeSystem::emitProceduralRagdollSample(
+    const Player& player, const RagdollBody& b, bool isNpc,
+    const char* actorLabel)
+{
+    static std::unordered_map<const Player*, uint64_t> lastSampleTick;
+    if (lastSampleTick.size() > 512) lastSampleTick.clear();
+    const uint64_t tick = player.movementSimulationTick;
+    uint64_t& last = lastSampleTick[&player];
+    if (last != 0 && tick >= last && tick - last < 15) return;
+    last = tick;
+
+    auto angleDeg = [](const glm::quat& a, const glm::quat& c) {
+        const float d = std::fabs(glm::dot(glm::normalize(a), glm::normalize(c)));
+        return glm::degrees(2.0f * std::acos(glm::clamp(d, 0.0f, 1.0f)));
+    };
+    float maxAngular = 0.0f;
+    bool finite = true;
+    for (const auto& part : b.parts) {
+        maxAngular = std::max(maxAngular, glm::length(part.body.angularVelocity));
+        const auto& p = part.body.position;
+        const auto& q = part.body.orientation;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+            !std::isfinite(q.w) || !std::isfinite(q.x) ||
+            !std::isfinite(q.y) || !std::isfinite(q.z))
+            finite = false;
+    }
+    float torsoErr = 0.0f, headErr = 0.0f;
+    float torsoAngular = 0.0f, headAngular = 0.0f;
+    float tetherError = 0.0f;
+    if (b.torsoIndex >= 0 && b.torsoIndex < (int)b.parts.size()) {
+        const auto& torso = b.parts[b.torsoIndex];
+        torsoAngular = glm::length(torso.body.angularVelocity);
+        if (torso.hasNormalArmAimTarget || torso.aimTargetOrientation.w != 0.0f)
+            torsoErr = angleDeg(torso.body.orientation,
+                                torso.aimTargetOrientation);
+        const glm::quat rootRot = glm::angleAxis(
+            glm::radians(player.yaw), glm::vec3(0.0f, 0.0f, 1.0f));
+        const glm::vec3 target = player.pos - rootRot * b.rootOffsetLocal;
+        tetherError = glm::length(torso.body.position - target);
+    }
+    if (b.headIndex >= 0 && b.headIndex < (int)b.parts.size()) {
+        const auto& head = b.parts[b.headIndex];
+        headAngular = glm::length(head.body.angularVelocity);
+        if (head.aimTargetOrientation.w != 0.0f)
+            headErr = angleDeg(head.body.orientation, head.aimTargetOrientation);
+    }
+    const std::string actor = (actorLabel && *actorLabel)
+        ? std::string(actorLabel) : (isNpc ? "npc" : "player");
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Avatar, StructuredLevel::Important,
+        "anim.procedural.ragdoll", actor,
+        "look-driven procedural ragdoll stability sample",
+        static_cast<std::uint32_t>(tick),
+        nlohmann::json{
+            {"actor", actor},
+            {"actor_kind", isNpc ? "npc" : "player"},
+            {"avatar", player.avatarName()},
+            {"tick", tick},
+            {"mode", "hybrid"},
+            {"parts", b.parts.size()},
+            {"max_angular_speed", maxAngular},
+            {"torso_angular_speed", torsoAngular},
+            {"head_angular_speed", headAngular},
+            {"torso_target_error_deg", torsoErr},
+            {"head_target_error_deg", headErr},
+            {"root_tether_error_m", tetherError},
+            {"finite", finite}},
+        __FILE__, __LINE__, __FUNCTION__);
 }
 
 void RagdollModeSystem::stepAimBody(float dt, const World& world, Player& player,
@@ -1513,7 +1654,7 @@ void RagdollModeSystem::stepAimBody(float dt, const World& world, Player& player
     decayArm(player.weaponRecoilArmRotation.z);
     const auto& cfg = RagdollModeConfig::instance().data();
     const AimBodyConfig& aimConfig = AimBodyConfig::instance();
-    const bool hybrid = aimConfig.hybridMode();
+    const bool hybrid = aimConfig.hybridMode() || mProceduralRagdoll;
     b.activationTime += dt;
 
     const glm::vec3 rawForward = glm::length(aimForward) > 1e-5f
@@ -1690,6 +1831,10 @@ void RagdollModeSystem::updateNpcAim(float dt, const World& world, Npc& npc,
     const glm::vec3 motorOrigin = aimPoint - forward * 100.0f;
     stepAimBody(dt, world, npc.body, body, forward, motorOrigin,
                 AimBodyConfig::instance().rightArmPointingRmb());
+    if (mProceduralRagdoll) {
+        const std::string label = "npc-" + std::to_string(npc.id);
+        emitProceduralRagdollSample(npc.body, body, true, label.c_str());
+    }
 
     const uint64_t tick = npc.body.movementSimulationTick;
     uint64_t& last = mNpcAimLogTicks[npc.id];
@@ -1713,6 +1858,65 @@ void RagdollModeSystem::clearNpcAim(uint32_t npcId)
     mNpcAimBodies.erase(npcId);
     mNpcAimAvatarNames.erase(npcId);
     mNpcAimLogTicks.erase(npcId);
+}
+
+void RagdollModeSystem::clearRemoteAim(const Player* player)
+{
+    if (!player) return;
+    mRemoteAimBodies.erase(player);
+    mRemoteAimAvatars.erase(player);
+}
+
+void RagdollModeSystem::updateRemoteAim(float dt, const World& world,
+                                        Player& player,
+                                        const glm::vec3& aimForward,
+                                        const glm::vec3& aimPoint)
+{
+    if (!mProceduralRagdoll) {
+        if (!mRemoteAimBodies.empty()) {
+            mRemoteAimBodies.clear();
+            mRemoteAimAvatars.clear();
+        }
+        return;
+    }
+    if (player.dead || player.perfectPoseSkeleton.nodes.empty() ||
+        player.physicalBody.parts.empty()) {
+        clearRemoteAim(&player);
+        return;
+    }
+    if (mRemoteAimBodies.size() > 512) {
+        mRemoteAimBodies.clear();
+        mRemoteAimAvatars.clear();
+    }
+    auto& body = mRemoteAimBodies[&player];
+    const std::string avatar = player.avatarName();
+    auto known = mRemoteAimAvatars.find(&player);
+    const bool avatarChanged = known == mRemoteAimAvatars.end() ||
+                               known->second != avatar;
+    if (body.parts.empty() || avatarChanged) {
+        std::vector<glm::mat4> saved;
+        saved.reserve(player.perfectPoseSkeleton.nodes.size());
+        for (const auto& node : player.perfectPoseSkeleton.nodes)
+            saved.push_back(node.localTransform);
+        buildAimBody(player, body);
+        const size_t n = std::min(saved.size(),
+                                  player.perfectPoseSkeleton.nodes.size());
+        for (size_t i = 0; i < n; ++i)
+            player.perfectPoseSkeleton.nodes[i].localTransform = saved[i];
+        player.updateModelWorldTransforms();
+        mRemoteAimAvatars[&player] = avatar;
+    }
+    glm::vec3 forward = aimForward;
+    if (glm::length(forward) < 1e-5f) forward = player.aimDirection;
+    if (glm::length(forward) < 1e-5f)
+        forward = glm::vec3(std::cos(glm::radians(player.yaw)),
+                            std::sin(glm::radians(player.yaw)), 0.0f);
+    if (glm::length(forward) < 1e-5f) forward = glm::vec3(1.0f, 0.0f, 0.0f);
+    forward = glm::normalize(forward);
+    const glm::vec3 motorOrigin = aimPoint - forward * 100.0f;
+    stepAimBody(dt, world, player, body, forward, motorOrigin, false);
+    emitProceduralRagdollSample(player, body, true,
+                                player.username.c_str());
 }
 
 void RagdollModeSystem::cacheReplicatedPose(const Player& player,

@@ -31,6 +31,30 @@ miniaudio handles are never invalidated.
 
 ## Ownership contract
 
+### R-AUDIO-LIFECYCLE-01
+
+Starting a listen server must preserve the local client's audio device and
+playback state. Dedicated processes may disable audio. Shared server policy
+receives the process role explicitly and must never infer it from the presence
+of a server session. The startup request defaults to listen behavior.
+
+Proof requires a client journal showing playback before and after listen
+startup, with no engine-unavailable rejection caused by hosting. A dedicated
+server must remain silent and avoid opening an audio device.
+
+Decision 2026-12-22: Pass the dedicated-process flag through server startup.
+The live run 20261222_160357 recorded listen-server-start immediately before
+audio engine unavailable. Keeping role ownership explicit prevents shared
+server policy from shutting down client audio.
+
+Legacy resident executables lack the role field. For those requests only, use
+the same command-line role authority as the structured logger. Explicit audio
+probes report their result even after ordinary playback logging reaches its cap.
+Verify the same sound starts before and after `listen-server-start`, with no
+client engine-unavailable rejection and no dedicated-server device initialization.
+Run `python devscripts/quality/check-listen-audio-journal.py <run-directory>`
+against the isolated run journals. Audible output still requires listening.
+
 - The EXE owns the audio device and the miniaudio mixer. They are never
   restarted, replaced, or re-initialized by a hot change.
 - Hot code owns all audio behavior: sound selection, variants, volume, pitch,

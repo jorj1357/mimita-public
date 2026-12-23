@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "network/server.h"
+#include <windows.h>
 #include "network/server-gamemode.h"
 #include "network/server-ice-policy.h"
 #include "network/server-session-policy.h"
@@ -96,7 +97,8 @@ glm::vec3 spawnPosition(const mimita::host::ServerConfigureV1& request,
 
 bool validStartup(const mimita::host::ServerStartupV1* request) {
     return request &&
-           request->version == mimita::host::kGameServerPolicyAbiVersion &&
+           (request->version == mimita::host::ServerStartupV1::kRoleVersion ||
+            request->version == mimita::host::kGameServerPolicyAbiVersion) &&
            request->structSize >= sizeof(mimita::host::ServerStartupV1);
 }
 
@@ -134,7 +136,19 @@ int serverPolicyStartup(const mimita::host::ServerStartupV1* request,
 
     AuthSystem::instance().init(
         request->sessionToken ? request->sessionToken : "");
-    setServerAudioMode(true);
+    // R-AUDIO-LIFECYCLE-01: listen servers share the client's audio device.
+    // Legacy resident executables lack the role field. Use the same process
+    // command-line authority as StructuredLogger until the resident is rebuilt.
+    const char* commandLine = GetCommandLineA();
+    const bool legacyDedicated =
+        request->version == mimita::host::kGameServerPolicyAbiVersion &&
+        commandLine && (std::strstr(commandLine, "--server") ||
+                        std::strstr(commandLine, "-server"));
+    if (legacyDedicated ||
+        (request->version == mimita::host::ServerStartupV1::kRoleVersion &&
+         request->dedicatedProcess)) {
+        setServerAudioMode(true);
+    }
     VehicleSystem::instance().setServerProcess(true);
     VehicleSystem::instance().loadConfig("config/vehicles");
     VehicleSystem::instance().registerFixedTick();

@@ -39,13 +39,26 @@ struct AnimOverrideTrack {
     }
 };
 
+struct AnimTimelineMarker {
+    std::string name;
+    int tick = 0;
+};
+
 struct AnimationClipOverride {
     int version = 1;
     std::string avatar;
     std::string clip;
     std::string baseClipSha256;
     int tickRate = 60;
+    // R-ANIM-EDITOR-CLIP-01: a standalone override defines a whole new clip
+    // rather than patching a base clip from the avatar's included library.
+    bool standalone = false;
+    int durationTicks = 60;
+    bool loop = true;
     std::unordered_map<std::string, AnimOverrideTrack> tracks;
+    // R-ANIM-EDITOR-TIMELINE-01: named timeline markers (labels only; they
+    // never change gameplay phase timing).
+    std::vector<AnimTimelineMarker> markers;
 
     bool empty() const {
         for (const auto& entry : tracks)
@@ -62,6 +75,16 @@ public:
     // While the editor is previewing this pair, returns the draft instead.
     const AnimationClipOverride* activeFor(const std::string& avatar,
                                            const std::string& clip);
+
+    // R-ANIM-EDITOR-CLIP-01: build a standalone authored clip from the
+    // override file when present; false leaves the base/lib path unchanged.
+    bool standaloneFor(const std::string& avatar, const std::string& clip,
+                       AnimClip& out);
+    static std::string directoryFor(const std::string& avatar);
+    static std::vector<std::string> listStandaloneClipFiles(
+        const std::string& avatar);
+    static bool loadStandaloneClipFile(const std::string& path, AnimClip& out,
+                                       std::string* outClipId = nullptr);
 
     // Atomic save. Creates parent directories and replaces the file.
     bool save(const AnimationClipOverride& data, std::string* error = nullptr);

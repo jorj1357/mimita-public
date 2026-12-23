@@ -56,6 +56,11 @@ enum class StateObjectId : std::uint32_t {
     ServerGamemode = 24,
     MigrationProbe = 25,
     PlayerCore = 26,
+    // Resident editor session objects: opaque game-typed storage reused across
+    // whole-game generation swaps so authoring state survives hot reload.
+    MapEditor = 27,
+    MapConfigRegistry = 28,
+    MapEditorProjects = 29,
 };
 
 // Called by the host when a resident record must grow. The game owns the

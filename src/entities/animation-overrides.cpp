@@ -236,6 +236,127 @@ AnimOverrideKey sampleKeys(const std::vector<AnimOverrideKey>& keys,
     return out;
 }
 
+void parseOverrideJson(const json& root, const std::string& fallbackAvatar,
+                       const std::string& fallbackClip,
+                       AnimationClipOverride& parsed)
+{
+    parsed = AnimationClipOverride{};
+    parsed.version = root.value("version", 1);
+    parsed.avatar = root.value("avatar", fallbackAvatar);
+    parsed.clip = root.value("clip", fallbackClip);
+    parsed.baseClipSha256 = root.value("base_clip_sha256", std::string{});
+    parsed.tickRate = root.value("tick_rate", (int)AnimTick::kAuthoredHz);
+    parsed.standalone = root.value("standalone", false);
+    parsed.durationTicks = std::clamp(root.value("duration_ticks", 60), 1, 600);
+    parsed.loop = root.value("loop", true);
+    if (root.contains("tracks") && root["tracks"].is_object()) {
+        for (auto t = root["tracks"].begin(); t != root["tracks"].end(); ++t) {
+            if (!t.value().is_object()) continue;
+            AnimOverrideTrack track;
+            if (t.value().contains("rotation"))
+                parseTrackChannel(t.value()["rotation"], true, false,
+                                  track.rotation);
+            if (t.value().contains("translation"))
+                parseTrackChannel(t.value()["translation"], false, true,
+                                  track.translation);
+            if (t.value().contains("scale"))
+                parseTrackChannel(t.value()["scale"], false, false,
+                                  track.scale);
+            if (!track.empty())
+                parsed.tracks[t.key()] = std::move(track);
+        }
+    }
+    if (root.contains("markers") && root["markers"].is_array()) {
+        for (const json& item : root["markers"]) {
+            if (!item.is_object()) continue;
+            AnimTimelineMarker marker;
+            marker.name = item.value("name", std::string{});
+            marker.tick = item.value("tick", 0);
+            if (marker.name.empty()) continue;
+            parsed.markers.push_back(std::move(marker));
+        }
+    }
+}
+
+void buildStandaloneClipData(const AnimationClipOverride& data, AnimClip& out)
+{
+    out = AnimClip{};
+    out.durationTicks = std::clamp(data.durationTicks, 1, 600);
+    out.loop = data.loop;
+    // Standalone authored clips display exactly the keyed pose: no velocity
+    // scaling, no aim overlay, and authored root translation is kept.
+    out.aimLayer = false;
+    out.speedBased = false;
+    out.speedScaleFromVelocity = false;
+    out.rootTranslationMode = 1;
+    out.rootTranslationScale = 1.0f;
+    out.speedMultiplier = 1.0f;
+
+    std::vector<int> ticks;
+    for (const auto& [part, track] : data.tracks) {
+        (void)part;
+        for (const auto* keys : {&track.rotation, &track.translation,
+                                 &track.scale})
+            for (const AnimOverrideKey& key : *keys)
+                ticks.push_back(key.tick);
+    }
+    std::sort(ticks.begin(), ticks.end());
+    ticks.erase(std::unique(ticks.begin(), ticks.end()), ticks.end());
+    if (ticks.empty()) ticks.push_back(0);
+
+    int fallbackInterp = (int)AnimInterp::Linear;
+    for (const auto& [part, track] : data.tracks) {
+        (void)part;
+        for (const auto* keys : {&track.rotation, &track.translation,
+                                 &track.scale})
+            if (!keys->empty()) {
+                fallbackInterp = std::clamp(keys->front().interp, 0,
+                    (int)AnimInterp::Step);
+                break;
+            }
+        if (fallbackInterp != 0) break;
+    }
+
+    out.keyframes.reserve(ticks.size());
+    for (int tick : ticks) {
+        AnimKeyframe keyframe;
+        keyframe.tick = tick;
+        int interp = fallbackInterp;
+        bool foundInterp = false;
+        for (const auto& [part, track] : data.tracks) {
+            for (const auto* keys : {&track.rotation, &track.translation,
+                                     &track.scale})
+                for (const AnimOverrideKey& key : *keys)
+                    if (key.tick == tick && !foundInterp) {
+                        interp = std::clamp(key.interp, 0,
+                                            (int)AnimInterp::Step);
+                        foundInterp = true;
+                    }
+            AnimOverrideKey rotation = track.rotation.empty()
+                ? AnimOverrideKey{}
+                : sampleKeys(track.rotation, (float)tick,
+                             out.durationTicks, out.loop);
+            AnimOverrideKey translation = track.translation.empty()
+                ? AnimOverrideKey{}
+                : sampleKeys(track.translation, (float)tick,
+                             out.durationTicks, out.loop);
+            AnimOverrideKey scale = track.scale.empty()
+                ? AnimOverrideKey{}
+                : sampleKeys(track.scale, (float)tick,
+                             out.durationTicks, out.loop);
+            AnimKeyframePart animPart;
+            animPart.translation = translation.translation;
+            animPart.rotationQuat = rotation.rotation;
+            animPart.rotation =
+                AnimRotation::eulerXyzDegreesFromQuat(rotation.rotation);
+            animPart.scale = scale.scale;
+            keyframe.parts[part] = animPart;
+        }
+        keyframe.interp = static_cast<AnimInterp>(interp);
+        out.keyframes.push_back(std::move(keyframe));
+    }
+}
+
 } // namespace
 
 AnimationOverrideRegistry& AnimationOverrideRegistry::instance()
@@ -263,6 +384,62 @@ std::string AnimationOverrideRegistry::pathFor(const std::string& avatar,
     const std::filesystem::path base =
         std::filesystem::path(resolveAssetPath("config/animations/overrides"));
     return (base / safeSegment(avatar) / (safeSegment(clip) + ".json")).string();
+}
+
+std::string AnimationOverrideRegistry::directoryFor(const std::string& avatar)
+{
+    const std::filesystem::path base =
+        std::filesystem::path(resolveAssetPath("config/animations/overrides"));
+    return (base / safeSegment(avatar)).string();
+}
+
+std::vector<std::string> AnimationOverrideRegistry::listStandaloneClipFiles(
+    const std::string& avatar)
+{
+    std::vector<std::string> files;
+    if (avatar.empty()) return files;
+    const std::string dir = directoryFor(avatar);
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec)) return files;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (ec) break;
+        if (!entry.is_regular_file()) continue;
+        if (entry.path().extension() != ".json") continue;
+        files.push_back(entry.path().string());
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+bool AnimationOverrideRegistry::loadStandaloneClipFile(
+    const std::string& path, AnimClip& out, std::string* outClipId)
+{
+    std::ifstream file(path);
+    if (!file.is_open()) return false;
+    try {
+        const json root = json::parse(file, nullptr, true, true);
+        AnimationClipOverride parsed;
+        parseOverrideJson(root, "", "", parsed);
+        if (!parsed.standalone) return false;
+        if (parsed.clip.empty())
+            parsed.clip = std::filesystem::path(path).stem().string();
+        if (parsed.clip.empty()) return false;
+        if (outClipId) *outClipId = parsed.clip;
+        buildStandaloneClipData(parsed, out);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool AnimationOverrideRegistry::standaloneFor(const std::string& avatar,
+                                               const std::string& clip,
+                                               AnimClip& out)
+{
+    const AnimationClipOverride* data = activeFor(avatar, clip);
+    if (data == nullptr || !data->standalone) return false;
+    buildStandaloneClipData(*data, out);
+    return true;
 }
 
 std::string AnimationOverrideRegistry::cacheKey(const std::string& avatar,
@@ -386,32 +563,7 @@ const AnimationClipOverride* AnimationOverrideRegistry::activeFor(
                 try {
                     json root = json::parse(file, nullptr, true, true);
                     AnimationClipOverride parsed;
-                    parsed.version = root.value("version", 1);
-                    parsed.avatar = root.value("avatar", avatar);
-                    parsed.clip = root.value("clip", clip);
-                    parsed.baseClipSha256 =
-                        root.value("base_clip_sha256", std::string{});
-                    parsed.tickRate = root.value(
-                        "tick_rate", (int)AnimTick::kAuthoredHz);
-                    if (root.contains("tracks") && root["tracks"].is_object()) {
-                        for (auto t = root["tracks"].begin();
-                             t != root["tracks"].end(); ++t) {
-                            if (!t.value().is_object())
-                                continue;
-                            AnimOverrideTrack track;
-                            if (t.value().contains("rotation"))
-                                parseTrackChannel(t.value()["rotation"], true, false,
-                                                  track.rotation);
-                            if (t.value().contains("translation"))
-                                parseTrackChannel(t.value()["translation"], false, true,
-                                                  track.translation);
-                            if (t.value().contains("scale"))
-                                parseTrackChannel(t.value()["scale"], false, false,
-                                                  track.scale);
-                            if (!track.empty())
-                                parsed.tracks[t.key()] = std::move(track);
-                        }
-                    }
+                    parseOverrideJson(root, avatar, clip, parsed);
                     StructuredLogger::instance().writeEvent(
                         StructuredCategory::Animation, StructuredLevel::Important,
                         "anim.override.loaded", avatar,
@@ -419,6 +571,9 @@ const AnimationClipOverride* AnimationOverrideRegistry::activeFor(
                         {{"avatar", avatar}, {"clip", clip},
                          {"path", entry.path},
                          {"base_clip_sha256", parsed.baseClipSha256},
+                         {"standalone", parsed.standalone},
+                         {"duration_ticks", parsed.durationTicks},
+                         {"loop", parsed.loop},
                          {"parts", parsed.tracks.size()}});
                     entry.data = std::move(parsed);
                 } catch (const std::exception& e) {
@@ -485,6 +640,11 @@ bool AnimationOverrideRegistry::save(const AnimationClipOverride& data,
     root["clip"] = data.clip;
     root["base_clip_sha256"] = data.baseClipSha256;
     root["tick_rate"] = data.tickRate;
+    if (data.standalone) {
+        root["standalone"] = true;
+        root["duration_ticks"] = std::clamp(data.durationTicks, 1, 600);
+        root["loop"] = data.loop;
+    }
     json tracks = json::object();
     for (const auto& [part, track] : data.tracks) {
         if (track.empty())
@@ -502,6 +662,13 @@ bool AnimationOverrideRegistry::save(const AnimationClipOverride& data,
         tracks[part] = std::move(partJson);
     }
     root["tracks"] = std::move(tracks);
+    if (!data.markers.empty()) {
+        json markers = json::array();
+        for (const AnimTimelineMarker& marker : data.markers) {
+            markers.push_back({{"name", marker.name}, {"tick", marker.tick}});
+        }
+        root["markers"] = std::move(markers);
+    }
 
     const std::string tmp = path + ".tmp";
     {

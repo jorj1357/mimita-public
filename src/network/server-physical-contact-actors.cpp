@@ -6,6 +6,8 @@
 #include "network/server-gamemode.h"
 #include "network/network-weapons.h"
 #include "network/packets.h"
+#include "gamemode/map-config.h"
+#include "npc/npc-template-runtime.h"
 #include "config/collision-config.h"
 #include "combat/weapon-attachment.h"
 #include "combat/weapon-registry.h"
@@ -279,6 +281,22 @@ bool preparePose(ActorView& actor, const std::string& avatar, uint32_t tick)
     pose.dead = false;
     pose.username = "contact_actor_" + std::to_string(actor.ref.id);
     pose.isNpcActor = actor.ref.npc != nullptr;
+    clearNpcAssignedAnimationClip(pose);
+    if (actor.ref.npc) {
+        // R-ANIM-EDITOR-CLIP-01: keep the server contact pose on the same
+        // assigned template idle clip that clients resolve through the snapshot.
+        MimitaNpcTemplate::Binding binding;
+        if (MimitaNpcTemplate::getBinding(actor.ref.id, binding)) {
+            const auto& presets = MapConfigRegistry::instance().current().npcPresets;
+            for (const auto& preset : presets) {
+                if (preset.id == binding.templateId) {
+                    setNpcAssignedAnimationClip(pose, preset.animation);
+                    break;
+                }
+            }
+        }
+    }
+    pose.collisionPoseOnly = true;
     pose.equippedWeaponId = actor.weapon ? actor.weapon->id : "";
     pose.hasValidWeapon = actor.weapon != nullptr;
     pose.equippedSlot = actor.weapon ? actor.weapon->slot : 0;

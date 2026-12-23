@@ -501,6 +501,13 @@ float rigRestGapM(const Player& player)
     return it->second.rigGapM;
 }
 
+void setScriptRenderRootOffset(Player& player, float offsetZ)
+{
+    State& state = stateFor(&player);
+    state.initialized = true;
+    state.rootOffsetZ = std::clamp(offsetZ, -1.2f, 0.5f);
+}
+
 void forget(const Player* player)
 {
     if (player != nullptr)

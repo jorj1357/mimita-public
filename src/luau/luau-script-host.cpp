@@ -1,3 +1,4 @@
+// Behavior rule R-LUAU-EDIT-01 / issue-848a5ba01470
 // 2026-12-10
 /* purpose
  * Implement the Luau world-script runtime: per-project sandbox VMs, a reviewed
@@ -63,6 +64,7 @@
 #include "combat/weapon-types.h"
 #include "config/material-config.h"
 #include "effects/effect-part.h"
+#include "effects/cosmetic-effect-presets.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "gamemode/disaster-script-registry.h"
@@ -92,12 +94,14 @@
 #include "npc/npc-internal.h"
 #include "npc/npc-template-runtime.h"
 #include "network/actor-lifecycle.h"
+#include "motion/motion-policy.h"
 #include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
 #include "rpg/rpg-profile-store.h"
 #include "rpg/rpg-shop.h"
 #include "world/world.h"
+#include "entities/player.h"
 #include "worldproject/world-project-sha256.h"
 #include "worldproject/world-project-store.h"
 
@@ -653,6 +657,8 @@ struct Script
     std::vector<int> rewardKillFns;
     std::vector<int> combatHitFns;
     std::vector<int> interactionFns;
+    std::vector<int> objectClickFns;
+    std::vector<int> objectHoverFns;
     std::vector<int> triggerTouchFns;
     std::vector<int> triggerLeaveFns;
     std::uint32_t eventSerial = 0;
@@ -2026,6 +2032,35 @@ int api_effect_spawn(lua_State* L)
     effect.materialName = fieldString(L, 1, "material", "").substr(0, 64);
     effect.sourceActorId = fieldString(L, 1, "source_actor", "").substr(0, 64);
     effect.targetActorId = fieldString(L, 1, "target_actor", "").substr(0, 64);
+    const std::string preset = fieldString(L, 1, "preset", "").substr(0, 64);
+    if (!preset.empty()) {
+        if (!MimitaEffects::isCosmeticEffectPreset(preset)) {
+            emitEvent("creative.effect.preset.rejected", preset.c_str(), {},
+                      json{{"preset", preset}, {"source", "luau"},
+                           {"script_id", script->id},
+                           {"reason", "unknown_preset"},
+                           {"label", effect.label}},
+                      StructuredLevel::Errors);
+            return 0;
+        }
+        const int spawned = MimitaEffects::spawnCosmeticEffectPreset(
+            EffectPartSystem::instance(), preset, effect);
+        emitEvent("creative.effect.preset.spawned", preset.c_str(), {},
+                  json{{"preset", preset}, {"source", "luau"},
+                       {"script_id", script->id}, {"label", effect.label},
+                       {"x", effect.position.x}, {"y", effect.position.y},
+                       {"z", effect.position.z}, {"spawned", spawned},
+                       {"lifetime", effect.maxLifetime}});
+        emitEffect(*script, "luau.effect.spawn",
+                   json{{"label", effect.label}, {"preset", preset},
+                        {"spawned", spawned},
+                        {"replay_type", "cosmetic_preset"},
+                        {"x", effect.position.x},
+                        {"y", effect.position.y},
+                        {"z", effect.position.z},
+                        {"lifetime", effect.maxLifetime}});
+        return 0;
+    }
     EffectPartSystem::instance().spawn(effect);
     emitEffect(*script, "luau.effect.spawn",
                json{{"label", effect.label},
@@ -2072,6 +2107,58 @@ int api_camera_shake(lua_State* L)
     emitEffect(*script, "luau.client.presentation",
                json{{"kind", "camera.shake"}, {"pitch", pitch}, {"yaw", yaw}});
     return 0;
+}
+
+// ── Luau-authored motion/camera/animation policy ───────────────────────
+// Server validates one bounded policy, publishes a revision for client
+// prediction/presentation, and retains the last valid revision on rejection.
+int api_motion_set_policy(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "motion.set_policy") ||
+        !requireCapability(*script, "motion.set_policy"))
+        return 0;
+    const std::uint32_t tick = capabilityTick();
+    if (!lua_istable(L, 1))
+    {
+        LuauMotionPolicy::reject(script->id, script->hash, tick,
+                                 "policy must be a table");
+        emitEffect(*script, "luau.motion.policy_rejected",
+                   json{{"reason", "policy must be a table"}, {"tick", tick}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    const json spec = jsonFromLua(L, 1, 0);
+    std::uint64_t revision = 0;
+    std::string error;
+    if (!LuauMotionPolicy::setFromJson(script->id, script->hash, tick, spec,
+                                       revision, error))
+    {
+        LuauMotionPolicy::reject(script->id, script->hash, tick, error);
+        emitEffect(*script, "luau.motion.policy_rejected",
+                   json{{"reason", error}, {"tick", tick}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    emitEffect(*script, "luau.motion.policy_set",
+               json{{"revision", revision}, {"tick", tick}});
+    lua_pushinteger(L, static_cast<lua_Integer>(revision));
+    return 1;
+}
+
+int api_motion_clear_policy(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "motion.clear_policy") ||
+        !requireCapability(*script, "motion.clear_policy"))
+        return 0;
+    const std::uint32_t tick = capabilityTick();
+    const bool cleared =
+        LuauMotionPolicy::clear("script_clear_policy", tick);
+    emitEffect(*script, "luau.motion.policy_cleared",
+               json{{"cleared", cleared}, {"tick", tick}});
+    lua_pushboolean(L, cleared ? 1 : 0);
+    return 1;
 }
 
 // ── Server world-authoring capabilities ────────────────────────────────
@@ -2256,6 +2343,18 @@ int api_actor_spawn(lua_State* L)
         if (roleId.empty())
             roleId = npcTemplate.roleId;
     }
+    const std::string spawnZone = fieldString(L, 1, "spawn_zone", "").substr(0, 128);
+    if (!spawnZone.empty())
+    {
+        const MapEntity* zone = MapConfigRegistry::instance().findEntity(spawnZone);
+        if (!zone || zone->type != "monster_zone" || !activeNpcs())
+        {
+            emitEffect(*script, "luau.actor.spawn.rejected",
+                       json{{"reason", "invalid_spawn_zone"}, {"spawn_zone", spawnZone}});
+            lua_pushinteger(L, 0);
+            return 1;
+        }
+    }
     const MatchRoleDefinition* role = roleId.empty()
         ? nullptr : MatchRoleRegistry::instance().get(roleId);
     if (!roleId.empty() && !role)
@@ -2385,7 +2484,15 @@ int api_actor_spawn(lua_State* L)
             __FILE__, __LINE__, __FUNCTION__);
     }
     if (Npcs* npcs = activeNpcs())
+    {
         MimitaNet::admitServerNpc(*npcs, *npc, "luau.actor.spawn");
+        if (!spawnZone.empty())
+        {
+            const auto admitted = npcs->find(id);
+            if (admitted != npcs->end())
+                admitted->second.spawnZoneId = spawnZone;
+        }
+    }
     emitEffect(*script, "luau.actor.spawn",
                json{{"actor", id},
                     {"name", name},
@@ -3306,6 +3413,16 @@ int api_npc_set_move_input(lua_State* L)
     const bool downDash = fieldBool(L, 2, "down_dash", false);
     const bool sprint = fieldBool(L, 2, "sprint", false);
     const bool crouch = fieldBool(L, 2, "crouch", false);
+    const double rawLookPitch = fieldNumber(L, 2, "look_pitch_deg", 0.0);
+    const double rawLookYaw = fieldNumber(L, 2, "look_yaw_deg", 0.0);
+    if (!std::isfinite(rawLookPitch) || rawLookPitch < -89.0 ||
+        rawLookPitch > 89.0)
+        return reject("invalid_look",
+                      "look_pitch_deg must be finite and in [-89, 89]");
+    if (!std::isfinite(rawLookYaw) || rawLookYaw < -180.0 ||
+        rawLookYaw > 180.0)
+        return reject("invalid_look",
+                      "look_yaw_deg must be finite and in [-180, 180]");
     const double seconds = fieldNumber(L, 2, "duration_seconds", 2.0);
     if (!std::isfinite(seconds) || seconds <= 0.0 ||
         seconds > kMaxScriptMoveInputSeconds)
@@ -3331,6 +3448,8 @@ int api_npc_set_move_input(lua_State* L)
         req.downDash = downDash;
         req.sprint = sprint;
         req.crouch = crouch;
+        req.lookPitchDeg = static_cast<float>(rawLookPitch);
+        req.lookYawDeg = static_cast<float>(rawLookYaw);
         req.ticks = ticks;
         if (id != 0 && npcSetScriptMoveInput(*system, id, req))
         {
@@ -3371,6 +3490,8 @@ int api_npc_set_move_input(lua_State* L)
                         {"jump", jump}, {"dash", dash},
                         {"down_dash", downDash},
                         {"sprint", sprint}, {"crouch", crouch},
+                        {"look_pitch_deg", rawLookPitch},
+                        {"look_yaw_deg", rawLookYaw},
                         {"duration_seconds", seconds},
                         {"ticks", ticks}, {"tick", callTick}});
     }
@@ -5633,6 +5754,52 @@ void pushWidgetResultTable(lua_State* L, Script& script,
     const std::string text = r.valid ? r.text : spec.text;
     lua_pushlstring(L, text.data(), text.size());
     lua_setfield(L, -2, "text");
+}
+
+int api_object_on_click(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !t_runtime ||
+        (t_runtime->role != "client" && t_runtime->role != "editor"))
+    {
+        if (script)
+            emitScript(*script, "luau.authority.attempt",
+                       "client-only-api", "object.on_click");
+        return 0;
+    }
+    if (!requireCapability(*script, "object.on_click"))
+        return 0;
+    if (!lua_isfunction(L, 1))
+        return 0;
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->objectClickFns.push_back(ref);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int api_object_on_hover(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !t_runtime ||
+        (t_runtime->role != "client" && t_runtime->role != "editor"))
+    {
+        if (script)
+            emitScript(*script, "luau.authority.attempt",
+                       "client-only-api", "object.on_hover");
+        return 0;
+    }
+    if (!requireCapability(*script, "object.on_hover"))
+        return 0;
+    if (!lua_isfunction(L, 1))
+        return 0;
+    lua_pushvalue(L, 1);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    script->objectHoverFns.push_back(ref);
+    lua_pushboolean(L, 1);
+    return 1;
 }
 
 int api_gui_begin(lua_State* L)
@@ -8432,6 +8599,8 @@ const ApiFunctionDef kApiFunctions[] = {
     {"combat", "on_hit", api_combat_on_hit},
     {"effect", "spawn", api_effect_spawn},
     {"camera", "shake", api_camera_shake},
+    {"motion", "set_policy", api_motion_set_policy},
+    {"motion", "clear_policy", api_motion_clear_policy},
     {"npc", "request_goal", api_npc_request_goal},
     {"npc", "clear_goal", api_npc_clear_goal},
     {"npc", "set_move_input", api_npc_set_move_input},
@@ -8482,6 +8651,8 @@ const ApiFunctionDef kApiFunctions[] = {
     {"functions", "list", api_functions_list},
     {"functions", "describe", api_functions_describe},
     {"functions", "call", api_functions_call},
+    {"object", "on_click", api_object_on_click},
+    {"object", "on_hover", api_object_on_hover},
     {"gui", "begin", api_gui_begin},
     {"gui", "window", api_gui_window},
     {"gui", "panel", api_gui_panel},
@@ -8707,6 +8878,8 @@ void closeScript(Script& script)
     script.rewardKillFns.clear();
     script.combatHitFns.clear();
     script.interactionFns.clear();
+    script.objectClickFns.clear();
+    script.objectHoverFns.clear();
     script.triggerTouchFns.clear();
     script.triggerLeaveFns.clear();
     script.roundPhaseFns.clear();
@@ -8797,6 +8970,13 @@ void registerScriptDisaster(
 void failScript(Script& script, const char* phase, const std::string& error)
 {
     script.failed = true;
+    if (script.context == "server")
+    {
+        const auto policy = LuauMotionPolicy::active();
+        if (policy && policy->active && policy->sourceHash == script.hash)
+            LuauMotionPolicy::clear("script_failed",
+                                    t_runtime ? t_runtime->clock : 0);
+    }
     json fields = scriptFields(script);
     fields["phase"] = phase;
     fields["error"] = error;
@@ -8867,6 +9047,10 @@ void releaseActorHold(ScriptRuntime& runtime, std::uint32_t playerId)
 
 void closeRuntime(ScriptRuntime& runtime, const char* reason)
 {
+    if (runtime.role == "server")
+        LuauMotionPolicy::clear(
+            reason ? reason : "runtime_closed",
+            runtime.clock);
     unregisterAllScriptDisasters(runtime, "runtime_closed");
     for (auto& script : runtime.scripts)
     {
@@ -9559,6 +9743,52 @@ bool reloadRuntime(
     return true;
 }
 
+// R-MAP-EDITOR-SCRIPT-ATTACH-01: map-object Script attachments with inline
+// Luau source execute in the same world script runtime as project scripts.
+void appendAttachmentScripts(
+    const std::string& projectId,
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument>& docs)
+{
+    if (projectId.empty()) return;
+    static std::unordered_map<std::string, std::string> loadedHashes;
+    for (const MapAttachment& attachment :
+         MapConfigRegistry::instance().attachments()) {
+        if (attachment.type != "Script" || attachment.value.empty()) continue;
+        const std::string scriptId = "attach_" + attachment.id;
+        const bool exists = std::any_of(docs.begin(), docs.end(),
+            [&](const MimitaWorldProject::WorldProjectScriptDocument& d) {
+                return d.scriptId == scriptId;
+            });
+        if (exists) continue;
+        const ScriptFileHeader header = parseScriptFileHeader(attachment.value);
+        MimitaWorldProject::WorldProjectScriptDocument doc;
+        doc.scriptId = scriptId;
+        doc.path = "scripts/" + scriptId + ".luau";
+        doc.context = header.hasContext ? header.context : "server";
+        doc.kind = doc.context == "editor" ? "editor_automation" : "world";
+        doc.apiVersion = "1";
+        doc.capabilities = header.capabilities;
+        doc.source = attachment.value;
+        doc.byteLength = doc.source.size();
+        doc.sourceSha256 = MimitaWorldProject::sha256Hex(doc.source);
+        const std::string key = projectId + "|" + attachment.id;
+        if (loadedHashes[key] != doc.sourceSha256) {
+            loadedHashes[key] = doc.sourceSha256;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::General, StructuredLevel::Important,
+                "map-editor.script.attachment.loaded", attachment.id,
+                "map object Script attachment loaded into world runtime", 0,
+                json{{"world_id", projectId}, {"attachment_id", attachment.id},
+                     {"parent_kind", attachment.parentKind},
+                     {"parent_id", attachment.parentId},
+                     {"script_id", scriptId},
+                     {"source_sha256", doc.sourceSha256},
+                     {"context", doc.context}});
+        }
+        docs.push_back(std::move(doc));
+    }
+}
+
 void pollRuntime(ScriptRuntime& runtime)
 {
     if (runtime.resetRequested)
@@ -9642,6 +9872,7 @@ void pollRuntime(ScriptRuntime& runtime)
                   json{{"world_id", projectId}, {"phase", "read"}});
         return;
     }
+    appendAttachmentScripts(projectId, docs);
 
     const bool externalChanged = checkExternalFiles(runtime, projectId, docs);
     if (runtime.changeDetectedMs == 0)
@@ -10281,6 +10512,179 @@ void fireServerEvents(ScriptRuntime& runtime)
 
 bool ensureVehicleModeProjectAuto(std::uint32_t tick);
 
+// R-CREATIVE-EFFECT-ZONE-01: authored CosmeticEffect map attachments trigger a
+// bounded client presentation effect when the local actor enters the radius.
+// State is per client attachment and re-arms only after leaving the radius.
+void tickAuthoredCosmeticEffects()
+{
+    Player* player = mimita::game::playerPtr();
+    if (!player) return;
+    struct ZoneRuntime {
+        bool inside = false;
+        bool exhausted = false;
+        int triggers = 0;
+        std::uint64_t lastTriggerMs = 0;
+        float lastLandingCooldown = 0.0f;
+    };
+    static std::unordered_map<std::string, ZoneRuntime> runtime;
+    const std::uint64_t nowMs = steadyNowMs();
+    for (const MapAttachment& attachment :
+         MapConfigRegistry::instance().attachments()) {
+        if (attachment.type != "CosmeticEffect" || attachment.value.empty())
+            continue;
+        nlohmann::json spec = nlohmann::json::parse(
+            attachment.value, nullptr, false);
+        if (spec.is_discarded() || !spec.is_object()) continue;
+        if (!spec.value("enabled", true)) continue;
+        const glm::vec3 center(
+            static_cast<float>(spec.value("x", 0.0)),
+            static_cast<float>(spec.value("y", 0.0)),
+            static_cast<float>(spec.value("z", 0.0)));
+        const float radius = std::clamp(
+            static_cast<float>(spec.value("radius", 3.0)), 0.1f, 100.0f);
+        const float distance = glm::length(glm::vec3(player->pos.x,
+            player->pos.y, player->pos.z) - center);
+        const bool inside = distance <= radius;
+        std::string triggerMode = spec.value("trigger", std::string("zone"));
+        std::transform(triggerMode.begin(), triggerMode.end(),
+                       triggerMode.begin(),
+                       [](unsigned char c) { return (char)std::tolower(c); });
+        const bool physicsContact = triggerMode == "physics_contact" ||
+            triggerMode == "physics" || triggerMode == "landing";
+        const float minImpactSpeed = std::max(
+            0.0f, static_cast<float>(spec.value("min_impact_speed", 0.5)));
+        ZoneRuntime& state = runtime[attachment.id];
+        // updateAudio consumes ground.didLand before Luau clientTick runs, so
+        // a landing edge is also detected from the persistent landing cooldown
+        // reset (0.3 s) while grounded. Updated before the radius cull so a
+        // landing outside the zone cannot look like a fresh edge on entry.
+        const float landingCooldown = player->ground.landingCooldown;
+        const bool landingEdge = player->ground.didLand ||
+            (player->ground.onGround &&
+             landingCooldown > state.lastLandingCooldown + 0.01f);
+        state.lastLandingCooldown = landingCooldown;
+        if (!inside) {
+            state.inside = false;
+            continue;
+        }
+        const std::uint64_t cooldownMs = static_cast<std::uint64_t>(
+            std::max(0, spec.value("cooldown_ms", 500)));
+        const int maxTriggers = std::max(0, spec.value("max_triggers", 0));
+        const bool entered = !state.inside;
+        state.inside = true;
+        if (state.exhausted) continue;
+        if (physicsContact) {
+            // Physics-contact zones require an actual landing contact from the
+            // fixed-tick movement solver; standing/entering the radius alone
+            // does not fire.
+            if (!landingEdge || !player->ground.onGround ||
+                player->ground.landingImpactSpeed < minImpactSpeed)
+                continue;
+            if (state.lastTriggerMs != 0 &&
+                nowMs - state.lastTriggerMs < cooldownMs)
+                continue;
+        } else if (!entered && nowMs - state.lastTriggerMs < cooldownMs) {
+            continue;
+        }
+        if (maxTriggers > 0 && state.triggers >= maxTriggers) {
+            state.exhausted = true;
+            continue;
+        }
+        EffectPart effect;
+        effect.position = center;
+        auto readColor = [&](const char* key, glm::vec3& out) {
+            if (!spec.contains(key) || !spec[key].is_array() ||
+                spec[key].size() < 3) return;
+            for (int i = 0; i < 3; ++i)
+                if (spec[key][i].is_number())
+                    out[i] = spec[key][i].get<float>();
+        };
+        effect.color = glm::vec3(0.45f, 0.85f, 1.0f);
+        readColor("color", effect.color);
+        effect.endColor = effect.color;
+        readColor("end_color", effect.endColor);
+        effect.halfSize = glm::vec3(0.28f);
+        if (spec.contains("half_size") && spec["half_size"].is_array() &&
+            spec["half_size"].size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (spec["half_size"][i].is_number())
+                    effect.halfSize[i] = spec["half_size"][i].get<float>();
+        }
+        effect.lifetime = std::clamp(
+            static_cast<float>(spec.value("lifetime", 1.5)), 0.05f, 120.0f);
+        effect.maxLifetime = effect.lifetime;
+        effect.scale = static_cast<float>(spec.value("scale", 1.0));
+        effect.endScale = static_cast<float>(
+            spec.value("end_scale", effect.scale));
+        effect.alpha = static_cast<float>(spec.value("alpha", 1.0));
+        effect.endAlpha = static_cast<float>(
+            spec.value("end_alpha", effect.alpha));
+        effect.useEndAlpha = spec.value("use_end_alpha", false);
+        effect.box = spec.value("box", false);
+        effect.gravity = static_cast<float>(spec.value("gravity", 0.0));
+        effect.label = spec.value("label", attachment.id).substr(0, 64);
+        effect.replayType = "effect_zone";
+        effect.sourceActorId = attachment.id.substr(0, 64);
+        const std::string preset = spec.value("preset", std::string()).substr(0, 64);
+        int spawnedParts = 0;
+        if (!preset.empty()) {
+            if (!MimitaEffects::isCosmeticEffectPreset(preset)) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Errors,
+                    "creative.effect.preset.rejected", attachment.id,
+                    "authored cosmetic effect zone preset rejected", 0,
+                    nlohmann::json{{"attachment_id", attachment.id},
+                                   {"preset", preset},
+                                   {"reason", "unknown_preset"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                state.exhausted = true;
+                state.lastTriggerMs = nowMs;
+                continue;
+            }
+            spawnedParts = MimitaEffects::spawnCosmeticEffectPreset(
+                EffectPartSystem::instance(), preset, effect);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "creative.effect.preset.spawned", attachment.id,
+                "authored cosmetic effect zone spawned reusable preset", 0,
+                nlohmann::json{{"preset", preset},
+                               {"source", "map_attachment"},
+                               {"attachment_id", attachment.id},
+                               {"label", effect.label},
+                               {"x", center.x}, {"y", center.y}, {"z", center.z},
+                               {"spawned", spawnedParts},
+                               {"lifetime", effect.maxLifetime}});
+        } else {
+            spawnedParts = EffectPartSystem::instance().spawn(effect) ? 1 : 0;
+        }
+        ++state.triggers;
+        state.lastTriggerMs = nowMs;
+        if (maxTriggers > 0 && state.triggers >= maxTriggers)
+            state.exhausted = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "creative.effect.zone.triggered", attachment.id,
+            "authored cosmetic effect zone triggered by actor contact", 0,
+            nlohmann::json{{"attachment_id", attachment.id},
+                           {"label", effect.label},
+                           {"preset", preset},
+                           {"spawned_parts", spawnedParts},
+                           {"x", center.x}, {"y", center.y}, {"z", center.z},
+                           {"radius", radius}, {"distance", distance},
+                           {"lifetime", effect.maxLifetime},
+                           {"cooldown_ms", cooldownMs},
+                           {"max_triggers", maxTriggers},
+                           {"trigger_count", state.triggers},
+                           {"trigger", physicsContact ? "physics_contact" : "zone"},
+                           {"physics_contact", physicsContact},
+                           {"landing_impact_speed", player->ground.landingImpactSpeed},
+                           {"airborne_seconds", player->ground.landingAirborneDuration},
+                           {"on_ground", player->ground.onGround},
+                           {"source", "map_attachment"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+}
+
 } // namespace
 
 namespace LuauScriptHost {
@@ -10322,6 +10726,7 @@ void notifyRoundPhase(const RoundPhaseContext& phase)
 
 void serverTick(const ServerTickContext& context)
 {
+    LuauMotionPolicy::bindServerThread();
     VehicleScriptCapabilities::setNextEntityId(context.nextEntityId);
     VehicleScriptCapabilities::setServerVehicleState(context.vehicleState);
     VehicleScriptCapabilities::setServerPlayers(context.players);
@@ -10435,6 +10840,8 @@ void deliverDrops(ScriptRuntime& runtime,
 
 void clientTick(float dt)
 {
+    LuauMotionPolicy::bindClientThread();
+    tickAuthoredCosmeticEffects();
     if (gClientRuntime.projectId.empty() && gClientRuntime.scripts.empty() &&
         gEditorRuntime.projectId.empty() && gEditorRuntime.scripts.empty() &&
         currentWorldProjectId().empty() &&
@@ -10913,6 +11320,56 @@ bool fireForPlayer(const std::string& event, std::uint32_t playerId)
     }
     t_runtime = nullptr;
     return true;
+}
+
+void notifyAuthoredGuiObjectEvent(const std::string& objectId,
+                                  const std::string& event)
+{
+    if (objectId.empty() || event.empty()) return;
+    const bool click = event == "click";
+    const char* callbackName = click ? "object.on_click" : "object.on_hover";
+    int callbacks = 0;
+    ScriptRuntime* previousRuntime = t_runtime;
+    Script* previousScript = t_script;
+    for (ScriptRuntime* runtime : {&gClientRuntime, &gEditorRuntime}) {
+        if (runtime->scripts.empty()) continue;
+        t_runtime = runtime;
+        for (auto& owned : runtime->scripts) {
+            if (!owned || owned->failed) continue;
+            if (owned->context != "client" && owned->context != "editor")
+                continue;
+            const auto& fns = click ? owned->objectClickFns
+                                    : owned->objectHoverFns;
+            const char* capability = click ? "object.on_click"
+                                           : "object.on_hover";
+            if (fns.empty()) continue;
+            if (!requireCapability(*owned, capability)) continue;
+            for (const int ref : fns) {
+                if (owned->failed) break;
+                if (callRefWithTable(*runtime, *owned, ref,
+                        [&](lua_State* L) {
+                            lua_pushlstring(L, objectId.data(),
+                                            objectId.size());
+                            lua_setfield(L, -2, "id");
+                            lua_pushlstring(L, event.data(), event.size());
+                            lua_setfield(L, -2, "event");
+                        }))
+                    ++callbacks;
+            }
+        }
+    }
+    t_runtime = previousRuntime;
+    t_script = previousScript;
+    emitEvent(click ? "luau.object.click" : "luau.object.hover",
+              objectId.c_str(), {},
+              json{{"object_id", objectId}, {"event", event},
+                   {"callback_kind", callbackName},
+                   {"callbacks", callbacks}});
+}
+
+void notifyAuthoredGuiButtonClicked(const std::string& objectId)
+{
+    notifyAuthoredGuiObjectEvent(objectId, "click");
 }
 
 } // namespace LuauScriptHost

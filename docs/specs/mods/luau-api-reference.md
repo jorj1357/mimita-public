@@ -41,6 +41,7 @@ claim runtime proof.
 | `on_attack` | root | lua | server | `on_attack` | no | `luau.api.call` |
 | `world.get_aim_point` | world | lua | server | `world.get_aim_point` | no | `luau.api.call`, `creative.capability.called` |
 | `world.raycast` | world | lua | server | `world.raycast` | no | `luau.world.raycast`, `creative.capability.called`, `luau.api.call` |
+| `objective.get_state` | objective | lua | server | `objective.get_state` | no | `luau.api.call` |
 | `npc.request_goal` | npc | lua | server | `npc.request_goal` | no | `luau.world.npc_goal`, `luau.world.npc_goal.rejected`, `creative.capability.called`, `luau.api.call` |
 | `npc.clear_goal` | npc | lua | server | `npc.clear_goal` | no | `luau.world.npc_goal_cleared`, `creative.capability.called`, `luau.api.call` |
 | `npc.set_move_input` | npc | lua | server | `npc.set_move_input` | no | `luau.world.npc_move_input`, `luau.world.npc_move_input.rejected`, `creative.capability.called`, `luau.api.call` |
@@ -54,6 +55,8 @@ claim runtime proof.
 | `shop.offers` | shop | lua | server | `shop.offers` | no | `luau.shop.offers`, `creative.capability.called`, `luau.api.call` |
 | `shop.purchase` | shop | lua | server | `shop.purchase` | no | `luau.shop.purchase`, `creative.capability.called`, `luau.api.call` |
 | `combat.on_hit` | combat | lua | server | `combat.on_hit` | no | `luau.combat.hit`, `creative.capability.called`, `luau.api.call` |
+| `object.on_click` | object | lua | client+editor | `object.on_click` | no | `luau.object.click`, `creative.capability.called`, `luau.api.call` |
+| `object.on_hover` | object | lua | client+editor | `object.on_hover` | no | `luau.object.hover`, `creative.capability.called`, `luau.api.call` |
 | `effect.spawn` | effect | lua | client | `effect.spawn` | no | `luau.effect.spawn`, `creative.capability.called`, `luau.api.call` |
 | `ui.damage_number` | ui | lua | client | `ui.damage_number` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
 | `camera.shake` | camera | lua | client | `camera.shake` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
@@ -178,6 +181,9 @@ claim runtime proof.
 | `world.set_labels` | world | lua | server | `world.set_labels` | no | `luau.api.call`, `creative.capability.called`, `world.labels.registry_updated`, `world.labels.rejected` |
 | `ui.get_typography` | ui | lua | client+editor | `ui.get_typography` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied` |
 | `ui.set_typography` | ui | lua | client+editor | `ui.set_typography` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.typography.changed` |
+| `motion.set_policy` | motion | lua | server | `motion.set_policy` | no | `motion.policy.activated`, `motion.policy.rejected`, `motion.policy.cleared`, `motion.movement.sample`, `camera.policy.applied`, `camera.policy.restored`, `anim.script.activated`, `anim.script.pose_applied`, `anim.script.rejected`, `luau.motion.policy_set`, `creative.capability.called`, `luau.api.call` |
+| `motion.clear_policy` | motion | lua | server | `motion.clear_policy` | no | `motion.policy.cleared`, `camera.policy.restored`, `anim.script.cleared`, `luau.motion.policy_cleared`, `creative.capability.called`, `luau.api.call` |
+| `editor.request` | editor | lua | client+editor | `creative.submit` | no | `creative.capability.called`, `luau.api.call` |
 
 ## Descriptions and signatures
 
@@ -935,11 +941,31 @@ Raycast from a player's view within a metric range.
 | `player_id` | `integer` | yes | `` |  |
 | `max_distance_m` | `number` | no | `10.0` |  |
 
+### `objective.get_state` (v1)
+
+Read the authoritative Payload objective and up to 256 route points, each with x, y, z and cumulative distance in engine world units and route distance.
+
+`objective.get_state() -> {kind, position, attacker_team, defender_team, distance, total_distance, route}|nil`
+
+- Namespace: `objective`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `MimitaNet::serverGamemodeState payload runtime`
+- Permission: `objective.get_state`
+- Remote-safe: no
+- Side effects: none
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.api.call`
+- Example: `local objective = mimita.objective.get_state()`
+- Failure: nil when no supported objective is active or its route is empty, oversized or inconsistent
+
 ### `npc.request_goal` (v1)
 
-Request a bounded navigation goal for one or more NPCs. Each accepted actor goal gets a unique decision_id joined to npc.goal-changed and npc.goal.outcome.
+Request a bounded navigation goal for one or more NPCs. Each accepted actor goal gets a unique decision_id joined to npc.goal-changed and npc.goal.outcome; an optional script-authored label (max 64 chars) is copied into the evidence rows.
 
-`npc.request_goal(actor_id: integer|array<integer>, goal: {kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?}) -> applied: integer`
+`npc.request_goal(actor_id: integer|array<integer>, goal: {kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?, label?}) -> applied: integer`
 
 - Namespace: `npc`
 - Kind: lua
@@ -958,7 +984,7 @@ Request a bounded navigation goal for one or more NPCs. Each accepted actor goal
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `actor_id` | `integer|array<integer>` | yes | `` |  |
-| `goal` | `{kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?}` | yes | `` |  |
+| `goal` | `{kind, x?,y?,z?, actor_id?, tolerance?, desired_distance?, duration_seconds?, label?}` | yes | `` |  |
 
 ### `npc.clear_goal` (v1)
 
@@ -986,9 +1012,9 @@ Clear script-requested navigation goals from one or more NPCs. Cleared decisions
 
 ### `npc.set_move_input` (v1)
 
-Provide bounded raw server-authored movement input for one or more living NPCs. While active the script input owns the shared movement kernel for the actor and native behavior/navigation policy does not choose its movement; shared physics, collision and ability legality still execute.
+Provide bounded raw server-authored movement input for one or more living NPCs. While active the script input owns the shared movement kernel for the actor and native behavior/navigation policy does not choose its movement; shared physics, collision and ability legality still execute. Optional look_pitch_deg (-89..89) and look_yaw_deg (-180..180, relative to facing) drive the actor look direction for procedural animation.
 
-`npc.set_move_input(actor_id: integer|array<integer>, input: {x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, duration_seconds?}) -> applied: integer`
+`npc.set_move_input(actor_id: integer|array<integer>, input: {x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, look_pitch_deg?, look_yaw_deg?, duration_seconds?}) -> applied: integer`
 
 - Namespace: `npc`
 - Kind: lua
@@ -1001,13 +1027,13 @@ Provide bounded raw server-authored movement input for one or more living NPCs. 
 - Reversibility: reversible by npc.clear_move_input
 - Persistent state: no
 - Emitted events: `luau.world.npc_move_input`, `luau.world.npc_move_input.rejected`, `creative.capability.called`, `luau.api.call`
-- Example: `mimita.npc.set_move_input(actor_id, { x = 1, y = 0, duration_seconds = 2 })`
+- Example: `mimita.npc.set_move_input(actor_id, { x = 1, y = 0, look_pitch_deg = 20, look_yaw_deg = 0, duration_seconds = 2 })`
 - Failure: malformed request emits luau.world.npc_move_input.rejected with reason_code; unknown ids emit a rejection; replaced/expired/cleared decisions emit npc.move-input.outcome
 
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `actor_id` | `integer|array<integer>` | yes | `` |  |
-| `input` | `{x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, duration_seconds?}` | yes | `` |  |
+| `input` | `{x?, y?, jump?, dash?, down_dash?, sprint?, crouch?, look_pitch_deg?, look_yaw_deg?, duration_seconds?}` | yes | `` |  |
 
 ### `npc.clear_move_input` (v1)
 
@@ -1246,6 +1272,54 @@ Register a callback for server-confirmed damage records.
 - Emitted events: `luau.combat.hit`, `creative.capability.called`, `luau.api.call`
 - Example: `mimita.combat.on_hit(function(record) end)`
 - Failure: callback errors disable only that script
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `object.on_click` (v1)
+
+Register a client callback invoked when an authored map GUI object (button, panel, or label) is clicked.
+
+`object.on_click(fn: function) -> boolean`
+
+- Namespace: `object`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> LuauAppUi authored map GUI`
+- Permission: `object.on_click`
+- Remote-safe: no
+- Side effects: invokes the callback with the clicked object id
+- Reversibility: callback clears on script reload or close
+- Persistent state: no
+- Emitted events: `luau.object.click`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.object.on_click(function(ev) end)`
+- Failure: capability denial leaves no callback registered
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `object.on_hover` (v1)
+
+Register a client callback invoked when an authored map GUI object hover state changes (hover/leave).
+
+`object.on_hover(fn: function) -> boolean`
+
+- Namespace: `object`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> LuauAppUi authored map GUI`
+- Permission: `object.on_hover`
+- Remote-safe: no
+- Side effects: invokes the callback with {id, event=hover|leave}
+- Reversibility: callback clears on script reload or close
+- Persistent state: no
+- Emitted events: `luau.object.hover`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.object.on_hover(function(ev) end)`
+- Failure: capability denial leaves no callback registered
 
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -3983,4 +4057,72 @@ Set independent typography overrides live and persist them in the runtime profil
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `options` | `table` | yes | `` | text_scale, body_size, label_size, button_size, heading_size, small_text_size, font_family |
+
+### `motion.set_policy` (v1)
+
+Validate and activate one shared Luau-authored movement, camera FOV and animation composition policy for the current creation. The server publishes the validated revision for client prediction, camera presentation and pose evaluation; invalid policies retain the last valid revision.
+
+`motion.set_policy(spec: table {movement?, camera?, animation?}) -> integer policy revision, 0 when rejected`
+
+- Namespace: `motion`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/motion/motion-policy.cpp; movement kernel, camera and Player::updateProceduralAnimation consume the replicated revision`
+- Permission: `motion.set_policy`
+- Remote-safe: no
+- Side effects: updates the active policy revision, replays the validated snapshot to clients, and emits bounded motion/camera/animation evidence
+- Reversibility: reversible via motion.clear_policy, script reload, despawn or mode exit
+- Persistent state: no
+- Emitted events: `motion.policy.activated`, `motion.policy.rejected`, `motion.policy.cleared`, `motion.movement.sample`, `camera.policy.applied`, `camera.policy.restored`, `anim.script.activated`, `anim.script.pose_applied`, `anim.script.rejected`, `luau.motion.policy_set`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.motion.set_policy({movement={mode='source',ground_speed=6.5,ground_acceleration=7,friction=6,air_acceleration=1.2,jump_velocity=7.5,gravity=-20},camera={base_fov=95},animation={procedural={enabled=true,neutral={torso={rotation={0,0,0}}},look={torso={pitch_weight=0.5,pitch_limit_deg=40,smoothing_seconds=0.15}},foot_ik={enabled=true},ragdoll={enabled=true}}}})`
+- Failure: returns 0, emits motion.policy.rejected (and anim.script.rejected for animation errors) with retained revision/hash
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spec` | `table {movement?, camera?, animation?}` | yes | `` | Validated mode-scoped motion policy. movement: mode (mimita|accel|source|smash), ground_speed/air_speed/crouch_speed in m/s, ground_acceleration, ground_deceleration, friction, stopspeed, air_acceleration, air_max_wishspeed, air_control (0..1), air_speed_gain_multiplier, jump_velocity, gravity, max_fall_speed, jump_buffer_time/coyote_time in seconds, max_air_jumps, air_strafing, auto_bhop, dash/down_dash/freeze gates. camera: base_fov degrees 30..130, aim_fov_scale 0.05..1, aim_transition_seconds/transition_seconds seconds 0..2, aim_input right_mouse|none, easing. animation: default_blend_seconds, states keyed idle/walk/run/strafe_left/strafe_right/crouch/crouch_walk/jump/fall/land/dead with clip/speed/blend_seconds, layers with clip, canonical parts mask, actor coordinate space, weight 0..1, blend_seconds, phase_offset_ticks, speed; procedural: enabled, neutral per-part rotation/translation/scale, look per-part pitch_weight/yaw_weight/limits/smoothing_seconds for torso/head/arms, foot_ik step_distance_m/lift_height_m/step_seconds/max_reach_m/ground_offset_m/max_step_height_m/response_seconds/max_hip_angle_deg, ragdoll enabled/mode hybrid. |
+
+### `motion.clear_policy` (v1)
+
+Clear the active Luau motion/camera/animation policy and restore the legacy movement, camera FOV and animation defaults.
+
+`motion.clear_policy() -> boolean`
+
+- Namespace: `motion`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/motion/motion-policy.cpp`
+- Permission: `motion.clear_policy`
+- Remote-safe: no
+- Side effects: clears the active policy and broadcasts a cleared revision
+- Reversibility: reversible via motion.set_policy
+- Persistent state: no
+- Emitted events: `motion.policy.cleared`, `camera.policy.restored`, `anim.script.cleared`, `luau.motion.policy_cleared`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.motion.clear_policy()`
+- Failure: false when no active policy exists
+
+### `editor.request` (v1)
+
+Submit one structured editor request through the shared terminal/editor command surface and return its structured result.
+
+`editor.request(request: string|table) -> table`
+
+- Namespace: `editor`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> Terminal::executeWithRequestId`
+- Permission: `creative.submit`
+- Remote-safe: no
+- Side effects: may modify the open editor/project through the shared editor request handler
+- Reversibility: command-dependent; routed through existing editor undo/history
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `luau.api.call`
+- Example: `mimita.editor.request({command='mapeditor status'})`
+- Failure: returns ok=false with error when the request is not a string/table or has no structured result
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `request` | `string|table` | yes | `` | Editor command payload routed through the shared terminal command surface. |
 

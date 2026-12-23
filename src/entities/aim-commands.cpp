@@ -21,6 +21,8 @@
 #include "devtools/terminal.h"
 #include "entities/aimbody-config.h"
 #include "entities/player-avatar-animations.h"
+#include "entities/rig-joint-authoring.h"
+#include "mapeditor/animation-curve.h"
 #include "mapeditor/map-editor.h"
 #include "debug/structured-log.h"
 #include "terminal/terminal-state.h"
@@ -367,6 +369,75 @@ void registerAimCommands()
     }, "2026-11-27", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
+        "anim_pause",
+        "Pause the animation editor preview transport",
+        "anim_pause",
+        [](const std::vector<std::string>&) {
+            const bool ok = MapEditor::instance().animationPause();
+            Terminal::instance().addLog(ok ? "[ANIM] paused" : "[ANIM] pause: no clip");
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_resume",
+        "Resume the paused animation editor preview transport",
+        "anim_resume",
+        [](const std::vector<std::string>&) {
+            const bool ok = MapEditor::instance().animationResume();
+            Terminal::instance().addLog(ok ? "[ANIM] resumed" : "[ANIM] resume: no clip");
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_speed",
+        "Set animation editor preview transport speed (-8..8)",
+        "anim_speed <multiplier>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[ANIM] usage: anim_speed <multiplier>");
+                return;
+            }
+            const float speed = std::atof(args[0].c_str());
+            const bool ok = MapEditor::instance().animationSetSpeed(speed);
+            Terminal::instance().addLog(ok
+                ? "[ANIM] speed " + std::to_string(MapEditor::instance().animationTransportSpeed())
+                : "[ANIM] speed rejected (finite non-zero -8..8 required)");
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_step",
+        "Step the animation editor preview transport by ticks",
+        "anim_step <ticks>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[ANIM] usage: anim_step <ticks>");
+                return;
+            }
+            const int ticks = std::atoi(args[0].c_str());
+            const bool ok = MapEditor::instance().animationStep(ticks);
+            Terminal::instance().addLog(ok
+                ? "[ANIM] step " + std::to_string(ticks)
+                : "[ANIM] step: no clip");
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_autokey",
+        "Toggle animation editor auto-key for viewport/nudge edits",
+        "anim_autokey [0|1]",
+        [](const std::vector<std::string>& args) {
+            const bool want = args.empty()
+                ? !MapEditor::instance().animationAutoKey()
+                : args[0] != "0";
+            if (MapEditor::instance().animationAutoKey() != want)
+                MapEditor::instance().animationToggleAutoKey();
+            Terminal::instance().addLog(std::string("[ANIM] auto-key ") +
+                (MapEditor::instance().animationAutoKey() ? "ON" : "OFF"));
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
         "anim_part",
         "Select the animation edit part (name) or cycle next/prev",
         "anim_part <name|next|prev>",
@@ -450,6 +521,40 @@ void registerAimCommands()
             MapEditor::instance().animationReload();
         }
     }, "2026-11-28", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_new",
+        "Create a standalone authored animation clip for the preview avatar",
+        "anim_new <clip> [duration_ticks=60] [loop 0|1]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty() || args.size() > 3) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_new <clip> [duration_ticks] [loop 0|1]");
+                return;
+            }
+            const int duration = args.size() >= 2
+                ? std::atoi(args[1].c_str()) : 60;
+            const bool loop = args.size() < 3 || args[2] != "0";
+            const bool ok = MapEditor::instance().animationNewClip(
+                args[0], duration, loop);
+            Terminal::instance().addLog(ok
+                ? "[ANIM] created standalone clip " + args[0]
+                : "[ANIM] new clip rejected");
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_assign",
+        "Assign a clip id to the selected authored actor's NpcPreset animation",
+        "anim_assign [clip]",
+        [](const std::vector<std::string>& args) {
+            const std::string clip = args.empty() ? std::string() : args[0];
+            const bool ok = MapEditor::instance().animationAssignClip(clip);
+            Terminal::instance().addLog(ok
+                ? "[ANIM] assigned clip to authored actor preset"
+                : "[ANIM] clip assignment rejected");
+        }
+    }, "2026-12-22", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
         "attack_edit",
@@ -716,6 +821,361 @@ void registerAimCommands()
             playerRigEditorPrint(THE_PLAYER);
         }
     }, "2026-11-27", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "rig_editor_add",
+        "Create and persist a custom rig joint under an existing skeleton node",
+        "rig_editor_add <name> <parent> <dx> <dy> <dz> [rx ry rz]",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 5) {
+                Terminal::instance().addLog(
+                    "[RIG] usage: rig_editor_add <name> <parent> <dx> <dy> <dz> [rx ry rz]");
+                return;
+            }
+            auto parseFloat = [](const std::string& text, float& out) {
+                char* end = nullptr;
+                const float value = std::strtof(text.c_str(), &end);
+                if (end == text.c_str() || !std::isfinite(value)) return false;
+                out = value;
+                return true;
+            };
+            glm::vec3 offset(0.0f), rotation(0.0f);
+            if (!parseFloat(args[2], offset.x) || !parseFloat(args[3], offset.y) ||
+                !parseFloat(args[4], offset.z)) {
+                Terminal::instance().addLog("[RIG] invalid joint offset");
+                return;
+            }
+            if (args.size() >= 8) {
+                if (!parseFloat(args[5], rotation.x) ||
+                    !parseFloat(args[6], rotation.y) ||
+                    !parseFloat(args[7], rotation.z)) {
+                    Terminal::instance().addLog("[RIG] invalid joint rotation");
+                    return;
+                }
+            }
+            std::string error;
+            if (!playerRigEditorAddJoint(THE_PLAYER, args[0], args[1], offset,
+                                         rotation, error))
+                Terminal::instance().addLog("[RIG] add joint rejected: " + error);
+            else
+                playerRigEditorPrint(THE_PLAYER);
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "rig_editor_parent",
+        "Reparent a custom rig joint under another skeleton node",
+        "rig_editor_parent <joint> <parent>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[RIG] usage: rig_editor_parent <joint> <parent>");
+                return;
+            }
+            std::string error;
+            if (!playerRigEditorReparentJoint(THE_PLAYER, args[0], args[1],
+                                              error))
+                Terminal::instance().addLog(
+                    "[RIG] reparent rejected: " + error);
+        }
+    }, "2026-12-23", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "rig_editor_bind",
+        "Bind a rigid or weighted multi-joint box mesh to a custom rig joint",
+        "rig_editor_bind <joint> box <sx> <sy> <sz> [ox oy oz [bone:weight ...]]",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 5) {
+                Terminal::instance().addLog(
+                    "[RIG] usage: rig_editor_bind <joint> box <sx> <sy> <sz> [ox oy oz [bone:weight ...]]");
+                return;
+            }
+            auto parseFloat = [](const std::string& text, float& out) {
+                char* end = nullptr;
+                const float value = std::strtof(text.c_str(), &end);
+                if (end == text.c_str() || !std::isfinite(value)) return false;
+                out = value;
+                return true;
+            };
+            glm::vec3 size(0.18f), offset(0.0f);
+            if (!parseFloat(args[2], size.x) || !parseFloat(args[3], size.y) ||
+                !parseFloat(args[4], size.z)) {
+                Terminal::instance().addLog("[RIG] invalid mesh size");
+                return;
+            }
+            if (args.size() >= 8) {
+                if (!parseFloat(args[5], offset.x) ||
+                    !parseFloat(args[6], offset.y) ||
+                    !parseFloat(args[7], offset.z)) {
+                    Terminal::instance().addLog("[RIG] invalid mesh offset");
+                    return;
+                }
+            }
+            std::vector<std::pair<std::string, float>> weights;
+            for (size_t i = 8; i < args.size(); ++i) {
+                const std::string& token = args[i];
+                const size_t colon = token.find(':');
+                const std::string bone = colon == std::string::npos
+                    ? token : token.substr(0, colon);
+                float strength = 1.0f;
+                if (colon != std::string::npos) {
+                    if (!parseFloat(token.substr(colon + 1), strength)) {
+                        Terminal::instance().addLog(
+                            "[RIG] invalid weight token " + token);
+                        return;
+                    }
+                }
+                if (bone.empty()) {
+                    Terminal::instance().addLog("[RIG] empty weight bone");
+                    return;
+                }
+                weights.emplace_back(bone, strength);
+            }
+            std::string error;
+            const bool ok = weights.empty()
+                ? playerRigEditorBindJointMesh(THE_PLAYER, args[0], args[1],
+                                               size, offset, error)
+                : playerRigEditorBindJointMeshWeighted(
+                      THE_PLAYER, args[0], args[1], size, offset, weights,
+                      error);
+            if (!ok)
+                Terminal::instance().addLog("[RIG] bind rejected: " + error);
+        }
+    }, "2026-12-23", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "rig_editor_bind_clear",
+        "Clear a custom rig joint's bound mesh",
+        "rig_editor_bind_clear <joint>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[RIG] usage: rig_editor_bind_clear <joint>");
+                return;
+            }
+            std::string error;
+            if (!playerRigEditorClearJointMesh(THE_PLAYER, args[0], error))
+                Terminal::instance().addLog("[RIG] clear rejected: " + error);
+        }
+    }, "2026-12-23", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "rig_editor_probe",
+        "Sample a named skeleton node pose and bound mesh world center",
+        "rig_editor_probe <joint>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[RIG] usage: rig_editor_probe <joint>");
+                return;
+            }
+            playerRigEditorProbe(THE_PLAYER, args[0]);
+        }
+    }, "2026-12-23", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_phase_preview",
+        "Scrub the animation editor to an authored attack phase for preview",
+        "anim_phase_preview <windup|active|recovery|return>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_phase_preview <windup|active|recovery|return>");
+                return;
+            }
+            MapEditor& editor = MapEditor::instance();
+            if (!editor.attackEditorActive()) {
+                Terminal::instance().addLog(
+                    "[ANIM] phase preview needs attack_edit <id> first");
+                return;
+            }
+            const MimitaAttack::Definition& def = editor.attackDraft();
+            const MimitaAttack::PhaseTicks& ph = def.phases;
+            const std::string& phase = args[0];
+            int tick = 0;
+            int start = 0;
+            int length = 0;
+            if (phase == "windup") {
+                start = 0; length = ph.windup;
+                tick = length > 0 ? length / 2 : 0;
+            } else if (phase == "active") {
+                start = ph.windup; length = std::max(1, ph.active);
+                tick = start + std::max(0, (length - 1) / 2);
+            } else if (phase == "recovery") {
+                start = ph.windup + ph.active; length = ph.recovery;
+                tick = start + length / 2;
+            } else if (phase == "return") {
+                start = ph.windup + ph.active + ph.recovery;
+                length = ph.returnTicks;
+                tick = start + length / 2;
+            } else {
+                Terminal::instance().addLog(
+                    "[ANIM] phase must be windup|active|recovery|return");
+                return;
+            }
+            if (!editor.animationScrub(tick)) {
+                Terminal::instance().addLog(
+                    "[ANIM] phase preview needs an active animation clip");
+                return;
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.editor.phase.preview", def.id,
+                "attack phase preview scrubbed on animation editor", 0,
+                nlohmann::json{{"clip", editor.animationClip()},
+                               {"attack", def.id},
+                               {"avatar", def.avatar},
+                               {"phase", phase},
+                               {"tick", tick},
+                               {"phase_start", start},
+                               {"phase_length", length},
+                               {"total_ticks", ph.total()},
+                               {"spheres", def.spheres.size()},
+                               {"damage_authority", false}},
+                __FILE__, __LINE__, __FUNCTION__);
+            Terminal::instance().addLog(
+                "[ANIM] phase preview " + phase + " tick=" +
+                std::to_string(tick));
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_marker",
+        "Add, rename, retime, or delete a timeline marker on the edited clip",
+        "anim_marker <add <name> [tick]|delete <name>|rename <old> <new>|move <name> <tick>>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_marker <add|delete|rename|move> ...");
+                return;
+            }
+            MapEditor& editor = MapEditor::instance();
+            const std::string& sub = args[0];
+            bool ok = false;
+            if (sub == "add" && args.size() >= 2)
+                ok = editor.animationAddMarker(
+                    args[1], args.size() >= 3 ? std::atoi(args[2].c_str()) : -1);
+            else if (sub == "delete" && args.size() >= 2)
+                ok = editor.animationDeleteMarker(args[1]);
+            else if (sub == "rename" && args.size() >= 3)
+                ok = editor.animationRenameMarker(args[1], args[2]);
+            else if (sub == "move" && args.size() >= 3)
+                ok = editor.animationMoveMarker(args[1],
+                                                std::atoi(args[2].c_str()));
+            Terminal::instance().addLog(std::string("[ANIM] marker ") +
+                                        (ok ? "ok" : "rejected"));
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_key_select",
+        "Select a timeline keyframe tick for the current part",
+        "anim_key_select <tick>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[ANIM] usage: anim_key_select <tick>");
+                return;
+            }
+            const bool ok = MapEditor::instance().animationSelectKey(
+                std::atoi(args[0].c_str()));
+            Terminal::instance().addLog(std::string("[ANIM] key select ") +
+                                        (ok ? "ok" : "no key at tick"));
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_key_move",
+        "Move a keyframe on the current part to another tick",
+        "anim_key_move <from_tick> <to_tick>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_key_move <from> <to>");
+                return;
+            }
+            const bool ok = MapEditor::instance().animationMoveKey(
+                std::atoi(args[0].c_str()), std::atoi(args[1].c_str()));
+            Terminal::instance().addLog(std::string("[ANIM] key move ") +
+                                        (ok ? "ok" : "rejected"));
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_key_interp",
+        "Set interpolation for a keyframe (selected/current tick) or new keys",
+        "anim_key_interp <linear|smooth|ease_in|ease_out|ease_in_out|step> [tick]",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_key_interp <interp> [tick]");
+                return;
+            }
+            const bool ok = MapEditor::instance().animationSetKeyInterp(
+                args[0], args.size() >= 2 ? std::atoi(args[1].c_str()) : -1);
+            Terminal::instance().addLog(std::string("[ANIM] interp ") +
+                                        (ok ? "ok" : "rejected"));
+        }
+    }, "2026-12-22", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_curve",
+        "Select the animation timeline curve channel and axis shown in the editor",
+        "anim_curve <rotation|translation|scale> <x|y|z>",
+        [](const std::vector<std::string>& args) {
+            if (args.size() < 2) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_curve <rotation|translation|scale> <x|y|z>");
+                return;
+            }
+            int channel = -1;
+            if (args[0] == "rotation" || args[0] == "rotate" || args[0] == "r")
+                channel = 0;
+            else if (args[0] == "translation" || args[0] == "position" ||
+                     args[0] == "move" || args[0] == "t")
+                channel = 1;
+            else if (args[0] == "scale" || args[0] == "s")
+                channel = 2;
+            const std::string axisName =
+                args[1].empty() ? std::string() : args[1].substr(0, 1);
+            const int axis = axisName == "x" || axisName == "X" ? 0
+                : axisName == "y" || axisName == "Y" ? 1
+                : axisName == "z" || axisName == "Z" ? 2 : -1;
+            if (channel < 0 || axis < 0) {
+                Terminal::instance().addLog(
+                    "[ANIM] usage: anim_curve <rotation|translation|scale> <x|y|z>");
+                return;
+            }
+            AnimationCurveUi::channel() = channel;
+            AnimationCurveUi::axis() = axis;
+            static const char* kChannels[] = {"rotation", "translation", "scale"};
+            static const char* kAxes[] = {"x", "y", "z"};
+            MapEditor& editor = MapEditor::instance();
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Animation, StructuredLevel::Important,
+                "anim.editor.curve.channel", kChannels[channel],
+                "animation curve editor channel selected", 0,
+                nlohmann::json{{"clip", editor.animationClip()},
+                               {"channel", kChannels[channel]},
+                               {"axis", kAxes[axis]},
+                               {"channel_index", channel},
+                               {"axis_index", axis}});
+            Terminal::instance().addLog(
+                std::string("[ANIM] curve ") + kChannels[channel] + " " +
+                kAxes[axis]);
+        }
+    }, "2026-12-23", CommandCategory::Player);
+
+    Terminal::instance().registerCommand({
+        "anim_key_delete",
+        "Delete the keyframe at a tick (or selected/current tick) on the current part",
+        "anim_key_delete [tick]",
+        [](const std::vector<std::string>& args) {
+            const int tick = args.empty() ? -1 : std::atoi(args[0].c_str());
+            const bool ok = MapEditor::instance().animationDeleteKey(tick);
+            Terminal::instance().addLog(std::string("[ANIM] key delete ") +
+                                        (ok ? "ok" : "no key at tick"));
+        }
+    }, "2026-12-23", CommandCategory::Player);
 
     Terminal::instance().registerCommand({
         "rig_editor_print",

@@ -255,6 +255,107 @@ def transitive_dependencies(graph: dict, source: str) -> set[str]:
     return seen
 
 
+def without_comments(text: str) -> str:
+    """Remove comments while retaining line numbers and quoted strings."""
+    pattern = r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
+
+    def replace(match: re.Match) -> str:
+        value = match.group()
+        if value.startswith(("//", "/*")):
+            return re.sub(r"[^\n]", " ", value)
+        return value
+
+    return re.sub(pattern, replace, text)
+
+
+def scan_include_usage(targets: set[str]) -> dict:
+    """Index direct includes and lexical identifiers in one project scan."""
+    inventory = defaultdict(list)
+    for candidate in sorted((ROOT / "src").rglob("*")):
+        if candidate.suffix.lower() not in SOURCE_SUFFIXES | HEADER_SUFFIXES:
+            continue
+        relative_path = relative(candidate)
+        try:
+            content = without_comments(candidate.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        includes = defaultdict(list)
+        for match in re.finditer(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]',
+                                 content, re.MULTILINE):
+            name = match.group(1).replace("\\", "/")
+            resolved = {
+                posixpath.normpath(posixpath.join(posixpath.dirname(relative_path), name)),
+                posixpath.normpath(posixpath.join("src", name)),
+            }
+            for target in resolved & targets:
+                if target != relative_path:
+                    includes[target].append(content.count("\n", 0, match.start()) + 1)
+        if not includes:
+            continue
+        # Exclude directives and literals from identifier matches. This is a
+        # lexical hint and cannot resolve aliases, macros or inferred types.
+        code = re.sub(r'^\s*#.*$', "", content, flags=re.MULTILINE)
+        code = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', " ", code)
+        identifiers = set(re.findall(r"\b[A-Za-z_]\w*\b", code))
+        row = {
+            "path": relative_path,
+            "kind": "source" if candidate.suffix.lower() in SOURCE_SUFFIXES else "header",
+            "identifiers": identifiers,
+        }
+        for target, lines in includes.items():
+            inventory[target].append({**row, "include_lines": lines})
+    return inventory
+
+
+def header_usage(graph: dict, target: str, inventory: dict | None = None) -> dict:
+    """Find lexical declaration mentions in direct include consumers."""
+    target = posixpath.normpath(target.replace("\\", "/"))
+    if not target.startswith("src/") or ".." in target.split("/"):
+        raise ValueError("usage target must be a project header under src/")
+    path = ROOT / target
+    if path.suffix.lower() not in HEADER_SUFFIXES:
+        raise ValueError("usage target must be a header")
+    text = without_comments(path.read_text(encoding="utf-8", errors="replace"))
+    declarations = {}
+    pattern = (r"^(?:class|struct|enum(?:\s+class|\s+struct)?)\s+"
+               r"([A-Za-z_]\w*)\s*(?::[^;{]*)?\{")
+    for match in re.finditer(pattern, text, re.MULTILINE):
+        declarations[match.group(1)] = text.count("\n", 0, match.start()) + 1
+    if inventory is None:
+        inventory = scan_include_usage({target})
+    consumers = [
+        {"path": row["path"], "kind": row["kind"], "include_lines": row["include_lines"],
+         "mentioned_declarations": sorted(row["identifiers"] & declarations.keys())}
+        for row in inventory.get(target, [])
+    ]
+    mentions = Counter(name for row in consumers for name in row["mentioned_declarations"])
+    affected = transitive_dependents(graph, target)
+    return {
+        "target": target,
+        "revision": graph["revision"],
+        "affected_sources": len(affected),
+        "stale_sources_in_graph": len(graph["stale_sources"]),
+        "direct_source_consumers": sum(row["kind"] == "source" for row in consumers),
+        "direct_header_consumers": sum(row["kind"] == "header" for row in consumers),
+        "declarations": [
+            {"name": name, "line": line, "consumer_mentions": mentions[name]}
+            for name, line in sorted(declarations.items(), key=lambda item: item[1])
+        ],
+        "consumers": consumers,
+        "limits": "Lexical hints only. Macros, aliases and inferred types require semantic review.",
+    }
+
+
+def print_header_usage(report: dict) -> None:
+    print(f"[HEADER USAGE] {report['target']} affected_sources={report['affected_sources']} "
+          f"direct_sources={report['direct_source_consumers']} "
+          f"direct_headers={report['direct_header_consumers']} "
+          f"stale_graph_sources={report['stale_sources_in_graph']}")
+    for row in report["declarations"]:
+        print(f"  {row['line']:4d} {row['name']}: {row['consumer_mentions']} direct consumers")
+    print(f"[HEADER USAGE] {report['limits']}")
+
+
 def write_report(graph: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(graph, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -360,6 +461,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--focus", default="", help="show direct dependents of a path")
     parser.add_argument("--dependents", default="", help="show transitive dependents of a path")
     parser.add_argument("--affected", default="", help="show sources affected by a changed path")
+    parser.add_argument("--usage", default="", help="report lexical usage of a project header")
+    parser.add_argument("--usage-top", type=int, default=None,
+                        help="summarize N highest-fan-out project headers, or 0 for all")
+    parser.add_argument("--usage-json", action="store_true",
+                        help="print detailed header usage as JSON")
     parser.add_argument("--top", type=int, default=20, help="number of rows to print")
     parser.add_argument("--all", action="store_true",
                         help="scan every build .d file and include external/header dependencies")
@@ -373,12 +479,48 @@ def main(argv: list[str] | None = None) -> int:
                         help="header fan-out allowlist JSON")
     args = parser.parse_args(argv)
 
+    if args.usage_top is not None and (args.usage or args.usage_top < 0):
+        parser.error("--usage-top must be nonnegative and cannot be combined with --usage")
+    if args.usage_json and not (args.usage or args.usage_top is not None):
+        parser.error("--usage-json requires --usage or --usage-top")
+
     depfiles = discover_depfiles(args.paths, args.all)
     if not depfiles:
         print("[DEPENDENCY GRAPH] no .d files found; compile first", file=sys.stderr)
         return 1
 
     graph = build_graph(depfiles, load_owners(), ALL_REPO_PREFIXES if args.all else REPO_PREFIXES)
+
+    if args.usage_top is not None:
+        targets = [row["path"] for row in graph["fan_in"]
+                   if row["path"].startswith("src/") and (ROOT / row["path"]).is_file()]
+        if args.usage_top:
+            targets = targets[:args.usage_top]
+        inventory = scan_include_usage(set(targets))
+        reports = [header_usage(graph, target, inventory) for target in targets]
+        if args.usage_json:
+            print(json.dumps(reports, indent=2))
+        else:
+            for report in reports:
+                print(f"{report['affected_sources']:4d} affected  "
+                      f"{report['direct_source_consumers']:4d} direct sources  "
+                      f"{report['direct_header_consumers']:3d} direct headers  "
+                      f"{report['target']}")
+            print(f"[HEADER USAGE] {len(reports)} headers, "
+                  f"{len(graph['stale_sources'])} stale source records in graph")
+        return 0
+
+    if args.usage:
+        try:
+            report = header_usage(graph, args.usage)
+        except (OSError, ValueError) as error:
+            print(f"[HEADER USAGE] {error}", file=sys.stderr)
+            return 1
+        if args.usage_json:
+            print(json.dumps(report, indent=2))
+        else:
+            print_header_usage(report)
+        return 0
 
     if args.focus:
         dependents = graph["reverse"].get(args.focus.replace("\\", "/"), [])

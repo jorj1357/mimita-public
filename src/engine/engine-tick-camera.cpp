@@ -25,6 +25,7 @@
 #include "input/scenario-input.h"
 #include "input/input-poll.h"
 #include "input/gamepad-input.h"
+#include "motion/motion-policy.h"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -318,6 +319,7 @@ bool sVehicleCameraDistanceInitialised = false;
 #include "audio/audio.h"
 #include "audio/hitmarker-audio.h"
 #include "effects/effect-part.h"
+#include "effects/cosmetic-effect-presets.h"
 // Owner spec: docs/specs/effects/effects.md#R-HITFX-IMPACT-TICK-01
 #include "effects/hit-effects.h"
 #include "replay/replay.h"
@@ -2300,11 +2302,91 @@ void engineTickCamera(Engine& engine, float dt)
 
         const bool rmbHeld =
             effectiveGameplayMouseButton(engine.window(), GLFW_MOUSE_BUTTON_RIGHT);
+        const auto scriptPolicy = LuauMotionPolicy::active();
+        const MotionCameraPolicy* scriptCamera =
+            (scriptPolicy && scriptPolicy->active && scriptPolicy->camera.enabled)
+                ? &scriptPolicy->camera : nullptr;
+
+        // Luau camera policy owns effective base FOV and aim transition with
+        // precedence over the mode/actor preset. Previous CamConfig remains
+        // untouched and is restored automatically when the policy clears.
+        static float scriptFovCurrent = 0.0f;
+        static float scriptFovFrom = 0.0f;
+        static float scriptFovTarget = 0.0f;
+        static float scriptFovElapsed = 0.0f;
+        static float scriptFovDuration = 0.0f;
+        static bool scriptFovInit = false;
+        static bool scriptPolicyWasActive = false;
+        static std::uint64_t scriptPolicyRevision = 0;
+        static std::uint32_t scriptCameraTick = 0;
+        static float scriptPreviousPolicyFov = 0.0f;
+        ++scriptCameraTick;
+        const float configBaseFov = CamConfig::instance().effectiveData().fov;
+        if (!scriptFovInit)
+        {
+            scriptFovCurrent = scriptFovFrom = scriptFovTarget = configBaseFov;
+            scriptFovInit = true;
+        }
+        if (scriptCamera)
+        {
+            const std::uint64_t revision = scriptPolicy->revision;
+            if (!scriptPolicyWasActive || revision != scriptPolicyRevision)
+            {
+                scriptFovFrom = scriptFovCurrent;
+                scriptFovTarget = scriptCamera->baseFov;
+                scriptFovElapsed = 0.0f;
+                scriptFovDuration = scriptCamera->transitionSeconds;
+                scriptPolicyRevision = revision;
+                scriptPreviousPolicyFov = scriptFovCurrent;
+            }
+            if (scriptFovDuration <= 0.0001f)
+                scriptFovCurrent = scriptFovTarget;
+            else if (scriptFovElapsed < scriptFovDuration)
+            {
+                scriptFovElapsed = std::min(scriptFovDuration,
+                                            scriptFovElapsed + std::max(0.0f, dt));
+                float t = scriptFovElapsed / scriptFovDuration;
+                t = t * t * (3.0f - 2.0f * t);
+                scriptFovCurrent = scriptFovFrom +
+                                   (scriptFovTarget - scriptFovFrom) * t;
+            }
+            scriptPolicyWasActive = true;
+        }
+        else
+        {
+            if (scriptPolicyWasActive)
+            {
+                scriptFovFrom = scriptFovCurrent;
+                scriptFovTarget = configBaseFov;
+                scriptFovElapsed = 0.0f;
+                scriptFovDuration = 0.15f;
+                scriptPolicyWasActive = false;
+            }
+            if (scriptFovElapsed < scriptFovDuration)
+            {
+                scriptFovElapsed = std::min(scriptFovDuration,
+                                            scriptFovElapsed + std::max(0.0f, dt));
+                float t = scriptFovElapsed / scriptFovDuration;
+                t = t * t * (3.0f - 2.0f * t);
+                scriptFovCurrent = scriptFovFrom +
+                                   (scriptFovTarget - scriptFovFrom) * t;
+            }
+            else
+            {
+                scriptFovCurrent = configBaseFov;
+            }
+        }
+
         bool held = false;
         float multiplier = 1.0f;
         float duration = 0.5f;
         std::string easing = "ease_in_out";
-        if (fovMode.aimFov.enabled) {
+        if (scriptCamera) {
+            held = scriptCamera->aimInput == "right_mouse" && rmbHeld;
+            multiplier = scriptCamera->aimFovScale;
+            duration = std::max(0.01f, scriptCamera->aimTransitionSeconds);
+            easing = scriptCamera->easing;
+        } else if (fovMode.aimFov.enabled) {
             held = fovMode.aimFov.input == "right_mouse" && rmbHeld;
             multiplier = fovMode.aimFov.multiplier;
             duration = fovMode.aimFov.duration;
@@ -2317,7 +2399,9 @@ void engineTickCamera(Engine& engine, float dt)
         }
         if (player.usesMeleeAuthoredPose() || ragdollSuppressAimFov) held = false;
         aimFovBlend = updateAimFovBlend(aimFovBlend, held, dt, duration);
-        const float fovBase = CamConfig::instance().effectiveData().fov;
+        const float fovBase = scriptCamera ? scriptFovCurrent
+                         : (scriptPolicyWasActive ? scriptFovCurrent
+                                                  : configBaseFov);
         // The vehicle camera owns its FOV (config/cameras/vehicle-camera.json,
         // 110 degrees). The combat aim-FOV block ran after the vehicle branch
         // and overwrote it, so the arena never actually rendered at 110.
@@ -2328,6 +2412,27 @@ void engineTickCamera(Engine& engine, float dt)
         if (!vehicleDriverCamera)
             camera.fov = applyAimFov(fovBase, multiplier,
                                      aimFovEase(easing, aimFovBlend));
+        if (scriptCamera &&
+            (scriptCameraTick % 30 == 1 || scriptFovElapsed < scriptFovDuration ||
+             scriptPolicyRevision != scriptPolicy->revision))
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "camera.policy.applied", "luau-camera", "effective fov",
+                scriptCameraTick,
+                nlohmann::json{{"policy_revision", scriptPolicy->revision},
+                               {"base_fov", fovBase},
+                               {"target_base_fov", scriptCamera->baseFov},
+                               {"applied_fov", camera.fov},
+                               {"aim_fov_scale", multiplier},
+                               {"aim_transition_seconds", duration},
+                               {"aim_fov_held", held},
+                               {"aim_blend", aimFovBlend},
+                               {"transition_active",
+                                scriptFovElapsed < scriptFovDuration},
+                               {"tick", scriptCameraTick}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
 
         static bool aimFovRagdollSuppressLogged = false;
         if (ragdollSuppressAimFov != aimFovRagdollSuppressLogged) {
@@ -2349,6 +2454,39 @@ void engineTickCamera(Engine& engine, float dt)
                         : "Ragdoll ended; RMB aim-FOV allowed again",
                     0, fields, __FILE__, __LINE__, __FUNCTION__);
             }
+        }
+    }
+
+    // Luau camera-policy restoration evidence. This runs even when the map
+    // editor becomes active during Play Test exit (the presentation block
+    // above is intentionally skipped in the editor).
+    {
+        static bool sLuauCameraPolicySeen = false;
+        static std::uint64_t sLuauCameraPolicyRevision = 0;
+        static float sLuauCameraLastAppliedFov = 0.0f;
+        const auto outerPolicy = LuauMotionPolicy::active();
+        const bool outerActive = outerPolicy && outerPolicy->active &&
+                                 outerPolicy->camera.enabled;
+        if (outerActive)
+        {
+            sLuauCameraPolicySeen = true;
+            sLuauCameraPolicyRevision = outerPolicy->revision;
+            sLuauCameraLastAppliedFov = camera.fov;
+        }
+        else if (sLuauCameraPolicySeen)
+        {
+            sLuauCameraPolicySeen = false;
+            const float restoredFov = CamConfig::instance().effectiveData().fov;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "camera.policy.restored", "luau-camera",
+                "policy cleared; previous camera settings restored",
+                static_cast<std::uint32_t>(player.movementSimulationTick),
+                nlohmann::json{{"policy_revision", sLuauCameraPolicyRevision},
+                               {"previous_fov", sLuauCameraLastAppliedFov},
+                               {"restored_fov", restoredFov},
+                               {"tick", player.movementSimulationTick}},
+                __FILE__, __LINE__, __FUNCTION__);
         }
     }
 
@@ -2657,6 +2795,13 @@ void engineTickCamera(Engine& engine, float dt)
                 spawnParams.endThickness = effect.endThickness;
                 spawnParams.billboardText = effect.billboardText;
                 spawnParams.beam = effect.beam;
+                spawnParams.gravity = effect.gravity;
+                if (effect.type.rfind("cosmetic_", 0) == 0) {
+                    MimitaEffects::applyCosmeticReplayStyle(effect.type,
+                                                            spawnParams);
+                    spawnParams.halfSize = effect.scale * 0.5f;
+                    spawnParams.affectedByGravity = effect.gravity > 0.0f;
+                }
                 EffectPartSystem::instance().spawn(spawnParams);
             }
         }

@@ -19,6 +19,7 @@
 #include "debug/debug-log.h"
 #include "debug/config-npc.h"
 #include "debug/entity-visibility.h"
+#include "mapeditor/map-editor.h"
 #include "vehicles/vehicle-render.h"
 #include "config.h"
 #include "config/actor-collision-config.h"
@@ -130,6 +131,7 @@ static void drawBhopDebug(const Player& player, const Camera& camera)
 
 void drawDebugStuff(const Player& player, const Camera& camera, const World& world)
 {
+    EntityVisibility::pollReload();
     drawBhopDebug(player, camera);
 
     const bool localVisibility = EntityVisibility::master();
@@ -147,43 +149,73 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
 
         if (EntityVisibility::draw(EntityVisibility::Category::ActorCapsules))
         {
+            EntityVisibility::setActiveDrawCategory(
+                EntityVisibility::Category::ActorCapsules);
             const std::string localPreset =
                 MimitaNet::CommunityMatchClient::instance().active()
                     ? MimitaNet::CommunityMatchClient::instance().actorPresetId()
                     : std::string();
             const auto drawActor = [&](const Player& actor, const std::string& preset,
-                                       const glm::vec4& color) {
+                                       const glm::vec4& color,
+                                       bool selected = false) {
                 const ActorCollisionProfile& profile = collisionConfig.profileFor(preset);
                 const bool crouching = actor.crouching;
                 const Capsule capsule = actorPairCapsuleFor(
                     profile, actor.pos, actor.yaw, actor.sizeScale, actor.dead,
                     crouching ? animationRuntimeSettings().crouchHeightScale : 1.0f,
                     crouching ? animationRuntimeSettings().crouchHitboxAnchorMode : 1);
-                drawCapsuleWire(camera, capsule, color);
+                const glm::vec4 faded = EntityVisibility::applyFade(
+                    EntityVisibility::Category::ActorCapsules, selected,
+                    glm::length(actor.pos - camera.pos), color);
+                drawCapsuleWire(camera, capsule, faded);
             };
 
-            drawActor(player, localPreset, {0.1f, 0.9f, 1.0f, 0.9f});
+            drawActor(player, localPreset, {0.1f, 0.9f, 1.0f, 0.9f}, true);
             drawWorldLabel(player.pos + glm::vec3(0.0f, 0.0f, 2.2f),
                            ("actor capsule " + collisionConfig.profileFor(localPreset).id).c_str(),
-                           {0.1f, 0.9f, 1.0f, 1.0f});
+                           EntityVisibility::applyFade(
+                               EntityVisibility::Category::ActorCapsules, true,
+                               glm::length(player.pos - camera.pos),
+                               {0.1f, 0.9f, 1.0f, 1.0f}));
 
             if (mimita::game::npcSystemPtr())
-                for (const Npc& npc : mimita::game::npcSystemPtr()->all())
-                    drawActor(npc.body, npc.actorPresetId, {1.0f, 0.55f, 0.15f, 0.9f});
+                for (const Npc& npc : mimita::game::npcSystemPtr()->all()) {
+                    const std::string actorId = "npc:" + std::to_string(npc.id) +
+                        ":" + std::to_string(npc.transformEpoch);
+                    const bool selected =
+                        MapEditor::instance().isEditorObjectSelected(
+                            EditorObjectKind::Actor, actorId);
+                    drawActor(npc.body, npc.actorPresetId,
+                              {1.0f, 0.55f, 0.15f, 0.9f}, selected);
+                }
 
             if (mimita::game::mpContextPtr() && mimita::game::mpContextPtr()->active)
             {
-                for (const auto& entry : mimita::game::mpContextPtr()->remotePlayers)
-                    drawActor(entry.second, std::string(), {0.25f, 0.55f, 1.0f, 0.85f});
+                for (const auto& entry : mimita::game::mpContextPtr()->remotePlayers) {
+                    const std::string actorId = "player:" +
+                        std::to_string(entry.first);
+                    const bool selected =
+                        MapEditor::instance().isEditorObjectSelected(
+                            EditorObjectKind::Actor, actorId);
+                    drawActor(entry.second, std::string(),
+                              {0.25f, 0.55f, 1.0f, 0.85f}, selected);
+                }
                 for (const auto& entry : mimita::game::mpContextPtr()->remoteNpcs)
                     drawActor(entry.second, std::string(), {0.8f, 0.35f, 1.0f, 0.85f});
             }
+            EntityVisibility::clearActiveDrawCategory();
         }
 
         if (EntityVisibility::draw(EntityVisibility::Category::WeaponHitboxes))
         {
+            EntityVisibility::setActiveDrawCategory(
+                EntityVisibility::Category::WeaponHitboxes);
             const glm::vec4 hitboxColor{1.0f, 0.35f, 1.0f, 0.95f};
-            const auto drawWeaponHitboxes = [&](const Player& actor) {
+            const auto drawWeaponHitboxes = [&](const Player& actor,
+                                                bool selected = false) {
+                const glm::vec4 color = EntityVisibility::applyFade(
+                    EntityVisibility::Category::WeaponHitboxes, selected,
+                    glm::length(actor.pos - camera.pos), hitboxColor);
                 const auto& dbgCaps = actor.weaponCollisionDebug.capsules;
                 if (!dbgCaps.empty()) {
                     for (const auto& cap : dbgCaps) {
@@ -192,14 +224,14 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                         weaponCap.a = cap.currentStart;
                         weaponCap.b = cap.currentEnd;
                         weaponCap.r = cap.radius;
-                        drawCapsuleWire(camera, weaponCap, hitboxColor);
+                        drawCapsuleWire(camera, weaponCap, color);
                     }
                 } else if (actor.collision.hasWeaponCollisionCapsule) {
-                    drawCapsuleWire(camera, actor.weaponCollisionCapsule, hitboxColor);
+                    drawCapsuleWire(camera, actor.weaponCollisionCapsule, color);
                 }
             };
 
-            drawWeaponHitboxes(player);
+            drawWeaponHitboxes(player, true);
             if (mimita::game::npcSystemPtr())
                 for (const Npc& npc : mimita::game::npcSystemPtr()->all())
                     drawWeaponHitboxes(npc.body);
@@ -210,25 +242,48 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                 for (const auto& entry : mimita::game::mpContextPtr()->remoteNpcs)
                     drawWeaponHitboxes(entry.second);
             }
+            EntityVisibility::clearActiveDrawCategory();
         }
 
         if (EntityVisibility::draw(EntityVisibility::Category::NpcPositions) && mimita::game::npcSystemPtr())
         {
+            EntityVisibility::setActiveDrawCategory(
+                EntityVisibility::Category::NpcPositions);
             const glm::vec4 npcColor{0.15f, 1.0f, 0.4f, 0.9f};
-            for (const DebugVis::NpcDebugInfo& npc : mimita::game::npcSystemPtr()->debugInfo())
+            const std::vector<Npc>& liveNpcs =
+                mimita::game::npcSystemPtr()->all();
+            const std::vector<DebugVis::NpcDebugInfo> npcDebug =
+                mimita::game::npcSystemPtr()->debugInfo();
+            for (std::size_t i = 0; i < npcDebug.size(); ++i)
             {
-                drawWireSphere(camera, npc.position, 0.18f, npcColor);
+                const DebugVis::NpcDebugInfo& npc = npcDebug[i];
+                bool selected = false;
+                if (i < liveNpcs.size()) {
+                    const std::string actorId = "npc:" +
+                        std::to_string(liveNpcs[i].id) + ":" +
+                        std::to_string(liveNpcs[i].transformEpoch);
+                    selected = MapEditor::instance().isEditorObjectSelected(
+                        EditorObjectKind::Actor, actorId);
+                }
+                const glm::vec4 faded = EntityVisibility::applyFade(
+                    EntityVisibility::Category::NpcPositions, selected,
+                    glm::length(npc.position - camera.pos), npcColor);
+                drawWireSphere(camera, npc.position, 0.18f, faded);
                 drawLine(camera, npc.position,
-                         npc.position + glm::vec3(0.0f, 0.0f, 1.8f), npcColor);
+                         npc.position + glm::vec3(0.0f, 0.0f, 1.8f), faded);
                 drawLine(camera, npc.position, npc.pathTarget,
-                         {0.2f, 0.65f, 1.0f, 0.85f});
+                         EntityVisibility::applyFade(
+                             EntityVisibility::Category::NpcPositions, selected,
+                             glm::length(npc.position - camera.pos),
+                             {0.2f, 0.65f, 1.0f, 0.85f}));
                 char label[160];
                 std::snprintf(label, sizeof(label), "NPC %s speed=%.1f %s",
                               npc.action.c_str(), npc.finalSpeed,
                               npc.onFloor ? "grounded" : "airborne");
                 drawWorldLabel(npc.position + glm::vec3(0.0f, 0.0f, 2.1f),
-                               label, npcColor);
+                               label, faded);
             }
+            EntityVisibility::clearActiveDrawCategory();
         }
     }
 
@@ -466,6 +521,8 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
     }
 
     if (EntityVisibility::draw(EntityVisibility::Category::MapObjects)) {
+        EntityVisibility::setActiveDrawCategory(
+            EntityVisibility::Category::MapObjects);
         for (const MapEntity& entity : MapConfigRegistry::instance().current().entities) {
             if (!entity.visible) continue;
             glm::vec4 color(0.2f, 0.8f, 1.0f, 1.0f);
@@ -474,6 +531,11 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
             else if (entity.type == "pickup") color = {1.0f, 0.85f, 0.1f, 1.0f};
             else if (entity.type == "damage_volume") color = {0.8f, 0.15f, 1.0f, 1.0f};
             else if (entity.type == "boss_trigger") color = {1.0f, 0.1f, 0.55f, 1.0f};
+            const bool selected = MapEditor::instance().isEditorObjectSelected(
+                EditorObjectKind::Entity, entity.id);
+            color = EntityVisibility::applyFade(
+                EntityVisibility::Category::MapObjects, selected,
+                glm::length(entity.position - camera.pos), color);
             const glm::vec3 markerSize = glm::vec3(
                 (std::isfinite(entity.size.x) && entity.size.x > 0.001f) ? entity.size.x : 1.0f,
                 (std::isfinite(entity.size.y) && entity.size.y > 0.001f) ? entity.size.y : 1.0f,
@@ -490,9 +552,10 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
             }
             char label[256];
             std::snprintf(label, sizeof(label), "%s %s", entity.type.c_str(), entity.id.c_str());
-            drawWorldLabelFaded(entity.position + glm::vec3(0.0f, 0.0f, markerSize.z), label,
-                                {color.r, color.g, color.b, 1.0f}, 0.5f, 50.0f);
+            drawWorldLabel(entity.position + glm::vec3(0.0f, 0.0f, markerSize.z), label,
+                           {color.r, color.g, color.b, color.a});
         }
+        EntityVisibility::clearActiveDrawCategory();
     }
 
     if (DebugVis::bounds()) {

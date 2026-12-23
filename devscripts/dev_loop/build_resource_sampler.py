@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 COMPILE_JOB_RAM_RESERVE_MB = 1536
-COMPILE_JOB_RAM_PER_JOB_MB = 768
+COMPILE_JOB_RAM_PER_JOB_MB = 256
 COMPILE_JOB_HARD_MAX = 10
 
 

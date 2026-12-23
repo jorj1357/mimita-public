@@ -543,7 +543,9 @@ damage)
   id. The client applies only its own share once and saves; a replayed event id
   is ignored.
 - Good: `kill.reward.share` with `player`, `damage`, `fraction`, `gold`, `xp`,
-  `event_id`; client `rpg.reward.applied` with the same event id.
+  `event_id`; client `rpg.reward.applied` with the same event id and
+  `profile_published:true`, followed by `rpg.profile.sync.sent` carrying the
+  same revision; host shop validation uses that synced session profile.
 - Bad: shares summing to more or less than the reward; a zero-damage player in
   the share list; the same event id applied twice; a kill with no ledger entry
   silently paying nobody (falls back to the credited killer at 100%).

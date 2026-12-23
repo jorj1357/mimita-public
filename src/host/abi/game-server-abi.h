@@ -95,7 +95,10 @@ struct ServerConnectionIdV1 {
 };
 
 struct ServerStartupV1 {
-    std::uint32_t version = kGameServerPolicyAbiVersion;
+    // Startup revision 3 adds the dedicated-process flag. Revision 2 callers
+    // have no role flag, even when their trailing padding has the same size.
+    static constexpr std::uint32_t kRoleVersion = 3;
+    std::uint32_t version = kRoleVersion;
     std::uint32_t structSize = sizeof(ServerStartupV1);
     const char* mapName = nullptr;
     const char* mapPath = nullptr;
@@ -119,6 +122,8 @@ struct ServerStartupV1 {
     std::uint32_t duel = 0;
     std::uint32_t spawnOverrideEnabled = 0;
     float spawnOverride[3] = {0.0f, 0.0f, 0.0f};
+    // R-AUDIO-LIFECYCLE-01: only a dedicated process may disable client audio.
+    std::uint32_t dedicatedProcess = 0;
 };
 
 struct ServerStartupResultV1 {

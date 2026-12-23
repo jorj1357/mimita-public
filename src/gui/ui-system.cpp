@@ -180,7 +180,11 @@ void uiBeginFrame(GLFWwindow* win, const char* passName, bool ownsHoverInput,
     }
 
     ++gFrame;
-    UiInputOwnership::instance().beginFrame(passName);
+    // Only the interactive pass owns pointer hit regions. Rendering-only passes
+    // (world labels, overlays, terminal) must not overwrite the committed
+    // interactive regions that scroll-area hover checks depend on.
+    if (ownsHoverInput)
+        UiInputOwnership::instance().beginFrame(passName);
     gDrawCalls = 0;
     gWidgets = 0;
     gTrackedWidgets.clear();
@@ -373,7 +377,8 @@ void uiEndFrame()
         Debug::logThrottled(Debug::Category::Render, "ui-frame-complete", DebugConfig::PRINT_INTERVAL, "[UI] Render pass complete drawCalls=%d widgets=%d warnings=%zu\n", gDrawCalls, gWidgets, gWarnings.size());
     if (gOwnsHoverInput)
         gMousePrev = gMouseDown;
-    UiInputOwnership::instance().endFrame();
+    if (gOwnsHoverInput)
+        UiInputOwnership::instance().endFrame();
     if (gOwnsHoverInput && gMouseClickEdgeFramesRemaining > 0 &&
         gMouseDown && gMousePrev) {
         --gMouseClickEdgeFramesRemaining;

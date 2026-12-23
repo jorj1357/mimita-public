@@ -484,6 +484,17 @@ Evidence/context: generation 1030; build
 `game-dll-20261204T173050798662Z-31ca4c`; run `20261204_174051`; issue
 `issue-5534074d9309`.
 
+### 2026-12-22 — Creative engine direction
+
+Prioritize the development workflow first, then the tools that let creators
+make games. Strengthen Luau so creators can author complete games and their
+interfaces. Explore 3D modeling and 2D animation practice as possible creative
+skills without committing to an order. Try making a video edit and record the
+friction encountered.
+
+This direction comes from user context `ctx-4c4a533777b8`. It does not establish
+new feature acceptance or reorder individual implementation issues.
+
 ## Related specifications
 
 - [Video editor](video-editor.md)

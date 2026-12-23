@@ -261,3 +261,22 @@ not just this
   `player_visuals.outline_pose`, and `player_visuals.outline_pose_verdict`.
   `player_combined_pose <0|1>` is a dev-only A/B switch; 1 is the production
   path.
+
+## R-RENDER-DEPTH-01 — Opaque/transparent pass ordering and overlay depth
+
+World rendering owns explicit pass state. Opaque world batches write depth;
+transparent batches (`opacity < 0.999` or `tint.a < 0.999`) are deferred after
+opaque batches and drawn back-to-front without depth writes so opaque geometry
+occludes them and transparent surfaces order consistently. The world pass
+restores the caller's blend/depth state after submission.
+
+Editor/debug overlays use depth testing by default; X-ray is an explicit
+toggle. Material/object opacity and overlay alpha are independent. Selection
+outlines and gizmos consume the same live pose as rendered objects.
+
+Good evidence: batch summary distinguishes opaque/transparent passes and
+transparent ordering; `overlay.xray.changed` records deliberate X-ray.
+Bad evidence: transparent batch drawn before/behind an occluding opaque surface
+in the wrong order, or editor overlay depth mode ambiguous. Visual proof:
+opaque block hides interior/behind objects; transparent block shows interior in
+stable order; normal vs X-ray selection outline.

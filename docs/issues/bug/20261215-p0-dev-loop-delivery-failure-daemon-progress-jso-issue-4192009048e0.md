@@ -134,3 +134,9 @@ Next: read the build postmortem and fix the first cause
 ### 2026-12-17T22:07:53.146Z — human-usability-wave
 
 2026-12-17 human run evidence: hot reload stalls 5.7s/3.6s in synchronous std::filesystem::copy_file rollback copy (host-runtime.cpp). Wave replaces copy with O(1) hard link + immutable fallback; client journals single-writer lock redirects concurrent client to events-pid<PID>.jsonl. Runtime swap timing proof pending (issue-82a323a8ad1d).
+
+## Agent suggestion
+
+### 2026-12-23T18:42:49.234Z — opencode
+
+Build postmortem note for build-request-1e5cd2729df5 (issue-c35ef4b86e74, gen1536): attempt game-dll-20261223T182953309583Z-9033e1 published in 89.0s request->published (80.1s postmortem), no compile/link errors. Slowest TUs: map-editor.cpp 39.2s (queue wait 14.0s), host-log-bridge-module.cpp 14.0s, ui-system.cpp 4.3s (queue wait 52.1s). Peak host CPU 91.9%, min available RAM 695MB under concurrent build/resource pressure. Post-build verification reported failed: normal launch verifier exited code 1 with dashboard launch RPC JSONDecodeError (Unterminated string at col 65518; daemon_pid=21980), report .dev/post-build-verification/game-dll-20261223T182953309583Z-9033e1.json. DLL publish itself succeeded and isolated runtime run 20261223_183254 verified the feature.

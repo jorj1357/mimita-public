@@ -655,8 +655,10 @@ static void startSound(const std::string& name, float volume, float pitch,
         }
     }
 
+    bool voiceStarted = false;
     { MIMITA_PERF_SCOPE("Audio::StartSound::StartVoice");
       const ma_result startResult = ma_sound_start(&active->sound);
+      voiceStarted = startResult == MA_SUCCESS;
       logPlaybackResult(name, startResult == MA_SUCCESS ? "voice started" : "voice start failed",
                         startResult == MA_SUCCESS ? 4 : 3, startResult, volume, position != nullptr); }
     if (gSoundDebug) printf("[SOUND] playing event=%s category=%s\n",
@@ -670,7 +672,10 @@ static void startSound(const std::string& name, float volume, float pitch,
     logSpatialVoice(*active);
     { MIMITA_PERF_SCOPE("Audio::StartSound::ContainerInsert");
       gActiveSounds.push_back(std::move(active)); }
-    Perf::state().audioPerf.soundsStarted++;
+    if (voiceStarted)
+        Perf::state().audioPerf.soundsStarted++;
+    else
+        Perf::state().audioPerf.soundsRejected++;
     Perf::state().audioPerf.activeVoices = static_cast<uint32_t>(gActiveSounds.size());
 }
 

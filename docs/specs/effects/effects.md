@@ -1062,7 +1062,61 @@ This rule does not apply to direct impact ticks authored by other owners. They
 must document their own trigger and configuration rather than reusing
 `impactTick.enabled` accidentally.
 
+### R-CREATIVE-EFFECT-PRESET-01 — Reusable cosmetic effect presets (2026-12-23)
+
+One presentation-only preset owner (`effects/cosmetic-effect-presets`) exposes
+`spark_burst`, `heal_glow`, `ring_pulse`, and `confetti_pop`. Map
+`CosmeticEffect` attachments may set `preset` in their bounded JSON record;
+client Luau may call `mimita.effect.spawn({preset=...})` under the existing
+`effect.spawn` capability. Both paths spawn one bounded composite through the
+existing `EffectPartSystem` spawn pool (`spark_burst` 10 boxes, `heal_glow` 8
+spheres, `ring_pulse` 14 boxes, `confetti_pop` 12 boxes), capped by the pool
+spawn budget, with finite lifetimes and explicit end alpha/color. Each spawn
+emits `creative.effect.preset.spawned` (`preset`, `source`, `label`, position,
+`spawned`, `lifetime`); unknown presets emit `creative.effect.preset.rejected`
+once per zone lifetime, mark that zone exhausted, and spawn nothing. Bad
+events: an unknown preset spawns particles or repeats rejection every tick, a
+preset spawns unboundedly per frame, or the preset mutates
+gameplay/damage/profile state.
+
+### R-CREATIVE-EFFECT-CONTACT-REPLAY-01 — Physics-contact cosmetic triggers and replay style (2026-12-23)
+
+An authored `CosmeticEffect` may set `trigger:"physics_contact"` (aliases
+`physics`/`landing`) instead of the default actor-radius entry trigger. In this
+mode the zone fires only on an actual fixed-tick landing contact inside the
+radius: the movement solver must report `ground.didLand` (or the persistent
+`landingCooldown` reset edge when `updateAudio` already consumed `didLand`
+before Luau clientTick) and `landingImpactSpeed >= min_impact_speed` (default
+0.5 m/s); entering or
+standing inside the radius while grounded does not fire. Cooldown and
+`max_triggers` bounds still apply, and `creative.effect.zone.triggered` adds
+`trigger:"physics_contact"`, `physics_contact:true`, `landing_impact_speed`,
+`airborne_seconds`, and `on_ground`. Preset particles still spawn through the
+shared preset owner and `EffectPartSystem` pool.
+
+Each preset particle is captured by the existing `captureReplayEffect` path
+with its `cosmetic_<preset>` replay type, position, velocity, color, scale,
+lifetime, rotation, and gravity. The replay playback generic effect branch
+recognizes `cosmetic_*` types and applies the shared
+`applyCosmeticReplayStyle` mapping (box mode, end color, end alpha, drag, and
+gravity flag, with box half-size derived from the recorded scale) before
+spawning through `EffectPartSystem`, so replay uses the same presentation
+renderer. Good events: landing emits exactly one zone trigger per landing
+within cooldown/caps and the replay file contains cosmetic effect events that
+reproduce visible particles in playback; bad events: a trigger fires while
+standing/without a landing, particles spawn on the wrong shape/color/fade, or
+replay lacks the recorded cosmetic effects.
+
 ## Decision log
+
+- 2026-12-23 — Physics-contact cosmetic zones require solver landing state
+  rather than overlap alone, and cosmetic replay semantics live in the preset
+  owner's style function to keep live and replay identical. Context
+  `issue-848a5ba01470`.
+
+- 2026-12-23 — The reusable cosmetic presets live in one shared owner used by
+  both map zones and Luau effects so the two creation paths cannot drift.
+  Context `issue-848a5ba01470`.
 
 - 2026-12-13 — `issue-73e423aeeda7`: a field counts as editable only if its
   loader, runtime consumer, trigger situation, and observed effect are all

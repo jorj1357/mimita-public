@@ -231,6 +231,14 @@
         1.0
       ]
     },
+    "hostPublicButton": {
+      "type": "button",
+      "x": 1000, "y": 870, "width": 320, "height": 64,
+      "text": "HOST PUBLIC",
+      "fontSize": 0.4,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.14, 0.42, 0.68, 1.0]
+    },
     "backButton": {
       "type": "button",
       "x": 40,

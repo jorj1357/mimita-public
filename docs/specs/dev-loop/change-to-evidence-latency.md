@@ -265,9 +265,27 @@ See [agent self-improvement](agent-self-improvement.md).
   unallocated interval as unknown with a reason; effort, waits, and wall-clock
   latency remain distinct.
 
+### R-WORKFLOW-AUDIT-01 — Daily delivery audit
+
+Provide a read-only UTC-day report using the coordination brain's work sessions,
+phases, build requests, and proof milestones alongside the existing build timing
+records. Report recorded phase durations and counts, request and proof identities,
+build compile/scan/preflight/link time and header invalidation evidence. Preserve
+unknown fields and distinguish overlapping agent effort from elapsed time.
+Do not infer a causal link between an issue and a build without a recorded ID.
+The report must work without starting a build or a runtime.
+
+Good evidence is a reproducible report with source paths, UTC window, counts,
+phase units and explicit coverage gaps. Bad evidence includes treating missing
+milestones as zero, attributing all build time to header fan-out, or summing
+parallel agent time as wall time. Header changes require measured affected sets
+and a pinned build comparison under the header hygiene contract. A report alone
+does not prove a faster build.
+
 ## Decision log
 
 | Date | Decision | Rationale | Context | Agreed by |
 |---|---|---|---|---|
+| 2026-12-22 | Audit the complete delivery workflow before selecting a header reduction. Prioritize reusable creative tools and Luau game/UI authoring after workflow latency | Separate observed build fan-out from planning, coordination, proof and unknown time; creative work includes making the tools that make games | User context ctx-4c4a533777b8 | human |
 | 2026-12-07 | Start the delivery work clock on the first purposeful issue phase; report Level 1 runtime/regression proof and Level 2 human acceptance separately | Preserves time spent planning, measures automation progress before human review, and creates an explicit review queue | User clarification in this session; issue-136d4553ff92 | human |
 | 2026-12-08 | Target under one second from accepted request to validated ready DLL for no-op and every C++ edit, including arbitrary fan-out and cold/full builds; retain warm single-leaf under-10-second as an interim milestone | The active goal sets the universal sub-second end state; the accepted-request clock prevents queue and worker setup from disappearing from the result | User's active build-observability goal; issue-136d4553ff92 | human |

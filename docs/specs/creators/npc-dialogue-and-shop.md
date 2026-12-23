@@ -309,6 +309,43 @@ Structured events:
 - Human visual acceptance of the shop layout and the 3D item preview is
   reported separately from the runtime events.
 
+## Continuation 2026-12-23 — reward profile publish and fresh-profile RPG loop
+
+- **R-REWARD-PUBLISH-01:** Applying a server-confirmed `RpgRewardPacket`
+  reward to the local world profile publishes the updated local profile
+  snapshot (`rpg.profile.sync.sent trigger=committed_change`, revision/gold/xp
+  included in `rpg.reward.applied` as `profile_published:true`). The session
+  host therefore accepts the same earned revision for server-validated shop
+  purchases and broadcasts it to peers with `local_profile=false`, without
+  mutating their local profiles.
+- Good evidence: on a fresh starter profile (100 gold, no `data_profile` gold
+  edit), `kill.reward` -> `rpg.reward.applied gold=25` ->
+  `rpg.shop.purchase.applied` for Mace cost 400 after 12 kills, buyer gold 25
+  and item Mace, peer `rpg.profile.sync.applied player_id=1
+  local_profile=false local_applied=false` while the peer's own local profile
+  remains its own revision, and `data_save`/reopen preserves gold and items.
+- Bad evidence: `rpg.shop.purchase.rejected reason=insufficient gold` after
+  locally applied reward gold (server session snapshot stale), peer gold
+  mutated by the buyer's purchase, or a duplicate/retried reward applied twice.
+
+## Creator GUI objects and two-client RPG loop (2026-12-23)
+
+The creator may author persistent project GUI objects (`ScreenGui`, `Frame`,
+`Label`, `Button` map attachments) that render over playtest and the live map
+without a script. The playable RPG loop remains one server-owned chain:
+interaction opens the shop window, the shop button or `rpg_buy` sends a
+server-validated purchase request, insufficient funds/unknown/duplicate offers
+are rejected with no balance change, accepted purchases debit gold, grant the
+profile item, update the client HUD/inventory, persist through `data_save`/load
+or process restart, and broadcast the accepted revision to peers without
+mutating the peer's local profile. Good evidence: `rpg.shop.open`,
+`rpg.shop.purchase.request.sent`, server `rpg.shop.purchase.applied` /
+`rpg.shop.purchase.rejected` / `rpg.shop.purchase.replayed`, buyer
+`rpg.shop.purchase success=true applied_locally=true`, peer
+`rpg.profile.sync.applied local_profile=false`, `rpg.profile.save.complete`,
+`rpg.profile.load.complete applied=true`, and a second client showing its own
+unchanged local inventory. Context `issue-848a5ba01470`.
+
 ## Non-goals
 
 This spec does not define player-to-player trading, real-world-value currency,

@@ -18,6 +18,7 @@
 #include "game/resident-state-module.h"
 #include "interaction/interaction-system.h"
 #include "luau/luau-script-host.h"
+#include "motion/motion-policy.h"
 #include "network/packets.h"
 #include "network/script-sound-codes.h"
 #include "network/schema/packet-rpg-profile.h"
@@ -61,6 +62,7 @@
 #include "killfeed/killfeed.h"
 #include "npc/npc-avatar.h"
 #include "gui/password-popup.h"
+#include "entities/player-avatar-animations.h"
 
 #include <algorithm>
 #include <chrono>
@@ -444,6 +446,11 @@ void applyCompletedLuauSnapshot(MultiplayerContext& ctx, uint8_t kind,
                                                  revisionText);
         return;
     }
+    if (kind == LuauMotionPolicy::kLuauMotionSnapshotKind)
+    {
+        LuauMotionPolicy::applyReplicatedJson(payload, revision, ctx.tick);
+        return;
+    }
     if (kind == WorldLabels::kSnapshotKind)
     {
         WorldLabels::applyClientSnapshot(payload, revision, ctx.tick);
@@ -516,7 +523,8 @@ void processLuauSnapshotPacket(MultiplayerContext& ctx,
     const uint32_t totalBytes = packet.totalBytes;
     if ((packet.snapshotKind != LUAU_SNAPSHOT_KIND_CLIENT_PROJECT &&
          packet.snapshotKind != LUAU_SNAPSHOT_KIND_INTERACTIONS &&
-         packet.snapshotKind != WorldLabels::kSnapshotKind) ||
+         packet.snapshotKind != WorldLabels::kSnapshotKind &&
+         packet.snapshotKind != LuauMotionPolicy::kLuauMotionSnapshotKind) ||
         chunkBytes > sizeof(packet.data) || totalBytes == 0 ||
         totalBytes > LUAU_SNAPSHOT_MAX_BYTES ||
         packet.offset > totalBytes ||
@@ -1010,6 +1018,18 @@ static void processSnapshotEntities(
         }
         Player& p = *replica;
         p.isNpcActor = entity.entityType == ENTITY_NPC;
+        if (entity.entityType == ENTITY_NPC) {
+            // R-ANIM-EDITOR-CLIP-01: resolve the replicated preset index through
+            // the authoritative map config (already delivered to this client).
+            const auto& presets = MapConfigRegistry::instance().current().npcPresets;
+            std::string assigned;
+            if (entity.vipReserved < presets.size())
+                assigned = presets[entity.vipReserved].animation;
+            if (npcAssignedAnimationClip(p) != assigned)
+                setNpcAssignedAnimationClip(p, assigned);
+        } else if (!npcAssignedAnimationClip(p).empty()) {
+            clearNpcAssignedAnimationClip(p);
+        }
         for (int part = 0; part < 6; ++part) {
             const ActorBodyPart bodyPart = (ActorBodyPart)part;
             const uint8_t beforeHealth = p.body.partHealth[(size_t)part];
@@ -2885,6 +2905,11 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 const bool xpApplied = rewardXp > 0 && store.addXp(rewardXp);
                 const uint64_t operation = store.enqueueSave();
                 const auto profile = store.snapshot();
+                // Publish the reward-updated local test profile to the session
+                // host so server-validated shop purchases (and peers) observe
+                // the same accepted revision/gold instead of the pre-reward
+                // session snapshot.
+                const bool published = publishProfileSnapshot(profile, true);
                 RewardPopupSystem::instance().pushProgression(
                     reward->victimEntityType == ENTITY_NPC ? 1 : 0,
                     "NPC-" + std::to_string(reward->victimId), "",
@@ -2906,7 +2931,8 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                                    {"revision", profile.revision},
                                    {"gold_total", profile.gold},
                                    {"xp_total", profile.xp},
-                                   {"operation_id", operation}},
+                                   {"operation_id", operation},
+                                   {"profile_published", published}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
         }

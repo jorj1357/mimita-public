@@ -1,0 +1,416 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_luau_procedural_anim_v1",
+  "description": "issue-00cc93774728: open My Creations > ffatest and prove Luau-authored procedural neutral/look/foot-IK/ragdoll animation for player and NPC, live edit without rebuild, invalid edit retention and camera restore.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "ffatest"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "ffatest"
+      ],
+      "delay_ms_after": 14500
+    },
+    {
+      "id": "await_policy",
+      "wait_for_event": "motion.policy.activated",
+      "where": {
+        "movement_mode": "source",
+        "ground_speed": 6.5,
+        "camera_base_fov": 95.0,
+        "animation_procedural_enabled": true
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_player_pose",
+      "wait_for_event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "player"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_npc_pose",
+      "wait_for_event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "npc"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_player_ragdoll",
+      "wait_for_event": "anim.procedural.ragdoll",
+      "where": {
+        "actor_kind": "player"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_npc_ragdoll",
+      "wait_for_event": "anim.procedural.ragdoll",
+      "where": {
+        "actor_kind": "npc"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 1
+    },
+    {
+      "id": "teleport_initial",
+      "command": "teleport",
+      "args": [
+        "-20",
+        "0",
+        "-3.4"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "screenshot_neutral",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_procedural_neutral"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "look_up",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "0",
+        "-233"
+      ],
+      "delay_ms_after": 1300
+    },
+    {
+      "id": "screenshot_look_up",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_procedural_look_up"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "look_down",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "0",
+        "466"
+      ],
+      "delay_ms_after": 1300
+    },
+    {
+      "id": "screenshot_look_down",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_procedural_look_down"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "look_center",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "0",
+        "-233"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "move_forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "1500"
+      ],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "strafe_left",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "900"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "screenshot_moved",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_procedural_moved"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "live_edit",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "ffatest",
+        "main",
+        "scripts/main.luau",
+        "----\\s@bind\\sworld\\n--\\s@capabilities\\sactor.get_state,\\sactor.remove,\\sactor.spawn,\\sgame.on_round_phase,\\sgame.round,\\slog.error,\\slog.warn,\\smotion.set_policy,\\snpc.clear_move_input,\\snpc.set_behavior,\\snpc.set_loadout,\\snpc.set_move_input,\\splayer.equip_weapon,\\splayer.grant_weapon,\\sworld.find_actors\\n--\\sffatest\\screation\\spolicy\\s(issue-66dded389b23,\\sissue-f7861e3563d0).\\n--\\sNative\\sshared\\sFFA\\smode\\sowns\\sphases,\\stimers,\\sscoring,\\swinner/draw\\sand\\sresults.\\n--\\sThis\\sLuau\\sscript\\sowns\\sthe\\screation's\\sNPC\\sroster,\\sloadouts,\\smovement/camera/\\n--\\sanimation\\smotion\\spolicy\\sand\\splayer\\spreset\\sgrants.\\sNative\\sengine\\sowners\\sown\\n--\\sphysics,\\scollision,\\shitscan,\\scamera\\srendering,\\spose\\sevaluation\\sand\\n--\\sserver-confirmed\\shead-only\\sdamage\\svia\\sthe\\smode\\sactor\\spreset.\\nlocal\\sCONFIG\\s=\\s{\\n\\s\\s\\s\\sactor_count\\s=\\s8,\\n\\s\\s\\s\\sbehavior\\s=\\s\"balanced\",\\n\\s\\s\\s\\sdifficulty\\s=\\s1.0,\\n\\s\\s\\s\\snpc_refresh_ticks\\s=\\s30,\\n\\s\\s\\s\\shuman_weapon\\s=\\s\"ffatest_sniper\",\\n\\s\\s\\s\\snpc_weapons\\s=\\s{\"ffatest_sniper\",\\s\"ffatest_rifle\"},\\n}\\n\\n--\\sEditable\\sslower\\sCounter\\sStrike\\sstyle\\spolicy.\\sSaving\\sthis\\sscript\\sin\\sthe\\sin-game\\n--\\sLuau\\seditor\\sre-validates\\sand\\sactivates\\sa\\snew\\srevision\\swithout\\sa\\sC++\\srebuild.\\nlocal\\sPOLICY\\s=\\s{\\n\\s\\s\\s\\smovement\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\smode\\s=\\s\"source\",\\n\\s\\s\\s\\s\\s\\s\\s\\sground_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_acceleration\\s=\\s7.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_deceleration\\s=\\s12.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sfriction\\s=\\s6.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sstopspeed\\s=\\s2.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_acceleration\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_max_wishspeed\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_control\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed_gain_multiplier\\s=\\s1.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_velocity\\s=\\s7.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sgravity\\s=\\s-20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_fall_speed\\s=\\s45.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_buffer_time\\s=\\s0.08,\\n\\s\\s\\s\\s\\s\\s\\s\\scoyote_time\\s=\\s0.05,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_air_jumps\\s=\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\scrouch_speed\\s=\\s3.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_strafing\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\sauto_bhop\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdown_dash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sfreeze\\s=\\sfalse,\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\scamera\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sbase_fov\\s=\\s95.0,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_fov_scale\\s=\\s0.7,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_transition_seconds\\s=\\s0.25,\\n\\s\\s\\s\\s\\s\\s\\s\\stransition_seconds\\s=\\s0.22,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_input\\s=\\s\"right_mouse\",\\n\\s\\s\\s\\s\\s\\s\\s\\seasing\\s=\\s\"ease_in_out\",\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\sanimation\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sprocedural\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sneutral\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\srotation\\s=\\s{0.05,\\s2.29,\\s-2.29},\\stranslation\\s=\\s{0.11,\\s-0.03,\\s-0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\srotation\\s=\\s{0.10,\\s3.44,\\s-3.45},\\stranslation\\s=\\s{0.04,\\s0.01,\\s0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\srotation\\s=\\s{-1.11,\\s1.18,\\s-3.43},\\stranslation\\s=\\s{0.01,\\s-0.03,\\s0.01},\\sscale\\s=\\s{1,\\s0.99,\\s0.99}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\srotation\\s=\\s{-76.65,\\s-83.31,\\s-74.25},\\stranslation\\s=\\s{0.09,\\s-0.02,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftLeg\\s=\\s{\\srotation\\s=\\s{-0.03,\\s-1.15,\\s-3.44},\\stranslation\\s=\\s{0.0,\\s-0.03,\\s0.04},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightLeg\\s=\\s{\\srotation\\s=\\s{0.02,\\s1.15,\\s-2.29},\\stranslation\\s=\\s{0.04,\\s-0.07,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\spitch_weight\\s=\\s0.78,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s40,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\spitch_weight\\s=\\s0.85,\\syaw_weight\\s=\\s0.85,\\spitch_limit_deg\\s=\\s55,\\syaw_limit_deg\\s=\\s60,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfoot_ik\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_distance_m\\s=\\s0.28,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slift_height_m\\s=\\s0.20,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_seconds\\s=\\s0.07,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_reach_m\\s=\\s0.78,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sground_offset_m\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_step_height_m\\s=\\s0.35,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sresponse_seconds\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_hip_angle_deg\\s=\\s70,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sragdoll\\s=\\s{\\senabled\\s=\\strue,\\smode\\s=\\s\"hybrid\"\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s},\\n}\\n\\nlocal\\spolicy_revision\\s=\\smimita.motion.set_policy(POLICY)\\nif\\spolicy_revision\\s<=\\s0\\sthen\\n\\s\\s\\s\\smimita.log.error(\"ffatest\\smotion\\spolicy\\srejected\\sby\\snative\\svalidator\")\\nend\\n\\nlocal\\sspawned\\s=\\s{}\\nlocal\\slocal_tick\\s=\\s0\\nlocal\\snext_spawn_tick\\s=\\s0\\nlocal\\snext_move_tick\\s=\\s0\\nlocal\\srng_state\\s=\\s1337\\nlocal\\sgranted_players\\s=\\s{}\\nlocal\\sgrant_retry_players\\s=\\s{}\\nlocal\\snext_grant_tick\\s=\\s0\\nlocal\\sannounced\\s=\\sfalse\\n\\nlocal\\sfunction\\snext_random()\\n\\s\\s\\s\\srng_state\\s=\\s(rng_state\\s*\\s1103515245\\s+\\s12345)\\s%\\s2147483648\\n\\s\\s\\s\\sreturn\\srng_state\\nend\\n\\nlocal\\sfunction\\srandom_float(lo,\\shi)\\n\\s\\s\\s\\slocal\\sunit\\s=\\snext_random()\\s/\\s2147483648.0\\n\\s\\s\\s\\sreturn\\slo\\s+\\s(hi\\s-\\slo)\\s*\\sunit\\nend\\n\\nlocal\\sfunction\\sliving_npcs()\\n\\s\\s\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"npc\"\\s})\\n\\s\\s\\s\\slocal\\salive\\s=\\s{}\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sstate\\s=\\smimita.actor.get_state(id)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sstate\\sand\\sstate.alive\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stable.insert(alive,\\sid)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sreturn\\salive\\nend\\n\\nlocal\\sfunction\\sspawn_npcs(players)\\n\\s\\s\\s\\slocal\\stotal\\s=\\s#players\\s+\\s#living_npcs()\\n\\s\\s\\s\\sif\\stotal\\s>=\\sCONFIG.actor_count\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sanchor\\s=\\s{\\sx\\s=\\s0.0,\\sy\\s=\\s-8.0,\\sz\\s=\\s2.0\\s}\\n\\s\\s\\s\\sif\\s#players\\s>\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\spstate\\s=\\smimita.actor.get_state(players[1])\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\spstate\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sanchor\\s=\\s{\\sx\\s=\\spstate.x,\\sy\\s=\\spstate.y,\\sz\\s=\\spstate.z\\s+\\s1.0\\s}\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sfor\\sindex\\s=\\s1,\\sCONFIG.actor_count\\s-\\stotal\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sangle\\s=\\s(index\\s/\\sCONFIG.actor_count)\\s*\\smath.pi\\s*\\s2.0\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sradius\\s=\\s4.0\\s+\\s(index\\s%\\s3)\\s*\\s1.5\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sid\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sname\\s=\\s\"ffatest_npc_\"\\s..\\stostring(index),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sposition\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sanchor.x\\s+\\smath.cos(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sanchor.y\\s+\\smath.sin(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sz\\s=\\sanchor.z\\s+\\s0.5,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sbehavior\\s=\\sCONFIG.behavior,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shp\\s=\\s100,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sdifficulty\\s=\\sCONFIG.difficulty,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sloadout\\s=\\sCONFIG.npc_weapons,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sweapon\\s=\\sCONFIG.npc_weapons[1],\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sid\\sand\\sid\\s~=\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sspawned[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_behavior(id,\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_loadout(id,\\sCONFIG.npc_weapons,\\sCONFIG.npc_weapons[1])\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sspawned\\snpc\\s\"\\s..\\stostring(id)\\s..\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s<\\snext_grant_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\spending\\s=\\sfalse\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(players)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\snot\\sgranted_players[id]\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_sniper\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_sniper\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_rifle\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_rifle\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s30,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\sok_sniper\\sand\\sok_rifle\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.player.equip_weapon(id,\\sCONFIG.human_weapon)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sgranted_players[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sgranted\\sweapons\\sto\\splayer\\s\"\\s..\\stostring(id))\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\spending\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\spending\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_grant_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\srefresh_npc_movement()\\n\\s\\s\\s\\slocal\\sids\\s=\\sliving_npcs()\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sx\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sy\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slength\\s=\\smath.sqrt(x\\s*\\sx\\s+\\sy\\s*\\sy)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\slength\\s>\\s0.001\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s1.0\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\s0.0\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slook_pitch\\s=\\s(math.floor(local_tick\\s/\\s90)\\s%\\s2\\s==\\s0)\\sand\\s35.0\\sor\\s-35.0\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_move_input(id,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sjump\\s=\\s(next_random()\\s%\\s7)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scrouch\\s=\\s(next_random()\\s%\\s5)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_pitch_deg\\s=\\slook_pitch,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_yaw_deg\\s=\\smath.sin(local_tick\\s*\\s0.03)\\s*\\s20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sduration_seconds\\s=\\s0.75,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\nend\\n\\nmimita.on_tick(function()\\n\\s\\s\\s\\slocal_tick\\s=\\slocal_tick\\s+\\s1\\n\\s\\s\\s\\slocal\\splayers\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"player\"\\s})\\n\\s\\s\\s\\slocal\\stick\\s=\\slocal_tick\\n\\s\\s\\s\\sif\\snot\\sannounced\\sand\\s(#players\\s>\\s0\\sor\\stick\\s>\\s120)\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sannounced\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\spolicy\\sactive\\sactors_target=\"\\s..\\stostring(CONFIG.actor_count)\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior\\s..\\s\"\\smotion_revision=\"\\s..\\stostring(policy_revision))\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_spawn_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_spawn_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\s\\s\\s\\s\\sspawn_npcs(players)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_move_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_move_tick\\s=\\stick\\s+\\sCONFIG.npc_refresh_ticks\\n\\s\\s\\s\\s\\s\\s\\s\\srefresh_npc_movement()\\n\\s\\s\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_live_revision",
+      "wait_for_event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "player",
+        "revision": 2
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "live_look_up",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "0",
+        "-200"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "live_look_down",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "0",
+        "400"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "live_look_center",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "0",
+        "-200"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "save_invalid_policy",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "ffatest",
+        "main",
+        "scripts/main.luau",
+        "----\\s@bind\\sworld\\n--\\s@capabilities\\sactor.get_state,\\sactor.remove,\\sactor.spawn,\\sgame.on_round_phase,\\sgame.round,\\slog.error,\\slog.warn,\\smotion.set_policy,\\snpc.clear_move_input,\\snpc.set_behavior,\\snpc.set_loadout,\\snpc.set_move_input,\\splayer.equip_weapon,\\splayer.grant_weapon,\\sworld.find_actors\\n--\\sffatest\\screation\\spolicy\\s(issue-66dded389b23,\\sissue-f7861e3563d0).\\n--\\sNative\\sshared\\sFFA\\smode\\sowns\\sphases,\\stimers,\\sscoring,\\swinner/draw\\sand\\sresults.\\n--\\sThis\\sLuau\\sscript\\sowns\\sthe\\screation's\\sNPC\\sroster,\\sloadouts,\\smovement/camera/\\n--\\sanimation\\smotion\\spolicy\\sand\\splayer\\spreset\\sgrants.\\sNative\\sengine\\sowners\\sown\\n--\\sphysics,\\scollision,\\shitscan,\\scamera\\srendering,\\spose\\sevaluation\\sand\\n--\\sserver-confirmed\\shead-only\\sdamage\\svia\\sthe\\smode\\sactor\\spreset.\\nlocal\\sCONFIG\\s=\\s{\\n\\s\\s\\s\\sactor_count\\s=\\s8,\\n\\s\\s\\s\\sbehavior\\s=\\s\"balanced\",\\n\\s\\s\\s\\sdifficulty\\s=\\s1.0,\\n\\s\\s\\s\\snpc_refresh_ticks\\s=\\s30,\\n\\s\\s\\s\\shuman_weapon\\s=\\s\"ffatest_sniper\",\\n\\s\\s\\s\\snpc_weapons\\s=\\s{\"ffatest_sniper\",\\s\"ffatest_rifle\"},\\n}\\n\\n--\\sEditable\\sslower\\sCounter\\sStrike\\sstyle\\spolicy.\\sSaving\\sthis\\sscript\\sin\\sthe\\sin-game\\n--\\sLuau\\seditor\\sre-validates\\sand\\sactivates\\sa\\snew\\srevision\\swithout\\sa\\sC++\\srebuild.\\nlocal\\sPOLICY\\s=\\s{\\n\\s\\s\\s\\smovement\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\smode\\s=\\s\"source\",\\n\\s\\s\\s\\s\\s\\s\\s\\sground_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_acceleration\\s=\\s7.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_deceleration\\s=\\s12.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sfriction\\s=\\s6.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sstopspeed\\s=\\s2.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_acceleration\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_max_wishspeed\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_control\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed_gain_multiplier\\s=\\s1.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_velocity\\s=\\s7.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sgravity\\s=\\s-20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_fall_speed\\s=\\s45.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_buffer_time\\s=\\s0.08,\\n\\s\\s\\s\\s\\s\\s\\s\\scoyote_time\\s=\\s0.05,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_air_jumps\\s=\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\scrouch_speed\\s=\\s3.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_strafing\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\sauto_bhop\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdown_dash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sfreeze\\s=\\sfalse,\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\scamera\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sbase_fov\\s=\\s95.0,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_fov_scale\\s=\\s0.7,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_transition_seconds\\s=\\s0.25,\\n\\s\\s\\s\\s\\s\\s\\s\\stransition_seconds\\s=\\s0.22,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_input\\s=\\s\"right_mouse\",\\n\\s\\s\\s\\s\\s\\s\\s\\seasing\\s=\\s\"ease_in_out\",\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\sanimation\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sprocedural\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sneutral\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\srotation\\s=\\s{0.05,\\s2.29,\\s-2.29},\\stranslation\\s=\\s{0.11,\\s-0.03,\\s-0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\srotation\\s=\\s{0.10,\\s3.44,\\s-3.45},\\stranslation\\s=\\s{0.04,\\s0.01,\\s0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\srotation\\s=\\s{-1.11,\\s1.18,\\s-3.43},\\stranslation\\s=\\s{0.01,\\s-0.03,\\s0.01},\\sscale\\s=\\s{1,\\s0.99,\\s0.99}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\srotation\\s=\\s{-76.65,\\s-83.31,\\s-74.25},\\stranslation\\s=\\s{0.09,\\s-0.02,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftLeg\\s=\\s{\\srotation\\s=\\s{-0.03,\\s-1.15,\\s-3.44},\\stranslation\\s=\\s{0.0,\\s-0.03,\\s0.04},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightLeg\\s=\\s{\\srotation\\s=\\s{0.02,\\s1.15,\\s-2.29},\\stranslation\\s=\\s{0.04,\\s-0.07,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\spitch_weight\\s=\\s0.78,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s999,\\syaw_limit_deg\\s=\\s40,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\spitch_weight\\s=\\s0.85,\\syaw_weight\\s=\\s0.85,\\spitch_limit_deg\\s=\\s55,\\syaw_limit_deg\\s=\\s60,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfoot_ik\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_distance_m\\s=\\s0.28,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slift_height_m\\s=\\s0.20,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_seconds\\s=\\s0.07,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_reach_m\\s=\\s0.78,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sground_offset_m\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_step_height_m\\s=\\s0.35,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sresponse_seconds\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_hip_angle_deg\\s=\\s70,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sragdoll\\s=\\s{\\senabled\\s=\\strue,\\smode\\s=\\s\"hybrid\"\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s},\\n}\\n\\nlocal\\spolicy_revision\\s=\\smimita.motion.set_policy(POLICY)\\nif\\spolicy_revision\\s<=\\s0\\sthen\\n\\s\\s\\s\\smimita.log.error(\"ffatest\\smotion\\spolicy\\srejected\\sby\\snative\\svalidator\")\\nend\\n\\nlocal\\sspawned\\s=\\s{}\\nlocal\\slocal_tick\\s=\\s0\\nlocal\\snext_spawn_tick\\s=\\s0\\nlocal\\snext_move_tick\\s=\\s0\\nlocal\\srng_state\\s=\\s1337\\nlocal\\sgranted_players\\s=\\s{}\\nlocal\\sgrant_retry_players\\s=\\s{}\\nlocal\\snext_grant_tick\\s=\\s0\\nlocal\\sannounced\\s=\\sfalse\\n\\nlocal\\sfunction\\snext_random()\\n\\s\\s\\s\\srng_state\\s=\\s(rng_state\\s*\\s1103515245\\s+\\s12345)\\s%\\s2147483648\\n\\s\\s\\s\\sreturn\\srng_state\\nend\\n\\nlocal\\sfunction\\srandom_float(lo,\\shi)\\n\\s\\s\\s\\slocal\\sunit\\s=\\snext_random()\\s/\\s2147483648.0\\n\\s\\s\\s\\sreturn\\slo\\s+\\s(hi\\s-\\slo)\\s*\\sunit\\nend\\n\\nlocal\\sfunction\\sliving_npcs()\\n\\s\\s\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"npc\"\\s})\\n\\s\\s\\s\\slocal\\salive\\s=\\s{}\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sstate\\s=\\smimita.actor.get_state(id)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sstate\\sand\\sstate.alive\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stable.insert(alive,\\sid)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sreturn\\salive\\nend\\n\\nlocal\\sfunction\\sspawn_npcs(players)\\n\\s\\s\\s\\slocal\\stotal\\s=\\s#players\\s+\\s#living_npcs()\\n\\s\\s\\s\\sif\\stotal\\s>=\\sCONFIG.actor_count\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sanchor\\s=\\s{\\sx\\s=\\s0.0,\\sy\\s=\\s-8.0,\\sz\\s=\\s2.0\\s}\\n\\s\\s\\s\\sif\\s#players\\s>\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\spstate\\s=\\smimita.actor.get_state(players[1])\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\spstate\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sanchor\\s=\\s{\\sx\\s=\\spstate.x,\\sy\\s=\\spstate.y,\\sz\\s=\\spstate.z\\s+\\s1.0\\s}\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sfor\\sindex\\s=\\s1,\\sCONFIG.actor_count\\s-\\stotal\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sangle\\s=\\s(index\\s/\\sCONFIG.actor_count)\\s*\\smath.pi\\s*\\s2.0\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sradius\\s=\\s4.0\\s+\\s(index\\s%\\s3)\\s*\\s1.5\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sid\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sname\\s=\\s\"ffatest_npc_\"\\s..\\stostring(index),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sposition\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sanchor.x\\s+\\smath.cos(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sanchor.y\\s+\\smath.sin(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sz\\s=\\sanchor.z\\s+\\s0.5,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sbehavior\\s=\\sCONFIG.behavior,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shp\\s=\\s100,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sdifficulty\\s=\\sCONFIG.difficulty,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sloadout\\s=\\sCONFIG.npc_weapons,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sweapon\\s=\\sCONFIG.npc_weapons[1],\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sid\\sand\\sid\\s~=\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sspawned[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_behavior(id,\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_loadout(id,\\sCONFIG.npc_weapons,\\sCONFIG.npc_weapons[1])\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sspawned\\snpc\\s\"\\s..\\stostring(id)\\s..\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s<\\snext_grant_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\spending\\s=\\sfalse\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(players)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\snot\\sgranted_players[id]\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_sniper\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_sniper\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_rifle\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_rifle\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s30,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\sok_sniper\\sand\\sok_rifle\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.player.equip_weapon(id,\\sCONFIG.human_weapon)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sgranted_players[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sgranted\\sweapons\\sto\\splayer\\s\"\\s..\\stostring(id))\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\spending\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\spending\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_grant_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\srefresh_npc_movement()\\n\\s\\s\\s\\slocal\\sids\\s=\\sliving_npcs()\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sx\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sy\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slength\\s=\\smath.sqrt(x\\s*\\sx\\s+\\sy\\s*\\sy)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\slength\\s>\\s0.001\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s1.0\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\s0.0\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slook_pitch\\s=\\s(math.floor(local_tick\\s/\\s90)\\s%\\s2\\s==\\s0)\\sand\\s35.0\\sor\\s-35.0\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_move_input(id,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sjump\\s=\\s(next_random()\\s%\\s7)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scrouch\\s=\\s(next_random()\\s%\\s5)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_pitch_deg\\s=\\slook_pitch,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_yaw_deg\\s=\\smath.sin(local_tick\\s*\\s0.03)\\s*\\s20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sduration_seconds\\s=\\s0.75,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\nend\\n\\nmimita.on_tick(function()\\n\\s\\s\\s\\slocal_tick\\s=\\slocal_tick\\s+\\s1\\n\\s\\s\\s\\slocal\\splayers\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"player\"\\s})\\n\\s\\s\\s\\slocal\\stick\\s=\\slocal_tick\\n\\s\\s\\s\\sif\\snot\\sannounced\\sand\\s(#players\\s>\\s0\\sor\\stick\\s>\\s120)\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sannounced\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\spolicy\\sactive\\sactors_target=\"\\s..\\stostring(CONFIG.actor_count)\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior\\s..\\s\"\\smotion_revision=\"\\s..\\stostring(policy_revision))\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_spawn_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_spawn_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\s\\s\\s\\s\\sspawn_npcs(players)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_move_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_move_tick\\s=\\stick\\s+\\sCONFIG.npc_refresh_ticks\\n\\s\\s\\s\\s\\s\\s\\s\\srefresh_npc_movement()\\n\\s\\s\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "save_invalid_policy_retry",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "ffatest",
+        "main",
+        "scripts/main.luau",
+        "----\\s@bind\\sworld\\n--\\s@capabilities\\sactor.get_state,\\sactor.remove,\\sactor.spawn,\\sgame.on_round_phase,\\sgame.round,\\slog.error,\\slog.warn,\\smotion.set_policy,\\snpc.clear_move_input,\\snpc.set_behavior,\\snpc.set_loadout,\\snpc.set_move_input,\\splayer.equip_weapon,\\splayer.grant_weapon,\\sworld.find_actors\\n--\\sffatest\\screation\\spolicy\\s(issue-66dded389b23,\\sissue-f7861e3563d0).\\n--\\sNative\\sshared\\sFFA\\smode\\sowns\\sphases,\\stimers,\\sscoring,\\swinner/draw\\sand\\sresults.\\n--\\sThis\\sLuau\\sscript\\sowns\\sthe\\screation's\\sNPC\\sroster,\\sloadouts,\\smovement/camera/\\n--\\sanimation\\smotion\\spolicy\\sand\\splayer\\spreset\\sgrants.\\sNative\\sengine\\sowners\\sown\\n--\\sphysics,\\scollision,\\shitscan,\\scamera\\srendering,\\spose\\sevaluation\\sand\\n--\\sserver-confirmed\\shead-only\\sdamage\\svia\\sthe\\smode\\sactor\\spreset.\\nlocal\\sCONFIG\\s=\\s{\\n\\s\\s\\s\\sactor_count\\s=\\s8,\\n\\s\\s\\s\\sbehavior\\s=\\s\"balanced\",\\n\\s\\s\\s\\sdifficulty\\s=\\s1.0,\\n\\s\\s\\s\\snpc_refresh_ticks\\s=\\s30,\\n\\s\\s\\s\\shuman_weapon\\s=\\s\"ffatest_sniper\",\\n\\s\\s\\s\\snpc_weapons\\s=\\s{\"ffatest_sniper\",\\s\"ffatest_rifle\"},\\n}\\n\\n--\\sEditable\\sslower\\sCounter\\sStrike\\sstyle\\spolicy.\\sSaving\\sthis\\sscript\\sin\\sthe\\sin-game\\n--\\sLuau\\seditor\\sre-validates\\sand\\sactivates\\sa\\snew\\srevision\\swithout\\sa\\sC++\\srebuild.\\nlocal\\sPOLICY\\s=\\s{\\n\\s\\s\\s\\smovement\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\smode\\s=\\s\"source\",\\n\\s\\s\\s\\s\\s\\s\\s\\sground_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_acceleration\\s=\\s7.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_deceleration\\s=\\s12.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sfriction\\s=\\s6.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sstopspeed\\s=\\s2.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_acceleration\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_max_wishspeed\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_control\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed_gain_multiplier\\s=\\s1.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_velocity\\s=\\s7.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sgravity\\s=\\s-20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_fall_speed\\s=\\s45.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_buffer_time\\s=\\s0.08,\\n\\s\\s\\s\\s\\s\\s\\s\\scoyote_time\\s=\\s0.05,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_air_jumps\\s=\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\scrouch_speed\\s=\\s3.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_strafing\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\sauto_bhop\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdown_dash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sfreeze\\s=\\sfalse,\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\scamera\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sbase_fov\\s=\\s95.0,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_fov_scale\\s=\\s0.7,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_transition_seconds\\s=\\s0.25,\\n\\s\\s\\s\\s\\s\\s\\s\\stransition_seconds\\s=\\s0.22,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_input\\s=\\s\"right_mouse\",\\n\\s\\s\\s\\s\\s\\s\\s\\seasing\\s=\\s\"ease_in_out\",\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\sanimation\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sprocedural\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sneutral\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\srotation\\s=\\s{0.05,\\s2.29,\\s-2.29},\\stranslation\\s=\\s{0.11,\\s-0.03,\\s-0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\srotation\\s=\\s{0.10,\\s3.44,\\s-3.45},\\stranslation\\s=\\s{0.04,\\s0.01,\\s0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\srotation\\s=\\s{-1.11,\\s1.18,\\s-3.43},\\stranslation\\s=\\s{0.01,\\s-0.03,\\s0.01},\\sscale\\s=\\s{1,\\s0.99,\\s0.99}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\srotation\\s=\\s{-76.65,\\s-83.31,\\s-74.25},\\stranslation\\s=\\s{0.09,\\s-0.02,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftLeg\\s=\\s{\\srotation\\s=\\s{-0.03,\\s-1.15,\\s-3.44},\\stranslation\\s=\\s{0.0,\\s-0.03,\\s0.04},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightLeg\\s=\\s{\\srotation\\s=\\s{0.02,\\s1.15,\\s-2.29},\\stranslation\\s=\\s{0.04,\\s-0.07,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\spitch_weight\\s=\\s0.78,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s998,\\syaw_limit_deg\\s=\\s40,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\spitch_weight\\s=\\s0.85,\\syaw_weight\\s=\\s0.85,\\spitch_limit_deg\\s=\\s55,\\syaw_limit_deg\\s=\\s60,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfoot_ik\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_distance_m\\s=\\s0.28,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slift_height_m\\s=\\s0.20,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_seconds\\s=\\s0.07,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_reach_m\\s=\\s0.78,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sground_offset_m\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_step_height_m\\s=\\s0.35,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sresponse_seconds\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_hip_angle_deg\\s=\\s70,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sragdoll\\s=\\s{\\senabled\\s=\\strue,\\smode\\s=\\s\"hybrid\"\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s},\\n}\\n\\nlocal\\spolicy_revision\\s=\\smimita.motion.set_policy(POLICY)\\nif\\spolicy_revision\\s<=\\s0\\sthen\\n\\s\\s\\s\\smimita.log.error(\"ffatest\\smotion\\spolicy\\srejected\\sby\\snative\\svalidator\")\\nend\\n\\nlocal\\sspawned\\s=\\s{}\\nlocal\\slocal_tick\\s=\\s0\\nlocal\\snext_spawn_tick\\s=\\s0\\nlocal\\snext_move_tick\\s=\\s0\\nlocal\\srng_state\\s=\\s1337\\nlocal\\sgranted_players\\s=\\s{}\\nlocal\\sgrant_retry_players\\s=\\s{}\\nlocal\\snext_grant_tick\\s=\\s0\\nlocal\\sannounced\\s=\\sfalse\\n\\nlocal\\sfunction\\snext_random()\\n\\s\\s\\s\\srng_state\\s=\\s(rng_state\\s*\\s1103515245\\s+\\s12345)\\s%\\s2147483648\\n\\s\\s\\s\\sreturn\\srng_state\\nend\\n\\nlocal\\sfunction\\srandom_float(lo,\\shi)\\n\\s\\s\\s\\slocal\\sunit\\s=\\snext_random()\\s/\\s2147483648.0\\n\\s\\s\\s\\sreturn\\slo\\s+\\s(hi\\s-\\slo)\\s*\\sunit\\nend\\n\\nlocal\\sfunction\\sliving_npcs()\\n\\s\\s\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"npc\"\\s})\\n\\s\\s\\s\\slocal\\salive\\s=\\s{}\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sstate\\s=\\smimita.actor.get_state(id)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sstate\\sand\\sstate.alive\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stable.insert(alive,\\sid)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sreturn\\salive\\nend\\n\\nlocal\\sfunction\\sspawn_npcs(players)\\n\\s\\s\\s\\slocal\\stotal\\s=\\s#players\\s+\\s#living_npcs()\\n\\s\\s\\s\\sif\\stotal\\s>=\\sCONFIG.actor_count\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sanchor\\s=\\s{\\sx\\s=\\s0.0,\\sy\\s=\\s-8.0,\\sz\\s=\\s2.0\\s}\\n\\s\\s\\s\\sif\\s#players\\s>\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\spstate\\s=\\smimita.actor.get_state(players[1])\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\spstate\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sanchor\\s=\\s{\\sx\\s=\\spstate.x,\\sy\\s=\\spstate.y,\\sz\\s=\\spstate.z\\s+\\s1.0\\s}\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sfor\\sindex\\s=\\s1,\\sCONFIG.actor_count\\s-\\stotal\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sangle\\s=\\s(index\\s/\\sCONFIG.actor_count)\\s*\\smath.pi\\s*\\s2.0\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sradius\\s=\\s4.0\\s+\\s(index\\s%\\s3)\\s*\\s1.5\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sid\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sname\\s=\\s\"ffatest_npc_\"\\s..\\stostring(index),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sposition\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sanchor.x\\s+\\smath.cos(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sanchor.y\\s+\\smath.sin(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sz\\s=\\sanchor.z\\s+\\s0.5,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sbehavior\\s=\\sCONFIG.behavior,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shp\\s=\\s100,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sdifficulty\\s=\\sCONFIG.difficulty,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sloadout\\s=\\sCONFIG.npc_weapons,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sweapon\\s=\\sCONFIG.npc_weapons[1],\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sid\\sand\\sid\\s~=\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sspawned[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_behavior(id,\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_loadout(id,\\sCONFIG.npc_weapons,\\sCONFIG.npc_weapons[1])\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sspawned\\snpc\\s\"\\s..\\stostring(id)\\s..\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s<\\snext_grant_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\spending\\s=\\sfalse\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(players)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\snot\\sgranted_players[id]\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_sniper\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_sniper\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_rifle\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_rifle\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s30,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\sok_sniper\\sand\\sok_rifle\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.player.equip_weapon(id,\\sCONFIG.human_weapon)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sgranted_players[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sgranted\\sweapons\\sto\\splayer\\s\"\\s..\\stostring(id))\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\spending\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\spending\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_grant_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\srefresh_npc_movement()\\n\\s\\s\\s\\slocal\\sids\\s=\\sliving_npcs()\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sx\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sy\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slength\\s=\\smath.sqrt(x\\s*\\sx\\s+\\sy\\s*\\sy)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\slength\\s>\\s0.001\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s1.0\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\s0.0\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slook_pitch\\s=\\s(math.floor(local_tick\\s/\\s90)\\s%\\s2\\s==\\s0)\\sand\\s35.0\\sor\\s-35.0\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_move_input(id,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sjump\\s=\\s(next_random()\\s%\\s7)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scrouch\\s=\\s(next_random()\\s%\\s5)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_pitch_deg\\s=\\slook_pitch,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_yaw_deg\\s=\\smath.sin(local_tick\\s*\\s0.03)\\s*\\s20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sduration_seconds\\s=\\s0.75,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\nend\\n\\nmimita.on_tick(function()\\n\\s\\s\\s\\slocal_tick\\s=\\slocal_tick\\s+\\s1\\n\\s\\s\\s\\slocal\\splayers\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"player\"\\s})\\n\\s\\s\\s\\slocal\\stick\\s=\\slocal_tick\\n\\s\\s\\s\\sif\\snot\\sannounced\\sand\\s(#players\\s>\\s0\\sor\\stick\\s>\\s120)\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sannounced\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\spolicy\\sactive\\sactors_target=\"\\s..\\stostring(CONFIG.actor_count)\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior\\s..\\s\"\\smotion_revision=\"\\s..\\stostring(policy_revision))\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_spawn_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_spawn_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\s\\s\\s\\s\\sspawn_npcs(players)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_move_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_move_tick\\s=\\stick\\s+\\sCONFIG.npc_refresh_ticks\\n\\s\\s\\s\\s\\s\\s\\s\\srefresh_npc_movement()\\n\\s\\s\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_invalid_rejected",
+      "wait_for_event": "motion.policy.rejected",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "settle_invalid",
+      "wait_seconds": 1
+    },
+    {
+      "id": "restore_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "ffatest",
+        "main",
+        "scripts/main.luau",
+        "----\\s@bind\\sworld\\n--\\s@capabilities\\sactor.get_state,\\sactor.remove,\\sactor.spawn,\\sgame.on_round_phase,\\sgame.round,\\slog.error,\\slog.warn,\\smotion.set_policy,\\snpc.clear_move_input,\\snpc.set_behavior,\\snpc.set_loadout,\\snpc.set_move_input,\\splayer.equip_weapon,\\splayer.grant_weapon,\\sworld.find_actors\\n--\\sffatest\\screation\\spolicy\\s(issue-66dded389b23,\\sissue-f7861e3563d0).\\n--\\sNative\\sshared\\sFFA\\smode\\sowns\\sphases,\\stimers,\\sscoring,\\swinner/draw\\sand\\sresults.\\n--\\sThis\\sLuau\\sscript\\sowns\\sthe\\screation's\\sNPC\\sroster,\\sloadouts,\\smovement/camera/\\n--\\sanimation\\smotion\\spolicy\\sand\\splayer\\spreset\\sgrants.\\sNative\\sengine\\sowners\\sown\\n--\\sphysics,\\scollision,\\shitscan,\\scamera\\srendering,\\spose\\sevaluation\\sand\\n--\\sserver-confirmed\\shead-only\\sdamage\\svia\\sthe\\smode\\sactor\\spreset.\\nlocal\\sCONFIG\\s=\\s{\\n\\s\\s\\s\\sactor_count\\s=\\s8,\\n\\s\\s\\s\\sbehavior\\s=\\s\"balanced\",\\n\\s\\s\\s\\sdifficulty\\s=\\s1.0,\\n\\s\\s\\s\\snpc_refresh_ticks\\s=\\s30,\\n\\s\\s\\s\\shuman_weapon\\s=\\s\"ffatest_sniper\",\\n\\s\\s\\s\\snpc_weapons\\s=\\s{\"ffatest_sniper\",\\s\"ffatest_rifle\"},\\n}\\n\\n--\\sEditable\\sslower\\sCounter\\sStrike\\sstyle\\spolicy.\\sSaving\\sthis\\sscript\\sin\\sthe\\sin-game\\n--\\sLuau\\seditor\\sre-validates\\sand\\sactivates\\sa\\snew\\srevision\\swithout\\sa\\sC++\\srebuild.\\nlocal\\sPOLICY\\s=\\s{\\n\\s\\s\\s\\smovement\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\smode\\s=\\s\"source\",\\n\\s\\s\\s\\s\\s\\s\\s\\sground_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed\\s=\\s6.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_acceleration\\s=\\s7.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sground_deceleration\\s=\\s12.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sfriction\\s=\\s6.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sstopspeed\\s=\\s2.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_acceleration\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_max_wishspeed\\s=\\s1.2,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_control\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_speed_gain_multiplier\\s=\\s1.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_velocity\\s=\\s7.5,\\n\\s\\s\\s\\s\\s\\s\\s\\sgravity\\s=\\s-20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_fall_speed\\s=\\s45.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sjump_buffer_time\\s=\\s0.08,\\n\\s\\s\\s\\s\\s\\s\\s\\scoyote_time\\s=\\s0.05,\\n\\s\\s\\s\\s\\s\\s\\s\\smax_air_jumps\\s=\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\scrouch_speed\\s=\\s3.0,\\n\\s\\s\\s\\s\\s\\s\\s\\sair_strafing\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\sauto_bhop\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sdown_dash\\s=\\sfalse,\\n\\s\\s\\s\\s\\s\\s\\s\\sfreeze\\s=\\sfalse,\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\scamera\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sbase_fov\\s=\\s95.0,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_fov_scale\\s=\\s0.7,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_transition_seconds\\s=\\s0.25,\\n\\s\\s\\s\\s\\s\\s\\s\\stransition_seconds\\s=\\s0.22,\\n\\s\\s\\s\\s\\s\\s\\s\\saim_input\\s=\\s\"right_mouse\",\\n\\s\\s\\s\\s\\s\\s\\s\\seasing\\s=\\s\"ease_in_out\",\\n\\s\\s\\s\\s},\\n\\s\\s\\s\\sanimation\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sprocedural\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sneutral\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\srotation\\s=\\s{0.05,\\s2.29,\\s-2.29},\\stranslation\\s=\\s{0.11,\\s-0.03,\\s-0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\srotation\\s=\\s{0.10,\\s3.44,\\s-3.45},\\stranslation\\s=\\s{0.04,\\s0.01,\\s0.01},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\srotation\\s=\\s{-1.11,\\s1.18,\\s-3.43},\\stranslation\\s=\\s{0.01,\\s-0.03,\\s0.01},\\sscale\\s=\\s{1,\\s0.99,\\s0.99}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\srotation\\s=\\s{-76.65,\\s-83.31,\\s-74.25},\\stranslation\\s=\\s{0.09,\\s-0.02,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftLeg\\s=\\s{\\srotation\\s=\\s{-0.03,\\s-1.15,\\s-3.44},\\stranslation\\s=\\s{0.0,\\s-0.03,\\s0.04},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightLeg\\s=\\s{\\srotation\\s=\\s{0.02,\\s1.15,\\s-2.29},\\stranslation\\s=\\s{0.04,\\s-0.07,\\s0.0},\\sscale\\s=\\s{1,\\s1,\\s1}\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso\\s=\\s{\\spitch_weight\\s=\\s0.55,\\syaw_weight\\s=\\s0.35,\\spitch_limit_deg\\s=\\s40,\\syaw_limit_deg\\s=\\s35,\\ssmoothing_seconds\\s=\\s0.18\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\s{\\spitch_weight\\s=\\s0.85,\\syaw_weight\\s=\\s0.85,\\spitch_limit_deg\\s=\\s55,\\syaw_limit_deg\\s=\\s60,\\ssmoothing_seconds\\s=\\s0.08\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\spitch_weight\\s=\\s0.30,\\syaw_weight\\s=\\s0.45,\\spitch_limit_deg\\s=\\s45,\\syaw_limit_deg\\s=\\s50,\\ssmoothing_seconds\\s=\\s0.14\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfoot_ik\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\senabled\\s=\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_distance_m\\s=\\s0.35,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slift_height_m\\s=\\s0.16,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sstep_seconds\\s=\\s0.07,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_reach_m\\s=\\s0.78,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sground_offset_m\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_step_height_m\\s=\\s0.35,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sresponse_seconds\\s=\\s0.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_hip_angle_deg\\s=\\s70,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sragdoll\\s=\\s{\\senabled\\s=\\strue,\\smode\\s=\\s\"hybrid\"\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s},\\n}\\n\\nlocal\\spolicy_revision\\s=\\smimita.motion.set_policy(POLICY)\\nif\\spolicy_revision\\s<=\\s0\\sthen\\n\\s\\s\\s\\smimita.log.error(\"ffatest\\smotion\\spolicy\\srejected\\sby\\snative\\svalidator\")\\nend\\n\\nlocal\\sspawned\\s=\\s{}\\nlocal\\slocal_tick\\s=\\s0\\nlocal\\snext_spawn_tick\\s=\\s0\\nlocal\\snext_move_tick\\s=\\s0\\nlocal\\srng_state\\s=\\s1337\\nlocal\\sgranted_players\\s=\\s{}\\nlocal\\sgrant_retry_players\\s=\\s{}\\nlocal\\snext_grant_tick\\s=\\s0\\nlocal\\sannounced\\s=\\sfalse\\n\\nlocal\\sfunction\\snext_random()\\n\\s\\s\\s\\srng_state\\s=\\s(rng_state\\s*\\s1103515245\\s+\\s12345)\\s%\\s2147483648\\n\\s\\s\\s\\sreturn\\srng_state\\nend\\n\\nlocal\\sfunction\\srandom_float(lo,\\shi)\\n\\s\\s\\s\\slocal\\sunit\\s=\\snext_random()\\s/\\s2147483648.0\\n\\s\\s\\s\\sreturn\\slo\\s+\\s(hi\\s-\\slo)\\s*\\sunit\\nend\\n\\nlocal\\sfunction\\sliving_npcs()\\n\\s\\s\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"npc\"\\s})\\n\\s\\s\\s\\slocal\\salive\\s=\\s{}\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sstate\\s=\\smimita.actor.get_state(id)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sstate\\sand\\sstate.alive\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stable.insert(alive,\\sid)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sreturn\\salive\\nend\\n\\nlocal\\sfunction\\sspawn_npcs(players)\\n\\s\\s\\s\\slocal\\stotal\\s=\\s#players\\s+\\s#living_npcs()\\n\\s\\s\\s\\sif\\stotal\\s>=\\sCONFIG.actor_count\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sanchor\\s=\\s{\\sx\\s=\\s0.0,\\sy\\s=\\s-8.0,\\sz\\s=\\s2.0\\s}\\n\\s\\s\\s\\sif\\s#players\\s>\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\spstate\\s=\\smimita.actor.get_state(players[1])\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\spstate\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sanchor\\s=\\s{\\sx\\s=\\spstate.x,\\sy\\s=\\spstate.y,\\sz\\s=\\spstate.z\\s+\\s1.0\\s}\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sfor\\sindex\\s=\\s1,\\sCONFIG.actor_count\\s-\\stotal\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sangle\\s=\\s(index\\s/\\sCONFIG.actor_count)\\s*\\smath.pi\\s*\\s2.0\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sradius\\s=\\s4.0\\s+\\s(index\\s%\\s3)\\s*\\s1.5\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sid\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sname\\s=\\s\"ffatest_npc_\"\\s..\\stostring(index),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sposition\\s=\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sanchor.x\\s+\\smath.cos(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sanchor.y\\s+\\smath.sin(angle)\\s*\\sradius,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sz\\s=\\sanchor.z\\s+\\s0.5,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sbehavior\\s=\\sCONFIG.behavior,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shp\\s=\\s100,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sdifficulty\\s=\\sCONFIG.difficulty,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sloadout\\s=\\sCONFIG.npc_weapons,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sweapon\\s=\\sCONFIG.npc_weapons[1],\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sid\\sand\\sid\\s~=\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sspawned[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_behavior(id,\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_loadout(id,\\sCONFIG.npc_weapons,\\sCONFIG.npc_weapons[1])\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sspawned\\snpc\\s\"\\s..\\stostring(id)\\s..\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior)\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s<\\snext_grant_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\spending\\s=\\sfalse\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(players)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\snot\\sgranted_players[id]\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_sniper\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_sniper\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sok_rifle\\s=\\smimita.player.grant_weapon(id,\\s\"ffatest_rifle\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sammo\\s=\\s30,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreserve_ammo\\s=\\s9999,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\sok_sniper\\sand\\sok_rifle\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.player.equip_weapon(id,\\sCONFIG.human_weapon)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sgranted_players[id]\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\sgranted\\sweapons\\sto\\splayer\\s\"\\s..\\stostring(id))\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\spending\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\spending\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_grant_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\srefresh_npc_movement()\\n\\s\\s\\s\\slocal\\sids\\s=\\sliving_npcs()\\n\\s\\s\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sx\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sy\\s=\\srandom_float(-1.0,\\s1.0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slength\\s=\\smath.sqrt(x\\s*\\sx\\s+\\sy\\s*\\sy)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\slength\\s>\\s0.001\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy\\s/\\slength\\n\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s1.0\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\s0.0\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\slook_pitch\\s=\\s(math.floor(local_tick\\s/\\s90)\\s%\\s2\\s==\\s0)\\sand\\s35.0\\sor\\s-35.0\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.npc.set_move_input(id,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\sx,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sy\\s=\\sy,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sjump\\s=\\s(next_random()\\s%\\s7)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scrouch\\s=\\s(next_random()\\s%\\s5)\\s==\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_pitch_deg\\s=\\slook_pitch,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slook_yaw_deg\\s=\\smath.sin(local_tick\\s*\\s0.03)\\s*\\s20.0,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sduration_seconds\\s=\\s0.75,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\nend\\n\\nmimita.on_tick(function()\\n\\s\\s\\s\\slocal_tick\\s=\\slocal_tick\\s+\\s1\\n\\s\\s\\s\\slocal\\splayers\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"player\"\\s})\\n\\s\\s\\s\\slocal\\stick\\s=\\slocal_tick\\n\\s\\s\\s\\sif\\snot\\sannounced\\sand\\s(#players\\s>\\s0\\sor\\stick\\s>\\s120)\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sannounced\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"ffatest\\spolicy\\sactive\\sactors_target=\"\\s..\\stostring(CONFIG.actor_count)\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\"\\sbehavior=\"\\s..\\sCONFIG.behavior\\s..\\s\"\\smotion_revision=\"\\s..\\stostring(policy_revision))\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sgrant_human_weapons(players,\\stick)\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_spawn_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_spawn_tick\\s=\\stick\\s+\\s60\\n\\s\\s\\s\\s\\s\\s\\s\\sspawn_npcs(players)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\stick\\s>=\\snext_move_tick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\snext_move_tick\\s=\\stick\\s+\\sCONFIG.npc_refresh_ticks\\n\\s\\s\\s\\s\\s\\s\\s\\srefresh_npc_movement()\\n\\s\\s\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "await_restored_revision",
+      "wait_for_event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "player",
+        "revision": 3
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "leave_creation",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "await_camera_restored",
+      "wait_for_event": "camera.policy.restored",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "screenshot_restored",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ffatest_procedural_restored"
+      ],
+      "delay_ms_after": 600
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLAYTEST-START",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "ffatest"
+      }
+    },
+    {
+      "id": "A-CREATION-MODE",
+      "type": "event_present",
+      "event": "gamemode.creation-mode.loaded",
+      "where": {
+        "mode": "ffatest",
+        "loaded": true
+      }
+    },
+    {
+      "id": "A-INITIAL-PROCEDURAL-POLICY",
+      "type": "event_present",
+      "event": "motion.policy.activated",
+      "where": {
+        "ground_speed": 6.5,
+        "camera_base_fov": 95.0,
+        "animation_procedural_enabled": true
+      }
+    },
+    {
+      "id": "A-PLAYER-PROCEDURAL-POSE",
+      "type": "event_present",
+      "event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-NPC-PROCEDURAL-POSE",
+      "type": "event_present",
+      "event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-PLAYER-RAGDOLL",
+      "type": "event_present",
+      "event": "anim.procedural.ragdoll",
+      "where": {
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-NPC-RAGDOLL",
+      "type": "event_present",
+      "event": "anim.procedural.ragdoll",
+      "where": {
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-LIVE-EDIT-REVISION",
+      "type": "event_present",
+      "event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "player",
+        "revision": 2
+      }
+    },
+    {
+      "id": "A-INVALID-POLICY-REJECTED",
+      "type": "event_present",
+      "event": "motion.policy.rejected"
+    },
+    {
+      "id": "A-RESTORED-REVISION",
+      "type": "event_present",
+      "event": "anim.procedural.pose",
+      "where": {
+        "actor_kind": "player",
+        "revision": 3
+      }
+    },
+    {
+      "id": "A-CAMERA-RESTORED",
+      "type": "event_present",
+      "event": "camera.policy.restored"
+    },
+    {
+      "id": "A-NO-INVALID-POSE",
+      "type": "event_absent",
+      "event": "anim.procedural.invalid"
+    },
+    {
+      "id": "A-NO-FOOT-VIOLATION",
+      "type": "event_absent",
+      "event": "anim.procedural.foot_violation"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 260
+}

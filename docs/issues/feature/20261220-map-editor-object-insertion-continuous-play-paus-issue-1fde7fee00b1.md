@@ -656,3 +656,28 @@ Build postmortem (gate 6) for generation 1440, request build-request-630822b7ecf
 ### 2026-12-21T19:46:40.057Z — creator-audit
 
 User reports Physics Test V2 unanchored part renders as cloud and cannot be selected while moving, while authored representation remains; rope constrained it. Trace identity, visual/selection pose and persistence end-to-end. Save must let creator choose original authored state or exact current state. Session log logs/12-21-2026/Gameterminal_log_143329.txt reports 3 blocks, 2 applied; cause unknown. Prove visible appearance and selection through play, pause, save and reload.
+
+## Agent suggestion
+
+### 2026-12-22T18:02:14.943Z — rpg-workflow-review
+
+RPG author reports Add Attachment creates a visible sky-textured block and Add Object entries inaccessible below viewport. Verify typed child creation and actual spatial marker versus rendered geometry, with scroll issue-b7a20b157571. Desired click-to-open and outside click dismiss; hover delay preference reported as about 30 client ticks, existing spec says 15.
+
+## Agent suggestion
+
+### 2026-12-22T18:15:47.840Z — rpg_creator
+
+Source: map-editor.cpp:8061–8098 implements 15-tick hover opening; :9602 owns createAuthoredChild. Inspect menu clipping and wheel ownership separately. Verify click, hover reset, scrolling, outside dismissal and persistence in live editor.
+
+## User context
+
+### 2026-12-22T19:46:20.936Z — opencode
+
+<!-- user-context:ctx-0f077ffaa06b -->
+Context: `ctx-0f077ffaa06b`
+Source reference: `ses_d60b5a316ffel77X9jFMaeXkHO:msg_29f4a5cf1002GJNd7mnzorA13d`
+
+```text
+You are a subagent spawned by another session.
+Read-only investigation in C:\mimita-v9. Do not edit/start processes. Task Slice 7 (Object Explorer hierarchy/scripts, issue-1fde7fee00b1, issue-848a5ba01470): inspect src/mapeditor/map-editor.cpp/h and map-editor-projects.cpp, src/gamemode/map-config.* attachments/objectGroups, src/editor/creative-authoring.*, src/luau/luau-code-editor.*. Determine working vs missing for: right-click empty-space Add Object, nested folders/models/actors/GUI/triggers, world-preserving reparent/group with shared undo, scripts attached to object IDs, stable IDs/persistence. Return concise gaps and smallest implementation steps with exact paths/functions. No edits.
+```

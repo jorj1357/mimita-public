@@ -965,6 +965,7 @@ int runServer(const LaunchOptions& options)
         ::StructuredLogger::instance().eventsPath().c_str());
 
     mimita::host::ServerStartupV1 startupRequest{};
+    startupRequest.dedicatedProcess = 1; // R-AUDIO-LIFECYCLE-01
     startupRequest.mapName = options.mapName.c_str();
     startupRequest.gameMode = options.gameMode.c_str();
     startupRequest.gamemodeId = options.gamemodeId.c_str();

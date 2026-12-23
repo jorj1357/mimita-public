@@ -2,6 +2,33 @@
 
 React/Vite frontend with an Express, PostgreSQL, and SMTP account service.
 
+## Start the website
+
+Install Python 3, Node.js 20+ with npm, and OpenSSH. From the repository root run
+
+```bash
+python website/run-dev.py
+```
+
+On macOS or Linux use `python3` if `python` is unavailable. Open the
+`website` folder in VS Code and press **Ctrl+Shift+B** (or **Cmd+Shift+B** on
+macOS) to run the default **Start website** task. The launcher installs missing
+dependencies, opens an SSH tunnel, starts Vite and opens the browser. Stop it
+with Ctrl+C in its terminal.
+
+The default SSH destination matches the old batch launcher. Configure an SSH
+alias or use `--ssh-host mimita-vps` or the `MIMITA_SSH_HOST` environment
+variable. SSH access must already be configured. For frontend-only work run
+
+```bash
+python website/run-dev.py --no-tunnel --no-browser
+```
+
+Use `--port 5174` to change the frontend port. With `--no-tunnel`, API requests
+still need a local service on port 3002. The existing batch files remain
+available. Edit React components in `src/` as `.jsx`, styles as `.css`, and
+shared logic as `.js`. Vite refreshes the browser after saves.
+
 ## Local Setup
 
 Requirements:

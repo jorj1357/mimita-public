@@ -96,6 +96,7 @@ MIMITA_GAME_EXPORT bool MIMITA_GAME_CALL GetGameAPI(
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "effects/hit-effects.h"
+#include "effects/cosmetic-effect-presets.h"
 #include "effects/muzzle-flash-config.h"
 #include "render/dynamic-light.h"
 #include "render/dynamic-light-config.h"
@@ -845,6 +846,173 @@ void EffectPartSystem::clear() {
     mPendingHead = 0;
     mPendingTail = 0;
 }
+
+namespace MimitaEffects {
+
+bool isCosmeticEffectPreset(const std::string& name)
+{
+    return name == "spark_burst" || name == "heal_glow" ||
+           name == "ring_pulse" || name == "confetti_pop";
+}
+
+void applyCosmeticReplayStyle(const std::string& replayType, EffectPart& part)
+{
+    part.affectedByGravity = part.gravity > 0.0f;
+    if (replayType == "cosmetic_spark_burst") {
+        part.box = true;
+        part.useEndColor = true;
+        part.endColor = glm::vec3(1.0f, 0.22f, 0.08f);
+        part.useEndAlpha = true;
+        part.endAlpha = 0.05f;
+        part.drag = 1.2f;
+    } else if (replayType == "cosmetic_heal_glow") {
+        part.box = false;
+        part.useEndColor = true;
+        part.endColor = glm::vec3(0.82f, 1.0f, 0.88f);
+        part.useEndAlpha = true;
+        part.endAlpha = 0.0f;
+        part.drag = 0.4f;
+    } else if (replayType == "cosmetic_ring_pulse") {
+        part.box = true;
+        part.useEndColor = true;
+        part.endColor = glm::vec3(0.95f, 0.98f, 1.0f);
+        part.useEndAlpha = true;
+        part.endAlpha = 0.0f;
+        part.drag = 2.4f;
+    } else if (replayType == "cosmetic_confetti_pop") {
+        part.box = true;
+        part.useEndColor = true;
+        part.endColor = part.color * 0.65f;
+        part.useEndAlpha = true;
+        part.endAlpha = 0.0f;
+        part.drag = 0.8f;
+    }
+}
+
+int spawnCosmeticEffectPreset(EffectPartSystem& system, const std::string& name,
+                              const EffectPart& base)
+{
+    if (!isCosmeticEffectPreset(name)) return 0;
+    const float callerLifetime = base.maxLifetime > 0.0f ? base.maxLifetime : 0.0f;
+    const float callerScale = std::isfinite(base.scale) && base.scale > 0.0f
+        ? base.scale : 1.0f;
+    auto emit = [&](EffectPart part) {
+        if (!(part.maxLifetime > 0.0f)) return 0;
+        part.lifetime = 0.0f;
+        part.position += base.position;
+        part.label = base.label.empty() ? name : base.label;
+        part.sourceActorId = base.sourceActorId;
+        part.targetActorId = base.targetActorId;
+        part.billboardText = false;
+        part.useEndColor = true;
+        part.useEndAlpha = true;
+        part.alive = false;
+        return system.spawn(part) ? 1 : 0;
+    };
+    int spawned = 0;
+    if (name == "spark_burst") {
+        const float life = callerLifetime > 0.0f ? callerLifetime : 0.9f;
+        for (int i = 0; i < 10; ++i) {
+            const float a = (float)i * 6.2831853f / 10.0f;
+            EffectPart p;
+            p.replayType = "cosmetic_spark_burst";
+            p.box = true;
+            p.halfSize = glm::vec3(0.07f * callerScale);
+            p.position = glm::vec3(std::cos(a), std::sin(a), 0.12f) * (0.16f * callerScale);
+            p.velocity = glm::vec3(std::cos(a), std::sin(a), 0.8f) * (3.2f * callerScale);
+            p.gravity = 7.5f;
+            p.affectedByGravity = true;
+            p.drag = 1.2f;
+            p.color = glm::vec3(1.0f, 0.78f, 0.22f);
+            p.endColor = glm::vec3(1.0f, 0.22f, 0.08f);
+            p.scale = 1.0f;
+            p.endScale = 0.2f;
+            p.alpha = 1.0f;
+            p.endAlpha = 0.05f;
+            p.maxLifetime = life;
+            spawned += emit(std::move(p));
+        }
+    } else if (name == "heal_glow") {
+        const float life = callerLifetime > 0.0f ? callerLifetime : 1.2f;
+        for (int i = 0; i < 8; ++i) {
+            const float a = (float)i * 6.2831853f / 8.0f;
+            EffectPart p;
+            p.replayType = "cosmetic_heal_glow";
+            p.position = glm::vec3(std::cos(a) * 0.35f, std::sin(a) * 0.35f,
+                                   0.18f * (float)(i % 4)) * callerScale;
+            p.velocity = glm::vec3(std::cos(a) * 0.25f, std::sin(a) * 0.25f,
+                                   1.15f) * callerScale;
+            p.gravity = 0.15f;
+            p.affectedByGravity = true;
+            p.drag = 0.4f;
+            p.color = glm::vec3(0.35f, 1.0f, 0.55f);
+            p.endColor = glm::vec3(0.82f, 1.0f, 0.88f);
+            p.scale = 0.10f * callerScale;
+            p.endScale = 0.03f * callerScale;
+            p.alpha = 0.95f;
+            p.endAlpha = 0.0f;
+            p.maxLifetime = life;
+            spawned += emit(std::move(p));
+        }
+    } else if (name == "ring_pulse") {
+        const float life = callerLifetime > 0.0f ? callerLifetime : 0.8f;
+        for (int i = 0; i < 14; ++i) {
+            const float a = (float)i * 6.2831853f / 14.0f;
+            EffectPart p;
+            p.replayType = "cosmetic_ring_pulse";
+            p.box = true;
+            p.halfSize = glm::vec3(0.06f, 0.18f, 0.06f) * callerScale;
+            p.rotation = glm::vec3(0.0f, 0.0f, glm::degrees(a));
+            p.position = glm::vec3(std::cos(a), std::sin(a), 0.05f) *
+                         (1.1f * callerScale);
+            p.velocity = glm::vec3(std::cos(a), std::sin(a), 0.0f) *
+                         (3.4f * callerScale);
+            p.gravity = 0.0f;
+            p.drag = 2.4f;
+            p.color = glm::vec3(0.25f, 0.9f, 1.0f);
+            p.endColor = glm::vec3(0.95f, 0.98f, 1.0f);
+            p.scale = 1.0f;
+            p.endScale = 0.4f;
+            p.alpha = 1.0f;
+            p.endAlpha = 0.0f;
+            p.maxLifetime = life;
+            spawned += emit(std::move(p));
+        }
+    } else if (name == "confetti_pop") {
+        const float life = callerLifetime > 0.0f ? callerLifetime : 1.4f;
+        for (int i = 0; i < 12; ++i) {
+            const float a = (float)i * 2.399963f;
+            const float up = 2.4f + 0.22f * (float)(i % 5);
+            EffectPart p;
+            p.replayType = "cosmetic_confetti_pop";
+            p.box = true;
+            p.halfSize = glm::vec3(0.055f) * callerScale;
+            p.position = glm::vec3(std::cos(a) * 0.18f, std::sin(a) * 0.18f,
+                                   0.12f) * callerScale;
+            p.velocity = glm::vec3(std::cos(a) * 2.1f, std::sin(a) * 2.1f,
+                                   up) * callerScale;
+            p.gravity = 5.5f;
+            p.affectedByGravity = true;
+            p.drag = 0.8f;
+            p.color = (i % 3 == 0) ? glm::vec3(1.0f, 0.35f, 0.35f)
+                     : (i % 3 == 1) ? glm::vec3(0.35f, 0.85f, 1.0f)
+                                    : glm::vec3(1.0f, 0.88f, 0.25f);
+            p.endColor = p.color * 0.65f;
+            p.rotation = glm::vec3((float)(i * 37 % 180), (float)(i * 53 % 180),
+                                   (float)(i * 71 % 360));
+            p.angularVelocity = glm::vec3(90.0f, 70.0f, 120.0f);
+            p.scale = 1.0f;
+            p.endScale = 0.7f;
+            p.alpha = 1.0f;
+            p.endAlpha = 0.0f;
+            p.maxLifetime = life;
+            spawned += emit(std::move(p));
+        }
+    }
+    return spawned;
+}
+
+}  // namespace MimitaEffects
 
 int EffectPartSystem::collectAlive(PartSnapshot* out, int maxCount, float minAlpha) const
 {

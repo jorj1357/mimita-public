@@ -1540,6 +1540,18 @@ Decision log 2026-12-20 — ctx-a10f062ac188. Route wheel input through shared
 UI ownership and use the same coordinates for labels and controls because the
 map environment panel must scroll as a single surface.
 
+Decision log 2026-12-22 — issue-b7a20b157571. The editor object context menu and
+Add Object submenu share one clamped screen rect for hover, outside-click and
+render; the Add Object list is a shared scroll region so lower entries remain
+reachable; its button rects are converted from screen to design coordinates so
+controls stay aligned with the drawn menu at non-1080p framebuffers. An open
+popup owns the press, closes on an outside click, and world picking does not
+act through it. Any registered topmost UI owner (not only a scroll region)
+suppresses the editor wheel camera path while the pointer is over it. Good
+evidence: `map-editor.context_menu.dismissed` with `cause=outside_click`,
+`ui.scroll.wheel` for the Add Object list area, and no `map-editor.camera.zoom`
+while hovering UI.
+
 ## R-GUI-LAYOUT-FIT-01 — Text and control spacing
 
 Lay out each row using measured text bounds and the available panel width.
@@ -1567,3 +1579,51 @@ JSON-configurable Map Editor/editor window position, size, anchoring, visibility
 resizing, collapsing and persistence, including the music player, with personal
 UI configuration separate from shared project content. Existing GUI layout
 hot-reload and profile-scoped settings remain the implementation owners.
+
+## World-space persistent project GUI and object callbacks — 2026-12-23
+
+Persistent map-authored `Frame`/`Label`/`Button` attachments support
+`space:"world"` via `mapeditor gui_world <id> <x> <y> <z> [max_distance_m]`
+(reset with `gui_screen <id>`). The shared `LuauAppUi` renderer projects the
+authored world anchor each frame through `DebugVis::projectToScreen`, converts
+framebuffer pixels to design space with `GuiCoordinateSystem`, culls anchors
+behind the camera or beyond `max_distance_m`, and emits changed-projection
+`map-editor.gui.world.rendered` samples. Projected rectangles feed the same
+draw and pointer-hit-test path as screen-space persistent GUI. Buttons, frames
+(panels) and labels dispatch click (`luau.object.click`, `object.on_click`) and
+hover enter/leave (`luau.object.hover`, `object.on_hover`) callbacks to
+client/editor Luau scripts; callbacks are presentation-only and never mutate
+gameplay or profile authority. Clicks also emit
+`map-editor.gui.button.clicked` (buttons) or
+`map-editor.gui.object.clicked` (non-button widgets). Context
+`issue-848a5ba01470`.
+
+Continuation 2026-12-23: `mapeditor gui_surface <id> <parentId> <ox> <oy> <oz>
+[max_distance_m]` anchors a persistent GUI object to a live authored block,
+entity, vehicle, or attachment surface plus local offset. The record stores
+`space:"surface"`, `surface_parent`, `surface_offset`, `world_pos`, and
+`max_distance_m`; `LuauAppUi` resolves the parent's current position every
+frame so property-animated parents carry the GUI with them, and falls back to
+saved `world_pos` if the parent is absent after reload. `gui_world` records
+`space:"world"` and `gui_screen` clears world/surface fields. Both world and
+surface specs serialize in the map attachment `value` and survive
+save/reload/playtest; `map-editor.gui.world.rendered` includes
+`space`, `surface_parent`, and `surface_offset`. Bad events: a surface GUI
+fails to follow its moved parent, disappears after save/reload while its parent
+exists, or still dispatches clicks/hover after being projected off-screen or
+beyond `max_distance_m`.
+
+
+### Map Editor wheel diagnostics
+
+Under R-GUI-SCROLL-OWNERSHIP-01, each non-Ctrl wheel input in the active
+Map Editor records `ui.scroll.route` with the pointer owner, window cursor,
+wheel delta, scroll hover, pointer capture and chosen route. A subsequent
+`ui.scroll.wheel` records the applied offset and maximum scroll. A zero maximum
+indicates that the list fits in the viewport. Camera zoom must not occur over
+a pointer-owning UI region. An absent wheel event is inconclusive until input
+delivery and the running generation are verified.
+
+Decision log 2026-12-23, issue-b7a20b157571. Add routing evidence at the input
+owner so a missing offset event can be distinguished from a blocked route.
+The user reported that the Object Explorer would not scroll.

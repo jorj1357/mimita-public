@@ -1,6 +1,7 @@
 #include "config/player-settings.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <cstdio>
@@ -73,7 +74,8 @@ bool LoadPlayerSettings(const std::string& account)
         readValue(j, "graphics_preset", gSettings.graphicsPreset);
 
         gSettings.fov = std::clamp(gSettings.fov, 60.0f, 140.0f);
-        gSettings.sensitivity = std::clamp(gSettings.sensitivity, 0.01f, 2.0f);
+        if (!std::isfinite(gSettings.sensitivity) || gSettings.sensitivity < 0.0f)
+            gSettings.sensitivity = 0.15f; // R-MOUSE-SENS-01
         gSettings.equippedSlot = std::clamp(gSettings.equippedSlot, 0, 10);
         CAMERA_SENS = gSettings.sensitivity;
         gBloodFXEnabled = gSettings.bloodFX;

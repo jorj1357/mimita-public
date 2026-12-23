@@ -150,6 +150,8 @@ struct NpcScriptMoveInputRequest
     bool downDash = false;
     bool sprint = false;
     bool crouch = false;
+    float lookPitchDeg = 0.0f;
+    float lookYawDeg = 0.0f;
     int ticks = 1;
 };
 

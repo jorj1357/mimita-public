@@ -11,10 +11,14 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "camera-projection.h"
+#include "creative/creative-property.h"
+#include "debug/entity-visibility.h"
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "gui/gui-main.h"
@@ -27,6 +31,33 @@
 #include "worldproject/world-project-store.h"
 
 namespace {
+
+// Terminal/scenario args are single tokens; decode the conventional escapes so
+// multi-line inline Luau attachment sources can be authored from commands.
+std::string decodeCommandText(const std::string& raw)
+{
+    std::string out;
+    out.reserve(raw.size());
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] != '\\' || i + 1 >= raw.size()) {
+            out.push_back(raw[i]);
+            continue;
+        }
+        const char next = raw[++i];
+        if (next == 'n') out.push_back('\n');
+        else if (next == 't') out.push_back('\t');
+        else if (next == 'r') out.push_back('\r');
+        else if (next == 's') out.push_back(' ');
+        else if (next == '\\') out.push_back('\\');
+        else {
+            out.push_back('\\');
+            out.push_back(next);
+        }
+    }
+    return out;
+}
+
+std::vector<MapAttachment> gChildClipboard;
 
 void launchCreatorProject(const CreatorProjectResult& result,
                           const std::string& action = "create",
@@ -386,6 +417,69 @@ void registerMapEditorCommands()
             }
             if (command == "grid") {
                 editor.setGridVisible(args.size() < 2 || args[1] != "0");
+                return;
+            }
+            if (command == "view") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] view <front|back|left|right|top|bottom|iso>");
+                    return;
+                }
+                if (!editor.setViewPreset(args[1]))
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] unknown view preset " + args[1]);
+                return;
+            }
+            if (command == "xray") {
+                const bool enabled = args.size() < 2 || args[1] != "0";
+                EntityVisibility::setOverlayXray(enabled);
+                // Invalidate the cached policy snapshot so config reload
+                // chains observe the manual toggle consistently.
+                if (const EntityVisibility::CategorySettings* mapSettings =
+                        &EntityVisibility::settings(
+                            EntityVisibility::Category::MapObjects)) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "overlay.xray.changed", editor.mapId(),
+                        "editor overlay X-ray switched", 0,
+                        nlohmann::json{{"xray", enabled},
+                                       {"source", "command"},
+                                       {"map_depth_tested",
+                                        EntityVisibility::overlayDepthTested(
+                                            EntityVisibility::Category::MapObjects)},
+                                       {"map_depth_occlusion",
+                                        mapSettings->depthOcclusion}});
+                }
+                Terminal::instance().addLog(std::string("[MAPEDIT] xray ") +
+                                            (enabled ? "on" : "off"));
+                return;
+            }
+            if (command == "ortho") {
+                const bool enabled = args.size() < 2 || args[1] != "0";
+                float halfHeight = cameraOrthographicHalfHeight();
+                if (args.size() >= 3) {
+                    try { halfHeight = std::stof(args[2]); }
+                    catch (const std::exception&) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] ortho half height must be metres");
+                        return;
+                    }
+                }
+                setCameraOrthographic(enabled, halfHeight);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.projection.changed", editor.mapId(),
+                    "editor camera projection changed", 0,
+                    nlohmann::json{{"enabled", cameraOrthographicEnabled()},
+                                   {"orthographic", cameraOrthographicEnabled()},
+                                   {"half_height_m",
+                                    cameraOrthographicHalfHeight()},
+                                   {"projection", cameraOrthographicEnabled()
+                                        ? "orthographic" : "perspective"},
+                                   {"source", "command"}});
+                Terminal::instance().addLog(std::string("[MAPEDIT] ortho ") +
+                    (enabled ? "on" : "off") + " half_height=" +
+                    std::to_string(cameraOrthographicHalfHeight()));
                 return;
             }
             if (command == "mode") {
@@ -946,13 +1040,367 @@ void registerMapEditorCommands()
                                           args.size() > 5 ? std::stof(args[5]) : 1.0f);
                     } catch (...) {}
                 }
-                const std::string value = args.size() > 6 ? args[6] : "";
+                const std::string value = args.size() > 6
+                    ? decodeCommandText(args[6]) : "";
                 std::string error;
                 const std::string created = editor.createAuthoredChild(
                     parentKind, parentId, args[1], {}, local, value, error);
                 Terminal::instance().addLog(created.empty()
                     ? "[MAPEDIT] child_add rejected: " + error
                     : "[MAPEDIT] created " + created);
+                return;
+            }
+            if (command == "gui_add") {
+                if (args.size() < 7) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] gui_add <ScreenGui|Frame|Label|Button> <parentId> <x> <y> <w> <h> [text...]");
+                    return;
+                }
+                std::string parentKind = "block";
+                std::string parentId = args[2];
+                if (parentId == "-" || parentId.empty()) {
+                    for (const AuthoredBlock& block :
+                         MapConfigRegistry::instance().blocks()) {
+                        parentId = block.id;
+                        break;
+                    }
+                }
+                for (const MapAttachment& attachment :
+                     MapConfigRegistry::instance().attachments())
+                    if (attachment.id == parentId) parentKind = "attachment";
+                float x = 0.0f, y = 0.0f, w = 160.0f, h = 32.0f;
+                try {
+                    x = std::stof(args[3]);
+                    y = std::stof(args[4]);
+                    w = std::stof(args[5]);
+                    h = std::stof(args[6]);
+                } catch (const std::exception&) {
+                    Terminal::instance().addLog("[MAPEDIT] gui_add invalid geometry");
+                    return;
+                }
+                std::string text;
+                for (std::size_t i = 7; i < args.size(); ++i) {
+                    if (!text.empty()) text.push_back(' ');
+                    text += args[i];
+                }
+                nlohmann::json spec{
+                    {"x", x}, {"y", y}, {"w", w}, {"h", h},
+                    {"text", text}, {"title", text}};
+                if (args[1] == "Label" || args[1] == "label")
+                    spec["color"] = {0.0f, 0.0f, 0.0f, 0.0f};
+                else if (args[1] == "Button" || args[1] == "button")
+                    spec["color"] = {0.16f, 0.34f, 0.58f, 0.96f};
+                else
+                    spec["color"] = {0.08f, 0.10f, 0.16f, 0.92f};
+                std::string error;
+                const std::string created = editor.createAuthoredChild(
+                    parentKind, parentId, args[1], {},
+                    glm::vec3(x, y, 0.0f), spec.dump(), error);
+                if (created.empty()) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] gui_add rejected: " + error);
+                    return;
+                }
+                for (MapAttachment& attachment :
+                     MapConfigRegistry::instance().attachmentsMutable())
+                    if (attachment.id == created)
+                        attachment.localScale = glm::vec3(w, h, 1.0f);
+                MapConfigRegistry::instance().markChanged();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.gui.object.created", created,
+                    "persistent project GUI object authored", 0,
+                    nlohmann::json{{"id", created}, {"type", args[1]},
+                                   {"parent_kind", parentKind},
+                                   {"parent_id", parentId},
+                                   {"x", x}, {"y", y}, {"w", w}, {"h", h},
+                                   {"text", text},
+                                   {"revision", MapConfigRegistry::instance().revision()}});
+                Terminal::instance().addLog("[MAPEDIT] gui_add " + created);
+                return;
+            }
+            if (command == "gui_world" || command == "gui_screen" ||
+                command == "gui_surface") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] gui_world <id> <x> <y> <z> [max_distance_m] | gui_surface <id> <parentId> <ox> <oy> <oz> [max_distance_m] | gui_screen <id>");
+                    return;
+                }
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                MapAttachment* found = nullptr;
+                for (MapAttachment& attachment : registry.attachmentsMutable()) {
+                    if (attachment.id != args[1]) continue;
+                    if (attachment.type != "Frame" && attachment.type != "Label" &&
+                        attachment.type != "Button")
+                        continue;
+                    found = &attachment;
+                    break;
+                }
+                if (!found) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] gui_world target not found: " + args[1]);
+                    return;
+                }
+                nlohmann::json spec = nlohmann::json::object();
+                if (!found->value.empty() && found->value.front() == '{') {
+                    nlohmann::json parsed = nlohmann::json::parse(
+                        found->value, nullptr, false);
+                    if (!parsed.is_discarded() && parsed.is_object())
+                        spec = std::move(parsed);
+                } else if (!found->value.empty()) {
+                    spec["text"] = found->value;
+                }
+                glm::vec3 worldPos(0.0f);
+                glm::vec3 surfaceOffset(0.0f);
+                std::string surfaceParent;
+                float maxDistance = 40.0f;
+                if (command == "gui_world") {
+                    if (args.size() < 5) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] gui_world <id> <x> <y> <z> [max_distance_m]");
+                        return;
+                    }
+                    try {
+                        worldPos = glm::vec3(std::stof(args[2]), std::stof(args[3]),
+                                             std::stof(args[4]));
+                        if (args.size() >= 6)
+                            maxDistance = std::max(1.0f, std::stof(args[5]));
+                    } catch (const std::exception&) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] gui_world invalid coordinates");
+                        return;
+                    }
+                    spec["space"] = "world";
+                    spec["world_pos"] = {worldPos.x, worldPos.y, worldPos.z};
+                    spec["max_distance_m"] = maxDistance;
+                    spec.erase("surface_parent");
+                    spec.erase("surface_offset");
+                    found->localPosition = worldPos;
+                } else if (command == "gui_surface") {
+                    if (args.size() < 6) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] gui_surface <id> <parentId> <ox> <oy> <oz> [max_distance_m]");
+                        return;
+                    }
+                    try {
+                        surfaceOffset = glm::vec3(std::stof(args[3]),
+                                                  std::stof(args[4]),
+                                                  std::stof(args[5]));
+                        if (args.size() >= 7)
+                            maxDistance = std::max(1.0f, std::stof(args[6]));
+                    } catch (const std::exception&) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] gui_surface invalid offset/distance");
+                        return;
+                    }
+                    surfaceParent = args[2];
+                    bool parentFound = false;
+                    glm::vec3 parentPos(0.0f);
+                    if (const AuthoredBlock* block =
+                            registry.findBlock(surfaceParent)) {
+                        parentPos = block->position;
+                        parentFound = true;
+                    } else if (const MapEntity* entity =
+                                   registry.findEntity(surfaceParent)) {
+                        parentPos = entity->position;
+                        parentFound = true;
+                    } else if (const MapVehicleSpawn* vehicle =
+                                   registry.findVehicle(surfaceParent)) {
+                        parentPos = vehicle->position;
+                        parentFound = true;
+                    } else {
+                        for (const MapAttachment& attachment :
+                             registry.attachments())
+                            if (attachment.id == surfaceParent) {
+                                parentPos = attachment.localPosition;
+                                parentFound = true;
+                                break;
+                            }
+                    }
+                    if (!parentFound) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] gui_surface parent not found: " +
+                            surfaceParent);
+                        return;
+                    }
+                    worldPos = parentPos + surfaceOffset;
+                    spec["space"] = "surface";
+                    spec["surface_parent"] = surfaceParent;
+                    spec["surface_offset"] = {surfaceOffset.x, surfaceOffset.y,
+                                              surfaceOffset.z};
+                    spec["world_pos"] = {worldPos.x, worldPos.y, worldPos.z};
+                    spec["max_distance_m"] = maxDistance;
+                    found->localPosition = worldPos;
+                } else {
+                    spec["space"] = "screen";
+                    spec.erase("world_pos");
+                    spec.erase("max_distance_m");
+                    spec.erase("surface_parent");
+                    spec.erase("surface_offset");
+                    surfaceOffset = glm::vec3(0.0f);
+                }
+                found->value = spec.dump();
+                registry.markChanged();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.gui.space.changed", found->id,
+                    "authored GUI attachment projection space changed", 0,
+                    nlohmann::json{{"id", found->id},
+                                   {"type", found->type},
+                                   {"space", spec.value("space", std::string("screen"))},
+                                   {"world_pos", {worldPos.x, worldPos.y, worldPos.z}},
+                                   {"surface_parent", surfaceParent},
+                                   {"surface_offset", {surfaceOffset.x, surfaceOffset.y,
+                                                       surfaceOffset.z}},
+                                   {"max_distance_m", maxDistance},
+                                   {"revision", registry.revision()}});
+                Terminal::instance().addLog(
+                    "[MAPEDIT] gui " + found->id + " space=" +
+                    spec.value("space", std::string("screen")));
+                return;
+            }
+            if (command == "child_set_value") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_set_value <attachmentId> <value>");
+                    return;
+                }
+                const std::string value = decodeCommandText(args[2]);
+                for (MapAttachment& attachment :
+                     MapConfigRegistry::instance().attachmentsMutable()) {
+                    if (attachment.id != args[1]) continue;
+                    attachment.value = value;
+                    MapConfigRegistry::instance().markChanged();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.object.value.changed", attachment.id,
+                        "authored child value updated", 0,
+                        nlohmann::json{{"id", attachment.id},
+                                       {"type", attachment.type},
+                                       {"bytes", value.size()},
+                                       {"lines", std::count(value.begin(),
+                                                            value.end(), '\n') + 1},
+                                       {"revision", MapConfigRegistry::instance().revision()}});
+                    Terminal::instance().addLog("[MAPEDIT] child_set_value " +
+                                                attachment.id);
+                    return;
+                }
+                Terminal::instance().addLog("[MAPEDIT] child_set_value: not found " +
+                                            args[1]);
+                return;
+            }
+            if (command == "child_copy") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_copy <parentId>");
+                    return;
+                }
+                std::vector<MapAttachment> collected;
+                std::vector<std::string> queue{args[1]};
+                for (std::size_t qi = 0; qi < queue.size() && collected.size() < 256; ++qi) {
+                    const std::string parent = queue[qi];
+                    for (const MapAttachment& attachment :
+                         MapConfigRegistry::instance().attachments()) {
+                        if (attachment.parentKind != "attachment" &&
+                            attachment.parentKind != "block") continue;
+                        if (attachment.parentId != parent) continue;
+                        collected.push_back(attachment);
+                        queue.push_back(attachment.id);
+                        if (collected.size() >= 256) break;
+                    }
+                }
+                gChildClipboard = collected;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.object.copied", args[1],
+                    "authored child subtree copied to editor clipboard", 0,
+                    nlohmann::json{{"source_parent", args[1]},
+                                   {"count", gChildClipboard.size()},
+                                   {"types", [&]() {
+                                        nlohmann::json types = nlohmann::json::array();
+                                        for (const MapAttachment& a : gChildClipboard)
+                                            types.push_back(a.type);
+                                        return types;
+                                    }()}});
+                Terminal::instance().addLog("[MAPEDIT] child_copy count=" +
+                    std::to_string(gChildClipboard.size()));
+                return;
+            }
+            if (command == "child_paste") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_paste <parentId>");
+                    return;
+                }
+                if (gChildClipboard.empty()) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] child_paste: clipboard empty");
+                    return;
+                }
+                const std::string targetParent = args[1];
+                std::string targetParentKind = "block";
+                if (MapConfigRegistry::instance().findBlock(targetParent))
+                    targetParentKind = "block";
+                else {
+                    bool attachmentFound = false;
+                    for (const MapAttachment& attachment :
+                         MapConfigRegistry::instance().attachments())
+                        if (attachment.id == targetParent) {
+                            attachmentFound = true;
+                            break;
+                        }
+                    if (attachmentFound)
+                        targetParentKind = "attachment";
+                    else if (MapConfigRegistry::instance().findEntity(targetParent))
+                        targetParentKind = "entity";
+                    else if (MapConfigRegistry::instance().findAuthoredActor(targetParent))
+                        targetParentKind = "authored_actor";
+                }
+                std::unordered_map<std::string, std::string> remap;
+                std::vector<std::string> createdIds;
+                for (const MapAttachment& source : gChildClipboard) {
+                    std::string parentKind = targetParentKind;
+                    std::string parentId = targetParent;
+                    auto mapped = remap.find(source.parentId);
+                    if (mapped != remap.end()) {
+                        parentKind = "attachment";
+                        parentId = mapped->second;
+                    } else if (source.parentId != targetParent &&
+                               source.parentKind == "block") {
+                        // Keep copied sibling subtrees under the new parent.
+                        parentKind = targetParentKind;
+                        parentId = targetParent;
+                    }
+                    std::string error;
+                    const std::string created = editor.createAuthoredChild(
+                        parentKind, parentId, source.type, {},
+                        source.localPosition, source.value, error);
+                    if (created.empty()) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] child_paste rejected: " + error);
+                        continue;
+                    }
+                    remap[source.id] = created;
+                    for (MapAttachment& attachment :
+                         MapConfigRegistry::instance().attachmentsMutable())
+                        if (attachment.id == created) {
+                            attachment.name = source.name;
+                            attachment.localRotation = source.localRotation;
+                            attachment.localScale = source.localScale;
+                        }
+                    createdIds.push_back(created);
+                }
+                MapConfigRegistry::instance().markChanged();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.object.pasted", targetParent,
+                    "authored child subtree pasted under target parent", 0,
+                    nlohmann::json{{"target_parent", targetParent},
+                                   {"count", createdIds.size()},
+                                   {"created_ids", createdIds},
+                                   {"revision", MapConfigRegistry::instance().revision()}});
+                Terminal::instance().addLog("[MAPEDIT] child_paste count=" +
+                    std::to_string(createdIds.size()));
                 return;
             }
             if (command == "child_transform") {
@@ -1578,6 +2026,416 @@ void registerMapEditorCommands()
                     __FILE__, __LINE__, __FUNCTION__);
                 Terminal::instance().addLog("[MAPEDIT] chunk " + chunk->id +
                                             " field " + field + " updated");
+                return;
+            }
+            if (command == "prop_track") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_track <position|rotation|scale|opacity> <target_id>");
+                    return;
+                }
+                const std::string& property = args[1];
+                const std::string& targetId = args[2];
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                std::string parentKind;
+                if (registry.findBlock(targetId)) parentKind = "block";
+                else if (registry.findEntity(targetId)) parentKind = "entity";
+                else if (registry.findAuthoredActor(targetId)) parentKind = "authored_actor";
+                else if (registry.findVehicle(targetId)) parentKind = "vehicle";
+                else if (registry.findGLBObjectOverride(targetId)) parentKind = "glb";
+                else {
+                    for (const MapAttachment& attachment : registry.attachments())
+                        if (attachment.id == targetId) {
+                            parentKind = "attachment";
+                            break;
+                        }
+                }
+                if (parentKind.empty()) {
+                    const std::size_t slash = targetId.find('/');
+                    if (slash != std::string::npos) {
+                        const std::string chunkId = targetId.substr(0, slash);
+                        const std::string partId = targetId.substr(slash + 1);
+                        for (const AuthoredChunk& chunk : registry.chunks()) {
+                            if (chunk.id != chunkId) continue;
+                            for (const ChunkPart& part : chunk.parts)
+                                if (part.id == partId) parentKind = "chunk_part";
+                        }
+                    }
+                }
+                if (parentKind.empty()) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_track target not found: " + targetId);
+                    return;
+                }
+                if (property != "position" && property != "rotation" &&
+                    property != "scale" && property != "opacity") {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_track unsupported property: " + property);
+                    return;
+                }
+                if (property == "opacity" && parentKind != "block" &&
+                    parentKind != "chunk_part" && parentKind != "attachment") {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_track opacity unsupported for " + parentKind);
+                    return;
+                }
+                if (property == "scale" && parentKind != "block" &&
+                    parentKind != "entity" && parentKind != "chunk_part" &&
+                    parentKind != "glb" && parentKind != "attachment") {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_track scale unsupported for " + parentKind);
+                    return;
+                }
+                MimitaCreative::PropertyTrack track;
+                track.target_id = targetId;
+                track.property = property;
+                track.type = property == "opacity"
+                    ? MimitaCreative::PropertyType::Scalar
+                    : MimitaCreative::PropertyType::Vector3;
+                std::string error;
+                const std::string created = editor.createAuthoredChild(
+                    parentKind, targetId, "property_track", {}, glm::vec3(0.0f),
+                    track.toJson().dump(), error);
+                if (created.empty()) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_track rejected: " + error);
+                    return;
+                }
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.track.created", created,
+                    "general property track created on map object", 0,
+                    nlohmann::json{{"attachment_id", created},
+                                   {"target_id", targetId},
+                                   {"parent_kind", parentKind},
+                                   {"property", property},
+                                   {"type", MimitaCreative::propertyTypeName(track.type)},
+                                   {"revision", registry.revision()}});
+                Terminal::instance().addLog("[MAPEDIT] prop_track " + created);
+                return;
+            }
+            if (command == "prop_list") {
+                const std::string filter = args.size() > 1 ? args[1] : std::string();
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                nlohmann::json tracks = nlohmann::json::array();
+                for (const MapAttachment& attachment : registry.attachments()) {
+                    if (attachment.type != "PropertyTrack" || attachment.value.empty())
+                        continue;
+                    nlohmann::json parsed = nlohmann::json::parse(
+                        attachment.value, nullptr, false);
+                    if (parsed.is_discarded() || !parsed.is_object()) continue;
+                    if (!filter.empty() &&
+                        parsed.value("target_id", std::string()) != filter)
+                        continue;
+                    nlohmann::json keys = nlohmann::json::array();
+                    if (parsed.contains("keyframes") && parsed["keyframes"].is_array()) {
+                        for (const auto& k : parsed["keyframes"]) {
+                            keys.push_back({{"time_us", k.value("time_us", int64_t{0})},
+                                            {"value", k.value("value", nlohmann::json())},
+                                            {"interpolation", k.value("interpolation",
+                                                                      std::string())}});
+                        }
+                    }
+                    tracks.push_back({{"attachment_id", attachment.id},
+                                      {"target_id", parsed.value("target_id", std::string())},
+                                      {"property", parsed.value("property", std::string())},
+                                      {"type", parsed.value("type", std::string())},
+                                      {"keyframe_count", keys.size()},
+                                      {"keyframes", keys}});
+                }
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.track.list", filter.empty() ? "all" : filter,
+                    "property tracks listed", 0,
+                    nlohmann::json{{"target_filter", filter},
+                                   {"count", tracks.size()},
+                                   {"tracks", tracks},
+                                   {"revision", registry.revision()}});
+                Terminal::instance().addLog(
+                    "[MAPEDIT] prop_list tracks=" + std::to_string(tracks.size()));
+                return;
+            }
+            if (command == "prop_info") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] prop_info <track_id>");
+                    return;
+                }
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                const MapAttachment* found = nullptr;
+                for (const MapAttachment& attachment : registry.attachments())
+                    if (attachment.id == args[1] &&
+                        attachment.type == "PropertyTrack") {
+                        found = &attachment;
+                        break;
+                    }
+                if (!found) {
+                    Terminal::instance().addLog("[MAPEDIT] prop_info not found " + args[1]);
+                    return;
+                }
+                nlohmann::json parsed = nlohmann::json::parse(
+                    found->value, nullptr, false);
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.track.info", found->id,
+                    "property track inspected", 0,
+                    nlohmann::json{{"attachment_id", found->id},
+                                   {"track", parsed.is_discarded() ? nlohmann::json()
+                                                                   : parsed},
+                                   {"revision", registry.revision()}});
+                Terminal::instance().addLog("[MAPEDIT] prop_info " + found->id);
+                return;
+            }
+            if (command == "prop_delete") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] prop_delete <track_id>");
+                    return;
+                }
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                auto& attachments = registry.attachmentsMutable();
+                for (auto it = attachments.begin(); it != attachments.end(); ++it) {
+                    if (it->id != args[1] || it->type != "PropertyTrack") continue;
+                    nlohmann::json parsed = nlohmann::json::parse(
+                        it->value, nullptr, false);
+                    const std::string targetId = parsed.is_object()
+                        ? parsed.value("target_id", std::string()) : std::string();
+                    const std::string property = parsed.is_object()
+                        ? parsed.value("property", std::string()) : std::string();
+                    const std::string removedId = it->id;
+                    attachments.erase(it);
+                    registry.markChanged();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.property.track.deleted", removedId,
+                        "property track removed from map object", 0,
+                        nlohmann::json{{"attachment_id", removedId},
+                                       {"target_id", targetId},
+                                       {"property", property},
+                                       {"revision", registry.revision()}});
+                    Terminal::instance().addLog("[MAPEDIT] prop_delete " + removedId);
+                    return;
+                }
+                Terminal::instance().addLog("[MAPEDIT] prop_delete not found " + args[1]);
+                return;
+            }
+            if (command == "prop_key_delete" || command == "prop_key_move" ||
+                command == "prop_key_interp") {
+                const int need = command == "prop_key_delete" ? 3 :
+                    (command == "prop_key_move" ? 4 : 4);
+                if ((int)args.size() < need) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] " + command +
+                        " <track_id> <time_us>" +
+                        (command == "prop_key_move" ? " <to_time_us>" : " <interp>"));
+                    return;
+                }
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                MapAttachment* attachment = nullptr;
+                for (MapAttachment& candidate : registry.attachmentsMutable())
+                    if (candidate.id == args[1] &&
+                        candidate.type == "PropertyTrack") attachment = &candidate;
+                if (!attachment) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] property track not found: " + args[1]);
+                    return;
+                }
+                MimitaCreative::PropertyTrack track;
+                std::string error;
+                nlohmann::json trackJson = nlohmann::json::parse(
+                    attachment->value, nullptr, false);
+                if (trackJson.is_discarded() ||
+                    !MimitaCreative::PropertyTrack::fromJson(trackJson, track,
+                                                              &error)) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] invalid track: " + error);
+                    return;
+                }
+                std::int64_t timeUs = 0;
+                try { timeUs = std::stoll(args[2]); }
+                catch (...) {
+                    Terminal::instance().addLog("[MAPEDIT] invalid time_us");
+                    return;
+                }
+                const MimitaCreative::PropertyKeyframe* key =
+                    track.findByTime(timeUs);
+                if (!key) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] no keyframe at " + std::to_string(timeUs));
+                    return;
+                }
+                const std::string keyId = key->id;
+                if (command == "prop_key_delete") {
+                    if (!MimitaCreative::deletePropertyKeyframe(track, keyId,
+                                                                 &error)) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] key delete rejected: " + error);
+                        return;
+                    }
+                    attachment->value = track.toJson().dump();
+                    registry.markChanged();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.property.keyframe.deleted", attachment->id,
+                        "property keyframe deleted", 0,
+                        nlohmann::json{{"attachment_id", attachment->id},
+                                       {"target_id", track.target_id},
+                                       {"property", track.property},
+                                       {"time_us", timeUs},
+                                       {"keyframe_count", track.keyframes.size()},
+                                       {"revision", registry.revision()}});
+                    Terminal::instance().addLog("[MAPEDIT] prop_key_delete ok");
+                    return;
+                }
+                if (command == "prop_key_move") {
+                    std::int64_t toUs = 0;
+                    try { toUs = std::stoll(args[3]); }
+                    catch (...) {
+                        Terminal::instance().addLog("[MAPEDIT] invalid to_time_us");
+                        return;
+                    }
+                    if (!MimitaCreative::movePropertyKeyframe(track, keyId, toUs,
+                                                               &error)) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] key move rejected: " + error);
+                        return;
+                    }
+                    attachment->value = track.toJson().dump();
+                    registry.markChanged();
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.property.keyframe.moved", attachment->id,
+                        "property keyframe retimed", 0,
+                        nlohmann::json{{"attachment_id", attachment->id},
+                                       {"target_id", track.target_id},
+                                       {"property", track.property},
+                                       {"from_time_us", timeUs},
+                                       {"to_time_us", toUs},
+                                       {"keyframe_count", track.keyframes.size()},
+                                       {"revision", registry.revision()}});
+                    Terminal::instance().addLog("[MAPEDIT] prop_key_move ok");
+                    return;
+                }
+                MimitaCreative::InterpolationMode interp =
+                    MimitaCreative::InterpolationMode::Linear;
+                if (!MimitaCreative::parseInterpolationMode(args[3], interp)) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] unknown interpolation: " + args[3]);
+                    return;
+                }
+                MimitaCreative::PropertyKeyframe updated = *key;
+                updated.interpolation = interp;
+                if (!MimitaCreative::updatePropertyKeyframe(track, keyId,
+                                                             updated, &error)) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] key interp rejected: " + error);
+                    return;
+                }
+                attachment->value = track.toJson().dump();
+                registry.markChanged();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.keyframe.interp", attachment->id,
+                    "property keyframe interpolation changed", 0,
+                    nlohmann::json{{"attachment_id", attachment->id},
+                                   {"target_id", track.target_id},
+                                   {"property", track.property},
+                                   {"time_us", timeUs},
+                                   {"interpolation",
+                                    MimitaCreative::interpolationModeName(interp)},
+                                   {"revision", registry.revision()}});
+                Terminal::instance().addLog("[MAPEDIT] prop_key_interp ok");
+                return;
+            }
+            if (command == "prop_key") {
+                if (args.size() < 4) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_key <attachment_id> <time_us> <value...> [interp]");
+                    return;
+                }
+                const std::string& attachmentId = args[1];
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                MapAttachment* attachment = nullptr;
+                for (MapAttachment& candidate : registry.attachmentsMutable())
+                    if (candidate.id == attachmentId) attachment = &candidate;
+                if (!attachment || attachment->type != "PropertyTrack") {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_key attachment not found: " + attachmentId);
+                    return;
+                }
+                MimitaCreative::PropertyTrack track;
+                std::string error;
+                nlohmann::json trackJson = nlohmann::json::parse(
+                    attachment->value, nullptr, false);
+                if (trackJson.is_discarded() ||
+                    !MimitaCreative::PropertyTrack::fromJson(trackJson, track,
+                                                              &error)) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_key invalid track: " + error);
+                    return;
+                }
+                std::int64_t timeUs = 0;
+                try { timeUs = std::stoll(args[2]); }
+                catch (...) {
+                    Terminal::instance().addLog("[MAPEDIT] prop_key bad time_us");
+                    return;
+                }
+                MimitaCreative::PropertyKeyframe keyframe;
+                keyframe.id = "kf_" + std::to_string(timeUs);
+                keyframe.time_us = timeUs;
+                if (track.type == MimitaCreative::PropertyType::Scalar) {
+                    try { keyframe.value = std::stof(args[3]); }
+                    catch (...) {
+                        Terminal::instance().addLog("[MAPEDIT] prop_key bad scalar value");
+                        return;
+                    }
+                    keyframe.interpolation = MimitaCreative::InterpolationMode::Linear;
+                    if (args.size() >= 5) {
+                        MimitaCreative::parseInterpolationMode(
+                            args[4], keyframe.interpolation);
+                    }
+                } else {
+                    if (args.size() < 6) {
+                        Terminal::instance().addLog(
+                            "[MAPEDIT] prop_key <attachment_id> <time_us> <x> <y> <z> [interp]");
+                        return;
+                    }
+                    try {
+                        keyframe.value = nlohmann::json::array(
+                            {std::stof(args[3]), std::stof(args[4]),
+                             std::stof(args[5])});
+                    } catch (...) {
+                        Terminal::instance().addLog("[MAPEDIT] prop_key bad vector value");
+                        return;
+                    }
+                    keyframe.interpolation = MimitaCreative::InterpolationMode::Linear;
+                    if (args.size() >= 7) {
+                        MimitaCreative::parseInterpolationMode(
+                            args[6], keyframe.interpolation);
+                    }
+                }
+                if (!MimitaCreative::insertPropertyKeyframe(
+                        track, keyframe, true, &error)) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] prop_key rejected: " + error);
+                    return;
+                }
+                attachment->value = track.toJson().dump();
+                registry.markChanged();
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.property.keyframe", attachmentId,
+                    "general property keyframe inserted", 0,
+                    nlohmann::json{{"attachment_id", attachmentId},
+                                   {"target_id", track.target_id},
+                                   {"property", track.property},
+                                   {"time_us", timeUs},
+                                   {"value", keyframe.value},
+                                   {"interpolation",
+                                    MimitaCreative::interpolationModeName(
+                                        keyframe.interpolation)},
+                                   {"keyframe_count", track.keyframes.size()},
+                                   {"revision", registry.revision()}});
+                Terminal::instance().addLog("[MAPEDIT] prop_key ok " +
+                                            std::to_string(timeUs));
                 return;
             }
             if (command == "help") {

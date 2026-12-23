@@ -68,9 +68,13 @@ UI pass. It must not be a copy of the desktop rectangle at the window position.
 - If the framebuffer is unavailable, write `result=failed` or
   `result=missed` with the reason. Never write an unrelated desktop image and
   report success.
-- `agent.screenshot` currently uses a GDI desktop copy and is not the
-  framebuffer contract; it must not be used as proof while the window may be
-  hidden or covered. See `issue-130ee745052a` and `issue-89efbbc86535`.
+- `agent.screenshot <path.png|bmp>` is framebuffer-backed as of 2026-12-22:
+  it validates a relative path under `logs/`, queues the same
+  `capturePendingScreenshotAtRender` readback, writes PNG or BMP plus the
+  sidecar, and emits `agent.screenshot.queued` followed by
+  `agent.screenshot.captured|missed|failed` with `backend=framebuffer`. The old
+  GDI desktop BitBlt path was removed; it captured whatever desktop window was
+  on top (for example a REAPER window) instead of the game.
 - A capture is rejected as visual proof when it contains another application,
   a desktop composite, or content that cannot be tied to the exact run, build,
   process, and tick.

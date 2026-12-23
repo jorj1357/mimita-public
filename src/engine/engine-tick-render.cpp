@@ -1,3 +1,4 @@
+// Behavior rule R-OVERLAY-VISIBILITY-01 / issue-848a5ba01470
 // 08 19 2026, 09 41
 /* purpose
 * Renders the active world, replay actors, weapons, effects, and post-processing.
@@ -98,6 +99,7 @@
 namespace r = mimita::game::render;
 
 extern FramePacer gFramePacer;
+extern void drawDebugLabels(const Camera& camera);
 
 // Cinematic impact frame state for replay export
 struct KillImpactFrame {
@@ -1229,6 +1231,9 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                   playSoundAt("world_impact", target, 0.08f);
           }
       }
+      // Editor geometry must use the scene's depth attachment before PostFX
+      // unbinds it. Its screen-space labels are drawn after postprocessing.
+      MapEditor::instance().renderWorld(camera);
       DebugVis::flushTris(camera);
       DebugVis::flushWeaponLines(camera); }
     }
@@ -1331,7 +1336,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         drawDebugStuff(player, camera, world);
     }
 
-    MapEditor::instance().renderWorld(camera);
+    drawDebugLabels(camera);
 
     if (mpContext.active && mpContext.showDebugOverlay)
     {

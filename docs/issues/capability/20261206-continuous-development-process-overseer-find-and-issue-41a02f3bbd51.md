@@ -230,3 +230,112 @@ Source reference: `codex-workmode:2026-12-10:scientific-development-process-audi
 ### 2026-12-10T21:40:48.271Z — scientific-dev-audit
 
 Audit result (2026-12-10; report docs/audits/2026-12-04-to-10-scientific-development-process-audit.md): issue/task/build/evidence joins are insufficient for representative request-to-verified latency, intervention counts, attempts per correction, scenario coverage, causal-evidence coverage, regression coverage, and work-phase time. Brain has 969 user-source contexts in Dec 4–10, 264 linked (27.2%) and 705 unlinked; 73 user-source issues; 258 build requests; 759 issue attempts (479 unknown); 699 work sessions, but all 700 work-phase rows are named received. Proposal: instrument immutable request/task/correction IDs and lifecycle events across hypothesis, scenario, run, build, proof, and human decision, and close work phases on event transitions. Build estimates and published statuses are not measured correction time.
+
+## User context
+
+### 2026-12-22T16:00:16.755Z — overseer-20261222-1051
+
+<!-- user-context:ctx-4c4a533777b8 -->
+Context: `ctx-4c4a533777b8`
+Source reference: `codex-20261222-1051:message-1`
+
+```text
+can u be overseer general for todo 2026 12 22 1051
+
+main priority is  audit and instrment the entire workflow like how coem it took so long for yesterdya to get things to be coded, i think its header fanout and stuff so we need to actuallt fix that  i tihnk
+
+after that its , im acting as  the creative engine creaotr, i dont  reeally make games i make things that maek the games, so this means making lua stronger, and using lua to make things like make entire new games, mkae the UI in lua, etc 
+
+after that its idk main thingis piroirity of the workflow figuring out how it wokrs , then creative engine
+then matbe 3d modeling ? nto sure
+or krita 2d anim parctice? 
+but why, bc its difficult and i dontkow how to do it and if i practice art then ill  get good at it and i can use it fo rthings? idk
+video editor main thing i wanted to do bc make coole dits so try to  literally do that and talk about whats going wrong in that process 
+
+and perosnal, focus on what i am deciding to do and put in m body,  doesnt relalte that much but  i can choose to just do sometjhign other than  other video games or stuff liekt hat
+```
+
+## Agent suggestion
+
+### 2026-12-22T16:01:33.998Z — overseer-20261222-1051
+
+December 21 UTC audit: 28 timed game DLL attempts, median 42.4s, max 1562.65s. Gen 1448 compiled 74 TUs with 31 header identity invalidations and an empty changed-header map; gen 1455 recorded gamemode.h fanout 57 and gameplay-config.h fanout 5, compile 335.6s. See docs/handoffs/2026-12-22-workflow-audit.md and devscripts/workflow-audit.py. Only received phase durations were recorded in the sampled work sessions, so coding time is unknown. Next measure a narrow registry/header split and instrument existing work phase transitions; preserve cache correctness.
+
+## User context
+
+### 2026-12-22T17:27:31.707Z — workflow-audit
+
+<!-- user-context:ctx-38e3278c6aad -->
+Context: `ctx-38e3278c6aad`
+Source reference: `codex-workflow-audit-20261222:message-1`
+
+```text
+Problbems
+
+1. Ai workflow 
+   1. 2026 12 21 took SO long to do things
+      1. Why
+   2. Audit
+      1. Issues
+         1. We made better issue workflow yesterday
+         2. Does it matter if we have a lot of .md files? Does it confuse AI or does it even matter?
+            1. 1 = matters not at all, 10 = this is blocking things 
+      2. HEADER FANOUTTTT/builds in general 
+         1. We cannot have
+         2. Edit 1 file = rebuild 473 files
+         3. At all bro
+         4. At all
+         5. This is  huge and i think might benefit from being fixed first
+         6. Bc makes all future builds quicker
+         7. 2026 12 22 1219:
+            1. C++20 modules, forward declarations, PImpl, and narrower headers are potential solutions, but we need to measure which are practical with MiMITA's current compiler.
+            2. \
+            3. And there's a bigger opportunity: if a behavior can be expressed in Luau, changing it doesn't require a C++ rebuild at all.
+            4. [https://chatgpt.com/share/6b2ab121-87e4-83e9-9b41-5edeb1d2f21b](https://chatgpt.com/share/6b2ab121-87e4-83e9-9b41-5edeb1d2f21b)
+      3. What time was spent where
+         1. Need like anoverall timer
+         2. Dev loop gui timer?
+            1. But the dev loop updates so slowwwwwww it sucks
+            2. But it could show like
+            3. What stage of what process AI is in? 
+            4. Idk hwo to track it, need like a python script? Or AI  hepl figure this out todo
+         3. Where time spent, why , how things took so long, and what to do about it?
+      4. Multiple agents workign together
+         1. Bro every time
+         2. I will see
+         3. “Build abc123 was building but got totally overwritten by another agent’s edits. Likely 30+ min build time. Fine.” 
+         4. BUT ITS NOT Fine  deepseek like ti snot fine  like w
+         5. Like that is liek DMV level inefficiency
+         6. Like that cannotttttt persist
+         7. At least understand where time is going and why things take so long 
+      5. EVEN MORE build analytics 
+         1. WHY does one .cpp file take so much longer to compile than the other ones
+         2. I wnanaa see this
+            1. Npcstuff.cpp 95 sec total
+               1. Cache scan: 0.6 sec
+               2. Functions 1 thru 17: 3.2 sec
+               3. Function 18: 85 sec
+               4. Function 19 thru end: rest of the time
+               5. Then figure out why 
+               6. Why function 18 takes so long
+               7. I dont even know i dont even have a prediciton here i feel dumb like i dont udnerstand 
+
+
+this from m notes  but can u hepl do this stuff 
+
+
+
+like idk what to even do 
+
+if even header fanout the rpboelm
+
+
+
+i wish we had a thing like i can see  what time ai spent doing what
+```
+
+## Agent suggestion
+
+### 2026-12-22T17:30:16.729Z — workflow-audit
+
+December 21 UTC audit: 28 retained DLL attempts, median 42.4s, max 1562.65s, 3563.1s summed across attempts. Generation 1455 compiled 66 with gamemode.h fan-out 57; generation 1448 spent 1519.8s compiling 74, with 31 header identity invalidations and no changed-header attribution. Investigate identity misses and scheduling separately. Current dependency graph shows pch.h 694 dependents (25 stale sources in graph); gamemode.h 63. Existing work phases only completed received in the day sample. Recommend bounded sync responses and automatic tool elapsed capture before claiming AI coding time. Local Codex report reader added with explicit log selection; dashboard integration remains open.

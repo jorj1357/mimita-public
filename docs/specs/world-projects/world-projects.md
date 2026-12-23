@@ -613,3 +613,31 @@ missing projects, external map and script edits, asset import, invalid files,
 save and reopen, and the actual Windows context menu on an installed build.
 Record project ID, working revision and validation outcome in events.
 This remains proposed work under `issue-736d1583273a`.
+
+
+### R-CREATION-HOST-01 — Host a selected creation publicly
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | My Creations map/game projects | My Creations GUI, MapEditor::playTest, existing server session policy and map snapshot owners | - | 2026-12-22 |
+
+My Creations offers Host Public for the selected map/game. It starts the
+existing authoritative server with public room registration, connects the
+host client, and exposes the room code for other clients. The selected
+project supplies its working map, mode and Luau scripts. Joining clients
+receive the authoritative map and client presentation through the existing
+snapshot paths. Play Local remains loopback-only. Hosting failure is visible
+and releases the attempted session. Leaving the hosted play session releases
+the room using the existing server lifecycle.
+
+Good evidence includes map-editor.playtest.started with public_host=true,
+network.room.registered or coordinator room publication, map.geometry.snapshot.applied
+on a second client, and luau.script.loaded on the host. Bad evidence includes
+a local-only room code for a public host or a join that loads a different map.
+The falsifier is a second client joining the advertised room and seeing a
+different project or missing the mode. Limits and room policy come from the
+existing server session policy and snapshot budgets.
+
+Decision log 2026-12-22, issue-9c242c68ef4b. Reuse the existing listen server
+and room registration for the selected project so creators can host directly
+from My Creations while retaining the normal client/server authority path.

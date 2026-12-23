@@ -1,4 +1,5 @@
 #include "debug/debug-visuals.h"
+#include "debug/entity-visibility.h"
 
 #include <cstdio>
 #include <fstream>
@@ -10,6 +11,7 @@ static const char* DBG_CONFIG_PATH = "config/debug/debug-settings.json";
 
 void DebugVis::loadConfig()
 {
+    EntityVisibility::loadConfig();
     std::ifstream file(DBG_CONFIG_PATH);
     if (!file.is_open())
     {

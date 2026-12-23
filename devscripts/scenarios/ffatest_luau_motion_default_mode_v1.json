@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "id": "ffatest_luau_motion_default_mode_v1",
+  "description": "issue-f7861e3563d0 preservation check: a normal RPG/Sandbox session without a Luau motion policy keeps legacy movement, camera and animation defaults (no motion policy activation, camera policy or movement sample events).",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false,
+    "game_generation": 1486
+  },
+  "setup": [
+    {
+      "id": "wait_world",
+      "wait_for_event": "rpg.world.enter",
+      "timeout_seconds": 40
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 3
+    }
+  ],
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "move_forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "1000"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "jump",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "default_mode_motion"
+      ],
+      "delay_ms_after": 800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-WORLD",
+      "type": "event_present",
+      "event": "rpg.world.enter"
+    },
+    {
+      "id": "A-NO-POLICY-ACTIVATED",
+      "type": "event_absent",
+      "event": "motion.policy.activated"
+    },
+    {
+      "id": "A-NO-POLICY-CLEARED",
+      "type": "event_absent",
+      "event": "motion.policy.cleared"
+    },
+    {
+      "id": "A-NO-MOVEMENT-SAMPLE",
+      "type": "event_absent",
+      "event": "motion.movement.sample"
+    },
+    {
+      "id": "A-NO-CAMERA-POLICY",
+      "type": "event_absent",
+      "event": "camera.policy.applied"
+    },
+    {
+      "id": "A-NO-ANIM-POLICY",
+      "type": "event_absent",
+      "event": "anim.script.pose_applied"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-NO-PROCEDURAL-POSE",
+      "type": "event_absent",
+      "event": "anim.procedural.pose"
+    },
+    {
+      "id": "A-NO-RAGDOLL",
+      "type": "event_absent",
+      "event": "anim.procedural.ragdoll"
+    }
+  ],
+  "timeout_seconds": 120
+}

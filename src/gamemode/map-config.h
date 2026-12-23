@@ -145,6 +145,21 @@ struct NpcPreset
     std::string updateMode = "future";
 };
 
+// Slice 8 authored actor placement. This is project data: it stores only the
+// stable placement/preset reference and never runtime health, pose, inventory
+// or live actor IDs. Runtime actors bind separately at Play Test / map load.
+struct AuthoredActor
+{
+    std::string id;
+    std::string name;
+    std::string presetId;
+    std::string behaviorProfile;
+    std::string avatar;
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f;
+    bool enabled = true;
+};
+
 struct WorldWeaponOverride
 {
     std::string id;
@@ -546,6 +561,7 @@ struct MapObjectiveConfig
     std::vector<MapObjectGroup> objectGroups;
     std::vector<GenerationZone> generationZones;
     std::vector<NpcPreset> npcPresets;
+    std::vector<AuthoredActor> authoredActors;
     std::vector<WorldWeaponOverride> weaponOverrides;
     // static | procedural | mixed. Empty derives from generateWholeWorld.
     std::string worldMode;
@@ -576,6 +592,9 @@ class MapConfigRegistry
 {
 public:
     static MapConfigRegistry& instance();
+    // True when a resident registry object was rejected for an incompatible
+    // layout; callers must discard snapshots/references tied to old data.
+    static bool residentRejected();
 
     // Load (or reload) the config for a map id. Missing file -> defaults with
     // no sites (planting is disabled until sites are authored). Keeps the last
@@ -676,6 +695,14 @@ public:
     const std::vector<GenerationZone>& generationZones() const { return mCurrent.generationZones; }
     std::vector<NpcPreset>& npcPresetsMutable() { return mCurrent.npcPresets; }
     const std::vector<NpcPreset>& npcPresets() const { return mCurrent.npcPresets; }
+    const AuthoredActor* findAuthoredActor(const std::string& id) const;
+    AuthoredActor* findAuthoredActorMutable(const std::string& id);
+    std::vector<AuthoredActor>& authoredActorsMutable() { return mCurrent.authoredActors; }
+    const std::vector<AuthoredActor>& authoredActors() const { return mCurrent.authoredActors; }
+    std::string createAuthoredActor(const std::string& presetId,
+                                    const glm::vec3& position, float yaw = 0.0f,
+                                    const std::string& requestedId = "");
+    bool deleteAuthoredActor(const std::string& id);
     std::vector<WorldWeaponOverride>& weaponOverridesMutable() { return mCurrent.weaponOverrides; }
     const std::vector<WorldWeaponOverride>& weaponOverrides() const { return mCurrent.weaponOverrides; }
     std::vector<AuthoredInteraction>& interactionsMutable() { return mCurrent.interactions; }
@@ -712,16 +739,22 @@ public:
 
     // Resolve the config path for a map id under config/maps/.
     static std::string pathForMap(const std::string& mapId);
+    // Allocate a collision-free stable authored id across every map/editor
+    // owner (blocks, entities, vehicles, sites, routes, ropes, attachments,
+    // groups, chunks, zones, presets, interactions).
+    std::string uniqueId(const std::string& prefix) const;
 
 private:
     MapConfigRegistry() = default;
     std::string resolveConfigPath() const;
-    std::string uniqueId(const std::string& prefix) const;
     bool writeBackup();
     void pruneBackups();
     bool loadFromStream(const std::string& mapId, const std::string& nextPath,
                         std::istream& input, bool trackFile);
 
+    // Resident-session layout marker (R-MAP-EDITOR-SESSION-01). Bump whenever
+    // MapConfigRegistry's layout or MapObjectiveConfig layout changes.
+    std::uint64_t mResidentSchema = 2;
     MapObjectiveConfig mCurrent;
     std::filesystem::file_time_type mLastWrite{};
     std::string mPath;

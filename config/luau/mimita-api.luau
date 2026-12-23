@@ -42,6 +42,8 @@ function mimita.on_interact(fn) end
 function mimita.on_attack(fn) end
 function mimita.world.get_aim_point(player_id) end
 function mimita.world.raycast(player_id, max_distance_m) end
+mimita.objective = mimita.objective or {}
+function mimita.objective.get_state() end
 mimita.npc = mimita.npc or {}
 function mimita.npc.request_goal(actor_id, goal) end
 function mimita.npc.clear_goal(actor_id) end
@@ -60,6 +62,9 @@ function mimita.shop.offers() end
 function mimita.shop.purchase(player_id, offer_id) end
 mimita.combat = mimita.combat or {}
 function mimita.combat.on_hit(fn) end
+mimita.object = mimita.object or {}
+function mimita.object.on_click(fn) end
+function mimita.object.on_hover(fn) end
 mimita.effect = mimita.effect or {}
 function mimita.effect.spawn(spec) end
 function mimita.ui.damage_number(spec) end
@@ -210,3 +215,8 @@ function mimita.app.now_ms() end
 function mimita.world.set_labels(labels) end
 function mimita.ui.get_typography() end
 function mimita.ui.set_typography() end
+mimita.motion = mimita.motion or {}
+function mimita.motion.set_policy(spec) end
+function mimita.motion.clear_policy() end
+mimita.editor = mimita.editor or {}
+function mimita.editor.request(request) end

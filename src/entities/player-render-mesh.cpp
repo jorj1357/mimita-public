@@ -1,5 +1,10 @@
 #include "player.h"
+#include "entities/rig-skin-binding.h"
 #include "game/gl-resource-bridge-module.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
 
 #include <array>
 #include <cstdio>
@@ -305,6 +310,248 @@ void uploadBodyPartMeshPart(const Mesh& mesh, int partIndex, const std::string& 
     r::enableVertexAttribArray(2);
 
     uploads.partGenerations[partIndex] = expectedGen;
+}
+
+std::vector<RigSkinnedVertex> skinRigBindingMesh(const Player& player,
+                                                 const RigSkinBinding& binding,
+                                                 const Mesh& mesh)
+{
+    std::vector<RigSkinnedVertex> out;
+    out.reserve(mesh.verts.size());
+    for (const Vertex& v : mesh.verts)
+        out.push_back({v.pos, v.normal, v.uv});
+    if (mesh.verts.empty() || binding.bones.empty()) return out;
+
+    const auto& poseNodes = player.perfectPoseSkeleton.nodes;
+    const int nodeCount = static_cast<int>(poseNodes.size());
+    if (nodeCount <= 0 ||
+        static_cast<int>(player.restLocalTransforms.size()) < nodeCount)
+        return out;
+
+    auto findBone = [&](const std::string& name) -> int {
+        for (int i = 0; i < nodeCount; ++i)
+            if (poseNodes[static_cast<size_t>(i)].name == name) return i;
+        return -1;
+    };
+    const int baseIndex = findBone(binding.baseBone);
+    if (baseIndex < 0) return out;
+
+    std::vector<int> boneIndices;
+    std::vector<float> boneStrengths;
+    const size_t weightCount = std::min(binding.bones.size(),
+                                        binding.strengths.size());
+    for (size_t i = 0; i < weightCount; ++i) {
+        const int index = findBone(binding.bones[i]);
+        const float strength = std::isfinite(binding.strengths[i])
+            ? std::max(0.0f, binding.strengths[i]) : 0.0f;
+        if (index >= 0 && strength > 0.0f) {
+            boneIndices.push_back(index);
+            boneStrengths.push_back(strength);
+        }
+    }
+    if (boneIndices.empty()) return out;
+
+    std::vector<glm::mat4> curRel(static_cast<size_t>(nodeCount),
+                                  glm::mat4(1.0f));
+    std::vector<glm::mat4> restRel(static_cast<size_t>(nodeCount),
+                                   glm::mat4(1.0f));
+    std::vector<char> curDone(static_cast<size_t>(nodeCount), 0);
+    std::vector<char> restDone(static_cast<size_t>(nodeCount), 0);
+    auto parentOf = [&](int index) -> int {
+        const int parent = poseNodes[static_cast<size_t>(index)].parent;
+        return (parent >= 0 && parent < nodeCount) ? parent : -1;
+    };
+    std::function<glm::mat4(int)> curChain = [&](int index) -> glm::mat4 {
+        if (curDone[static_cast<size_t>(index)])
+            return curRel[static_cast<size_t>(index)];
+        curDone[static_cast<size_t>(index)] = 1;
+        const glm::mat4 local =
+            poseNodes[static_cast<size_t>(index)].localTransform;
+        const int parent = parentOf(index);
+        curRel[static_cast<size_t>(index)] =
+            parent >= 0 ? curChain(parent) * local : local;
+        return curRel[static_cast<size_t>(index)];
+    };
+    std::function<glm::mat4(int)> restChain = [&](int index) -> glm::mat4 {
+        if (restDone[static_cast<size_t>(index)])
+            return restRel[static_cast<size_t>(index)];
+        restDone[static_cast<size_t>(index)] = 1;
+        const glm::mat4 local =
+            player.restLocalTransforms[static_cast<size_t>(index)];
+        const int parent = parentOf(index);
+        restRel[static_cast<size_t>(index)] =
+            parent >= 0 ? restChain(parent) * local : local;
+        return restRel[static_cast<size_t>(index)];
+    };
+    for (int i = 0; i < nodeCount; ++i) {
+        curChain(i);
+        restChain(i);
+    }
+
+    const float curDet = glm::determinant(glm::mat3(curRel[static_cast<size_t>(baseIndex)]));
+    if (!std::isfinite(curDet) || std::fabs(curDet) < 1e-8f)
+        return out;
+    const glm::mat4 rootWorld =
+        poseNodes[static_cast<size_t>(baseIndex)].worldTransform *
+        glm::inverse(curRel[static_cast<size_t>(baseIndex)]);
+    if (!std::isfinite(glm::length(glm::vec3(rootWorld[3]))))
+        return out;
+
+    const int axisIndex = std::clamp(binding.axis, 0, 2);
+    float axisMin = 1.0e30f, axisMax = -1.0e30f;
+    for (const Vertex& v : mesh.verts) {
+        axisMin = std::min(axisMin, v.pos[axisIndex]);
+        axisMax = std::max(axisMax, v.pos[axisIndex]);
+    }
+    const float axisSpan = std::max(1.0e-5f, axisMax - axisMin);
+
+    const glm::mat4 restBase = restRel[static_cast<size_t>(baseIndex)];
+    const glm::mat4 restBaseInv = glm::inverse(restBase);
+    const glm::mat3 restBaseN = glm::mat3(restBase);
+    std::vector<glm::mat4> skinMats;
+    skinMats.reserve(boneIndices.size());
+    for (int boneIndex : boneIndices) {
+        const auto index = static_cast<size_t>(boneIndex);
+        const float det = glm::determinant(glm::mat3(restRel[index]));
+        if (!std::isfinite(det) || std::fabs(det) < 1.0e-8f)
+            return out;
+        skinMats.push_back(curRel[index] * glm::inverse(restRel[index]));
+    }
+
+    out.clear();
+    out.reserve(mesh.verts.size());
+    for (const Vertex& v : mesh.verts) {
+        const float t = std::clamp((v.pos[axisIndex] - axisMin) / axisSpan,
+                                   0.0f, 1.0f);
+        const int boneCount = static_cast<int>(boneIndices.size());
+        float blendA = 0.0f, blendB = 0.0f;
+        int indexA = 0, indexB = 0;
+        if (boneCount == 1) {
+            blendA = 1.0f;
+        } else {
+            const float scaled = t * static_cast<float>(boneCount - 1);
+            indexA = std::clamp(static_cast<int>(std::floor(scaled)),
+                                0, boneCount - 1);
+            indexB = std::min(indexA + 1, boneCount - 1);
+            const float frac = scaled - static_cast<float>(indexA);
+            blendA = (1.0f - frac) * boneStrengths[static_cast<size_t>(indexA)];
+            blendB = frac * boneStrengths[static_cast<size_t>(indexB)];
+            const float sum = blendA + blendB;
+            if (sum <= 1.0e-6f) {
+                blendA = 1.0f;
+                blendB = 0.0f;
+            } else {
+                blendA /= sum;
+                blendB /= sum;
+            }
+        }
+        const glm::vec4 bindRoot = restBase * glm::vec4(v.pos, 1.0f);
+        const glm::vec3 bindRootN = restBaseN * v.normal;
+        const glm::vec4 curRootA = skinMats[static_cast<size_t>(indexA)] * bindRoot;
+        glm::vec4 curRoot = curRootA * blendA;
+        glm::vec3 curNormal =
+            glm::mat3(skinMats[static_cast<size_t>(indexA)]) * bindRootN * blendA;
+        if (blendB > 0.0f && indexB != indexA) {
+            curRoot += skinMats[static_cast<size_t>(indexB)] * bindRoot * blendB;
+            curNormal += glm::mat3(skinMats[static_cast<size_t>(indexB)]) *
+                         bindRootN * blendB;
+        }
+        const glm::vec4 world = rootWorld * curRoot;
+        glm::vec3 worldNormal = glm::mat3(rootWorld) * curNormal;
+        const float normalLength = glm::length(worldNormal);
+        worldNormal = normalLength > 1.0e-6f ? worldNormal / normalLength
+                                             : glm::vec3(0.0f, 0.0f, 1.0f);
+        out.push_back({glm::vec3(world), worldNormal, v.uv});
+    }
+    (void)restBaseInv;
+    return out;
+}
+
+bool drawSkinnedRigParts(const Player& player,
+                         mimita::game::render::ShaderProgram& shader,
+                         bool outlinePass, const glm::vec4& color)
+{
+    struct SkinUpload {
+        std::uint32_t vao = 0;
+        std::uint32_t vbo = 0;
+    };
+    static std::unordered_map<std::string, SkinUpload> uploads;
+    bool drew = false;
+    const auto& extraParts = player.physicalBody.extraParts;
+    const auto& extraMeshes = player.physicalBody.extraPartMeshes;
+    if (extraParts.size() != extraMeshes.size()) return false;
+
+    const std::int32_t modelLoc = shader.uniform("model");
+    const std::int32_t usePartModelsLoc = shader.uniform("uUsePartModels");
+    const std::int32_t useInstanceLoc = shader.uniform("uUseInstanceModel");
+    const std::int32_t useColorLoc = shader.uniform("uUseColor");
+    const std::int32_t colorLoc = shader.uniform("uColor");
+    const std::int32_t texLoc = shader.uniform("uTex");
+    const std::int32_t tintLoc = shader.uniform("uTint");
+    const std::int32_t holeCountLoc = shader.uniform("uHoleCount");
+    const glm::mat4 identity(1.0f);
+
+    for (size_t i = 0; i < extraParts.size(); ++i) {
+        const PhysicalBodyPart& part = extraParts[i];
+        const Mesh& mesh = extraMeshes[i];
+        if (mesh.verts.empty()) continue;
+        const RigSkinBinding* binding = rigSkinFind(&player, part.name);
+        if (!binding) continue;
+        std::vector<RigSkinnedVertex> skinned =
+            skinRigBindingMesh(player, *binding, mesh);
+        if (skinned.empty()) continue;
+
+        std::vector<Vertex> verts;
+        verts.reserve(skinned.size());
+        for (const RigSkinnedVertex& v : skinned)
+            verts.push_back({v.pos, v.normal, v.uv});
+
+        const std::string key = player.renderUploadKey() + "|skinned|" + part.name;
+        SkinUpload& upload = uploads[key];
+        if (!upload.vao) upload.vao = mimita::game::genVertexArray();
+        if (!upload.vbo) upload.vbo = mimita::game::genBuffer();
+        r::bindVertexArray(upload.vao);
+        r::bindBuffer(r::BufferTarget::Array, upload.vbo);
+        r::bufferData(r::BufferTarget::Array, upload.vbo, verts.data(),
+                      static_cast<std::uint32_t>(verts.size() * sizeof(Vertex)),
+                      r::BufferUsage::Dynamic);
+        r::vertexAttribPointer(0, 3, r::VertexType::Float, false, sizeof(Vertex),
+                               static_cast<std::uint32_t>(offsetof(Vertex, pos)));
+        r::enableVertexAttribArray(0);
+        r::vertexAttribPointer(1, 2, r::VertexType::Float, false, sizeof(Vertex),
+                               static_cast<std::uint32_t>(offsetof(Vertex, uv)));
+        r::enableVertexAttribArray(1);
+        r::vertexAttribPointer(2, 3, r::VertexType::Float, false, sizeof(Vertex),
+                               static_cast<std::uint32_t>(offsetof(Vertex, normal)));
+        r::enableVertexAttribArray(2);
+
+        if (modelLoc >= 0) r::uniformMatrix4fv(modelLoc, 1, &identity[0][0]);
+        if (usePartModelsLoc >= 0) r::uniform1i(usePartModelsLoc, 0);
+        if (useInstanceLoc >= 0) r::uniform1i(useInstanceLoc, 0);
+        if (useColorLoc >= 0) r::uniform1i(useColorLoc, 1);
+        if (colorLoc >= 0)
+            r::uniform4f(colorLoc, color.r, color.g, color.b, color.a);
+        if (texLoc >= 0) r::uniform1i(texLoc, 0);
+        if (tintLoc >= 0) r::uniform3f(tintLoc, 1.0f, 1.0f, 1.0f);
+        if (holeCountLoc >= 0) r::uniform1i(holeCountLoc, 0);
+        if (outlinePass) {
+            r::enable(r::Capability::CullFace);
+            r::cullFace(r::CullFaceMode::Front);
+        } else {
+            r::disable(r::Capability::CullFace);
+        }
+        for (const Mesh::Batch& batch : mesh.batches) {
+            r::bindTexture(r::TextureTarget::Texture2D,
+                           batch.texture ? batch.texture
+                                         : gTextures.get("default"));
+            r::drawArrays(r::Primitive::Triangles,
+                          static_cast<std::int32_t>(batch.first),
+                          static_cast<std::int32_t>(batch.count));
+        }
+        drew = true;
+    }
+    if (drew && useColorLoc >= 0) r::uniform1i(useColorLoc, 0);
+    return drew;
 }
 
 void uploadBodyPartMesh(const Mesh& mesh)

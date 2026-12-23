@@ -238,3 +238,17 @@ Read-only daily review 2026-12-21 01:30 UTC: C: free 5,510,598,656 bytes (5.13 G
 ### 2026-12-21T05:40:05.380Z — payload-luau-full
 
 Payload Luau build-request-4ef9b867d449 (attempt game-dll-20261221T053335300121Z-6fc44b) failed pre-compile at 05:33Z with disk_low: 314 MB free, need 2048 MB after auto-prune (total 11.9s, compiled 0). prune-builds.py --dry-run --objects reported 0.00 GB reclaimable because it keeps current object identity and newest 2 log dates/generations. Manual safe cleanup removed 52 obsolete .dev/hotswap-rollback DLL backups (kept newest 2 generation-1441-before-1442 and generation-1440-before-1441), restoring C: free from ~0.23 GB to 9.99 GB. Retry build-request-5f1addd79309 queued. Auto-prune does not cover .dev/hotswap-rollback, which held 16.5 GB of historical rollback copies; acceptance gap remains.
+
+## Review (evidence)
+
+### 2026-12-22T01:30:15.803Z — daily-review-20261222
+
+Reviewer: daily-review-20261222
+
+Daily read-only review 2026-12-22 01:29 UTC: C: free 4,203,937,792 bytes (3.92 GiB), down from 5,510,598,656 bytes in the prior review. Previous ENOSPC daemon failure remains relevant. Cause of this interval's 1.22 GiB loss unknown; no cleanup performed. Attribute growth and preserve active run/build artifacts before cleanup.
+
+## Agent suggestion
+
+### 2026-12-22T23:09:54.160Z — rpg-creative-cont
+
+2026-12-22 continuation: DLL build request build-request-af1cfdd66728 attempt game-dll-20261222T224753259243Z-15e341 failed in 0.574s with disk_low: 1014 MB free, need 2048 MB after auto-prune (C: 0 bytes free). Manual prune of .dev/hotswap-rollback older 49 of 51 DLL copies freed ~18 GB (kept newest two: generation-1505-before-1506.dll, generation-1502-before-1503.dll); retry request build-request-0c81ecbf0132 queued. Recommendation: rollback copies should retain only the newest 1-2 per generation or obey a size cap, and auto-prune should include .dev/hotswap-rollback.

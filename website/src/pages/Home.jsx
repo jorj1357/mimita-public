@@ -14,6 +14,7 @@ import ChaosSway from "../components/ChaosSway"
 import RainbowTrail from "../components/RainbowTrail"
 import BounceBall from "../components/BounceBall"
 import DelayedRender from "../components/DelayedRender"
+import RandomWebGameLink from "../components/RandomWebGameLink"
 
 export default function Home() {
   return (
@@ -176,6 +177,7 @@ export default function Home() {
       </main>
 
       <div style={{ borderTop: "2px solid rgba(255,255,255,0.1)", margin: "0 auto", maxWidth: "500px", paddingTop: "2rem" }} />
+      <RandomWebGameLink />
       <NewsletterBox />
       <FeedbackBox pageName="home" />
 

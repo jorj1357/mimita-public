@@ -81,6 +81,9 @@ glm::quat solveHipCorrection(const Player& player, int legIndex,
 float renderRootOffsetZ(const Player& player);
 bool groundingReady(const Player& player);
 float rigRestGapM(const Player& player);
+// R-ANIM-LUA-02: scripted planted-foot stepping owns the body height offset
+// so a rigid leg can reach its ground target at the current stance width.
+void setScriptRenderRootOffset(Player& player, float offsetZ);
 
 void forget(const Player* player);
 void clear();

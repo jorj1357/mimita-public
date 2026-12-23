@@ -1,4 +1,5 @@
 #include "debug/debug-visuals.h"
+#include "debug/entity-visibility.h"
 #include "game/gl-resource-bridge-module.h"
 
 #include <cstdio>
@@ -55,6 +56,7 @@ static void flushTriBuffer(const Camera& camera,
     }
 
     MIMITA_GL_CLEAR_STAGE("flushTriBuffer");
+    r::pushState();
     if (depthTest)
         r::enable(r::Capability::DepthTest);
     else
@@ -93,7 +95,7 @@ static void flushTriBuffer(const Camera& camera,
                   static_cast<std::int32_t>(verts.size()));
     diagRenderCountEffectDraw();
 
-    r::depthMask(true);
+    r::popState();
     verts.clear();
 }
 
@@ -104,7 +106,10 @@ void flushDebugTris(const Camera& camera)
 
 void flushOverlayTris(const Camera& camera)
 {
-    flushTriBuffer(camera, gOverlayTriVerts, gOverlayVao, gOverlayVbo, false);
+    // Gizmo fills are depth-tested in normal viewing and become always-on-top
+    // only in explicit X-ray mode. Push/pop state inside flushTriBuffer.
+    flushTriBuffer(camera, gOverlayTriVerts, gOverlayVao, gOverlayVbo,
+                   !EntityVisibility::overlayXray());
 }
 
 void flushSolidTris(const Camera& camera)

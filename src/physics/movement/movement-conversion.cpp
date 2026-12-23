@@ -17,6 +17,7 @@
 #include "config/size-scaling-config.h"
 #include "network/server.h"
 #include "network/simulation-constants.h"
+#include "motion/motion-policy.h"
 
 namespace {
 
@@ -314,7 +315,10 @@ MovementConfig applyRuntimeMovementTuning(MovementConfig config)
 
 MovementConfig makeCurrentRuntimeMovementConfig()
 {
-    return applyRuntimeMovementTuning(MovementJsonConfig::instance().config());
+    MovementConfig config =
+        applyRuntimeMovementTuning(MovementJsonConfig::instance().config());
+    LuauMotionPolicy::applyMovementOverlay(config);
+    return config;
 }
 
 MovementServerConversionSupport currentServerMovementConversionSupport()

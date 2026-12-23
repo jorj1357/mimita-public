@@ -1,0 +1,43 @@
+{
+  "comment_purpose": "Local entity-visibility overlay presentation. Alpha affects debug overlays only, never authored object material opacity.",
+  "comment_units": "Distances are metres. Gizmo screen_px and pick_px are framebuffer pixels. Overlay alpha is clamped to 0..1.",
+  "version": 1,
+  "master_default": false,
+  "overlay_xray": false,
+  "categories": {
+    "actor_capsules": {
+      "enabled": true,
+      "depth_occlusion": true,
+      "selected": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" },
+      "other": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" }
+    },
+    "weapon_hitboxes": {
+      "enabled": true,
+      "depth_occlusion": true,
+      "selected": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" },
+      "other": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" }
+    },
+    "npc_positions": {
+      "enabled": true,
+      "depth_occlusion": true,
+      "selected": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" },
+      "other": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" }
+    },
+    "map_objects": {
+      "enabled": true,
+      "depth_occlusion": true,
+      "selected": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" },
+      "other": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" }
+    }
+  },
+  "gizmos": {
+    "map_transform": {
+      "scale_mode": "screen",
+      "screen_px": 96.0,
+      "world_size_m": 1.0,
+      "pick_px": 16.0,
+      "min_world_m": 0.05,
+      "max_world_m": 16.0
+    }
+  }
+}

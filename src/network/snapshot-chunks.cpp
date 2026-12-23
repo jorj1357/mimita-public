@@ -172,6 +172,9 @@ CompactEntityData compactEntityFromSnapshot(const SnapshotEntity& entity)
     out.vipColorB = entity.vipColorB;
     out.vipFlags = entity.vipFlags;
     out.vipStyleEpoch = entity.vipStyleEpoch;
+    // R-ANIM-EDITOR-CLIP-01: reserved wire slot carries the NPC map preset
+    // index (255 = none) without changing the 187-byte compact entity layout.
+    out.vipReserved = entity.vipReserved;
     out.godballPosX = quantizeGodballPos(entity.godballX);
     out.godballPosY = quantizeGodballPos(entity.godballY);
     out.godballPosZ = quantizeGodballPos(entity.godballZ);
@@ -232,6 +235,9 @@ SnapshotEntity snapshotEntityFromCompact(const CompactEntityData& entity)
     out.vipColorB = entity.vipColorB;
     out.vipFlags = entity.vipFlags;
     out.vipStyleEpoch = entity.vipStyleEpoch;
+    // R-ANIM-EDITOR-CLIP-01: reserved wire slot carries the NPC map preset
+    // index (255 = none) without changing the 187-byte compact entity layout.
+    out.vipReserved = entity.vipReserved;
     out.godballX = dequantizeGodballPos(entity.godballPosX);
     out.godballY = dequantizeGodballPos(entity.godballPosY);
     out.godballZ = dequantizeGodballPos(entity.godballPosZ);

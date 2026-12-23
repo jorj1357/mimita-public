@@ -20,6 +20,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -98,6 +99,7 @@ struct ScreenshotRequestState {
     bool pending = false;
     long long requestedTick = -1;
     std::string name = "capture";
+    std::string explicitPath;
 };
 
 ScreenshotRequestState gScreenshotRequest;
@@ -126,6 +128,76 @@ void requestScreenshotAtTick(long long tick, const std::string& name) {
     gScreenshotRequest.pending = true;
     gScreenshotRequest.requestedTick = tick;
     gScreenshotRequest.name = sanitizeScreenshotName(name);
+    gScreenshotRequest.explicitPath.clear();
+}
+
+bool requestScreenshotToPath(const std::string& relativePath,
+                             const std::string& name) {
+    const std::filesystem::path relative(relativePath);
+    auto lowerExtension = relative.extension().string();
+    for (char& c : lowerExtension)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
+        (lowerExtension != ".png" && lowerExtension != ".bmp")) {
+        return false;
+    }
+    for (const auto& part : relative) {
+        if (part == "..") return false;
+    }
+    if (relative.generic_string().rfind("logs/", 0) != 0) return false;
+    gScreenshotRequest.pending = true;
+    gScreenshotRequest.requestedTick = -1;
+    gScreenshotRequest.name = sanitizeScreenshotName(name);
+    gScreenshotRequest.explicitPath = relative.generic_string();
+    return true;
+}
+
+static bool writeScreenshotBmp24(const std::filesystem::path& path,
+                                 int width, int height,
+                                 const std::vector<unsigned char>& rgb,
+                                 std::string& error) {
+    // rgb is bottom-up already (readPixels origin is bottom-left).
+    const int rowBytes = width * 3;
+    const int stride = (rowBytes + 3) & ~3;
+    std::vector<unsigned char> bgr(static_cast<size_t>(stride) * height, 0);
+    for (int row = 0; row < height; ++row) {
+        const unsigned char* src = rgb.data() + static_cast<size_t>(row) * rowBytes;
+        unsigned char* dst = bgr.data() + static_cast<size_t>(row) * stride;
+        for (int x = 0; x < width; ++x) {
+            dst[x * 3 + 0] = src[x * 3 + 2];
+            dst[x * 3 + 1] = src[x * 3 + 1];
+            dst[x * 3 + 2] = src[x * 3 + 0];
+        }
+    }
+    const std::uint32_t pixelBytes = static_cast<std::uint32_t>(bgr.size());
+    const std::uint32_t fileSize = 54u + pixelBytes;
+    std::vector<unsigned char> header(54, 0);
+    header[0] = 'B'; header[1] = 'M';
+    std::memcpy(header.data() + 2, &fileSize, 4);
+    const std::uint32_t offset = 54u;
+    std::memcpy(header.data() + 10, &offset, 4);
+    const std::uint32_t dibSize = 40u;
+    std::memcpy(header.data() + 14, &dibSize, 4);
+    const std::int32_t w = width, h = height;
+    std::memcpy(header.data() + 18, &w, 4);
+    std::memcpy(header.data() + 22, &h, 4);
+    const std::uint16_t planes = 1, bits = 24;
+    std::memcpy(header.data() + 26, &planes, 2);
+    std::memcpy(header.data() + 28, &bits, 2);
+    std::memcpy(header.data() + 34, &pixelBytes, 4);
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out.is_open()) {
+        error = "could not open screenshot output";
+        return false;
+    }
+    out.write(reinterpret_cast<const char*>(header.data()), 54);
+    out.write(reinterpret_cast<const char*>(bgr.data()),
+              static_cast<std::streamsize>(bgr.size()));
+    if (!out.good()) {
+        error = "could not write screenshot output";
+        return false;
+    }
+    return true;
 }
 
 void capturePendingScreenshotAtRender() {
@@ -175,16 +247,21 @@ void capturePendingScreenshotAtRender() {
     std::filesystem::create_directories(screenshotDir, dirError);
 
     const std::string stem = std::to_string(capturedTick) + "-" + name;
-    const std::filesystem::path pngPath = screenshotDir / (stem + ".png");
+    std::filesystem::path pngPath = screenshotDir / (stem + ".png");
+    if (!gScreenshotRequest.explicitPath.empty()) {
+        pngPath = std::filesystem::path(gScreenshotRequest.explicitPath);
+    }
     const std::filesystem::path sidecarPath =
-        screenshotDir / (stem + ".json");
+        pngPath.parent_path() / (pngPath.stem().string() + ".json");
+    std::error_code explicitError;
+    std::filesystem::create_directories(pngPath.parent_path(), explicitError);
 
     std::string result = "failed";
     std::string error;
     std::string sha256;
     std::int64_t nonBlack = 0;
     std::int64_t totalPixels = 0;
-    if (dirError) {
+    if (dirError || explicitError) {
         error = "could not create screenshots directory";
     } else if (width <= 0 || height <= 0) {
         error = "viewport is empty";
@@ -194,25 +271,37 @@ void capturePendingScreenshotAtRender() {
         r::bindFramebuffer(r::FramebufferTarget::Read, 0);
         r::readPixels(0, 0, width, height, r::PixelFormat::RGB,
                       r::PixelType::UnsignedByte, pixels.data());
-        std::vector<unsigned char> pngPixels(pixels.size());
-        const size_t rowBytes = static_cast<size_t>(width) * 3u;
-        for (int row = 0; row < height; ++row) {
-            std::copy_n(pixels.data() + static_cast<size_t>(row) * rowBytes,
-                        rowBytes,
-                        pngPixels.data() +
-                            static_cast<size_t>(height - 1 - row) * rowBytes);
-        }
         for (size_t i = 0; i + 2 < pixels.size(); i += 3) {
             if (pixels[i] || pixels[i + 1] || pixels[i + 2])
                 ++nonBlack;
         }
         totalPixels = static_cast<std::int64_t>(width) * height;
-        if (!stbi_write_png(pngPath.string().c_str(), width, height, 3,
-                            pngPixels.data(), width * 3)) {
-            error = "stbi_write_png failed";
+        std::string extension = pngPath.extension().string();
+        for (char& c : extension)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (extension == ".bmp") {
+            if (!writeScreenshotBmp24(pngPath, width, height, pixels, error)) {
+                // error already set
+            } else {
+                sha256 = MimitaWorldProject::sha256File(pngPath.string(), &error);
+                result = missed ? "missed" : "captured";
+            }
         } else {
-            sha256 = MimitaWorldProject::sha256File(pngPath.string(), &error);
-            result = missed ? "missed" : "captured";
+            std::vector<unsigned char> pngPixels(pixels.size());
+            const size_t rowBytes = static_cast<size_t>(width) * 3u;
+            for (int row = 0; row < height; ++row) {
+                std::copy_n(pixels.data() + static_cast<size_t>(row) * rowBytes,
+                            rowBytes,
+                            pngPixels.data() +
+                                static_cast<size_t>(height - 1 - row) * rowBytes);
+            }
+            if (!stbi_write_png(pngPath.string().c_str(), width, height, 3,
+                                pngPixels.data(), width * 3)) {
+                error = "stbi_write_png failed";
+            } else {
+                sha256 = MimitaWorldProject::sha256File(pngPath.string(), &error);
+                result = missed ? "missed" : "captured";
+            }
         }
     }
 
@@ -248,6 +337,7 @@ void capturePendingScreenshotAtRender() {
                     {"health", player.currentHp},
                     {"seated_vehicle_id", player.seatedVehicleId}}},
         {"png", pngPath.string()},
+        {"image", pngPath.string()},
         {"png_sha256", sha256},
         {"journal_path", journalPath}};
     std::ofstream sidecarFile(sidecarPath, std::ios::binary | std::ios::trunc);

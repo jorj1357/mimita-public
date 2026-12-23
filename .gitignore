@@ -111,6 +111,9 @@ config/maps/editor-autosaves/
 
 # ── Editor ───────────────────────────────────────────────────────────────────
 .vscode/
+!website/.vscode/
+website/.vscode/*
+!website/.vscode/tasks.json
 .idea/
 *.swp
 *.swo

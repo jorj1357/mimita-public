@@ -1872,6 +1872,13 @@ are in the linked record; no new runtime acceptance is claimed.
   run, a stationary template NPC logs `anim.override.loaded`, `anim.override.applied`
   and `anim.npc.ticklocked` for the authored idle clip both before and after
   fresh-process reopen. Context: `issue-565902eed8a7`; slice 6 proof scenario.
+- 2026-12-22 remote replication update (`R-ANIM-EDITOR-CLIP-01` in
+  `docs/specs/animations/animations.md`): the live NPC snapshot carries the
+  map preset index (`255` = none) in the compact entity reserved byte; clients
+  resolve the preset's assigned animation through the already-synced map
+  config and apply it as the remote NPC's idle clip from its avatar animation
+  set. This keeps one template/preset owner and one animation sampler; proof
+  requires two clients rendering the same assigned clip on the same NPC.
 
 ## Object insertion and continuous simulation decision (2026-12-20)
 
@@ -1910,6 +1917,18 @@ for required evidence and remaining work.
   `map-editor.transform.committed`, `map-editor.camera.focus`.
 - Bad events: unknown child type, duplicate id, missing parent, parent cycle;
   each returns a structured reason and changes no record.
+- 2026-12-22 Slice 7 update (issue `issue-1fde7fee00b1`): right-click on empty
+  Object Explorer list space opens the world-root context menu
+  (`map-editor.context_menu` subject `world`) with a root Add Object list
+  (`Create`: Block, Spawn Point, Monster Zone); row right-clicks retain
+  child-menu behavior. Reparent/unparent rebase `local_position` so the
+  child's world position is preserved and emit
+  `map-editor.object.reparented`; delete/context-remove cascade attachment
+  descendants and dependent ropes in one undo transaction; auto IDs use
+  `MapConfigRegistry::uniqueId` across blocks, entities, vehicles, sites,
+  routes, ropes, attachments, groups, chunks, zones, presets and
+  interactions. Nested folders/models/actors/triggers, copy/paste of child
+  trees, and object-bound Script runtime execution remain open.
 
 ### R-MAP-EDITOR-SIM-01 Play/Pause and authoritative pause gate
 
@@ -1989,3 +2008,286 @@ Decision log (2026-12-21, context `ctx-6f974a1a9025`, issue
 `issue-1dda9a0f7b11`). Expose live actors in the existing editor as read-only
 objects. This keeps runtime lifetimes separate from saved map data. The user
 requested selectable actors and expandable information.
+
+### R-MAP-EDITOR-STARTER-01 — Minimal blank creation defaults (2026-12-22)
+
+New blank world-project creations start with one textured 50 x 50 x 1 authored
+floor block (top surface at z=1), one editable spawn point at approximately
+`(0, 0, 10)`, and no hidden mode actor zone. New-project defaults must not
+change existing projects or mode templates; inherited base-map spawns remain
+subject to the shared spawn selection owner.
+
+Good evidence: `world-project.created` plus map JSON showing the single starter
+floor, material, and single spawn; playtest/respawn uses the authored spawn.
+Bad evidence: hidden `monster_zone` in a blank creation or inherited mode spawn
+selected before the authored spawn. Visual proof: floor texture and spawn
+marker visible, and Play Test arrives at the authored spawn. Decision log:
+user request in issue `issue-0c4715a0004c`; starter JSON owner is
+`src/mapeditor/map-editor-projects.cpp::starterMapJson`.
+
+### R-MAP-EDITOR-AUTHORED-ACTOR-01 — Authored actor placement vs live actors (2026-12-22)
+
+Map authors may place durable authored actor records in `map.json` under
+`authored_actors` (`id`, `name`, `preset_id`, `behavior_profile`, `avatar`,
+`position`, `yaw`, `enabled`). Authored actors are separate from read-only live
+actors (`EditorObjectKind::Actor`): they persist in project drafts/versions,
+support selection, rename, position/yaw edits, delete/undo, outliner rows, and
+root Add Object `Actor` creation. They never store runtime health, pose,
+inventory, live actor IDs, or transient preview data. IDs come from
+`MapConfigRegistry::uniqueId`.
+
+The selected authored actor's inspector cycles its reusable map-local
+`preset_id` (default plus enabled `NpcPreset` ids), optional
+`behavior_profile` (validated against `BehaviorProfileRegistry`), `avatar`
+(validated against `AvatarSystem::listAvatars`), and persisted `enabled` state,
+and edits its name/position/yaw through the shared property panel. Invalid
+references are rejected and emit no change; a valid change pushes undo, marks
+the map dirty, and records before/after plus resolved preset role, movement,
+appearance, and animation for evidence. Empty fields mean inherit from the
+preset/role/default at runtime rather than writing another preset copy.
+
+Good events: `map-editor.actor.authored.added`, `map-editor.actor.field.changed`
+(with `field`, `before`, `after`, `preset_role`, `enabled`, `revision`),
+`map-editor.entity.transform.applied` for position/yaw, `map-editor.object.spawned`
+(for other children), `map-editor.object.deleted` kind `authored_actor`, and
+save/reopen preserving `authored_actors`. Bad events: live actor selection
+becoming writable map data, runtime IDs written into authored records, an
+authored actor substituting a second preset store, or an unknown
+preset/behavior/avatar id being stored. Decision log (2026-12-22, issue
+`issue-848a5ba01470` / `issue-1dda9a0f7b11`): reuse `NpcPreset`,
+`BehaviorProfileRegistry`, `AvatarSystem`, and existing avatar/body owners; keep
+runtime binding and preview body separate. Chosen option: store only references
+and a small override set, validate against each owner, and record resolved
+preset fields in the event instead of duplicating preset data in the actor.
+Falsifiable check: cycle preset/behavior/avatar/enabled and edit yaw on a
+pinned run, save/reload, and verify the same `authored_actors` values plus
+events; an invalid id must fail without changing map revision.
+
+**In-world authored actor preview (2026-12-22).** While the Map Editor is
+active and one enabled authored actor is selected, the editor renders that
+actor's body at its persisted position/yaw through the shared
+`MenuAvatarPreview` player, `AvatarSystem::applyAvatarToPlayer`, and
+`renderNetworkPlayer` path. The preview avatar resolves in this order:
+`AuthoredActor.avatar`, then the referenced `NpcPreset.appearance`, then the
+current session avatar. Applying an avatar through `AvatarSystem` includes its
+authored cosmetics; the preview does not persist runtime health, animation
+state, or live IDs into `map.json`, and it yields to the Animation Editor when
+that editor owns the preview player for an in-world animation preview. A
+throttled `map-editor.actor.preview.rendered` event records actor_id, preset_id,
+resolved avatar, cosmetic_count, position, and `source=map_editor_preview`; an
+unloadable avatar emits `map-editor.actor.preview.failed` and does not mutate
+the saved actor record. Bad events: preview renders a different avatar than the
+resolved reference, or the preview creates a new runtime NPC/actor ID.
+
+**Play Test authored actor binding (2026-12-22).** On the first authoritative
+server tick of a creator Play Test/map session, each enabled `authored_actors`
+record spawns exactly one server NPC at its saved position/yaw through the
+shared `NpcSystem::spawnNpc` → `finalizeServerNpcSpawn` → `admitServerNpc`
+lifecycle. Authored actors use a reserved high actor-ID namespace
+(`0x40000000+`) rather than mode-roster IDs, so a later mode round-reset
+cannot replace the authored identity, avatar, or behavior with a default
+goblin/roster NPC. The spawn resolves `preset_id` against map `npc_presets` and the
+existing `MatchRoleRegistry`/`BehaviorProfileRegistry`; `authored_actor.avatar`
+and `behavior_profile` override the preset values, and empty fields inherit the
+preset/role/default. The runtime NPC is bound to the map preset id/revision via
+`MimitaNpcTemplate` where a preset exists; no authored health, pose, inventory,
+or live actor ID is written back to `map.json`. Disabled records are skipped
+with one `map-editor.actor.playtest.skipped` event (`reason=disabled`), and a
+successful spawn emits `map-editor.actor.playtest.spawned` with actor_id,
+npc_id, preset_id, role_id, avatar, behavior_profile, position, team, and
+`source=playtest`, followed by the shared `server.npc.admitted` evidence. The
+spawn map resets on server map/restart boundaries so repeated ticks cannot
+duplicate an actor. Bad events: duplicate runtime NPCs for one authored actor,
+a disabled record spawning, a mode roster overwriting the authored avatar/
+preset identity after the shared finalize boundary, or `map.json` gaining
+runtime IDs.
+
+Falsifiable check: on a pinned Play Test run, selecting an actor whose preset
+appearance has cosmetics emits `map-editor.actor.preview.rendered` with the
+resolved avatar and `cosmetic_count > 0`; leaving the record's `avatar` empty
+and changing only its preset changes the preview avatar/cosmetic count; a
+saved/reloaded `authored_actors` record spawns on Play Test with
+`map-editor.actor.playtest.spawned` once and appears in server NPC snapshots at
+its authored position with the authored avatar/preset; a disabled record emits
+the skip event and no NPC. Remaining slice work: per-actor cosmetic hierarchy
+overrides and rig editing beyond the avatar-owned cosmetic list.
+
+### Continuation 2026-12-22 — property animation, view presets, cycling, script attachments
+
+- **General property animation (`R-MAP-EDITOR-PROPERTY-ANIM-01`).** A
+  `PropertyTrack` attachment (`type=PropertyTrack`, parent object kind/id,
+  `value` = canonical `MimitaCreative::PropertyTrack` JSON) binds a typed
+  property track to an authored block/entity/authored actor. `mapeditor
+  prop_track <position|rotation|scale|opacity> <target_id>` creates the track;
+  `mapeditor prop_key <track_id> <time_us> <value...> [interp]` inserts a
+  keyframe through the shared `insertPropertyKeyframe` owner. `MapEditor::tick`
+  evaluates all tracks at the fixed 60 Hz simulation tick and applies values to
+  the same map-config object fields (`map-editor.property.track.created`,
+  `map-editor.property.keyframe`, rate-limited `map-editor.property.applied`).
+  Bad/unsupported tracks emit `map-editor.property.rejected` and change
+  nothing. Open gap: the applied value currently overwrites the live map field,
+  so saving mid-animation can bake the sampled value; a non-destructive runtime
+  overlay/base-value split remains open.
+- **View presets and X-ray.** `mapeditor view <front|back|left|right|top|
+  bottom|iso>` aligns the editor camera and emits `map-editor.view.changed`
+  (`preset`, `yaw`, `pitch`, `front`, `projection=perspective`,
+  `grid_visible`). `mapeditor xray <0|1>` toggles the shared overlay X-ray and
+  emits `overlay.xray.changed`. Orthographic projection remains open.
+- **Repeated-click selection cycling.** `MapEditor::pickAllAtCursor` reuses the
+  single pick path with a minimum-distance cursor; clicking the same cursor
+  point again cycles nearest-to-farthest overlapping objects, selects the next
+  object, and emits `map-editor.pick.cycled`. Normal first click still selects
+  the nearest object.
+- **Executable Script attachments.** A `MapAttachment` with `type=Script` and
+  inline Luau in `value` is appended to the active world project's script
+  document list (`attach_<id>`) and runs through the existing Luau runtime on
+  server/client according to its script header. `map-editor.script.attachment.
+  loaded` records attachment id, parent kind/id, script id, context, and source
+  hash. Object-bound callbacks/events remain the existing Luau API surface.
+- **Rig joints.** `rig_editor_select` accepts any named skeleton node base name,
+  not only the five canonical sockets; saved socket JSON entries are applied to
+  arbitrary nodes on load and restored by `rig_editor_reset`.
+
+### R-MAP-EDITOR-SESSION-01 — Hot-reload editor session continuity (2026-12-22)
+
+A whole-game generation swap must preserve the active Map Editor authoring
+session rather than resetting it. The durable session lives in the resident
+host object store: `StateObjectId::MapEditor` contains active state, selection,
+clipboard, undo/redo, camera speed/flyover, overlay flags, animation draft and
+durable project-explorer expansion; `StateObjectId::MapConfigRegistry` contains
+the authored map document including unsaved draft and revisions. Camera remains
+the resident `Camera` object and project identity recovers from the resident
+active map path. A generation whose expected schema/layout does not match the
+resident object rejects that object (`map-editor.session.rejected`) and falls
+back to a fresh local editor rather than misreading memory. Restored selections
+are revalidated against the resident map/world and stale references emit
+`map-editor.session.selection-pruned`. Registry preview pointers are rebound to
+the resident animation/procedural/weapon draft after attach.
+
+Good evidence: `game.generation.activated` followed by
+`map-editor.session.attached` in the new generation journal with the same
+active/freeze/selection/undo/explorer counts, no reset of authored map draft or
+animation draft, and continued editing/saving on the same PID. Bad evidence:
+`map-editor.session.created` replacing an active session on a normal swap, a
+stale selection still driving transforms, a layout mismatch read as valid, or
+a failed build/import leaving the working editor document replaced. Decision
+log (2026-12-22, issue `issue-d73c3dfb4d78`): reuse the existing host resident
+object capability instead of inventing a file-backed editor snapshot; bump
+`mResidentSchema` whenever the resident MapEditor layout or nested resident
+state type changes. Runtime proof must show a real same-PID generation swap
+retaining session state; compile/link alone is not proof.
+
+### Continuation 2026-12-23 — authored/animated property separation, orthographic view, project GUI, effect zones, child tree paste
+
+- **Property track authored-vs-animated overlay (`R-MAP-EDITOR-PROPERTY-ANIM-01`).**
+  When a `PropertyTrack` first evaluates on a target property, the map editor
+  captures the authored base value (`map-editor.property.authored.captured`).
+  Track evaluation writes the sampled value to the live map object only, while
+  `map-editor.property.applied` carries both `value` (runtime preview) and
+  `authored_value` with `overlay=true`. All map serialization paths (editor
+  save, autosave, world-project create/save/fork/version snapshot) temporarily
+  restore authored base values and emit
+  `map-editor.property.serialized_authored`; the live overlay is then
+  re-applied without dirtying the saved revision. Removing a track releases its
+  authored value. Bad evidence: saved `map.json` or a project version contains
+  a sampled animation value instead of the authored base.
+- **Orthographic editor projection.** `mapeditor ortho <0|1> [half_height_m]`
+  switches the shared `Camera::getProj` between perspective and orthographic
+  projection through the low-fanout `camera-projection.h` owner and emits
+  `map-editor.projection.changed` plus `projection=orthographic|perspective` on
+  `map-editor.view.changed`. Bad evidence: changing projection alters gameplay
+  FOV/camera authority outside the local editor camera.
+- **Persistent project GUI objects.** `Frame`, `Label`, `Button`, and
+  `ScreenGui` map attachments authored in the Explorer (`gui_add` or
+  `child_add`) render through the shared Luau app UI host as a persistent
+  project layer; `map-editor.gui.rendered` reports the rendered attachment ids
+  once per set. `map-editor.gui.button.clicked` records a real pointer click.
+  Optional Luau `mimita.object.on_click(fn)` (`object.on_click` capability,
+  client/editor contexts) receives `{id, event="click"}` and emits
+  `luau.object.click`. Bad evidence: authored GUI disappears after save/reopen
+  or a click mutates gameplay/profile authority.
+- **Cosmetic effect zones.** A `CosmeticEffect` map attachment stores bounded
+  JSON `{x,y,z,radius,label,color,lifetime,cooldown_ms,max_triggers,enabled}`.
+  The client runtime spawns one presentation effect through the existing
+  `EffectPartSystem` owner when the local actor enters the radius and emits
+  `creative.effect.zone.triggered`; it re-arms only after leaving and respects
+  cooldown/max triggers. Bad evidence: per-frame unbounded spawns, server
+  authority/damage mutation, or effects that outlive their authored lifetime.
+- **Hierarchy copy/paste and multi-line script values.** `mapeditor child_copy
+  <parentId>` captures a bounded attachment subtree; `child_paste <parentId>`
+  recreates it with fresh ids and remapped parent links
+  (`map-editor.object.copied`/`pasted`). `child_set_value` and `child_add`
+  decode `\n`/`\t` escapes so multi-line Luau Script attachments (with
+  `-- @context`/`-- @capabilities` headers) can be authored from commands and
+  persist through save/reopen; `map-editor.object.value.changed` records the
+  byte/line count. Bad evidence: pasted children point at old parent ids,
+  duplicate ids, or script headers lost on save.
+
+### Continuation 2026-12-23 (second) — extended property targets, synchronous collision parity, selection fade, world-space GUI, effect presets
+
+- **Extended property tracks (`R-MAP-EDITOR-PROPERTY-ANIM-01`):** `prop_track`
+  accepts blocks, map entities, authored actors, vehicles, GLB object
+  overrides, chunk parts (`<chunkId>/<partId>`), and attachments (including
+  persistent GUI objects). Supported properties are `position`, `rotation`,
+  `scale` (where the target owns a size/scale) and `opacity` (blocks, chunk
+  parts, attachments). Overlay reads/writes reuse the same authored-base
+  capture and serialization restore path.
+- **Property editor controls:** `mapeditor prop_list [target_id]`,
+  `prop_info <track_id>`, `prop_delete <track_id>`,
+  `prop_key_delete <track_id> <time_us>`,
+  `prop_key_move <track_id> <from_us> <to_us> [interp]` and
+  `prop_key_interp <track_id> <time_us> <interp>` edit tracks/keyframes through
+  the shared `MimitaCreative::PropertyTrack` primitives and emit
+  `map-editor.property.track.list/info/deleted` and
+  `map-editor.property.keyframe.deleted/moved/interp`. The properties inspector
+  shows `ANIM <property> authored=<json> live=<json>` and emits bounded
+  `map-editor.property.inspector.capture` while an overlay is active.
+- **Synchronous live geometry/collision parity:** when a property track changes
+  `position`, `rotation`, or `scale`, the authored render geometry and
+  collision mesh are rebuilt in the same fixed tick (`rebuildGeometry`) and
+  `map-editor.property.collision.synced` records target/property/value, tick,
+  `render_revision`, `collision_triangles`, and `synchronous:true`. Opacity-only
+  changes refresh render geometry only (`rebuildAuthoredRenderGeometry`).
+  Bad evidence: `collision_probe` sees the old solid at the live position after
+  `map-editor.property.applied`, or a second property change is throttled out.
+- **Per-object selection fade:** the Map Editor block, vehicle, entity, GLB,
+  attachment-marker, rope, and transform-gizmo overlays resolve through
+  `EntityVisibility::applyFade(MapObjects, selected, distance, color)` so the
+  existing `selected`/`other` fade groups and `entity_visibility.fade.sample`
+  events cover per-object selection overlays, not only remote actor/entity
+  markers.
+- **World-space persistent GUI:** `gui_world <id> <x> <y> <z>
+  [max_distance_m]` marks a persistent project `Frame`/`Label`/`Button` as
+  `space:"world"` with an authored `world_pos`; `gui_screen <id>` returns it
+  to screen space (`map-editor.gui.space.changed`). The shared `LuauAppUi`
+  host projects the world anchor through `DebugVis::projectToScreen` each
+  render, culls behind-camera/beyond-distance labels, converts to design space,
+  and emits changed-projection `map-editor.gui.world.rendered` samples.
+- **Object callbacks (`object.on_click`, `object.on_hover`):** clicks and
+  hover enter/leave dispatch to Luau callbacks for persistent map-authored
+  `Button`, `Frame` (panel), and `Label` objects. Click events remain
+  `luau.object.click` (with `map-editor.gui.button.clicked` or
+  `map-editor.gui.object.clicked`); hover transitions emit
+  `luau.object.hover` with event `hover`/`leave` and
+  `map-editor.gui.hover`. Callbacks have no gameplay/profile authority.
+- **Reusable cosmetic effect presets (`R-CREATIVE-EFFECT-PRESET-01`):**
+  `spark_burst`, `heal_glow`, `ring_pulse`, and `confetti_pop` are one
+  presentation-only preset owner (`effects/cosmetic-effect-presets`) used by
+  both map `CosmeticEffect` attachments (`preset` key) and Luau
+  `mimita.effect.spawn({preset=...})`. Each spawns a bounded composite through
+  the existing `EffectPartSystem` pool and emits
+  `creative.effect.preset.spawned` (`source=map_attachment|luau`, `spawned`,
+  lifetime, position) plus the existing `luau.effect.spawn` or
+  `creative.effect.zone.triggered` event; unknown presets emit
+  `creative.effect.preset.rejected` and spawn nothing. Bad evidence:
+  unbounded per-frame composites, an unknown preset spawning, or preset state
+  changing gameplay authority.
+
+## Animation editor implementation notes (2026-12-22)
+
+The animation editor part target list includes both simulated
+`physicalBody.parts` and render-only `physicalBody.extraParts`; runtime already
+animates both through the same clip overlay. Clip asset creation/duplication,
+timeline key editing, arbitrary rig authoring, and general property animation
+remain tracked as separate slices in the RPG creative authoring plan and are
+not claimed complete by exposing extra parts.

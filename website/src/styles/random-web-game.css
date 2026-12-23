@@ -1,0 +1,19 @@
+.randomWebGameLink {
+  display: flex;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.randomWebGameLink a {
+  color: #fff;
+  border: 1px solid #777;
+  border-radius: 6px;
+  padding: .55rem 1rem;
+  text-decoration: none;
+}
+
+.randomWebGameLink a:hover,
+.randomWebGameLink a:focus-visible {
+  border-color: #d8ff53;
+  color: #d8ff53;
+}

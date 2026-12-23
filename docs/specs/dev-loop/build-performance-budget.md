@@ -128,7 +128,7 @@ This contract applies to the cold executable worker in `build.py` and the hot
 game module worker in `devscripts/game_build_worker.py`.
 
 ```text
-ram_jobs = max(1, floor((available_ram_mb - 1536) / 768))
+ram_jobs = max(1, floor((available_ram_mb - 1536) / 256))
 cpu_jobs = max(1, logical_cores - 1)
 capacity = min(ram_jobs, cpu_jobs, 10, requested_jobs_if_set)
 ```
@@ -333,6 +333,8 @@ caches; do not disturb the shared published generation.
   compiler jobs.
 
 ### Decision log
+
+- 2026-12-22 - User requested a 256 MB per-job estimate for a trial. Keep the 1536 MB reserve and ten-job ceiling. Check live capacity, available RAM and paging during the next build; revert if memory pressure harms build time.
 
 - 2026-12-10 — Measure before changing compiler/profile defaults. The immediate
   wins are: one build train per N agents, a RAM floor + job cap, splitting the
