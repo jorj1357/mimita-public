@@ -350,6 +350,8 @@ void registerMapEditorCommands()
                         {"authored", env.present},
                         {"skybox_enabled", env.skyboxEnabled},
                         {"skybox_folder", env.skyboxFolder},
+                        {"skybox_rotation_speed", env.skyboxRotationSpeed},
+                        {"skybox_rainbow_speed", env.skyboxRainbowSpeed},
                         {"skybox_scale", {env.skyboxScaleX, env.skyboxScaleY}},
                         {"skybox_offset", {env.skyboxOffsetX, env.skyboxOffsetY}},
                         {"fog_enabled", env.fogEnabled},

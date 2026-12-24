@@ -40,3 +40,21 @@ Source reference: `chat-mimita-outro-default-20261223`
 ### 2026-12-24T01:31:53.914Z — mimita-outro-default
 
 Follow-up integrated the requested per-song multiplier. It defaults to 1, uses 0.5 for half volume, is saved on the song entry and project, and applies in preview/export graphs. The regular render prompt now uses assets/video/mimitaoutrov1.webm on Enter, allows a custom dropped file, and accepts skip. These follow-up changes have not been re-tested.
+
+## User context
+
+### 2026-12-24T01:48:30.645Z — mimita-outro-default
+
+<!-- user-context:ctx-c0320ad7de60 -->
+Context: `ctx-c0320ad7de60`
+Source reference: `chat-export-reveal-20261223`
+
+```text
+when done, auto open in file explorer witht he file selected in a new file ecplorer window
+```
+
+## Agent suggestion
+
+### 2026-12-24T01:49:09.947Z — mimita-outro-default
+
+Added automatic reveal for marker-editor exports. After FFmpeg returns success, a new Windows Explorer window opens with the MP4 selected. The current failure path does not invoke Explorer. The edited Python file passed py_compile. I did not launch an Explorer window as a test.

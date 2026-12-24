@@ -40,11 +40,11 @@
     "map_transform": {
       "depth_occlusion": false,
       "scale_mode": "screen",
-      "screen_px": 96.0,
+      "screen_px": 256.0,
       "world_size_m": 1.0,
       "pick_px": 16.0,
       "min_world_m": 0.05,
-      "max_world_m": 16.0
+      "max_world_m": 256.0
     }
   }
 }

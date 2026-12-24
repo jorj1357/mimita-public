@@ -817,7 +817,7 @@ struct DownloadState {
     DWORD downloadedBytes;
 };
 
-bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resumeAt = 0)
+bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resumeAt = 0, bool updateUi = true)
 {
     // Local-file support (used by --local-zip and --release-json test overrides).
     if (url.compare(0, 7, "file://") == 0 ||
@@ -868,7 +868,7 @@ bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resum
         DWORD totalRead = resumeAt;
         char tmp[65536]; DWORD rd = 0;
         do {
-            pumpMessages();
+            if (updateUi) pumpMessages();
             if (!WinHttpReadData(r, tmp, sizeof(tmp), &rd)) break;
             if (rd > 0) {
                 DWORD wr = 0;
@@ -876,7 +876,7 @@ bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resum
                 totalRead += rd;
                 int pct = (int)(totalRead * 85 / contentLen);
                 if (pct > 85) pct = 85;
-                setProgress(pct);
+                if (updateUi) setProgress(pct);
             }
         } while (rd > 0);
     }
@@ -919,7 +919,7 @@ bool sha256File(const std::string& path, std::string& hex)
 
 // Native extraction using miniz (public-domain inflate). No PowerShell, no
 // cmd.exe — plain file I/O that antivirus treats as ordinary behavior.
-bool extractZipFileWithProgress(const std::string& zipPath, const std::string& destDir)
+bool extractZipFileWithProgress(const std::string& zipPath, const std::string& destDir, bool updateUi = true)
 {
     CreateDirectoryA(destDir.c_str(), nullptr);
 
@@ -991,9 +991,11 @@ bool extractZipFileWithProgress(const std::string& zipPath, const std::string& d
         if (pct > 100) pct = 100;
         std::string fname = name;
         if (fname.size() > 65) fname = "..." + fname.substr(fname.size() - 62);
-        setProgress(pct);
-        setStatusText(("Extracting: " + fname).c_str());
-        pumpMessages();
+        if (updateUi) {
+            setProgress(pct);
+            setStatusText(("Extracting: " + fname).c_str());
+            pumpMessages();
+        }
     }
 
     mz_zip_reader_end(&zip);

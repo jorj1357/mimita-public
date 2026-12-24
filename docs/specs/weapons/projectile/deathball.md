@@ -49,10 +49,41 @@ geometry. It is not an exploding rocket.
 
 ## Presentation
 
-- Starts at RGB 0,255,255 (cyan) with alpha 1.0.
-- Fades to RGB 10,10,0 with alpha 0.0 over its lifetime.
-- Fade is driven by projectile age and is visible locally and for remote
-  network projectiles.
+- Every Deathball projectile is rendered as a textured 3D sphere, not a flat
+  debug-volume fill or the weapon's launcher model. The sphere uses the
+  `assets/textureshq/colorful2.png` surface texture tinted by its friendly or
+  enemy color. Its textured surface is visible from both outside and inside.
+- A projectile is friendly when its owner is on the local player's team. When
+  the match roster does not provide both teams, the local player's own
+  projectile is friendly and another player's projectile is hostile.
+- Friendly spheres are blue (`0.20, 0.55, 1.00`); hostile spheres are red
+  (`1.00, 0.20, 0.16`). The sphere opacity is `0.5` for its full lifetime.
+- The same classification, tint, texture, and opacity apply to locally
+  predicted and remotely replicated projectiles.
+
+### R-DEATHBALL-PRESENTATION-TEAM-01 - Team-colored translucent sphere
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | Deathball local and network projectile presentation | Deathball spec; `src/network/multiplayer-projectiles.cpp`, `src/combat/projectile-render.cpp` | - | 2026-12-24 |
+
+Render each Deathball as a textured sphere using the owner identity and the
+local match roster to resolve friendly versus hostile. Friendly is blue,
+hostile is red, and the textured surface is double-sided and translucent at
+0.5 opacity. Owner-relative classification is the fallback when the local
+roster cannot resolve both teams. Do not fade the sphere by projectile age.
+
+Numbers: `projectileVisualFriendlyR`, `projectileVisualFriendlyG`,
+`projectileVisualFriendlyB`, `projectileVisualEnemyR`,
+`projectileVisualEnemyG`, `projectileVisualEnemyB`, and
+`projectileFillAlpha` (`config/weapons/deathball/config.json`).
+
+Good events: `deathball.presentation.resolve` with projectile ID, owner ID,
+local team, owner team, resolved relation, texture path, and opacity.
+Bad events: `deathball.presentation.resolve` with missing owner identity,
+missing texture, incorrect relation/tint, or opacity other than 0.5.
+Falsifier: a same-team projectile is red, an enemy projectile is blue, a
+textureless sphere is drawn, or a sphere has opacity other than 0.5.
 
 ## Scale: configured radius is not world-size proof
 
@@ -83,12 +114,30 @@ the authoritative server.
 
 Runtime evidence must show 999-round clip behavior, 1.0 second fire delay,
 1.0 second reload, slower travel, wall pass-through with faster lifetime decay,
-edge/center damage, outward knockback, and the cyan-to-dark fade. Measure the
-visual and collision scale before tuning it. Build success alone is not
-acceptance.
+edge/center damage, outward knockback, and the friendly/enemy textured sphere
+presentation defined by R-DEATHBALL-PRESENTATION-TEAM-01. Measure the visual and
+collision scale before tuning it. Build success alone is not acceptance.
 
 
 ## Decision log
+
+### 2026-12-23 — Use team identity for translucent Deathball spheres
+
+Decision: Replace the cyan age fade and flat debug sphere with a double-sided
+textured sphere at 0.5 opacity. Resolve blue friendly and red hostile tint from
+the owner and local match roster, with owner-relative fallback when team data
+is unavailable.
+
+Rationale: the user requested distinct friendly/enemy colors, a textured 3D
+sphere visible from inside and outside, and 0.5 alpha (issue
+`issue-8e70cf883b42`, context `ctx-76a6bc71e3ba`). Existing Deathball sphere
+rendering bypasses textures and its config fades cyan to dark, so the current
+contract cannot produce the requested appearance.
+
+Falsifiable check: a pinned team-match run emits the presentation resolution
+event for one friendly and one hostile projectile with their corresponding
+blue/red tint, the Deathball texture path, and opacity 0.5; framebuffer review
+confirms both sides of the textured sphere are visible.
 
 ### 2026-12-06 — Keep Deathball projectile cost as an independent target
 

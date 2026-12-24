@@ -12,25 +12,45 @@ export default function Friends() {
     const [loading, setLoading] = useState(true)
     const [tab, setTab] = useState("friends")
 
+    const [error, setError] = useState("")
+
     useEffect(() => {
-        Promise.all([
-            apiRequest("/api/friends"),
-            apiRequest("/api/friends/requests"),
-            apiRequest("/api/friends/sent")
-        ])
-            .then(([f, r, s]) => {
+        let active = true
+        async function refresh() {
+            if (document.hidden) return
+            try {
+                const [f, r, s] = await Promise.all([
+                    apiRequest("/api/friends"),
+                    apiRequest("/api/friends/requests"),
+                    apiRequest("/api/friends/sent")
+                ])
+                if (!active) return
                 if (f?.success) setFriends(f.friends || [])
                 if (r?.success) setRequests(r.requests || [])
                 if (s?.success) setSent(s.sent || [])
-            })
-            .catch(() => {})
-            .finally(() => setLoading(false))
+                setError("")
+            } catch {
+                if (active) setError("Could not refresh friends. Please try again.")
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+        refresh()
+        const timer = window.setInterval(refresh, 60000)
+        document.addEventListener("visibilitychange", refresh)
+        return () => {
+            active = false
+            window.clearInterval(timer)
+            document.removeEventListener("visibilitychange", refresh)
+        }
     }, [])
 
     async function handleAccept(friendshipId) {
         try {
             await apiRequest(`/api/friends/accept/${friendshipId}`, { method: "POST" })
             setRequests(prev => prev.filter(r => r.id !== friendshipId))
+            const result = await apiRequest("/api/friends")
+            if (result?.success) setFriends(result.friends || [])
         } catch {}
     }
 
@@ -70,6 +90,7 @@ export default function Friends() {
                     </button>
                 </div>
 
+                {error && <p role="status">{error}</p>}
                 {loading ? (
                     <p>Loading...</p>
                 ) : tab === "friends" ? (
@@ -79,13 +100,16 @@ export default function Friends() {
                         <div className="friendsList">
                             {friends.map(friend => (
                                 <div key={friend.id} className="friendCard">
-                                    <Link to={`/u/${friend.username}`} className="friendAvatar">
+                                    <Link to={`/users/${friend.username}`} className="friendAvatar">
                                         <Avatar user={friend} size="md" />
                                     </Link>
                                     <div className="friendInfo">
-                                        <Link to={`/u/${friend.username}`}>
+                                        <Link to={`/users/${friend.username}`}>
                                             <Username user={friend} size="md" />
                                         </Link>
+                                        <div className="friendActivity">
+                                            {friend.website_active ? "● Active on website" : "○ Offline"}
+                                        </div>
                                         <div className="friendStats">
                                             <span>{formatNumber(friend.lifetime_player_kills)} kills</span>
                                             <span>{formatNumber(friend.lifetime_deaths)} deaths</span>
@@ -106,11 +130,11 @@ export default function Friends() {
                         <div className="friendsList">
                             {requests.map(req => (
                                 <div key={req.id} className="friendCard">
-                                    <Link to={`/u/${req.username}`} className="friendAvatar">
+                                    <Link to={`/users/${req.username}`} className="friendAvatar">
                                         <Avatar user={req} size="md" />
                                     </Link>
                                     <div className="friendInfo">
-                                        <Link to={`/u/${req.username}`}>
+                                        <Link to={`/users/${req.username}`}>
                                             <Username user={req} size="md" />
                                         </Link>
                                     </div>
@@ -133,11 +157,11 @@ export default function Friends() {
                         <div className="friendsList">
                             {sent.map(s => (
                                 <div key={s.id} className="friendCard">
-                                    <Link to={`/u/${s.username}`} className="friendAvatar">
+                                    <Link to={`/users/${s.username}`} className="friendAvatar">
                                         <Avatar user={s} size="md" />
                                     </Link>
                                     <div className="friendInfo">
-                                        <Link to={`/u/${s.username}`}>
+                                        <Link to={`/users/${s.username}`}>
                                             <Username user={s} size="md" />
                                         </Link>
                                     </div>

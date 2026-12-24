@@ -563,3 +563,21 @@ Result: blocked
 Build: build-request-2309a1214fee generation=0
 Run: 
 Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-24T17:35:13.659Z — codex-update-social
+
+Source: build (build-request-8ae0ba26814a:requested)
+Hypothesis: Compile and validate automatic verified launcher staging
+Result: unknown
+Files: launcher/main.cpp, launcher/updater_stage1.h
+Build: build-request-8ae0ba26814a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-24T17:38:25.548Z — codex-update-social
+
+Context ctx-fb98e9902e37 requests automatic verified staging with visible status and safe restart. Local source now stages asynchronously and throttles checks to 15 minutes plus jitter. Publisher includes a verified launcher asset in signed manifests. Production trust is empty; dev-loop control is unreachable, so new launcher build and Windows proof remain pending. Existing production rollout remains unauthorized.

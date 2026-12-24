@@ -1,3 +1,4 @@
+// R-ENVIRONMENT-AUTHORING-PROOF-01: bind project-owned skybox settings.
 #include "render/environment-runtime.h"
 
 #include <algorithm>
@@ -63,7 +64,7 @@ void EnvironmentRuntime::update(float dt)
         sWasPresent = false;
         if (mOverrideApplied) {
             gSkybox.clearOverride();
-            gSkybox.setAuthoredUV(false, 1, 1, 0, 0);
+            gSkybox.setAuthoredSettings(false, 0, 0, 1, 1, 0, 0);
             LightingConfig::instance().clearAuthoredOverride();
             mOverrideApplied = false;
             mAppliedHash = 0;
@@ -139,8 +140,10 @@ void EnvironmentRuntime::update(float dt)
 
     // Skybox: authored folder/enable wins; a missing folder falls back to the
     // shipped config and reports once.
-    gSkybox.setAuthoredUV(true, env.skyboxScaleX, env.skyboxScaleY,
-                           env.skyboxOffsetX, env.skyboxOffsetY);
+    gSkybox.setAuthoredSettings(true, env.skyboxRotationSpeed,
+                                 env.skyboxRainbowSpeed, env.skyboxScaleX,
+                                 env.skyboxScaleY, env.skyboxOffsetX,
+                                 env.skyboxOffsetY);
     bool skyboxOk = true;
     if (!env.skyboxEnabled) {
         gSkybox.setFolderOverride(env.skyboxFolder, false);
@@ -186,6 +189,8 @@ void EnvironmentRuntime::update(float dt)
                 {"session_clock", session},
                 {"skybox_enabled", env.skyboxEnabled},
                 {"skybox_folder", env.skyboxFolder},
+                {"skybox_rotation_speed", env.skyboxRotationSpeed},
+                {"skybox_rainbow_speed", env.skyboxRainbowSpeed},
                 {"skybox_scale", {env.skyboxScaleX, env.skyboxScaleY}},
                 {"skybox_offset", {env.skyboxOffsetX, env.skyboxOffsetY}},
                 {"skybox_applied", skyboxOk},

@@ -4,6 +4,7 @@
 // 08 31 2026, 17 24
 /* purpose
 * Owns client-side network projectile prediction, adoption, correction, and rendering.
+* R-DEATHBALL-PRESENTATION-TEAM-01 resolves Deathball projectile tint from owner/team identity.
 * Steps rocket and grenade projectiles through the shared projectile physics kernel.
 * Processes authoritative projectile spawn, state, explosion, despawn, and attack results.
 * Does NOT validate projectile hits, damage, ammo, cooldowns, death, or server authority.
@@ -12,6 +13,7 @@
 */
 
 #include "network/multiplayer-context.h"
+#include "network/community-match-client.h"
 #include "network/simulation-constants.h"
 #include "config/networking-config.h"
 #include "config/weapon-tracers-config.h"
@@ -36,6 +38,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <chrono>
+#include <unordered_set>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
@@ -76,6 +79,7 @@ struct ClientSmokeVolume {
 };
 
 static std::vector<ClientSmokeVolume> gSmokeVolumes;
+static std::unordered_set<uint32_t> gDeathballPresentationLogged;
 
 struct ClientFireVolume {
     glm::vec3 position{0.0f};
@@ -2797,6 +2801,43 @@ void mpRenderNetworkProjectiles(const MultiplayerContext& ctx, const Camera& cam
         ProjectileVisualConfig cfg = projectileVisualConfig(projectile);
         const WeaponDefinition* fadeDef =
             projectileDefinition(projectile.weaponDefNetworkId, projectile.weaponType);
+        if (fadeDef && fadeDef->id == "deathball") {
+            auto& match = CommunityMatchClient::instance();
+            const uint8_t localTeam = match.localTeam(ctx.localPlayerId);
+            const uint8_t ownerTeam = match.teamForActor(projectile.ownerPlayerId);
+            const bool teamsKnown = localTeam != 0xFF && ownerTeam != 0xFF;
+            const bool friendly = teamsKnown
+                ? ownerTeam == localTeam
+                : projectile.ownerPlayerId != 0 &&
+                    projectile.ownerPlayerId == ctx.localPlayerId;
+            const char* relation = friendly ? "friendly" : "hostile";
+            cfg.fillColor = friendly
+                ? glm::vec3(cp(fadeDef, "projectileVisualFriendlyR", 0.20f),
+                            cp(fadeDef, "projectileVisualFriendlyG", 0.55f),
+                            cp(fadeDef, "projectileVisualFriendlyB", 1.0f))
+                : glm::vec3(cp(fadeDef, "projectileVisualEnemyR", 1.0f),
+                            cp(fadeDef, "projectileVisualEnemyG", 0.20f),
+                            cp(fadeDef, "projectileVisualEnemyB", 0.16f));
+            cfg.fillAlpha = cp(fadeDef, "projectileFillAlpha", 0.5f);
+            cfg.glowEnabled = false;
+            cfg.outlineEnabled = false;
+            if (gDeathballPresentationLogged.insert(projectile.projectileId).second) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Rendering, StructuredLevel::Important,
+                    "deathball.presentation.resolve",
+                    std::to_string(projectile.projectileId), relation,
+                    ctx.latestServerTick,
+                    nlohmann::json{{"projectile_id", projectile.projectileId},
+                        {"owner_id", projectile.ownerPlayerId},
+                        {"local_team", localTeam}, {"owner_team", ownerTeam},
+                        {"teams_known", teamsKnown}, {"relation", relation},
+                        {"tint_rgb", {cfg.fillColor.r, cfg.fillColor.g,
+                                       cfg.fillColor.b}},
+                        {"texture_path", cfg.texturePath},
+                        {"opacity", cfg.fillAlpha},
+                        {"surface", "double_sided_textured_sphere"}});
+            }
+        }
         if (fadeDef && cp(fadeDef, "projectileFadeEnabled", 0.0f) > 0.0f &&
             projectile.lifetime > 0.001f) {
             const float t = std::clamp(projectile.age / projectile.lifetime, 0.0f, 1.0f);

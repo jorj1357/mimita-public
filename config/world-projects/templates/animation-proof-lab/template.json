@@ -1,0 +1,24 @@
+{
+  "template_id": "animation-proof-lab",
+  "version": 1,
+  "title": "Animation Proof Lab",
+  "description": "A guided, creator-confirmed sequence for proving in-game GUI, rig, animation, weapon, hit-volume, sound, actor, and Luau movement authoring.",
+  "map": "scene.json",
+  "scripts": [
+    {
+      "script_id": "goal-board",
+      "path": "scripts/main.luau",
+      "kind": "world",
+      "context": "server",
+      "api_version": "1",
+      "capabilities": [
+        "interaction.add",
+        "interaction.on_activate",
+        "log.warn",
+        "project.file_read",
+        "project.file_write",
+        "ui.announce"
+      ]
+    }
+  ]
+}

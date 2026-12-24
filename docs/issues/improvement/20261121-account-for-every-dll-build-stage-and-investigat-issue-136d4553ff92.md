@@ -10635,3 +10635,15 @@ User asks how to improve build speed and consistency autonomously alongside feat
 Proposed workflow: on ordinary builds collect the slowest TUs, stage time, dependency fan-out and cache reasons. When a recurring bottleneck appears, record a candidate with baseline attempt IDs and expected benefit. Select one small change, e.g. move private implementation out of a high-churn header or split a slow TU. Use existing coordination/build train and root dev-loop; avoid duplicate builds, respect active resource budgets, and measure the next comparable build. Record correctness and before/after evidence. Keep or revert based on measured benefit; escalate architecture/ABI changes for review.
 
 For hot reload, first establish the current whole-game DLL contract and actual live reload coverage. Pimpl can reduce compilation fan-out; it does not itself make code reloadable. Verify one compatible implementation-only edit through the existing loader, preserving state and checking generation identity. Broader native module boundaries or per-file DLLs require a separate architecture decision. Track progress on request-to-live latency and compiled object count, plus failed/stale reloads. This is a proposal, no change to shared build authority or ABI is approved by this note.
+
+## Agent suggestion
+
+### 2026-12-24T04:33:59.240Z — skybox-project-settings
+
+Observed build-resource blocker during issue-acfbf8bbf281. At the dev-loop status sample, active run=20261224_013036, source_changed / published_stale, game-build status failed generation=1548 with detail disk_low: 930 MB free, need 2048 MB after auto-prune. A later direct C: drive sample showed 261,689,344 bytes free (about 249.5 MiB). No compiler was started by this task. CPU count, process CPU/memory roles, and longer sample duration were unavailable because CIM/process queries were denied; treat those as unknown. This blocks the required build and live proof for the skybox change. Artifacts: C:\mimita-v9\logs\2026-12-24\20261224_013036\dev-loop\events.jsonl. The active client PID 34784 belongs to the existing dev-loop process set and remains untouched.
+
+## Agent suggestion
+
+### 2026-12-24T04:37:12.547Z — skybox-project-settings
+
+Correction to my earlier resource note: my approved request is build-request-b7ff2b19d109 / game-dll-20261224T043416688469Z-1314da. Its attempt started 2026-12-24T04:34:17.119Z and failed preflight 52 ms later with disk_low: 247 MB free, need 2048 MB after auto-prune. No compile/link occurred. Postmortem .dev/build-timings/game-dll-20261224T043416688469Z-1314da.json captured 2 host samples at 1 s interval, mean/peak CPU 75%, minimum available memory 2110.4 MB; per-process CPU attribution and matched baseline were unavailable. The earlier status sample (930 MB free) was another agent's attempt, game-dll-20261224T041802484665Z-6554ae, and should not be attributed to this task. The attempt blocks skybox runtime proof; no process or files were cleaned.

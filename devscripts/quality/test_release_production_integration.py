@@ -418,10 +418,12 @@ class ReleaseServiceAndDevLoopBuildTests(unittest.TestCase):
         sender = MockDiscordSender()
         updates = []
         config = self.config()
+        launcher = self.root / "MimitaLauncher.exe"
+        launcher.write_bytes(b"MZ-test-launcher")
+        launcher_result = {"success": True, "artifact": str(launcher), "sha256": sha256_file(launcher)}
         status = release_build.publish_release_build(
             repo=self.repo, descriptor=descriptor, build_result=build_result,
-            launcher_result={"success": True, "artifact": "MimitaLauncher.exe",
-                             "sha256": "launcher-sha", "build_request": descriptor["request_id"]},
+            launcher_result=launcher_result,
             config=config, now="2026-12-21T05:00:00.000Z",
             coord_update=lambda rid, status, **fields: updates.append((rid, status, fields)),
             github_client=fake, discord_sender=sender,
@@ -431,6 +433,12 @@ class ReleaseServiceAndDevLoopBuildTests(unittest.TestCase):
         release = next(iter(fake.releases.values()))
         self.assertFalse(release["draft"]); self.assertTrue(release["prerelease"])
         self.assertEqual(release["tag_name"], f"unstable-{self.commit}")
+        launcher_asset = next(a for a in release["assets"] if a["name"] == "MimitaLauncher.exe")
+        self.assertEqual(launcher_asset["digest"], "sha256:" + launcher_result["sha256"])
+        manifest_asset = next(a for a in release["assets"] if a["name"] == "release-manifest.json")
+        manifest = json.loads(fake.download_asset_bytes(manifest_asset))
+        self.assertEqual(manifest["launcher"]["sha256"], launcher_result["sha256"])
+        self.assertTrue(verify_manifest(manifest, {"test-key": self.public}))
         self.assertEqual(len(sender.calls), 1)
         self.assertIn("<@&role-1>", sender.calls[0]["content"])
         self.assertIn(f"unstable-{self.commit}", sender.calls[0]["content"])
@@ -445,7 +453,7 @@ class ReleaseServiceAndDevLoopBuildTests(unittest.TestCase):
         updates.clear()
         second = release_build.publish_release_build(
             repo=self.repo, descriptor=descriptor, build_result=build_result,
-            launcher_result={"success": True}, config=config,
+            launcher_result=launcher_result, config=config,
             now="2026-12-21T05:01:00.000Z",
             coord_update=lambda rid, status, **fields: updates.append((rid, status, fields)),
             github_client=fake, discord_sender=sender,

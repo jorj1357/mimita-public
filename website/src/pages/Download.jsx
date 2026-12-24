@@ -9,6 +9,7 @@ const GITHUB_REPO = "jorj1357/mimita-public"
 
 export default function Download() {
   const [version, setVersion] = useState(null)
+  const [launcher, setLauncher] = useState(null)
   const [error, setError] = useState(null)
   const [downloading, setDownloading] = useState(false)
   const downloadingRef = useRef(false)
@@ -18,12 +19,21 @@ export default function Download() {
       .then((res) => res.json())
       .then((data) => setVersion(data))
       .catch(() => {})
+    const controller = new AbortController()
+    fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, { signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(release => {
+        const asset = release?.assets?.find(item => item.name === "MimitaLauncher.exe")
+        if (asset?.browser_download_url) setLauncher({ url: asset.browser_download_url, tag: release.tag_name })
+      })
+      .catch(() => {})
+    return () => controller.abort()
   }, [])
 
   const gameVersion = version?.version || ""
-  const downloadUrl = gameVersion
+  const downloadUrl = launcher?.url || (gameVersion
     ? `https://github.com/${GITHUB_REPO}/releases/download/v${gameVersion}/mimita-game-v${gameVersion}.zip`
-    : ""
+    : "")
   const fileSize = version ? (version.file_size_mb || "~1") : "~1"
 
   const doDownload = useCallback(() => {
@@ -64,7 +74,7 @@ export default function Download() {
 
         <button className="downloadButton" onClick={doDownload}
                 disabled={downloading || !downloadUrl}>
-          {downloading ? "DOWNLOADING..." : gameVersion ? `DOWNLOAD v${gameVersion}` : "LOADING..."}
+          {downloading ? "DOWNLOADING..." : launcher ? "DOWNLOAD MIMITA LAUNCHER" : gameVersion ? `DOWNLOAD v${gameVersion} ZIP` : "LOADING..."}
         </button>
 
         {error && (
@@ -74,8 +84,9 @@ export default function Download() {
         )}
 
         <p className="downloadInfo">
-          download mimita-game-v{gameVersion}.zip (about {fileSize} MB) — no installer.
-          Right-click the ZIP, choose Extract All, then run mimita.exe.
+          {launcher
+            ? `Run MimitaLauncher.exe to install ${launcher.tag} and check for updates.`
+            : `Legacy game ZIP (about ${fileSize} MB). Extract All, then run mimita.exe. Launcher unavailable for this release.`}
         </p>
 
         {version && (

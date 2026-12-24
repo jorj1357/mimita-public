@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
+#include <future>
 #include <map>
 #include <sstream>
 #include <string>
@@ -622,7 +624,7 @@ inline bool stageVerifiedBuild(const std::string& root, const FeedResult& feed, 
             if (archiveUrl && archiveUrl->type == Json::String) remoteUrl = archiveUrl->string;
         }
         if (remoteUrl.empty()) { if (error) *error = "archive asset not found for feed"; return false; }
-        if (!downloadFileTo(remoteUrl, tempArchive, 0)) { if (error) *error = "archive download failed"; return false; }
+        if (!downloadFileTo(remoteUrl, tempArchive, 0, false)) { if (error) *error = "archive download failed"; return false; }
         archivePath = tempArchive;
     }
     if (!g_noVerify) {
@@ -635,7 +637,7 @@ inline bool stageVerifiedBuild(const std::string& root, const FeedResult& feed, 
     }
     std::string stageDir = root + "\\versions\\staging-" + buildId;
     deleteDirectory(stageDir);
-    if (!extractZipFileWithProgress(archivePath, stageDir)) { deleteDirectory(stageDir); if (error) *error = "archive extraction failed"; return false; }
+    if (!extractZipFileWithProgress(archivePath, stageDir, false)) { deleteDirectory(stageDir); if (error) *error = "archive extraction failed"; return false; }
     if (!verifyStagedInventory(stageDir, manifest, error)) { deleteDirectory(stageDir); if (archivePath == tempArchive) DeleteFileA(tempArchive.c_str()); return false; }
     outStageDir = stageDir;
     outArchivePath = archivePath;
@@ -814,6 +816,36 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
     std::string stagedBuildId, stagedStageDir;
     bool stagedReady = false;
     bool exitRequested = false;
+    Json stagedManifest;
+    struct StageResult {
+        bool success = false;
+        std::string directory, archive, error;
+    };
+    std::future<StageResult> staging;
+    std::string stagingBuildId;
+    Json stagingManifest;
+    auto beginStage = [&](const FeedResult& feed) {
+        if (staging.valid() || stagedReady) return;
+        stagingBuildId = feed.manifest.str("build_id");
+        stagingManifest = feed.manifest;
+        std::string status = "Downloading and verifying update";
+        const Json* notes = feed.manifest.get("notes");
+        if (notes && notes->isArray() && !notes->array.empty() &&
+            notes->array.front().type == Json::String) {
+            status += ": " + notes->array.front().string;
+        }
+        writeUpdateState(root, "staging", stagingBuildId, channel, status);
+        appendEvent(root, "distribution.update.accepted", "{\"build_id\":" + jsonEscape(stagingBuildId) + ",\"automatic\":true}");
+        staging = std::async(std::launch::async, [root, feed]() {
+            StageResult result;
+            try {
+                result.success = stageVerifiedBuild(root, feed, result.directory, result.archive, &result.error);
+            } catch (const std::exception& error) {
+                result.error = error.what();
+            }
+            return result;
+        });
+    };
 
     auto launchChild = [&](std::string& outToken) -> HANDLE {
         clearFile(readyPath);
@@ -841,7 +873,9 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
         return 2;
     }
     ULONGLONG deadline = GetTickCount64() + (ULONGLONG)std::max(1000, options.startupTimeoutMs);
-    ULONGLONG lastCheck = 0;
+    ULONGLONG nextCheck = 0;
+    // Check once after startup, then at most once per 15 minutes with per-process jitter.
+    const ULONGLONG checkInterval = 15ULL * 60 * 1000 + GetCurrentProcessId() % 60000;
     while (proc) {
         DWORD wait = WaitForSingleObject(proc, 100);
         bool alive = (wait == WAIT_TIMEOUT);
@@ -863,6 +897,22 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
         }
         if (ready) {
             ULONGLONG now = GetTickCount64();
+            if (staging.valid() && staging.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+                StageResult result = staging.get();
+                if (stagingBuildId == dismissedId) {
+                    if (result.success) deleteDirectory(result.directory);
+                } else if (result.success) {
+                    stagedBuildId = stagingBuildId;
+                    stagedStageDir = result.directory;
+                    stagedManifest = stagingManifest;
+                    stagedReady = true;
+                    writeUpdateState(root, "staged", stagedBuildId, channel, "Update staged; will restart when safe");
+                    appendEvent(root, "distribution.install.staged", "{\"build_id\":" + jsonEscape(stagedBuildId) + "}");
+                } else {
+                    writeUpdateState(root, "failed", stagingBuildId, channel, result.error);
+                    appendEvent(root, "distribution.install.failed", "{\"build_id\":" + jsonEscape(stagingBuildId) + ",\"error\":" + jsonEscape(result.error) + "}");
+                }
+            }
             // Poll update command file on every tick so a game that exits right
             // after writing accept/exit/dismiss is not missed.
             Json cmd;
@@ -886,21 +936,10 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
                         writeUpdateState(root, "idle", activeBuildId, channel, "Update dismissed for this build");
                         appendEvent(root, "distribution.update.dismissed", "{\"build_id\":" + jsonEscape(buildId) + "}");
                     } else if (action == "accept" && !buildId.empty()) {
-                        writeUpdateState(root, "staging", buildId, channel, "Downloading and verifying update");
-                        appendEvent(root, "distribution.update.accepted", "{\"build_id\":" + jsonEscape(buildId) + "}");
-                        if (onlineFeed) {
+                        if (onlineFeed && !staging.valid() && !stagedReady) {
                             FeedResult feed = resolveSelectedFeed(options.feedPath, options.githubRepo, options.githubApiBase, channel, options.trust);
                             if (feed.found && feed.verified && feed.manifest.str("build_id") == buildId) {
-                                std::string stage, archive, err;
-                                if (stageVerifiedBuild(root, feed, stage, archive, &err)) {
-                                    stagedBuildId = buildId;
-                                    stagedStageDir = stage;
-                                    stagedReady = true;
-                                    writeUpdateState(root, "staged", buildId, channel, "Update staged; will restart when safe");
-                                    appendEvent(root, "distribution.install.staged", "{\"build_id\":" + jsonEscape(buildId) + "}");
-                                } else {
-                                    writeUpdateState(root, "failed", buildId, channel, err);
-                                }
+                                beginStage(feed);
                             } else {
                                 writeUpdateState(root, "failed", buildId, channel, "Verified update is no longer available");
                             }
@@ -913,8 +952,8 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
                         }
                     }
                 }
-            if (alive && now - lastCheck >= 500) {
-                lastCheck = now;
+            if (alive && now >= nextCheck && !staging.valid() && !stagedReady) {
+                nextCheck = now + checkInterval;
                 if (onlineFeed) {
                     FeedResult feed = resolveSelectedFeed(options.feedPath, options.githubRepo, options.githubApiBase, channel, options.trust);
                     if (feed.found && feed.verified) {
@@ -923,12 +962,7 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
                         std::string latestId = feed.manifest.str("build_id");
                         bool newer = latestSeq > installedSeq && latestId != activeBuildId;
                         if (newer && !(latestId == dismissedId) && !(latestId == quarantinedId)) {
-                            if (stagedReady && stagedBuildId == latestId) {
-                                writeUpdateState(root, "staged", latestId, channel, "Update staged; will restart when safe");
-                            } else {
-                                writeUpdateState(root, "available", latestId, channel, "A newer published build is available");
-                                appendEvent(root, "distribution.update.prompted", "{\"build_id\":" + jsonEscape(latestId) + "}");
-                            }
+                            beginStage(feed);
                         }
                         // Keep build-info latest_sequence available for main menu behind-count.
                         Json currentInfo;
@@ -976,12 +1010,16 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
         return 3;
     }
 
-    // If the game accepted/staged an update and exited safely, activate and relaunch.
-    if (stagedReady && exitRequested) {
-        FeedResult feed = resolveSelectedFeed(options.feedPath, options.githubRepo, options.githubApiBase, channel, options.trust);
-        if (feed.found && feed.verified && feed.manifest.str("build_id") == stagedBuildId) {
+    // A running game is never replaced. Discard unfinished staging on ordinary exit.
+    if (staging.valid()) {
+        StageResult result = staging.get();
+        if (result.success) deleteDirectory(result.directory);
+    }
+    // Use the already verified manifest so an offline restart can still activate.
+    if (stagedReady && exitRequested && stagedBuildId != dismissedId) {
+        if (stagedManifest.str("build_id") == stagedBuildId) {
             std::string err;
-            if (activateStagedBuild(root, stagedStageDir, feed.manifest, &err)) {
+            if (activateStagedBuild(root, stagedStageDir, stagedManifest, &err)) {
                 writeUpdateState(root, "activated", stagedBuildId, channel, "Activated verified update");
                 return runManagedGameFlow(options, true);
             }

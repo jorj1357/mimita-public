@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "bomb_sites": [],
+  "bomb": {
+    "plant_seconds": 3.0,
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0
+  },
+  "entities": [
+    {
+      "id": "animation_lab_spawn",
+      "name": "Animation Lab Spawn",
+      "type": "spawnpoint",
+      "position": [0, -8, 1],
+      "size": [1, 1, 1],
+      "yaw": 0,
+      "radius": 1,
+      "enabled": true,
+      "visible": true,
+      "tag": "player_spawn"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "animation_lab_floor",
+      "name": "Animation Proof Lab Floor",
+      "shape": "box",
+      "position": [0, 0, -0.25],
+      "size": [24, 24, 0.5],
+      "rotationEuler": [0, 0, 0],
+      "material": "",
+      "faces": ["", "", "", "", "", ""],
+      "face_uv_scale": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "uv_scale": [1, 1],
+      "color": [0.12, 0.14, 0.18, 1],
+      "opacity": 1,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    }
+  ]
+}

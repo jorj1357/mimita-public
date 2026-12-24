@@ -102,6 +102,7 @@ def publish_manifest_to_github(
     client,
     manifest_template: dict,
     archive_path: Path,
+    launcher_path: Path | None = None,
     signing_key: str | bytes,
     key_id: str,
     trusted_keys: dict,
@@ -131,6 +132,15 @@ def publish_manifest_to_github(
     published = False
     try:
         manifest = dict(manifest_template)
+        if launcher_path is not None:
+            launcher_path = Path(launcher_path)
+            if not launcher_path.is_file() or launcher_path.stat().st_size == 0:
+                raise PublishError("launcher artifact is missing or empty")
+            manifest["launcher"] = {
+                "asset_name": "MimitaLauncher.exe",
+                "size": launcher_path.stat().st_size,
+                "sha256": sha256_file(launcher_path),
+            }
         manifest["channel_sequence"] = sequence
         manifest["previous_build_id"] = store.latest_build_id(channel)
         manifest = sign_manifest(manifest, signing_key, key_id)
@@ -142,6 +152,9 @@ def publish_manifest_to_github(
         release_id = int(release["id"])
         archive_asset = client.upload_asset(release_id, archive_path, manifest["archive"]["asset_name"])
         client.verify_asset(archive_asset, manifest["archive"]["size"], manifest["archive"]["sha256"])
+        if launcher_path is not None:
+            launcher_asset = client.upload_asset(release_id, launcher_path, manifest["launcher"]["asset_name"])
+            client.verify_asset(launcher_asset, manifest["launcher"]["size"], manifest["launcher"]["sha256"])
         manifest_path = Path(archive_path).parent / "release-manifest.json"
         manifest_bytes_value = manifest_bytes(manifest)
         manifest_path.write_bytes(manifest_bytes_value)
@@ -170,6 +183,7 @@ def package_and_publish_built_commit(
     commit: str,
     executable: Path,
     game_dll: Path,
+    launcher_path: Path | None = None,
     identity: dict,
     event: dict,
     notes: list[str],
@@ -228,7 +242,7 @@ def package_and_publish_built_commit(
     evidence_path = work / "evidence.json"
     result = publish_manifest_to_github(
         store=store, client=github_client, manifest_template=template,
-        archive_path=Path(pkg["output"]), signing_key=signing_key, key_id=key_id,
+        archive_path=Path(pkg["output"]), launcher_path=launcher_path, signing_key=signing_key, key_id=key_id,
         trusted_keys=trusted_keys, owner_token=f"push-{commit[:12]}", now=now,
         discord_role_id=discord_role_id, evidence_path=str(evidence_path),
     )
@@ -302,6 +316,12 @@ def recover_github_publications(
             if archive_asset is None:
                 raise GitHubReleaseError(f"published GitHub release missing archive {archive_name}")
             client.verify_asset(archive_asset, manifest["archive"]["size"], manifest["archive"]["sha256"])
+            if "launcher" in manifest:
+                launcher = manifest["launcher"]
+                asset = next((a for a in assets if a.get("name") == launcher["asset_name"]), None)
+                if asset is None:
+                    raise GitHubReleaseError("published GitHub release missing launcher")
+                client.verify_asset(asset, launcher["size"], launcher["sha256"])
             if manifest["channel"] != channel or manifest["build_id"] != build_id:
                 raise GitHubReleaseError("published manifest channel/build mismatch")
             if int(manifest["channel_sequence"]) != int(row["sequence"]):

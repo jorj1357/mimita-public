@@ -11,6 +11,25 @@ import { pool } from "./db.js"
 import { authenticate } from "./session.js"
 import { createRateLimit } from "./rateLimit.js"
 
+export const FRIENDS_LIST_QUERY = `SELECT u.id, u.username, u.display_name, u.avatar_url, u.supporter_tier, u.role,
+                        f.accepted_at,
+                        COALESCE(u.last_seen_at > NOW() - INTERVAL '5 minutes', FALSE) AS website_active,
+                        gs.total_xp, gs.gold, gs.lifetime_player_kills, gs.lifetime_deaths
+                 FROM friendships f
+                 JOIN users u ON (
+                     (u.id = f.addressee_id AND f.requester_id = $1)
+                     OR (u.id = f.requester_id AND f.addressee_id = $1)
+                 )
+                 LEFT JOIN game_stats gs ON gs.user_id = u.id
+                 WHERE f.status = 'accepted'
+                   AND u.deleted_at IS NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM blocks b
+                       WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+                          OR (b.blocker_id = u.id AND b.blocked_id = $1)
+                   )
+                 ORDER BY website_active DESC, f.accepted_at DESC`
+
 function createFriendsRouter(deps = {}) {
     const {
         query = (text, params) => pool.query(text, params)
@@ -25,18 +44,7 @@ function createFriendsRouter(deps = {}) {
     router.get("/", async (req, res, next) => {
         try {
             const result = await query(
-                `SELECT u.id, u.username, u.display_name, u.avatar_url, u.supporter_tier, u.role,
-                        f.accepted_at,
-                        gs.total_xp, gs.gold, gs.lifetime_player_kills, gs.lifetime_deaths
-                 FROM friendships f
-                 JOIN users u ON (
-                     (u.id = f.addressee_id AND f.requester_id = $1)
-                     OR (u.id = f.requester_id AND f.addressee_id = $1)
-                 )
-                 LEFT JOIN game_stats gs ON gs.user_id = u.id
-                 WHERE f.status = 'accepted'
-                   AND u.deleted_at IS NULL
-                 ORDER BY f.accepted_at DESC`,
+                FRIENDS_LIST_QUERY,
                 [req.user.id]
             )
             res.json({ success: true, friends: result.rows })

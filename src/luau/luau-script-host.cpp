@@ -9743,8 +9743,8 @@ bool reloadRuntime(
     return true;
 }
 
-// R-MAP-EDITOR-SCRIPT-ATTACH-01: map-object Script attachments with inline
-// Luau source execute in the same world script runtime as project scripts.
+// R-MAP-EDITOR-SCRIPT-01: map-object Script attachments share project script
+// identity and execute in the same world script runtime as project scripts.
 void appendAttachmentScripts(
     const std::string& projectId,
     std::vector<MimitaWorldProject::WorldProjectScriptDocument>& docs)
@@ -10692,6 +10692,11 @@ namespace LuauScriptHost {
 std::vector<std::string> declaredSourceCapabilities(const std::string& source)
 {
     return parseScriptFileHeader(source).capabilities;
+}
+
+std::string declaredSourceContext(const std::string& source)
+{
+    return parseScriptFileHeader(source).context;
 }
 
 void notifyRoundPhase(const RoundPhaseContext& phase)

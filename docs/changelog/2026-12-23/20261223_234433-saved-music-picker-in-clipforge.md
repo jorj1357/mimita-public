@@ -60,3 +60,13 @@ require human review. No game DLL build was needed for these Python changes.
 - Rollback: Revert only the volume and intro/outro default additions.
 
 The earlier full test suite passed before these follow-up changes. The volume multiplier and branding prompt have not been re-tested.
+
+## Change: Reveal the successful export
+
+- Problem and evidence: The user asked for a new File Explorer window with the finished file selected when the export completes.
+- Options considered
+  1. Open only the output folder, rejected because it leaves the new file unselected.
+  2. Run Explorer with the new-window and select-file switches, chosen.
+- Why this option: It directly opens the exported MP4 and selects it on successful completion.
+- Falsifiable check: Complete an export and observe a new Explorer window with that MP4 selected. A failed export must not open Explorer.
+- Rollback: Remove the reveal call from the export success handler.

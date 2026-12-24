@@ -2318,6 +2318,27 @@ Every interactable world object is discoverable by stable identity in Object Exp
 #### R-MAP-EDITOR-PATH-01 — Stable canonical path and Copy Path
 Every addressable object has a canonical path derived from stable IDs and folder IDs, independent of display name: `world/folder:<folderId>/<kind>:<id>` with path-safe encoding; rename or folder move does not change the object's stable ID. Copy Path is available in the properties panel and object context menu and uses the host clipboard. GUI, terminal and Luau resolve the same canonical path through one resolver; ambiguous legacy raw IDs reject with `ambiguous_id`. Deleted/unknown objects reject with `object_not_found` and no mutation. Good events: `map-editor.object.path_copied` with path/kind/id; terminal/Luau `select` and `inspect` resolve the copied path to the same object. Bad events: path depends on duplicate display name, rename breaks resolution, or GUI and command resolve different objects.
 
+#### R-MAP-EDITOR-SCRIPT-01 — Editable scripts attached to world objects
+Every `Script` child under a supported authored object MUST be discoverable,
+selectable, and editable through the same in-game Luau editor as a project
+script. Double-clicking its Explorer row opens the document. The project's
+working `scripts/attach_<attachment-id>.luau` file is the single editable
+source; the attachment ID and parent relationship remain in the map document.
+Saving in the in-game editor and editing that file externally update the same
+script identity through the existing project revision and live-reload path.
+Copy Source Path exposes the absolute path to that UTF-8 file. A child Script
+uses the same declared execution context and world runtime as a service script;
+the parent object does not prevent the script from running. Adding a child
+Script MUST be available under every parent kind accepted by the child-object
+registry. Good events: `code_editor.script.document.opened` and
+`code_editor.script.document.persisted` carry the same `script_id`, path and
+source hash; `code_editor.external_change.applied` after an external save;
+`luau.script.started` for the same `script_id` and declared context. Bad events:
+editor saves only to a second source, attachment and project documents start
+duplicate VMs, an external edit is ignored, or parent kind changes execution.
+The script attachment may retain authored transform properties; whether a
+separate non-spatial script mode is needed remains an open design question.
+
 #### R-MAP-EDITOR-FOLDER-01 — Organizational folders and relationships
 Existing `object_groups` own organizational folders. Folders may be empty, contain one object, and nest inside folders via a parent folder reference. Right-click empty Explorer space → Add Object → Utilities → Folder creates a folder. Outliner supports expand/collapse, nesting, drag/drop into folders and back to root, and rejects self/descendant cycles and invalid parenting with `map-editor.folder.parent_rejected`. Organizational folder membership never changes world transforms and stays distinct from physical `MapAttachment` parenting, which continues to preserve world transforms on reparent/unparent. Good events: `map-editor.folder.created`, `map-editor.folder.moved`, `map-editor.object.reparented` only for physical parenting. Bad events: cycle accepted, folder drop changes a spatial object's world transform, or folder membership mutates physical parent references.
 
@@ -2337,6 +2358,15 @@ Implement the existing spawn manifest direction without modifying the shared GLB
 Explorer projection is cached by registry/world revision and not fully rescanned every frame/input call; visible rows are virtualized. Bounded rate-limited window summaries record enumeration, invalidation/update, selection lookup and collision attribution p50/p95/max, memory and frame impact. Budgets are set from measured baselines before optimization and verified on small (`rpg2012`) and large worlds while preserving 240 FPS rendering / 60 Hz simulation viability. Good events: revision cache hits on unchanged frames; p95 within stated budget. Bad events: per-frame full scans, per-contact allocations, or unmeasured performance claims.
 
 Decision log (2026-12-23, issue-dc2a22c7ef0a): choose existing `MapObjectGroup` for folders, `EditorObjectRef` + path resolver for identity, snapshot undo with one transaction wrapper, registry revision invalidation for Explorer, and parallel owner metadata on `CollisionMeshCache` because these preserve authoritative owners without a duplicate object database. Falsifiers are the bad events above: missing/changed identity, duplicate rows, cycle/transform loss, double undo, wrong contact owner, or disabled spawn fallback.
+
+Decision log (2026-12-23, issue-e3ffc99a9dd8): keep logical object identity in
+`R-MAP-EDITOR-PATH-01`, and expose a separate Copy Source Path for Script
+attachments so VS Code opens the same project-owned `.luau` file used by the
+in-game editor and runtime. Child scripts retain their map attachment identity
+and parent; project script storage owns source text. This avoids maintaining
+inline map JSON and a project script file as competing editable sources.
+Falsifier: saving through either editor does not produce the same source hash
+and runtime script ID.
 
 ### 2026-12-23 — Map Editor Boolean Geometry
 

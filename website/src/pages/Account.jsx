@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { useEffect, useState } from "react"
 
 import Layout from "../components/Layout"
+import { ReleasePreferences } from "../components/ReleaseNotifications"
 import Username from "../components/Username"
 import Avatar from "../components/Avatar"
 import AvatarCropModal from "../components/AvatarCropModal"
@@ -304,6 +305,7 @@ export default function Account() {
                         <p><Link className="accountVipLink" to="/vip">Manage VIP</Link></p>
                     </div>
 
+                    <ReleasePreferences />
                     <label className="authToggle">
                         <input
                             type="checkbox"

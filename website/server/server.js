@@ -58,6 +58,7 @@ import { createRateLimit } from "./rateLimit.js"
 import { createMessagesRouter } from "./messages.js"
 import { createForumRouter } from "./forum.js"
 import { createFriendsRouter } from "./friends.js"
+import { createReleaseNotificationsRouter } from "./release-notifications.js"
 import { createModerationRouter, createModerationAdminRouter } from "./moderation.js"
 import { trackJoinEvent } from "./join-tracking.js"
 import {
@@ -1201,6 +1202,7 @@ app.use("/api/vip", createVipRouter())
 app.use("/api/messages", createMessagesRouter())
 app.use("/api/forum", createForumRouter())
 app.use("/api/friends", createFriendsRouter())
+app.use("/api/release-notifications", createReleaseNotificationsRouter())
 app.use("/api/moderation", createModerationRouter())
 app.use("/api/admin/moderation", adminRateLimit, createModerationAdminRouter())
 app.use("/api", gameApiRouter)

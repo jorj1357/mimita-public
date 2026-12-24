@@ -325,3 +325,61 @@ Prove each stage in order.
 The existing editor environment scenario covers shared UV and rain settings.
 Per-face import, GUI parity and image inspection remain open under
 `issue-434565e7bf99`.
+
+### Per-world skybox motion and stretch controls
+
+The map environment also owns the existing global skybox animation settings
+currently read from `config/skybox.json`:
+
+- `skybox_rotation_speed`: global Y rotation speed, in degrees per second.
+- `skybox_rainbow_speed`: global hue shift speed, in hue cycles per second.
+- The existing `skybox_scale_x` and `skybox_scale_y` values are labelled
+  **Stretch X/Y** in the Map Editor. They are positive global face UV stretch
+  factors, matching the existing `global_scale_x` and `global_scale_y`
+  interpretation in the skybox shader. Values greater than 1 repeat the image
+  more often across the face.
+
+The Map Editor Environment > Skybox panel and `mapeditor env_set` command MUST
+edit the same fields. Edits preview through the existing `Skybox` owner and are
+saved, versioned, hashed, and replicated as part of the map's existing
+environment block. Per-face skybox animation in `config/skybox.json` remains
+available as the shipped base behavior; authored global fields override the
+matching global values only. Maps without an authored environment continue to
+use the shipped skybox configuration. Older map documents that omit these
+fields receive compatible effective defaults (rotation 1 degree/second, hue
+0.1 cycles/second, stretch X 1, stretch Y 1), preserving the existing authored
+environment behavior. Maps with no authored environment continue using the
+full shipped configuration, including its global stretch X value.
+
+Clamp rotation speed to [-360, 360] degrees/second, hue speed to [-4, 4]
+cycles/second, and each stretch factor to [0.01, 32]. Reject non-finite command
+values without changing the working revision. Include all four fields in
+environment hashing and `env.runtime.applied` diagnostics. GUI and command
+changes must update the working environment and undo history through the
+existing field-edit path.
+
+Existing owners/reuse map: `MapEnvironmentConfig` in
+`src/gamemode/map-config.h` and its serializer/parser/hash in
+`src/gamemode/map-config.cpp` own the project data; `MapEditor::environmentSetField`
+and `MapEditor::renderEnvironmentPanel` in `src/mapeditor/map-editor.cpp` own
+command validation and controls; `EnvironmentRuntime` in
+`src/render/environment-runtime.cpp` binds authored fields; and `Skybox` in
+`src/render/skybox.h`/`.cpp` owns animation and shader uniforms. No parallel
+renderer or separate world override document is introduced.
+
+Acceptance: set the fields through both the command and panel, save and reopen
+two projects with different values, verify backward-compatible defaults for a
+map without these keys, and inspect `env.runtime.applied` for the effective
+values. In a pinned live editor/playtest, inspect rotation, hue cycling, and
+stretch on screen. Runtime event values establish application but do not by
+themselves establish visible pixels.
+
+Decision log (2026-12-23, issue `issue-acfbf8bbf281`, context
+`ctx-43228c328149`): put the four global skybox controls in the existing
+per-map environment block and route UI, command, persistence, and rendering
+through their current owners. This preserves each world's appearance and
+avoids making a project depend on mutable global `config/skybox.json` values.
+Rejected a global-only editor because it would affect unrelated projects and
+would not travel with a world project. Falsifier: save/reopen or project switch
+loses or shares one of the values, or a live run's runtime event/render does not
+reflect them.

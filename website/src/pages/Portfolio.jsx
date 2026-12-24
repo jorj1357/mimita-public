@@ -208,53 +208,113 @@ function SkillDetails() {
   )
 }
 
+function ResumePrint() {
+  return (
+    <section className="resume-print" aria-label="Printable résumé">
+      <h1>Tyler Ali</h1>
+      <p>C++ Game &amp; Engine Engineer</p>
+      <p>Ypsilanti, MI · {EMAIL} · mimita.fun/jorj1357/portfolio</p>
+      <h2>Summary</h2>
+      <p>I build and debug real-time multiplayer systems in C++, with a focus on networking, physics, collisions and developer tools.</p>
+      <h2>Selected projects</h2>
+      <h3>MiMITA · Game engine and creator tools</h3>
+      <ul>
+        <li>Develop C++17 gameplay and networking systems for a server-authoritative multiplayer game.</li>
+        <li>Work on collision behavior, Luau creator APIs and live game-DLL iteration. Inspect runtime journals to verify changes.</li>
+      </ul>
+      <h3>RocketGPU · Physics recreation</h3>
+      <ul>
+        <li>Compared simulation output against recorded Rocket League replays, scoring exact position and velocity fields per tick.</li>
+        <li>The pinned D01 v5 report recorded 2,428,246 of 2,459,970 exact fields and 357 of 398 exact segments.</li>
+      </ul>
+      <h2>Technical skills</h2>
+      <p>Languages · C++, Python, Lua/Luau, JavaScript, C</p>
+      <p>Systems · Client-server networking, simulation, collision debugging, live reload</p>
+      <p>Tools · OpenGL, GLFW, Blender, Linux, SQL, Krita, FL Studio</p>
+      <h2>Links</h2>
+      <p>GitHub · github.com/jorj1357/mimita-public</p>
+    </section>
+  )
+}
+
 export default function Portfolio() {
   return (
     <main className="portfolioPage" id="top">
-      <header className="portfolio-header">
-        <Link to="/">Back to MiMITA.fun</Link>
-      </header>
-      <h1>Tyler Ali <small>· jorj1357</small></h1>
-      <p className="portfolio-lead">C++ Game &amp; Engine Engineer</p>
-      <p>I build real-time game systems, from networking and collisions to creator tools.</p>
-      <SilentVideo src={GAMEPLAY_VIDEO} poster="/portfolio-gameplay-poster.jpg" label="MiMITA gameplay" />
-      <p><a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Full video with sound (new page)</a></p>
-      <ContactMenu />
-      <hr />
-      <SkillDetails />
-      <hr />
-      <section>
-        <h2>Projects</h2>
-        <article>
-          <h3>1. MiMITA</h3>
-          <p>My main project is a multiplayer game engine and a set of tools for making worlds, games and media.</p>
-          <p><Link to="/about">About MiMITA (new page)</Link>{" · "}<a href="https://www.youtube.com/watch?v=utblLFGWnwI" target="_blank" rel="noreferrer">MiMITA trailer (new tab)</a></p>
-          <RocketProject />
-        </article>
-        <article>
-          <h3>2. jorj1357</h3>
-          <p>Music was a fun way to learn production, sharing and promotion. It helped lead me toward MiMITA.</p>
-          <Link to="/jorj1357">Music and socials (new page)</Link>
-        </article>
-        <article>
-          <h3>3. 3cage / Roblox / In Slop We Trust</h3>
-          <p>Early experiments in building games, modeling and animation.</p>
-          <Link to="/3cage">3cage socials (new page)</Link>
-        </article>
-      </section>
-      <hr />
-      <section>
-        <h2>About Tyler</h2>
-        <p>I want to give people tools to create, understand more and feel in control of what they make. I enjoy challenging projects and coordinating people and agents around a shared goal.</p>
-        <Link to="/jorj1357/portfolio/about">More about me (new page)</Link>
-      </section>
-      <hr />
-      <footer className="portfolio-footer">
-        <ContactMenu />
-        <a href="https://github.com/jorj1357/mimita-public" target="_blank" rel="noreferrer">GitHub (new tab)</a>
-        <Link to="/jorj1357">jorj1357 music (new page)</Link>
-        <a href="#top">Top ↑</a>
-      </footer>
+      <div className="portfolio-screen">
+        <header className="portfolio-header">
+          <Link to="/">MiMITA.fun</Link>
+          <nav aria-label="Portfolio navigation">
+            <a href="#projects">Projects</a>
+            <a href="#skills-title">Skills</a>
+            <a href="#contact">Contact</a>
+            <button type="button" onClick={() => window.print()}>Print résumé</button>
+          </nav>
+        </header>
+        <section className="portfolio-hero" aria-labelledby="portfolio-name">
+          <div className="portfolio-intro">
+            <p className="portfolio-eyebrow">Portfolio · jorj1357</p>
+            <h1 id="portfolio-name">Tyler Ali</h1>
+            <p className="portfolio-lead">C++ Game &amp; Engine Engineer</p>
+            <p>I build real-time multiplayer systems, physics and tools that let people create games.</p>
+            <div className="portfolio-actions">
+              <a href="#projects">Explore projects ↓</a>
+              <ContactMenu />
+            </div>
+          </div>
+          <div className="portfolio-hero-media">
+            <SilentVideo src={GAMEPLAY_VIDEO} poster="/portfolio-gameplay-poster.jpg" label="MiMITA gameplay" />
+            <a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Full gameplay with sound</a>
+          </div>
+        </section>
+        <hr />
+        <section id="projects" className="featured-projects">
+          <h2>Projects</h2>
+          <article>
+            <h3>1. MiMITA</h3>
+            <p className="project-meta">C++17 · Multiplayer · OpenGL · Luau</p>
+            <p>My main project is a multiplayer game engine and a set of tools for making worlds, games and media.</p>
+            <p><strong>My work</strong> · Engine and gameplay systems, server-authoritative networking, collision debugging and live iteration tools.</p>
+            <p><strong>Technical focus</strong> · Keep simulation authoritative while predicting local movement for responsive controls. Use runtime journals to check the path from input to result.</p>
+            <p><a href="https://github.com/jorj1357/mimita-public">View public source</a></p>
+            <p><Link to="/about">About MiMITA</Link>{" · "}<a href="https://www.youtube.com/watch?v=utblLFGWnwI">MiMITA trailer</a></p>
+            <Networking />
+            <BuildTimes />
+          </article>
+          <article>
+            <h3>2. RocketGPU</h3>
+            <p className="project-meta">Physics simulation · Replay comparison</p>
+            <p>I compared a Rocket League physics recreation against recorded replays, checking exact position and velocity fields per tick.</p>
+            <p><strong>Recorded result</strong> · 2,428,246 of 2,459,970 exact fields and 357 of 398 exact segments in the pinned D01 v5 report.</p>
+            <RocketProject />
+          </article>
+          <article>
+            <h3>3. jorj1357</h3>
+            <p>Music taught me production, sharing and promotion. It helped lead me toward MiMITA.</p>
+            <Link to="/jorj1357">Music and socials</Link>
+          </article>
+          <article>
+            <h3>4. 3cage / Roblox / In Slop We Trust</h3>
+            <p>Early experiments in building games, modeling and animation.</p>
+            <Link to="/3cage">3cage socials</Link>
+          </article>
+        </section>
+        <hr />
+        <SkillDetails />
+        <hr />
+        <section>
+          <h2>About Tyler</h2>
+          <p>I want to give people tools to create, understand more and feel in control of what they make. I enjoy challenging projects and coordinating people and agents around a shared goal.</p>
+          <Link to="/jorj1357/portfolio/about">More about me</Link>
+        </section>
+        <hr />
+        <footer className="portfolio-footer" id="contact">
+          <ContactMenu />
+          <a href="https://github.com/jorj1357/mimita-public">GitHub</a>
+          <Link to="/jorj1357">jorj1357 music</Link>
+          <a href="#top">Top ↑</a>
+        </footer>
+      </div>
+      <ResumePrint />
     </main>
   )
 }

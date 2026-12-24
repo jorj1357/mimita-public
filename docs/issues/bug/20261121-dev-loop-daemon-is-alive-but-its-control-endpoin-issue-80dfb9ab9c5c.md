@@ -206,3 +206,80 @@ Additional regression coverage added for this occurrence: python -m unittest dev
 ### 2026-12-19T22:43:49.850Z — creations-crash
 
 Observed 2026-12-19 22:41-22:43Z: build-request-cbf5a7087e98 queued with resource_pressure, no attempt ID. Dev-loop watchdog repeatedly reported authenticated health timeouts and daemon replacements. Host sample at 22:43:28Z over 2s: 12 logical CPUs, 84.2% host CPU, 2201.7 MiB available. psutil swap_memory failed with PdhAddEnglishCounterW; actual admission sampler result is not independently confirmed. Process attribution incomplete in this environment, runtime mode and frame data unavailable for sample. State .dev/state.json and .dev/dev-loop-watch.log. Investigate whether sampler failure/restarts prevent admission.
+
+## Agent suggestion
+
+### 2026-12-24T03:57:20.892Z — codex-map-script-editor
+
+New recurrence during requested batch seal (2026-12-24 03:51–03:56 UTC): python devscripts/dev-loop.py --request batch-build and --request stop both failed because the authenticated control TCP probe timed out / daemon endpoint was unreachable. dev-loop-watch.py --once verified recorded daemon PIDs 21912 then 21216 had disappeared and launched replacement PIDs, but each replacement disappeared before a subsequent control request; no batch-build was accepted and source batch generation 86 remained pending with 21 changed paths. Evidence: .dev/last-dev-loop-unresponsive.json, .dev/exit-reports/daemon-21216-20261224T035627788181Z.json, .dev/dev-loop-console.log, and watcher output in this task. This reproduces the endpoint recovery gap already tracked here; I did not bypass the root dev-loop or invoke a compiler.
+
+## User context
+
+### 2026-12-24T04:15:41.357Z — opencode
+
+<!-- user-context:ctx-407a70e02201 -->
+Context: `ctx-407a70e02201`
+Source reference: `ses_d59bcf9b1ffec6g6HoI1vqlN52:msg_2a643064b001TDzuLJLil6mCiK`
+
+```text
+#1 Run the pending MiMITA build, then investigate why it did not start automatically.
+
+Work in C:\mimita-v9 and follow its AGENTS.md build, coordination, and issue rules. I authorize sealing the pending shared batch once the dev-loop is healthy.
+
+Build context:
+- Approved request: build-request-e2c6ae600ae7
+- Pending batch: generation 86, 21 changed paths
+- Existing dev-loop endpoint issue: issue-80dfb9ab9c5c
+- Last attempt: batch-build was rejected because the authenticated control endpoint timed out. Watcher-launched daemon processes then exited before accepting requests.
+
+First:
+1. Sync coordination state and check whether any build is active or the approved request changed.
+2. Check dev-loop/watchdog/dashboard process identity and authenticated endpoint health.
+3. If the dev-loop is healthy and the batch is still pending, seal it once through the root dev-loop (`python devscripts/dev-loop.py --request batch-build`). Do not invoke a compiler or build script directly.
+4. If the build is accepted, follow the required build observer workflow. Capture build ID, generation, result, first failure if any, and the postmortem. Do not claim runtime proof from a successful build.
+5. If the seal is rejected, keep investigating the control failure through the authorized restart procedure. Preserve the pending batch and unrelated processes. Don’t bypass the dev-loop or start a competing builder.
+
+Then investigate why auto-build did not happen:
+- Explain the configured trigger mode and whether saved files are meant to auto-build or wait for an explicit batch seal.
+- Trace the failed request through the dev-loop, watchdog, daemon, and control endpoint using exact logs, timestamps, PIDs, ports, and exit reports.
+- Compare what actually happened in OpenCode/DeepSeek and ChatGPT/Luna 6 Medium, using available execution/session evidence only. Identify concrete differences in process lifetime, shell/runtime environment, daemon visibility, and control-socket behavior. Mark anything unavailable or inferred; don’t guess about model capability.
+- Update the existing issue-80dfb9ab9c5c with the recurrence evidence and a clear proposed investigation/fix plan. Don’t create a duplicate issue unless the existing issue cannot cover this failure.
+- Report separately: build result, control-path findings, why auto-build did or didn’t occur, model/runtime comparison, proposed plan, and evidence paths.
+
+Do not implement a broader dev-loop change unless the investigation shows a small, clearly scoped fix that the existing issue/spec authorizes. If a scope decision is needed, leave a concrete plan in the issue and report that blocker.
+```
+
+## Agent suggestion
+
+### 2026-12-24T04:29:28.766Z — devloop-build-investigator
+
+Recurrence + runtime comparison (2026-12-24 03:47–04:20Z), investigated by devloop-build-investigator. No duplicate issue; no dev-loop source change implemented.
+
+OBSERVED FACTS — trigger mode and root loop
+- Trigger mode is Mode 3 batch: state.json build_trigger_mode="batch"; MIMITA_BUILD_TRIGGER_MODE is unset in this shell; devscripts/dev-loop.py:1524-1530 defaults to "batch"; record_source_change (dev-loop.py:5189-5238) only sets batch_pending/batch_generation and records "Mode 3 batch pending... run --request batch-build". Saved compiler inputs therefore do NOT auto-build by design; an explicit --request batch-build seal is required (docs/specs/dev-loop/dev-loop.md "Agent build modes: 1, 2, and 3", Mode 3 batch lifecycle).
+- Healthy root stack throughout: dashboard pythonw PID 5876 (started 2026-12-22), root watchdog PID 27644 (parent 5876), daemon PID 21276 (parent 27644, created 2026-12-23T22:19:34Z; state daemon_started_utc 2026-12-23T22:19:41.604Z; control 127.0.0.1:52244; run 20261224_013036). Get-NetTCPConnection shows 127.0.0.1:52244 LISTEN owned by PID 21276. events.jsonl records dev-loop.control "health probe accepted" from PID 21276 every ~5s through 03:50–03:57 and again at 04:18:00Z.
+- build-request-e2c6ae600ae7 was created 2026-12-24T03:47:13.690Z by codex-map-script-editor for issue-e3ffc99a9dd8 (issue attempt id 2213, result unknown). Source generation 86 (21 paths) was pending; no build was active.
+
+OBSERVED FACTS — failed seal window 03:50–03:57Z
+- Codex/ChatGPT-side recovery spawned temporary watcher processes: 34340 (started 03:50:33.582Z), 35072 (03:52:40.808Z), 21736 (03:56:11.293Z), 22472 (03:56:27.765Z). .dev/dev-loop-watch.json was overwritten by these runs and still lists watcher_pid=22472, last_daemon_pid=27860, restarts=5 (while root daemon 21276 is currently healthy).
+- Watcher 34340 reported root daemon PID 21276 "disappeared" at 03:50:33.762Z and restarted old_pid=21276 -> new_pid=31592 at 03:50:44.399Z (exit report daemon-21276-20261224T035033768140Z.json). This was a false disappearance: PID 21276 stayed alive and kept answering the root watchdog's authenticated probes. Watcher 34340's client-exit evidence for PID 20776 includes identity_detail "unable to open process handle (winerror=5)", matching restricted process visibility in the Codex shell environment.
+- Replacement daemons 31592, 21912, 21216, 27860 were spawned by temporary watchers and then vanished without exit codes: daemon-31592-20261224T035240939819Z.json (reported by watcher 35072, observed 03:52:40.945Z), daemon-21912-20261224T035611321661Z.json (observed 03:56:11.316Z), daemon-21216-20261224T035622107029Z / 035627788181Z (observed 03:56:22/27Z), daemon-27860-20261224T035632247476Z / 035637957644Z (observed 03:56:32/37Z). All classify "daemon process disappeared; exit code unavailable".
+- Control probes from the Codex-launched watcher failed at TCP connect: .dev/last-dev-loop-unresponsive.json at 03:57:28.569Z records daemon_pid/lock_pid 21912, probe_phase="connect", elapsed_ms=2013.2, error="socket timeout: timed out", response_bytes=0. Watcher 35072 logged 21 dev-loop.watcher.unresponsive events with probe_phase=connect / error socket timeout (03:52:58–03:57:17Z). Watcher events for PID 27644 show 23 unresponsive + 21 recovery-blocked events for pid 21912 with probe_phase=complete / health_probe_ok=true and reason "daemon identity is ambiguous; preserved" — i.e. the live daemon's response PID did not match the replacement lock/state identity. Root watchdog preserved the stack, then at 03:57:33.636Z logged status=adopted daemon_pid=21276 reason "restored lock for responsive daemon" and 03:57:38.665Z health=healthy.
+- Source basis: dev-loop-watch.py probe_daemon_health (lines ~687-805) checks connect/auth/identity against state.json PID; _reconcile_daemon (~1292+) trusts the lock PID and starts a replacement when candidates==0/identity not verified; start_daemon (~1080-1130) uses hidden_creationflags + CREATE_NEW_PROCESS_GROUP with no breakaway from the caller's Windows job; dev-loop.py ensure_running (~10675-10740) and CLI (~12355-12390) fail closed ("live dev-loop daemon(s) found without a responsive control endpoint ... refusing to start a duplicate"; "daemon/watchdog recovery failed; no control endpoint") rather than re-probing or distinguishing sandbox socket failure.
+
+OBSERVED FACTS — successful seal and build result
+- At 04:18:02Z this OpenCode/DeepSeek session ran `python devscripts/dev-loop.py --request batch-build --json` from C:\mimita-v9. Result accepted=true, queued=true, request_id 2026-12-24T04:18:02.165Z-0be36b56. events.jsonl: dev-loop.control accepted 04:18:03.002Z ("Mode 3 sealed generation 86 (game); queued 7 changed compiler input(s)"); dev-loop.batch.sealed 04:18:02.841Z (7 net changed paths, 14 reverted paths, net delta 281.833ms); dev-loop.build.attempt-started 04:18:02.487Z attempt game-dll-20261224T041802484665Z-6554ae.
+- Build attempt FAILED in pre_worker at 04:18:04.294Z (dev-loop.game-build.failed 04:18:05.150Z): "disk_low: 930 MB free, need 2048 MB after auto-prune". No compiler/linker ran; no new game generation. Latest published remains generation 1548 (build\game\generation-1548\game-g1548.dll, published 2026-12-24T00:08:28Z). state.json status=game_build_failed, batch_pending=true, batch_generation=86. C: free at 04:26Z was ~293 MB. Postmortem is embedded in .dev/build-timings/game-dll-20261224T041802484665Z-6554ae.json (total 0.354s, mean CPU 90.79%, min free memory 2057.7 MB, why=User requested usable child Script editing and VS Code workflow); no standalone game-generation.ready.postmortem file exists for this failed attempt.
+
+RUNTIME / SESSION COMPARISON (available evidence only)
+- OpenCode/DeepSeek (this activation): opencode.db session ses_d59bcf9b1ffec6g6HoI1vqlN52 created 2026-12-24T04:15:40Z, model {"id":"deepseek-v4.1-flash","providerID":"opencode-go","variant":"high"}. Process chain: OpenCode.exe -> opencode-cli.exe serve --service PID 28568 -> opencode-pty.exe daemon PID 14212 -> pwsh.exe. No MXC/sandbox wrapper; python resolves C:\Users\guita\AppData\Local\Programs\Python\Python312\python.exe (3.12.5); Get-CimInstance process queries work; TCP to 127.0.0.1:52244 succeeded and the seal was accepted/queued with no child daemon/watcher spawned by the shell.
+- ChatGPT/Codex Luna 6 Medium: ~/.codex/config.toml sets model="gpt-6-luna", model_reasoning_effort="medium"; Codex local catalog has thread "Map Editor Script Editing" (6b2c7895-41dc-83e9-b4f8-c328fc5cfd2c, source_kind=chatgpt, source_updated 04:15:37Z) and ChatGPT/Codex processes plus codex-windows-sandbox-service.exe PID 30696 are running. ~/.codex/.sandbox/sandbox.2026-12-24.log shows 742 MXC prepare/spawn entries in the 22:45–22:59 local (03:45–03:59Z) window with filesystem grants read=22 write=5. Its spawned watcher/daemon processes did not persist, could not see root daemon 21276 (false disappearance + WinError 5 handle open), and probe connects timed out. INFERENCE (not directly logged): the MXC/Windows sandbox/command job restricts process visibility and/or loopback socket access and may terminate descendants when the shell command ends; no MXC network-denial line and no per-command exit codes were captured. UNAVAILABLE: Codex app thread tool-call transcript is not in local thread_history_1.sqlite/state_5 (only catalog metadata), so exact sandbox policy per command is unknown. Do not infer model capability from these runtime differences.
+
+PROPOSED PLAN (scope decision needed before any code change)
+1. Guard watcher identity/lifecycle: only the dashboard/root-owned watcher may spawn or replace a daemon; require an exclusive watcher lock and authenticated health response PID == expected PID before any restart; if state/lock identity is ambiguous or a responsive checkout daemon exists, record blocked and do not rewrite state.json/dev-loop.lock/dev-loop-watch.json. Detect caller job/sandbox/container context when spawning daemons or launch with verified breakaway/independent ownership so descendants cannot die with an agent shell command.
+2. Implement issue acceptance for status health: add read-only authenticated probe to `--status`/dashboard showing state daemon PID/port vs responder PID, live checkout daemon/watcher inventory, probe phase/error (connect/auth/identity), and last success/failure; distinguish timeout/permission/refused/mismatch from absence.
+3. Harden control path: bound per-request exceptions in the control accept loop (single accept thread reported in prior review), log escape instead of silently ending listener, and make ensure_running report sandbox/socket failures distinctly rather than treating them as dead daemon; never start a replacement when another live checkout daemon or root watchdog exists.
+4. Verification: focused unit tests for probe/reconcile/single-watcher lock + live recurrence check from two execution environments (OpenCode and Codex sandbox) preserving server/journal and pending batch; acceptance still requires pinned runtime proof.
+BLOCKER: items 1-3 touch shared dev-loop authority/watcher lifecycle and sandbox assumptions; that is broader than a one-file local edit, so no source change was made here. Disk space (293 MB free) also blocks retrying the build until cleanup/space decision.
+
+EVIDENCE PATHS: .dev/state.json; .dev/last-dev-loop-unresponsive.json; .dev/dev-loop-watch.json; .dev/exit-reports/daemon-*.json above; .dev/dev-loop-watch-{34340,35072,21736,22472,27644}.log; .dev/dev-loop-console.log; logs/2026-12-24/20261224_013036/dev-loop/events.jsonl; .dev/build-timings/game-dll-20261224T041802484665Z-6554ae.json; build/game/current.json; ~/.codex/config.toml; ~/.codex/sqlite/codex.db local_thread_catalog; ~/.codex/.sandbox/sandbox.2026-12-24.log; ~/.local/share/opencode/opencode.db session_v2.

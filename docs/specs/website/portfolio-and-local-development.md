@@ -123,3 +123,22 @@ action and offer a mute/stop control. Illustrations are conceptual and responsiv
 
 SSH access requires a configured destination and authentication. Real audio output
 and visual preference require human review.
+
+## Hiring reading path
+
+The portfolio should work as a live résumé for C++ game and systems roles.
+Show the role, gameplay, contact and project navigation immediately. Put the
+author's role, technical decisions and evidence next to each featured project.
+Keep deeper explanations optional and provide a printable résumé using only
+supported information. Preserve the personal serif typography and wall background.
+
+### 2026-12-24 decision
+
+Use a responsive introduction with a short path to projects, contact and a
+printable résumé. The user wants a portfolio suitable for job applications that
+can change live. Keep the existing footage and evidence available for review.
+Context `ctx-09a308fc2507`, issue `issue-26f37e25bb69`.
+
+Acceptance includes working section links, a usable narrow layout, keyboard
+access to controls and a print view with contact details and no decorative media.
+The page must distinguish measured results from goals and avoid unsupported claims.

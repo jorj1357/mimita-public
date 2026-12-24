@@ -2,6 +2,7 @@
 // 2026-10-23
 // 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
+// R-MAP-EDITOR-SCRIPT-01: open child scripts and expose their source file.
 #include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
 #include "utils/sort-by.h"
@@ -156,6 +157,8 @@ std::vector<MimitaWorldProject::WorldProjectScriptDocument> explorerScripts;
 double explorerNextRefresh = 0.0;
 double explorerLastClick = -1.0;
 std::string explorerLastScript;
+double attachmentLastClick = -1.0;
+std::string attachmentLastClickedId;
 bool explorerMenu = false;
 glm::vec2 explorerMenuPos{};
 
@@ -8563,6 +8566,7 @@ bool MapEditor::environmentSetField(const std::string& field,
     }
     static const char* kKnownFields[] = {
         "skybox_enabled", "skybox_folder", "fog_enabled", "fog_color",
+        "skybox_rotation_speed", "skybox_rainbow_speed",
         "skybox_scale_x", "skybox_scale_y", "skybox_offset_x", "skybox_offset_y",
         "rain_intensity", "rain_speed", "rain_wind_x", "rain_wind_y", "rain_streak_length",
         "fog_start", "fog_end", "fog_density", "fog_density_mode",
@@ -8615,6 +8619,8 @@ bool MapEditor::environmentSetField(const std::string& field,
         }
         beginEnvironmentEdit(field);
         if (field == "fog_start") env.fogStartM = x;
+        else if (field == "skybox_rotation_speed") env.skyboxRotationSpeed = x;
+        else if (field == "skybox_rainbow_speed") env.skyboxRainbowSpeed = x;
         else if (field == "skybox_scale_x") env.skyboxScaleX = x;
         else if (field == "skybox_scale_y") env.skyboxScaleY = x;
         else if (field == "skybox_offset_x") env.skyboxOffsetX = x;
@@ -8816,8 +8822,12 @@ void MapEditor::renderEnvironmentPanel(GLFWwindow* window, const UIRect& screenR
         }
         y += 30.0f;
     };
-    commandRow("UV scale X", "skybox_scale_x", env.skyboxScaleX, 0.25f);
-    commandRow("UV scale Y", "skybox_scale_y", env.skyboxScaleY, 0.25f);
+    commandRow("rotation speed (deg/s)", "skybox_rotation_speed",
+               env.skyboxRotationSpeed, 0.1f);
+    commandRow("rainbow speed (cycles/s)", "skybox_rainbow_speed",
+               env.skyboxRainbowSpeed, 0.01f);
+    commandRow("stretch X", "skybox_scale_x", env.skyboxScaleX, 0.1f);
+    commandRow("stretch Y", "skybox_scale_y", env.skyboxScaleY, 0.1f);
     commandRow("UV offset X", "skybox_offset_x", env.skyboxOffsetX, 0.1f);
     commandRow("UV offset Y", "skybox_offset_y", env.skyboxOffsetY, 0.1f);
 
@@ -12367,6 +12377,21 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                 const bool alt = InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
                                  InputRouter::keyDown(GLFW_KEY_RIGHT_ALT);
                 const EditorObjectRef clicked = objects[(size_t)index];
+                if (clicked.kind == EditorObjectKind::Attachment) {
+                    const MapAttachment* child = attachmentFor(clicked);
+                    const double now = glfwGetTime();
+                    if (child && child->type == "Script" &&
+                        attachmentLastClickedId == clicked.id &&
+                        now - attachmentLastClick < 0.4) {
+                        openWorldProjectAttachmentScript(clicked.id);
+                        attachmentLastClickedId.clear();
+                        mLeftPrev = leftDown;
+                        return;
+                    }
+                    attachmentLastClickedId = child && child->type == "Script"
+                        ? clicked.id : std::string();
+                    attachmentLastClick = now;
+                }
                 const float panelX = screenWidth() -
                     MapEditorConfig::instance().data().outlinerWidth;
                 if (clicked.kind == EditorObjectKind::Folder &&
@@ -16977,6 +17002,22 @@ void MapEditor::renderUI(GLFWwindow* window)
                      "mapeditor_object_copy_path", nullptr, nullptr, nullptr,
                      nullptr, 0.22f).clicked) {
             copyObjectPath(ref);
+        }
+        const MapAttachment* selectedAttachment = attachmentFor(ref);
+        if (selectedAttachment && selectedAttachment->type == "Script" &&
+            uiButton(window, "Copy Source",
+                     {px + pw - 216.0f, propY + 5.0f, 106.0f, 22.0f},
+                     bgOf("map-editor.property-button",
+                          {0.18f, 0.34f, 0.26f, 0.95f}),
+                     "mapeditor_script_copy_source_path", nullptr, nullptr,
+                     nullptr, nullptr, 0.22f).clicked) {
+            std::string sourcePath;
+            if (prepareWorldProjectAttachmentScript(ref.id, sourcePath) &&
+                mimita::game::hostClipboardSet(sourcePath)) {
+                notify("copied source path " + sourcePath);
+            } else {
+                notify("copy source path failed");
+            }
         }
 
         const float fieldW = std::max(54.0f, (pw - 88.0f) / 3.0f);

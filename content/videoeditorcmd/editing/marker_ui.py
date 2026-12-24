@@ -367,6 +367,20 @@ class MarkerEditor:
         self.status.set("Exporting MP4")
         self.export_job = self.run_job(command, ("export", path))
 
+    def reveal_export(self, path):
+        try:
+            target = Path(path).resolve(strict=True)
+            subprocess.Popen(
+                f'explorer.exe /n,/select,"{target}"',
+                close_fds=True,
+            )
+        except OSError as exc:
+            messagebox.showwarning(
+                "Export complete",
+                f"The MP4 was exported, but File Explorer could not select it.\n{exc}",
+                parent=self.root,
+            )
+
     def run_job(self, command, tag, cancel=None):
         def run():
             try:
@@ -522,6 +536,7 @@ class MarkerEditor:
                         messagebox.showerror("Export failed", error)
                     else:
                         self.status.set(f"Exported {path}")
+                        self.reveal_export(path)
                 elif event[0] == "frame":
                     _, stop, frame, w, h, pos = event
                     if stop is self.read_stop and not stop.is_set():

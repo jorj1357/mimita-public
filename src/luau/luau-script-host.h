@@ -66,6 +66,7 @@ bool loaded();
 // @capabilities header. Shared by the runtime and project script-save owner so
 // an in-game edit cannot persist a manifest that disagrees with its source.
 std::vector<std::string> declaredSourceCapabilities(const std::string& source);
+std::string declaredSourceContext(const std::string& source);
 
 // Server admin/test entry points. setProject pins the authoritative runtime to
 // one shared project id (used by a dedicated server that did not open the

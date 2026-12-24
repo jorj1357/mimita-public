@@ -54,8 +54,11 @@ public:
     // faces. Returns false (and keeps the previous skybox) when the folder is
     // missing or does not contain all six face images.
     bool setFolderOverride(const std::string& folder, bool enabled);
-    void setAuthoredUV(bool enabled, float sx, float sy, float ox, float oy) {
-        mAuthoredUV = enabled;
+    void setAuthoredSettings(bool enabled, float rotationSpeed, float hueSpeed,
+                             float sx, float sy, float ox, float oy) {
+        mAuthoredSettings = enabled;
+        mAuthoredRotationSpeed = rotationSpeed;
+        mAuthoredHueSpeed = hueSpeed;
         mUVScale = {sx, sy};
         mUVOffset = {ox, oy};
     }
@@ -77,7 +80,9 @@ private:
     bool mOverrideActive = false;
     bool mOverrideEnabled = true;
     bool mOverrideFailed = false;
-    bool mAuthoredUV = false;
+    bool mAuthoredSettings = false;
+    float mAuthoredRotationSpeed = 0.0f;
+    float mAuthoredHueSpeed = 0.0f;
     glm::vec2 mUVScale{1.0f}, mUVOffset{0.0f};
     std::string mOverrideFolder;
     std::string mFolder;

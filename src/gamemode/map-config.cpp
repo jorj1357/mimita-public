@@ -67,6 +67,8 @@ void clampMapEnvironment(MapEnvironmentConfig& env)
     env.fogDensity = std::clamp(env.fogDensity, 0.0f, 0.25f);
     env.skyboxScaleX = std::clamp(env.skyboxScaleX, 0.01f, 32.0f);
     env.skyboxScaleY = std::clamp(env.skyboxScaleY, 0.01f, 32.0f);
+    env.skyboxRotationSpeed = std::clamp(env.skyboxRotationSpeed, -360.0f, 360.0f);
+    env.skyboxRainbowSpeed = std::clamp(env.skyboxRainbowSpeed, -4.0f, 4.0f);
     env.skyboxOffsetX = std::clamp(env.skyboxOffsetX, -32.0f, 32.0f);
     env.skyboxOffsetY = std::clamp(env.skyboxOffsetY, -32.0f, 32.0f);
     env.rainIntensity = clamp01(env.rainIntensity);
@@ -90,6 +92,7 @@ uint64_t mapEnvironmentHash(const MapEnvironmentConfig& env)
     out.precision(6);
     out << (env.present ? 1 : 0) << '|'
         << (env.skyboxEnabled ? 1 : 0) << '|' << env.skyboxFolder << '|'
+        << env.skyboxRotationSpeed << ',' << env.skyboxRainbowSpeed << '|'
         << env.skyboxScaleX << ',' << env.skyboxScaleY << ',' << env.skyboxOffsetX << ',' << env.skyboxOffsetY << '|'
         << (env.fogEnabled ? 1 : 0) << '|'
         << env.fogColor.r << ',' << env.fogColor.g << ',' << env.fogColor.b << '|'
@@ -586,6 +589,8 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"present", true},
             {"skybox_enabled", env.skyboxEnabled},
             {"skybox_folder", env.skyboxFolder},
+            {"skybox_rotation_speed", env.skyboxRotationSpeed},
+            {"skybox_rainbow_speed", env.skyboxRainbowSpeed},
             {"skybox_scale_x", env.skyboxScaleX}, {"skybox_scale_y", env.skyboxScaleY},
             {"skybox_offset_x", env.skyboxOffsetX}, {"skybox_offset_y", env.skyboxOffsetY},
             {"fog_enabled", env.fogEnabled},
@@ -1691,6 +1696,8 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
             env.present = envJson.value("present", true);
             env.skyboxEnabled = envJson.value("skybox_enabled", env.skyboxEnabled);
             env.skyboxFolder = envJson.value("skybox_folder", std::string{});
+            env.skyboxRotationSpeed = envJson.value("skybox_rotation_speed", env.skyboxRotationSpeed);
+            env.skyboxRainbowSpeed = envJson.value("skybox_rainbow_speed", env.skyboxRainbowSpeed);
             env.skyboxScaleX = envJson.value("skybox_scale_x", env.skyboxScaleX);
             env.skyboxScaleY = envJson.value("skybox_scale_y", env.skyboxScaleY);
             env.skyboxOffsetX = envJson.value("skybox_offset_x", env.skyboxOffsetX);

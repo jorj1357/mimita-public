@@ -1,4 +1,5 @@
 // 2026-11-05
+// R-MAP-EDITOR-SCRIPT-01: project-backed source for Script attachments.
 #include "mapeditor/map-editor-projects.h"
 
 #include <algorithm>
@@ -440,6 +441,83 @@ bool openWorldProjectScript(const std::string& projectId, const std::string& scr
     log("[WORLDPROJECT] opened script " + found->scriptId +
         " in the Luau editor");
     return true;
+}
+
+// R-MAP-EDITOR-SCRIPT-01: project scripts own source; map attachments own
+// stable identity and parentage. Adopt inline legacy source once when opened.
+bool prepareWorldProjectAttachmentScript(const std::string& attachmentId,
+                                         std::string& absolutePath)
+{
+    const std::string projectId = currentWorldProjectId();
+    if (projectId.empty() || attachmentId.empty()) return false;
+    const std::string scriptId = "attach_" + attachmentId;
+    WorldProjectStore& store = WorldProjectStore::instance();
+    std::string error;
+    std::vector<WorldProjectScriptDocument> scripts;
+    if (!store.readWorkingScripts(projectId, scripts, &error)) {
+        log("[WORLDPROJECT] attachment script read failed: " + error);
+        return false;
+    }
+    auto found = std::find_if(scripts.begin(), scripts.end(),
+        [&](const auto& item) { return item.scriptId == scriptId; });
+    if (found == scripts.end()) {
+        const MapAttachment* attachment = nullptr;
+        for (const MapAttachment& candidate :
+             MapConfigRegistry::instance().attachments())
+            if (candidate.id == attachmentId && candidate.type == "Script") {
+                attachment = &candidate;
+                break;
+            }
+        if (!attachment) {
+            log("[WORLDPROJECT] Script attachment not found: " + attachmentId);
+            return false;
+        }
+        MimitaWorldProject::WorldProjectManifest manifest;
+        if (!store.readManifest(projectId, manifest, &error)) return false;
+        WorldProjectScriptDocument document;
+        document.scriptId = scriptId;
+        document.path = "scripts/" + scriptId + ".luau";
+        document.kind = "world";
+        document.source = attachment->value.empty()
+            ? "-- @bind world\n-- @capabilities log.info\nmimita.log.info(\"Script started\")\n"
+            : attachment->value;
+        document.context =
+            LuauScriptHost::declaredSourceContext(document.source);
+        document.kind = document.context == "editor"
+            ? "editor_automation" : "world";
+        document.capabilities =
+            LuauScriptHost::declaredSourceCapabilities(document.source);
+        ScriptSaveResult result;
+        std::string phase;
+        if (!persistProjectScriptDocument(projectId, std::move(document), "",
+                manifest.head, result, phase, error, true)) {
+            log("[WORLDPROJECT] attachment script adoption failed: " + error);
+            return false;
+        }
+        if (!store.readWorkingScripts(projectId, scripts, &error)) return false;
+        found = std::find_if(scripts.begin(), scripts.end(),
+            [&](const auto& item) { return item.scriptId == scriptId; });
+    }
+    if (found == scripts.end()) return false;
+    std::error_code pathError;
+    absolutePath = fs::absolute(
+        fs::path(store.root()) / projectId / "working" / fs::path(found->path),
+        pathError).lexically_normal().string();
+    if (pathError) {
+        log("[WORLDPROJECT] attachment source path could not be resolved: " +
+            pathError.message());
+        absolutePath.clear();
+        return false;
+    }
+    return true;
+}
+
+bool openWorldProjectAttachmentScript(const std::string& attachmentId)
+{
+    std::string path;
+    if (!prepareWorldProjectAttachmentScript(attachmentId, path)) return false;
+    return openWorldProjectScript(currentWorldProjectId(),
+                                  "attach_" + attachmentId);
 }
 
 bool createWorldProjectScript(const std::string& projectId)

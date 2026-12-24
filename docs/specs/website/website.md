@@ -116,3 +116,40 @@ then add other public reference domains only after identifying their owners.
 Choose the export mechanism after inspecting command registration and the
 existing release pipeline. Community editing and page history are outside the
 initial scope.
+
+## Friend activity and release notifications
+
+Decision, 2026-12-24, context ctx-fb98e9902e37. Reuse accepted friendships
+and show recent website activity in the friends list. A recent authenticated
+request is evidence of website activity only. Do not label it as gameplay
+presence. Refresh while the friends page is visible and keep friend activity
+private to authorized views. The existing last_seen_at field is throttled.
+
+The requested game presence, Discord account linking and per-user release
+notification subscriptions require a separate authenticated presence and
+notification design. Discord release announcements already use a server-side
+webhook and optional role mention. Proposed notifications should link to the
+verified published build and honor channel-specific opt-in. Never expose
+Discord credentials or accept a client-supplied identity as proof of presence.
+
+R-FRIEND-ACTIVITY-01 requires accepted friends to see an activity label based
+on the server's last_seen_at value. Missing or expired activity is shown as
+offline. The acceptance check covers fresh, old and missing timestamps and
+ensures pending requests do not expose activity.
+
+### R-RELEASE-NOTIFY-01
+
+Website accounts may opt into in-site Stable and Unstable release notices
+independently. Both default off. Fetch published releases from the fixed public
+MiMITA GitHub repository. Ignore drafts and mismatched tags. Store the last
+acknowledged build per user and channel. Show a link to the published release
+and allow dismissal. A failed feed request leaves preferences and read state
+unchanged. Discord role announcements remain a separate server-side transport.
+
+Good events are a saved preference and an acknowledged matching release.
+Bad outcomes include notices for disabled channels or drafts, repeated notices
+after acknowledgment, and a client changing another user's preferences.
+Check with two users, both channels, feed failure and repeat acknowledgment.
+This phase provides website notices. Discord account linking, direct Discord
+pings, and authenticated in-game presence remain tracked in
+issue-c658bdbc80f1. Decision, 2026-12-24, context ctx-fb98e9902e37.

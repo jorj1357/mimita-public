@@ -1,5 +1,6 @@
 #include "projectile-render.h"
 #include "game/gl-resource-bridge-module.h"
+// R-DEATHBALL-PRESENTATION-TEAM-01: textured, double-sided half-alpha sphere.
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,7 @@ namespace r = mimita::game::render;
 extern Renderer* gRenderer;
 
 static std::unordered_map<std::string, ProjectileRenderMesh> gMeshCache;
+static ProjectileRenderMesh gSphereMesh;
 
 namespace {
 
@@ -114,6 +116,10 @@ bool drawProjectileModel(const Camera& camera, const glm::vec3& position,
     r::uniform1i(shader.uniform("uTex"), 0);
     r::uniform3f(shader.uniform("uTint"), 1.0f, 1.0f, 1.0f);
     r::uniform1f(shader.uniform("uAlphaCutoff"), 0.5f);
+    if (shader.uniform("uOpacity") >= 0)
+        r::uniform1f(shader.uniform("uOpacity"), 1.0f);
+    if (shader.uniform("uOpacityEnabled") >= 0)
+        r::uniform1i(shader.uniform("uOpacityEnabled"), 0);
 
     r::enable(r::Capability::DepthTest);
     r::depthMask(true);
@@ -153,7 +159,8 @@ ProjectileVisualConfig projectileVisualConfigForWeapon(const std::string& weapon
         projectileParam(def, "projectileVisualFillR", 1.0f),
         projectileParam(def, "projectileVisualFillG", 1.0f),
         projectileParam(def, "projectileVisualFillB", 1.0f)};
-    cfg.texturePath = rocket ? "assets/textureshq/colorful2.png"
+    cfg.texturePath = (rocket || weaponId == "deathball")
+        ? "assets/textureshq/colorful2.png"
         : (def && def->grenadeEffect.enabled
             ? "assets/textures/default.png" : "assets/textureshq/meat1.png");
     cfg.length = projectileParam(def, "projectileVisualLength", rocket ? 1.5f : 1.8f);
@@ -357,6 +364,57 @@ ProjectileRenderMesh& getProjectileMesh(float length, float radius, int segments
     return result.first->second;
 }
 
+static ProjectileRenderMesh& getProjectileSphereMesh()
+{
+    if (gSphereMesh.vertexCount > 0)
+        return gSphereMesh;
+    constexpr int rings = 20;
+    constexpr int segments = 32;
+    std::vector<Vertex> verts;
+    verts.reserve(rings * segments * 6);
+    auto vertex = [](float phi, float theta) {
+        Vertex v;
+        const float sinPhi = std::sin(phi);
+        v.pos = glm::vec3(sinPhi * std::cos(theta), std::cos(phi),
+                          sinPhi * std::sin(theta));
+        v.normal = v.pos;
+        v.uv = glm::vec2(theta / (2.0f * 3.14159265f), phi / 3.14159265f);
+        return v;
+    };
+    for (int ring = 0; ring < rings; ++ring) {
+        const float phi0 = 3.14159265f * static_cast<float>(ring) / rings;
+        const float phi1 = 3.14159265f * static_cast<float>(ring + 1) / rings;
+        for (int segment = 0; segment < segments; ++segment) {
+            const float theta0 = 2.0f * 3.14159265f * static_cast<float>(segment) / segments;
+            const float theta1 = 2.0f * 3.14159265f * static_cast<float>(segment + 1) / segments;
+            const Vertex p00 = vertex(phi0, theta0);
+            const Vertex p01 = vertex(phi0, theta1);
+            const Vertex p10 = vertex(phi1, theta0);
+            const Vertex p11 = vertex(phi1, theta1);
+            verts.insert(verts.end(), {p00, p01, p11, p00, p11, p10});
+        }
+    }
+    gSphereMesh.vertexCount = static_cast<int>(verts.size());
+    gSphereMesh.vao = mimita::game::genVertexArray();
+    gSphereMesh.vbo = mimita::game::genBuffer();
+    r::bindVertexArray(gSphereMesh.vao);
+    r::bindBuffer(r::BufferTarget::Array, gSphereMesh.vbo);
+    r::bufferData(r::BufferTarget::Array, gSphereMesh.vbo, verts.data(),
+                  static_cast<std::uint32_t>(verts.size() * sizeof(Vertex)),
+                  r::BufferUsage::Static);
+    r::enableVertexAttribArray(0);
+    r::vertexAttribPointer(0, 3, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, pos)));
+    r::enableVertexAttribArray(1);
+    r::vertexAttribPointer(1, 3, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, normal)));
+    r::enableVertexAttribArray(2);
+    r::vertexAttribPointer(2, 2, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, uv)));
+    r::bindVertexArray(0);
+    return gSphereMesh;
+}
+
 // Internal: set common shader uniforms and bind mesh for drawing
 static void bindShaderAndMesh(
     const Camera& camera,
@@ -381,6 +439,10 @@ static void bindShaderAndMesh(
     r::uniform1i(shader.uniform("uTex"), 0);
     r::uniform3f(shader.uniform("uTint"), tint.x, tint.y, tint.z);
     r::uniform1f(shader.uniform("uAlphaCutoff"), alpha >= 0.999f ? 0.5f : 0.0f);
+    if (shader.uniform("uOpacity") >= 0)
+        r::uniform1f(shader.uniform("uOpacity"), alpha);
+    if (shader.uniform("uOpacityEnabled") >= 0)
+        r::uniform1i(shader.uniform("uOpacityEnabled"), 1);
 
     r::activeTexture(0);
     r::bindTexture(r::TextureTarget::Texture2D, texture);
@@ -419,9 +481,24 @@ void renderProjectile(
         return;
 
     if (cfg.sphere) {
-        const float scale = std::max({cfg.scale.x, cfg.scale.y, cfg.scale.z});
-        DebugVis::drawFilledSphere(camera, position, cfg.radius * scale,
-            glm::vec4(cfg.fillColor, cfg.fillAlpha));
+        if (cfg.texturePath.empty())
+            return;
+        const std::uint32_t texture = gTextures.getPath(cfg.texturePath);
+        if (texture == 0)
+            return;
+        ProjectileRenderMesh& mesh = getProjectileSphereMesh();
+        const glm::mat4 model = glm::translate(glm::mat4(1.0f), position) *
+            glm::mat4_cast(orientation) *
+            glm::scale(glm::mat4(1.0f), cfg.scale * cfg.radius);
+        r::pushState();
+        r::enable(r::Capability::DepthTest);
+        r::enable(r::Capability::Blend);
+        r::disable(r::Capability::CullFace);
+        r::blendFunc(r::BlendFactor::SrcAlpha, r::BlendFactor::OneMinusSrcAlpha);
+        r::depthMask(true);
+        bindShaderAndMesh(camera, model, mesh, texture, cfg.fillColor,
+                          std::clamp(cfg.fillAlpha, 0.0f, 1.0f));
+        r::popState();
         return;
     }
 
@@ -488,4 +565,7 @@ void clearProjectileMeshes()
         if (m.vao) mimita::game::deleteVertexArray(m.vao);
     }
     gMeshCache.clear();
+    if (gSphereMesh.vbo) mimita::game::deleteBuffer(gSphereMesh.vbo);
+    if (gSphereMesh.vao) mimita::game::deleteVertexArray(gSphereMesh.vao);
+    gSphereMesh = {};
 }

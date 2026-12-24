@@ -72,6 +72,10 @@ void creatorProjectListCommand();
 
 
 // Shared in-game explorer and terminal script actions.
+// R-MAP-EDITOR-SCRIPT-01: child attachments resolve to project script docs.
 bool saveActiveProjectScriptBuffer();
 bool openWorldProjectScript(const std::string& projectId, const std::string& scriptId);
+bool prepareWorldProjectAttachmentScript(const std::string& attachmentId,
+                                         std::string& absolutePath);
+bool openWorldProjectAttachmentScript(const std::string& attachmentId);
 bool createWorldProjectScript(const std::string& projectId);

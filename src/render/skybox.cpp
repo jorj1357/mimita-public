@@ -350,11 +350,15 @@ void Skybox::update(float dt) {
     if (!mEnabled || mCubemapTex == 0) return;
 
     // Global animations
-    mGlobalRotation += mGlobalRotationSpeed * dt;
+    const float rotationSpeed = mAuthoredSettings
+        ? mAuthoredRotationSpeed : mGlobalRotationSpeed;
+    const float hueSpeed = mAuthoredSettings
+        ? mAuthoredHueSpeed : mGlobalHueSpeed;
+    mGlobalRotation += rotationSpeed * dt;
     if (mGlobalRotation > 360.0f) mGlobalRotation -= 360.0f;
     if (mGlobalRotation < 0.0f) mGlobalRotation += 360.0f;
 
-    mGlobalHue += mGlobalHueSpeed * dt;
+    mGlobalHue += hueSpeed * dt;
     if (mGlobalHue > 1.0f) mGlobalHue -= 1.0f;
     if (mGlobalHue < 0.0f) mGlobalHue += 1.0f;
 
@@ -404,8 +408,9 @@ void Skybox::setUniforms() {
 
     r::uniform1f(mProgram.uniform("uGlobalRotation"), mGlobalRotation);
     r::uniform1f(mProgram.uniform("uGlobalHue"), mGlobalHue);
-    r::uniform2f(mProgram.uniform("uGlobalScale"), mAuthoredUV ? mUVScale.x : mGlobalScaleX,
-                 mAuthoredUV ? mUVScale.y : mGlobalScaleY);
+    r::uniform2f(mProgram.uniform("uGlobalScale"),
+                 mAuthoredSettings ? mUVScale.x : mGlobalScaleX,
+                 mAuthoredSettings ? mUVScale.y : mGlobalScaleY);
     r::uniform2f(mProgram.uniform("uGlobalUVOffset"), mUVOffset.x, mUVOffset.y);
 }
 

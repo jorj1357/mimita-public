@@ -173,6 +173,9 @@ def publish_release_build(
             raise RuntimeError(str((build_result or {}).get("error") or "game build failed"))
         if not launcher_result or not launcher_result.get("success"):
             raise RuntimeError(str((launcher_result or {}).get("error") or "launcher build failed"))
+        launcher_path = Path(str(launcher_result.get("artifact") or ""))
+        if not launcher_path.is_file() or sha256_file(launcher_path) != launcher_result.get("sha256"):
+            raise RuntimeError("launcher artifact missing or hash differs from build result")
         private_pem, trusted = _trusted_keys(config)
         if github_client is None:
             github_client = GitHubReleasesClient(
@@ -205,7 +208,7 @@ def publish_release_build(
         }
         status = release_builder.package_and_publish_built_commit(
             repo=Path(repo), commit=commit, executable=executable, game_dll=game_dll,
-            identity=identity, event=descriptor.get("event") or {}, notes=list(descriptor.get("notes") or []),
+            launcher_path=launcher_path, identity=identity, event=descriptor.get("event") or {}, notes=list(descriptor.get("notes") or []),
             store=store, github_client=github_client, signing_key=private_pem,
             key_id=str(config.get("key_id") or ""), trusted_keys=trusted,
             work=Path(descriptor["work_dir"]), now=now, discord_sender=discord_sender,

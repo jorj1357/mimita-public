@@ -456,3 +456,38 @@ proof checks deferral in a live multiplayer session and an unsaved map editor
 session, then restart request after leaving to the main menu. Final production
 proof still requires one authorized `unstable` push, GitHub publication,
 Discord message ID, and separate Windows client install/update evidence.
+
+## Automatic staging and visible updates
+
+### R-UPDATE-AUTO-01
+
+For an installed launcher-managed game, check the selected signed release feed
+at startup and at a low frequency during a session. Automatically stage a
+newer verified release. Show the build identity and staging state in the game.
+The running version remains untouched. Apply only after the game requests a
+safe exit at the main menu under R-UPDATE-DEFER-01. During play or unsaved
+editing, keep playing and show that restart is deferred. A normal exit may
+leave the current version active; the next launch checks again. An invalid
+signature, failed download, or failed verification must leave the current
+installation usable. Dismissal suppresses the current build.
+
+Good events include distribution.install.staged and
+distribution.update.restart_deferred or distribution.update.restart_requested.
+Bad events include an unverified activation or a restart requested while unsafe.
+A feed failure must not cause repeated requests at frame rate. Check with two
+signed builds, an offline launch, a rejected manifest and an active editor.
+
+Decision, 2026-12-24, context ctx-fb98e9902e37. Automatically stage updates
+for launcher-managed installs and restart only when safe. The user wants
+seamless updates with visible status. Continue to respect explicit dismissal
+and retain rollback. Production trust and publication remain separate gates.
+
+### First-download launcher artifact
+
+Decision, 2026-12-24, context ctx-fb98e9902e37. A release intended for
+first-time Windows installation includes the launcher as a separate asset.
+The signed manifest records its size and SHA-256. Upload and verify it before
+publishing the release. Existing game archives remain available for recovery.
+The website offers the stable launcher only when the published stable release
+actually contains it. Windows Authenticode and production trust provisioning
+remain separate rollout requirements.

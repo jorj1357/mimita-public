@@ -1268,7 +1268,8 @@ mutes it. Preview auditions the selected source range at that level. Apply
 places the song at clip time zero, clamped to the clip and selected source
 range. Save/reopen and undo/redo retain the selection and multiplier. Preview
 and MP4 export use the same audio graph. Adding, editing and deleting library
-entries changes the library only. Missing audio is reported.
+entries changes the library only. Missing audio is reported. After a successful
+MP4 export, open a new Windows File Explorer window with that MP4 selected.
 
 Good evidence is a selected source offset and duration surviving a plan round
 trip and matching decoded preview/export audio onset. Bad evidence is silence
@@ -1286,8 +1287,15 @@ preview and export.
 
 ### Decision log — 2026-12-24, intro/outro default
 
-Context is recorded with the user's request for the local MiMITA outro asset.
+Context `ctx-fcac73960c8d` requests the local MiMITA outro asset.
 Use `assets/video/mimitaoutrov1.webm` when the intro/outro prompt is left
 blank. A custom dropped file remains available and typing `skip` opts out.
 Check that blank input resolves to the repository asset and that custom/skip
 choices resolve as requested.
+
+### Decision log — 2026-12-24, export reveal
+
+Context `ctx-c0320ad7de60`. After a successful marker-editor MP4 export,
+launch a new Windows File Explorer window with that output selected. Do not
+open Explorer for failed or cancelled exports. The completion callback is the
+existing owner of the success result.

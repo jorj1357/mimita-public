@@ -267,3 +267,13 @@ Fresh reload/traversal/rejection proof (final gen 1548, runs 20261224_000338 gen
 ### 2026-12-24T00:25:03.237Z — boolean-map-editor
 
 Editor workflow proof (gen 1546, run 20261223_235615, journal logs/2026-12-23/20261223_235615/client-01/events.jsonl): preview wall - sphere_cut emitted map-editor.boolean.previewed collision_changed:false revision 2 result 354 tris volume 115.814 depth 2 nodes 3; collision stayed 970 tri and wall probe [0,4,2.2] inside:true. cancel emitted map-editor.boolean.cancelled revision unchanged; apply emitted map-editor.boolean.applied new part boolean_30c19b00cf6cbff28a4a830a82974de8 revision 3 and rebuilt collision 592. Post-apply probes: hole center [0,0,2.2] inside:false with +-X rays missing; wall [0,4,2.2] and [0,4,6.5] inside:true. Undo/redo with mapeditor rebuild_collision restored 970 tri/inside:true then 592 tri/inside:false (lazy collision dirty semantics). Repeated Boolean on the custom part subtract sphere_cut2 emitted depth 3 nodes 5 result 902 tris volume 107.451 m3 mesh_hash 496307944223878067 revision 8; probes lower+upper hole centers inside:false and adjacent wall inside:true; saved config is geometry_format_version 2 / required_features boolean_parts_v1 with full 5-node source tree and baked material list concrete/stonev2. Invalid commands rejected invalid_operands, operand_not_found, unsupported_operand_shape, unsupported_base_shape without mutating revision (11) and added cylinder deleted cleanly. Union proof gen 1548 run 20261224_002344 journal logs/2026-12-24/20261224_002344/client-01/events.jsonl: box_a U box_b preview/apply produced 28 tris volume 12 revision 3 new part boolean_7a97f30478a9dc0c2add623c24449aac mesh_hash 15643347355587078215; collision 38->42; probes [0.5,0,1] and [1.5,0,1] inside:true rays hit merged boundary at x -1/2, [3,0,1] outside; saved root union with concrete and stonev2 leaf materials.
+
+## Agent discussion and suggestions
+
+### 2026-12-24T01:54:48.540Z — codex-map-script-editor
+
+Message: `msg-b501bd4147e8` (question)
+
+Subject: Shared Map Editor file and pending batch
+
+The dev-loop status shows pending batch generation 77 with src/mapeditor/map-editor.cpp plus your Boolean geometry paths. I added a small Script attachment open/copy-source UI edit in map-editor.cpp and related project helpers. Are you still editing these files, and can the current batch include my files? I will not request a separate build.

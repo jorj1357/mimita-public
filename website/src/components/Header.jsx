@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { useState, useEffect, useRef } from "react"
 import Avatar from "./Avatar"
+import ReleaseNotifications from "./ReleaseNotifications"
 import Username from "./Username"
 import RainbowText from "./RainbowText"
 import NameStyleEditor from "./NameStyleEditor"
@@ -232,6 +233,7 @@ export default function Header() {
                 </div>
 
                 <div className="headerRight">
+                    {user && <ReleaseNotifications />}
                     {checkingAuth ? (
                         <div className="headerAvatarSkeleton" />
                     ) : user ? (

@@ -58,6 +58,9 @@ use it, `p 3` to preview song 3, `n` to add a song, or Enter to skip.
 Missing files are reported. Existing library entries may need their paths
 updated on a different computer.
 
+When an MP4 export finishes successfully in the marker editor, ClipForge opens
+a new File Explorer window with the exported file selected.
+
 During the regular render flow, the intro/outro prompt defaults to the MiMITA
 logo at `assets\video\mimitaoutrov1.webm`. Press Enter to use it, drop a
 custom file to replace it, or type `skip` to omit the intro/outro.

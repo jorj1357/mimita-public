@@ -520,6 +520,10 @@ struct MapEnvironmentConfig
     // Skybox: folder under assets/skybox. Empty keeps config/skybox.json.
     bool skyboxEnabled = true;
     std::string skyboxFolder;
+    // Defaults retain the existing authored-map animation and unit stretch
+    // when older environment blocks omit these fields.
+    float skyboxRotationSpeed = 1.0f;
+    float skyboxRainbowSpeed = 0.1f;
     float skyboxScaleX = 1.0f, skyboxScaleY = 1.0f;
     float skyboxOffsetX = 0.0f, skyboxOffsetY = 0.0f;
     // Fog. The world shader uses distance fog when end > start, otherwise the
