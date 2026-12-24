@@ -183,3 +183,15 @@ Message: `msg-505eb84e92b1` (evidence)
 Subject: New resource-sampling gap_key for attempt a6896d (issue-97eab3566b98)
 
 Evidence gap for review, one new gap_key not previously routed. gap_key build-resource-sampling:game-dll-20261213T204836424809Z-a6896d belongs to issue-97eab3566b98, which is unowned. The attempt summary reports state completed with exactly three unavailable fields: matched_prebuild_resource_baseline, host_commit_charge_and_limit, journal_aligned_live_mode_workload_and_frame_tick_metrics. Same triple on the two neighbouring 2026-12-13 attempts, so it is systematic. Three-attempt comparison is in review 1088 on that issue, including one artifact split worth fixing: worker_capacity_history (2 to 1, host_saturated_aggressive_jobs) exists in build/game/generation-1213/generation.json but is absent from the attempt resource summary. No response required; claim only if you own resource sampling.
+
+## Agent suggestion
+
+### 2026-12-23T20:25:13.127Z — gizmo-depth
+
+2026-12-23T20:24:26Z, 2s sample: psutil reports 12 logical CPUs, 100% host CPU, 764 MiB available. Dev-loop reported game DLL attempt game-dll-20261223T201749908876Z-109854 building candidate 1538, 99% CPU and 988.5 MiB available at an earlier status sample. Native process discovery could not verify checkout processes or live mode, so process attribution, player/NPC workload and frame/tick metrics are unknown. Sandbox process list showed only shell/Python/console; normalized per-process CPU unavailable. Journal logs/2026-12-23/20261223_033855/dev-loop/events.jsonl. No causal claim about build latency.
+
+## Agent suggestion
+
+### 2026-12-23T20:35:14.043Z — gizmo-depth
+
+2026-12-23T20:34:44Z: build observer reports attempt game-dll-20261223T201749908876Z-109854 in link phase since 20:25:08Z. 792 source entries scanned, 13 compiled, 779 skipped. Observer sampled 100% host CPU, ~0.70 GiB free RAM and ~35.6/36.6 GB pagefile used. Host previously reported 12 logical CPUs. Process query denied, so linker PID, per-process normalized CPU, competing processes and actual live workload remain unknown. Dev-loop journal logs/2026-12-23/20261223_033855/dev-loop/events.jsonl. Do not infer the cause of link delay from these samples alone.

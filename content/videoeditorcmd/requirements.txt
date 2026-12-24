@@ -1,0 +1,2 @@
+# ClipForge CMD intentionally uses the Python standard library only.
+# External runtime dependency: ffmpeg + ffprobe available on PATH.

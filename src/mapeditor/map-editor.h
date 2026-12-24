@@ -26,6 +26,7 @@ struct GLFWwindow;
 class Camera;
 class Player;
 struct MapGLBObject;
+struct SpawnPoint;
 struct AnimClip;
 
 enum class EditorObjectKind {
@@ -46,7 +47,11 @@ enum class EditorObjectKind {
     Rope,
     Actor,
     // Slice 8 persisted authored actor placement (distinct from read-only live Actor).
-    AuthoredActor
+    AuthoredActor,
+    // Organizational folder (MapObjectGroup type=folder). Never a world object.
+    Folder,
+    // Inherited GLB/map-local spawn point exposed through the shared Explorer.
+    SpawnPoint
 };
 
 enum class MapEditorTool {
@@ -59,6 +64,8 @@ enum class MapEditorTool {
 struct EditorObjectRef {
     EditorObjectKind kind = EditorObjectKind::Entity;
     std::string id;
+    // Transient Explorer presentation fields; selection identity stays kind+id.
+    int indent = 0;
 
     bool operator==(const EditorObjectRef& other) const {
         return kind == other.kind && id == other.id;
@@ -238,7 +245,37 @@ public:
 
     std::string mapId() const;
     size_t selectionCount() const { return mSelection.size(); }
+    const std::vector<EditorObjectRef>& selection() const { return mSelection; }
     bool dirty() const;
+
+    // R-MAP-EDITOR-OBJECT-01: one canonical path resolver shared by GUI,
+    // terminal and Luau. Paths are world[/folder:<id>...]/<kind>:<id>.
+    std::string objectPath(const EditorObjectRef& ref) const;
+    bool resolveObjectPath(const std::string& pathOrId, EditorObjectRef& out,
+                           std::string& error) const;
+    bool copyObjectPath(const EditorObjectRef& ref);
+    bool inspectObject(const std::string& pathOrId, std::string& report) const;
+    std::vector<EditorObjectRef> enumerateObjects() const {
+        std::vector<EditorObjectRef> objects;
+        collectEditorObjects(objects);
+        return objects;
+    }
+    bool renameObject(const std::string& pathOrId, const std::string& name,
+                      std::string& error);
+
+    // Organizational folder operations. Folder membership never changes world
+    // transforms or MapAttachment physical parenting.
+    std::string createFolder(const std::string& name = "Folder",
+                             const std::string& parentFolderId = {},
+                             std::string* error = nullptr);
+    bool moveObjectToFolder(const EditorObjectRef& ref,
+                            const std::string& folderId, std::string& error);
+    bool moveObjectToFolder(const std::string& pathOrId,
+                            const std::string& folderId, std::string& error);
+    bool moveFolder(const std::string& folderId,
+                    const std::string& parentFolderId, std::string& error);
+    bool deleteFolder(const std::string& folderId, std::string& error);
+    std::string folderIdForMember(const EditorObjectRef& ref) const;
     // Slice 2 / issue-d73c3dfb4d78: shared selection query for overlay
     // presentation and durable project-explorer state kept on the resident
     // editor instance across generation swaps.
@@ -376,6 +413,17 @@ public:
     bool setSelectedBlockShape(const std::string& shape);
     bool setSelectedBlockProfile(const std::vector<glm::vec2>& points);
     bool setSelectedBlockShapeParam(const std::string& name, float value);
+
+    // R-MAP-EDITOR-BOOLEAN-01: preview/apply/cancel authored Boolean parts.
+    // Preview replaces the two operands in the render tail only; the map
+    // document, revision, undo history and collision mesh stay unchanged.
+    bool booleanPreview(const std::string& operation,
+                        const std::string& baseId,
+                        const std::string& operandId,
+                        std::string& error);
+    bool booleanApply(std::string& appliedId, std::string& error);
+    bool booleanCancel();
+    bool booleanPreviewActive() const { return mBooleanPreviewValid; }
     bool setSelectedOpacity(float opacity);
     void openMaterialPicker();
     bool applyMaterialPicker(const std::string& value);
@@ -459,7 +507,7 @@ private:
     // MapEditor's data layout or a resident-owned nested state type changes so
     // a hot-swapped generation rejects an incompatible previous object instead
     // of misreading it.
-    std::uint64_t mResidentSchema = 1;
+    std::uint64_t mResidentSchema = 3;
     // Animation-editor controls remain on mGizmoMode. World manipulation uses
     // the independent shared tool state below.
     MapEditorTool mMapTool = MapEditorTool::Select;
@@ -626,7 +674,36 @@ private:
     double mLastMessageTime = 0.0;
 
     std::vector<EditorObjectRef> mSelection;
+    // Transient Boolean preview (never serialized, never part of undo until apply).
+    bool mBooleanPreviewValid = false;
+    std::string mBooleanPreviewOperation;
+    std::string mBooleanPreviewBaseId;
+    std::string mBooleanPreviewOperandId;
+    AuthoredBlock mBooleanPreviewBlock;
+    uint32_t mBooleanPreviewTriangles = 0;
+    float mBooleanPreviewVolume = 0.0f;
+    uint64_t mBooleanPreviewMeshHash = 0;
+    double mBooleanPreviewElapsedMs = 0.0;
     std::vector<EditorObjectRef> mOutlinerObjects;
+    // Revision-keyed Explorer row cache (issue-dc2a22c7ef0a performance slice).
+    mutable std::vector<EditorObjectRef> mExplorerCache;
+    mutable std::string mExplorerCacheFilter;
+    mutable uint64_t mExplorerCacheRevision = 0;
+    mutable uint64_t mExplorerCacheExpandVersion = 0;
+    mutable size_t mExplorerCacheSpawnCount = 0;
+    mutable uint64_t mExplorerCacheWorldStamp = 0;
+    mutable bool mExplorerCacheValid = false;
+    mutable uint64_t mExplorerExpandVersion = 0;
+    mutable double mLastExplorerEnumerateLog = 0.0;
+    mutable uint64_t mExplorerCacheHits = 0;
+    mutable uint64_t mExplorerCacheMisses = 0;
+    mutable double mExplorerEnumerateLogDurationSumMs = 0.0;
+    mutable size_t mExplorerEnumerateLogMaxObjects = 0;
+    // Outliner drag/drop state for folder organization.
+    bool mOutlinerDragPending = false;
+    bool mOutlinerDragging = false;
+    EditorObjectRef mOutlinerDragRef;
+    glm::vec2 mOutlinerDragStart{0.0f};
     std::string mOutlinerFilter;
     UIScrollState mOutlinerScroll;
     double mLastLayoutLogTime = 0.0;
@@ -682,6 +759,7 @@ private:
     bool mAddObjectSuppressReopen = false;
     UIScrollState mAddObjectScroll;
     std::unordered_map<std::string, bool> mExpandedObjects;
+    std::unordered_map<std::string, bool> mExpandedFolders;
     // Durable project-explorer state; transient script caches stay local to
     // the generation and repopulate on the next scan.
     std::string mExplorerProjectId;
@@ -696,8 +774,23 @@ private:
     EditorObjectRef mOutlinerAnchor;
 
     void collectEditorObjects(std::vector<EditorObjectRef>& out) const;
+    void buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) const;
     int outlinerRowAt(double screenX, double screenY) const;
     void reattachResidentPresentation();
+    const MapObjectGroup* folderContaining(const EditorObjectRef& ref) const;
+    bool folderContains(const MapObjectGroup& folder,
+                        const EditorObjectRef& ref) const;
+    bool folderWouldCycle(const std::string& folderId,
+                          const std::string& newParentId) const;
+    const SpawnPoint* spawnPointFor(const EditorObjectRef& ref,
+                                    size_t* outIndex = nullptr) const;
+    std::string spawnPointId(size_t index) const;
+    bool applyNameToRef(const EditorObjectRef& ref, const std::string& name,
+                        std::string& error);
+    void pruneSelectionAfterHistory();
+    void setFolderExpanded(const std::string& folderId, bool expanded);
+    bool folderExpanded(const std::string& folderId) const;
+    bool finishOutlinerDrag(const glm::vec2& cursor);
     void syncPropertyPositionFields();
     void applyPropertyPosition();
     void applyPropertySize();

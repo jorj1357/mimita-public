@@ -1560,3 +1560,8 @@ The zone may be disabled for automatic spawning when a script owns activation.
 This lets a creator move proximity spawning into Luau while retaining the
 authoritative zone reward. Verify a single spawned NPC receives the zone
 reward and an invalid reference creates no NPC.
+
+
+### 2026-12-23 — Shop authoring example
+
+Decision: Provide a Luau example for physical shop stands using R-LUAU-PROMPT-01 and the existing shop purchase owner. Authors choose offer IDs and interaction radii per stand. Prices and item validation remain in the native catalog until per-project catalogs are supported. Reject overlapping example stands to avoid multiple purchases from one interaction. The native counter UI remains a separate existing workflow. See issue-c79fe5c9a6af.

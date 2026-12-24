@@ -4,11 +4,14 @@
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
 #include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
+#include "utils/sort-by.h"
+#include "world/texture-store.h"
 #include "npc/npc.h"
 #include "npc/npc-behavior.h"
 #include "npc/npc-template-runtime.h"
 #include "game/resident-state-module.h"
 #include "game/state-bridge-module.h"
+#include "game/window-bridge-module.h"
 #include "host/abi/state-capability.h"
 #include "debug/structured-log.h"
 #include "mapeditor/map-editor-projects.h"
@@ -85,6 +88,7 @@
 #include "modules/api/map-editor-api.h"
 #include "luau/luau-code-editor.h"
 #include "map/map-authored-geometry.h"
+#include "map/map-boolean-geometry.h"
 #include "map/map-loader-collision.h"
 #include "network/multiplayer-context.h"
 #include "network/server-gamemode.h"
@@ -394,7 +398,7 @@ glm::vec2 cursorScreen(GLFWwindow* window, double mouseX, double mouseY)
 UIRect contextMenuScreenRect(const glm::vec2& pos, float viewW, float viewH)
 {
     const float w = std::min(210.0f, std::max(60.0f, viewW - 16.0f));
-    const float h = std::min(150.0f, std::max(40.0f, viewH - 16.0f));
+    const float h = std::min(178.0f, std::max(40.0f, viewH - 16.0f));
     return {
         std::clamp(pos.x, 8.0f, std::max(8.0f, viewW - w - 8.0f)),
         std::clamp(pos.y, 8.0f, std::max(8.0f, viewH - h - 8.0f)),
@@ -528,7 +532,7 @@ MapEditor& MapEditor::instance()
     static MapEditor* sResident = nullptr;
     if (sResident) return *sResident;
     bool created = false;
-    constexpr std::uint64_t kResidentSchema = 1;
+    constexpr std::uint64_t kResidentSchema = 2;
     void* storage = mimita::game::ensureResidentObject(
         mimita::host::StateObjectId::MapEditor,
         sizeof(MapEditor), alignof(MapEditor), &created);
@@ -558,6 +562,8 @@ MapEditor& MapEditor::instance()
                 resident->mDrag = DragState{};
                 resident->mClick = ClickCandidate{};
                 resident->mBoxSelecting = false;
+                resident->mOutlinerDragPending = false;
+                resident->mOutlinerDragging = false;
                 resident->mContextMenuOpen = false;
                 resident->mAddObjectMenuOpen = false;
                 resident->mAddObjectSearchFocused = false;
@@ -1046,6 +1052,12 @@ bool MapEditor::editorObjectRefAvailable(const EditorObjectRef& ref) const
     }
     case EditorObjectKind::AuthoredActor:
         return registry.findAuthoredActor(ref.id) != nullptr;
+    case EditorObjectKind::Folder: {
+        const MapObjectGroup* group = registry.findObjectGroup(ref.id);
+        return group != nullptr && group->type == "folder";
+    }
+    case EditorObjectKind::SpawnPoint:
+        return spawnPointFor(ref) != nullptr;
     }
     return false;
 }
@@ -1056,7 +1068,7 @@ bool MapEditor::moduleSetSelection(const std::vector<EditorObjectRef>& refs)
     for (const EditorObjectRef& ref : refs) {
         const int kind = static_cast<int>(ref.kind);
         if (kind < static_cast<int>(EditorObjectKind::Entity) ||
-            kind > static_cast<int>(EditorObjectKind::AuthoredActor) ||
+            kind > static_cast<int>(EditorObjectKind::SpawnPoint) ||
             ref.id.empty() || ref.id.size() >= 128)
             return false;
         if (!editorObjectRefAvailable(ref)) return false;
@@ -1103,6 +1115,12 @@ glm::vec3 MapEditor::objectPosition(const EditorObjectRef& ref) const
             return (a + b) * 0.5f;
         return glm::vec3(0.0f);
     }
+    if (ref.kind == EditorObjectKind::SpawnPoint) {
+        const SpawnPoint* spawn = spawnPointFor(ref);
+        return spawn ? spawn->position : glm::vec3(0.0f);
+    }
+    if (ref.kind == EditorObjectKind::Folder)
+        return glm::vec3(0.0f);
     return objectPositionLegacy(ref);
 }
 
@@ -2281,18 +2299,23 @@ void MapEditor::renderMapGizmo(Camera& camera, const GizmoFrame& frame,
                                float length)
 {
     if (mSelection.empty() || mMapTool == MapEditorTool::Select) return;
+    EntityVisibility::setActiveMapGizmo(true);
     // Bounded render observation: proves which handle family the viewport
     // actually submitted, not merely which tool flag is stored.
     {
         static int sLastTool = -1;
+        static bool sLastAboveWorld = false;
         static std::string sLastSelection;
         std::string selectionKey;
         for (const EditorObjectRef& ref : mSelection) {
             selectionKey += std::to_string((int)ref.kind) + ":" + ref.id + ";";
         }
         const int tool = static_cast<int>(mMapTool);
-        if (tool != sLastTool || selectionKey != sLastSelection) {
+        const bool aboveWorld = EntityVisibility::activeMapGizmoNoDepth();
+        if (tool != sLastTool || selectionKey != sLastSelection ||
+            aboveWorld != sLastAboveWorld) {
             sLastTool = tool;
+            sLastAboveWorld = aboveWorld;
             sLastSelection = selectionKey;
             nlohmann::json handles = nlohmann::json::array();
             if (tool == 2) handles = {"x_move", "y_move", "z_move"};
@@ -2306,7 +2329,7 @@ void MapEditor::renderMapGizmo(Camera& camera, const GizmoFrame& frame,
                 nlohmann::json{{"tool", mapToolName()},
                                {"handles", handles},
                                {"handle_count", handles.size()},
-                               {"above_world", true},
+                               {"above_world", aboveWorld},
                                {"selection_count", mSelection.size()},
                                {"length_m", length}},
                 __FILE__, __LINE__, __FUNCTION__);
@@ -2371,6 +2394,7 @@ void MapEditor::renderMapGizmo(Camera& camera, const GizmoFrame& frame,
             }
         }
     }
+    EntityVisibility::setActiveMapGizmo(false);
 }
 
 void MapEditor::updateMapCursorState(GLFWwindow* window)
@@ -3218,6 +3242,14 @@ void MapEditor::undo()
         notify("undo: no history");
         return;
     }
+    if (mBooleanPreviewValid)
+    {
+        mBooleanPreviewValid = false;
+        mBooleanPreviewOperation.clear();
+        mBooleanPreviewBaseId.clear();
+        mBooleanPreviewOperandId.clear();
+        mBooleanPreviewBlock = AuthoredBlock{};
+    }
     const std::string label = mUndoLabels.back();
     mRedo.push_back(MapConfigRegistry::instance().snapshotAuthored());
     mRedoLabels.push_back(label);
@@ -3226,26 +3258,31 @@ void MapEditor::undo()
     mUndoLabels.pop_back();
     if (label.rfind("edit generation", 0) == 0)
         syncGenerationZoneProfile(MapConfigRegistry::instance().current());
-    mSelection.erase(std::remove_if(mSelection.begin(), mSelection.end(),
-        [&](const EditorObjectRef& ref) {
-            if (ref.kind == EditorObjectKind::Entity)
-                return MapConfigRegistry::instance().findEntity(ref.id) == nullptr;
-            if (ref.kind == EditorObjectKind::Block)
-                return MapConfigRegistry::instance().findBlock(ref.id) == nullptr;
-            if (ref.kind == EditorObjectKind::PayloadRoutePoint)
-                return MapConfigRegistry::instance().findPayloadRoutePoint(ref.id) == nullptr;
-            if (ref.kind == EditorObjectKind::GoalVolume)
-                return findArenaGoal(MapConfigRegistry::instance().current(),
-                                     ref.id) == nullptr;
-            return false;
-        }), mSelection.end());
+    pruneSelectionAfterHistory();
     applyGLBOverridesToWorld();
     if (!MapConfigRegistry::instance().blocks().empty()) {
         rebuildAuthoredRenderGeometry();
         mCollisionDirty = true;
     }
     mLastEditTime = glfwGetTime();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.undo.applied", label, "editor undo transaction applied", 0,
+        {{"map_id", mapId()}, {"label", label},
+         {"revision", MapConfigRegistry::instance().revision()},
+         {"selection_count", mSelection.size()},
+         {"history_remaining", mUndo.size()}},
+        __FILE__, __LINE__, __func__);
     notify("undo: " + label);
+}
+
+void MapEditor::pruneSelectionAfterHistory()
+{
+    mSelection.erase(std::remove_if(mSelection.begin(), mSelection.end(),
+        [&](const EditorObjectRef& ref) {
+            return !editorObjectRefAvailable(ref);
+        }), mSelection.end());
+    if (mSelection.empty()) mPropertyOwnerValid = false;
 }
 
 void MapEditor::redo()
@@ -3253,6 +3290,14 @@ void MapEditor::redo()
     if (mRedo.empty()) {
         notify("redo: no history");
         return;
+    }
+    if (mBooleanPreviewValid)
+    {
+        mBooleanPreviewValid = false;
+        mBooleanPreviewOperation.clear();
+        mBooleanPreviewBaseId.clear();
+        mBooleanPreviewOperandId.clear();
+        mBooleanPreviewBlock = AuthoredBlock{};
     }
     const std::string label = mRedoLabels.back();
     mUndo.push_back(MapConfigRegistry::instance().snapshotAuthored());
@@ -3262,12 +3307,21 @@ void MapEditor::redo()
     mRedoLabels.pop_back();
     if (label.rfind("edit generation", 0) == 0)
         syncGenerationZoneProfile(MapConfigRegistry::instance().current());
+    pruneSelectionAfterHistory();
     applyGLBOverridesToWorld();
     if (!MapConfigRegistry::instance().blocks().empty()) {
         rebuildAuthoredRenderGeometry();
         mCollisionDirty = true;
     }
     mLastEditTime = glfwGetTime();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.redo.applied", label, "editor redo transaction applied", 0,
+        {{"map_id", mapId()}, {"label", label},
+         {"revision", MapConfigRegistry::instance().revision()},
+         {"selection_count", mSelection.size()},
+         {"history_remaining", mRedo.size()}},
+        __FILE__, __LINE__, __func__);
     notify("redo: " + label);
 }
 
@@ -3291,6 +3345,8 @@ std::string MapEditor::kindName(EditorObjectKind kind)
         case EditorObjectKind::Rope: return "rope";
         case EditorObjectKind::Actor: return "actor";
         case EditorObjectKind::AuthoredActor: return "authored_actor";
+        case EditorObjectKind::Folder: return "folder";
+        case EditorObjectKind::SpawnPoint: return "spawnpoint";
     }
     return "object";
 }
@@ -3328,6 +3384,12 @@ EditorObjectKind MapEditor::objectKindFromName(const std::string& kind)
     if (kind == "zone") return EditorObjectKind::GenerationZone;
     if (kind == "attachment") return EditorObjectKind::Attachment;
     if (kind == "rope") return EditorObjectKind::Rope;
+    if (kind == "folder") return EditorObjectKind::Folder;
+    if (kind == "spawnpoint" || kind == "spawn_point" || kind == "spawn")
+        return EditorObjectKind::SpawnPoint;
+    if (kind == "actor") return EditorObjectKind::Actor;
+    if (kind == "authored_actor" || kind == "authoredactor")
+        return EditorObjectKind::AuthoredActor;
     return EditorObjectKind::GoalVolume;
 }
 
@@ -3396,7 +3458,8 @@ std::string MapEditor::groupSelection(const std::string& type,
         if (std::find(uniqueSelection.begin(), uniqueSelection.end(), ref) ==
             uniqueSelection.end())
             uniqueSelection.push_back(ref);
-    if (uniqueSelection.size() < 2) {
+    const bool folderGroup = type == "folder";
+    if (!folderGroup && uniqueSelection.size() < 2) {
         notify("select at least two objects to group");
         return {};
     }
@@ -3404,9 +3467,11 @@ std::string MapEditor::groupSelection(const std::string& type,
     members.reserve(uniqueSelection.size());
     for (const EditorObjectRef& ref : uniqueSelection)
         members.push_back({kindName(ref.kind), ref.id});
-    pushUndo(type == "folder" ? "create folder" : "group model");
-    const std::string primaryKind = kindName(uniqueSelection.front().kind);
-    const std::string primaryId = uniqueSelection.front().id;
+    pushUndo(folderGroup ? "create folder" : "group model");
+    const std::string primaryKind = uniqueSelection.empty()
+        ? std::string() : kindName(uniqueSelection.front().kind);
+    const std::string primaryId = uniqueSelection.empty()
+        ? std::string() : uniqueSelection.front().id;
     const std::string groupId = registry.createObjectGroup(
         type, members, primaryKind, primaryId, name);
     if (groupId.empty()) {
@@ -3418,7 +3483,11 @@ std::string MapEditor::groupSelection(const std::string& type,
     mRedo.clear();
     mRedoLabels.clear();
     const MapObjectGroup* group = registry.findObjectGroup(groupId);
-    if (group) selectModelMembers(*group, false);
+    if (group && group->type == "folder" && group->members.empty())
+        selectOnly({EditorObjectKind::Folder, groupId});
+    else if (group)
+        selectModelMembers(*group, false);
+    if (dirty()) autosave();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map-editor.group.created", groupId,
@@ -3532,6 +3601,17 @@ std::string MapEditor::objectName(const EditorObjectRef& ref) const
             return actor->name;
         return {};
     }
+    if (ref.kind == EditorObjectKind::Folder) {
+        if (const MapObjectGroup* group =
+                MapConfigRegistry::instance().findObjectGroup(ref.id);
+            group && group->type == "folder")
+            return group->name;
+        return {};
+    }
+    if (ref.kind == EditorObjectKind::SpawnPoint) {
+        if (const SpawnPoint* spawn = spawnPointFor(ref)) return spawn->tag;
+        return {};
+    }
     if (const auto* entity = entityFor(ref)) return entity->name;
     if (const auto* block = blockFor(ref)) return block->name;
     if (const auto* vehicle = vehicleFor(ref)) return vehicle->name;
@@ -3555,82 +3635,72 @@ bool MapEditor::setSelectedName(const std::string& name)
         notify("rename: select an object first");
         return false;
     }
-    const EditorObjectRef ref = mSelection.front();
-    const std::string oldName = objectName(ref);
-    bool changed = false;
-    if (auto* entity = MapConfigRegistry::instance().findEntityMutable(ref.id);
-        entity && ref.kind == EditorObjectKind::Entity) {
-        entity->name = name;
-        changed = true;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::vector<EditorObjectRef> uniqueSelection;
+    for (const EditorObjectRef& ref : mSelection)
+        if (std::find(uniqueSelection.begin(), uniqueSelection.end(), ref) ==
+            uniqueSelection.end())
+            uniqueSelection.push_back(ref);
+    auto nameSupported = [&](const EditorObjectRef& ref) {
+        if (ref.kind == EditorObjectKind::Entity ||
+            ref.kind == EditorObjectKind::AuthoredActor ||
+            ref.kind == EditorObjectKind::Block ||
+            ref.kind == EditorObjectKind::Vehicle ||
+            ref.kind == EditorObjectKind::PayloadRoutePoint ||
+            ref.kind == EditorObjectKind::BombSite ||
+            ref.kind == EditorObjectKind::ChunkPart ||
+            ref.kind == EditorObjectKind::ChunkConnector ||
+            ref.kind == EditorObjectKind::ChunkSpawn ||
+            ref.kind == EditorObjectKind::MapGLBObject ||
+            ref.kind == EditorObjectKind::Rope ||
+            ref.kind == EditorObjectKind::Attachment ||
+            ref.kind == EditorObjectKind::Folder)
+            return true;
+        return false;
+    };
+    bool wouldChange = false;
+    bool hasSupported = false;
+    for (const EditorObjectRef& ref : uniqueSelection) {
+        if (!nameSupported(ref) || !editorObjectRefAvailable(ref)) continue;
+        hasSupported = true;
+        if (objectName(ref) != name) wouldChange = true;
     }
-    if (AuthoredActor* actor =
-            MapConfigRegistry::instance().findAuthoredActorMutable(ref.id);
-        actor && ref.kind == EditorObjectKind::AuthoredActor) {
-        actor->name = name;
-        changed = true;
-    }
-    if (AuthoredBlock* block = MapConfigRegistry::instance().findBlockMutable(ref.id);
-        block && ref.kind == EditorObjectKind::Block) {
-        block->name = name;
-        changed = true;
-    }
-    if (MapVehicleSpawn* vehicle =
-            MapConfigRegistry::instance().findVehicleMutable(ref.id);
-        vehicle && ref.kind == EditorObjectKind::Vehicle) {
-        vehicle->name = name;
-        changed = true;
-    }
-    if (PayloadRoutePoint* route =
-            MapConfigRegistry::instance().findPayloadRoutePointMutable(ref.id);
-        route && ref.kind == EditorObjectKind::PayloadRoutePoint) {
-        route->name = name;
-        changed = true;
-    }
-    if (ref.kind == EditorObjectKind::BombSite) {
-        for (BombSite& site : MapConfigRegistry::instance().bombSitesMutable()) {
-            if (site.id != ref.id) continue;
-            site.name = name;
-            changed = true;
-            break;
-        }
-    }
-    if (ChunkPart* part = chunkPartFor(ref)) {
-        part->name = name;
-        changed = true;
-    }
-    if (AuthoredChunkConnector* connector = chunkConnectorFor(ref)) {
-        connector->name = name;
-        changed = true;
-    }
-    if (ChunkSpawnPoint* spawn = chunkSpawnFor(ref)) {
-        spawn->name = name;
-        changed = true;
-    }
-    if (ref.kind == EditorObjectKind::MapGLBObject) {
-        if (MapGLBObject* object = mapObjectFor(ref)) {
-            object->name = name;
-            MapConfigRegistry::instance().setGLBObjectOverride(
-                object->id, name, glm::vec3(object->transform[3]));
-            changed = true;
-        }
-    }
-    if (!changed) {
+    if (!hasSupported) {
         notify("rename: this object type has no editable name");
         return false;
     }
-    MapConfigRegistry::instance().markChanged();
+    if (!wouldChange) return true;
+    pushUndo("rename selection");
+    std::vector<EditorObjectRef> changed;
+    for (const EditorObjectRef& ref : uniqueSelection) {
+        if (!nameSupported(ref) || !editorObjectRefAvailable(ref)) continue;
+        const std::string oldName = objectName(ref);
+        if (oldName == name) continue;
+        std::string error;
+        if (applyNameToRef(ref, name, error)) changed.push_back(ref);
+    }
+    if (changed.empty()) {
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        notify("rename: no compatible selected objects changed");
+        return false;
+    }
+    registry.markChanged();
+    if (dirty()) autosave();
+    const EditorObjectRef primary = changed.front();
     mPropertyName.value = name;
     uiTextInputResetHistory(mPropertyName);
     mPropertyName.cursorPos = (int)mPropertyName.value.size();
     mPropertyName.selectionStart = -1;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.rename.apply", ref.id, "object display name changed", 0,
-        {{"kind", kindName(ref.kind)}, {"id", ref.id},
-         {"old_name", oldName}, {"new_name", name},
-         {"revision", MapConfigRegistry::instance().revision()}},
+        "map-editor.rename.selection", primary.id,
+        "display name applied to compatible selection", 0,
+        {{"kind", kindName(primary.kind)}, {"id", primary.id},
+         {"new_name", name}, {"applied_count", changed.size()},
+         {"revision", registry.revision()}},
         __FILE__, __LINE__, __func__);
-    notify("renamed " + ref.id + " to \"" + name + "\"");
+    notify("renamed " + std::to_string(changed.size()) + " object(s) to \"" + name + "\"");
     return true;
 }
 
@@ -3705,6 +3775,14 @@ void MapEditor::copySelection()
 
 void MapEditor::deleteSelection()
 {
+    if (mBooleanPreviewValid)
+    {
+        mBooleanPreviewValid = false;
+        mBooleanPreviewOperation.clear();
+        mBooleanPreviewBaseId.clear();
+        mBooleanPreviewOperandId.clear();
+        mBooleanPreviewBlock = AuthoredBlock{};
+    }
     if (containsLiveActor(mSelection)) {
         notify("live actors are read-only");
         return;
@@ -3725,6 +3803,38 @@ void MapEditor::deleteSelection()
     };
     std::vector<DeletedRef> deleted;
     for (const auto& ref : mSelection) {
+        if (ref.kind == EditorObjectKind::Folder) {
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            const MapObjectGroup* folder = registry.findObjectGroup(ref.id);
+            if (!folder || folder->type != "folder") continue;
+            const std::string parentFolder = folder->parentFolderId;
+            const size_t memberCount = folder->members.size();
+            size_t reparentedFolders = 0;
+            for (MapObjectGroup& group : registry.objectGroupsMutable()) {
+                if (group.type != "folder" || group.id == ref.id) continue;
+                if (group.parentFolderId == ref.id) {
+                    group.parentFolderId = parentFolder;
+                    ++reparentedFolders;
+                }
+            }
+            if (registry.deleteObjectGroup(ref.id)) {
+                mExpandedFolders.erase(ref.id);
+                ++mExplorerExpandVersion;
+                deleted.push_back({"folder", ref.id, "", memberCount,
+                                   reparentedFolders, 0});
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.folder.deleted", ref.id,
+                    "deleted folder released members and reparented child folders", 0,
+                    {{"map_id", mapId()}, {"folder_id", ref.id},
+                     {"parent_folder_id", parentFolder},
+                     {"released_members", memberCount},
+                     {"reparented_folders", reparentedFolders},
+                     {"revision", registry.revision()}},
+                    __FILE__, __LINE__, __func__);
+            }
+            continue;
+        }
         if (ref.kind == EditorObjectKind::Entity) {
             MapConfigRegistry::instance().deleteEntity(ref.id);
             deleted.push_back({"entity", ref.id, "", 0, 0, 0});
@@ -4079,7 +4189,1026 @@ void MapEditor::duplicateSelection()
     mClipboard = savedClipboard;
 }
 
-void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
+// R-MAP-EDITOR-OBJECT-01: percent-encoded canonical locator segments.
+static std::string encodePathSegment(const std::string& value)
+{
+    static const char* kHex = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(value.size());
+    for (unsigned char c : value) {
+        const bool safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
+        if (safe) {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[c >> 4]);
+            out.push_back(kHex[c & 15]);
+        }
+    }
+    return out;
+}
+
+static bool decodePathSegment(const std::string& value, std::string& out)
+{
+    out.clear();
+    out.reserve(value.size());
+    auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (size_t i = 0; i < value.size(); ++i) {
+        if (value[i] != '%') { out.push_back(value[i]); continue; }
+        if (i + 2 >= value.size()) return false;
+        const int hi = hex(value[i + 1]);
+        const int lo = hex(value[i + 2]);
+        if (hi < 0 || lo < 0) return false;
+        out.push_back(static_cast<char>((hi << 4) | lo));
+        i += 2;
+    }
+    return true;
+}
+
+static std::string sanitizedObjectIdStem(const std::string& tag)
+{
+    std::string out;
+    out.reserve(tag.size());
+    for (unsigned char c : tag) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_')
+            out.push_back(static_cast<char>(c));
+        else
+            out.push_back('_');
+    }
+    return out;
+}
+
+std::string MapEditor::spawnPointId(size_t index) const
+{
+    const World* world = mimita::game::worldPtr();
+    if (!world || index >= world->spawnPoints.size()) return {};
+    const std::string tag = world->spawnPoints[index].tag;
+    const std::string stem = sanitizedObjectIdStem(tag);
+    const std::string base = "spawn_glb_" +
+        (stem.empty() ? std::to_string(index) : stem);
+    int duplicate = 0;
+    for (size_t i = 0; i < index; ++i) {
+        const std::string otherStem = sanitizedObjectIdStem(world->spawnPoints[i].tag);
+        const std::string candidate = "spawn_glb_" +
+            (otherStem.empty() ? std::to_string(i) : otherStem);
+        if (candidate == base) ++duplicate;
+    }
+    return duplicate == 0 ? base : base + "_" + std::to_string(duplicate + 1);
+}
+
+const SpawnPoint* MapEditor::spawnPointFor(const EditorObjectRef& ref,
+                                           size_t* outIndex) const
+{
+    if (ref.kind != EditorObjectKind::SpawnPoint) return nullptr;
+    const World* world = mimita::game::worldPtr();
+    if (!world) return nullptr;
+    for (size_t i = 0; i < world->spawnPoints.size(); ++i) {
+        if (spawnPointId(i) != ref.id) continue;
+        if (outIndex) *outIndex = i;
+        return &world->spawnPoints[i];
+    }
+    return nullptr;
+}
+
+bool MapEditor::folderContains(const MapObjectGroup& folder,
+                               const EditorObjectRef& ref) const
+{
+    if (folder.type != "folder") return false;
+    const std::string kind = kindName(ref.kind);
+    for (const MapGroupMember& member : folder.members)
+        if (member.kind == kind && member.id == ref.id) return true;
+    return false;
+}
+
+const MapObjectGroup* MapEditor::folderContaining(
+    const EditorObjectRef& ref) const
+{
+    if (ref.kind == EditorObjectKind::Folder) return nullptr;
+    for (const MapObjectGroup& group : MapConfigRegistry::instance().objectGroups())
+        if (folderContains(group, ref)) return &group;
+    return nullptr;
+}
+
+std::string MapEditor::folderIdForMember(const EditorObjectRef& ref) const
+{
+    const MapObjectGroup* folder = folderContaining(ref);
+    return folder ? folder->id : std::string();
+}
+
+bool MapEditor::folderWouldCycle(const std::string& folderId,
+                                 const std::string& newParentId) const
+{
+    if (newParentId.empty()) return false;
+    if (folderId == newParentId) return true;
+    std::string cursor = newParentId;
+    for (int guard = 0; guard < 256 && !cursor.empty(); ++guard) {
+        if (cursor == folderId) return true;
+        const MapObjectGroup* group =
+            MapConfigRegistry::instance().findObjectGroup(cursor);
+        if (!group || group->type != "folder") return false;
+        cursor = group->parentFolderId;
+    }
+    return cursor == folderId;
+}
+
+void MapEditor::setFolderExpanded(const std::string& folderId, bool expanded)
+{
+    mExpandedFolders[folderId] = expanded;
+    ++mExplorerExpandVersion;
+}
+
+bool MapEditor::folderExpanded(const std::string& folderId) const
+{
+    const auto it = mExpandedFolders.find(folderId);
+    if (it != mExpandedFolders.end()) return it->second;
+    return true;
+}
+
+std::string MapEditor::objectPath(const EditorObjectRef& ref) const
+{
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::vector<std::string> folders;
+    auto appendFolderChain = [&](std::string folderId) {
+        for (int guard = 0; guard < 256 && !folderId.empty(); ++guard) {
+            const MapObjectGroup* group = registry.findObjectGroup(folderId);
+            if (!group || group->type != "folder") break;
+            folders.push_back(group->id);
+            folderId = group->parentFolderId;
+        }
+        std::reverse(folders.begin(), folders.end());
+    };
+    if (ref.kind == EditorObjectKind::Folder) {
+        appendFolderChain(ref.id);
+    } else if (const MapObjectGroup* folder = folderContaining(ref)) {
+        appendFolderChain(folder->id);
+    }
+    std::string path = "world";
+    for (const std::string& folderId : folders)
+        path += "/folder:" + encodePathSegment(folderId);
+    if (ref.kind == EditorObjectKind::Folder) return path;
+    path += "/" + encodePathSegment(kindName(ref.kind)) + ":" +
+        encodePathSegment(ref.id);
+    return path;
+}
+
+bool MapEditor::resolveObjectPath(const std::string& rawInput,
+                                  EditorObjectRef& out,
+                                  std::string& error) const
+{
+    std::string input = rawInput;
+    while (!input.empty() && std::isspace(static_cast<unsigned char>(input.front())))
+        input.erase(input.begin());
+    while (!input.empty() && std::isspace(static_cast<unsigned char>(input.back())))
+        input.pop_back();
+    if (input.empty()) { error = "empty_path"; return false; }
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+
+    auto resolveTyped = [&](const std::string& kindText,
+                            const std::string& idText,
+                            const std::string& expectedFolder,
+                            EditorObjectRef& resolved,
+                            std::string& resolveError) -> bool {
+        EditorObjectRef candidate{objectKindFromName(kindText), idText};
+        if (candidate.kind == EditorObjectKind::Folder) {
+            const MapObjectGroup* folder = registry.findObjectGroup(idText);
+            if (!folder || folder->type != "folder") {
+                resolveError = "folder_not_found";
+                return false;
+            }
+            if (folder->parentFolderId != expectedFolder) {
+                resolveError = "folder_parent_mismatch";
+                return false;
+            }
+            resolved = candidate;
+            return true;
+        }
+        if (!editorObjectRefAvailable(candidate)) {
+            resolveError = "object_not_found";
+            return false;
+        }
+        if (!expectedFolder.empty() || !input.empty()) {
+            const std::string actualFolder = folderIdForMember(candidate);
+            if (actualFolder != expectedFolder) {
+                // The object exists but not at the requested organizational
+                // path. Keep the explicit rejection rather than guessing.
+                resolveError = "path_not_found";
+                return false;
+            }
+        }
+        resolved = candidate;
+        return true;
+    };
+
+    if (input.rfind("world/", 0) == 0 || input == "world") {
+        if (input == "world") { error = "path_missing_object"; return false; }
+        std::vector<std::string> segments;
+        size_t start = 6;
+        while (start <= input.size()) {
+            const size_t slash = input.find('/', start);
+            segments.push_back(input.substr(start, slash == std::string::npos
+                ? std::string::npos : slash - start));
+            if (slash == std::string::npos) break;
+            start = slash + 1;
+        }
+        if (segments.empty()) { error = "path_missing_object"; return false; }
+        std::string parentFolder;
+        for (size_t i = 0; i + 1 < segments.size(); ++i) {
+            if (segments[i].rfind("folder:", 0) != 0) {
+                error = "invalid_folder_segment";
+                return false;
+            }
+            std::string folderId;
+            if (!decodePathSegment(segments[i].substr(7), folderId)) {
+                error = "invalid_percent_encoding";
+                return false;
+            }
+            const MapObjectGroup* folder = registry.findObjectGroup(folderId);
+            if (!folder || folder->type != "folder") {
+                error = "folder_not_found";
+                return false;
+            }
+            if (folder->parentFolderId != parentFolder) {
+                error = "folder_parent_mismatch";
+                return false;
+            }
+            parentFolder = folderId;
+        }
+        const std::string& finalSegment = segments.back();
+        const size_t colon = finalSegment.find(':');
+        if (colon == std::string::npos) {
+            const std::string& kindText = finalSegment;
+            std::string folderId;
+            if (!decodePathSegment(kindText.rfind("folder:", 0) == 0
+                                       ? kindText.substr(7) : kindText,
+                                   folderId)) {
+                error = "invalid_percent_encoding";
+                return false;
+            }
+            return resolveTyped("folder", folderId, parentFolder, out, error);
+        }
+        std::string kindText, idText;
+        if (!decodePathSegment(finalSegment.substr(0, colon), kindText) ||
+            !decodePathSegment(finalSegment.substr(colon + 1), idText)) {
+            error = "invalid_percent_encoding";
+            return false;
+        }
+        if (kindText == "folder") {
+            return resolveTyped("folder", idText, parentFolder, out, error);
+        }
+        return resolveTyped(kindText, idText, parentFolder, out, error);
+    }
+
+    // Legacy Copy Path form: <mapId>/<kind>/<rawId>.
+    const std::string legacyPrefix = mapId() + "/";
+    if (input.rfind(legacyPrefix, 0) == 0) {
+        const std::string rest = input.substr(legacyPrefix.size());
+        const size_t slash = rest.find('/');
+        if (slash != std::string::npos) {
+            const std::string kindText = rest.substr(0, slash);
+            const std::string idText = rest.substr(slash + 1);
+            if (!idText.empty() && idText.find('/') == std::string::npos &&
+                kindText != "folder") {
+                EditorObjectRef candidate{objectKindFromName(kindText), idText};
+                if (editorObjectRefAvailable(candidate)) {
+                    out = candidate;
+                    return true;
+                }
+            }
+        }
+    }
+
+    // Legacy typed "kind:id" accepted when unambiguous.
+    const size_t colon = input.find(':');
+    if (colon != std::string::npos && input.find('/') == std::string::npos) {
+        std::string kindText, idText;
+        if (decodePathSegment(input.substr(0, colon), kindText) &&
+            decodePathSegment(input.substr(colon + 1), idText)) {
+            EditorObjectRef candidate{objectKindFromName(kindText), idText};
+            if (editorObjectRefAvailable(candidate)) {
+                out = candidate;
+                return true;
+            }
+        }
+    }
+
+    // Raw stable ID or folder ID; duplicate IDs across kinds reject explicitly.
+    // Search authoritative stores directly so Explorer search/collapse state
+    // can never hide an addressable object from path resolution.
+    std::vector<EditorObjectRef> matches;
+    auto addMatch = [&](EditorObjectKind kind, const std::string& id) {
+        if (id != input) return;
+        const EditorObjectRef candidate{kind, id};
+        if (!editorObjectRefAvailable(candidate)) return;
+        if (std::find(matches.begin(), matches.end(), candidate) == matches.end())
+            matches.push_back(candidate);
+    };
+    const MapObjectiveConfig& config = registry.current();
+    if (config.payload.hasCartOrigin) addMatch(EditorObjectKind::PayloadCartOrigin, "cart_origin");
+    for (const BombSite& site : config.bombSites) addMatch(EditorObjectKind::BombSite, site.id);
+    for (const ArenaGoalConfig& goal : config.arena.goals) addMatch(EditorObjectKind::GoalVolume, goal.id);
+    for (const PayloadRoutePoint& route : config.payload.route)
+        addMatch(EditorObjectKind::PayloadRoutePoint, route.id);
+    for (const MapEntity& entity : config.entities) addMatch(EditorObjectKind::Entity, entity.id);
+    for (const AuthoredActor& actor : config.authoredActors)
+        addMatch(EditorObjectKind::AuthoredActor, actor.id);
+    for (const AuthoredBlock& block : config.blocks) addMatch(EditorObjectKind::Block, block.id);
+    for (const MapVehicleSpawn& vehicle : config.vehicles)
+        addMatch(EditorObjectKind::Vehicle, vehicle.id);
+    for (const MapAttachment& attachment : config.attachments)
+        addMatch(EditorObjectKind::Attachment, attachment.id);
+    for (const AuthoredRope& rope : config.ropes) addMatch(EditorObjectKind::Rope, rope.id);
+    for (const GenerationZone& zone : config.generationZones)
+        addMatch(EditorObjectKind::GenerationZone, zone.id);
+    for (const AuthoredChunk& chunk : config.chunks) {
+        addMatch(EditorObjectKind::Chunk, chunk.id);
+        for (const ChunkPart& part : chunk.parts)
+            addMatch(EditorObjectKind::ChunkPart, chunk.id + "/" + part.id);
+        for (const AuthoredChunkConnector& connector : chunk.connectors)
+            addMatch(EditorObjectKind::ChunkConnector, chunk.id + "/" + connector.id);
+        for (const ChunkSpawnPoint& spawn : chunk.spawnPoints)
+            addMatch(EditorObjectKind::ChunkSpawn, chunk.id + "/" + spawn.id);
+    }
+    if (const World* world = mimita::game::worldPtr()) {
+        for (const MapGLBObject& object : world->mesh.objects)
+            addMatch(EditorObjectKind::MapGLBObject, object.id);
+        for (size_t i = 0; i < world->spawnPoints.size(); ++i)
+            addMatch(EditorObjectKind::SpawnPoint, spawnPointId(i));
+    }
+    visitEditorActors([&](const EditorActorView& actor) {
+        addMatch(EditorObjectKind::Actor, actor.id);
+    });
+    for (const MapObjectGroup& group : config.objectGroups)
+        if (group.type == "folder")
+            addMatch(EditorObjectKind::Folder, group.id);
+    if (matches.empty()) { error = "object_not_found"; return false; }
+    if (matches.size() > 1) {
+        // Prefer the canonical folder path if the raw id names a folder only.
+        error = "ambiguous_id";
+        return false;
+    }
+    out = matches.front();
+    return true;
+}
+
+bool MapEditor::copyObjectPath(const EditorObjectRef& ref)
+{
+    if (!editorObjectRefAvailable(ref)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.object.path_copy_failed", ref.id,
+            "object path not copied because object is unavailable", 0,
+            {{"map_id", mapId()}, {"kind", kindName(ref.kind)}, {"id", ref.id},
+             {"reason", "object_not_found"}},
+            __FILE__, __LINE__, __func__);
+        notify("copy path failed: object not found");
+        return false;
+    }
+    const std::string path = objectPath(ref);
+    if (!mimita::game::hostClipboardSet(path)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.object.path_copy_failed", ref.id,
+            "object path clipboard write failed", 0,
+            {{"map_id", mapId()}, {"path", path}, {"kind", kindName(ref.kind)},
+             {"id", ref.id}, {"reason", "clipboard_failed"}},
+            __FILE__, __LINE__, __func__);
+        notify("copy path failed");
+        return false;
+    }
+    notify("copied " + path);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.object.path_copied", ref.id,
+        "canonical object path copied", 0,
+        {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
+         {"path", path}, {"kind", kindName(ref.kind)}, {"id", ref.id},
+         {"revision", MapConfigRegistry::instance().revision()}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
+bool MapEditor::inspectObject(const std::string& pathOrId,
+                              std::string& report) const
+{
+    EditorObjectRef ref;
+    std::string error;
+    if (!resolveObjectPath(pathOrId, ref, error)) {
+        report = "inspect rejected: " + error + " (" + pathOrId + ")";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.object.inspected", pathOrId,
+            "object inspect rejected", 0,
+            {{"map_id", mapId()}, {"input", pathOrId}, {"ok", false},
+             {"reason", error}, {"report", report}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const glm::vec3 pos = objectPosition(ref);
+    std::string source = "map_json";
+    std::string state;
+    std::string properties;
+    char buffer[512];
+    const auto fmtPos = [&]() {
+        std::snprintf(buffer, sizeof(buffer), "pos=(%.3f,%.3f,%.3f)",
+                      pos.x, pos.y, pos.z);
+        return std::string(buffer);
+    };
+    switch (ref.kind) {
+    case EditorObjectKind::Entity:
+        if (const MapEntity* entity = entityFor(ref)) {
+            state = std::string("enabled=") + (entity->enabled ? "1" : "0") +
+                " visible=" + (entity->visible ? "1" : "0");
+            properties = "type=" + entity->type + " tag=" + entity->tag;
+        }
+        break;
+    case EditorObjectKind::Block:
+        if (const AuthoredBlock* block = blockFor(ref)) {
+            state = std::string("enabled=") + (block->enabled ? "1" : "0") +
+                " visible=" + (block->visible ? "1" : "0") +
+                " collision=" + (block->collision ? "1" : "0") +
+                " anchored=" + (block->anchored ? "1" : "0");
+            std::snprintf(buffer, sizeof(buffer),
+                          "shape=%s size=(%.2f,%.2f,%.2f)",
+                          block->shape.c_str(), block->size.x, block->size.y,
+                          block->size.z);
+            properties = buffer;
+        }
+        break;
+    case EditorObjectKind::Vehicle:
+        if (const MapVehicleSpawn* vehicle = vehicleFor(ref)) {
+            state = std::string("enabled=") + (vehicle->enabled ? "1" : "0");
+            properties = "template=" + vehicle->templateId;
+        }
+        break;
+    case EditorObjectKind::BombSite:
+        if (const BombSite* site = registry.findSite(ref.id)) {
+            state = std::string("visible_debug=") + (site->visibleDebug ? "1" : "0");
+            properties = "radius=" + std::to_string(site->radius);
+        }
+        break;
+    case EditorObjectKind::PayloadRoutePoint:
+        if (const PayloadRoutePoint* route = routeFor(ref)) {
+            state = std::string("enabled=") + (route->enabled ? "1" : "0") +
+                " checkpoint=" + (route->checkpoint ? "1" : "0") +
+                " final=" + (route->final ? "1" : "0");
+            properties = "radius=" + std::to_string(route->radius) +
+                " order=" + std::to_string(route->order);
+        }
+        break;
+    case EditorObjectKind::PayloadCartOrigin:
+        state = "present=1";
+        properties = "yaw=" + std::to_string(registry.payload().cartYaw);
+        break;
+    case EditorObjectKind::MapGLBObject:
+        if (const MapGLBObject* object = mapObjectFor(ref)) {
+            const MapGLBObjectOverride* override =
+                registry.findGLBObjectOverride(ref.id);
+            const bool deleted = override && override->deleted;
+            const bool visible = override ? override->visible : !object->hidden;
+            const bool collision = override ? override->collision : true;
+            state = std::string("visible=") + (visible ? "1" : "0") +
+                " collision=" + (collision ? "1" : "0") +
+                " deleted=" + (deleted ? "1" : "0") +
+                " hidden=" + (object->hidden ? "1" : "0");
+            properties = "name=" + object->name + " node=" +
+                std::to_string(object->nodeIndex) + " verts=" +
+                std::to_string(object->vertexCount);
+            source = "glb";
+        }
+        break;
+    case EditorObjectKind::SpawnPoint:
+        if (const SpawnPoint* spawn = spawnPointFor(ref)) {
+            const MapSpawnManifestEntry* manifestEntry =
+                registry.findSpawnManifestEntry(spawn->stableId, ref.id);
+            const bool spawnEnabled = !manifestEntry ||
+                (manifestEntry->enabled && !manifestEntry->orphaned);
+            state = std::string("inherited=1 enabled=") +
+                (spawnEnabled ? "1" : "0") +
+                " arena=" + std::to_string(spawn->arenaIndex);
+            properties = "tag=" + spawn->tag +
+                (spawn->stableId.empty() ? "" : " source_node=" + spawn->stableId);
+            source = manifestEntry ? "map_glb_manifest" : "glb_spawn";
+        }
+        break;
+    case EditorObjectKind::Folder: {
+        const MapObjectGroup* folder = registry.findObjectGroup(ref.id);
+        if (folder) {
+            state = "organizational=1 parent_folder=" + folder->parentFolderId;
+            properties = "members=" + std::to_string(folder->members.size()) +
+                " name=" + folder->name;
+            source = "map_json_organization";
+        }
+        break;
+    }
+    case EditorObjectKind::Attachment:
+        if (const MapAttachment* attachment = attachmentFor(ref)) {
+            state = std::string("anchored=") + (attachment->anchored ? "1" : "0");
+            properties = "type=" + attachment->type + " parent=" +
+                attachment->parentKind + ":" + attachment->parentId;
+        }
+        break;
+    case EditorObjectKind::Rope:
+        if (const AuthoredRope* rope = ropeFor(ref)) {
+            state = std::string("enabled=") + (rope->enabled ? "1" : "0");
+            properties = "from=" + rope->from + " to=" + rope->to +
+                " length=" + std::to_string(rope->length);
+        }
+        break;
+    default:
+        state = "present=1";
+        break;
+    }
+    const std::string name = objectName(ref);
+    std::ostringstream out;
+    out << "id=" << ref.id << " kind=" << kindName(ref.kind)
+        << " path=" << objectPath(ref)
+        << (name.empty() ? "" : " name=" + name)
+        << " source=" << source << " " << fmtPos()
+        << (state.empty() ? "" : " state=" + state)
+        << (properties.empty() ? "" : " properties=" + properties);
+    report = out.str();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.object.inspected", ref.id,
+        "object inspected by canonical path/id", 0,
+        {{"map_id", mapId()}, {"input", pathOrId},
+         {"ok", true}, {"path", objectPath(ref)},
+         {"kind", kindName(ref.kind)}, {"id", ref.id},
+         {"source", source}, {"state", state}, {"report", report}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
+std::string MapEditor::createFolder(const std::string& requestedName,
+                                    const std::string& parentFolderId,
+                                    std::string* outError)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::string name = requestedName;
+    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.front())))
+        name.erase(name.begin());
+    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back())))
+        name.pop_back();
+    if (name.empty()) name = "Folder";
+    if (!parentFolderId.empty()) {
+        const MapObjectGroup* parent = registry.findObjectGroup(parentFolderId);
+        if (!parent || parent->type != "folder") {
+            if (outError) *outError = "parent_not_folder";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.folder.parent_rejected", parentFolderId,
+                "folder creation rejected because parent is not a folder", 0,
+                {{"map_id", mapId()}, {"parent_folder_id", parentFolderId},
+                 {"reason", "parent_not_folder"}},
+                __FILE__, __LINE__, __func__);
+            return {};
+        }
+    }
+    pushUndo("create folder");
+    const std::string id = registry.createObjectGroup(
+        "folder", {}, "", "", name, parentFolderId);
+    if (id.empty()) {
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        if (outError) *outError = "folder_create_failed";
+        return {};
+    }
+    if (!parentFolderId.empty()) {
+        mExpandedFolders[parentFolderId] = true;
+        ++mExplorerExpandVersion;
+    }
+    const EditorObjectRef ref{EditorObjectKind::Folder, id};
+    selectOnly(ref);
+    if (dirty()) autosave();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.folder.created", id, "organizational folder created", 0,
+        {{"map_id", mapId()}, {"folder_id", id}, {"name", name},
+         {"parent_folder_id", parentFolderId},
+         {"path", objectPath(ref)}, {"revision", registry.revision()}},
+        __FILE__, __LINE__, __func__);
+    notify("created folder " + id);
+    return id;
+}
+
+bool MapEditor::moveFolder(const std::string& folderId,
+                           const std::string& parentFolderId,
+                           std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    MapObjectGroup* folder = registry.findObjectGroupMutable(folderId);
+    if (!folder || folder->type != "folder") {
+        error = "folder_not_found";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.folder.parent_rejected", folderId,
+            "folder move rejected", 0,
+            {{"map_id", mapId()}, {"folder_id", folderId},
+             {"parent_folder_id", parentFolderId}, {"reason", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+    if (!parentFolderId.empty()) {
+        const MapObjectGroup* parent = registry.findObjectGroup(parentFolderId);
+        if (!parent || parent->type != "folder") {
+            error = "parent_not_folder";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.folder.parent_rejected", folderId,
+                "folder move rejected", 0,
+                {{"map_id", mapId()}, {"folder_id", folderId},
+                 {"parent_folder_id", parentFolderId}, {"reason", error}},
+                __FILE__, __LINE__, __func__);
+            return false;
+        }
+    }
+    if (folderWouldCycle(folderId, parentFolderId)) {
+        error = "parent_cycle";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.folder.parent_rejected", folderId,
+            "folder move rejected to prevent a cycle", 0,
+            {{"map_id", mapId()}, {"folder_id", folderId},
+             {"parent_folder_id", parentFolderId}, {"reason", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+    if (folder->parentFolderId == parentFolderId) {
+        error.clear();
+        return true;
+    }
+    const std::string oldParent = folder->parentFolderId;
+    pushUndo("move folder " + folderId);
+    folder = registry.findObjectGroupMutable(folderId);
+    if (!folder) { error = "folder_not_found"; return false; }
+    folder->parentFolderId = parentFolderId;
+    registry.markChanged();
+    if (!parentFolderId.empty()) {
+        mExpandedFolders[parentFolderId] = true;
+        ++mExplorerExpandVersion;
+    }
+    if (dirty()) autosave();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.folder.parent_changed", folderId,
+        "organizational folder moved without changing world transforms", 0,
+        {{"map_id", mapId()}, {"folder_id", folderId},
+         {"old_parent_folder_id", oldParent},
+         {"parent_folder_id", parentFolderId},
+         {"path", objectPath({EditorObjectKind::Folder, folderId})},
+         {"revision", registry.revision()}},
+        __FILE__, __LINE__, __func__);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.folder.moved", folderId,
+        "organizational folder reparented", 0,
+        {{"map_id", mapId()}, {"folder_id", folderId},
+         {"old_parent_folder_id", oldParent},
+         {"parent_folder_id", parentFolderId},
+         {"path", objectPath({EditorObjectKind::Folder, folderId})},
+         {"revision", registry.revision()}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
+bool MapEditor::moveObjectToFolder(const EditorObjectRef& ref,
+                                   const std::string& folderId,
+                                   std::string& error)
+{
+    if (ref.kind == EditorObjectKind::Folder)
+        return moveFolder(ref.id, folderId, error);
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    if (!editorObjectRefAvailable(ref)) {
+        error = "object_not_found";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.folder.parent_rejected", ref.id,
+            "object folder membership rejected", 0,
+            {{"map_id", mapId()}, {"kind", kindName(ref.kind)}, {"id", ref.id},
+             {"folder_id", folderId}, {"reason", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+    if (!folderId.empty()) {
+        const MapObjectGroup* folder = registry.findObjectGroup(folderId);
+        if (!folder || folder->type != "folder") {
+            error = "target_not_folder";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.folder.parent_rejected", ref.id,
+                "object folder membership rejected", 0,
+                {{"map_id", mapId()}, {"kind", kindName(ref.kind)}, {"id", ref.id},
+                 {"folder_id", folderId}, {"reason", error}},
+                __FILE__, __LINE__, __func__);
+            return false;
+        }
+    }
+    const std::string kind = kindName(ref.kind);
+    const std::string oldFolder = folderIdForMember(ref);
+    if (oldFolder == folderId) { error.clear(); return true; }
+    pushUndo("move to folder " + ref.id);
+    bool changed = false;
+    for (MapObjectGroup& group : registry.objectGroupsMutable()) {
+        if (group.type != "folder") continue;
+        const size_t before = group.members.size();
+        group.members.erase(std::remove_if(group.members.begin(), group.members.end(),
+            [&](const MapGroupMember& member) {
+                return member.kind == kind && member.id == ref.id;
+            }), group.members.end());
+        if (group.members.size() != before) changed = true;
+    }
+    if (!folderId.empty()) {
+        if (MapObjectGroup* target = registry.findObjectGroupMutable(folderId)) {
+            target->members.push_back({kind, ref.id});
+            changed = true;
+        }
+    }
+    if (!changed) {
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        error.clear();
+        return true;
+    }
+    registry.markChanged();
+    if (!folderId.empty()) {
+        mExpandedFolders[folderId] = true;
+        ++mExplorerExpandVersion;
+    }
+    if (dirty()) autosave();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.object.folder_moved", ref.id,
+        "object organizational folder membership changed; world transform preserved",
+        0,
+        {{"map_id", mapId()}, {"kind", kind}, {"id", ref.id},
+         {"old_folder_id", oldFolder}, {"folder_id", folderId},
+         {"path", objectPath(ref)}, {"revision", registry.revision()}},
+        __FILE__, __LINE__, __func__);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.folder.moved", ref.id,
+        "organizational folder membership moved", 0,
+        {{"map_id", mapId()}, {"kind", kind}, {"id", ref.id},
+         {"old_folder_id", oldFolder}, {"folder_id", folderId},
+         {"path", objectPath(ref)}, {"revision", registry.revision()}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
+bool MapEditor::moveObjectToFolder(const std::string& pathOrId,
+                                   const std::string& folderId,
+                                   std::string& error)
+{
+    EditorObjectRef ref;
+    if (!resolveObjectPath(pathOrId, ref, error)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.folder.parent_rejected", pathOrId,
+            "object path did not resolve for folder move", 0,
+            {{"map_id", mapId()}, {"ref", pathOrId},
+             {"folder_id", folderId}, {"reason", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+    return moveObjectToFolder(ref, folderId, error);
+}
+
+bool MapEditor::deleteFolder(const std::string& folderId, std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const MapObjectGroup* folder = registry.findObjectGroup(folderId);
+    if (!folder || folder->type != "folder") {
+        error = "folder_not_found";
+        return false;
+    }
+    const std::string parent = folder->parentFolderId;
+    const size_t releasedMembers = folder->members.size();    pushUndo("delete folder " + folderId);
+    size_t reparented = 0;
+    for (MapObjectGroup& group : registry.objectGroupsMutable()) {
+        if (group.type != "folder" || group.id == folderId) continue;
+        if (group.parentFolderId == folderId) {
+            group.parentFolderId = parent;
+            ++reparented;
+        }
+    }
+    const bool removed = registry.deleteObjectGroup(folderId);
+    if (removed) {
+        mExpandedFolders.erase(folderId);
+        ++mExplorerExpandVersion;
+        mSelection.erase(std::remove_if(mSelection.begin(), mSelection.end(),
+            [&](const EditorObjectRef& ref) {
+                return ref.kind == EditorObjectKind::Folder && ref.id == folderId;
+            }), mSelection.end());
+        if (dirty()) autosave();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.folder.deleted", folderId,
+            "organizational folder deleted without deleting contained objects", 0,
+            {{"map_id", mapId()}, {"folder_id", folderId},
+             {"parent_folder_id", parent},
+             {"reparented_folders", reparented},
+             {"released_members", releasedMembers},
+             {"revision", registry.revision()}},
+            __FILE__, __LINE__, __func__);
+        notify("deleted folder " + folderId);
+    } else {
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        error = "folder_delete_failed";
+    }
+    return removed;
+}
+
+bool MapEditor::renameObject(const std::string& pathOrId,
+                             const std::string& name,
+                             std::string& error)
+{
+    EditorObjectRef ref;
+    if (!resolveObjectPath(pathOrId, ref, error)) return false;
+    if (objectName(ref) == name) { error.clear(); return true; }
+    pushUndo("rename " + ref.id);
+    const bool ok = applyNameToRef(ref, name, error);
+    if (!ok) {
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        return false;
+    }
+    if (dirty()) autosave();
+    return true;
+}
+
+bool MapEditor::applyNameToRef(const EditorObjectRef& ref,
+                               const std::string& name,
+                               std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const std::string oldName = objectName(ref);
+    bool changed = false;
+    auto updateName = [&](std::string& field) {
+        if (field == name) return;
+        field = name;
+        changed = true;
+    };
+    if (ref.kind == EditorObjectKind::Folder) {
+        MapObjectGroup* folder = registry.findObjectGroupMutable(ref.id);
+        if (!folder || folder->type != "folder") { error = "object_not_found"; return false; }
+        updateName(folder->name);
+    } else if (ref.kind == EditorObjectKind::Entity) {
+        MapEntity* entity = registry.findEntityMutable(ref.id);
+        if (!entity) { error = "object_not_found"; return false; }
+        updateName(entity->name);
+    } else if (ref.kind == EditorObjectKind::AuthoredActor) {
+        AuthoredActor* actor = registry.findAuthoredActorMutable(ref.id);
+        if (!actor) { error = "object_not_found"; return false; }
+        updateName(actor->name);
+    } else if (ref.kind == EditorObjectKind::Block) {
+        AuthoredBlock* block = registry.findBlockMutable(ref.id);
+        if (!block) { error = "object_not_found"; return false; }
+        updateName(block->name);
+    } else if (ref.kind == EditorObjectKind::Vehicle) {
+        MapVehicleSpawn* vehicle = registry.findVehicleMutable(ref.id);
+        if (!vehicle) { error = "object_not_found"; return false; }
+        updateName(vehicle->name);
+    } else if (ref.kind == EditorObjectKind::PayloadRoutePoint) {
+        PayloadRoutePoint* route = registry.findPayloadRoutePointMutable(ref.id);
+        if (!route) { error = "object_not_found"; return false; }
+        updateName(route->name);
+    } else if (ref.kind == EditorObjectKind::BombSite) {
+        bool found = false;
+        for (BombSite& candidate : registry.bombSitesMutable()) {
+            if (candidate.id != ref.id) continue;
+            updateName(candidate.name);
+            found = true;
+            break;
+        }
+        if (!found) { error = "object_not_found"; return false; }
+    } else if (ChunkPart* part = ref.kind == EditorObjectKind::ChunkPart
+                                    ? chunkPartFor(ref) : nullptr) {
+        updateName(part->name);
+    } else if (AuthoredChunkConnector* connector =
+                   ref.kind == EditorObjectKind::ChunkConnector
+                       ? chunkConnectorFor(ref) : nullptr) {
+        updateName(connector->name);
+    } else if (ChunkSpawnPoint* spawn = ref.kind == EditorObjectKind::ChunkSpawn
+                                           ? chunkSpawnFor(ref) : nullptr) {
+        updateName(spawn->name);
+    } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+        if (MapGLBObject* object = mapObjectFor(ref)) {
+            const bool objectNameChanged = object->name != name;
+            MapGLBObjectOverride* existing =
+                registry.findGLBObjectOverrideMutable(ref.id);
+            const bool overrideNameChanged =
+                existing && existing->name != name;
+            bool created = false;
+            if (objectNameChanged) object->name = name;
+            if (existing) {
+                if (overrideNameChanged) existing->name = name;
+            } else if (objectNameChanged || name.empty()) {
+                MapGLBObjectOverride createdOverride;
+                createdOverride.id = ref.id;
+                createdOverride.name = name;
+                createdOverride.position = glm::vec3(object->transform[3]);
+                registry.glbObjectsMutable().push_back(createdOverride);
+                created = true;
+            }
+            changed = objectNameChanged || overrideNameChanged || created;
+        } else {
+            error = "object_not_found";
+            return false;
+        }
+    } else if (ref.kind == EditorObjectKind::Rope) {
+        for (AuthoredRope& rope : registry.ropesMutable())
+            if (rope.id == ref.id) { updateName(rope.name); break; }
+    } else if (ref.kind == EditorObjectKind::Attachment) {
+        for (MapAttachment& attachment : registry.attachmentsMutable())
+            if (attachment.id == ref.id) { updateName(attachment.name); break; }
+    } else {
+        error = "rename_not_supported";
+        return false;
+    }
+    if (!changed) { error.clear(); return true; }
+    registry.markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.rename.apply", ref.id, "object display name changed", 0,
+        {{"kind", kindName(ref.kind)}, {"id", ref.id},
+         {"old_name", oldName}, {"new_name", name},
+         {"path", objectPath(ref)},
+         {"revision", registry.revision()}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
+bool MapEditor::finishOutlinerDrag(const glm::vec2& cursor)
+{
+    if (!mOutlinerDragPending || !mOutlinerDragging) return false;
+    const MapEditorConfigData& cfg = MapEditorConfig::instance().data();
+    const float panelX = screenWidth() - cfg.outlinerWidth;
+    const float panelTop = cfg.outlinerTop;
+    const float panelBottom = screenHeight() - cfg.outlinerBottomPadding;
+    std::string error;
+    bool ok = false;
+    std::string dropTarget = "root";
+    if (cursor.x < panelX || cursor.x > screenWidth() ||
+        cursor.y < panelTop || cursor.y > panelBottom) {
+        error = "outside_outliner";
+    } else {
+        const int row = outlinerRowAt(cursor.x, cursor.y);
+        if (row >= 0) {
+            std::vector<EditorObjectRef> objects;
+            collectEditorObjects(objects);
+            if (row < (int)objects.size()) {
+                const EditorObjectRef& target = objects[(size_t)row];
+                if (target.kind == EditorObjectKind::Folder) {
+                    dropTarget = target.id;
+                    ok = moveObjectToFolder(mOutlinerDragRef, target.id, error);
+                } else {
+                    error = "drop_target_not_folder";
+                }
+            } else {
+                error = "drop_target_missing";
+            }
+        } else {
+            // Dropping on empty Explorer space removes organizational folder
+            // membership; the object returns to the world root.
+            dropTarget = "root";
+            ok = moveObjectToFolder(mOutlinerDragRef, "", error);
+        }
+    }
+    if (!ok) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.folder.parent_rejected", mOutlinerDragRef.id,
+            "outliner drag/drop folder organization rejected", 0,
+            {{"map_id", mapId()}, {"kind", kindName(mOutlinerDragRef.kind)},
+             {"id", mOutlinerDragRef.id}, {"drop_target", dropTarget},
+             {"reason", error}, {"cursor", {cursor.x, cursor.y}}},
+            __FILE__, __LINE__, __func__);
+        notify("folder move rejected: " + error);
+    } else {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.outliner.folder_drop", mOutlinerDragRef.id,
+            "outliner drag/drop changed organizational folder membership", 0,
+            {{"map_id", mapId()}, {"kind", kindName(mOutlinerDragRef.kind)},
+             {"id", mOutlinerDragRef.id}, {"drop_target", dropTarget},
+             {"cursor", {cursor.x, cursor.y}}},
+            __FILE__, __LINE__, __func__);
+        notify("moved " + mOutlinerDragRef.id + " to " +
+               (dropTarget == "root" ? std::string("world root") : dropTarget));
+    }
+    return ok;
+}
+
+void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) const
 {
     out.clear();
     const auto& config = MapConfigRegistry::instance().current();
@@ -4093,47 +5222,87 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
             [](unsigned char c) { return (char)std::tolower(c); });
         return haystack.find(filter) != std::string::npos;
     };
+
+    std::vector<EditorObjectRef> flat;
+    auto append = [&](EditorObjectKind kind, const std::string& id) {
+        flat.push_back({kind, id, 0});
+    };
     if (const auto& payload = config.payload; payload.hasCartOrigin &&
         matches("cart_origin cart"))
-        out.push_back({EditorObjectKind::PayloadCartOrigin, "cart_origin"});
+        append(EditorObjectKind::PayloadCartOrigin, "cart_origin");
     for (const auto& site : config.bombSites) {
         if (matches(site.id + " " + site.name + " bombsite site"))
-            out.push_back({EditorObjectKind::BombSite, site.id});
+            append(EditorObjectKind::BombSite, site.id);
     }
     for (const auto& goal : config.arena.goals) {
         if (matches(goal.id + " " + goal.team +
                     " goal goal_volume goalvolume"))
-            out.push_back({EditorObjectKind::GoalVolume, goal.id});
+            append(EditorObjectKind::GoalVolume, goal.id);
     }
     for (const auto& route : config.payload.route) {
         if (matches(route.id + " " + route.name + " route"))
-            out.push_back({EditorObjectKind::PayloadRoutePoint, route.id});
+            append(EditorObjectKind::PayloadRoutePoint, route.id);
     }
     if (mimita::game::worldPtr()) {
         for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
             const MapGLBObjectOverride* override =
                 MapConfigRegistry::instance().findGLBObjectOverride(object.id);
-            if ((override && override->deleted) ||
-                (!override && object.hidden))
-                continue;
-            if (matches(object.id + " " + object.name + " glb"))
-                out.push_back({EditorObjectKind::MapGLBObject, object.id});
+            const bool deleted = override && override->deleted;
+            const bool hidden = (override && !override->visible) || object.hidden;
+            const std::string state = std::string(deleted ? " deleted" : "") +
+                (hidden ? " hidden" : "") + (deleted ? " disabled" : "");
+            if (matches(object.id + " " + object.name + state + " glb"))
+                append(EditorObjectKind::MapGLBObject, object.id);
         }
     }
     visitEditorActors([&](const EditorActorView& actor) {
         if (matches(actor.id + " " + actor.name + " actor"))
-            out.push_back({EditorObjectKind::Actor, actor.id});
+            append(EditorObjectKind::Actor, actor.id);
     });
     for (const auto& entity : config.entities) {
+        const std::string state =
+            std::string(entity.enabled ? "" : " disabled") +
+            (entity.visible ? "" : " hidden") +
+            (entity.type == "spawnpoint" ? " spawn spawnpoint source=map_json" : "");
         if (matches(entity.id + " " + entity.name + " " + entity.type + " " +
-                    entity.tag + " entity"))
-            out.push_back({EditorObjectKind::Entity, entity.id});
+                    entity.tag + state + " entity"))
+            append(EditorObjectKind::Entity, entity.id);
+    }
+    // Inherited GLB spawn points are world data outside the authored entity
+    // list; expose them unless the same map-local point is already authored.
+    if (const World* world = mimita::game::worldPtr()) {
+        for (size_t i = 0; i < world->spawnPoints.size(); ++i) {
+            const SpawnPoint& spawn = world->spawnPoints[i];
+            bool duplicateAuthored = false;
+            for (const MapEntity& entity : config.entities) {
+                if (entity.type != "spawnpoint") continue;
+                const bool sameTag = !spawn.tag.empty() &&
+                    (entity.tag == spawn.tag || entity.name == spawn.tag ||
+                     entity.id == spawn.tag);
+                const bool samePosition =
+                    glm::length(entity.position - spawn.position) <= 0.05f;
+                if (sameTag || samePosition) { duplicateAuthored = true; break; }
+            }
+            if (duplicateAuthored) continue;
+            const std::string id = spawnPointId(i);
+            const MapSpawnManifestEntry* manifestEntry =
+                MapConfigRegistry::instance().findSpawnManifestEntry(
+                    spawn.stableId, id);
+            const bool spawnEnabled = !manifestEntry ||
+                (manifestEntry->enabled && !manifestEntry->orphaned);
+            const std::string haystack = id + " " + spawn.tag +
+                " spawn spawnpoint glb inherited " +
+                (spawnEnabled ? "enabled" : "disabled") +
+                (manifestEntry ? " source=map_glb_manifest" : " source=glb_spawn") +
+                " arena=" + std::to_string(spawn.arenaIndex);
+            if (matches(haystack)) append(EditorObjectKind::SpawnPoint, id);
+        }
     }
     const auto& attachments = config.attachments;
     for (const AuthoredActor& actor : config.authoredActors) {
         if (matches(actor.id + " " + actor.name + " " + actor.presetId +
                     " " + actor.behaviorProfile + " authored actor"))
-            out.push_back({EditorObjectKind::AuthoredActor, actor.id});
+            append(EditorObjectKind::AuthoredActor, actor.id);
     }
     auto appendChildren = [&](auto&& self, const std::string& parentKind,
                               const std::string& parentId) -> void {
@@ -4144,16 +5313,20 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
             const std::string haystack = attachment.id + " " + attachment.name +
                 " " + attachment.type + " " + attachment.value + " attachment child";
             if (!matches(haystack)) continue;
-            out.push_back({EditorObjectKind::Attachment, attachment.id});
+            append(EditorObjectKind::Attachment, attachment.id);
             const auto expanded = mExpandedObjects.find(attachment.id);
             if (expanded != mExpandedObjects.end() ? expanded->second : !filter.empty())
                 self(self, "attachment", attachment.id);
         }
     };
     for (const auto& block : config.blocks) {
-        if (!block.enabled || !matches(block.id + " " + block.name + " block"))
+        const std::string state = std::string(block.enabled ? "" : " disabled") +
+            (block.visible ? "" : " hidden") +
+            (block.collision ? "" : " no_collision") +
+            (block.anchored ? "" : " dynamic");
+        if (!matches(block.id + " " + block.name + state + " block"))
             continue;
-        out.push_back({EditorObjectKind::Block, block.id});
+        append(EditorObjectKind::Block, block.id);
         const auto expanded = mExpandedObjects.find(block.id);
         const bool isExpanded = expanded != mExpandedObjects.end()
             ? expanded->second : !filter.empty();
@@ -4164,47 +5337,191 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
             continue;
         if (matches(attachment.id + " " + attachment.name + " " +
                     attachment.type + " " + attachment.value + " attachment"))
-            out.push_back({EditorObjectKind::Attachment, attachment.id});
+            append(EditorObjectKind::Attachment, attachment.id);
     }
     for (const AuthoredRope& rope : config.ropes) {
+        const std::string state = rope.enabled ? "" : " disabled hidden";
         if (matches(rope.id + " " + rope.name + " " + rope.from + " " +
-                    rope.to + " rope"))
-            out.push_back({EditorObjectKind::Rope, rope.id});
+                    rope.to + state + " rope"))
+            append(EditorObjectKind::Rope, rope.id);
     }
     for (const auto& vehicle : config.vehicles) {
-        if (vehicle.enabled &&
-            matches(vehicle.id + " " + vehicle.name + " " + vehicle.templateId +
-                    " vehicle car"))
-            out.push_back({EditorObjectKind::Vehicle, vehicle.id});
+        const std::string state = vehicle.enabled ? "" : " disabled hidden";
+        if (matches(vehicle.id + " " + vehicle.name + " " + vehicle.templateId +
+                    state + " vehicle car"))
+            append(EditorObjectKind::Vehicle, vehicle.id);
     }
     for (const auto& zone : config.generationZones) {
-        if (zone.enabled && matches(zone.id + " " + zone.name + " " +
-                zone.modeId + " " + zone.generatorVersion + " zone"))
-            out.push_back({EditorObjectKind::GenerationZone, zone.id});
+        const std::string state = zone.enabled ? "" : " disabled hidden";
+        if (matches(zone.id + " " + zone.name + " " + zone.modeId + " " +
+                    zone.generatorVersion + state + " zone"))
+            append(EditorObjectKind::GenerationZone, zone.id);
     }
     for (const auto& chunk : config.chunks) {
         const std::string chunkState = chunk.enabled ? "" : " disabled hidden";
         if (matches(chunk.id + " " + chunk.name + chunkState + " chunk root"))
-            out.push_back({EditorObjectKind::Chunk, chunk.id});
+            append(EditorObjectKind::Chunk, chunk.id);
         for (const auto& part : chunk.parts) {
             const std::string id = chunk.id + "/" + part.id;
+            const std::string state = part.visible ? "" : " hidden";
             if (matches(id + " " + part.name + " " + part.kind + " " +
-                        part.material + " chunk part primitive"))
-                out.push_back({EditorObjectKind::ChunkPart, id});
+                        part.material + state + (part.collision ? "" : " no_collision") +
+                        " chunk part primitive"))
+                append(EditorObjectKind::ChunkPart, id);
         }
         for (const auto& connector : chunk.connectors) {
             const std::string id = chunk.id + "/" + connector.id;
             if (matches(id + " " + connector.name + " " + connector.side + " " +
                         connector.role + " " + connector.orientation +
                         " chunk connector"))
-                out.push_back({EditorObjectKind::ChunkConnector, id});
+                append(EditorObjectKind::ChunkConnector, id);
         }
         for (const auto& spawn : chunk.spawnPoints) {
             const std::string id = chunk.id + "/" + spawn.id;
+            const std::string state = spawn.enabled ? "" : " disabled hidden";
             if (matches(id + " " + spawn.name + " " + spawn.allowedActors +
-                        " chunk spawn spawnpoint"))
-                out.push_back({EditorObjectKind::ChunkSpawn, id});
+                        state + " chunk spawn spawnpoint"))
+                append(EditorObjectKind::ChunkSpawn, id);
         }
+    }
+
+    // Organizational folders are rows in the same Explorer. Membership is
+    // independent from MapAttachment physical parenting and changes no
+    // world transform.
+    std::unordered_map<std::string, std::vector<const MapObjectGroup*>> childFolders;
+    std::vector<const MapObjectGroup*> rootFolders;
+    for (const MapObjectGroup& group : config.objectGroups) {
+        if (group.type != "folder") continue;
+        const MapObjectGroup* parent = group.parentFolderId.empty()
+            ? nullptr : MapConfigRegistry::instance().findObjectGroup(group.parentFolderId);
+        if (parent && parent->type == "folder" && parent->id != group.id)
+            childFolders[parent->id].push_back(&group);
+        else
+            rootFolders.push_back(&group);
+    }
+    std::unordered_map<std::string, std::string> memberFolder;
+    for (const MapObjectGroup& group : config.objectGroups) {
+        if (group.type != "folder") continue;
+        for (const MapGroupMember& member : group.members) {
+            const std::string key = member.kind + "\x1f" + member.id;
+            if (memberFolder.find(key) == memberFolder.end())
+                memberFolder[key] = group.id;
+        }
+    }
+    auto emitObject = [&](const EditorObjectRef& ref, int indent) {
+        EditorObjectRef row = ref;
+        row.indent = indent;
+        out.push_back(row);
+    };
+    std::vector<EditorObjectRef> rootObjects;
+    for (const EditorObjectRef& ref : flat) {
+        const std::string key = kindName(ref.kind) + "\x1f" + ref.id;
+        if (memberFolder.find(key) == memberFolder.end())
+            rootObjects.push_back(ref);
+    }
+    std::unordered_set<const MapObjectGroup*> emitting;
+    // Flatten folders recursively; when a filter is active keep ancestors of
+    // matching descendants and expand matching branches.
+    auto emitFolderRows = [&](auto&& self, const MapObjectGroup* folder,
+                              int depth) -> bool {
+        if (!folder || !emitting.insert(folder).second) return false;
+        const std::string hay = folder->id + " " + folder->name + " folder";
+        const bool selfMatch = matches(hay);
+        const bool expanded = !filter.empty() || folderExpanded(folder->id);
+        std::vector<EditorObjectRef> childRows;
+        if (expanded) {
+            if (auto it = childFolders.find(folder->id); it != childFolders.end()) {
+                for (const MapObjectGroup* child : it->second) {
+                    const size_t outBefore = out.size();
+                    self(self, child, depth + 1);
+                    if (out.size() > outBefore)
+                        childRows.insert(childRows.end(), out.begin() + outBefore,
+                                         out.end());
+                    out.resize(outBefore);
+                }
+            }
+            for (const EditorObjectRef& ref : flat) {
+                if (ref.kind == EditorObjectKind::Folder) continue;
+                const std::string key = kindName(ref.kind) + "\x1f" + ref.id;
+                auto it = memberFolder.find(key);
+                if (it == memberFolder.end() || it->second != folder->id) continue;
+                EditorObjectRef row = ref;
+                row.indent = depth + 1;
+                childRows.push_back(row);
+            }
+        }
+        emitting.erase(folder);
+        if (!selfMatch && childRows.empty()) return false;
+        EditorObjectRef folderRow{EditorObjectKind::Folder, folder->id, depth};
+        out.push_back(folderRow);
+        if (expanded)
+            out.insert(out.end(), childRows.begin(), childRows.end());
+        return true;
+    };
+    for (const MapObjectGroup* folder : rootFolders)
+        emitFolderRows(emitFolderRows, folder, 0);
+    for (const EditorObjectRef& ref : rootObjects)
+        emitObject(ref, 0);
+}
+
+void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
+{
+    const auto started = std::chrono::steady_clock::now();
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const World* world = mimita::game::worldPtr();
+    const size_t spawnCount = world ? world->spawnPoints.size() : 0;
+    const uint64_t worldStamp = world
+        ? (world->renderRevision ^ (static_cast<uint64_t>(world->mesh.objects.size()) << 32))
+        : 0;
+    const bool hit = mExplorerCacheValid &&
+        mExplorerCacheFilter == mOutlinerFilter &&
+        mExplorerCacheRevision == registry.revision() &&
+        mExplorerCacheExpandVersion == mExplorerExpandVersion &&
+        mExplorerCacheSpawnCount == spawnCount &&
+        mExplorerCacheWorldStamp == worldStamp;
+    if (hit) {
+        out = mExplorerCache;
+        ++mExplorerCacheHits;
+    } else {
+        buildEditorObjectsUncached(out);
+        mExplorerCache = out;
+        mExplorerCacheFilter = mOutlinerFilter;
+        mExplorerCacheRevision = registry.revision();
+        mExplorerCacheExpandVersion = mExplorerExpandVersion;
+        mExplorerCacheSpawnCount = spawnCount;
+        mExplorerCacheWorldStamp = worldStamp;
+        mExplorerCacheValid = true;
+        ++mExplorerCacheMisses;
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    const double now = std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const double elapsedMs = static_cast<double>(elapsed) / 1000.0;
+    mExplorerEnumerateLogDurationSumMs += elapsedMs;
+    mExplorerEnumerateLogMaxObjects = std::max(
+        mExplorerEnumerateLogMaxObjects, out.size());
+    if (now - mLastExplorerEnumerateLog >= 2.0) {
+        const uint64_t totalSamples = mExplorerCacheHits + mExplorerCacheMisses;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.explorer.enumerate", mapId(),
+            "cached Object Explorer enumeration timing window", 0,
+            {{"map_id", mapId()}, {"cache_hit", hit},
+             {"duration_us", elapsed}, {"object_count", out.size()},
+             {"cache_hits", mExplorerCacheHits},
+             {"cache_misses", mExplorerCacheMisses},
+             {"revision", registry.revision()},
+             {"spawn_count", spawnCount},
+             {"filter_active", !mOutlinerFilter.empty()},
+             {"window_seconds", 2.0},
+             {"window_sample_count", totalSamples},
+             {"window_max_objects", mExplorerEnumerateLogMaxObjects},
+             {"last_call_ms", elapsedMs}},
+            __FILE__, __LINE__, __func__);
+        mLastExplorerEnumerateLog = now;
+        mExplorerEnumerateLogDurationSumMs = 0.0;
+        mExplorerEnumerateLogMaxObjects = 0;
     }
 }
 
@@ -4417,36 +5734,64 @@ bool MapEditor::setSelectedCollision(bool enabled)
 {
     if (mSelection.empty()) return false;
     MapConfigRegistry& reg = MapConfigRegistry::instance();
-    const EditorObjectRef ref = mSelection.front();
-    std::string kind;
-    std::string chunkId;
-    if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
-        block && ref.kind == EditorObjectKind::Block) {
-        block->collision = enabled;
-        kind = "block";
-    } else if (ChunkPart* part = chunkPartFor(ref)) {
-        part->collision = enabled;
-        kind = "chunk_part";
-        std::string itemId;
-        splitChunkRef(ref.id, chunkId, itemId);
-    } else {
-        return false;
+    std::vector<EditorObjectRef> changed;
+    for (const EditorObjectRef& ref : mSelection) {
+        if (ref.kind == EditorObjectKind::Block) {
+            AuthoredBlock* block = reg.findBlockMutable(ref.id);
+            if (!block || block->collision == enabled) continue;
+            if (changed.empty()) pushUndo("set selection collision");
+            block->collision = enabled;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::ChunkPart) {
+            ChunkPart* part = chunkPartFor(ref);
+            if (!part || part->collision == enabled) continue;
+            if (changed.empty()) pushUndo("set selection collision");
+            part->collision = enabled;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+            MapGLBObject* object = mapObjectFor(ref);
+            if (!object) continue;
+            MapGLBObjectOverride* override =
+                reg.findGLBObjectOverrideMutable(ref.id);
+            const bool current = override ? override->collision : true;
+            if (current == enabled) continue;
+            if (changed.empty()) pushUndo("set selection collision");
+            if (!override) {
+                MapGLBObjectOverride created;
+                created.id = ref.id;
+                created.name = object->name;
+                created.position = glm::vec3(object->transform[3]);
+                reg.glbObjectsMutable().push_back(created);
+                override = &reg.glbObjectsMutable().back();
+            }
+            override->collision = enabled;
+            changed.push_back(ref);
+        }
     }
+    if (changed.empty()) return false;
     reg.markChanged();
     rebuildGeometry();
     if (dirty()) autosave();
-    StructuredLogger::instance().writeEvent(
-        StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.surface.applied", ref.id,
-        "surface collision flag applied", 0,
-        {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
-         {"kind", kind}, {"id", ref.id}, {"chunk_id", chunkId},
-         {"collision", enabled},
-         {"render_revision", mimita::game::worldPtr()
-             ? mimita::game::worldPtr()->renderRevision : 0},
-         {"revision", reg.revision()}, {"result", "applied"}},
-        __FILE__, __LINE__, __func__);
-    notify(std::string("collision ") + (enabled ? "enabled" : "disabled"));
+    const uint64_t renderRevision = mimita::game::worldPtr()
+        ? mimita::game::worldPtr()->renderRevision : 0;
+    for (const EditorObjectRef& ref : changed) {
+        std::string chunkId;
+        std::string itemId;
+        if (ref.kind == EditorObjectKind::ChunkPart)
+            splitChunkRef(ref.id, chunkId, itemId);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.surface.applied", ref.id,
+            "surface collision flag applied", 0,
+            {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
+             {"kind", kindName(ref.kind)}, {"id", ref.id}, {"chunk_id", chunkId},
+             {"collision", enabled}, {"applied_count", changed.size()},
+             {"render_revision", renderRevision},
+             {"revision", reg.revision()}, {"result", "applied"}},
+            __FILE__, __LINE__, __func__);
+    }
+    notify(std::string("collision ") + (enabled ? "enabled" : "disabled") +
+           " on " + std::to_string(changed.size()) + " object(s)");
     return true;
 }
 
@@ -4454,29 +5799,45 @@ bool MapEditor::setSelectedAnchored(bool anchored)
 {
     if (mSelection.empty()) return false;
     MapConfigRegistry& reg = MapConfigRegistry::instance();
-    const EditorObjectRef ref = mSelection.front();
-    std::string kind;
-    if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
-        block && ref.kind == EditorObjectKind::Block) {
-        block->anchored = anchored;
-        kind = "block";
-    } else if (ChunkPart* part = chunkPartFor(ref)) {
-        part->anchored = anchored;
-        kind = "chunk_part";
-    } else {
-        return false;
+    std::vector<EditorObjectRef> changed;
+    for (const EditorObjectRef& ref : mSelection) {
+        if (ref.kind == EditorObjectKind::Block) {
+            AuthoredBlock* block = reg.findBlockMutable(ref.id);
+            if (!block || block->anchored == anchored) continue;
+            if (changed.empty()) pushUndo("set selection anchored");
+            block->anchored = anchored;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::ChunkPart) {
+            ChunkPart* part = chunkPartFor(ref);
+            if (!part || part->anchored == anchored) continue;
+            if (changed.empty()) pushUndo("set selection anchored");
+            part->anchored = anchored;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::Attachment) {
+            MapAttachment* attachment = nullptr;
+            for (MapAttachment& candidate : reg.attachmentsMutable())
+                if (candidate.id == ref.id) { attachment = &candidate; break; }
+            if (!attachment || attachment->anchored == anchored) continue;
+            if (changed.empty()) pushUndo("set selection anchored");
+            attachment->anchored = anchored;
+            changed.push_back(ref);
+        }
     }
+    if (changed.empty()) return false;
     reg.markChanged();
     if (dirty()) autosave();
-    StructuredLogger::instance().writeEvent(
-        StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.surface.applied", ref.id,
-        "surface anchored flag applied", 0,
-        {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
-         {"kind", kind}, {"id", ref.id}, {"anchored", anchored},
-         {"revision", reg.revision()}, {"result", "applied"}},
-        __FILE__, __LINE__, __func__);
-    notify(std::string("anchored ") + (anchored ? "1" : "0"));
+    for (const EditorObjectRef& ref : changed)
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.surface.applied", ref.id,
+            "surface anchored flag applied", 0,
+            {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
+             {"kind", kindName(ref.kind)}, {"id", ref.id}, {"anchored", anchored},
+             {"applied_count", changed.size()},
+             {"revision", reg.revision()}, {"result", "applied"}},
+            __FILE__, __LINE__, __func__);
+    notify(std::string("anchored ") + (anchored ? "1" : "0") + " on " +
+           std::to_string(changed.size()) + " object(s)");
     return true;
 }
 
@@ -4490,8 +5851,88 @@ bool MapEditor::setSelectedEnabled(bool enabled)
         if (ref.kind == EditorObjectKind::Entity) {
             if (MapEntity* entity = reg.findEntityMutable(ref.id))
                 value = &entity->enabled;
-        } else if (ChunkSpawnPoint* spawn = chunkSpawnFor(ref)) {
-            value = &spawn->enabled;
+        } else if (ref.kind == EditorObjectKind::Block) {
+            if (AuthoredBlock* block = reg.findBlockMutable(ref.id))
+                value = &block->enabled;
+        } else if (ref.kind == EditorObjectKind::Vehicle) {
+            if (MapVehicleSpawn* vehicle = reg.findVehicleMutable(ref.id))
+                value = &vehicle->enabled;
+        } else if (ref.kind == EditorObjectKind::GenerationZone) {
+            for (GenerationZone& zone : reg.generationZonesMutable())
+                if (zone.id == ref.id) { value = &zone.enabled; break; }
+        } else if (ref.kind == EditorObjectKind::ChunkSpawn) {
+            if (ChunkSpawnPoint* spawn = chunkSpawnFor(ref))
+                value = &spawn->enabled;
+        } else if (ref.kind == EditorObjectKind::Chunk) {
+            for (AuthoredChunk& chunk : reg.chunksMutable())
+                if (chunk.id == ref.id) { value = &chunk.enabled; break; }
+        } else if (ref.kind == EditorObjectKind::AuthoredActor) {
+            if (AuthoredActor* actor = reg.findAuthoredActorMutable(ref.id))
+                value = &actor->enabled;
+        } else if (ref.kind == EditorObjectKind::Rope) {
+            for (AuthoredRope& rope : reg.ropesMutable())
+                if (rope.id == ref.id) { value = &rope.enabled; break; }
+        } else if (ref.kind == EditorObjectKind::GoalVolume) {
+            if (ArenaGoalConfig* goal = findArenaGoalMutable(reg.currentMutable(), ref.id))
+                value = &goal->enabled;
+        } else if (ref.kind == EditorObjectKind::PayloadRoutePoint) {
+            if (PayloadRoutePoint* route = reg.findPayloadRoutePointMutable(ref.id))
+                value = &route->enabled;
+        }
+        if (ref.kind == EditorObjectKind::SpawnPoint) {
+            const SpawnPoint* spawn = spawnPointFor(ref);
+            if (!spawn) continue;
+            const MapSpawnManifestEntry* existing =
+                reg.findSpawnManifestEntry(spawn->stableId, ref.id);
+            const bool current = !existing ||
+                (existing->enabled && !existing->orphaned);
+            if (current == enabled) continue;
+            if (changed.empty()) pushUndo("set selection enabled");
+            if (!reg.hasCompleteSpawnManifest()) {
+                std::vector<MapSpawnManifestEntry> merged =
+                    reg.spawnManifestEntries();
+                const World* world = mimita::game::worldPtr();
+                if (world) {
+                    for (size_t i = 0; i < world->spawnPoints.size(); ++i) {
+                        const SpawnPoint& point = world->spawnPoints[i];
+                        const std::string id = spawnPointId(i);
+                        const std::string sourceId = point.stableId.empty()
+                            ? id : point.stableId;
+                        if (reg.findSpawnManifestEntry(sourceId, id))
+                            continue;
+                        MapSpawnManifestEntry entry;
+                        entry.id = id;
+                        entry.sourceNodeId = sourceId;
+                        entry.sourceNodeIndex = point.nodeIndex;
+                        entry.source = "map_glb";
+                        entry.enabled = true;
+                        entry.position = point.position;
+                        entry.yaw = glm::degrees(glm::eulerAngles(point.rotation).z);
+                        entry.tag = point.tag;
+                        merged.push_back(std::move(entry));
+                    }
+                }
+                reg.spawnManifestMutable() = std::move(merged);
+                reg.currentMutable().spawnManifestComplete = true;
+            }
+            MapSpawnManifestEntry* entry =
+                reg.findSpawnManifestEntryMutable(spawn->stableId, ref.id);
+            if (!entry) {
+                MapSpawnManifestEntry created;
+                created.id = ref.id;
+                created.sourceNodeId = spawn->stableId.empty()
+                    ? ref.id : spawn->stableId;
+                created.sourceNodeIndex = spawn->nodeIndex;
+                created.position = spawn->position;
+                created.yaw = glm::degrees(glm::eulerAngles(spawn->rotation).z);
+                created.tag = spawn->tag;
+                reg.spawnManifestMutable().push_back(created);
+                entry = &reg.spawnManifestMutable().back();
+            }
+            entry->enabled = enabled;
+            entry->orphaned = false;
+            changed.push_back(ref);
+            continue;
         }
         if (!value || *value == enabled) continue;
         if (changed.empty()) pushUndo("set selection enabled");
@@ -4507,7 +5948,8 @@ bool MapEditor::setSelectedEnabled(bool enabled)
             StructuredCategory::World, StructuredLevel::Important,
             "map-editor.object.enabled", ref.id, "authored object enabled state applied", 0,
             {{"map_id", mapId()}, {"kind", kindName(ref.kind)}, {"id", ref.id},
-             {"enabled", enabled}, {"revision", reg.revision()}},
+             {"enabled", enabled}, {"applied_count", changed.size()},
+             {"revision", reg.revision()}},
             __FILE__, __LINE__, __func__);
     notify(std::to_string(changed.size()) + (enabled ? " object(s) enabled" : " object(s) disabled"));
     return true;
@@ -4517,26 +5959,42 @@ bool MapEditor::setSelectedVisible(bool visible)
 {
     if (mSelection.empty()) return false;
     MapConfigRegistry& reg = MapConfigRegistry::instance();
-    const EditorObjectRef ref = mSelection.front();
-    bool handled = false;
-    if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
-        block && ref.kind == EditorObjectKind::Block) {
-        block->visible = visible;
-        handled = true;
-    } else if (ChunkPart* part = chunkPartFor(ref)) {
-        part->visible = visible;
-        handled = true;
-    } else if (ref.kind == EditorObjectKind::Chunk) {
-        for (AuthoredChunk& chunk : reg.chunksMutable()) {
-            if (chunk.id != ref.id) continue;
-            chunk.visible = visible;
-            handled = true;
-            break;
-        }
-    } else if (ref.kind == EditorObjectKind::MapGLBObject) {
-        if (MapGLBObject* object = mapObjectFor(ref)) {
+    std::vector<EditorObjectRef> changed;
+    for (const EditorObjectRef& ref : mSelection) {
+        if (ref.kind == EditorObjectKind::Block) {
+            AuthoredBlock* block = reg.findBlockMutable(ref.id);
+            if (!block || block->visible == visible) continue;
+            if (changed.empty()) pushUndo("set selection visibility");
+            block->visible = visible;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::ChunkPart) {
+            ChunkPart* part = chunkPartFor(ref);
+            if (!part || part->visible == visible) continue;
+            if (changed.empty()) pushUndo("set selection visibility");
+            part->visible = visible;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::Chunk) {
+            for (AuthoredChunk& chunk : reg.chunksMutable()) {
+                if (chunk.id != ref.id || chunk.visible == visible) continue;
+                if (changed.empty()) pushUndo("set selection visibility");
+                chunk.visible = visible;
+                changed.push_back(ref);
+                break;
+            }
+        } else if (ref.kind == EditorObjectKind::Entity) {
+            MapEntity* entity = reg.findEntityMutable(ref.id);
+            if (!entity || entity->visible == visible) continue;
+            if (changed.empty()) pushUndo("set selection visibility");
+            entity->visible = visible;
+            changed.push_back(ref);
+        } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+            MapGLBObject* object = mapObjectFor(ref);
+            if (!object) continue;
             MapGLBObjectOverride* override =
                 reg.findGLBObjectOverrideMutable(ref.id);
+            const bool current = override ? override->visible : !object->hidden;
+            if (current == visible) continue;
+            if (changed.empty()) pushUndo("set selection visibility");
             if (!override) {
                 MapGLBObjectOverride created;
                 created.id = ref.id;
@@ -4547,10 +6005,10 @@ bool MapEditor::setSelectedVisible(bool visible)
             }
             override->visible = visible;
             object->hidden = !visible;
-            handled = true;
+            changed.push_back(ref);
         }
     }
-    if (!handled) {
+    if (changed.empty()) {
         notify("visibility is not editable for this object");
         return false;
     }
@@ -4558,15 +6016,18 @@ bool MapEditor::setSelectedVisible(bool visible)
     rebuildGeometry();
     if (dirty()) autosave();
     logEditorScene(currentWorldProjectId(), mapId(), "visibility");
-    StructuredLogger::instance().writeEvent(
-        StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.chunk.visibility.applied", ref.id,
-        "authored object visibility applied", 0,
-        {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
-         {"kind", kindName(ref.kind)}, {"id", ref.id}, {"visible", visible},
-         {"revision", reg.revision()}, {"result", "applied"}},
-        __FILE__, __LINE__, __func__);
-    notify(std::string("visible ") + (visible ? "1" : "0"));
+    for (const EditorObjectRef& ref : changed)
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.chunk.visibility.applied", ref.id,
+            "authored object visibility applied", 0,
+            {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
+             {"kind", kindName(ref.kind)}, {"id", ref.id}, {"visible", visible},
+             {"applied_count", changed.size()},
+             {"revision", reg.revision()}, {"result", "applied"}},
+            __FILE__, __LINE__, __func__);
+    notify(std::string("visible ") + (visible ? "1" : "0") + " on " +
+           std::to_string(changed.size()) + " object(s)");
     return true;
 }
 
@@ -4579,7 +6040,14 @@ bool MapEditor::setSelectedBlockShape(const std::string& shape)
                                ? reg.findBlockMutable(ref.id)
                                : nullptr;
     if (!block) return false;
-    block->shape = shape.empty() ? std::string{"box"} : shape;
+    const std::string next = shape.empty() ? std::string{"box"} : shape;
+    if (block->shape == "boolean" || next == "boolean") {
+        notify("boolean parts keep their expression; use Boolean to create a new part");
+        return false;
+    }
+    if (block->shape == next) return true;
+    pushUndo("block shape");
+    block->shape = next;
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
     mCollisionDirty = true;
@@ -4601,6 +6069,8 @@ bool MapEditor::setSelectedBlockProfile(const std::vector<glm::vec2>& points)
                                ? reg.findBlockMutable(ref.id)
                                : nullptr;
     if (!block) return false;
+    if (block->profile == points) return true;
+    pushUndo("block profile");
     block->profile = points;
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
@@ -4623,17 +6093,198 @@ bool MapEditor::setSelectedBlockShapeParam(const std::string& name, float value)
                                ? reg.findBlockMutable(ref.id)
                                : nullptr;
     if (!block) return false;
-    if (name == "arc") block->arcDegrees = value;
-    else if (name == "segments") block->segments = static_cast<int>(value);
-    else if (name == "convex") block->convex = value > 0.5f;
-    else if (name == "axis") block->profileAxis = static_cast<int>(value);
-    else if (name == "radius_top") block->radiusTop = value;
-    else if (name == "flip") block->profileFlip = value > 0.5f;
+    if (name == "arc") { if (block->arcDegrees == value) return true; pushUndo("block arc"); block->arcDegrees = value; }
+    else if (name == "segments") { const int next = static_cast<int>(value); if (block->segments == next) return true; pushUndo("block segments"); block->segments = next; }
+    else if (name == "convex") { if (block->convex == (value > 0.5f)) return true; pushUndo("block convex"); block->convex = value > 0.5f; }
+    else if (name == "axis") { const int next = static_cast<int>(value); if (block->profileAxis == next) return true; pushUndo("block profile axis"); block->profileAxis = next; }
+    else if (name == "radius_top") { if (block->radiusTop == value) return true; pushUndo("block radius top"); block->radiusTop = value; }
+    else if (name == "flip") { if (block->profileFlip == (value > 0.5f)) return true; pushUndo("block profile flip"); block->profileFlip = value > 0.5f; }
     else return false;
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
     mCollisionDirty = true;
     if (dirty()) autosave();
+    return true;
+}
+
+bool MapEditor::booleanPreview(const std::string& operation,
+                               const std::string& baseId,
+                               const std::string& operandId,
+                               std::string& error)
+{
+    error.clear();
+    const auto started = std::chrono::steady_clock::now();
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const AuthoredBlock* base = registry.findBlock(baseId);
+    const AuthoredBlock* operand = registry.findBlock(operandId);
+    auto reject = [&](const std::string& reason) {
+        error = reason;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.boolean.rejected", baseId, "boolean preview rejected", 0,
+            nlohmann::json{{"map_id", mapId()}, {"operation", operation},
+                           {"base_id", baseId}, {"operand_id", operandId},
+                           {"stage", "preview"}, {"reason", reason},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return false;
+    };
+    if (operation != "subtract" && operation != "union")
+        return reject("unknown_operation");
+    if (baseId.empty() || operandId.empty() || baseId == operandId)
+        return reject("invalid_operands");
+    if (!base || !operand)
+        return reject("operand_not_found");
+    if (!base->enabled || !base->visible || !operand->enabled || !operand->visible)
+        return reject("operand_disabled_or_hidden");
+    if (base->shape != "box" && base->shape != "sphere" &&
+        base->shape != "boolean")
+        return reject("unsupported_base_shape");
+    if (operand->shape != "box" && operand->shape != "sphere" &&
+        operand->shape != "boolean")
+        return reject("unsupported_operand_shape");
+
+    AuthoredBlock result;
+    MapBooleanStats stats;
+    if (!mapBooleanBuildPart(*base, *operand, operation, result, &stats, error))
+        return reject(error.empty() ? "boolean_failed" : error);
+    result.id = baseId + "__boolean_preview";
+    mBooleanPreviewValid = true;
+    mBooleanPreviewOperation = operation;
+    mBooleanPreviewBaseId = baseId;
+    mBooleanPreviewOperandId = operandId;
+    mBooleanPreviewBlock = result;
+    mBooleanPreviewTriangles = stats.outputTriangles;
+    mBooleanPreviewVolume = stats.volume;
+    mBooleanPreviewMeshHash = stats.meshHash;
+    mBooleanPreviewElapsedMs = stats.elapsedMs;
+    rebuildAuthoredRenderGeometry();
+    const double elapsed = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.boolean.previewed", baseId, "boolean preview generated", 0,
+        nlohmann::json{{"map_id", mapId()}, {"operation", operation},
+                       {"base_id", baseId}, {"operand_id", operandId},
+                       {"result_triangles", stats.outputTriangles},
+                       {"volume", stats.volume}, {"node_count", stats.nodeCount},
+                       {"depth", stats.depth}, {"mesh_hash", stats.meshHash},
+                       {"duration_ms", elapsed}, {"collision_changed", false},
+                       {"revision", registry.revision()}, {"result", "previewed"}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("preview " + operation + " " + baseId + " - " + operandId +
+           " (" + std::to_string(stats.outputTriangles) + " tris)");
+    return true;
+}
+
+bool MapEditor::booleanApply(std::string& appliedId, std::string& error)
+{
+    error.clear();
+    appliedId.clear();
+    if (!mBooleanPreviewValid)
+    {
+        error = "no_boolean_preview";
+        return false;
+    }
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const std::string operation = mBooleanPreviewOperation;
+    const std::string baseId = mBooleanPreviewBaseId;
+    const std::string operandId = mBooleanPreviewOperandId;
+    const AuthoredBlock* base = registry.findBlock(baseId);
+    const AuthoredBlock* operand = registry.findBlock(operandId);
+    auto reject = [&](const std::string& reason) {
+        error = reason;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.boolean.rejected", baseId, "boolean apply rejected", 0,
+            nlohmann::json{{"map_id", mapId()}, {"operation", operation},
+                           {"base_id", baseId}, {"operand_id", operandId},
+                           {"stage", "apply"}, {"reason", reason},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return false;
+    };
+    if (!base || !operand) return reject("operand_missing");
+    if (!base->enabled || !base->visible || !operand->enabled || !operand->visible)
+        return reject("operand_disabled_or_hidden");
+    for (const AuthoredRope& rope : registry.ropes())
+        if (rope.from == baseId || rope.to == baseId ||
+            rope.from == operandId || rope.to == operandId)
+            return reject("operand_referenced_by_rope");
+    for (const MapAttachment& attachment : registry.attachments())
+        if (attachment.parentKind == "block" &&
+            (attachment.parentId == baseId || attachment.parentId == operandId))
+            return reject("operand_referenced_by_attachment");
+    for (const MapObjectGroup& group : registry.objectGroups())
+        for (const MapGroupMember& member : group.members)
+            if (member.kind == "block" &&
+                (member.id == baseId || member.id == operandId))
+                return reject("operand_in_group");
+
+    AuthoredBlock result;
+    MapBooleanStats stats;
+    if (!mapBooleanBuildPart(*base, *operand, operation, result, &stats, error))
+        return reject(error.empty() ? "boolean_failed" : error);
+    std::string newId = registry.uniqueId("boolean");
+    while (registry.findBlock(newId) != nullptr)
+        newId = registry.uniqueId("boolean");
+    result.id = newId;
+    result.name = result.name.empty() ? ("Boolean " + operation) : result.name;
+    pushUndo("boolean " + operation + " " + baseId + " " + operandId);
+    auto& blocks = registry.blocksMutable();
+    blocks.erase(std::remove_if(blocks.begin(), blocks.end(),
+        [&](const AuthoredBlock& block) {
+            return block.id == baseId || block.id == operandId;
+        }), blocks.end());
+    blocks.push_back(result);
+    registry.markChanged();
+    mBooleanPreviewValid = false;
+    mBooleanPreviewOperation.clear();
+    mBooleanPreviewBaseId.clear();
+    mBooleanPreviewOperandId.clear();
+    mBooleanPreviewBlock = AuthoredBlock{};
+    selectOnly({EditorObjectKind::Block, newId});
+    rebuildGeometry();
+    if (dirty()) autosave();
+    appliedId = newId;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.boolean.applied", newId, "boolean custom part applied", 0,
+        nlohmann::json{{"map_id", mapId()}, {"new_part_id", newId},
+                       {"operation", operation}, {"base_id", baseId},
+                       {"operand_id", operandId},
+                       {"result_triangles", stats.outputTriangles},
+                       {"volume", stats.volume}, {"node_count", stats.nodeCount},
+                       {"depth", stats.depth}, {"mesh_hash", stats.meshHash},
+                       {"duration_ms", stats.elapsedMs},
+                       {"revision", registry.revision()}, {"result", "applied"}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("applied Boolean -> " + newId);
+    return true;
+}
+
+bool MapEditor::booleanCancel()
+{
+    if (!mBooleanPreviewValid)
+        return false;
+    const std::string baseId = mBooleanPreviewBaseId;
+    const std::string operandId = mBooleanPreviewOperandId;
+    const std::string operation = mBooleanPreviewOperation;
+    mBooleanPreviewValid = false;
+    mBooleanPreviewOperation.clear();
+    mBooleanPreviewBaseId.clear();
+    mBooleanPreviewOperandId.clear();
+    mBooleanPreviewBlock = AuthoredBlock{};
+    rebuildAuthoredRenderGeometry();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.boolean.cancelled", baseId, "boolean preview cancelled", 0,
+        nlohmann::json{{"map_id", mapId()}, {"operation", operation},
+                       {"base_id", baseId}, {"operand_id", operandId},
+                       {"revision", MapConfigRegistry::instance().revision()},
+                       {"result", "cancelled"}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("boolean preview cancelled");
     return true;
 }
 
@@ -4645,9 +6296,13 @@ bool MapEditor::setSelectedSurfaceColor(const glm::vec4& color)
     for (const EditorObjectRef& ref : mSelection) {
         if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
             block && ref.kind == EditorObjectKind::Block) {
+            if (block->color == color) continue;
+            if (applied.empty()) pushUndo("apply selection color");
             block->color = color;
             applied.push_back(ref.id);
         } else if (ChunkPart* part = chunkPartFor(ref)) {
+            if (part->color == color) continue;
+            if (applied.empty()) pushUndo("apply selection color");
             part->color = color;
             applied.push_back(ref.id);
         }
@@ -4678,9 +6333,13 @@ bool MapEditor::setSelectedOpacity(float opacity)
     for (const EditorObjectRef& ref : mSelection) {
         if (AuthoredBlock* block = reg.findBlockMutable(ref.id);
             block && ref.kind == EditorObjectKind::Block) {
+            if (block->opacity == opacity) continue;
+            if (applied.empty()) pushUndo("apply selection opacity");
             block->opacity = opacity;
             applied.push_back(ref.id);
         } else if (ChunkPart* part = chunkPartFor(ref)) {
+            if (part->opacity == opacity) continue;
+            if (applied.empty()) pushUndo("apply selection opacity");
             part->opacity = opacity;
             applied.push_back(ref.id);
         }
@@ -4702,43 +6361,50 @@ bool MapEditor::setSelectedOpacity(float opacity)
     return true;
 }
 
+// R-MAP-EDITOR-TEXTURE-01 / R-COLLECTION-SORT-01
+static bool sMaterialPickerDescending = false;
+
 void MapEditor::openMaterialPicker()
 {
     namespace fs = std::filesystem;
-    mMaterialPickerLabels.clear();
-    mMaterialPickerValues.clear();
-    mMaterialPickerPage = 0;
-    auto addTexture = [&](const fs::path& path, const std::string& labelPrefix) {
+    struct TextureEntry {
+        std::string label;
+        std::string path;
+    };
+    std::vector<TextureEntry> entries;
+    auto addTexture = [&](const fs::path& path, const std::string& prefix) {
         std::string ext = path.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(),
                        [](unsigned char c) { return (char)std::tolower(c); });
-        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg")
-            return;
-        const std::string stem = path.stem().string();
-        mMaterialPickerLabels.push_back(labelPrefix + stem);
-        mMaterialPickerValues.push_back(labelPrefix == "[hq] "
-            ? "assets/textureshq/" + path.filename().string()
-            : stem);
+        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg") return;
+        entries.push_back({prefix + path.stem().string(), path.generic_string()});
     };
     std::error_code ec;
-    if (fs::exists("assets/textures", ec))
-        for (const auto& entry : fs::directory_iterator("assets/textures", ec))
-            if (entry.is_regular_file(ec)) addTexture(entry.path(), "");
-    if (fs::exists("assets/textureshq", ec))
-        for (const auto& entry : fs::directory_iterator("assets/textureshq", ec))
-            if (entry.is_regular_file(ec)) addTexture(entry.path(), "[hq] ");
-    std::sort(mMaterialPickerLabels.begin(), mMaterialPickerLabels.end());
-    // Keep labels/values aligned after sorting by rebuilding the value list.
-    std::vector<std::string> sortedValues;
-    sortedValues.reserve(mMaterialPickerLabels.size());
-    for (const std::string& label : mMaterialPickerLabels) {
-        if (label.rfind("[hq] ", 0) == 0)
-            sortedValues.push_back("assets/textureshq/" + label.substr(5) + ".png");
-        else
-            sortedValues.push_back(label);
+    for (const auto& dir : {"assets/textures", "assets/textureshq"}) {
+        if (!fs::exists(dir, ec)) continue;
+        const std::string prefix = std::string(dir) == "assets/textureshq" ? "[hq] " : "";
+        for (fs::directory_iterator it(dir, ec), end; it != end && !ec; it.increment(ec))
+            if (it->is_regular_file(ec)) addTexture(it->path(), prefix);
+        ec.clear();
     }
-    mMaterialPickerValues = std::move(sortedValues);
+    mimita::util::sortBy(entries.begin(), entries.end(),
+        [](const TextureEntry& entry) { return entry.label; },
+        sMaterialPickerDescending ? mimita::util::SortDirection::Descending
+                                  : mimita::util::SortDirection::Ascending);
+    mMaterialPickerLabels.clear();
+    mMaterialPickerValues.clear();
+    for (const auto& entry : entries) {
+        mMaterialPickerLabels.push_back(entry.label);
+        mMaterialPickerValues.push_back(entry.path);
+    }
+    mMaterialPickerPage = 0;
     mMaterialPickerOpen = true;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.texture-picker.sorted", "",
+        "texture picker ordered by name", 0,
+        {{"descending", sMaterialPickerDescending}, {"count", entries.size()}},
+        __FILE__, __LINE__, __func__);
 }
 
 bool MapEditor::applyMaterialPicker(const std::string& value)
@@ -4749,58 +6415,60 @@ bool MapEditor::applyMaterialPicker(const std::string& value)
 
 bool MapEditor::setSelectedChunkPartUvScale(float u, float v)
 {
-    if (mSelection.empty()) {
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::World, StructuredLevel::Important,
-            "map-editor.chunk-part-uv-rejected", "",
-            "UV edit rejected because selection is empty", 0,
-            {{"selection", ""}}, __FILE__, __LINE__, __func__);
-        return false;
-    }
+    if (!std::isfinite(u) || !std::isfinite(v)) return false;
+    const glm::vec2 scale(std::max(0.001f, u), std::max(0.001f, v));
     MapConfigRegistry& reg = MapConfigRegistry::instance();
-    if (mSelection.front().kind == EditorObjectKind::Block)
-    {
-        AuthoredBlock* block = reg.findBlockMutable(mSelection.front().id);
-        if (!block)
-            return false;
-        block->uvScale = glm::vec2(std::max(0.001f, u),
-                                   std::max(0.001f, v));
-        reg.markChanged();
-        rebuildAuthoredRenderGeometry();
+    std::vector<EditorObjectRef> changed;
+    std::vector<const AuthoredChunk*> changedChunks;
+    for (const EditorObjectRef& ref : mSelection) {
+        glm::vec2* uv = nullptr;
+        glm::vec2* faces = nullptr;
+        if (ref.kind == EditorObjectKind::Block) {
+            if (AuthoredBlock* block = reg.findBlockMutable(ref.id)) {
+                uv = &block->uvScale;
+                faces = block->faceUvScale;
+            }
+        } else if (ref.kind == EditorObjectKind::ChunkPart && chunkFor(ref)) {
+            if (ChunkPart* part = chunkPartFor(ref)) {
+                uv = &part->uvScale;
+                faces = part->faceUvScale;
+            }
+        }
+        if (!uv) continue;
+        bool hasOverrides = false;
+        for (int face = 0; face < 6; ++face)
+            hasOverrides |= faces[face].x > 0.0f || faces[face].y > 0.0f;
+        if (uv->x == scale.x && uv->y == scale.y && !hasOverrides) continue;
+        if (changed.empty()) pushUndo("apply selection UV scale");
+        *uv = scale;
+        for (int face = 0; face < 6; ++face) faces[face] = glm::vec2(0.0f);
+        if (ref.kind == EditorObjectKind::ChunkPart) {
+            const AuthoredChunk* chunk = chunkFor(ref);
+            if (std::find(changedChunks.begin(), changedChunks.end(), chunk) == changedChunks.end())
+                changedChunks.push_back(chunk);
+        }
+        changed.push_back(ref);
+    }
+    if (changed.empty()) return false;
+    reg.markChanged();
+    rebuildAuthoredRenderGeometry();
+    for (const AuthoredChunk* chunk : changedChunks) {
+        StreamedWorldLayer::instance().refreshChunk(*chunk, false);
+        if (mChunkPreviewValid && chunk->id == mChunkPreviewChunkId)
+            installChunkPreview();
+    }
+    for (const EditorObjectRef& ref : changed) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Important,
-            "map-editor.block-uv", block->id,
-            "authored block UV scale edited in the map editor", 0,
-            {{"block", block->id}, {"u", u}, {"v", v}},
+            "map-editor.surface.applied", ref.id,
+            "selection UV scale applied", 0,
+            {{"project_id", currentWorldProjectId()}, {"map_id", mapId()},
+             {"id", ref.id}, {"kind", kindName(ref.kind)},
+             {"u", scale.x}, {"v", scale.y}, {"revision", reg.revision()},
+             {"result", "applied"}},
             __FILE__, __LINE__, __func__);
-        notify("uv scale applied to " + block->id);
-        return true;
     }
-    ChunkPart* part = chunkPartFor(mSelection.front());
-    AuthoredChunk* chunk = chunkFor(mSelection.front());
-    if (!part || !chunk) {
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::World, StructuredLevel::Important,
-            "map-editor.chunk-part-uv-rejected", mSelection.front().id,
-            "UV edit rejected because the selection is not a chunk part", 0,
-            {{"selection", mSelection.front().id}},
-            __FILE__, __LINE__, __func__);
-        notify("select a chunk part first");
-        return false;
-    }
-    part->uvScale = glm::vec2(std::max(0.001f, u), std::max(0.001f, v));
-    MapConfigRegistry::instance().markChanged();
-    refreshPreviewChunk();
-    std::string chunkId;
-    std::string partId;
-    splitChunkRef(mSelection.front().id, chunkId, partId);
-    StructuredLogger::instance().writeEvent(
-        StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.chunk-part-uv", chunkId,
-        "chunk part UV scale edited in the map editor", 0,
-        {{"chunk", chunkId}, {"part", partId}, {"u", u}, {"v", v}},
-        __FILE__, __LINE__, __func__);
-    notify("uv scale applied to " + partId);
+    notify("uv scale applied to " + std::to_string(changed.size()) + " object(s)");
     return true;
 }
 
@@ -4821,6 +6489,10 @@ bool MapEditor::setSelectedSize(const glm::vec3& size)
     } else if (ref.kind == EditorObjectKind::Block) {
         AuthoredBlock* block = MapConfigRegistry::instance().findBlockMutable(ref.id);
         if (!block) return false;
+        if (block->shape == "boolean") {
+            notify("boolean part dimensions follow its source expression");
+            return false;
+        }
         pushUndo("resize block");
         block->size = size;
         MapConfigRegistry::instance().markChanged();
@@ -10573,6 +12245,24 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
     mRightPrev = rightDown;
 
     const bool leftDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+    if (leftDown) {
+        if (mOutlinerDragPending && !mOutlinerDragging &&
+            glm::length(screenCursor - mOutlinerDragStart) >= 6.0f) {
+            mOutlinerDragging = true;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.outliner.drag_started", mOutlinerDragRef.id,
+                "outliner row drag started", 0,
+                {{"map_id", mapId()}, {"kind", kindName(mOutlinerDragRef.kind)},
+                 {"id", mOutlinerDragRef.id},
+                 {"cursor", {screenCursor.x, screenCursor.y}}},
+                __FILE__, __LINE__, __func__);
+        }
+    } else if (mOutlinerDragPending) {
+        if (mOutlinerDragging) finishOutlinerDrag(screenCursor);
+        mOutlinerDragPending = false;
+        mOutlinerDragging = false;
+    }
 
     // An active manipulation owns the pointer until release or cancel. It
     // continues while right-mouse camera navigation moves the view.
@@ -10677,6 +12367,14 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                 const bool alt = InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
                                  InputRouter::keyDown(GLFW_KEY_RIGHT_ALT);
                 const EditorObjectRef clicked = objects[(size_t)index];
+                const float panelX = screenWidth() -
+                    MapEditorConfig::instance().data().outlinerWidth;
+                if (clicked.kind == EditorObjectKind::Folder &&
+                    screenCursor.x <= panelX + 46.0f) {
+                    setFolderExpanded(clicked.id, !folderExpanded(clicked.id));
+                    mLeftPrev = left;
+                    return;
+                }
                 if (clicked.kind == EditorObjectKind::Block ||
                     clicked.kind == EditorObjectKind::Attachment) {
                     bool hasChildren = false;
@@ -10688,16 +12386,19 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                             break;
                         }
                     }
-                    const float panelX = screenWidth() -
-                        MapEditorConfig::instance().data().outlinerWidth;
                     if (hasChildren && screenCursor.x <= panelX + 46.0f) {
                         const auto it = mExpandedObjects.find(clicked.id);
                         const bool wasExpanded = it != mExpandedObjects.end() && it->second;
                         mExpandedObjects[clicked.id] = !wasExpanded;
+                        ++mExplorerExpandVersion;
                         mLeftPrev = left;
                         return;
                     }
                 }
+                mOutlinerDragPending = true;
+                mOutlinerDragging = false;
+                mOutlinerDragRef = clicked;
+                mOutlinerDragStart = screenCursor;
                 const MapObjectGroup* model =
                     (!alt && !shift) ? modelContaining(clicked) : nullptr;
                 if (shift) {
@@ -11087,6 +12788,7 @@ void MapEditor::updateBoxSelection()
     collectEditorObjects(objects);
     mSelection.clear();
     for (const EditorObjectRef& ref : objects) {
+        if (ref.kind == EditorObjectKind::Folder) continue;
         const glm::vec3 center = objectPosition(ref);
         glm::vec3 half(0.5f);
         if (const AuthoredBlock* block = blockFor(ref)) {
@@ -11450,6 +13152,11 @@ bool MapEditor::reload()
         : registry.loadFromFile(projectId, currentWorldProjectMapPath());
     if (ok) {
         MapEditorPropertyOverlay::resetOverlay();
+        mBooleanPreviewValid = false;
+        mBooleanPreviewOperation.clear();
+        mBooleanPreviewBaseId.clear();
+        mBooleanPreviewOperandId.clear();
+        mBooleanPreviewBlock = AuthoredBlock{};
         mUndo.clear();
         mRedo.clear();
         mUndoLabels.clear();
@@ -11730,6 +13437,12 @@ void MapEditor::rebuildAuthoredRenderGeometry()
     AuthoredGeometryOptions options;
     options.rebuildCollision = false;
     options.staticFaceRemoval = false;
+    if (mBooleanPreviewValid)
+    {
+        options.previewBlock = &mBooleanPreviewBlock;
+        options.previewReplaceA = mBooleanPreviewBaseId;
+        options.previewReplaceB = mBooleanPreviewOperandId;
+    }
     applyAuthoredMapGeometry(*mimita::game::worldPtr(), mapId(), options);
     mGeometryDirty = false;
 }
@@ -12742,6 +14455,7 @@ std::string MapEditor::createAttachment()
         return {};
     }
     mExpandedObjects[parent.id] = true;
+    ++mExplorerExpandVersion;
     selectOnly({EditorObjectKind::Attachment, created});
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
@@ -13129,16 +14843,25 @@ void MapEditor::setSelectedBombSiteRadius(float radius)
         notify("set_radius: no bombsite selected");
         return;
     }
+    std::vector<std::string> ids;
+    for (const EditorObjectRef& ref : mSelection)
+        if (ref.kind == EditorObjectKind::BombSite &&
+            MapConfigRegistry::instance().findSite(ref.id))
+            ids.push_back(ref.id);
+    if (ids.empty()) {
+        notify("set_radius: select a bombsite first");
+        return;
+    }
     pushUndo("bombsite radius");
     bool changed = false;
-    for (const EditorObjectRef& ref : mSelection) {
-        if (ref.kind != EditorObjectKind::BombSite) continue;
+    for (const std::string& id : ids)
         if (MapConfigRegistry::instance().setSiteRadius(
-                ref.id, std::max(0.1f, radius)))
+                id, std::max(0.1f, radius)))
             changed = true;
-    }
     if (!changed) {
-        notify("set_radius: select a bombsite first");
+        if (!mUndo.empty()) mUndo.pop_back();
+        if (!mUndoLabels.empty()) mUndoLabels.pop_back();
+        notify("set_radius: no bombsite radius changed");
         return;
     }
     notify("bombsite radius=" + std::to_string(std::max(0.1f, radius)));
@@ -13390,19 +15113,19 @@ bool MapEditor::setSelectedRouteFinal(bool final)
 bool MapEditor::setSelectedRouteEnabled(bool enabled)
 {
     auto& reg = MapConfigRegistry::instance();
-    bool changed = false;
+    std::vector<PayloadRoutePoint*> points;
     for (const EditorObjectRef& ref : mSelection) {
         if (ref.kind != EditorObjectKind::PayloadRoutePoint) continue;
-        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id)) {
-            point->enabled = enabled;
-            changed = true;
-        }
+        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id))
+            points.push_back(point);
     }
-    if (!changed) {
+    if (points.empty()) {
         notify("select a route point first");
         return false;
     }
     pushUndo("route enabled");
+    for (PayloadRoutePoint* point : points)
+        point->enabled = enabled;
     reg.markChanged();
     notify(std::string("route enabled=") + (enabled ? "1" : "0"));
     return true;
@@ -13411,19 +15134,19 @@ bool MapEditor::setSelectedRouteEnabled(bool enabled)
 bool MapEditor::setSelectedRouteRadius(float radius)
 {
     auto& reg = MapConfigRegistry::instance();
-    bool changed = false;
+    std::vector<PayloadRoutePoint*> points;
     for (const EditorObjectRef& ref : mSelection) {
         if (ref.kind != EditorObjectKind::PayloadRoutePoint) continue;
-        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id)) {
-            point->radius = std::max(0.1f, radius);
-            changed = true;
-        }
+        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id))
+            points.push_back(point);
     }
-    if (!changed) {
+    if (points.empty()) {
         notify("select a route point first");
         return false;
     }
     pushUndo("route radius");
+    for (PayloadRoutePoint* point : points)
+        point->radius = std::max(0.1f, radius);
     reg.markChanged();
     notify("route radius=" + std::to_string(std::max(0.1f, radius)));
     return true;
@@ -13432,19 +15155,19 @@ bool MapEditor::setSelectedRouteRadius(float radius)
 bool MapEditor::setSelectedRouteTimeBonus(float seconds)
 {
     auto& reg = MapConfigRegistry::instance();
-    bool changed = false;
+    std::vector<PayloadRoutePoint*> points;
     for (const EditorObjectRef& ref : mSelection) {
         if (ref.kind != EditorObjectKind::PayloadRoutePoint) continue;
-        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id)) {
-            point->timeBonusSeconds = std::max(0.0f, seconds);
-            changed = true;
-        }
+        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id))
+            points.push_back(point);
     }
-    if (!changed) {
+    if (points.empty()) {
         notify("select a route point first");
         return false;
     }
     pushUndo("route time bonus");
+    for (PayloadRoutePoint* point : points)
+        point->timeBonusSeconds = std::max(0.0f, seconds);
     reg.markChanged();
     notify("route time_bonus_seconds=" + std::to_string(std::max(0.0f, seconds)));
     return true;
@@ -13453,19 +15176,19 @@ bool MapEditor::setSelectedRouteTimeBonus(float seconds)
 bool MapEditor::setSelectedRouteWaitTicks(int ticks)
 {
     auto& reg = MapConfigRegistry::instance();
-    bool changed = false;
+    std::vector<PayloadRoutePoint*> points;
     for (const EditorObjectRef& ref : mSelection) {
         if (ref.kind != EditorObjectKind::PayloadRoutePoint) continue;
-        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id)) {
-            point->waitTicks = std::max(0, ticks);
-            changed = true;
-        }
+        if (PayloadRoutePoint* point = reg.findPayloadRoutePointMutable(ref.id))
+            points.push_back(point);
     }
-    if (!changed) {
+    if (points.empty()) {
         notify("select a route point first");
         return false;
     }
     pushUndo("route wait");
+    for (PayloadRoutePoint* point : points)
+        point->waitTicks = std::max(0, ticks);
     reg.markChanged();
     notify("route waitTicks=" + std::to_string(std::max(0, ticks)));
     return true;
@@ -13516,83 +15239,84 @@ std::string MapEditor::validatePayloadRoute() const
     return report;
 }
 
-bool MapEditor::selectObject(const std::string& id)
+bool MapEditor::selectObject(const std::string& idOrPath)
 {
-    for (const MapAttachment& attachment :
-         MapConfigRegistry::instance().attachments()) {
-        if (attachment.id != id) continue;
-        std::string parentId = attachment.parentId;
-        const std::string parentKind = attachment.parentKind;
-        mExpandedObjects[parentId] = true;
-        selectOnly({EditorObjectKind::Attachment, id});
-        notify("selected attachment " + id);
+    EditorObjectRef ref;
+    std::string error;
+    if (!resolveObjectPath(idOrPath, ref, error)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.select-missing", idOrPath,
+            "editor selection path/id rejected", 0,
+            {{"input", idOrPath}, {"reason", error}, {"map_id", mapId()}},
+            __FILE__, __LINE__, __func__);
+        notify("select rejected: " + error + " (" + idOrPath + ")");
+        return false;
+    }
+    if (ref.kind == EditorObjectKind::Folder) {
+        const EditorObjectRef folderRef = ref;
+        std::string folderId = ref.id;
+        for (int guard = 0; guard < 256; ++guard) {
+            const MapObjectGroup* group =
+                MapConfigRegistry::instance().findObjectGroup(folderId);
+            if (!group || group->type != "folder" || group->parentFolderId.empty())
+                break;
+            folderId = group->parentFolderId;
+            mExpandedFolders[folderId] = true;
+            ++mExplorerExpandVersion;
+        }
+        selectOnly(folderRef);
+        notify("selected " + describeRef(folderRef));
         return true;
     }
-    if (MapConfigRegistry::instance().findRope(id)) {
-        selectOnly({EditorObjectKind::Rope, id});
-        notify("selected rope " + id);
-        return true;
-    }
-    std::vector<EditorObjectRef> objects;
-    collectEditorObjects(objects);
-    for (const EditorObjectRef& ref : objects) {
-        if (ref.id == id) {
-            if (const MapObjectGroup* model = modelContaining(ref)) {
-                selectModelMembers(*model, false);
-                notify("selected model " + model->id + " (" +
-                       std::to_string(mSelection.size()) + " objects)");
-            } else {
-                selectOnly(ref);
-                notify("selected " + describeRef(ref));
-            }
-            return true;
+    if (ref.kind == EditorObjectKind::Attachment) {
+        std::string parentId = ref.id;
+        for (int guard = 0; guard < 64; ++guard) {
+            const MapAttachment* node = nullptr;
+            for (const MapAttachment& attachment :
+                 MapConfigRegistry::instance().attachments())
+                if (attachment.id == parentId) { node = &attachment; break; }
+            if (!node) break;
+            mExpandedObjects[node->parentId] = true;
+            ++mExplorerExpandVersion;
+            parentId = node->parentId;
         }
     }
-    if (id.find('/') != std::string::npos) {
-        const EditorObjectRef partRef{EditorObjectKind::ChunkPart, id};
-        if (chunkPartFor(partRef)) {
-            selectOnly(partRef);
-            notify("selected " + describeRef(partRef));
-            return true;
-        }
-        const EditorObjectRef connectorRef{EditorObjectKind::ChunkConnector, id};
-        if (chunkConnectorFor(connectorRef)) {
-            selectOnly(connectorRef);
-            notify("selected " + describeRef(connectorRef));
-            return true;
+    for (const MapObjectGroup* folder = folderContaining(ref); folder;
+         folder = nullptr) {
+        std::string folderId = folder->id;
+        for (int guard = 0; guard < 256 && !folderId.empty(); ++guard) {
+            if (!folderExpanded(folderId)) setFolderExpanded(folderId, true);
+            const MapObjectGroup* group =
+                MapConfigRegistry::instance().findObjectGroup(folderId);
+            if (!group || group->type != "folder") break;
+            folderId = group->parentFolderId;
         }
     }
-    size_t chunkCount = 0;
-    size_t partCount = 0;
-    for (const AuthoredChunk& chunk : MapConfigRegistry::instance().chunks()) {
-        ++chunkCount;
-        partCount += chunk.parts.size();
+    if (ref.kind == EditorObjectKind::ChunkPart ||
+        ref.kind == EditorObjectKind::ChunkConnector) {
+        std::string chunkId;
+        std::string itemId;
+        if (splitChunkRef(ref.id, chunkId, itemId))
+            ensureChunkPreview(chunkId);
+    } else if (ref.kind == EditorObjectKind::Chunk) {
+        ensureChunkPreview(ref.id);
     }
+    selectOnly(ref);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.select-missing", id,
-        "editor selection id was not present in the object list", 0,
-        {{"id", id}, {"objects", objects.size()}, {"chunks", chunkCount},
-         {"parts", partCount}},
+        "map-editor.object.selected", ref.id, "editor object selected by path/id", 0,
+        {{"map_id", mapId()}, {"input", idOrPath},
+         {"path", objectPath(ref)}, {"kind", kindName(ref.kind)}, {"id", ref.id},
+         {"revision", MapConfigRegistry::instance().revision()}},
         __FILE__, __LINE__, __func__);
-    notify("no object with id " + id);
-    return false;
+    notify("selected " + describeRef(ref));
+    return true;
 }
 
 bool MapEditor::selectObjectChild(const std::string& id)
 {
     return selectObject(id);
-    std::vector<EditorObjectRef> objects;
-    collectEditorObjects(objects);
-    for (const EditorObjectRef& ref : objects) {
-        if (ref.id == id) {
-            selectOnly(ref);
-            notify("selected child " + describeRef(ref));
-            return true;
-        }
-    }
-    notify("no object with id " + id);
-    return false;
 }
 
 bool MapEditor::selectKind(const std::string& kind)
@@ -13626,8 +15350,15 @@ bool MapEditor::selectKind(const std::string& kind)
     else if (normalized == "goal" || normalized == "goal_volume" ||
              normalized == "goalvolume")
         want = EditorObjectKind::GoalVolume;
+    else if (normalized == "folder") want = EditorObjectKind::Folder;
+    else if (normalized == "spawnpoint" || normalized == "spawn_point")
+        want = EditorObjectKind::SpawnPoint;
+    else if (normalized == "attachment") want = EditorObjectKind::Attachment;
+    else if (normalized == "rope") want = EditorObjectKind::Rope;
+    else if (normalized == "authored_actor" || normalized == "authoredactor")
+        want = EditorObjectKind::AuthoredActor;
     else {
-        notify("select_kind expects entity, block, vehicle, bombsite, goal, route, cart, glb, part, connector, zone, or all");
+        notify("select_kind expects entity, block, vehicle, bombsite, goal, route, cart, glb, part, connector, zone, folder, spawnpoint, attachment, rope, or all");
         return false;
     }
     std::vector<EditorObjectRef> objects;
@@ -15006,10 +16737,17 @@ void MapEditor::renderUI(GLFWwindow* window)
                     color = textOf("map-editor.row-attachment", {0.35f, 1.0f, 0.45f, 1}); break;
                 case EditorObjectKind::Rope:
                     color = textOf("map-editor.row-rope", {1.0f, 0.85f, 0.35f, 1}); break;
+                case EditorObjectKind::Folder:
+                    color = textOf("map-editor.row-folder", {1.0f, 0.82f, 0.35f, 1}); break;
+                case EditorObjectKind::SpawnPoint:
+                    color = textOf("map-editor.row-spawnpoint", {0.35f, 1.0f, 0.85f, 1}); break;
             }
         }
         std::string prefix;
         int depth = 0;
+        if (ref.kind == EditorObjectKind::Folder) {
+            prefix = folderExpanded(ref.id) ? "v " : "> ";
+        }
         if (ref.kind == EditorObjectKind::Block || ref.kind == EditorObjectKind::Attachment) {
             bool hasChildren = false;
             for (const MapAttachment& attachment :
@@ -15042,18 +16780,86 @@ void MapEditor::renderUI(GLFWwindow* window)
             const MapGLBObject* object = mapObjectFor(ref);
             std::snprintf(rowText, sizeof(rowText), "%s%s  %s",
                 prefix.c_str(), ref.id.c_str(), object ? object->name.c_str() : "");
+        } else if (ref.kind == EditorObjectKind::Folder) {
+            const MapObjectGroup* folder =
+                MapConfigRegistry::instance().findObjectGroup(ref.id);
+            const std::string name = folder ? folder->name : ref.id;
+            if (name.empty() || name == ref.id)
+                std::snprintf(rowText, sizeof(rowText), "%sfolder  %s",
+                    prefix.c_str(), ref.id.c_str());
+            else
+                std::snprintf(rowText, sizeof(rowText), "%sfolder  %s (%s)",
+                    prefix.c_str(), name.c_str(), ref.id.c_str());
         } else {
+            // R-MAP-EDITOR-OBJECT-01: child storage uses MapAttachment for
+            // several authored types. Show the authored type in the explorer.
+            const MapAttachment* child = attachmentFor(ref);
+            const std::string displayKind = child && !child->type.empty()
+                ? child->type : kindName(ref.kind);
             const std::string name = objectName(ref);
             if (name.empty() || name == ref.id) {
                 std::snprintf(rowText, sizeof(rowText), "%s%s  %s",
-                    prefix.c_str(), kindName(ref.kind).c_str(), ref.id.c_str());
+                    prefix.c_str(), displayKind.c_str(), ref.id.c_str());
             } else {
                 std::snprintf(rowText, sizeof(rowText), "%s%s  %s (%s)",
-                    prefix.c_str(), kindName(ref.kind).c_str(), name.c_str(), ref.id.c_str());
+                    prefix.c_str(), displayKind.c_str(), name.c_str(), ref.id.c_str());
             }
         }
-        uiDrawText(rowText, px + 12.0f + (projectRowCount ? 28.0f : 0.0f) +
-            depth * 16.0f, rowY + 5.0f, cfg.rowScale, color);
+        std::string rowDisplay = rowText;
+        switch (ref.kind) {
+        case EditorObjectKind::Block: {
+            const AuthoredBlock* block = blockFor(ref);
+            if (block) {
+                if (!block->enabled) rowDisplay += " [disabled]";
+                if (!block->visible) rowDisplay += " [hidden]";
+            }
+            break;
+        }
+        case EditorObjectKind::Entity: {
+            const MapEntity* entity = entityFor(ref);
+            if (entity) {
+                if (!entity->enabled) rowDisplay += " [disabled]";
+                if (!entity->visible) rowDisplay += " [hidden]";
+            }
+            break;
+        }
+        case EditorObjectKind::Vehicle: {
+            const MapVehicleSpawn* vehicle = vehicleFor(ref);
+            if (vehicle && !vehicle->enabled) rowDisplay += " [disabled]";
+            break;
+        }
+        case EditorObjectKind::GenerationZone:
+            for (const GenerationZone& zone :
+                 MapConfigRegistry::instance().generationZones())
+                if (zone.id == ref.id && !zone.enabled) {
+                    rowDisplay += " [disabled]";
+                    break;
+                }
+            break;
+        case EditorObjectKind::MapGLBObject: {
+            const MapGLBObject* object = mapObjectFor(ref);
+            const MapGLBObjectOverride* override =
+                MapConfigRegistry::instance().findGLBObjectOverride(ref.id);
+            if ((override && override->deleted) || (object && object->hidden))
+                rowDisplay += override && override->deleted ? " [deleted]" : " [hidden]";
+            break;
+        }
+        case EditorObjectKind::SpawnPoint: {
+            const SpawnPoint* spawn = spawnPointFor(ref);
+            const MapSpawnManifestEntry* manifestEntry = spawn
+                ? MapConfigRegistry::instance().findSpawnManifestEntry(
+                    spawn->stableId, ref.id)
+                : nullptr;
+            rowDisplay += " [glb spawn]";
+            if (manifestEntry && (!manifestEntry->enabled || manifestEntry->orphaned))
+                rowDisplay += " [disabled]";
+            break;
+        }
+        default:
+            break;
+        }
+        uiDrawText(rowDisplay.c_str(), px + 12.0f + (projectRowCount ? 28.0f : 0.0f) +
+            (ref.indent + depth) * 16.0f, rowY + 5.0f, cfg.rowScale, color);
     }
     uiEndScreenScrollArea(listRect, contentHeight, mOutlinerScroll,
         cfg.scrollbarWidth, cfg.scrollbarInset);
@@ -15087,6 +16893,14 @@ void MapEditor::renderUI(GLFWwindow* window)
         } else {
             uiDrawText(("ACTOR  " + actor.name).c_str(), px + 10.0f, propY + 8.0f,
                        cfg.rowScale, text);
+            if (uiButton(window, "Copy Path",
+                         {px + pw - 104.0f, propY + 5.0f, 92.0f, 22.0f},
+                         bgOf("map-editor.property-button",
+                              {0.16f, 0.28f, 0.40f, 0.95f}),
+                         "mapeditor_actor_copy_path", nullptr, nullptr, nullptr,
+                         nullptr, 0.22f).clicked) {
+                copyObjectPath(ref);
+            }
             uiDrawText(("HP " + std::to_string(actor.body->currentHp) + " / " +
                         std::to_string(actor.body->maxHp)).c_str(),
                        px + 10.0f, propY + 31.0f, cfg.rowScale, dim);
@@ -15156,6 +16970,14 @@ void MapEditor::renderUI(GLFWwindow* window)
         const EditorObjectRef& ref = mSelection.front();
         std::snprintf(line, sizeof(line), "SELECTED  %s", describeRef(ref).c_str());
         uiDrawText(line, px + 10.0f, propY + 8.0f, cfg.rowScale, text);
+        if (uiButton(window, "Copy Path",
+                     {px + pw - 104.0f, propY + 5.0f, 92.0f, 22.0f},
+                     bgOf("map-editor.property-button",
+                          {0.16f, 0.28f, 0.40f, 0.95f}),
+                     "mapeditor_object_copy_path", nullptr, nullptr, nullptr,
+                     nullptr, 0.22f).clicked) {
+            copyObjectPath(ref);
+        }
 
         const float fieldW = std::max(54.0f, (pw - 88.0f) / 3.0f);
         const auto renderVec3Fields = [&](const char* label, const char* idPrefix,
@@ -15314,6 +17136,23 @@ void MapEditor::renderUI(GLFWwindow* window)
         } else if (const AuthoredRope* rope = ropeFor(ref)) {
             details = "from=" + rope->from + " to=" + rope->to +
                 " length_m=" + std::to_string(rope->length);
+        } else if (ref.kind == EditorObjectKind::Folder) {
+            const MapObjectGroup* folder =
+                MapConfigRegistry::instance().findObjectGroup(ref.id);
+            if (folder) {
+                details = "organizational folder members=" +
+                    std::to_string(folder->members.size()) +
+                    " parent_folder=" + (folder->parentFolderId.empty()
+                        ? std::string("root") : folder->parentFolderId) +
+                    " (membership never changes world transforms)";
+            }
+        } else if (const SpawnPoint* spawn = spawnPointFor(ref)) {
+            glm::vec3 euler = glm::degrees(glm::eulerAngles(spawn->rotation));
+            rotation = euler;
+            details = "spawnpoint tag=" + spawn->tag +
+                " source=glb_spawn inherited=1 arena=" +
+                std::to_string(spawn->arenaIndex) +
+                " (meshless inherited GLB point)";
         }
         // R-MAP-EDITOR-PROPERTY-ANIM-01 inspector: show authored and live
         // values side by side while a property track drives the selected object.
@@ -15678,7 +17517,7 @@ void MapEditor::renderUI(GLFWwindow* window)
         const float mx = ctx.x;
         const float my = ctx.y;
         const float rowH = 28.0f;
-        const int itemCount = mContextMenuRoot ? 2 : 5;
+        const int itemCount = mContextMenuRoot ? 2 : 6;
         const float menuH = ctx.h;
         UiInputOwnership::instance().registerRegion(
             "map.context-menu", {mx, my, menuW, menuH}, 20);
@@ -15690,7 +17529,7 @@ void MapEditor::renderUI(GLFWwindow* window)
                                     {0.5f, 0.7f, 0.9f, 1.0f}),
                           "map-editor-context-menu-outline");
         const char* items[] = {"Add Object  >", "Anchor", "Unanchor",
-                               "Remove Attachment", "Close"};
+                               "Remove Attachment", "Copy Path", "Close"};
         const float contextFont = fontOf("map-editor.context-button", 0.28f);
         for (int i = 0; i < itemCount; ++i) {
             const char* label = (mContextMenuRoot && i == 1) ? "Close" : items[i];
@@ -15724,6 +17563,8 @@ void MapEditor::renderUI(GLFWwindow* window)
                         if (i == 1) setAttachmentAnchored(true);
                         else if (i == 2) setAttachmentAnchored(false);
                         else if (i == 3) removeAttachmentForSelection();
+                        else if (i == 4)
+                            copyObjectPath(mContextMenuTarget);
                     }
                     mContextMenuOpen = false;
                     mContextMenuRoot = false;
@@ -15781,12 +17622,14 @@ void MapEditor::renderUI(GLFWwindow* window)
             {"Constraints", "Spring"}, {"Constraints", "Weld"},
             {"GUI", "Button"}, {"GUI", "Frame"}, {"GUI", "Label"},
             {"GUI", "ScreenGui"},
-            {"Utilities", "BoolValue"}, {"Utilities", "IntValue"},
+            {"Utilities", "BoolValue"}, {"Utilities", "Folder"},
+            {"Utilities", "IntValue"},
             {"Utilities", "Script"}, {"Utilities", "StringValue"},
             {"Utilities", "Tag"}};
         static const MenuEntry kRootEntries[] = {
             {"Create", "Block"}, {"Create", "Spawn Point"},
-            {"Create", "Monster Zone"}, {"Create", "Actor"}, {"Create", "Rig"}};
+            {"Create", "Monster Zone"}, {"Create", "Actor"}, {"Create", "Rig"},
+            {"Utilities", "Folder"}};
         struct MenuRow { const char* group; const char* type; bool header; };
         std::vector<MenuRow> rows;
         const char* lastGroup = nullptr;
@@ -15837,7 +17680,16 @@ void MapEditor::renderUI(GLFWwindow* window)
                          nullptr, nullptr, nullptr, nullptr, 0.25f).clicked) {
                 std::string error;
                 std::string created;
-                if (mContextMenuRoot) {
+                if (std::strcmp(row.type, "Folder") == 0) {
+                    std::string parentFolder;
+                    if (!mContextMenuRoot) {
+                        if (mContextMenuTarget.kind == EditorObjectKind::Folder)
+                            parentFolder = mContextMenuTarget.id;
+                        else
+                            parentFolder = folderIdForMember(mContextMenuTarget);
+                    }
+                    created = createFolder("Folder", parentFolder, &error);
+                } else if (mContextMenuRoot) {
                     if (std::strcmp(row.type, "Block") == 0) {
                         created = addBlock();
                     } else if (std::strcmp(row.type, "Spawn Point") == 0) {
@@ -15891,6 +17743,7 @@ void MapEditor::renderUI(GLFWwindow* window)
                         row.type, {}, glm::vec3(0.0f, 0.0f, 1.0f), {}, error);
                     if (!created.empty()) {
                         mExpandedObjects[mContextMenuTarget.id] = true;
+                        ++mExplorerExpandVersion;
                         if (row.type == std::string("Rope"))
                             selectOnly({EditorObjectKind::Rope, created});
                         else
@@ -15997,6 +17850,13 @@ void MapEditor::renderUI(GLFWwindow* window)
         }
     }
     if (mMaterialPickerOpen) {
+        const auto materialButton = [&](const char* text, UIRect rect, glm::vec4 color,
+                                        const char* id, const glm::vec4* hover,
+                                        const glm::vec4* pressed, const char* hoverSound,
+                                        const char* clickSound, float font) {
+            return uiButton(window, text, GuiCoordinateSystem::instance().screenToDesign(rect),
+                            color, id, hover, pressed, hoverSound, clickSound, font);
+        };
         const float panelW = 720.0f;
         const float panelH = 620.0f;
         const float px0 = (w - panelW) * 0.5f;
@@ -16018,47 +17878,70 @@ void MapEditor::renderUI(GLFWwindow* window)
         uiDrawText("assets/textures + assets/textureshq  |  click to apply",
                    px0 + 16.0f, py0 + 42.0f, 0.24f,
                    {0.65f, 0.75f, 0.85f, 1.0f});
-        if (uiButton(window, "CLOSE",
+        if (materialButton(sMaterialPickerDescending ? "NAME Z-A" : "NAME A-Z",
+                     {px0 + panelW - 236.0f, py0 + 10.0f, 132.0f, 28.0f},
+                     {0.15f, 0.25f, 0.36f, 1.0f}, "mapeditor-material-sort",
+                     nullptr, nullptr, nullptr, nullptr, 0.24f).clicked) {
+            sMaterialPickerDescending = !sMaterialPickerDescending;
+            openMaterialPicker();
+        }
+        if (materialButton("CLOSE",
                      {px0 + panelW - 96.0f, py0 + 10.0f, 80.0f, 28.0f},
                      {0.5f, 0.16f, 0.16f, 1.0f}, "mapeditor-material-close",
                      nullptr, nullptr, nullptr, nullptr, 0.24f).clicked) {
             mMaterialPickerOpen = false;
         } else {
-            const int columns = 3;
-            const int rows = 14;
+            const int columns = 5;
+            const int rows = 4;
             const int perPage = columns * rows;
             const int pages = std::max(1, ((int)mMaterialPickerLabels.size() +
                                            perPage - 1) / perPage);
             mMaterialPickerPage = std::clamp(mMaterialPickerPage, 0, pages - 1);
             const int first = mMaterialPickerPage * perPage;
-            const int last = std::min(first + perPage,
-                                      (int)mMaterialPickerLabels.size());
-            const float cellW = (panelW - 40.0f) / columns;
-            const float cellH = 30.0f;
+            const int last = std::min(first + perPage, (int)mMaterialPickerLabels.size());
+            const float cellW = (panelW - 32.0f) / columns;
+            const float cellH = 118.0f;
             for (int index = first; index < last; ++index) {
                 const int local = index - first;
-                const int column = local % columns;
-                const int row = local / columns;
-                const float bx = px0 + 16.0f + column * cellW;
-                const float by = py0 + 80.0f + row * (cellH + 4.0f);
-                if (uiButton(window, mMaterialPickerLabels[index].c_str(),
-                             {bx, by, cellW - 6.0f, cellH},
-                             {0.13f, 0.19f, 0.27f, 1.0f},
-                             "mapeditor-material-item", nullptr, nullptr,
-                             nullptr, nullptr, 0.22f).clicked) {
-                    applyMaterialPicker(mMaterialPickerValues[index]);
+                const float bx = px0 + 16.0f + (local % columns) * cellW;
+                const float by = py0 + 72.0f + (local / columns) * cellH;
+                const std::string id = "mapeditor-material-item-" + std::to_string(index);
+                const bool clicked = materialButton("",
+                    {bx, by, cellW - 6.0f, cellH - 5.0f},
+                    {0.13f, 0.19f, 0.27f, 1.0f}, id.c_str(),
+                    nullptr, nullptr, nullptr, nullptr, 0.22f).clicked;
+                const float size = 78.0f;
+                const UIRect image{bx + (cellW - 6.0f - size) * 0.5f,
+                                   by + 5.0f, size, size};
+                const std::string& path = mMaterialPickerValues[index];
+                uiDrawRect(image, {0.25f, 0.10f, 0.10f, 1.0f}, "material-preview-bg");
+                if (gTextures.getPath(path))
+                    uiDrawImage(path.c_str(), image);
+                else
+                    uiDrawText("MISSING", image.x + 5.0f, image.y + 28.0f, 0.22f,
+                               {1.0f, 0.55f, 0.55f, 1.0f});
+                std::string label = mMaterialPickerLabels[index];
+                while (!label.empty() && uiMeasureText(label.c_str(), 0.22f) > cellW - 16.0f)
+                    label.pop_back();
+                uiDrawText(label.c_str(), bx + 4.0f, by + 89.0f, 0.22f,
+                           {0.9f, 0.95f, 1.0f, 1.0f});
+                if (clicked) {
+                    const std::filesystem::path file(path);
+                    const std::string value = file.parent_path().filename() == "textureshq"
+                        ? path : file.stem().string();
+                    applyMaterialPicker(value);
                     break;
                 }
             }
             if (pages > 1) {
-                if (uiButton(window, "PREV",
+                if (materialButton("PREV",
                              {px0 + 16.0f, py0 + panelH - 44.0f, 80.0f, 28.0f},
                              {0.15f, 0.2f, 0.3f, 1.0f},
                              "mapeditor-material-prev", nullptr, nullptr,
                              nullptr, nullptr, 0.22f).clicked &&
                     mMaterialPickerPage > 0)
                     --mMaterialPickerPage;
-                if (uiButton(window, "NEXT",
+                if (materialButton("NEXT",
                              {px0 + 104.0f, py0 + panelH - 44.0f, 80.0f, 28.0f},
                              {0.15f, 0.2f, 0.3f, 1.0f},
                              "mapeditor-material-next", nullptr, nullptr,

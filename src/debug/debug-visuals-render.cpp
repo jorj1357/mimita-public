@@ -1,4 +1,5 @@
 #include "debug/debug-visuals.h"
+#include "debug/entity-visibility.h"
 
 #include <cmath>
 #include <vector>
@@ -15,6 +16,7 @@ struct DebugTriVertex
 
 extern std::vector<DebugTriVertex> gTriVerts;
 extern std::vector<DebugTriVertex> gOverlayTriVerts;
+extern std::vector<DebugTriVertex> gOverlayNoDepthTriVerts;
 extern std::vector<DebugTriVertex> gSolidTriVerts;
 
 namespace {
@@ -407,13 +409,17 @@ void drawFilledBeam(const Camera& camera, glm::vec3 start, glm::vec3 end, float 
 void drawOverlayFilledSphere(const Camera&, glm::vec3 center, float radius,
                              glm::vec4 color)
 {
-    emitFilledSphere(gOverlayTriVerts, center, radius, color, glm::vec3(1.0f));
+    auto& verts = EntityVisibility::activeMapGizmoNoDepth()
+        ? gOverlayNoDepthTriVerts : gOverlayTriVerts;
+    emitFilledSphere(verts, center, radius, color, glm::vec3(1.0f));
 }
 
 void drawOverlayFilledBeam(const Camera& camera, glm::vec3 start,
                            glm::vec3 end, float thickness, glm::vec4 color)
 {
     (void)camera;
+    auto& verts = EntityVisibility::activeMapGizmoNoDepth()
+        ? gOverlayNoDepthTriVerts : gOverlayTriVerts;
     const glm::vec3 delta = end - start;
     const float length = glm::length(delta);
     if (length <= 0.001f) return;
@@ -434,18 +440,18 @@ void drawOverlayFilledBeam(const Camera& camera, glm::vec3 start,
         const glm::vec3 r1 = (tangent * std::cos(a1) + bitangent * std::sin(a1)) * radius;
         const glm::vec3 top0 = topCenter + r0, top1 = topCenter + r1;
         const glm::vec3 bottom0 = bottomCenter + r0, bottom1 = bottomCenter + r1;
-        gOverlayTriVerts.push_back({topCenter, color});
-        gOverlayTriVerts.push_back({top0, color});
-        gOverlayTriVerts.push_back({top1, color});
-        gOverlayTriVerts.push_back({bottomCenter, color});
-        gOverlayTriVerts.push_back({bottom1, color});
-        gOverlayTriVerts.push_back({bottom0, color});
-        gOverlayTriVerts.push_back({top0, color});
-        gOverlayTriVerts.push_back({bottom0, color});
-        gOverlayTriVerts.push_back({top1, color});
-        gOverlayTriVerts.push_back({top1, color});
-        gOverlayTriVerts.push_back({bottom0, color});
-        gOverlayTriVerts.push_back({bottom1, color});
+        verts.push_back({topCenter, color});
+        verts.push_back({top0, color});
+        verts.push_back({top1, color});
+        verts.push_back({bottomCenter, color});
+        verts.push_back({bottom1, color});
+        verts.push_back({bottom0, color});
+        verts.push_back({top0, color});
+        verts.push_back({bottom0, color});
+        verts.push_back({top1, color});
+        verts.push_back({top1, color});
+        verts.push_back({bottom0, color});
+        verts.push_back({bottom1, color});
     }
 }
 

@@ -292,6 +292,16 @@ void copyContacts(const std::vector<RecoveryContact>& source,
             static_cast<size_t>(contact.triangleIndex) < world.collisionMesh.solidIds.size()
                 ? world.collisionMesh.solidIds[static_cast<size_t>(contact.triangleIndex)]
                 : 0u;
+        if (contact.triangleIndex >= 0)
+        {
+            const CollisionTriangleOwnerInfo owner =
+                world.collisionMesh.ownerInfoForTriangle(
+                    static_cast<size_t>(contact.triangleIndex));
+            copy.ownerKind = owner.kind;
+            copy.ownerStableId = owner.stableId;
+            copy.ownerName = owner.name;
+            copy.ownerSource = owner.source;
+        }
         result.contacts.push_back(copy);
         if (result.contacts.size() >= 4)
             break;

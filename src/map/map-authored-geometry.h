@@ -20,6 +20,11 @@ struct AuthoredGeometryOptions
 {
     bool rebuildCollision = true;
     bool staticFaceRemoval = true;
+    // Editor-only Boolean preview: replaces two authored block ids with one
+    // transient render block. Never persisted; collision rebuilds must stay off.
+    const AuthoredBlock* previewBlock = nullptr;
+    std::string previewReplaceA;
+    std::string previewReplaceB;
 };
 
 // Applies GLB node translation overrides authored by the map editor.

@@ -26,17 +26,23 @@ struct StaticUnionStats
     std::string fallbackReason;
 };
 
+// Optional ownerIndices is parallel to triangles (CollisionMeshCache::
+// triangleOwner). When supplied, solids are unioned per owner so every output
+// triangle keeps one exact owner provenance. Removed-solid sentinels are never
+// unioned back into collidable output.
 bool unionStaticSolidGroups(
     std::vector<CollisionTriangle>& triangles,
     std::vector<uint32_t>& solidIds,
     uint32_t maxOutputTriangles,
     StaticUnionStats* outStats = nullptr,
-    uint32_t maxSolids = 0);
+    uint32_t maxSolids = 0,
+    std::vector<uint32_t>* ownerIndices = nullptr);
 
 bool removeFullyCoveredStaticTriangles(
     std::vector<CollisionTriangle>& triangles,
     std::vector<uint32_t>& solidIds,
-    StaticUnionStats* outStats = nullptr);
+    StaticUnionStats* outStats = nullptr,
+    std::vector<uint32_t>* ownerIndices = nullptr);
 
 bool isClosedSolidTriangleRange(
     const std::vector<CollisionTriangle>& triangles,

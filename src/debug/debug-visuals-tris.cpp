@@ -28,6 +28,7 @@ struct DebugTriVertex
 
 extern std::vector<DebugTriVertex> gTriVerts;
 extern std::vector<DebugTriVertex> gOverlayTriVerts;
+std::vector<DebugTriVertex> gOverlayNoDepthTriVerts;
 std::vector<DebugTriVertex> gSolidTriVerts;
 
 namespace {
@@ -110,6 +111,8 @@ void flushOverlayTris(const Camera& camera)
     // only in explicit X-ray mode. Push/pop state inside flushTriBuffer.
     flushTriBuffer(camera, gOverlayTriVerts, gOverlayVao, gOverlayVbo,
                    !EntityVisibility::overlayXray());
+    flushTriBuffer(camera, gOverlayNoDepthTriVerts, gOverlayVao, gOverlayVbo,
+                   false);
 }
 
 void flushSolidTris(const Camera& camera)

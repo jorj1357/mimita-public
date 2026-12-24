@@ -137,6 +137,12 @@ struct SpawnPoint {
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
     std::string tag;
     int arenaIndex = -1;
+    // Stable source identity for inherited meshless GLB spawn nodes. Explorer
+    // and per-world overrides address the node through these fields without
+    // changing the shared GLB asset.
+    std::string nodeName;
+    int nodeIndex = -1;
+    std::string stableId;
 };
 
 // --------------------
@@ -152,6 +158,8 @@ struct World {
 
     Mesh mesh;
     Mesh skyMesh;
+    // Asset path of the loaded GLB, used as collision owner provenance source.
+    std::string mapAssetPath;
     CollisionMeshCache collisionMesh;
     float collisionChunkSize = 6.0f;
     std::unordered_map<glm::ivec3, std::vector<int>, IVec3Hash> collisionChunks;

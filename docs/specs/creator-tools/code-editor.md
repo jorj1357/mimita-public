@@ -613,6 +613,10 @@ within tolerance when distance <= length + 0.25 m. Deleting a block/rope or
 editing the authored document resynchronizes the runtime from the single
 `MapConfigRegistry` owner.
 
+#### R-EDITOR-AGENT-03 extension (2026-12-23, issue-dc2a22c7ef0a)
+
+`editor` / Luau `mimita.editor.request` accepts canonical object paths as well as unambiguous stable IDs for inspect/list/select/transform/rename/delete/property/folder operations. All operations route to the same MapEditor/MapConfigRegistry validation and undo transaction as GUI and terminal; failures reject with no partial mutation. Selection getters and reusable selection tools return stable ids/paths so scripts can operate on the current selection. Good events: `editor.request.completed` with the resolved path/kind/id and one undo entry; bad events: path bypassing validation, duplicate object store, or script-only mutation path.
+
 ## Gold reference for live authoring
 
 The user reported their first experience of a plain-language AI request

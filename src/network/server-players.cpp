@@ -45,6 +45,38 @@
 #include <string>
 
 namespace MimitaNet {
+
+// Shared server spawn policy (defined in server-gamemode.cpp).
+struct ServerSpawnPolicyPoint
+{
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f;
+    std::string id;
+    std::string tag;
+    std::string source;
+    size_t sourceIndex = 0;
+};
+
+struct ServerSpawnPolicyResult
+{
+    std::vector<ServerSpawnPolicyPoint> authored;
+    std::vector<ServerSpawnPolicyPoint> inherited;
+    std::vector<ServerSpawnPolicyPoint> candidates;
+    bool completeManifest = false;
+    size_t disabledAuthoredExcluded = 0;
+    size_t disabledManifestExcluded = 0;
+    size_t excludedOpposingAuthored = 0;
+    size_t invalidPositionExcluded = 0;
+    uint64_t configRevision = 0;
+    std::string policy;
+};
+
+ServerSpawnPolicyResult serverCollectSpawnPolicy(
+    const HeadlessWorld* world, const std::string& spawnGroup,
+    bool allowUntagged, bool acceptAnyAuthoredTag,
+    const std::vector<glm::vec3>* excludePositions);
+bool serverHeadlessWorldCollisionReady(const HeadlessWorld& world);
+
 namespace {
 
 float safeServerSizeScale(float sizeScale)
@@ -510,18 +542,52 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
     if (outIndex)
         *outIndex = 0;
 
+    const auto selectionStart = std::chrono::steady_clock::now();
     const std::string playerKey = std::to_string(playerId);
+    ServerSpawnPolicyResult policyResult;
+    bool havePolicy = false;
+    const ServerSpawnPolicyPoint* chosenPoint = nullptr;
+    const char* policyLabel = nullptr;
+    const char* validationState = nullptr;
     const auto emit = [&](const char* source, long idx, bool validated) {
+        const double elapsedMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - selectionStart).count();
+        nlohmann::json fields = {
+            {"source", source},
+            {"spawn_index", idx},
+            {"position", {outPos.x, outPos.y, outPos.z}},
+            {"yaw_deg", glm::degrees(outYaw)},
+            {"spawn_points", (long)(world ? world->spawnPoints.size() : 0)},
+            {"validated", validated},
+            {"selection_ms", elapsedMs}};
+        if (chosenPoint) {
+            fields["spawn_id"] = chosenPoint->id;
+            fields["spawn_source"] = chosenPoint->source;
+            fields["spawn_tag"] = chosenPoint->tag;
+        }
+        fields["policy"] = policyLabel
+            ? std::string(policyLabel)
+            : (havePolicy ? policyResult.policy : std::string());
+        fields["manifest_complete"] = havePolicy ? policyResult.completeManifest : false;
+        fields["disabled_authored_excluded"] =
+            havePolicy ? policyResult.disabledAuthoredExcluded : 0;
+        fields["disabled_manifest_excluded"] =
+            havePolicy ? policyResult.disabledManifestExcluded : 0;
+        fields["excluded_opposing"] =
+            havePolicy ? policyResult.excludedOpposingAuthored : 0;
+        fields["candidate_count"] =
+            havePolicy ? policyResult.candidates.size() : 0;
+        fields["authored_count"] = havePolicy ? policyResult.authored.size() : 0;
+        fields["inherited_count"] = havePolicy ? policyResult.inherited.size() : 0;
+        fields["config_revision"] = havePolicy ? policyResult.configRevision : 0;
+        fields["validation"] = validationState
+            ? std::string(validationState)
+            : (validated ? std::string("validated") : std::string("unvalidated"));
+        fields["reason"] = "spawn-selection";
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Network, StructuredLevel::Important,
             "spawn.server-selected", playerKey,
-            "authoritative spawn selection", 0,
-            {{"source", source},
-             {"spawn_index", idx},
-             {"position", {outPos.x, outPos.y, outPos.z}},
-             {"yaw_deg", glm::degrees(outYaw)},
-             {"spawn_points", (long)(world ? world->spawnPoints.size() : 0)},
-             {"validated", validated}},
+            "authoritative spawn selection", 0, fields,
             __FILE__, __LINE__, __FUNCTION__);
     };
 
@@ -534,6 +600,8 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
             outYaw = world->spawnPoints[(playerId - 1) % world->spawnPoints.size()].yaw;
         else
             outYaw = 0.0f;
+        policyLabel = "host-spawn-override";
+        validationState = "host-override";
         emit("host-override", -1, false);
         return true;
     }
@@ -562,12 +630,20 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
                 const glm::vec3 candidate =
                     kickoff.position + right * kPilotSideOffsetM +
                     glm::vec3(0.0f, 0.0f, 0.05f);
+                ServerSpawnPolicyPoint arenaPoint;
+                arenaPoint.position = candidate;
+                arenaPoint.yaw = glm::radians(kickoff.yaw);
+                arenaPoint.id = "arena-kickoff:" + std::to_string(idx);
+                arenaPoint.source = "arena-kickoff";
+                chosenPoint = &arenaPoint;
+                policyLabel = "vehicle-arena-kickoff";
                 if (!world)
                 {
                     outPos = candidate;
                     outYaw = kickoff.yaw;
                     if (outIndex)
                         *outIndex = idx;
+                    validationState = "no-world-unvalidated";
                     emit("arena-kickoff-unvalidated", (long)idx, true);
                     return true;
                 }
@@ -580,120 +656,119 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
                 outYaw = kickoff.yaw;
                 if (outIndex)
                     *outIndex = idx;
+                validationState = "validated-standing";
                 emit("arena-kickoff", (long)idx, true);
                 return true;
             }
         }
     }
 
-    // RPG worlds spawn in the authored social hub, not on arbitrary GLB spawn
-    // nodes. Prefer map-authored `spawnpoint` entities in RPG mode so the shop,
-    // NPCs, and hub geometry are within reach. Other modes keep GLB spawns.
-    if (world && serverGamemodeState().matchMode == "rpg")
+    // One server-owned spawn selection policy covers initial join, respawn,
+    // NPC spawn, and map change: accepted authored spawnpoint entities first,
+    // then the complete spawn manifest or legacy raw GLB spawn list.
+    if (world)
     {
-        const MapObjectiveConfig& map = MapConfigRegistry::instance().current();
-        std::vector<const MapEntity*> authored;
-        for (const auto& entity : map.entities)
-            if (entity.enabled && entity.type == "spawnpoint")
-                authored.push_back(&entity);
-        if (!authored.empty())
+        policyResult =
+            serverCollectSpawnPolicy(world, "", true, true, nullptr);
+        havePolicy = true;
+        policyLabel = policyResult.policy.c_str();
+        const std::vector<ServerSpawnPolicyPoint>& points =
+            policyResult.candidates;
+        if (!points.empty())
         {
-            const size_t defaultIdx = (playerId - 1) % authored.size();
-            for (size_t k = 0; k < authored.size(); ++k)
+            const size_t defaultIdx = (playerId - 1) % points.size();
+            const bool rpgMode = serverGamemodeState().matchMode == "rpg";
+            for (size_t k = 0; k < points.size(); ++k)
             {
-                const size_t idx = (defaultIdx + k) % authored.size();
+                const size_t idx = (defaultIdx + k) % points.size();
+                const ServerSpawnPolicyPoint& point = points[idx];
+                // The player must be able to STAND after spawning: snap to
+                // ground and verify the capsule fits there. This rejects
+                // spawns that drop the player into a narrow shaft/spire.
                 glm::vec3 standing;
-                if (!serverValidateStandingSpot(*world, authored[idx]->position, standing))
+                if (!serverValidateStandingSpot(*world, point.position, standing))
                     continue;
                 outPos = standing;
-                outYaw = glm::radians(authored[idx]->yaw);
+                outYaw = point.yaw;
                 if (outIndex)
                     *outIndex = idx;
-                emit("authored-spawnpoint", (long)idx, true);
+                chosenPoint = &point;
+                validationState = "validated-standing";
+                const bool rpgAuthored =
+                    rpgMode && point.source == "authored-entity";
+                emit(rpgAuthored ? "authored-spawnpoint" : "authored",
+                     (long)idx, true);
                 return true;
             }
-        }
-    }
+            // No candidate validated. Search the collision surface near the
+            // default candidate instead of returning a point embedded in a
+            // ramp or wall.
+            glm::vec3 probePos;
+            float probeYaw = 0.0f;
+            if (serverProbeSafeStanding(*world, points[defaultIdx].position,
+                                        probePos, probeYaw) &&
+                probePos.z <= world->boundsMax.z + 0.5f)
+            {
+                outPos = probePos;
+                outYaw = probeYaw;
+                if (outIndex)
+                    *outIndex = (size_t)-1;
+                chosenPoint = &points[defaultIdx];
+                validationState = "derived-authored-probe";
+                emit("derived-authored-probe", (long)defaultIdx, true);
+                return true;
+            }
 
-    if (world && !world->spawnPoints.empty())
-    {
-        const std::vector<ServerSpawnPoint>& points = world->spawnPoints;
-        const size_t defaultIdx = (playerId - 1) % points.size();
-
-        for (size_t k = 0; k < points.size(); ++k)
-        {
-            const size_t idx = (defaultIdx + k) % points.size();
-
-            // The player must be able to STAND after spawning: snap to ground
-            // and verify the capsule fits there. This rejects spawns that drop
-            // the player into a narrow shaft/spire where the capsule cannot
-            // move (the "stuck at spawn" bug).
-            glm::vec3 standing;
-            if (!serverValidateStandingSpot(*world, points[idx].position, standing))
-                continue;
-
-            outPos = standing;  // ground-snapped so the capsule is not embedded
-            outYaw = points[idx].yaw;
+            // Join reliability fallback: the selected candidate is the map
+            // author's explicit spawn. If validation/probing cannot improve it
+            // within the bounded budget, admit the player there instead of
+            // making the mode wait forever for an active client. The event
+            // marks it unvalidated so the unsafe-spawn condition stays visible.
+            outPos = points[defaultIdx].position;
+            outYaw = points[defaultIdx].yaw;
             if (outIndex)
-                *outIndex = idx;
-            emit("authored", (long)idx, true);
+                *outIndex = defaultIdx;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Errors,
+                "spawn.authored-unvalidated", playerKey,
+                "authored spawn used after bounded validation/probe failed", 0,
+                nlohmann::json{{"spawn_index", (long)defaultIdx},
+                               {"position", {outPos.x, outPos.y, outPos.z}},
+                               {"spawn_points", (long)points.size()},
+                               {"spawn_id", points[defaultIdx].id},
+                               {"spawn_source", points[defaultIdx].source},
+                               {"spawn_tag", points[defaultIdx].tag},
+                               {"policy", policyResult.policy},
+                               {"manifest_complete", policyResult.completeManifest},
+                               {"disabled_authored_excluded",
+                                policyResult.disabledAuthoredExcluded},
+                               {"disabled_manifest_excluded",
+                                policyResult.disabledManifestExcluded},
+                               {"validation", "unvalidated-fallback"}},
+                __FILE__, __LINE__, __FUNCTION__);
             return true;
         }
-        // No authored point validated. Search the collision surface near the
-        // authored anchor instead of returning a point that may be embedded in
-        // a ramp or wall.
-        glm::vec3 probePos;
-        float probeYaw = 0.0f;
-        if (serverProbeSafeStanding(*world, points[defaultIdx].position,
-                                    probePos, probeYaw) &&
-            probePos.z <= world->boundsMax.z + 0.5f)
-        {
-            outPos = probePos;
-            outYaw = probeYaw;
-            if (outIndex)
-                *outIndex = (size_t)-1;
-            emit("derived-authored-probe", (long)defaultIdx, true);
-            return true;
-        }
-
-        // Join reliability fallback: the authored point is the map author's
-        // explicit spawn. If validation/probing cannot improve it within the
-        // bounded budget, admit the player there instead of making the mode
-        // wait forever for an active client. The event marks it unvalidated so
-        // the unsafe-spawn condition remains visible in the journal.
-        outPos = points[defaultIdx].position;
-        outYaw = points[defaultIdx].yaw;
-        if (outIndex)
-            *outIndex = defaultIdx;
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::Network, StructuredLevel::Errors,
-            "spawn.authored-unvalidated", playerKey,
-            "authored spawn used after bounded validation/probe failed", 0,
-            {{"spawn_index", (long)defaultIdx},
-             {"position", {outPos.x, outPos.y, outPos.z}},
-             {"spawn_points", (long)points.size()},
-             {"validation", "unvalidated-fallback"}},
-            __FILE__, __LINE__, __FUNCTION__);
-        return true;
     }
 
     // Derive a validated standing position from collision geometry. This covers
-    // maps authored with no spawn nodes and maps whose authored points are all
-    // embedded, so the policy still has a safe answer.
+    // maps authored with no spawn nodes and maps whose entries are all disabled
+    // or embedded, so the policy still has a safe answer without resurrecting a
+    // disabled raw GLB point.
     if (world)
     {
-        const glm::vec3 hint = world->spawnPoints.empty()
-            ? glm::vec3((world->boundsMin.x + world->boundsMax.x) * 0.5f,
-                        (world->boundsMin.y + world->boundsMax.y) * 0.5f, 0.0f)
-            : world->spawnPoints[0].position;
+        const glm::vec3 hint((world->boundsMin.x + world->boundsMax.x) * 0.5f,
+                             (world->boundsMin.y + world->boundsMax.y) * 0.5f,
+                             0.0f);
         glm::vec3 probePos;
         float probeYaw = 0.0f;
+        policyLabel = havePolicy ? policyResult.policy.c_str() : "derived-probe";
         if (serverProbeSafeStanding(*world, hint, probePos, probeYaw))
         {
             outPos = probePos;
             outYaw = probeYaw;
             if (outIndex)
                 *outIndex = (size_t)-1;  // derived, not an authored index
+            validationState = "validated-derived-probe";
             emit("derived-probe", -1, true);
             return true;
         }
@@ -707,6 +782,7 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
             outYaw = 0.0f;
             if (outIndex)
                 *outIndex = 0;
+            validationState = "validated-default-fallback";
             emit("default-validated", -1, true);
             return true;
         }
@@ -718,13 +794,33 @@ bool serverPickSafeSpawn(const HeadlessWorld* world, uint32_t playerId,
         StructuredCategory::Network, StructuredLevel::Errors,
         "spawn.server-no-safe-spawn", playerKey,
         "no spawn point or derived standing position passed validation", 0,
-        {{"spawn_points", (long)(world ? world->spawnPoints.size() : 0)},
-         {"has_world", (bool)(world != nullptr)}},
+        nlohmann::json{
+            {"spawn_points", (long)(world ? world->spawnPoints.size() : 0)},
+            {"has_world", world != nullptr},
+            {"policy", havePolicy ? policyResult.policy : std::string()},
+            {"manifest_complete", havePolicy ? policyResult.completeManifest : false},
+            {"disabled_authored_excluded",
+             havePolicy ? policyResult.disabledAuthoredExcluded : 0},
+            {"disabled_manifest_excluded",
+             havePolicy ? policyResult.disabledManifestExcluded : 0},
+            {"candidate_count", havePolicy ? policyResult.candidates.size() : 0},
+            {"reason", "no-safe-spawn"}},
         __FILE__, __LINE__, __FUNCTION__);
     Debug::error(Debug::Category::Networking,
         "[SPAWN SAFETY] playerId=%u no safe spawn found (spawnPoints=%zu) — refusing spawn\n",
         playerId, world ? world->spawnPoints.size() : 0);
     return false;
+}
+
+bool serverValidateAuthoritativeSpawn(const HeadlessWorld& world,
+                                      const glm::vec3& candidate,
+                                      glm::vec3& outStanding, float* outYaw)
+{
+    if (!serverValidateStandingSpot(world, candidate, outStanding))
+        return false;
+    if (outYaw)
+        *outYaw = 0.0f;
+    return true;
 }
 
 // ── Initial inventory ────────────────────────────────────────────────

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -297,6 +298,11 @@ bool loadHeadlessWorld(const char* path, HeadlessWorld& world)
     world.triangles.clear();
     world.solidIds.clear();
     world.glbObjects.clear();
+    world.spawnPoints.clear();
+    world.authoredSpawnPointBaseCount = 0;
+    world.authoredSpawnPointsApplied = false;
+    world.connectedFlatGround = false;
+    world.connectedFlatGroundZ = 0.0f;
     world.destructionBaselineSolidIds.clear();
     world.activeDestructibleNodes.clear();
     world.rejectedDestructibleNodes.clear();
@@ -317,6 +323,7 @@ bool loadHeadlessWorld(const char* path, HeadlessWorld& world)
             walkNode(model, node, glm::mat4(1.0f), world);
 
     // Extract spawnpoints — recursive walk with full parent transform accumulation
+    const auto spawnExtractStart = std::chrono::steady_clock::now();
     {
         std::function<void(int, glm::mat4)> walkForSpawns;
         walkForSpawns = [&](int nodeIndex, glm::mat4 parentXform) {
@@ -363,6 +370,8 @@ bool loadHeadlessWorld(const char* path, HeadlessWorld& world)
 
     // Preserve the pristine GLB triangle/object ranges before collision LOD,
     // static union, or face removal rewrite and compact the triangle list.
+    const double spawnExtractMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - spawnExtractStart).count();
     world.rawTriangles = world.triangles;
     world.rawSolidIds = world.solidIds;
     world.rawGlbObjects = world.glbObjects;
@@ -379,6 +388,7 @@ bool loadHeadlessWorld(const char* path, HeadlessWorld& world)
         nlohmann::json{{"triangles", world.rawTriangles.size()},
                        {"glb_objects", world.rawGlbObjects.size()},
                        {"spawn_points", world.rawSpawnPoints.size()},
+                       {"spawn_extract_ms", spawnExtractMs},
                        {"bounds_min", {world.rawBoundsMin.x, world.rawBoundsMin.y,
                                        world.rawBoundsMin.z}},
                        {"bounds_max", {world.rawBoundsMax.x, world.rawBoundsMax.y,
@@ -404,6 +414,9 @@ bool loadHeadlessWorld(const char* path, HeadlessWorld& world)
             {"source_exists", sourceBytes > 0},
             {"source_bytes", sourceBytes},
             {"collision_triangles", world.triangles.size()},
+            {"collision_ready", !world.triangles.empty() || world.connectedFlatGround},
+            {"raw_glb_objects", world.rawGlbObjects.size()},
+            {"raw_base_valid", world.rawBaseValid},
             {"static_union_solids", unionStats.unionSolids},
             {"static_union_output_triangles", unionStats.unionOutputTriangles},
             {"static_union_ms", unionStats.unionMs},
@@ -498,6 +511,16 @@ void buildHeadlessCollisionGrid(HeadlessWorld& world, bool buildSubGrids)
 }
 
 }  // namespace
+
+bool serverHeadlessWorldCollisionReady(const HeadlessWorld& world)
+{
+    // Flat connected-world tiles carry their support plane in a scalar rather
+    // than triangle rows; ordinary maps must expose at least one collision
+    // triangle before the server accepts an authoritative spawn/map-ready.
+    if (world.connectedFlatGround)
+        return true;
+    return !world.triangles.empty();
+}
 
 void buildHeadlessCollisionChunks(HeadlessWorld& world)
 {

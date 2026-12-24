@@ -11,6 +11,7 @@
 
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
+#include "editor/creative-authoring.h"
 #include "gamemode/map-edit-applier.h"
 #include "gamemode/map-config.h"
 #include "npc/npc-template-runtime.h"
@@ -870,5 +871,128 @@ void registerWorldEditCommands()
             }
             log("[NPC_TEMPLATE] unknown command " + args[0]);
         }
+    });
+
+    // R-EDITOR-AGENT-01 / R-MAP-EDITOR-PATH-01: terminal facade over the same
+    // `editor` request owner. It builds a JSON request and calls the shared
+    // bridge directly (no duplicate state or dispatch) so object path
+    // selection, inspection, property edits and folder requests match GUI and
+    // Luau callers.
+    Terminal::instance().registerCommand({
+        "object",
+        "Shared MapEditor object path/selection/property/folder terminal facade",
+        "object selection | select <path|id> [additive 0|1] | inspect <path|id> | rename <path|id> <name...> | delete <path|id> | set <path|id> <enabled|visible|collision|anchored|name> <value...> | folder_create <name...> [members=<p1,p2>] [parent=<folder>] | folder_move <folder> <parent|root> | reparent_folder <folder> <parent|root> | move_to_folder <path|id> <folder|root>",
+        [](const std::vector<std::string>& args) {
+            if (args.empty() || args[0] == "help") {
+                log("[OBJECT] object selection | select <path|id> [additive 0|1]");
+                log("[OBJECT] object inspect <path|id> | rename <path|id> <name...> | delete <path|id>");
+                log("[OBJECT] object set <path|id> <enabled|visible|collision|anchored|name> <value...>");
+                log("[OBJECT] object folder_create <name...> [members=<p1,p2>] [parent=<folder>]");
+                log("[OBJECT] object move_to_folder <path|id> <folder|root> | folder_move <folder> <parent|root> | reparent_folder <folder> <parent|root>");
+                return;
+            }
+            const std::string& sub = args[0];
+            nlohmann::json request = {{"request_id", nextKernelOpId("object")}};
+            auto requireTarget = [&](size_t index) -> bool {
+                if (index < args.size() && !args[index].empty()) return true;
+                log("[OBJECT] " + sub + " requires a path or id");
+                return false;
+            };
+            if (sub == "selection") {
+                request["op"] = "world.selection";
+            } else if (sub == "select") {
+                if (!requireTarget(1)) return;
+                request["op"] = "world.select";
+                request["id"] = args[1];
+                if (args.size() >= 3)
+                    request["additive"] =
+                        args[2] == "1" || args[2] == "true" || args[2] == "on";
+            } else if (sub == "inspect") {
+                if (!requireTarget(1)) return;
+                request["op"] = "world.inspect";
+                request["id"] = args[1];
+            } else if (sub == "rename") {
+                if (!requireTarget(1)) return;
+                if (args.size() < 3) {
+                    log("[OBJECT] object rename <path|id> <name...>");
+                    return;
+                }
+                std::string name = args[2];
+                for (size_t i = 3; i < args.size(); ++i) name += " " + args[i];
+                request["op"] = "world.rename";
+                request["id"] = args[1];
+                request["name"] = name;
+            } else if (sub == "delete") {
+                if (!requireTarget(1)) return;
+                request["op"] = "world.delete";
+                request["id"] = args[1];
+            } else if (sub == "set") {
+                if (!requireTarget(1)) return;
+                if (args.size() < 4) {
+                    log("[OBJECT] object set <path|id> <enabled|visible|collision|anchored|name> <value...>");
+                    return;
+                }
+                std::string value = args[3];
+                for (size_t i = 4; i < args.size(); ++i) value += " " + args[i];
+                request["op"] = "world.set_property";
+                request["id"] = args[1];
+                request["property"] = args[2];
+                request["value"] = value;
+            } else if (sub == "folder_create") {
+                request["op"] = "world.folder_create";
+                std::string name;
+                std::string parent;
+                nlohmann::json members = nlohmann::json::array();
+                for (size_t i = 1; i < args.size(); ++i) {
+                    if (args[i].rfind("parent=", 0) == 0) {
+                        parent = args[i].substr(7);
+                    } else if (args[i].rfind("members=", 0) == 0) {
+                        const std::string list = args[i].substr(8);
+                        size_t start = 0;
+                        while (start <= list.size()) {
+                            const size_t comma = list.find(',', start);
+                            const std::string item = list.substr(
+                                start, comma == std::string::npos
+                                           ? std::string::npos
+                                           : comma - start);
+                            if (!item.empty()) members.push_back(item);
+                            if (comma == std::string::npos) break;
+                            start = comma + 1;
+                        }
+                    } else {
+                        if (!name.empty()) name += " ";
+                        name += args[i];
+                    }
+                }
+                if (!name.empty()) request["name"] = name;
+                if (!parent.empty()) request["parent"] = parent;
+                if (!members.empty()) request["members"] = members;
+            } else if (sub == "move_to_folder") {
+                if (!requireTarget(1)) return;
+                if (args.size() < 3) {
+                    log("[OBJECT] object move_to_folder <path|id> <folder|root>");
+                    return;
+                }
+                request["op"] = "world.move_to_folder";
+                request["id"] = args[1];
+                request["folder"] = args[2];
+            } else if (sub == "folder_move" || sub == "reparent_folder") {
+                if (!requireTarget(1)) return;
+                if (args.size() < 3) {
+                    log("[OBJECT] object folder_move <folder> <parent|root>");
+                    return;
+                }
+                request["op"] = sub == "folder_move" ? "world.folder_move"
+                                                     : "world.reparent_folder";
+                request["id"] = args[1];
+                request["parent"] = args[2];
+            } else {
+                log("[OBJECT] unknown action " + sub + " (try object help)");
+                return;
+            }
+            MimitaEditor::invokeEditorRequest(request.dump());
+        },
+        "2026-12-23",
+        CommandCategory::Editor
     });
 }

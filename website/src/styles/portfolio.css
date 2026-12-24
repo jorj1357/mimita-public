@@ -89,7 +89,22 @@
 }
 .portfolioPage .copy-button.copied { background: #16803b; color: white; }
 .portfolioPage .portfolio-preview { width: min(480px, 100%); margin: 16px 0; }
-.portfolioPage video, .portfolioPage .video-placeholder { width: 100%; aspect-ratio: 16 / 9; }
+.portfolioPage video, .portfolioPage .video-placeholder { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #000; }
+.portfolioPage .silent-video figcaption button {
+  font-size: inherit;
+  color: var(--link-color);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.portfolioPage .network-timeline > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  border-left: 1px solid currentColor;
+  padding: 6px 0 6px 10px;
+}
 .portfolioPage .video-placeholder {
   display: grid;
   place-items: center;

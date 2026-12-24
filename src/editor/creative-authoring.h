@@ -13,6 +13,9 @@ void registerCreativeAuthoringCommands();
 // R-MAP-EDITOR-AGENT-01: last structured result JSON from the synchronous
 // editor request bridge, used by Luau bindings without duplicating dispatch.
 std::string lastEditorResultJson();
+// R-MAP-EDITOR-AGENT-01: invoke the same registered `editor` request owner from
+// terminal facades without re-tokenizing JSON through the terminal parser.
+std::string invokeEditorRequest(const std::string& requestJson);
 
 // Called from the authoritative server gamemode tick. Spawns/refreshes dynamic
 // authored blocks and rope constraints and emits bounded physics samples.

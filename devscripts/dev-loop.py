@@ -1655,7 +1655,7 @@ class DevLoop:
             time.monotonic() if self.build_pending else None)
         self.reported_wait_ids: set[str] = set()
         self.last_wait_check_monotonic = 0.0
-        self.build_stop = BuildStopController()
+        self.build_stop = BuildStopController(ROOT)
         self.build_worker: threading.Thread | None = None
         self.build_completions: Queue[dict] = Queue()
         self.pending_build_request_ids: list[str] = []
@@ -3948,6 +3948,7 @@ class DevLoop:
         return True
 
     def _record_game_build_output(self, line: str) -> None:
+        self.build_stop.output(line)
         detail = line.rstrip()[-240:]
         event_payload = None
         event_name = ""
@@ -4072,7 +4073,9 @@ class DevLoop:
                     self.game_build_pending_snapshot = ""
                     active_attempt_id = new_game_build_attempt_id()
                     self.game_build_active_attempt_id = active_attempt_id
-                    self.build_stop.begin("game-dll", active_attempt_id)
+                    self.build_stop.begin("game-dll", active_attempt_id, {
+                        "request_ids": request_ids, "revision": active_revision,
+                        "source_snapshot": self.game_build_active_snapshot})
                     self._resource_wait_started_monotonic = None
                     self.game_build_status = "building"
                     self.game_build_started_utc = utc_now()
@@ -5454,7 +5457,9 @@ class DevLoop:
             self.active_build_request_ids = request_ids
             self.active_build_mode = requested_mode
             self.active_build_generation = requested_generation
-            self.build_stop.begin("exe", f"exe-generation-{requested_generation}")
+            self.build_stop.begin("exe", f"exe-generation-{requested_generation}", {
+                "request_ids": request_ids, "generation": requested_generation,
+                "mode": requested_mode})
             self.active_build_started_utc = utc_now()
             self.active_build_started_monotonic = time.monotonic()
             self.active_build_detail = "starting compiler"
@@ -5477,6 +5482,7 @@ class DevLoop:
         self.build_worker.start()
 
     def _record_build_output(self, line: str) -> None:
+        self.build_stop.output(line)
         detail = line.rstrip()[-240:]
         now = time.monotonic()
         with self.lock:
@@ -5491,6 +5497,7 @@ class DevLoop:
             self.save_state("building")
 
     def _record_build_progress(self, progress: dict) -> None:
+        self.build_stop.progress(progress)
         if not isinstance(progress, dict):
             return
         phase = str(progress.get("phase") or "")

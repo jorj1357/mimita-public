@@ -45,6 +45,7 @@ std::filesystem::file_time_type gLastAttemptedWrite{};
 bool gLoaded = false;
 std::uint64_t gPolicyRevision = 0;
 int gActiveCategory = -1;
+bool gActiveMapGizmo = false;
 
 std::size_t indexOf(Category category)
 {
@@ -218,6 +219,7 @@ bool parseConfig(const std::string& text, std::array<CategorySettings,
             const json& g = gizmos["map_transform"];
             if (!g.is_object()) { error = "gizmos.map_transform must be an object"; return false; }
             GizmoScaleSettings candidate = mapGizmo;
+            if (g.contains("depth_occlusion")) candidate.depthOcclusion = g["depth_occlusion"].get<bool>();
             if (g.contains("scale_mode")) candidate.scaleMode = g["scale_mode"].get<std::string>();
             if (g.contains("screen_px")) candidate.screenPx = g["screen_px"].get<float>();
             if (g.contains("world_size_m")) candidate.worldSizeM = g["world_size_m"].get<float>();
@@ -300,7 +302,9 @@ json policySnapshot()
                 {"overlay_xray", gOverlayXray},
                 {"categories", categories},
                 {"gizmo_map_transform",
-                 {{"scale_mode", gMapGizmo.scaleMode},
+                 {{"depth_occlusion", gMapGizmo.depthOcclusion},
+                  {"depth_tested", !gOverlayXray && gMapGizmo.depthOcclusion},
+                  {"scale_mode", gMapGizmo.scaleMode},
                   {"screen_px", gMapGizmo.screenPx},
                   {"world_size_m", gMapGizmo.worldSizeM},
                   {"pick_px", gMapGizmo.pickPx},
@@ -458,9 +462,17 @@ void clearActiveDrawCategory()
 bool activeOverlayDepthTested()
 {
     if (gOverlayXray) return false;
+    if (gActiveMapGizmo) return gMapGizmo.depthOcclusion;
     if (gActiveCategory >= 0 && gActiveCategory < static_cast<int>(Category::Count))
         return depthOcclusion(static_cast<Category>(gActiveCategory));
     return true;
+}
+
+void setActiveMapGizmo(bool active) { gActiveMapGizmo = active; }
+
+bool activeMapGizmoNoDepth()
+{
+    return gActiveMapGizmo && !activeOverlayDepthTested();
 }
 
 float fadeAlpha(Category category, bool selected, float distanceMeters)

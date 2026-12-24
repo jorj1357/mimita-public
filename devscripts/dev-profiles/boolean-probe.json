@@ -1,0 +1,19 @@
+{
+  "name": "boolean-probe",
+  "launch_mode": 1,
+  "launch_visibility": "visible",
+  "map": "boolean_probe",
+  "map_selection": "configured",
+  "mode": "sandbox",
+  "gamemode": "sandbox",
+  "weapon_set": "auto",
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "",
+  "client_name": "Boolean Dev",
+  "server_name": "Boolean Probe Server",
+  "server_bind": "127.0.0.1:0",
+  "require_client_connection": true,
+  "require_mode_start": false
+}

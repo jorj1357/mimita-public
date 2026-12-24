@@ -1,5 +1,52 @@
 # In-App Video Editor
 
+## R-VIDEO-MARKER-01 — Marker clip editor for ClipForge CMD
+
+The external `content/videoeditorcmd` tool provides a quick local stream
+clip workflow alongside its existing command-line renderer. This contract
+does not change the in-game editor. Reuse `RenderPlan`, overlay presets,
+FFmpeg composition and the existing JSON plan format.
+
+- Open a video or saved plan. Play, pause, seek and step one frame. Set
+  source in/out points for a short clip. Marker times use seconds relative
+  to the clip start. M inserts the selected preset at the playhead.
+- A named preset can contain an audio file, image and text independently.
+  It defines duration, initial/final visual opacity and the duration of the
+  linear fade at the end. Zero fade duration holds the initial opacity.
+  Audio starts at the marker and fades over the same final interval.
+- Retrigger defaults on. Each marker creates its own instance. Visuals
+  composite in time order, with later markers on top and insertion order
+  breaking ties. Audio instances mix independently. With retrigger off,
+  a marker is suppressed while the same preset is active.
+- Per-marker overrides apply to the named preset for that instance.
+  Save presets and markers in the plan JSON. Undo/redo covers edits.
+  Preview uses the same FFmpeg composition as export. Source media stays
+  unchanged. Missing assets produce an error.
+- Proof fixture uses markers at 20.0, 21.0 and 21.5 seconds. Decode
+  preview and MP4 at boundaries and during fades, and measure audio onset
+  and fade. Record any differences and test save/reopen and undo/redo.
+
+| Rule | Owner | Evidence | Failure |
+|---|---|---|---|
+| R-VIDEO-MARKER-01 | `content/videoeditorcmd/core/marker_project.py`, `editing/filtergraph.py` | `tests/test_markers.py` decodes both outputs at 10 fps, checks nine frame comparisons and five audio windows per output | Frame mean absolute error ≥ 8 on RGB 0–255, missing onset, incorrect fade, or sound after the final instance |
+
+The generated fixture uses a one-second preset with a half-second fade.
+Audio sums at configured gain, so overlapping loud assets can clip. The
+preview renders a bounded window with the export graph. FFplay audio and
+the displayed frames run in separate processes during interactive playback.
+Human responsiveness and device audio synchronization remain unverified.
+
+### Decision log — 2026-12-23
+
+The user requested a quick stream clipping workflow. Extend the existing
+render plan and filter graph with marker instances and use the same
+composition for preview and export. A separate project format would
+duplicate persistence. A separate preview compositor could drift from
+export. Rule owner for the external tool is `core/render_plan.py` and
+`editing/filtergraph.py`. The three-marker decoded-output fixture can
+falsify timing or opacity agreement. Interactive responsiveness remains
+subject to human review.
+
 **Purpose:** specify a built-in editor for turning MiMITA replays and user
 media into finished videos.
 **Audience:** replay, rendering, audio, UI, accessibility, and content-tool
@@ -1210,3 +1257,37 @@ must decode to non-uniform reconstructed 3D imagery.
   ffprobe/ffmpeg/PIL inspection shows 240 real 3D frames (82k–137k distinct
   colors, luma std ~40), preview/export MAE 3.15 RGB, non-silent audio; offline
   C07/C08 checks 15/15 each.
+
+## R-VIDEO-MUSIC-01 — Saved background music picker
+
+The marker editor offers a searchable saved-song picker using the local
+`content/videoeditorcmd/music-paths.json` library. Songs retain their source
+start and optional end in seconds, including legacy `offset` entries. Each song
+has a volume multiplier. 1.0 preserves source level, 0.5 halves it, and 0.0
+mutes it. Preview auditions the selected source range at that level. Apply
+places the song at clip time zero, clamped to the clip and selected source
+range. Save/reopen and undo/redo retain the selection and multiplier. Preview
+and MP4 export use the same audio graph. Adding, editing and deleting library
+entries changes the library only. Missing audio is reported.
+
+Good evidence is a selected source offset and duration surviving a plan round
+trip and matching decoded preview/export audio onset. Bad evidence is silence
+at the selected start, playback beyond the selected end, or a missing file
+accepted for rendering. The rule owners are `core/music_library.py`,
+`editing/music_picker.py`, `core/render_plan.py` and `editing/filtergraph.py`.
+
+### Decision log — 2026-12-23, music picker
+
+Context `ctx-cb0fa8cb2a47`. Reuse the local copy of the original music library
+and the existing audio overlay renderer. A separate playback mixer would risk
+preview/export drift. Requiring manual file entry loses the saved offsets. Check
+with a nonzero source offset, bounded end and a multiplier below one in decoded
+preview and export.
+
+### Decision log — 2026-12-24, intro/outro default
+
+Context is recorded with the user's request for the local MiMITA outro asset.
+Use `assets/video/mimitaoutrov1.webm` when the intro/outro prompt is left
+blank. A custom dropped file remains available and typing `skip` opts out.
+Check that blank input resolves to the repository asset and that custom/skip
+choices resolve as requested.

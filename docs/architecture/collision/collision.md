@@ -477,3 +477,16 @@ triangle/solid provenance, cached broadphase use, rollback, and performance
 must be checked in the live scenario for that owner before deleting the host
 algorithm. The reported FunWorld3 cylinder embedding has no identified source
 triangle or object yet; do not tune contact math from the stuck count alone.
+
+
+## Collision owner attribution (2026-12-23, issue-e922aa742fc6 / issue-dc2a22c7ef0a)
+
+Every static collision triangle resolved by actor-world queries must carry or
+resolve to one stable owner kind/id and source provenance through mesh build,
+static union, covered-face removal, streaming rebuilds and destructive map-node
+updates. Deleted or collision-disabled GLB nodes, including open geometry with
+no closed-solid id, are excluded consistently on client and headless/server
+paths; intentional collision-only geometry remains collidable. Contact events
+report point, normal, 0-based triangle index, solid id, owner kind/id, source
+asset/node and generation without per-query allocations. See
+`docs/specs/entity-editor/entity-editor.md` `R-COLLISION-OWNER-01`.

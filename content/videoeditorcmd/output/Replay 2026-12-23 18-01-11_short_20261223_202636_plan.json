@@ -1,0 +1,45 @@
+{
+  "input_path": "C:\\mimita-v9\\content\\videoeditorcmd\\temp\\Replay 2026-12-23 18-01-11_trim_00_00_00_00_00_29.mp4",
+  "output_path": "C:\\mimita-v9\\content\\videoeditorcmd\\output\\Replay 2026-12-23 18-01-11_short_20261223_202636.mp4",
+  "source_start": 0.0,
+  "source_end": 29.0,
+  "clip_duration": 29.0,
+  "output_width": 1080,
+  "output_height": 1080,
+  "crop_mode": "stretch",
+  "text_overlay": {
+    "text": "Deku plays parkour reborn",
+    "color": "red",
+    "timing_mode": "slide",
+    "visible_duration": null,
+    "borderw": 0,
+    "bordercolor": "black"
+  },
+  "media_overlays": [],
+  "audio_overlays": [],
+  "branding": {
+    "watermark_path": null,
+    "intro_outro_path": null,
+    "ignore_watermark_audio": true
+  },
+  "encoder_settings": {
+    "video_encoder": "h264_nvenc",
+    "preset_arg": "p4",
+    "cq_arg": "21",
+    "bitrate": "8M"
+  },
+  "source_has_audio": true,
+  "plan_version": 1,
+  "marker_presets": {},
+  "markers": [],
+  "background_music": {
+    "path": "C:\\Users\\guita\\Downloads\\carameldansen-supergott.mp3",
+    "start_time": 16.0,
+    "duration": 29.0,
+    "placement": "middle middle",
+    "fade_out": true,
+    "has_visual": false,
+    "has_audio": true,
+    "seek_audio": true
+  }
+}

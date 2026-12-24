@@ -32,6 +32,7 @@
 #include "physics/movement/movement-step.h"
 #include "hot-reload/module-host.h"
 #include "modules/api/actor-contact-policy-api.h"
+#include "game/resident-state-module.h"
 
 #define PHYS_LOG(...) Debug::logThrottled(Debug::Category::Collision, "physics-collision", DebugConfig::PRINT_INTERVAL, __VA_ARGS__)
 #define LOG_COLLISION(K, ...) Debug::logThrottled(Debug::Category::Collision, K, 0.25f, __VA_ARGS__)
@@ -555,6 +556,45 @@ glm::vec3 solveActorWorldCorrection(
                     const auto now = std::chrono::steady_clock::now();
                     if (now - lastHotSample >= std::chrono::seconds(1)) {
                         lastHotSample = now;
+                        const World* collisionWorld = mimita::game::worldPtr();
+                        const std::uint32_t tracedContacts = std::min<
+                            std::uint32_t>(request.count, 4u);
+                        nlohmann::json traced = nlohmann::json::array();
+                        std::uint32_t firstSolidId = 0;
+                        CollisionTriangleOwnerInfo firstOwner;
+                        for (std::uint32_t ci = 0; ci < tracedContacts; ++ci) {
+                            const std::uint32_t encoded = sourceTriangles[ci];
+                            const int triangleIndex = encoded > 0
+                                ? static_cast<int>(encoded - 1u) : -1;
+                            CollisionTriangleOwnerInfo owner;
+                            if (collisionWorld && triangleIndex >= 0)
+                                owner = collisionWorld->collisionMesh
+                                    .ownerInfoForTriangle(
+                                        static_cast<size_t>(triangleIndex));
+                            if (ci == 0) {
+                                firstSolidId = owner.solidId;
+                                firstOwner = owner;
+                            }
+                            nlohmann::json entry{
+                                {"position", {input[ci].point[0],
+                                              input[ci].point[1],
+                                              input[ci].point[2]}},
+                                {"normal", {input[ci].normal[0],
+                                            input[ci].normal[1],
+                                            input[ci].normal[2]}},
+                                {"penetration", input[ci].penetration},
+                                {"triangle_index", triangleIndex},
+                                {"solid_id", owner.solidId},
+                                {"owner_kind",
+                                 collisionOwnerKindName(owner.kind)},
+                                {"owner_id", owner.stableId},
+                                {"owner_name", owner.name},
+                                {"owner_source", owner.source},
+                                {"node_index", owner.nodeIndex}};
+                            traced.push_back(std::move(entry));
+                        }
+                        const int firstTriangleIndex = sourceTriangles[0] > 0
+                            ? static_cast<int>(sourceTriangles[0] - 1u) : -1;
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Collision,
                             StructuredLevel::Important,
@@ -570,6 +610,23 @@ glm::vec3 solveActorWorldCorrection(
                                                            request.correction[2]}},
                                            {"grounded", request.grounded != 0},
                                            {"blocked", request.blocked != 0},
+                                           {"contact_position",
+                                            {input[0].point[0],
+                                             input[0].point[1],
+                                             input[0].point[2]}},
+                                           {"contact_normal",
+                                            {input[0].normal[0],
+                                             input[0].normal[1],
+                                             input[0].normal[2]}},
+                                           {"triangle_index", firstTriangleIndex},
+                                           {"solid_id", firstSolidId},
+                                           {"owner_kind",
+                                            collisionOwnerKindName(firstOwner.kind)},
+                                           {"owner_id", firstOwner.stableId},
+                                           {"owner_name", firstOwner.name},
+                                           {"owner_source", firstOwner.source},
+                                           {"node_index", firstOwner.nodeIndex},
+                                           {"contacts", std::move(traced)},
                                            {"source_triangles",
                                             {sourceTriangles[0], sourceTriangles[1],
                                              sourceTriangles[2], sourceTriangles[3]}}});

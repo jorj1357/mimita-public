@@ -208,6 +208,35 @@ void trimArgument(const char* input, char* out, std::uint32_t capacity)
     }
 }
 
+void trimTokenAt(const char* input, int tokenIndex, char* out,
+                 std::uint32_t capacity)
+{
+    if (!out || capacity == 0)
+        return;
+    out[0] = '\0';
+    if (!input || tokenIndex < 0)
+        return;
+    const char* cursor = input;
+    for (int i = 0; i <= tokenIndex; ++i) {
+        while (*cursor == ' ' || *cursor == '\t')
+            ++cursor;
+        if (*cursor == '\0')
+            return;
+        std::uint32_t length = 0;
+        while (cursor[length] && cursor[length] != ' ' &&
+               cursor[length] != '\t')
+            ++length;
+        if (i == tokenIndex) {
+            const std::uint32_t copy = length + 1 < capacity
+                ? length : capacity - 1;
+            std::memcpy(out, cursor, copy);
+            out[copy] = '\0';
+            return;
+        }
+        cursor += length;
+    }
+}
+
 int handleGlbDump(mimita_map_editor::EditorCommandV1* payload)
 {
     if (!gEditor || !payload)
@@ -383,6 +412,102 @@ int handleCommand(mimita_map_editor::EditorCommandV1* payload)
     if (std::strcmp(command, "rebuild_collision") == 0) {
         payload->result = services->rebuildCollision &&
             (services->rebuildCollision(), 1);
+        return 1;
+    }
+    if (std::strcmp(command, "inspect") == 0 ||
+        std::strcmp(command, "object_info") == 0) {
+        if (!services->inspectObject || !services->logLine || arg[0] == '\0')
+            return 0;
+        char report[1024] = {};
+        const int ok = services->inspectObject(arg, report, sizeof(report));
+        if (report[0])
+            services->logLine(report);
+        payload->result = ok;
+        return 1;
+    }
+    if (std::strcmp(command, "path") == 0 ||
+        std::strcmp(command, "object_path") == 0) {
+        if (!services->objectPath || !services->logLine || arg[0] == '\0')
+            return 0;
+        char path[512] = {};
+        if (!services->objectPath(arg, path, sizeof(path)))
+            return 0;
+        char line[560] = {};
+        std::snprintf(line, sizeof(line), "[MAPEDIT] %s", path);
+        services->logLine(line);
+        payload->result = 1;
+        return 1;
+    }
+    if (std::strcmp(command, "copy_path") == 0) {
+        if (!services->copyObjectPath || arg[0] == '\0')
+            return 0;
+        payload->result = services->copyObjectPath(arg);
+        return 1;
+    }
+    if (std::strcmp(command, "folder") == 0 ||
+        std::strcmp(command, "folder_create") == 0 ||
+        std::strcmp(command, "add_folder") == 0) {
+        if (!services->createFolder || arg[0] == '\0')
+            return 0;
+        char parent[256] = {};
+        trimTokenAt(arguments, 1, parent, sizeof(parent));
+        if (std::strcmp(parent, "root") == 0 ||
+            std::strcmp(parent, "world") == 0)
+            parent[0] = '\0';
+        char folderId[256] = {};
+        const int ok = services->createFolder(arg, parent, folderId,
+                                              sizeof(folderId));
+        if (ok && services->logLine && folderId[0]) {
+            char line[320] = {};
+            std::snprintf(line, sizeof(line), "[MAPEDIT] folder %s", folderId);
+            services->logLine(line);
+        }
+        payload->result = ok;
+        return 1;
+    }
+    if (std::strcmp(command, "folder_move") == 0 ||
+        std::strcmp(command, "reparent_folder") == 0) {
+        if (!services->moveFolder)
+            return 0;
+        char parent[256] = {};
+        trimTokenAt(arguments, 1, parent, sizeof(parent));
+        if (arg[0] == '\0')
+            return 0;
+        if (std::strcmp(parent, "root") == 0 ||
+            std::strcmp(parent, "world") == 0)
+            parent[0] = '\0';
+        payload->result = services->moveFolder(arg, parent);
+        return 1;
+    }
+    if (std::strcmp(command, "object_move_to_folder") == 0 ||
+        std::strcmp(command, "move_to_folder") == 0) {
+        if (!services->moveObjectToFolder || arg[0] == '\0')
+            return 0;
+        char folderId[256] = {};
+        trimTokenAt(arguments, 1, folderId, sizeof(folderId));
+        if (folderId[0] == '\0')
+            return 0;
+        if (std::strcmp(folderId, "root") == 0 ||
+            std::strcmp(folderId, "world") == 0)
+            folderId[0] = '\0';
+        payload->result = services->moveObjectToFolder(arg, folderId);
+        return 1;
+    }
+    if (std::strcmp(command, "folder_delete") == 0 ||
+        std::strcmp(command, "delete_folder") == 0) {
+        if (!services->deleteFolder || arg[0] == '\0')
+            return 0;
+        payload->result = services->deleteFolder(arg);
+        return 1;
+    }
+    if (std::strcmp(command, "rename_object") == 0) {
+        if (!services->renameObject || arg[0] == '\0')
+            return 0;
+        char name[256] = {};
+        trimTokenAt(arguments, 1, name, sizeof(name));
+        if (name[0] == '\0')
+            return 0;
+        payload->result = services->renameObject(arg, name);
         return 1;
     }
     if (std::strcmp(command, "focus") == 0) {
@@ -689,7 +814,7 @@ int importState(const std::uint8_t* buffer, std::uint32_t size)
     // Validate the complete incoming selection before touching the live blob
     // or host selection: reject unknown kinds, empty/overlong/non-NUL ids.
     for (std::uint32_t i = 0; i < header.count; ++i) {
-        if (staged[i].kind < 0 || staged[i].kind > 16) return 0;
+        if (staged[i].kind < 0 || staged[i].kind > 18) return 0;
         const void* nul = std::memchr(staged[i].id, '\0', sizeof(staged[i].id));
         if (!nul) return 0;
         if (staged[i].id[0] == '\0') return 0;

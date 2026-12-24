@@ -34,6 +34,21 @@ inline constexpr float kMaxWorldAABBSize = kMaxWorldExtent * 2.0f;
 inline constexpr uint32_t kRemovedCollisionSolidId = 0xFFFFFFFFu;
 inline constexpr uint32_t kUnionCollisionSolidId = 0xFFFFFFFEu;
 
+// Boolean-authored custom parts are closed triangle shells whose visible hole
+// must remain physically open. Their solid IDs live in a reserved high range
+// so collision decimation and static face cleanup leave their exact baked
+// surface untouched while containment still sees each part as a real solid.
+inline constexpr uint32_t kBooleanExactSolidIdBase = 0xFFFF0000u;
+inline bool isBooleanExactSolidId(uint32_t id)
+{
+    return (id & 0xFFFF0000u) == kBooleanExactSolidIdBase &&
+           id != kRemovedCollisionSolidId && id != kUnionCollisionSolidId;
+}
+inline uint32_t makeBooleanExactSolidId(uint32_t sequence)
+{
+    return kBooleanExactSolidIdBase | (sequence & 0x0000FFFEu);
+}
+
 struct Capsule
 {
     glm::vec3 a;
@@ -160,6 +175,65 @@ struct CollisionSmoothVertex
     float minAlignment = 1.0f;
 };
 
+// Compact per-triangle collision provenance. CollisionMeshCache keeps one
+// interned owner record per source object and a parallel uint32 index per
+// triangle so hot queries never allocate or copy strings.
+enum class CollisionOwnerKind : uint32_t
+{
+    Unknown = 0,
+    GlbObject = 1,
+    GlbClone = 2,
+    AuthoredBlock = 3,
+    ChunkPart = 4,
+    CollisionOnly = 5,
+    Streamed = 6,
+    Other = 7
+};
+
+inline const char* collisionOwnerKindName(CollisionOwnerKind kind)
+{
+    switch (kind)
+    {
+    case CollisionOwnerKind::GlbObject: return "glb_object";
+    case CollisionOwnerKind::GlbClone: return "glb_clone";
+    case CollisionOwnerKind::AuthoredBlock: return "authored_block";
+    case CollisionOwnerKind::ChunkPart: return "chunk_part";
+    case CollisionOwnerKind::CollisionOnly: return "collision_only";
+    case CollisionOwnerKind::Streamed: return "streamed";
+    case CollisionOwnerKind::Other: return "other";
+    case CollisionOwnerKind::Unknown:
+    default: return "unknown";
+    }
+}
+
+struct CollisionTriangleOwner
+{
+    CollisionOwnerKind kind = CollisionOwnerKind::Unknown;
+    uint32_t solidId = 0;
+    int32_t nodeIndex = -1;
+    bool visible = true;
+    bool collision = true;
+    std::string stableId;
+    std::string name;
+    std::string source;
+};
+
+// Allocation-free view returned by CollisionMeshCache::ownerInfoForTriangle.
+// The char pointers reference interned owner strings; they stay valid until
+// the owner table is cleared or reallocated.
+struct CollisionTriangleOwnerInfo
+{
+    CollisionOwnerKind kind = CollisionOwnerKind::Unknown;
+    uint32_t solidId = 0;
+    int32_t nodeIndex = -1;
+    bool visible = true;
+    bool collision = true;
+    bool attributed = false;
+    const char* stableId = "";
+    const char* name = "";
+    const char* source = "";
+};
+
 struct CollisionMeshCache
 {
     std::vector<CollisionTriangle> triangles;
@@ -167,6 +241,10 @@ struct CollisionMeshCache
     // that came from one authored solid so static hidden-face removal can avoid
     // comparing faces belonging to the same object. Zero means unknown.
     std::vector<uint32_t> solidIds;
+    // Interned collision owner table. Index 0 is the reserved unknown owner.
+    // triangleOwner is parallel to triangles and stores an index into ownerTable.
+    std::vector<CollisionTriangleOwner> ownerTable;
+    std::vector<uint32_t> triangleOwner;
     // Cached bounds per nonzero/union solid identity. Rebuilt with the chunks.
     std::unordered_map<uint32_t, AABB> solidBounds;
     // True when the solid's triangles enclose the solid volume (outward
@@ -197,6 +275,73 @@ struct CollisionMeshCache
     uint32_t streamedChunkCount = 0;
     uint64_t streamedRevision = 0;
 
+    uint32_t internOwner(const CollisionTriangleOwner& owner)
+    {
+        if (ownerTable.empty())
+            ownerTable.emplace_back();
+        if (owner.kind == CollisionOwnerKind::Unknown && owner.solidId == 0 &&
+            owner.nodeIndex < 0 && owner.stableId.empty() &&
+            owner.name.empty() && owner.source.empty())
+            return 0;
+        for (uint32_t i = 1; i < ownerTable.size(); ++i)
+        {
+            const CollisionTriangleOwner& existing = ownerTable[i];
+            if (existing.kind == owner.kind &&
+                existing.solidId == owner.solidId &&
+                existing.nodeIndex == owner.nodeIndex &&
+                existing.visible == owner.visible &&
+                existing.collision == owner.collision &&
+                existing.stableId == owner.stableId &&
+                existing.name == owner.name &&
+                existing.source == owner.source)
+                return i;
+        }
+        ownerTable.push_back(owner);
+        return static_cast<uint32_t>(ownerTable.size() - 1);
+    }
+    const CollisionTriangleOwner* ownerForTriangle(size_t index) const
+    {
+        // A prefix is still valid when an older append path grew triangles
+        // without extending triangleOwner; tail triangles stay unknown.
+        if (ownerTable.empty() || triangleOwner.size() > triangles.size() ||
+            index >= triangleOwner.size())
+            return nullptr;
+        const uint32_t ownerIndex = triangleOwner[index];
+        if (ownerIndex == 0 || ownerIndex >= ownerTable.size())
+            return nullptr;
+        return &ownerTable[ownerIndex];
+    }
+    CollisionTriangleOwnerInfo ownerInfoForTriangle(size_t index) const
+    {
+        CollisionTriangleOwnerInfo info;
+        if (index < solidIds.size() && index < triangles.size())
+            info.solidId = solidIds[index];
+        const CollisionTriangleOwner* owner = ownerForTriangle(index);
+        if (!owner)
+            return info;
+        info.kind = owner->kind;
+        if (owner->solidId != 0)
+            info.solidId = owner->solidId;
+        info.nodeIndex = owner->nodeIndex;
+        info.visible = owner->visible;
+        info.collision = owner->collision;
+        info.attributed = owner->kind != CollisionOwnerKind::Unknown;
+        info.stableId = owner->stableId.c_str();
+        info.name = owner->name.c_str();
+        info.source = owner->source.c_str();
+        return info;
+    }
+    // Keep parallel metadata aligned after append/truncate/rebuild paths that
+    // predate owner attribution. Missing entries become unknown (0).
+    void normalizeOwnerMetadata(size_t triangleCount)
+    {
+        if (triangleOwner.size() > triangleCount)
+            triangleOwner.resize(triangleCount);
+        else if (triangleOwner.size() < triangleCount)
+            triangleOwner.resize(triangleCount, 0);
+        if (ownerTable.empty())
+            ownerTable.emplace_back();
+    }
     bool empty() const { return triangles.empty(); }
     bool isHidden(size_t index) const
     {
@@ -206,6 +351,9 @@ struct CollisionMeshCache
     {
         triangles.clear();
         solidIds.clear();
+        ownerTable.clear();
+        ownerTable.emplace_back();
+        triangleOwner.clear();
         solidBounds.clear();
         solidInteriorSolid.clear();
         hidden.clear();

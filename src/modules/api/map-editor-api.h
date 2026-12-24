@@ -12,7 +12,7 @@
 
 namespace mimita_map_editor {
 
-constexpr std::uint32_t ABI_VERSION = 2;
+constexpr std::uint32_t ABI_VERSION = 3;
 
 // Inputs use the same drag modes as the host editor:
 // 0 plane, 1 X, 2 Y, 3 Z, 4 scale X, 5 scale Y, 6 scale Z.
@@ -210,6 +210,25 @@ struct EditorServicesV1
         std::uint32_t index, WorldObjectInfoV1* out);
     int (MIMITA_MODULE_CALL *getMapBounds)(
         float outMin[3], float outMax[3]);
+
+    // R-MAP-EDITOR-OBJECT-01 trailing optional callbacks (ABI v3). The host
+    // fills these with MapEditor path/folder owners; null falls back to the
+    // terminal handler so an unwired host keeps old behavior.
+    int (MIMITA_MODULE_CALL *objectPath)(
+        const char* ref, char* outPath, std::uint32_t outCapacity);
+    int (MIMITA_MODULE_CALL *inspectObject)(
+        const char* ref, char* outReport, std::uint32_t outCapacity);
+    int (MIMITA_MODULE_CALL *copyObjectPath)(const char* ref);
+    int (MIMITA_MODULE_CALL *createFolder)(
+        const char* name, const char* parentFolderId, char* outId,
+        std::uint32_t outCapacity);
+    int (MIMITA_MODULE_CALL *moveObjectToFolder)(
+        const char* ref, const char* folderId);
+    int (MIMITA_MODULE_CALL *moveFolder)(
+        const char* folderId, const char* parentFolderId);
+    int (MIMITA_MODULE_CALL *deleteFolder)(const char* folderId);
+    int (MIMITA_MODULE_CALL *renameObject)(
+        const char* ref, const char* name);
 };
 
 } // namespace mimita_map_editor

@@ -165,6 +165,48 @@ _GCC_LOCATION_ERROR = re.compile(
 _GCC_FATAL_ERROR = re.compile(r"^\s*[^\r\n]+:\s*fatal\s+error:")
 
 
+def _link_timeout_seconds() -> float:
+    import math
+    try:
+        value = float(os.environ.get("MIMITA_LINK_TIMEOUT_SECONDS", "600"))
+    except ValueError:
+        value = 600.0
+    return max(30.0, min(1800.0, value)) if math.isfinite(value) else 600.0
+
+
+def _run_link_tool(command, *, timeout, **kwargs):
+    """Bound only the linker tree launched for this attempt."""
+    if os.name == "nt":
+        kwargs.setdefault("creationflags", subprocess.CREATE_NO_WINDOW)
+    else:
+        kwargs["start_new_session"] = True
+    process = subprocess.Popen(command, **kwargs)
+    try:
+        output, _ = process.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(command, process.returncode, output)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            try:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        else:
+            import signal
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if process.poll() is None:
+            process.kill()
+        try:
+            output, _ = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            output = ""
+        return subprocess.CompletedProcess(command, 124, output)
+
+
 def _is_gcc_compile_error_diagnostic(line: str) -> bool:
     """Return true only for a compiler diagnostic that makes this TU fail.
 
@@ -3944,8 +3986,10 @@ def build(args: argparse.Namespace) -> int:
         object_input_count=len(objects),
         linker_argument_count=len(link_lines),
         response_file=str(response.relative_to(ROOT)))
-    link_result = run_build_tool(link_command, cwd=str(ROOT), stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True)
+    link_timeout = _link_timeout_seconds()
+    link_result = _run_link_tool(link_command, timeout=link_timeout, cwd=str(ROOT),
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, creationflags=compiler_creationflags)
     link_seconds = round(time.monotonic() - link_start, 3)
     progress.subphase_end(f"link.{args.linker}_linker", link_command_started,
                           outcome="ok" if link_result.returncode == 0 else "failed",
@@ -3954,7 +3998,8 @@ def build(args: argparse.Namespace) -> int:
                                             if staging.is_file() else 0))
     if link_result.returncode != 0:
         output = link_result.stdout or ""
-        message = f"link failed in {link_seconds}s"
+        message = (f"link timed out after {link_timeout}s" if link_result.returncode == 124
+                   else f"link failed in {link_seconds}s")
         progress.log(f"[GAME BUILD] {message}")
         progress.log(output)
         progress.finish("link_failed", compile_s=compile_seconds,

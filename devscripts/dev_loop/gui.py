@@ -2828,6 +2828,20 @@ def run(status_provider: Callable[[], dict],
 
     stop_build_button = button(game_queue_card, "Request stop build", request_stop_build)
     stop_build_button.grid(row=0, column=1, sticky="e", padx=(6, 0))
+
+    def open_build_events():
+        target = (state.get("latest_model") or {}).get("build_stop_target") or {}
+        path = target.get("journal_path") or target.get("last_journal_path")
+        if not path or not Path(path).is_file():
+            action_status.configure(text="No build journal available")
+            return
+        try:
+            os.startfile(path)
+        except OSError as error:
+            action_status.configure(text=f"Could not open build journal: {error}")
+
+    button(game_queue_card, "Build events", open_build_events).grid(
+        row=1, column=1, sticky="e", padx=(6, 0))
     crash_display_state = {"report": {}, "window": None}
 
     def open_crash_details():

@@ -47,6 +47,7 @@ struct CategorySettings
 
 struct GizmoScaleSettings
 {
+    bool depthOcclusion = false;
     std::string scaleMode = "screen";
     float screenPx = 96.0f;
     float worldSizeM = 1.0f;
@@ -77,6 +78,8 @@ bool overlayDepthTested(Category category);
 void setActiveDrawCategory(Category category);
 void clearActiveDrawCategory();
 bool activeOverlayDepthTested();
+void setActiveMapGizmo(bool active);
+bool activeMapGizmoNoDepth();
 float fadeAlpha(Category category, bool selected, float distanceMeters);
 glm::vec4 applyFade(Category category, bool selected, float distanceMeters,
                     const glm::vec4& color);

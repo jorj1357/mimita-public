@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <unordered_set>
 #include <vector>
 
@@ -33,6 +34,7 @@
 #include "worldgen/worldgen-library.h"
 #include "map/map-loader-collision.h"
 #include "map/map-static-union.h"
+#include "map/map-boolean-geometry.h"
 #include "map/authored-block-rebuild.h"
 #include "network/server.h"
 #include "physics/physical-entity.h"
@@ -542,8 +544,99 @@ void appendShapeMesh(World& world, const AuthoredBlock& block)
     world.authoredObjects.push_back(std::move(object));
 }
 
+void appendBooleanShapeMesh(World& world, const AuthoredBlock& block)
+{
+    MapBooleanBakedMesh baked;
+    std::string error;
+    if (!mapBooleanExtractBaked(block, baked, error))
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-authoring.boolean.invalid", block.id,
+            "boolean block baked geometry rejected", 0,
+            nlohmann::json{{"block", block.id}, {"reason", error}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return;
+    }
+    const glm::mat4 transform = blockPlacement(block);
+    const glm::mat3 normalMatrix =
+        glm::transpose(glm::inverse(glm::mat3(transform)));
+    const size_t objectFirst = world.mesh.verts.size();
+    glm::vec3 boundsMin(std::numeric_limits<float>::max());
+    glm::vec3 boundsMax(std::numeric_limits<float>::lowest());
+
+    std::map<std::string, std::vector<size_t>> trianglesByMaterial;
+    for (size_t i = 0; i + 2 < baked.indices.size(); i += 3)
+    {
+        const MapBooleanBakedVertex& v =
+            baked.vertices[baked.indices[i]];
+        std::string material;
+        if (v.material < baked.materials.size())
+            material = baked.materials[v.material];
+        if (material.empty())
+            material = block.material;
+        trianglesByMaterial[material].push_back(i);
+    }
+    for (const auto& entry : trianglesByMaterial)
+    {
+        Mesh::Batch batch;
+        batch.materialName = entry.first.empty() ? "default" : entry.first;
+        batch.texture = resolveBlockTexture(entry.first);
+        batch.tint = block.color;
+        batch.opacity = block.opacity;
+        batch.doubleSided = true;
+        batch.first = world.mesh.verts.size();
+        batch.boundsMin = glm::vec3(std::numeric_limits<float>::max());
+        batch.boundsMax = glm::vec3(std::numeric_limits<float>::lowest());
+        batch.hasBounds = true;
+        for (size_t offset : entry.second)
+        {
+            for (int corner = 0; corner < 3; ++corner)
+            {
+                const MapBooleanBakedVertex& source =
+                    baked.vertices[baked.indices[offset + corner]];
+                Vertex vertex;
+                vertex.pos = glm::vec3(
+                    transform * glm::vec4(source.position, 1.0f));
+                const glm::vec3 transformed =
+                    normalMatrix * source.normal;
+                const float length = glm::length(transformed);
+                vertex.normal = length > 1e-8f
+                    ? transformed / length : source.normal;
+                vertex.uv = source.uv * block.uvScale;
+                world.mesh.verts.push_back(vertex);
+                batch.boundsMin = glm::min(batch.boundsMin, vertex.pos);
+                batch.boundsMax = glm::max(batch.boundsMax, vertex.pos);
+                boundsMin = glm::min(boundsMin, vertex.pos);
+                boundsMax = glm::max(boundsMax, vertex.pos);
+            }
+        }
+        batch.count = world.mesh.verts.size() - batch.first;
+        if (batch.count > 0)
+            world.mesh.batches.push_back(std::move(batch));
+    }
+    if (world.mesh.verts.size() == objectFirst)
+        return;
+
+    MapGLBObject object;
+    object.id = "block:" + block.id;
+    object.name = block.id;
+    object.collision = block.collision;
+    object.transform = transform;
+    object.vertexFirst = objectFirst;
+    object.vertexCount = world.mesh.verts.size() - objectFirst;
+    object.boundsMin = boundsMin;
+    object.boundsMax = boundsMax;
+    world.authoredObjects.push_back(std::move(object));
+}
+
 void appendBlockMesh(World& world, const AuthoredBlock& block)
 {
+    if (block.shape == "boolean")
+    {
+        appendBooleanShapeMesh(world, block);
+        return;
+    }
     if (shape_geometry::isCurvedShape(block.shape))
     {
         appendShapeMesh(world, block);
@@ -801,6 +894,8 @@ uint64_t authoredGeometrySignatureImpl(const MapObjectiveConfig& config,
         hashPod(hash, block.anchored);
         for (const std::string& face : block.faceMaterials)
             hashString(hash, face);
+        if (block.shape == "boolean")
+            hashString(hash, block.booleanData);
         hashPod(hash, block.enabled);
         hashPod(hash, block.visible);
     }
@@ -932,6 +1027,13 @@ size_t authoredBlockTriangleCount(const AuthoredBlock& block)
     if (block.size.x <= 0.0001f || block.size.y <= 0.0001f ||
         block.size.z <= 0.0001f)
         return 0;
+    if (block.shape == "boolean") {
+        MapBooleanBakedMesh baked;
+        std::string error;
+        if (!mapBooleanExtractBaked(block, baked, error))
+            return 0;
+        return baked.indices.size() / 3;
+    }
     if (shape_geometry::isCurvedShape(block.shape)) {
         std::vector<CollisionTriangle> triangles;
         if (!shape_geometry::buildShapeTriangles(block, triangles))
@@ -1041,6 +1143,10 @@ static void applyGLBObjectOverridesWithRecovery(
         state.clone = matched ? matched->clone : false;
         state.authoredHidden = state.deleted || !state.visible;
         state.authoredCollisionHidden = state.deleted || !state.collision;
+        // Mirror effective authored collision onto the object so every rebuild
+        // path (buildCollisionMeshFromRenderMesh) excludes deleted/collision=false
+        // nodes directly, including open geometry with solidId 0.
+        object.collision = !(state.deleted || !state.collision);
         const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
                                      world.mesh.verts.size());
@@ -1253,6 +1359,7 @@ void applyGLBObjectClones(World& world,
         state.clone = true;
         state.authoredHidden = state.deleted || !state.visible;
         state.authoredCollisionHidden = state.deleted || !state.collision;
+        clone.collision = override.collision && !override.deleted;
         const std::string cloneId = clone.id;
         world.authoredObjects.push_back(std::move(clone));
         StructuredLogger::instance().writeEvent(
@@ -1481,6 +1588,10 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
 
     size_t added = 0;
     for (const AuthoredBlock& block : config.blocks) {
+        if (options.previewBlock &&
+            (block.id == options.previewReplaceA ||
+             block.id == options.previewReplaceB))
+            continue;
         if (!block.enabled || !block.visible ||
             !finiteVec(block.position) || !finiteVec(block.size))
             continue;
@@ -1489,6 +1600,11 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
         if (block.size.x <= 0.0001f || block.size.y <= 0.0001f || block.size.z <= 0.0001f)
             continue;
         appendBlockMesh(world, block);
+        ++added;
+    }
+    if (options.previewBlock)
+    {
+        appendBlockMesh(world, *options.previewBlock);
         ++added;
     }
     appendAuthoredChunkParts(world, config);
@@ -1502,11 +1618,12 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
                 world.collisionMesh.triangles, world.collisionMesh.solidIds,
                 CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
                 &unionStats,
-                CollisionLodConfig::instance().staticSolidUnionMaxSolids());
+                CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
+                &world.collisionMesh.triangleOwner);
         if (options.staticFaceRemoval && CollisionLodConfig::instance().staticFaceRemoval())
             removeFullyCoveredStaticTriangles(
                 world.collisionMesh.triangles, world.collisionMesh.solidIds,
-                &removalStats);
+                &removalStats, &world.collisionMesh.triangleOwner);
         buildCollisionChunks(world, nullptr);
     }
     world.renderRevision++;
@@ -1921,6 +2038,27 @@ bool applyAuthoredMapGeometryHeadless(MimitaNet::HeadlessWorld& world,
             continue;
         if (block.size.x <= 0.0001f || block.size.y <= 0.0001f || block.size.z <= 0.0001f)
             continue;
+        if (block.shape == "boolean")
+        {
+            std::vector<CollisionTriangle> booleanTriangles;
+            std::string booleanError;
+            if (!mapBooleanTriangles(block, booleanTriangles, booleanError))
+                continue;
+            const uint32_t solidId = block.collision
+                ? makeBooleanExactSolidId(world.nextSolidId++)
+                : kRemovedCollisionSolidId;
+            for (const CollisionTriangle& triangle : booleanTriangles)
+            {
+                world.triangles.push_back(triangle);
+                world.solidIds.push_back(solidId);
+                world.boundsMin = glm::min(world.boundsMin,
+                    glm::min(triangle.a, glm::min(triangle.b, triangle.c)));
+                world.boundsMax = glm::max(world.boundsMax,
+                    glm::max(triangle.a, glm::max(triangle.b, triangle.c)));
+            }
+            ++added;
+            continue;
+        }
         if (shape_geometry::isCurvedShape(block.shape))
         {
             MimitaNet::HeadlessWorld shape;

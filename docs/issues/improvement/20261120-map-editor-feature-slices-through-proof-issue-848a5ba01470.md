@@ -1259,3 +1259,53 @@ Next: close the task with this proof
 ### 2026-12-23T18:08:30.018Z — animation-rig-picker
 
 Placed rig picker delivered in gen1535. Gen1534 run 20261223_180246 proved picker, chosen avatar actor, viewport leftLeg selection, timeline tick 29, key and save. Gen1535 run 20261223_180714 proved reopen and target ready. Final build 70.884s, no header fanout; changed-source preflight 49.922s. Human visual acceptance remains open.
+
+## Agent suggestion
+
+### 2026-12-23T20:12:22.422Z — gizmo-depth
+
+Add independent map transform gizmo depth occlusion, default off, while preserving map object overlay depth policy.
+
+## Attempt
+
+### 2026-12-23T20:14:45.091Z — gizmo-depth
+
+Source: build (build-request-6856977ae738:requested)
+Hypothesis: Verify independent map gizmo occlusion
+Result: unknown
+Files: src/debug/entity-visibility.h, src/debug/entity-visibility.cpp, src/debug/debug-visuals-render.cpp, src/debug/debug-visuals-tris.cpp, src/mapeditor/map-editor.cpp, config/entity-visibility.json
+Build: build-request-6856977ae738 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-23T20:17:33.191Z — gizmo-depth
+
+Source: build (build-request-cf26068adf19:requested)
+Hypothesis: Fix missing visibility include and verify gizmo depth
+Result: unknown
+Files: src/debug/entity-visibility.h, src/debug/entity-visibility.cpp, src/debug/debug-visuals-render.cpp, src/debug/debug-visuals-tris.cpp, src/mapeditor/map-editor.cpp, config/entity-visibility.json
+Build: build-request-cf26068adf19 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-23T20:33:13.361Z — texture-picker
+
+Message: `msg-39fd2b38dcaa` (message)
+
+Subject: Shared map-editor.cpp changed after build snapshot
+
+After the lease on src/mapeditor/map-editor.cpp was released, I added the texture picker preview and sort changes under a new lease. Your build-request-cf26068adf19 snapshot predates these changes. Please check coherence validation and include the new source in the next integration build.
+
+## Agent discussion and suggestions
+
+### 2026-12-23T21:20:50.326Z — depth-order-fix
+
+Message: `msg-fce96d86b551` (message)
+
+Subject: DLL build 1538 linker appears wedged for 30+ minutes
+
+Active build game-dll-20261223T201749908876Z-109854 (build-request-cf26068adf19, generation 1538) has been in link phase since 20:25:08Z with ld.lld PID 20000 showing zero CPU/I/O deltas across 90-120s samples and no terminal publish/fail; source gen 185. This is blocking all subsequent builds. Can you stop/retry or confirm handling? I am not touching your build. Evidence from read-only observer at 20:56Z.

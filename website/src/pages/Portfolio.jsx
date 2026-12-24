@@ -1,11 +1,10 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { buildEvidence, slowestBuild } from "../data/portfolio-evidence"
 import "../styles/portfolio.css"
 
 const EMAIL = "ta999003@gmail.com"
-// Add a video to website/public and set this to "/portfolio-gameplay.mp4".
-const GAMEPLAY_VIDEO = "/mimita-preview-small-compressed.mp4"
+const GAMEPLAY_VIDEO = "/portfolio-gameplay.mp4"
 
 export function ContactMenu() {
   const [copyState, setCopyState] = useState("idle")
@@ -42,17 +41,71 @@ export function ContactMenu() {
   )
 }
 
-function Gameplay() {
+function SilentVideo({ src, poster, label }) {
+  const video = useRef(null)
+  const [playing, setPlaying] = useState(false)
   const [autoplay] = useState(() => typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+  useEffect(() => {
+    const element = video.current
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    function start() {
+      if (!reducedMotion.matches && !document.hidden) element.play().catch(() => {})
+    }
+    start()
+    document.addEventListener("visibilitychange", start)
+    return () => document.removeEventListener("visibilitychange", start)
+  }, [])
+  function toggle() {
+    if (video.current.paused) video.current.play().catch(() => {})
+    else video.current.pause()
+  }
   return (
-    <figure className="portfolio-preview">
-      {GAMEPLAY_VIDEO ? (
-        <video src={GAMEPLAY_VIDEO} controls playsInline muted loop autoPlay={autoplay} preload="metadata" aria-label="MiMITA gameplay" />
-      ) : (
-        <div className="video-placeholder">Gameplay video placeholder</div>
-      )}
-      <figcaption>MiMITA preview · Replace with your Badhouse recording when ready.</figcaption>
+    <figure className="portfolio-preview silent-video">
+      <video ref={video} src={src} poster={poster} playsInline muted loop autoPlay={autoplay} preload="auto"
+        aria-label={label} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+      <figcaption>{label} · <button type="button" onClick={toggle}>{playing ? "Pause video" : "Play video"}</button></figcaption>
     </figure>
+  )
+}
+
+function Networking() {
+  return (
+    <details>
+      <summary>Networking</summary>
+      <p>Libjuice helps establish a UDP connection using ICE. MiMITA sends player input to the server and receives authoritative world snapshots.</p>
+      <p>Local prediction makes your own movement feel immediate. Other players can be drawn between older snapshots so motion stays smooth when packets arrive unevenly.</p>
+      <p>Rewind means looking up an earlier world state for a time-sensitive interaction. The server owns the result. The displayed state and the latest server state can differ in time.</p>
+      <h3>Example timeline</h3>
+      <p>These times illustrate one possible connection. Actual delay varies.</p>
+      <dl className="network-timeline">
+        <div><dt>0 ms</dt><dd>Alice sends an interaction and sees local feedback.</dd></div>
+        <div><dt>50 ms</dt><dd>The server receives the input, uses its recorded state and publishes the authoritative result.</dd></div>
+        <div><dt>100 ms</dt><dd>Bob receives the result. Clients reconcile their display with server state.</dd></div>
+      </dl>
+      <p>A roughly 100 ms interpolation buffer is an example, not a fixed MiMITA guarantee. It trades some visual delay for smoother motion.</p>
+      <h3>References and code</h3>
+      <ul>
+        <li><a href="https://github.com/paullouisageneau/libjuice">libjuice repository</a></li>
+        <li><a href="https://www.rfc-editor.org/rfc/rfc8445">ICE protocol, RFC 8445</a></li>
+        <li><a href="https://github.com/ValveSoftware/source-sdk-2013">Valve Source SDK 2013</a></li>
+        <li><a href="https://github.com/jorj1357/mimita-public/tree/HEAD/src/network">MiMITA networking source</a></li>
+      </ul>
+      <p className="metric-note">Local source owners include <code>src/network/ice/ice-agent.cpp</code> and <code>src/network/multiplayer-interpolation.cpp</code>. Valve is a comparison reference.</p>
+    </details>
+  )
+}
+
+function RocketProject() {
+  const [open, setOpen] = useState(false)
+  return (
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>RocketGPU physics recreation</summary>
+      {open && <SilentVideo src="/portfolio-rocketgpu.mp4" label="RocketGPU recreation" />}
+      <p><a href="https://www.youtube.com/watch?v=34ySPE79eVc">Full recreation video (new page)</a></p>
+      <p>I spent about two weeks comparing a Rocket League physics recreation with recorded replays. The goal was exact position and velocity values for each scored tick.</p>
+      <p>The pinned D01 v5 report recorded 2,428,246 of 2,459,970 exact fields and 357 of 398 exact segments. Some comparisons were still different. Targeted segments and tick-zero restoration had separate exact checks.</p>
+      <div className="flow-diagram">Replay → Restore state → Simulate → Compare fields</div>
+    </details>
   )
 }
 
@@ -110,7 +163,7 @@ function Workflow() {
         <li><strong>Gate 2.</strong> Review the result myself against the original goal and decide whether it feels right.</li>
         <li><strong>Postmortem.</strong> Record what slowed us down and improve the next issue.</li>
       </ol>
-      <p>I want routine review to need less of my time as evidence improves, while people keep the choice to create and work.</p>
+      <p>I want AI to handle more routine review as evidence improves, giving people more time to create and enjoy their work.</p>
     </>
   )
 }
@@ -124,12 +177,7 @@ function SkillDetails() {
         <p>MiMITA uses C++17 as of 2026-12-23. I work on the engine, simulation and live DLL reloads.</p>
         <BuildTimes />
       </details>
-      <details>
-        <summary>Networking</summary>
-        <p>Libjuice helps peers establish connections through ICE. The game sends input to the server, which simulates and sends state back.</p>
-        <p>Prediction can make local movement feel immediate. When authoritative state arrives, the client can correct and replay pending input. Lag compensation can use past state for time-sensitive checks.</p>
-        <div className="flow-diagram">Input → Server simulation → State → Client correction</div>
-      </details>
+      <Networking />
       <details>
         <summary>Physics and collisions</summary>
         <p>A triangle has three points and three edges. Mesh faces can be checked against other faces. Simple shapes such as spheres and capsules can make common collision checks cheaper.</p>
@@ -138,6 +186,7 @@ function SkillDetails() {
           <figure><svg viewBox="0 0 100 76" aria-hidden="true"><circle cx="50" cy="38" r="28" /></svg><figcaption>Sphere</figcaption></figure>
           <figure><svg viewBox="0 0 100 76" aria-hidden="true"><rect x="28" y="5" width="44" height="66" rx="22" /></svg><figcaption>Capsule</figcaption></figure>
         </div>
+        <p>The same ideas can describe a wheel meeting the ground, a ball meeting a surface, or two large bodies moving through space. Each needs an appropriate simulation model.</p>
       </details>
       <details><summary>AI workflow</summary><Workflow /></details>
       <details>
@@ -147,6 +196,7 @@ function SkillDetails() {
       <details>
         <summary>Flow</summary>
         <p>Flow includes the interface, visuals and how intuitive each action feels. I play and use the tools repeatedly to find small points of confusion.</p>
+        <p>I can test changes in JSON presets, such as adjusting movement speed or trying a different movement preset, then play again to compare the feel.</p>
       </details>
       <details>
         <summary>Luau</summary>
@@ -167,7 +217,8 @@ export default function Portfolio() {
       <h1>Tyler Ali <small>· jorj1357</small></h1>
       <p className="portfolio-lead">C++ Game &amp; Engine Engineer</p>
       <p>I build real-time game systems, from networking and collisions to creator tools.</p>
-      <Gameplay />
+      <SilentVideo src={GAMEPLAY_VIDEO} poster="/portfolio-gameplay-poster.jpg" label="MiMITA gameplay" />
+      <p><a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Full video with sound (new page)</a></p>
       <ContactMenu />
       <hr />
       <SkillDetails />
@@ -177,13 +228,8 @@ export default function Portfolio() {
         <article>
           <h3>1. MiMITA</h3>
           <p>My main project is a multiplayer game engine and a set of tools for making worlds, games and media.</p>
-          <p><Link to="/about">About MiMITA (new page)</Link>{" · "}<a href="https://www.youtube.com/@mimita_move/search?query=trailer" target="_blank" rel="noreferrer">Search MiMITA trailers (new tab)</a></p>
-          <details>
-            <summary>RocketGPU physics recreation</summary>
-            <p>I spent about two weeks comparing a Rocket League physics recreation with recorded replays. The goal was exact position and velocity values for each scored tick.</p>
-            <p>The pinned D01 v5 report recorded 2,428,246 of 2,459,970 exact fields and 357 of 398 exact segments. Some comparisons were still different. Targeted segments and tick-zero restoration had separate exact checks.</p>
-            <div className="flow-diagram">Replay → Restore state → Simulate → Compare fields</div>
-          </details>
+          <p><Link to="/about">About MiMITA (new page)</Link>{" · "}<a href="https://www.youtube.com/watch?v=utblLFGWnwI" target="_blank" rel="noreferrer">MiMITA trailer (new tab)</a></p>
+          <RocketProject />
         </article>
         <article>
           <h3>2. jorj1357</h3>

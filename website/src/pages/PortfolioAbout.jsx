@@ -11,6 +11,17 @@ export default function PortfolioAbout() {
       <p className="portfolio-lead">I like making tools that help people create.</p>
       <hr />
       <section>
+        <h2>jorj1357</h2>
+        <p><a href="https://open.spotify.com/artist/4Hdu6WV1G7zlNAs22Uv9Qn">Spotify artist</a> · About 50,000 monthly listeners as of 2026-12-23, per my estimate.</p>
+        <ul>
+          <li><a href="https://www.youtube.com/watch?v=ZM1jy0ZrBSw">Miss the Rage breakcore</a></li>
+          <li><a href="https://www.youtube.com/watch?v=oyfopV7XuYc">Boiled One house remix</a></li>
+          <li><a href="https://www.youtube.com/watch?v=fxpC6BNeetQ">Joji Will He house remix</a></li>
+        </ul>
+        <p>Music taught me production and how to share creative work.</p>
+      </section>
+      <hr />
+      <section>
         <h2>What matters to me</h2>
         <p>I want people to feel capable of building things, understand the tools they use and keep control of their work and data.</p>
         <p>I enjoy challenging problems and the joy of seeing someone make something new with a tool I helped build.</p>

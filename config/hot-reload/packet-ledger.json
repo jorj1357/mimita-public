@@ -30,7 +30,7 @@
       "server": "dll",
       "server_handler": "find",
       "server_inbound": true,
-      "server_line": 2951,
+      "server_line": 3063,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -64,7 +64,7 @@
       "server": "dll",
       "server_handler": "handleInputPacket",
       "server_inbound": true,
-      "server_line": 3008,
+      "server_line": 3120,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -98,7 +98,7 @@
       "server": "dll",
       "server_handler": "handleDisconnect",
       "server_inbound": true,
-      "server_line": 3033,
+      "server_line": 3145,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -115,7 +115,7 @@
       "server": "dll",
       "server_handler": "handlePing",
       "server_inbound": true,
-      "server_line": 3088,
+      "server_line": 3201,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -149,7 +149,7 @@
       "server": "dll",
       "server_handler": "offsetof",
       "server_inbound": true,
-      "server_line": 3171,
+      "server_line": 3284,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -198,9 +198,9 @@
       "id": 11,
       "name": "PACKET_SPAWN_NPC_REQUEST",
       "server": "dll",
-      "server_handler": "handleSpawnNpcRequest",
+      "server_handler": "handleSpawnNpcRequestResolved",
       "server_inbound": true,
-      "server_line": 3039,
+      "server_line": 3151,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -217,7 +217,7 @@
       "server": "dll",
       "server_handler": "handleTeleportRequest",
       "server_inbound": true,
-      "server_line": 3044,
+      "server_line": 3157,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -234,7 +234,7 @@
       "server": "dll",
       "server_handler": "handleExplodeRequest",
       "server_inbound": true,
-      "server_line": 3049,
+      "server_line": 3162,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -251,7 +251,7 @@
       "server": "dll",
       "server_handler": "handleShotRequest",
       "server_inbound": true,
-      "server_line": 3054,
+      "server_line": 3167,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -285,7 +285,7 @@
       "server": "dll",
       "server_handler": "handleChatMessage",
       "server_inbound": true,
-      "server_line": 3073,
+      "server_line": 3186,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -302,7 +302,7 @@
       "server": "dll",
       "server_handler": "warn",
       "server_inbound": true,
-      "server_line": 2936,
+      "server_line": 3048,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -336,7 +336,7 @@
       "server": "dll",
       "server_handler": "handleServerCommand",
       "server_inbound": true,
-      "server_line": 3165,
+      "server_line": 3278,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -353,7 +353,7 @@
       "server": "dll",
       "server_handler": "handleJoinRequest",
       "server_inbound": true,
-      "server_line": 2974,
+      "server_line": 3086,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -404,7 +404,7 @@
       "server": "dll",
       "server_handler": "handleReconnectRequest",
       "server_inbound": true,
-      "server_line": 2982,
+      "server_line": 3094,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -455,7 +455,7 @@
       "server": "dll",
       "server_handler": "serverTimestamp",
       "server_inbound": true,
-      "server_line": 3198,
+      "server_line": 3311,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -557,7 +557,7 @@
       "server": "dll",
       "server_handler": "handlePelletBlastRequest",
       "server_inbound": true,
-      "server_line": 3060,
+      "server_line": 3173,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -591,7 +591,7 @@
       "server": "dll",
       "server_handler": "handleGodballState",
       "server_inbound": true,
-      "server_line": 3099,
+      "server_line": 3212,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -625,7 +625,7 @@
       "server": "dll",
       "server_handler": "handleAttackRequest",
       "server_inbound": true,
-      "server_line": 3066,
+      "server_line": 3179,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -659,7 +659,7 @@
       "server": "dll",
       "server_handler": "handleReloadRequest",
       "server_inbound": true,
-      "server_line": 3093,
+      "server_line": 3206,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -727,7 +727,7 @@
       "server": "dll",
       "server_handler": "handleSpawnAck",
       "server_inbound": true,
-      "server_line": 3185,
+      "server_line": 3298,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -761,7 +761,7 @@
       "server": "dll",
       "server_handler": "handleReliableEventAck",
       "server_inbound": true,
-      "server_line": 3191,
+      "server_line": 3304,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -795,7 +795,7 @@
       "server": "dll",
       "server_handler": "handleChatRequestV2",
       "server_inbound": true,
-      "server_line": 3078,
+      "server_line": 3191,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -829,7 +829,7 @@
       "server": "dll",
       "server_handler": "handleChatTypingStateRequest",
       "server_inbound": true,
-      "server_line": 3083,
+      "server_line": 3196,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -948,7 +948,7 @@
       "server": "dll",
       "server_handler": "serverGamemodeRematchNow",
       "server_inbound": true,
-      "server_line": 3179,
+      "server_line": 3292,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -974,7 +974,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 2926,
+      "client_line": 3038,
       "client_owner": "game",
       "client_source": "src/network/server-packets.cpp",
       "id": 59,
@@ -982,7 +982,7 @@
       "server": "dll",
       "server_handler": "warn",
       "server_inbound": true,
-      "server_line": 2937,
+      "server_line": 3049,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -999,7 +999,7 @@
       "server": "dll",
       "server_handler": "warn",
       "server_inbound": true,
-      "server_line": 3109,
+      "server_line": 3222,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1033,7 +1033,7 @@
       "server": "dll",
       "server_handler": "handleAvatarManifestPacket",
       "server_inbound": true,
-      "server_line": 2990,
+      "server_line": 3102,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1050,7 +1050,7 @@
       "server": "dll",
       "server_handler": "handleAvatarAssetRequestPacket",
       "server_inbound": true,
-      "server_line": 2996,
+      "server_line": 3108,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1067,7 +1067,7 @@
       "server": "dll",
       "server_handler": "handleAvatarAssetChunkPacket",
       "server_inbound": true,
-      "server_line": 3002,
+      "server_line": 3114,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1110,7 +1110,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 13934,
+      "client_line": 14457,
       "client_owner": "game",
       "client_source": "src/network/server-gamemode.cpp",
       "id": 67,
@@ -1118,7 +1118,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 13934,
+      "server_line": 14457,
       "server_owner": "game",
       "server_source": "src/network/server-gamemode.cpp"
     },
@@ -1152,7 +1152,7 @@
       "server": "dll",
       "server_handler": "handleRagdollState",
       "server_inbound": true,
-      "server_line": 3104,
+      "server_line": 3217,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1246,7 +1246,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 3015,
+      "client_line": 3127,
       "client_owner": "game",
       "client_source": "src/network/server-packets.cpp",
       "id": 75,
@@ -1254,7 +1254,7 @@
       "server": "dll",
       "server_handler": "handleVehicleInputPacket",
       "server_inbound": true,
-      "server_line": 3015,
+      "server_line": 3127,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1263,7 +1263,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 3027,
+      "client_line": 3139,
       "client_owner": "game",
       "client_source": "src/network/server-packets.cpp",
       "id": 76,
@@ -1271,7 +1271,7 @@
       "server": "dll",
       "server_handler": "handleVehicleSeatRequest",
       "server_inbound": true,
-      "server_line": 3027,
+      "server_line": 3139,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1373,7 +1373,7 @@
       "server": "dll",
       "server_handler": "handleVehiclePosePacket",
       "server_inbound": true,
-      "server_line": 3021,
+      "server_line": 3133,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1458,7 +1458,7 @@
       "server": "dll",
       "server_handler": "handleShopRequest",
       "server_inbound": true,
-      "server_line": 3159,
+      "server_line": 3272,
       "server_owner": "game",
       "server_source": "src/network/server-packets.cpp"
     },
@@ -1533,5 +1533,5 @@
   ],
   "protocol_version": 56,
   "schema_version": 1,
-  "source_sha256": "9af1bc1726407356e7a88a819ca2bab7c7c2067d5fb95e8d38788b0f75cfac0b"
+  "source_sha256": "ad1d615ce0209b4f75d0b7cf45a336f2931f76427969a4c6674270a7aef9505b"
 }

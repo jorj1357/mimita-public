@@ -3772,3 +3772,32 @@ Tests cover stale tokens, repeated requests and process-tree isolation.
 Decision 2026-12-20, context ctx-c7ff2f78dcce, human GUI stop request. Stopping the daemon was rejected because it also
 controls unrelated sessions. A scoped attempt request preserves the running
 dashboard and its evidence.
+
+### R-BUILD-EVIDENCE-STOP-01 — Attempt journals and stop context
+
+Each admitted EXE or game DLL build exposes a per-attempt `events.jsonl` under
+`.dev/build-events/`. Record the build identity and supplied request context,
+phase changes, periodic progress snapshots, and the stop request with the
+latest matching progress and available output. Preserve the journal after
+cancellation. Never attribute a previous attempt's progress to the current one.
+The dashboard exposes the journal path alongside the existing scoped stop
+control. Stale stop tokens must never stop a different attempt.
+
+A long unchanged phase is a diagnostic signal. It is not proof that the linker
+is dead. Record the phase duration and age of the last progress observation.
+Do not terminate automatically on a phase-duration warning. The existing build
+deadline and explicit human stop remain separate controls.
+
+Good events: `build.started`, `build.progress`, `build.stop-requested`, and
+`build.ended` share the attempt identity. The stop event includes the request
+time, progress snapshot, and available request context. Bad events include
+stale progress attributed to a new attempt or a stop that affects another run.
+A terminal event records that the controller released the attempt; the existing
+build result remains authoritative for success or failure.
+
+Decision 2026-12-23, context ctx-04da3e31e768, issue-a1ae485b0002. A reported
+link phase lasted over 40 minutes, with an existing sample showing zero linker
+CPU and I/O. Reuse the scoped stop control and capture evidence before signalling
+it. Killing the daemon would affect unrelated sessions. Phase duration alone
+cannot establish a deadlock. Check the journal for matching identity, progress,
+stop context, and rejection of stale tokens.

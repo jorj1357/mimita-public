@@ -290,6 +290,11 @@ struct AuthoredBlock
     bool convex = true;
     int segments = 16;
     float radiusTop = -1.0f;
+
+    // ── Boolean custom part (shape == "boolean") ─────────────────────────
+    // Opaque versioned JSON source tree + validated baked mesh cache. The
+    // evaluator owns its schema (src/map/map-boolean-geometry.*).
+    std::string booleanData;
 };
 
 // R-EDITOR-AGENT-03: authored physical rope between two authored blocks.
@@ -500,6 +505,9 @@ struct MapObjectGroup
     std::string name;
     std::string primaryKind;
     std::string primaryId;
+    // Organizational folder nesting only. Physical parenting stays in
+    // MapAttachment.parentKind/parentId and never lives here.
+    std::string parentFolderId;
     std::vector<MapGroupMember> members;
 };
 
@@ -547,11 +555,28 @@ uint64_t mapEnvironmentHash(const MapEnvironmentConfig& env);
 // produce the same result on every client.
 float mapEnvironmentTimeOfDay(const MapEnvironmentConfig& env, uint64_t tick);
 
+// Per-world inherited GLB spawn override entry. The shared GLB remains the
+// source geometry; map JSON owns enable state and editable transform/tag.
+struct MapSpawnManifestEntry
+{
+    std::string id;
+    std::string sourceNodeId;
+    int sourceNodeIndex = -1;
+    std::string source = "map_glb";
+    bool enabled = true;
+    bool orphaned = false;
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f;
+    std::string tag;
+};
+
 struct MapObjectiveConfig
 {
     std::string mapId;
     std::vector<BombSite> bombSites;
     std::vector<MapEntity> entities;
+    bool spawnManifestComplete = false;
+    std::vector<MapSpawnManifestEntry> spawnManifest;
     std::vector<AuthoredBlock> blocks;
     std::vector<AuthoredRope> ropes;
     std::vector<MapVehicleSpawn> vehicles;
@@ -676,6 +701,20 @@ public:
                               const glm::vec3& position);
     void removeGLBObjectOverride(const std::string& id);
 
+    bool hasCompleteSpawnManifest() const { return mCurrent.spawnManifestComplete; }
+    const std::vector<MapSpawnManifestEntry>& spawnManifestEntries() const
+    {
+        return mCurrent.spawnManifest;
+    }
+    std::vector<MapSpawnManifestEntry>& spawnManifestMutable()
+    {
+        return mCurrent.spawnManifest;
+    }
+    const MapSpawnManifestEntry* findSpawnManifestEntry(
+        const std::string& sourceNodeId, const std::string& id) const;
+    MapSpawnManifestEntry* findSpawnManifestEntryMutable(
+        const std::string& sourceNodeId, const std::string& id);
+
     std::vector<AuthoredChunk>& chunksMutable() { return mCurrent.chunks; }
     const std::vector<AuthoredChunk>& chunks() const { return mCurrent.chunks; }
     std::vector<MapAttachment>& attachmentsMutable() { return mCurrent.attachments; }
@@ -688,7 +727,8 @@ public:
                                   const std::vector<MapGroupMember>& members,
                                   const std::string& primaryKind,
                                   const std::string& primaryId,
-                                  const std::string& name = "");
+                                  const std::string& name = "",
+                                  const std::string& parentFolderId = "");
     bool deleteObjectGroup(const std::string& id);
     void pruneObjectGroupMembers(const std::string& kind, const std::string& id);
     std::vector<GenerationZone>& generationZonesMutable() { return mCurrent.generationZones; }
@@ -754,7 +794,7 @@ private:
 
     // Resident-session layout marker (R-MAP-EDITOR-SESSION-01). Bump whenever
     // MapConfigRegistry's layout or MapObjectiveConfig layout changes.
-    std::uint64_t mResidentSchema = 2;
+    std::uint64_t mResidentSchema = 4;
     MapObjectiveConfig mCurrent;
     std::filesystem::file_time_type mLastWrite{};
     std::string mPath;

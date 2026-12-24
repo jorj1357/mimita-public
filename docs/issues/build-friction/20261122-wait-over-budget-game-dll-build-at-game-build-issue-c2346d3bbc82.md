@@ -43,3 +43,9 @@ CONFIDENCE: high on the pinned attempt, progress, success, and wake facts; mediu
 
 related_build: game-dll-20261122T081124311953Z-1d0369
 evidence: {'text': 'Pinned attempt .dev/build-timings/game-dll-20261122T081124311953Z-1d0369.json: generation 478, revision 16826795..., success=true, total_seconds 96.939; changed_paths [src/npc/npc.cpp]; note e0f981bb2e26 by fun-cs-npc-objective. Wait progress at 60.568s was inside changed_source_preflight (36354ms), not a stall. Reviewer wake-7c55f10f7f4e queued once; codex retry then opencode retry on same wake id.'}
+
+## Assignment
+
+### 2026-12-23T23:16:12.718Z — boolean-map-editor
+
+Owner: boolean-map-editor

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <unordered_map>
 
@@ -314,6 +315,180 @@ void fillResult(const manifold::Manifold& difference, uint32_t baseRunId,
         result.error = BooleanError::Internal;
         result.message = "result conversion produced no triangles";
     }
+}
+
+// Builds a MeshGL whose triangle runs are grouped by MiMITA materialId and
+// tagged with Manifold original IDs so output triangles retain their source
+// material through nested boolean operations.
+bool buildMaterialMeshGL(const BooleanMesh& mesh,
+                         const std::unordered_map<uint32_t, uint32_t>& materialRuns,
+                         manifold::MeshGL& out)
+{
+    if (mesh.indices.size() < 3u || mesh.vertices.empty() ||
+        (mesh.indices.size() % 3u) != 0u)
+        return false;
+    out = manifold::MeshGL{};
+    out.numProp = kPropsPerVertex;
+    out.vertProperties.resize(mesh.vertices.size() * kPropsPerVertex);
+    for (size_t i = 0; i < mesh.vertices.size(); ++i)
+    {
+        const BooleanMeshVertex& v = mesh.vertices[i];
+        float* p = &out.vertProperties[i * kPropsPerVertex];
+        p[0] = v.position.x;
+        p[1] = v.position.y;
+        p[2] = v.position.z;
+        p[3] = v.uv.x;
+        p[4] = v.uv.y;
+    }
+
+    // std::map keeps the triangle run order deterministic.
+    std::map<uint32_t, std::vector<uint32_t>> byMaterial;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+    {
+        const uint32_t ia = mesh.indices[i];
+        const uint32_t ib = mesh.indices[i + 1];
+        const uint32_t ic = mesh.indices[i + 2];
+        if (ia >= mesh.vertices.size() || ib >= mesh.vertices.size() ||
+            ic >= mesh.vertices.size())
+            return false;
+        const uint32_t material = mesh.vertices[ia].materialId;
+        byMaterial[material].push_back(ia);
+        byMaterial[material].push_back(ib);
+        byMaterial[material].push_back(ic);
+    }
+    if (byMaterial.empty())
+        return false;
+
+    out.triVerts.clear();
+    out.runIndex.clear();
+    out.runOriginalID.clear();
+    out.runIndex.push_back(0u);
+    for (const auto& entry : byMaterial)
+    {
+        const auto run = materialRuns.find(entry.first);
+        if (run == materialRuns.end())
+            return false;
+        out.triVerts.insert(out.triVerts.end(), entry.second.begin(),
+                            entry.second.end());
+        out.runIndex.push_back(static_cast<uint32_t>(out.triVerts.size()));
+        out.runOriginalID.push_back(run->second);
+    }
+    addPositionMerges(out);
+    return true;
+}
+
+glm::vec3 meshBoundsHalfFromGL(const manifold::MeshGL& gl)
+{
+    glm::vec3 half(0.5f);
+    if (gl.numProp < 3 || gl.vertProperties.empty())
+        return half;
+    half = glm::vec3(0.0f);
+    for (size_t i = 0; i + 2 < gl.vertProperties.size(); i += gl.numProp)
+    {
+        const glm::vec3 p(gl.vertProperties[i], gl.vertProperties[i + 1],
+                          gl.vertProperties[i + 2]);
+        half = glm::max(half, glm::abs(p));
+    }
+    return glm::max(half, glm::vec3(1e-4f));
+}
+
+BooleanMesh fromMeshGLByRun(const manifold::MeshGL& gl,
+                            const std::unordered_map<uint32_t, uint32_t>& runMaterial,
+                            const glm::vec3& half)
+{
+    BooleanMesh out;
+    const uint32_t triCount = static_cast<uint32_t>(gl.NumTri());
+    if (triCount == 0u || gl.runIndex.size() < 2u ||
+        gl.runOriginalID.size() + 1u > gl.runIndex.size())
+        return out;
+    out.vertices.reserve((size_t)triCount * 3u);
+    out.indices.reserve((size_t)triCount * 3u);
+    size_t run = 0;
+    for (uint32_t t = 0; t < triCount; ++t)
+    {
+        const uint32_t base = 3u * t;
+        while (run + 1u < gl.runIndex.size() &&
+               gl.runIndex[run + 1u] <= base)
+            ++run;
+        uint32_t material = 0u;
+        if (run < gl.runOriginalID.size())
+        {
+            const auto found = runMaterial.find(gl.runOriginalID[run]);
+            if (found != runMaterial.end())
+                material = found->second;
+        }
+        auto pos = [&](uint32_t corner) {
+            const uint32_t v = gl.triVerts[base + corner];
+            const float* p = &gl.vertProperties[(size_t)v * gl.numProp];
+            return glm::vec3(p[0], p[1], p[2]);
+        };
+        auto uv = [&](uint32_t corner) {
+            if (gl.numProp < 5u)
+                return glm::vec2(0.0f);
+            const uint32_t v = gl.triVerts[base + corner];
+            const float* p = &gl.vertProperties[(size_t)v * gl.numProp];
+            return glm::vec2(p[3], p[4]);
+        };
+        const glm::vec3 p0 = pos(0);
+        const glm::vec3 p1 = pos(1);
+        const glm::vec3 p2 = pos(2);
+        glm::vec3 n = glm::cross(p1 - p0, p2 - p0);
+        const float len = glm::length(n);
+        if (len <= 1e-12f)
+            continue;
+        n /= len;
+        for (uint32_t c = 0; c < 3; ++c)
+        {
+            BooleanMeshVertex v;
+            v.position = pos(c);
+            v.normal = n;
+            v.uv = gl.numProp >= 5u ? uv(c) : fallbackUv(v.position, n, half);
+            v.materialId = material;
+            out.indices.push_back(static_cast<uint32_t>(out.vertices.size()));
+            out.vertices.push_back(v);
+        }
+    }
+    return out;
+}
+
+BooleanMesh fromMeshGLSingleMaterial(const manifold::MeshGL& gl,
+                                     uint32_t materialId,
+                                     const glm::vec3& half)
+{
+    BooleanMesh out;
+    const uint32_t triCount = static_cast<uint32_t>(gl.NumTri());
+    if (triCount == 0u)
+        return out;
+    out.vertices.reserve((size_t)triCount * 3u);
+    out.indices.reserve((size_t)triCount * 3u);
+    for (uint32_t t = 0; t < triCount; ++t)
+    {
+        const uint32_t base = 3u * t;
+        auto pos = [&](uint32_t corner) {
+            const uint32_t v = gl.triVerts[base + corner];
+            const float* p = &gl.vertProperties[(size_t)v * gl.numProp];
+            return glm::vec3(p[0], p[1], p[2]);
+        };
+        const glm::vec3 p0 = pos(0);
+        const glm::vec3 p1 = pos(1);
+        const glm::vec3 p2 = pos(2);
+        glm::vec3 n = glm::cross(p1 - p0, p2 - p0);
+        const float len = glm::length(n);
+        if (len <= 1e-12f)
+            continue;
+        n /= len;
+        for (uint32_t c = 0; c < 3; ++c)
+        {
+            BooleanMeshVertex v;
+            v.position = pos(c);
+            v.normal = n;
+            v.uv = fallbackUv(v.position, n, half);
+            v.materialId = materialId;
+            out.indices.push_back(static_cast<uint32_t>(out.vertices.size()));
+            out.vertices.push_back(v);
+        }
+    }
+    return out;
 }
 
 // One cached running boolean result, keyed by a caller-owned session id.
@@ -696,6 +871,129 @@ BooleanMesh booleanUnion(const std::vector<BooleanMesh>& meshes, uint32_t materi
     result = fromMeshGL(accumulated.GetMeshGL(), 0u, materialId, half);
     if (result.indices.empty())
         result.vertices.clear();
+    return result;
+}
+
+BooleanMesh buildBooleanSphereMesh(float radius, int segments, uint32_t materialId)
+{
+    if (!(radius > 0.0f) || segments < 3)
+        return {};
+    manifold::Manifold sphere =
+        manifold::Manifold::Sphere(static_cast<double>(radius), segments);
+    if (sphere.Status() != manifold::Manifold::Error::NoError ||
+        sphere.IsEmpty())
+        return {};
+    const manifold::MeshGL gl = sphere.GetMeshGL();
+    return fromMeshGLSingleMaterial(gl, materialId,
+                                    glm::vec3(radius, radius, radius));
+}
+
+BooleanMesh buildBooleanBoxMeshSize(const glm::vec3& size, uint32_t materialId)
+{
+    if (!(size.x > 0.0f) || !(size.y > 0.0f) || !(size.z > 0.0f))
+        return {};
+    return buildBooleanBoxMesh(size * 0.5f, materialId);
+}
+
+BooleanApplyResult booleanApply(const BooleanMesh& base,
+                                const BooleanMesh& operand,
+                                BooleanOperation operation)
+{
+    BooleanApplyResult result;
+    result.inputTrianglesA = static_cast<uint32_t>(base.triangleCount());
+    result.inputTrianglesB = static_cast<uint32_t>(operand.triangleCount());
+    if (base.indices.size() < 3u || base.vertices.empty())
+    {
+        result.error = BooleanError::InvalidTarget;
+        result.message = "base mesh is empty";
+        return result;
+    }
+    if (operand.indices.size() < 3u || operand.vertices.empty())
+    {
+        result.error = BooleanError::InvalidTarget;
+        result.message = "operand mesh is empty";
+        return result;
+    }
+
+    std::unordered_map<uint32_t, uint32_t> materialRuns;
+    std::vector<uint32_t> materials;
+    for (const BooleanMeshVertex& v : base.vertices)
+        materials.push_back(v.materialId);
+    for (const BooleanMeshVertex& v : operand.vertices)
+        materials.push_back(v.materialId);
+    std::sort(materials.begin(), materials.end());
+    materials.erase(std::unique(materials.begin(), materials.end()),
+                    materials.end());
+    const uint32_t firstRunId =
+        materials.empty() ? 0u : manifold::Manifold::ReserveIDs(
+            static_cast<uint32_t>(materials.size()));
+    std::unordered_map<uint32_t, uint32_t> runMaterial;
+    for (size_t i = 0; i < materials.size(); ++i)
+    {
+        const uint32_t runId = firstRunId + static_cast<uint32_t>(i);
+        materialRuns.emplace(materials[i], runId);
+        runMaterial.emplace(runId, materials[i]);
+    }
+
+    manifold::MeshGL baseGL;
+    manifold::MeshGL operandGL;
+    if (!buildMaterialMeshGL(base, materialRuns, baseGL) ||
+        !buildMaterialMeshGL(operand, materialRuns, operandGL))
+    {
+        result.error = BooleanError::InvalidTarget;
+        result.message = "failed to prepare input mesh runs";
+        return result;
+    }
+    manifold::Manifold baseManifold(baseGL);
+    if (baseManifold.Status() != manifold::Manifold::Error::NoError ||
+        baseManifold.IsEmpty())
+    {
+        result.error = mapError(baseManifold.Status());
+        result.message = std::string("base import failed: ") +
+                         errorText(baseManifold.Status());
+        return result;
+    }
+    manifold::Manifold operandManifold(operandGL);
+    if (operandManifold.Status() != manifold::Manifold::Error::NoError ||
+        operandManifold.IsEmpty())
+    {
+        result.error = mapError(operandManifold.Status());
+        result.message = std::string("operand import failed: ") +
+                         errorText(operandManifold.Status());
+        return result;
+    }
+
+    result.baseVolume = static_cast<float>(baseManifold.Volume());
+    manifold::Manifold combined =
+        operation == BooleanOperation::Union ? (baseManifold + operandManifold)
+                                             : (baseManifold - operandManifold);
+    if (combined.Status() != manifold::Manifold::Error::NoError)
+    {
+        result.error = mapError(combined.Status());
+        result.message = std::string("boolean failed: ") +
+                         errorText(combined.Status());
+        return result;
+    }
+    if (combined.IsEmpty())
+    {
+        result.error = BooleanError::EmptyResult;
+        result.message = "boolean produced an empty solid";
+        return result;
+    }
+    result.resultVolume = static_cast<float>(combined.Volume());
+    const manifold::MeshGL outGL = combined.GetMeshGL();
+    const glm::vec3 half = meshBoundsHalfFromGL(outGL);
+    result.mesh = fromMeshGLByRun(outGL, runMaterial, half);
+    result.outputTriangles = static_cast<uint32_t>(result.mesh.triangleCount());
+    result.success = !result.mesh.empty();
+    if (!result.success)
+    {
+        result.error = BooleanError::Internal;
+        result.message = "result conversion produced no triangles";
+        return result;
+    }
+    if (operation == BooleanOperation::Subtract)
+        result.changed = std::fabs(result.resultVolume - result.baseVolume) > 1e-6f;
     return result;
 }
 

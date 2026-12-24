@@ -76,6 +76,7 @@ bool loadWorldFromGLB(World& world, const char* path,
 
     World candidate;
     candidate.renderRevision = world.renderRevision + 1;
+    candidate.mapAssetPath = path ? path : "";
     StaticUnionStats topStaticStats;
     StaticUnionStats topUnionStats;
 
@@ -114,12 +115,13 @@ bool loadWorldFromGLB(World& world, const char* path,
             candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
             CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
             &topUnionStats,
-            CollisionLodConfig::instance().staticSolidUnionMaxSolids());
+            CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
+            &candidate.collisionMesh.triangleOwner);
     topStaticStats.inputTriangles = static_cast<uint32_t>(candidate.collisionMesh.triangles.size());
     if (CollisionLodConfig::instance().staticFaceRemoval())
         removeFullyCoveredStaticTriangles(
             candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
-            &topStaticStats);
+            &topStaticStats, &candidate.collisionMesh.triangleOwner);
     timing.collision_triangles = msSince(tStart);
     metrics.collisionTriangleCount = candidate.collisionMesh.triangles.size();
 
@@ -368,9 +370,15 @@ void extractSpawnPointsFromGLB(World& world, const char* path)
                 }
 
                 const int duplicateCount = ++spawnNameCounts[lowerName];
+                sp.nodeName = name;
+                sp.nodeIndex = nodeIndex;
+                sp.stableId = "glb_spawn:" + name;
                 if (duplicateCount > 1)
+                {
+                    sp.stableId += "#" + std::to_string(nodeIndex);
                     printf("[SPAWN GLB WARNING] duplicate name=%s occurrence=%d\n",
                            name.c_str(), duplicateCount);
+                }
                 world.spawnPoints.push_back(sp);
                 printf("[SPAWN GLB] extracted index=%zu name=%s pos=(%.3f %.3f %.3f) arena=%d\n",
                        world.spawnPoints.size() - 1, name.c_str(),
@@ -400,6 +408,7 @@ bool loadWorldTemplate(const char* path, World& outTemplate)
 
     World candidate;
     candidate.renderRevision = outTemplate.renderRevision + 1;
+    candidate.mapAssetPath = path ? path : "";
     candidate.mesh = loadGLB(resolvedPath.c_str(), true, &candidate.skyMesh,
                              &timing, &metrics);
 
@@ -417,10 +426,12 @@ bool loadWorldTemplate(const char* path, World& outTemplate)
             candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
             CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
             nullptr,
-            CollisionLodConfig::instance().staticSolidUnionMaxSolids());
+            CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
+            &candidate.collisionMesh.triangleOwner);
     if (CollisionLodConfig::instance().staticFaceRemoval())
         removeFullyCoveredStaticTriangles(
-            candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds);
+            candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
+            nullptr, &candidate.collisionMesh.triangleOwner);
     buildCollisionChunks(candidate, nullptr);
 
     releaseMeshGLResources(outTemplate.mesh);
@@ -491,9 +502,15 @@ void appendWorldInstanceNoRebuild(World& target, const World& templateWorld,
     glm::vec3 hi = hadTriangles ? dc.boundsMax : glm::vec3(-FLT_MAX);
     if (dc.solidIds.size() != dc.triangles.size())
         dc.solidIds.assign(dc.triangles.size(), 0);
+    dc.normalizeOwnerMetadata(dc.triangles.size());
+    const bool scHasOwners =
+        sc.triangleOwner.size() == sc.triangles.size() && !sc.ownerTable.empty();
     dc.triangles.reserve(dc.triangles.size() + sc.triangles.size());
-    for (const CollisionTriangle& t : sc.triangles)
+    dc.triangleOwner.reserve(dc.triangles.size() + sc.triangles.size());
+    for (size_t triangleIndex = 0; triangleIndex < sc.triangles.size();
+         ++triangleIndex)
     {
+        const CollisionTriangle& t = sc.triangles[triangleIndex];
         CollisionTriangle nt;
         nt.a = glm::vec3(transform * glm::vec4(t.a, 1.0f));
         nt.b = glm::vec3(transform * glm::vec4(t.b, 1.0f));
@@ -501,8 +518,14 @@ void appendWorldInstanceNoRebuild(World& target, const World& templateWorld,
         const glm::vec3 n = normalMatrix * t.normal;
         const float len = glm::length(n);
         nt.normal = len > 0.0001f ? n / len : t.normal;
+        uint32_t ownerIndex = 0;
+        if (scHasOwners)
+            if (const CollisionTriangleOwner* owner =
+                    sc.ownerForTriangle(triangleIndex))
+                ownerIndex = dc.internOwner(*owner);
         dc.triangles.push_back(nt);
         dc.solidIds.push_back(0);
+        dc.triangleOwner.push_back(ownerIndex);
         lo = glm::min(lo, glm::min(nt.a, glm::min(nt.b, nt.c)));
         hi = glm::max(hi, glm::max(nt.a, glm::max(nt.b, nt.c)));
     }
@@ -543,6 +566,10 @@ void truncateWorldInstances(World& target, size_t baseVertCount,
         c.solidIds.resize(baseCollisionCount);
     if (c.solidIds.size() != c.triangles.size())
         c.solidIds.assign(c.triangles.size(), 0);
+    if (c.triangleOwner.size() > baseCollisionCount)
+        c.triangleOwner.resize(baseCollisionCount);
+    if (c.triangleOwner.size() != c.triangles.size())
+        c.triangleOwner.resize(c.triangles.size(), 0);
 
     if (c.triangles.empty())
     {

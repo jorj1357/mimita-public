@@ -117,6 +117,9 @@ uint64_t authoredBlockKey(const AuthoredBlock& block)
         hash = hashFloat(hash, point.x);
         hash = hashFloat(hash, point.y);
     }
+    hash = hashMix(hash, static_cast<uint64_t>(block.booleanData.size()));
+    for (unsigned char character : block.booleanData)
+        hash = hashMix(hash, character);
     return hash;
 }
 

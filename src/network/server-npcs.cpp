@@ -92,6 +92,36 @@ std::vector<EventTypeStat> journalEventTypeStats()
 
 namespace MimitaNet {
 
+// Shared server spawn policy (defined in server-gamemode.cpp).
+struct ServerSpawnPolicyPoint
+{
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f;
+    std::string id;
+    std::string tag;
+    std::string source;
+    size_t sourceIndex = 0;
+};
+
+struct ServerSpawnPolicyResult
+{
+    std::vector<ServerSpawnPolicyPoint> authored;
+    std::vector<ServerSpawnPolicyPoint> inherited;
+    std::vector<ServerSpawnPolicyPoint> candidates;
+    bool completeManifest = false;
+    size_t disabledAuthoredExcluded = 0;
+    size_t disabledManifestExcluded = 0;
+    size_t excludedOpposingAuthored = 0;
+    size_t invalidPositionExcluded = 0;
+    uint64_t configRevision = 0;
+    std::string policy;
+};
+
+ServerSpawnPolicyResult serverCollectSpawnPolicy(
+    const HeadlessWorld* world, const std::string& spawnGroup,
+    bool allowUntagged, bool acceptAnyAuthoredTag,
+    const std::vector<glm::vec3>* excludePositions);
+
 // NPC ids admitted by a runtime owner (native disaster primitive or Luau
 // actor.spawn). The roster adoption pass must not replace their authored
 // role/team/health/avatar with the mode's team_roster profile.
@@ -371,7 +401,9 @@ static void validateRecastConnectivity(const World& world,
             return;
         sources.clear();
         destinations.clear();
-        for (const ServerSpawnPoint& spawn : hw.spawnPoints) {
+        const ServerSpawnPolicyResult spawnPolicy =
+            serverCollectSpawnPolicy(&hw, "", true, true, nullptr);
+        for (const ServerSpawnPolicyPoint& spawn : spawnPolicy.candidates) {
             if (spawn.tag.empty()) continue;
             bool duplicate = false;
             for (const auto& existing : sources) {

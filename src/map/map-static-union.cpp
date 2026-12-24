@@ -479,7 +479,8 @@ bool unionStaticSolidGroups(
     std::vector<uint32_t>& solidIds,
     uint32_t maxOutputTriangles,
     StaticUnionStats* outStats,
-    uint32_t maxSolids)
+    uint32_t maxSolids,
+    std::vector<uint32_t>* ownerIndices)
 {
     const auto started = std::chrono::steady_clock::now();
     StaticUnionStats stats;
@@ -508,29 +509,49 @@ bool unionStaticSolidGroups(
         return false;
     }
 
+    const bool hasOwners =
+        ownerIndices && ownerIndices->size() == triangles.size();
+    if (ownerIndices && !hasOwners)
+        ownerIndices->clear();
+
     struct SolidGroup
     {
         uint32_t id = 0;
+        uint32_t owner = 0;
         std::vector<CollisionTriangle> triangles;
     };
+    struct RawTriangle
+    {
+        CollisionTriangle triangle;
+        uint32_t solidId = 0;
+        uint32_t owner = 0;
+    };
     std::vector<SolidGroup> groups;
-    std::unordered_map<uint32_t, size_t> groupIndex;
-    std::vector<std::pair<CollisionTriangle, uint32_t>> raw;
+    std::unordered_map<uint64_t, size_t> groupIndex;
+    std::vector<RawTriangle> raw;
     raw.reserve(triangles.size());
 
     for (size_t i = 0; i < triangles.size(); ++i)
     {
         const uint32_t solidId = solidIds[i];
-        if (solidId == 0)
+        const uint32_t owner = hasOwners ? (*ownerIndices)[i] : 0u;
+        // kRemovedCollisionSolidId is a negative sentinel: a deleted/disabled
+        // solid must stay removed and must never be unioned into live output.
+        if (solidId == 0 || solidId == kRemovedCollisionSolidId ||
+            isBooleanExactSolidId(solidId))
         {
-            raw.emplace_back(triangles[i], 0);
+            raw.push_back({triangles[i], solidId, owner});
             continue;
         }
-        auto inserted = groupIndex.emplace(solidId, groups.size());
+        const uint64_t key = hasOwners
+            ? (static_cast<uint64_t>(solidId) << 32) | owner
+            : static_cast<uint64_t>(solidId);
+        auto inserted = groupIndex.emplace(key, groups.size());
         if (inserted.second)
         {
             SolidGroup group;
             group.id = solidId;
+            group.owner = owner;
             groups.push_back(std::move(group));
         }
         groups[inserted.first->second].triangles.push_back(triangles[i]);
@@ -551,8 +572,14 @@ bool unionStaticSolidGroups(
         return false;
     }
 
-    std::vector<MimitaImpact::BooleanMesh> unionMeshes;
-    unionMeshes.reserve(groups.size());
+    struct OwnerUnion
+    {
+        uint32_t owner = 0;
+        std::vector<MimitaImpact::BooleanMesh> meshes;
+    };
+    std::vector<OwnerUnion> ownerUnions;
+    std::unordered_map<uint32_t, size_t> ownerUnionIndex;
+    uint32_t unionMeshCount = 0;
     const auto unionStarted = std::chrono::steady_clock::now();
 
     for (SolidGroup& group : groups)
@@ -561,7 +588,7 @@ bool unionStaticSolidGroups(
                 group.triangles, 0, group.triangles.size()))
         {
             for (const CollisionTriangle& triangle : group.triangles)
-                raw.emplace_back(triangle, group.id);
+                raw.push_back({triangle, group.id, group.owner});
             continue;
         }
 
@@ -571,17 +598,25 @@ bool unionStaticSolidGroups(
         if (!buildManifoldMesh(group.triangles, volume < 0.0, mesh, reason))
         {
             for (const CollisionTriangle& triangle : group.triangles)
-                raw.emplace_back(triangle, group.id);
+                raw.push_back({triangle, group.id, group.owner});
             continue;
         }
 
         stats.unionInputTriangles +=
             static_cast<uint32_t>(group.triangles.size());
-        unionMeshes.push_back(std::move(mesh));
+        auto inserted = ownerUnionIndex.emplace(group.owner, ownerUnions.size());
+        if (inserted.second)
+        {
+            OwnerUnion entry;
+            entry.owner = group.owner;
+            ownerUnions.push_back(std::move(entry));
+        }
+        ownerUnions[inserted.first->second].meshes.push_back(std::move(mesh));
+        ++unionMeshCount;
     }
 
-    stats.unionSolids = static_cast<uint32_t>(unionMeshes.size());
-    if (unionMeshes.empty())
+    stats.unionSolids = unionMeshCount;
+    if (unionMeshCount == 0)
     {
         stats.unionOutputTriangles = static_cast<uint32_t>(triangles.size());
         stats.unionRawTriangles = static_cast<uint32_t>(raw.size());
@@ -590,87 +625,105 @@ bool unionStaticSolidGroups(
         stats.outputTriangles = static_cast<uint32_t>(triangles.size());
         stats.elapsedMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - started).count();
+        if (ownerIndices && hasOwners == false)
+            ownerIndices->assign(triangles.size(), 0u);
         if (outStats)
             *outStats = stats;
         logUnionStats(stats);
         return true;
     }
 
-    MimitaImpact::BooleanMesh united =
-        MimitaImpact::booleanUnion(unionMeshes, 0);
+    std::vector<CollisionTriangle> out;
+    std::vector<uint32_t> outSolidIds;
+    std::vector<uint32_t> outOwners;
+    out.reserve(triangles.size() + 16);
+    outSolidIds.reserve(triangles.size() + 16);
+    if (ownerIndices)
+        outOwners.reserve(triangles.size() + 16);
+
+    uint32_t totalUnitedTriangles = 0;
+    for (OwnerUnion& ownerUnion : ownerUnions)
+    {
+        MimitaImpact::BooleanMesh united =
+            MimitaImpact::booleanUnion(ownerUnion.meshes, 0);
+        if (united.empty() || united.triangleCount() == 0)
+        {
+            stats.unionFallback = true;
+            stats.unionFallbackReason = "manifold_union_empty";
+            stats.unionOutputTriangles = 0;
+            stats.unionMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - unionStarted).count();
+            stats.outputTriangles = static_cast<uint32_t>(triangles.size());
+            stats.elapsedMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count();
+            if (outStats)
+                *outStats = stats;
+            logUnionStats(stats);
+            return false;
+        }
+
+        if (maxOutputTriangles > 0 &&
+            totalUnitedTriangles + united.triangleCount() > maxOutputTriangles)
+        {
+            stats.unionFallback = true;
+            stats.unionFallbackReason = "union_output_triangle_cap";
+            stats.unionOutputTriangles =
+                totalUnitedTriangles + united.triangleCount();
+            stats.unionMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - unionStarted).count();
+            stats.outputTriangles = static_cast<uint32_t>(triangles.size());
+            stats.elapsedMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count();
+            if (outStats)
+                *outStats = stats;
+            logUnionStats(stats);
+            return false;
+        }
+
+        for (uint32_t triangleIndex = 0;
+             triangleIndex < united.triangleCount(); ++triangleIndex)
+        {
+            const uint32_t base = triangleIndex * 3u;
+            if (base + 2u >= united.indices.size())
+                break;
+            const uint32_t ia = united.indices[base + 0];
+            const uint32_t ib = united.indices[base + 1];
+            const uint32_t ic = united.indices[base + 2];
+            if (ia >= united.vertices.size() || ib >= united.vertices.size() ||
+                ic >= united.vertices.size())
+                continue;
+            const glm::vec3 a = united.vertices[ia].position;
+            const glm::vec3 b = united.vertices[ib].position;
+            const glm::vec3 c = united.vertices[ic].position;
+            glm::vec3 normal = glm::cross(b - a, c - a);
+            const float length = glm::length(normal);
+            if (length <= 1.0e-8f)
+                continue;
+            normal /= length;
+            CollisionTriangle triangle;
+            triangle.a = a;
+            triangle.b = b;
+            triangle.c = c;
+            triangle.normal = normal;
+            out.push_back(triangle);
+            outSolidIds.push_back(kUnionCollisionSolidId);
+            if (ownerIndices)
+                outOwners.push_back(ownerUnion.owner);
+        }
+        totalUnitedTriangles += united.triangleCount();
+    }
     stats.unionMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - unionStarted).count();
 
-    if (united.empty() || united.triangleCount() == 0)
+    for (const RawTriangle& entry : raw)
     {
-        stats.unionFallback = true;
-        stats.unionFallbackReason = "manifold_union_empty";
-        stats.unionOutputTriangles = 0;
-        stats.outputTriangles = static_cast<uint32_t>(triangles.size());
-        stats.elapsedMs = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - started).count();
-        if (outStats)
-            *outStats = stats;
-        logUnionStats(stats);
-        return false;
+        out.push_back(entry.triangle);
+        outSolidIds.push_back(entry.solidId);
+        if (ownerIndices)
+            outOwners.push_back(entry.owner);
     }
 
-    if (maxOutputTriangles > 0 &&
-        united.triangleCount() > maxOutputTriangles)
-    {
-        stats.unionFallback = true;
-        stats.unionFallbackReason = "union_output_triangle_cap";
-        stats.unionOutputTriangles = united.triangleCount();
-        stats.outputTriangles = static_cast<uint32_t>(triangles.size());
-        stats.elapsedMs = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - started).count();
-        if (outStats)
-            *outStats = stats;
-        logUnionStats(stats);
-        return false;
-    }
-
-    std::vector<CollisionTriangle> out;
-    std::vector<uint32_t> outSolidIds;
-    out.reserve(united.triangleCount() + raw.size());
-    outSolidIds.reserve(united.triangleCount() + raw.size());
-
-    for (uint32_t triangleIndex = 0; triangleIndex < united.triangleCount();
-         ++triangleIndex)
-    {
-        const uint32_t base = triangleIndex * 3u;
-        if (base + 2u >= united.indices.size())
-            break;
-        const uint32_t ia = united.indices[base + 0];
-        const uint32_t ib = united.indices[base + 1];
-        const uint32_t ic = united.indices[base + 2];
-        if (ia >= united.vertices.size() || ib >= united.vertices.size() ||
-            ic >= united.vertices.size())
-            continue;
-        const glm::vec3 a = united.vertices[ia].position;
-        const glm::vec3 b = united.vertices[ib].position;
-        const glm::vec3 c = united.vertices[ic].position;
-        glm::vec3 normal = glm::cross(b - a, c - a);
-        const float length = glm::length(normal);
-        if (length <= 1.0e-8f)
-            continue;
-        normal /= length;
-        CollisionTriangle triangle;
-        triangle.a = a;
-        triangle.b = b;
-        triangle.c = c;
-        triangle.normal = normal;
-        out.push_back(triangle);
-        outSolidIds.push_back(kUnionCollisionSolidId);
-    }
-
-    for (const auto& entry : raw)
-    {
-        out.push_back(entry.first);
-        outSolidIds.push_back(entry.second);
-    }
-
-    stats.unionOutputTriangles = united.triangleCount();
+    stats.unionOutputTriangles = totalUnitedTriangles;
     stats.unionRawTriangles = static_cast<uint32_t>(raw.size());
     stats.outputTriangles = static_cast<uint32_t>(out.size());
     stats.elapsedMs = std::chrono::duration<double, std::milli>(
@@ -678,6 +731,13 @@ bool unionStaticSolidGroups(
 
     triangles = std::move(out);
     solidIds = std::move(outSolidIds);
+    if (ownerIndices)
+    {
+        if (hasOwners)
+            *ownerIndices = std::move(outOwners);
+        else
+            ownerIndices->assign(triangles.size(), 0u);
+    }
     if (outStats)
         *outStats = stats;
     logUnionStats(stats);
@@ -687,7 +747,8 @@ bool unionStaticSolidGroups(
 bool removeFullyCoveredStaticTriangles(
     std::vector<CollisionTriangle>& triangles,
     std::vector<uint32_t>& solidIds,
-    StaticUnionStats* outStats)
+    StaticUnionStats* outStats,
+    std::vector<uint32_t>* ownerIndices)
 {
     const auto started = std::chrono::steady_clock::now();
     StaticUnionStats stats;
@@ -716,6 +777,11 @@ bool removeFullyCoveredStaticTriangles(
         return false;
     }
 
+    const bool hasOwners =
+        ownerIndices && ownerIndices->size() == triangles.size();
+    if (ownerIndices && !hasOwners)
+        ownerIndices->clear();
+
     std::vector<PlaneGroup> groups;
     groups.reserve(triangles.size() / 4);
     std::unordered_map<PlaneKey, uint32_t, PlaneKeyHash> groupByPlane;
@@ -724,6 +790,9 @@ bool removeFullyCoveredStaticTriangles(
 
     for (uint32_t i = 0; i < triangles.size(); ++i)
     {
+        if (solidIds[i] == kRemovedCollisionSolidId ||
+            isBooleanExactSolidId(solidIds[i]))
+            continue;
         const glm::vec3 normal = normalizedNormal(triangles[i]);
         if (glm::length(normal) < 0.5f)
             continue;
@@ -775,7 +844,8 @@ bool removeFullyCoveredStaticTriangles(
             if (removed[i])
                 continue;
             const uint32_t solidI = solidIds[i];
-            if (solidI == 0)
+            if (solidI == 0 || solidI == kRemovedCollisionSolidId ||
+                isBooleanExactSolidId(solidI))
                 continue;
 
             const CollisionTriangle& triangleI = triangles[i];
@@ -797,7 +867,8 @@ bool removeFullyCoveredStaticTriangles(
                 if (j == i)
                     continue;
                 const uint32_t solidJ = solidIds[j];
-                if (solidJ == 0 || solidJ == solidI)
+                if (solidJ == 0 || solidJ == kRemovedCollisionSolidId ||
+                    isBooleanExactSolidId(solidJ) || solidJ == solidI)
                     continue;
 
                 const CollisionTriangle& triangleJ = triangles[j];
@@ -874,22 +945,46 @@ bool removeFullyCoveredStaticTriangles(
     }
 
     size_t kept = 0;
-    for (size_t i = 0; i < triangles.size(); ++i)
+    if (ownerIndices && hasOwners)
     {
-        if (removed[i])
+        for (size_t i = 0; i < triangles.size(); ++i)
         {
-            ++stats.removedTriangles;
-            continue;
+            if (removed[i])
+            {
+                ++stats.removedTriangles;
+                continue;
+            }
+            if (kept != i)
+            {
+                triangles[kept] = triangles[i];
+                solidIds[kept] = solidIds[i];
+                (*ownerIndices)[kept] = (*ownerIndices)[i];
+            }
+            ++kept;
         }
-        if (kept != i)
+        ownerIndices->resize(kept);
+    }
+    else
+    {
+        for (size_t i = 0; i < triangles.size(); ++i)
         {
-            triangles[kept] = triangles[i];
-            solidIds[kept] = solidIds[i];
+            if (removed[i])
+            {
+                ++stats.removedTriangles;
+                continue;
+            }
+            if (kept != i)
+            {
+                triangles[kept] = triangles[i];
+                solidIds[kept] = solidIds[i];
+            }
+            ++kept;
         }
-        ++kept;
     }
     triangles.resize(kept);
     solidIds.resize(kept);
+    if (ownerIndices && !hasOwners)
+        ownerIndices->assign(kept, 0u);
 
     stats.outputTriangles = static_cast<uint32_t>(kept);
     stats.elapsedMs = std::chrono::duration<double, std::milli>(

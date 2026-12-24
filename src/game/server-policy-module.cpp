@@ -54,6 +54,13 @@
 #include "auth/auth-system.h"
 #include "debug/structured-log.h"
 
+namespace MimitaNet {
+bool serverSelectStartupNpcSpawn(
+    const HeadlessWorld* world, size_t index, glm::vec3& outPosition,
+    float& outYaw, size_t* outCandidateCount, size_t* outDisabledAuthored,
+    size_t* outDisabledManifest, bool* outManifestComplete);
+}
+
 namespace {
 
 std::vector<std::string> communityMapPool() {
@@ -286,6 +293,7 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
     double authoredBaseCaptureMs = 0.0;
     double authoredGeometryApplyMs = 0.0;
     double authoredCacheSeedMs = 0.0;
+    bool authoredApplied = false;
     if (loaded) {
         phaseStarted = StartupClock::now();
         MimitaNet::serverCaptureAuthoredBaseWorld(world, mapName);
@@ -293,16 +301,32 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
             StartupClock::now() - phaseStarted).count();
 
         phaseStarted = StartupClock::now();
-        applyAuthoredMapGeometry(
+        authoredApplied = applyAuthoredMapGeometry(
             world, mapName,
             GamemodeRegistry::instance().get(gameMode).worldStreaming.enabled);
         authoredGeometryApplyMs = std::chrono::duration<double, std::milli>(
             StartupClock::now() - phaseStarted).count();
 
-        phaseStarted = StartupClock::now();
-        MimitaNet::serverSeedAuthoredCache(world);
-        authoredCacheSeedMs = std::chrono::duration<double, std::milli>(
-            StartupClock::now() - phaseStarted).count();
+        if (authoredApplied) {
+            phaseStarted = StartupClock::now();
+            MimitaNet::serverSeedAuthoredCache(world);
+            MimitaNet::serverMarkAuthoredGeometryApplied();
+            authoredCacheSeedMs = std::chrono::duration<double, std::milli>(
+                StartupClock::now() - phaseStarted).count();
+        } else {
+            result->mapLoaded = 0u;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map.geometry.authored-apply-failed", mapName,
+                "server world load could not apply authoritative authored geometry",
+                0,
+                nlohmann::json{{"map", mapName},
+                               {"map_path", mapPath},
+                               {"mode", gameMode},
+                               {"triangles", world.triangles.size()},
+                               {"spawn_points", world.spawnPoints.size()}},
+                __FILE__, __LINE__, __func__);
+        }
     }
 
     phaseStarted = StartupClock::now();
@@ -457,15 +481,22 @@ int serverPolicyConfigure(const mimita::host::ServerConfigureV1* request,
     const bool fcsOwnsNpcRoster = gameMode == "funcounterstrike";
     const std::uint32_t npcCount =
         request->npcsEnabled && !fcsOwnsNpcRoster ? request->npcCount : 0;
+    size_t startupSpawnCandidates = 0;
+    size_t startupDisabledAuthored = 0;
+    size_t startupDisabledManifest = 0;
+    bool startupManifestComplete = false;
     for (std::uint32_t index = 0; index < npcCount; ++index) {
         MimitaNet::ServerNpc npc;
         npc.entityId = (*request->nextEntityId)++;
         npc.name = "NPC " + std::to_string(index + 1);
-        if (!world.spawnPoints.empty()) {
-            const std::size_t spawnIndex = index % world.spawnPoints.size();
-            const auto& spawn = world.spawnPoints[spawnIndex];
-            npc.pos = spawnPosition(*request, spawn.position);
-            npc.yaw = spawn.yaw;
+        glm::vec3 spawnPoint;
+        float spawnYaw = 0.0f;
+        if (MimitaNet::serverSelectStartupNpcSpawn(
+                &world, index, spawnPoint, spawnYaw,
+                &startupSpawnCandidates, &startupDisabledAuthored,
+                &startupDisabledManifest, &startupManifestComplete)) {
+            npc.pos = spawnPosition(*request, spawnPoint);
+            npc.yaw = spawnYaw;
         } else {
             npc.pos = {4.0f + index * 2.0f, 8.0f, 30.0f};
         }
@@ -483,7 +514,12 @@ int serverPolicyConfigure(const mimita::host::ServerConfigureV1* request,
                        {"mode", gameMode},
                        {"duel", request->duel != 0},
                        {"arena_ball_spawned", result->arenaBallSpawned != 0},
-                       {"startup_npcs", result->startupNpcCount}},
+                       {"startup_npcs", result->startupNpcCount},
+                       {"startup_spawn_candidates", startupSpawnCandidates},
+                       {"manifest_complete", startupManifestComplete},
+                       {"disabled_authored_excluded", startupDisabledAuthored},
+                       {"disabled_manifest_excluded", startupDisabledManifest},
+                       {"world_triangles", world.triangles.size()}},
         __FILE__, __LINE__, __func__);
     return 1;
 }

@@ -52,6 +52,15 @@ std::uint64_t gBuiltRevision = (std::uint64_t)-1;
 
 namespace {
 
+// R-WORLD-OPACITY-01: alpha within one 8-bit step of full is visually opaque.
+constexpr float kOpaqueAlphaThreshold = 1.0f - 1.0f / 255.0f;
+
+bool isTransparentWorldBatch(const Mesh::Batch& batch)
+{
+    return batch.opacity < kOpaqueAlphaThreshold ||
+           batch.tint.a < kOpaqueAlphaThreshold;
+}
+
 void setInt(r::WorldShader& shader, const char* name, int v)
 {
     r::uniform1i(shader.uniform(name), v);
@@ -180,8 +189,11 @@ void setUniforms(r::WorldShader& shader, const glm::vec3& cameraPos)
 
     setVec3(shader, "uTint", glm::vec3(1.0f));
     const CameraConfigData cameraConfig = CamConfig::instance().effectiveData();
+    // R-WORLD-OPACITY-01: authoring disables camera proximity fade for every
+    // world-shader caller (base mesh, streamed chunks, destructibles, physics).
+    const bool editorWorldView = MapEditor::instance().active();
     setInt(shader, "uCameraProximityFadeEnabled",
-           cameraConfig.proximityFadeEnabled ? 1 : 0);
+           (!editorWorldView && cameraConfig.proximityFadeEnabled) ? 1 : 0);
     setFloat(shader, "uCameraProximityFadeStart",
              cameraConfig.proximityFadeStartDistanceMeters);
     setFloat(shader, "uCameraProximityFadeEnd",
@@ -362,9 +374,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
 
     setUniforms(shader, cam.pos);
     const bool editorView = MapEditor::instance().active();
-    // Authoring must show opaque geometry at its authored opacity.
-    if (editorView)
-        setInt(shader, "uCameraProximityFadeEnabled", 0);
+    bool cameraOcclusionEnabledForPass = false;
 
     // Camera world occlusion is presentation-only. Targets were captured from
     // the final vehicle-camera pose; easing runs on render time, not sim ticks.
@@ -377,7 +387,9 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
         lastOcclusionTime = now;
         CameraWorldOcclusion::update(dt);
         const auto& occ = CameraWorldOcclusion::frame();
-        setInt(shader, "uCameraOcclusionEnabled", occ.enabled && !editorView ? 1 : 0);
+        const int cameraOcclusionEnable = occ.enabled && !editorView ? 1 : 0;
+        cameraOcclusionEnabledForPass = cameraOcclusionEnable != 0;
+        setInt(shader, "uCameraOcclusionEnabled", cameraOcclusionEnable);
         setInt(shader, "uCameraOcclusionCategoryMask", occ.categoryMask);
         setFloat(shader, "uCameraOcclusionStrength", occ.strength);
         setFloat(shader, "uCameraOcclusionMinOpacity", occ.minimumOpacity);
@@ -426,6 +438,9 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
     const Mesh& mesh = world.mesh;
     size_t drawCalls = 0;
     size_t skippedBatches = 0;
+    size_t opaqueVisibleBatches = 0;
+    size_t transparentVisibleBatches = 0;
+    size_t nearOpaqueVisibleBatches = 0;
     std::uint32_t boundTexture = 0;
     auto& renderPerf = Perf::state().renderPerf;
     renderPerf.worldBatches += static_cast<uint32_t>(mesh.batches.size());
@@ -504,8 +519,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
 
     auto drawBatch = [&](const Mesh::Batch& batch)
     {
-        const bool transparentBatch = batch.opacity < 0.999f ||
-            batch.tint.a < 0.999f;
+        const bool transparentBatch = isTransparentWorldBatch(batch);
         setVec3(shader, "uTint",
                 glm::vec3(batch.tint.r, batch.tint.g, batch.tint.b));
         if (shader.uniform("uOpacity") >= 0)
@@ -603,7 +617,8 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
             if (boundsDistance < proximityConfig.proximityFadeEndDistanceMeters)
                 ++nearFadeCandidateCount;
         }
-        if (batch.opacity < 0.999f || batch.tint.a < 0.999f) {
+        if (isTransparentWorldBatch(batch)) {
+            ++transparentVisibleBatches;
             glm::vec3 center(0.0f);
             if (batch.hasBounds)
                 center = (batch.boundsMin + batch.boundsMax) * 0.5f;
@@ -614,6 +629,9 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
                                           batch.first});
             continue;
         }
+        ++opaqueVisibleBatches;
+        if (batch.opacity < 0.999f || batch.tint.a < 0.999f)
+            ++nearOpaqueVisibleBatches;
         drawBatch(batch);
     }
     if (!transparentBatches.empty()) {
@@ -643,11 +661,15 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
 
     static uint64_t lastDrawSummaryRevision = (uint64_t)-1;
     static uint32_t lastDrawSummaryCulling = 0xffffffffu;
+    static int lastDrawSummaryEditorView = -1;
     const uint32_t cullingMode = gRenderBackfaces ? 0u : 1u;
+    const int editorViewFlag = editorView ? 1 : 0;
     if (world.renderRevision != lastDrawSummaryRevision ||
-        cullingMode != lastDrawSummaryCulling) {
+        cullingMode != lastDrawSummaryCulling ||
+        editorViewFlag != lastDrawSummaryEditorView) {
         lastDrawSummaryRevision = world.renderRevision;
         lastDrawSummaryCulling = cullingMode;
+        lastDrawSummaryEditorView = editorViewFlag;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Rendering, StructuredLevel::Important,
             "world-render.draw-summary", "world",
@@ -655,6 +677,20 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
             nlohmann::json{{"render_revision", world.renderRevision},
                            {"backface_culling_enabled", cullingMode != 0},
                            {"backface_toggle", gRenderBackfaces},
+                           {"editor_view", editorView},
+                           {"camera_proximity_fade_enabled", proximityBlendEnabled},
+                           {"camera_occlusion_enabled",
+                            cameraOcclusionEnabledForPass},
+                           {"opaque_visible_batches", opaqueVisibleBatches},
+                           {"transparent_visible_batches",
+                            transparentVisibleBatches},
+                           {"near_opaque_opaque_batches",
+                            nearOpaqueVisibleBatches},
+                           {"opaque_alpha_threshold", kOpaqueAlphaThreshold},
+                           {"depth_test_enabled", true},
+                           {"depth_func", "less"},
+                           {"depth_write_opaque", true},
+                           {"depth_write_transparent", false},
                            {"batch_count", mesh.batches.size()},
                            {"vertex_count", mesh.verts.size()},
                            {"submitted_batches", drawCalls},

@@ -953,8 +953,9 @@ opacity, collision, gameplay, or network state.
   overlay triangles bypass scene depth. Global X-ray always wins. Per category,
   `depth_occlusion` true makes that category's line/marker/label overlays
   depth-tested against scene geometry; false keeps them visible through
-  geometry (legacy editor behavior). Overlay triangles/gizmo fills remain on
-  the global X-ray toggle.
+  geometry (legacy editor behavior). Map transform gizmos use their own
+  depth_occlusion setting for both fills and rings. Other overlay triangles
+  retain the global X-ray policy.
 - The `selected` fade group applies to the local controlled actor's capsule and
   weapon-hitbox overlays and to map entities selected in the Map Editor; remote
   players, NPCs and unselected map objects use the `other` group. Live
@@ -1068,3 +1069,58 @@ Depth-tested editor wire edges coincident with a solid face need a small
 camera-directed depth bias. Keep screen projection unchanged and bound the
 bias to 5 cm. Verify the front edges remain visible and the rear block stays
 hidden with X-ray off.
+
+Decision log 2026-12-23 - R-OVERLAY-VISIBILITY-01, context ctx-dc6b42b6b1b4.
+Map transform gizmos have their own depth_occlusion setting under
+`gizmos.map_transform`. False draws move, scale and rotate handles through
+world geometry. True tests them against scene depth. Global overlay_xray
+still allows all overlays through geometry. Map-object outlines retain their
+own category policy. Route filled handles and ring lines through the same
+depth decision, and reject invalid values atomically. Verify a gizmo behind
+an opaque block in both modes while a separate map outline stays depth tested.
+Reusing map_objects or global X-ray would change unrelated overlays.
+
+## R-WORLD-OPACITY-01 — Opaque world depth writes and editor world presentation
+
+Authored world material opacity controls one renderer classification shared by
+batch sorting, depth writes, and blend state. A batch is **opaque** when its
+effective authored alpha (`opacity * tint.a`) is within one 8-bit alpha step of
+full: `alpha >= 1 - 1/255` (`0.996078...`). This tolerance prevents legacy
+authored values such as `0.997222...` from slipping into the transparent pass
+and losing depth writes even though their rendered difference from alpha 1 is
+below 8-bit resolution. Opaque batches render first, write depth, and are not
+blended. Deliberately transparent batches (`alpha < 1 - 1/255`) remain deferred,
+back-to-front sorted, depth-tested against opaque depth, and blended with depth
+writes disabled.
+
+While the Map Editor is active, every world-shader draw that renders world
+geometry (base mesh, streamed chunks, destructibles, and physical world
+surfaces) observes authored material opacity: camera proximity fade and vehicle
+camera occlusion are disabled at the shared world-shader uniform setup, not
+only in the base-mesh loop. They remain active in normal gameplay. Editor
+overlays and gizmos keep their independent `R-OVERLAY-VISIBILITY-01` depth
+policy.
+
+Good events: `world-render.draw-summary` reports effective editor view, camera
+fade/occlusion state, opaque/transparent visible batch counts, depth test/write
+state, and the opacity threshold; opaque or near-opaque foreground blocks hide
+rear blue walls and rear overlays at near and far camera distances; a
+deliberately transparent foreground block still blends over the rear geometry.
+Bad events: a batch with alpha `>= 1 - 1/255` is counted transparent, an opaque
+batch leaves depth writes disabled, editor camera fade is enabled for any world
+shader draw, or a deliberately transparent block becomes opaque.
+
+Acceptance: on a safe rpg2012 copy with authored `0.997222...` foreground
+geometry in front of an opaque bluebrick wall, the wall is hidden near and far;
+a deliberately transparent foreground block still shows the wall blended; a
+streamed chunk in editor view is not camera-faded; selected/unselected and gizmo
+depth modes remain independent.
+
+Decision log 2026-12-23 — issue-f687662085cb. Legacy rpg2012 blocks at opacity
+`0.997222...` (block_1, block_0ced, block_283) were classified transparent by
+the `< 0.999` test, so they skipped depth writes and participated in
+center-distance transparency sorting while appearing opaque in the editor;
+editor proximity bypass was also applied only in base mesh submission so other
+world-shader callers could re-enable it. Choose one shared opacity classifier
+with an 8-bit alpha tolerance and one editor bypass in shared world uniform
+setup instead of per-path overrides or editing authored map data.

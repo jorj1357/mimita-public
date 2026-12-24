@@ -13,6 +13,8 @@
 
 #include <glm/glm.hpp>
 
+#include "physics/physics-types.h"
+
 class Player;
 struct World;
 
@@ -25,6 +27,10 @@ struct ActorFinalPoseContact
     float penetration = 0.0f;
     int worldTriangle = -1;
     uint32_t solidId = 0;
+    CollisionOwnerKind ownerKind = CollisionOwnerKind::Unknown;
+    std::string ownerStableId;
+    std::string ownerName;
+    std::string ownerSource;
 };
 
 struct ActorFinalPoseState

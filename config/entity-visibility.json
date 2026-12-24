@@ -26,12 +26,19 @@
     "map_objects": {
       "enabled": true,
       "depth_occlusion": true,
-      "selected": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" },
+      "selected": { 
+        "fade_enabled": false, 
+        "near_m": 1.0, 
+        "far_m": 100.0, 
+        "near_alpha": 1.0, 
+        "far_alpha": 0.0, 
+        "curve": "linear" },
       "other": { "fade_enabled": true, "near_m": 1.0, "far_m": 100.0, "near_alpha": 1.0, "far_alpha": 0.0, "curve": "linear" }
     }
   },
   "gizmos": {
     "map_transform": {
+      "depth_occlusion": false,
       "scale_mode": "screen",
       "screen_px": 96.0,
       "world_size_m": 1.0,

@@ -1,5 +1,6 @@
 #include "map-loader-collision.h"
 #include "map/map-static-union.h"
+#include "gamemode/map-config.h"
 #include "world/world.h"
 #include "map/map-glb-authored.h"
 #include "world/world-gltf-loader.h"
@@ -49,6 +50,28 @@ void buildCollisionMeshFromRenderMesh(World& world)
     const CollisionLodConfig& lod = CollisionLodConfig::instance();
     const float cellSize = lod.enabled() ? lod.cellSize() : 0.0f;
 
+    std::vector<uint8_t> vertexExactCollision(world.mesh.verts.size(), 0);
+    const auto isBooleanAuthoredObject = [&](const MapGLBObject& object) {
+        if (object.id.rfind("block:", 0) != 0)
+            return false;
+        const std::string id = object.id.substr(6);
+        for (const AuthoredBlock& block :
+             MapConfigRegistry::instance().current().blocks)
+            if (block.id == id && block.shape == "boolean")
+                return true;
+        return false;
+    };
+    for (const MapGLBObject& object : world.authoredObjects)
+    {
+        if (!isBooleanAuthoredObject(object))
+            continue;
+        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t last = std::min(object.vertexFirst + object.vertexCount,
+                                      world.mesh.verts.size());
+        for (size_t vi = first; vi < last; ++vi)
+            vertexExactCollision[vi] = 1;
+    }
+
     std::vector<uint32_t> vertRep;
     vertRep.resize(world.mesh.verts.size(), 0);
     if (cellSize > 0.001f)
@@ -57,6 +80,14 @@ void buildCollisionMeshFromRenderMesh(World& world)
         clusterRep.reserve(world.mesh.verts.size() / 2);
         for (size_t vi = 0; vi < world.mesh.verts.size(); ++vi)
         {
+            if (vertexExactCollision[vi])
+            {
+                // Authored Boolean geometry is already the authoritative
+                // collision surface. Never cluster its vertices away: doing so
+                // can close a visible hole or collapse a thin tunnel wall.
+                vertRep[vi] = (uint32_t)vi;
+                continue;
+            }
             const glm::vec3& p = world.mesh.verts[vi].pos;
             glm::ivec3 key(
                 (int)std::floor(p.x / cellSize + 0.5f),
@@ -89,7 +120,24 @@ void buildCollisionMeshFromRenderMesh(World& world)
     constexpr float MIN_TRI_AREA = 0.000001f;
 
     std::vector<uint32_t> vertexSolidIds(world.mesh.verts.size(), 0);
+    std::vector<uint32_t> vertexOwner(world.mesh.verts.size(), 0);
     std::vector<uint8_t> vertexNoCollision(world.mesh.verts.size(), 0);
+    const MapGLBAuthoredState& authoredState = MapGLBAuthoredState::instance();
+    // Effective collision rule: a GLB node whose authored state is deleted or
+    // collision=false must not collide, whether its mesh is a closed solid or
+    // an open shell (open shells have solidId 0 and cannot be hidden through
+    // solidIds). visible=false with collision=true stays an intentional
+    // collision-only object.
+    const auto effectiveCollision = [&](const MapGLBObject& object) {
+        if (!object.collision)
+            return false;
+        const GLBObjectAuthoredV2* authored =
+            authoredState.find(&world.mesh, object.id);
+        if (authored && (authored->deleted || !authored->collision ||
+                         authored->authoredCollisionHidden))
+            return false;
+        return true;
+    };
     auto markNoCollision = [&](const MapGLBObject& object) {
         const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
@@ -97,12 +145,82 @@ void buildCollisionMeshFromRenderMesh(World& world)
         for (size_t vi = first; vi < last; ++vi)
             vertexNoCollision[vi] = 1;
     };
+    const auto classifyOwner = [&](const MapGLBObject& object,
+                                   bool fromMeshObjects) {
+        CollisionTriangleOwner owner;
+        owner.nodeIndex = object.nodeIndex;
+        owner.stableId = object.id;
+        owner.name = object.name;
+        const GLBObjectAuthoredV2* authored =
+            authoredState.find(&world.mesh, object.id);
+        owner.visible = !object.hidden &&
+            (!authored || !authored->authoredHidden);
+        owner.collision = true;
+        if (fromMeshObjects)
+        {
+            owner.kind = CollisionOwnerKind::GlbObject;
+            owner.source = world.mapAssetPath;
+        }
+        else if (object.id.rfind("block:chunk:", 0) == 0)
+        {
+            owner.kind = CollisionOwnerKind::ChunkPart;
+            owner.source = "authored:chunk";
+        }
+        else if (object.id.rfind("block:", 0) == 0)
+        {
+            owner.kind = CollisionOwnerKind::AuthoredBlock;
+            owner.source = "authored:block";
+        }
+        else if (authored && authored->clone)
+        {
+            owner.kind = CollisionOwnerKind::GlbClone;
+            owner.source = world.mapAssetPath;
+        }
+        else
+        {
+            owner.kind = CollisionOwnerKind::Other;
+            owner.source = world.mapAssetPath;
+        }
+        if ((owner.kind == CollisionOwnerKind::GlbObject ||
+             owner.kind == CollisionOwnerKind::GlbClone) &&
+            authored && authored->authoredHidden && !authored->deleted &&
+            authored->collision)
+            owner.kind = CollisionOwnerKind::CollisionOnly;
+        return owner;
+    };
+    const auto assignObjectOwner = [&](const MapGLBObject& object,
+                                       bool fromMeshObjects) {
+        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t last = std::min(object.vertexFirst + object.vertexCount,
+                                      world.mesh.verts.size());
+        if (first >= last)
+            return;
+        const uint32_t ownerIndex = world.collisionMesh.internOwner(
+            classifyOwner(object, fromMeshObjects));
+        for (size_t vi = first; vi < last; ++vi)
+            vertexOwner[vi] = ownerIndex;
+    };
     for (const MapGLBObject& object : world.mesh.objects)
-        if (!object.collision) markNoCollision(object);
+    {
+        if (!effectiveCollision(object))
+            markNoCollision(object);
+        else
+            assignObjectOwner(object, true);
+    }
     for (const MapGLBObject& object : world.authoredObjects)
-        if (!object.collision) markNoCollision(object);
+    {
+        if (!effectiveCollision(object))
+            markNoCollision(object);
+        else
+            assignObjectOwner(object, false);
+    }
     uint32_t nextSolidId = 1;
     const auto assignObjectRange = [&](MapGLBObject& object) {
+        // Rebuilt meshes renumber solids, so stale ids from a previous build
+        // must never alias a new object's solid id.
+        object.collisionSolidId = 0;
+        if (!effectiveCollision(object))
+            return;
         const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
                                       world.mesh.verts.size());
@@ -118,9 +236,13 @@ void buildCollisionMeshFromRenderMesh(World& world)
             triangle.c = world.mesh.verts[ti + 2].pos;
             objectTriangles.push_back(triangle);
         }
-        if (!isClosedSolidTriangleRange(objectTriangles, 0, objectTriangles.size()))
+        const bool booleanObject = isBooleanAuthoredObject(object);
+        if (!booleanObject &&
+            !isClosedSolidTriangleRange(objectTriangles, 0, objectTriangles.size()))
             return;
-        const uint32_t solidId = nextSolidId++;
+        const uint32_t solidId = booleanObject
+            ? makeBooleanExactSolidId(nextSolidId++)
+            : nextSolidId++;
         object.collisionSolidId = solidId;
         for (size_t vi = first; vi < last; ++vi)
             vertexSolidIds[vi] = solidId;
@@ -135,9 +257,18 @@ void buildCollisionMeshFromRenderMesh(World& world)
         if (vertexNoCollision[i] || vertexNoCollision[i + 1] ||
             vertexNoCollision[i + 2])
             continue;
-        const uint32_t ra = vertRep[i + 0];
-        const uint32_t rb = vertRep[i + 1];
-        const uint32_t rc = vertRep[i + 2];
+        const uint32_t ra = (vertexExactCollision[i + 0] ||
+                             vertexExactCollision[i + 1] ||
+                             vertexExactCollision[i + 2])
+            ? static_cast<uint32_t>(i + 0) : vertRep[i + 0];
+        const uint32_t rb = (vertexExactCollision[i + 0] ||
+                             vertexExactCollision[i + 1] ||
+                             vertexExactCollision[i + 2])
+            ? static_cast<uint32_t>(i + 1) : vertRep[i + 1];
+        const uint32_t rc = (vertexExactCollision[i + 0] ||
+                             vertexExactCollision[i + 1] ||
+                             vertexExactCollision[i + 2])
+            ? static_cast<uint32_t>(i + 2) : vertRep[i + 2];
         if (ra == rb || rb == rc || ra == rc)
         {
             ++skippedCollapsed;
@@ -180,8 +311,16 @@ void buildCollisionMeshFromRenderMesh(World& world)
             vertexSolidIds[i] == vertexSolidIds[i + 2])
             solidId = vertexSolidIds[i];
 
+        uint32_t ownerIndex = vertexOwner[i];
+        if (vertexOwner[i + 1] != ownerIndex ||
+            vertexOwner[i + 2] != ownerIndex)
+            ownerIndex = vertexOwner[i] != 0 ? vertexOwner[i]
+                : (vertexOwner[i + 1] != 0 ? vertexOwner[i + 1]
+                                           : vertexOwner[i + 2]);
+
         world.collisionMesh.triangles.push_back(tri);
         world.collisionMesh.solidIds.push_back(solidId);
+        world.collisionMesh.triangleOwner.push_back(ownerIndex);
 
         if (!boundsSet)
         {
@@ -577,7 +716,14 @@ void rebuildCollisionSolidBounds(CollisionMeshCache& mesh)
     // Outward-facing closed solids enclose their interior. Enclosing room
     // shells have inward normals; testing parity against them would classify
     // the entire playable room as solid.
+    //
+    // The AABB-center dot heuristic fails for concave Boolean results: when a
+    // cutter hollows the center of the bounds, the cavity faces point toward
+    // that center and flip the classification even though the mesh is a valid
+    // outward-wound solid. Boolean exact solids therefore use signed volume,
+    // which is translation-invariant and keeps its sign for concave shapes.
     std::unordered_map<uint32_t, float> orientation;
+    std::unordered_map<uint32_t, double> booleanVolume;
     for (size_t i = 0; i < mesh.triangles.size(); ++i)
     {
         const uint32_t id = mesh.solidIds[i];
@@ -588,11 +734,35 @@ void rebuildCollisionSolidBounds(CollisionMeshCache& mesh)
             continue;
         const glm::vec3 center =
             (boundsIt->second.min + boundsIt->second.max) * 0.5f;
-        orientation[id] += glm::dot(mesh.triangles[i].normal,
-                                   mesh.triangles[i].a - center);
+        if (isBooleanExactSolidId(id))
+        {
+            const glm::vec3 a = mesh.triangles[i].a - center;
+            const glm::vec3 b = mesh.triangles[i].b - center;
+            const glm::vec3 c = mesh.triangles[i].c - center;
+            booleanVolume[id] +=
+                static_cast<double>(glm::dot(a, glm::cross(b, c))) / 6.0;
+        }
+        else
+        {
+            orientation[id] += glm::dot(mesh.triangles[i].normal,
+                                       mesh.triangles[i].a - center);
+        }
     }
-    for (const auto& entry : orientation)
-        mesh.solidInteriorSolid[entry.first] = entry.second > 0.0f;
+    for (const auto& entry : mesh.solidBounds)
+    {
+        bool interior = false;
+        if (isBooleanExactSolidId(entry.first))
+        {
+            auto volume = booleanVolume.find(entry.first);
+            interior = volume != booleanVolume.end() && volume->second > 0.0;
+        }
+        else
+        {
+            auto sum = orientation.find(entry.first);
+            interior = sum != orientation.end() && sum->second > 0.0f;
+        }
+        mesh.solidInteriorSolid[entry.first] = interior;
+    }
 }
 
 void buildCollisionTrianglePrimitive(const CollisionTriangle& triangle,
@@ -631,6 +801,8 @@ void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
 {
     buildSmoothSeamTopology(world);
     rebuildCollisionSolidBounds(world.collisionMesh);
+    world.collisionMesh.normalizeOwnerMetadata(
+        world.collisionMesh.triangles.size());
     world.collisionChunks.clear();
     world.collisionLargeTriangles.clear();
     world.streamedCollisionTree.clear();
@@ -828,10 +1000,12 @@ void redecimateCollision(World& world)
             world.collisionMesh.triangles, world.collisionMesh.solidIds,
             CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
             nullptr,
-            CollisionLodConfig::instance().staticSolidUnionMaxSolids());
+            CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
+            &world.collisionMesh.triangleOwner);
     if (CollisionLodConfig::instance().staticFaceRemoval())
         removeFullyCoveredStaticTriangles(
-            world.collisionMesh.triangles, world.collisionMesh.solidIds);
+            world.collisionMesh.triangles, world.collisionMesh.solidIds,
+            nullptr, &world.collisionMesh.triangleOwner);
     buildCollisionChunks(world, nullptr);
 
     printf("[COLLISION LOD] re-decimated collision revision=%u cellSize=%.2f tris=%zu\n",
@@ -853,6 +1027,9 @@ void decimateCollisionTriangleList(std::vector<CollisionTriangle>& tris, float c
     if (solidIds && !carrySolidIds)
         solidIds->clear();
 
+    const auto exactTriangle = [&](size_t index) {
+        return carrySolidIds && isBooleanExactSolidId((*solidIds)[index]);
+    };
     std::vector<glm::vec3> pool;
     pool.reserve(tris.size() * 3);
     std::unordered_map<glm::ivec3, uint32_t, IVec3Hash> clusterRep;
@@ -861,6 +1038,8 @@ void decimateCollisionTriangleList(std::vector<CollisionTriangle>& tris, float c
 
     for (size_t ti = 0; ti < tris.size(); ++ti)
     {
+        if (exactTriangle(ti))
+            continue;
         const glm::vec3 verts[3] = {tris[ti].a, tris[ti].b, tris[ti].c};
         for (int k = 0; k < 3; ++k)
         {
@@ -890,6 +1069,15 @@ void decimateCollisionTriangleList(std::vector<CollisionTriangle>& tris, float c
         outSolidIds.reserve(tris.size());
     for (size_t ti = 0; ti < tris.size(); ++ti)
     {
+        if (exactTriangle(ti))
+        {
+            // Boolean custom parts keep their full-fidelity baked boundary:
+            // decimating them can close a real hole or erase a thin cut wall.
+            out.push_back(tris[ti]);
+            if (carrySolidIds)
+                outSolidIds.push_back((*solidIds)[ti]);
+            continue;
+        }
         const uint32_t ra = triVertRep[ti * 3 + 0];
         const uint32_t rb = triVertRep[ti * 3 + 1];
         const uint32_t rc = triVertRep[ti * 3 + 2];

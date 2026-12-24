@@ -1,4 +1,6 @@
 // 08 19 2026, 09 41
+// 2026-12-23: Cold EXE rebuild marker for Object Explorer layout changes
+// (World/CollisionMeshCache/MapConfigRegistry headers changed in generation 2).
 /* purpose
 * Selects the process mode, initializes the matching runtime, and owns shutdown.
 * Parses full-client and replay-export subprocess launch options.

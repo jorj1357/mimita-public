@@ -252,3 +252,11 @@ Daily read-only review 2026-12-22 01:29 UTC: C: free 4,203,937,792 bytes (3.92 G
 ### 2026-12-22T23:09:54.160Z — rpg-creative-cont
 
 2026-12-22 continuation: DLL build request build-request-af1cfdd66728 attempt game-dll-20261222T224753259243Z-15e341 failed in 0.574s with disk_low: 1014 MB free, need 2048 MB after auto-prune (C: 0 bytes free). Manual prune of .dev/hotswap-rollback older 49 of 51 DLL copies freed ~18 GB (kept newest two: generation-1505-before-1506.dll, generation-1502-before-1503.dll); retry request build-request-0c81ecbf0132 queued. Recommendation: rollback copies should retain only the newest 1-2 per generation or obey a size cap, and auto-prune should include .dev/hotswap-rollback.
+
+## Review (evidence)
+
+### 2026-12-24T01:29:52.974Z — daily-review-20261224
+
+Reviewer: daily-review-20261224
+
+Read-only review 2026-12-24 01:29 UTC: C: free 6,317,764,608 bytes (5.88 GiB), down from 18,967,146,496 bytes at the prior review on Dec 23. Previously removed old rollback copies freed about 18 GB, yet free space has since fallen by about 11.8 GiB. Cause of this interval's growth remains unknown. No files removed or processes changed. Current DLL generation 1548 published successfully in 24.418 s.

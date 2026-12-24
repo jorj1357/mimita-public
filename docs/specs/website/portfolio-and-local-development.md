@@ -106,6 +106,19 @@ action and offer a mute/stop control. Illustrations are conceptual and responsiv
   technical evidence expandable, with personal history on a separate page.
   Verify the production build and contact interaction behavior.
 
+## Media and network explanation
+
+- 2026-12-23 decision. Use the supplied gameplay and RocketGPU clips as local,
+  compressed, silent MP4 assets. Start the above-the-fold video muted and inline,
+  attempt playback immediately, and provide a manual play control if the browser
+  blocks autoplay. Load the project clip only when its disclosure opens.
+- Link the supplied full videos and official library and protocol references.
+  Describe network timing with a clearly illustrative timeline and distinguish
+  predicted presentation from authoritative state. Link the relevant source.
+- Put the dated artist listener estimate and selected songs on the About page.
+- Verify both media files have no audio streams, check the production build,
+  and confirm page content. Browser settings can still block autoplay.
+
 ## Open gaps
 
 SSH access requires a configured destination and authentication. Real audio output

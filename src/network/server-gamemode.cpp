@@ -67,6 +67,60 @@
 
 namespace MimitaNet {
 
+// Server-owned spawn selection policy shared by initial join, respawn, map
+// change/rotation, NPC spawn, and startup NPC placement. Defined after the
+// anonymous-namespace implementation helpers so every translation unit can
+// call the same candidate collector.
+struct ServerSpawnPolicyPoint
+{
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f;
+    std::string id;
+    std::string tag;
+    std::string source;
+    size_t sourceIndex = 0;
+};
+
+struct ServerSpawnPolicyResult
+{
+    std::vector<ServerSpawnPolicyPoint> authored;
+    std::vector<ServerSpawnPolicyPoint> inherited;
+    std::vector<ServerSpawnPolicyPoint> candidates;
+    bool completeManifest = false;
+    size_t disabledAuthoredExcluded = 0;
+    size_t disabledManifestExcluded = 0;
+    size_t excludedOpposingAuthored = 0;
+    size_t invalidPositionExcluded = 0;
+    uint64_t configRevision = 0;
+    std::string policy;
+};
+
+struct ServerSpawnManifestState
+{
+    bool complete = false;
+    std::string mapId;
+    uint64_t configRevision = 0;
+    std::vector<ServerSpawnPolicyPoint> enabled;
+    size_t disabledCount = 0;
+};
+
+ServerSpawnManifestState serverQuerySpawnManifest();
+ServerSpawnPolicyResult serverCollectSpawnPolicy(
+    const HeadlessWorld* world, const std::string& spawnGroup,
+    bool allowUntagged, bool acceptAnyAuthoredTag,
+    const std::vector<glm::vec3>* excludePositions);
+bool serverHeadlessWorldHasSpawnCandidates(const HeadlessWorld* world);
+bool serverValidateAuthoritativeSpawn(const HeadlessWorld& world,
+                                      const glm::vec3& candidate,
+                                      glm::vec3& outStanding,
+                                      float* outYaw = nullptr);
+bool serverSelectStartupNpcSpawn(
+    const HeadlessWorld* world, size_t index, glm::vec3& outPosition,
+    float& outYaw, size_t* outCandidateCount = nullptr,
+    size_t* outDisabledAuthored = nullptr,
+    size_t* outDisabledManifest = nullptr,
+    bool* outManifestComplete = nullptr);
+
 // Creation-owned modes opt into the shared FFA lifecycle, scoring, and
 // results through win_condition = "free_for_all" instead of a hardcoded id.
 static bool isFreeForAllMatch(const ServerGamemodeState& d) {
@@ -2448,14 +2502,18 @@ void assignGamemodeSpawns(ServerGamemodeState& d, const HeadlessWorld& world)
     d.teamSpawnPoints[1].clear();
     d.teamSpawnsResolved = false;
 
-    if (!world.spawnPoints.empty())
+    const ServerSpawnPolicyResult policy =
+        serverCollectSpawnPolicy(&world, "", true, true, nullptr);
+    const std::vector<ServerSpawnPolicyPoint>& spawnPoints = policy.candidates;
+
+    if (!spawnPoints.empty())
     {
         std::mt19937 rng(std::random_device{}());
-        std::uniform_int_distribution<size_t> dist(0, world.spawnPoints.size() - 1);
+        std::uniform_int_distribution<size_t> dist(0, spawnPoints.size() - 1);
         const size_t anchorIndex = dist(rng);
         d.spawnAnchorIndex = (uint32_t)anchorIndex;
         ++d.spawnAnchorVersion;
-        const glm::vec3 anchor = world.spawnPoints[anchorIndex].position;
+        const glm::vec3 anchor = spawnPoints[anchorIndex].position;
         d.spawnA = anchor;
         d.spawnB = anchor;
         d.sharedAnchor = anchor;
@@ -2465,16 +2523,19 @@ void assignGamemodeSpawns(ServerGamemodeState& d, const HeadlessWorld& world)
         // Group tagged spawns by the active mode's declared filters first.
         // This lets a mode define rules such as "contains NPC" and
         // "excludes NPC" without adding a mode-name branch here.
-        for (const ServerSpawnPoint& sp : world.spawnPoints) {
+        for (const ServerSpawnPolicyPoint& sp : spawnPoints) {
+            const std::string matchTag =
+                (sp.source == "authored-entity" && sp.tag.empty())
+                    ? sp.id : sp.tag;
             int team = -1;
             for (size_t i = 0; i < gm.teams.size() && i < 2; ++i) {
-                if (spawnTagMatchesTeam(sp.tag, gm.teams[i])) {
+                if (spawnTagMatchesTeam(matchTag, gm.teams[i])) {
                     team = (int)i;
                     break;
                 }
             }
             if (team < 0)
-                team = spawnTagTeamIndex(sp.tag);
+                team = spawnTagTeamIndex(matchTag);
             if (team == 0 || team == 1)
                 d.teamSpawnPoints[team].push_back(sp.position);
         }
@@ -2493,29 +2554,32 @@ void assignGamemodeSpawns(ServerGamemodeState& d, const HeadlessWorld& world)
         // fallback anchor: use deterministic endpoints of the authored spawn
         // list until the map receives explicit spawnpoint.CT/spawnpoint.T tags.
         if (gm.teams.size() >= 2 && !d.teamSpawnsResolved) {
-            if (world.spawnPoints.size() >= 2) {
+            if (spawnPoints.size() >= 2) {
                 d.teamSpawnPoints[0].clear();
                 d.teamSpawnPoints[1].clear();
-                d.teamSpawnPoints[0].push_back(world.spawnPoints.front().position);
-                d.teamSpawnPoints[1].push_back(world.spawnPoints.back().position);
+                d.teamSpawnPoints[0].push_back(spawnPoints.front().position);
+                d.teamSpawnPoints[1].push_back(spawnPoints.back().position);
                 d.spawnA = d.teamSpawnPoints[0].front();
                 d.spawnB = d.teamSpawnPoints[1].front();
                 d.teamSpawnsResolved = true;
                 Debug::warn(Debug::Category::Duel,
                     "[CS SPAWN] mode=%s has no CT/T tags; generic fallback uses first=%zu for CT and last=%zu for T\n",
-                    d.matchMode.c_str(), (size_t)0, world.spawnPoints.size() - 1);
+                    d.matchMode.c_str(), (size_t)0, spawnPoints.size() - 1);
             } else {
                 Debug::error(Debug::Category::Duel,
                     "[CS SPAWN] mode=%s missing separate team spawn points; map has only %zu generic point(s). Add spawnpoint.CT and spawnpoint.T nodes.\n",
-                    d.matchMode.c_str(), world.spawnPoints.size());
+                    d.matchMode.c_str(), spawnPoints.size());
             }
         }
     }
     else
     {
-        // A GLB/map with no authored spawn point must still be joinable. Find
+        // A GLB/map with no usable spawn point must still be joinable. Find
         // the highest walkable surface under the map-bounds center and spawn
-        // above it; log the fallback so missing authoring is visible.
+        // above it; log the fallback so missing authoring is visible. This
+        // derived fallback never reads the raw/legacy spawn array, so a
+        // complete manifest with disabled entries cannot resurrect a disabled
+        // GLB point here.
         const glm::vec3 center = (world.boundsMin + world.boundsMax) * 0.5f;
         const glm::vec3 origin(center.x, center.y, world.boundsMax.z + 8.0f);
         const glm::vec3 direction(0.0f, 0.0f, -1.0f);
@@ -2550,10 +2614,14 @@ void assignGamemodeSpawns(ServerGamemodeState& d, const HeadlessWorld& world)
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Important,
             "map.spawn-fallback", d.mapId,
-            "map has no authored spawn point; using bounds-center fallback", 0,
+            "map has no enabled spawn candidate; using bounds-center fallback", 0,
             {{"map", d.mapId}, {"position", {spawn.x, spawn.y, spawn.z}},
              {"grounded", grounded},
              {"triangles", world.triangles.size()},
+             {"policy", policy.policy},
+             {"manifest_complete", policy.completeManifest},
+             {"disabled_authored_excluded", policy.disabledAuthoredExcluded},
+             {"disabled_manifest_excluded", policy.disabledManifestExcluded},
              {"bounds_min", {world.boundsMin.x, world.boundsMin.y,
                               world.boundsMin.z}},
              {"bounds_max", {world.boundsMax.x, world.boundsMax.y,
@@ -2591,6 +2659,13 @@ void assignGamemodeSpawns(ServerGamemodeState& d, const HeadlessWorld& world)
         "team spawn clusters resolved", d.currentServerTick,
         nlohmann::json{{"mode", d.matchMode}, {"map", d.mapId},
                        {"world_spawn_points", world.spawnPoints.size()},
+                       {"candidate_count", policy.candidates.size()},
+                       {"authored_count", policy.authored.size()},
+                       {"inherited_count", policy.inherited.size()},
+                       {"manifest_complete", policy.completeManifest},
+                       {"disabled_authored_excluded", policy.disabledAuthoredExcluded},
+                       {"disabled_manifest_excluded", policy.disabledManifestExcluded},
+                       {"policy", policy.policy},
                        {"team_a_count", d.teamSpawnPoints[0].size()},
                        {"team_b_count", d.teamSpawnPoints[1].size()},
                        {"team_a", {teamA.x, teamA.y, teamA.z}},
@@ -2600,7 +2675,7 @@ void assignGamemodeSpawns(ServerGamemodeState& d, const HeadlessWorld& world)
         __FILE__, __LINE__, __FUNCTION__);
     Debug::log(Debug::Category::Duel,
         "[DUEL SERVER] anchor=(%.1f %.1f %.1f) spawns=%zu\n",
-        d.spawnA.x, d.spawnA.y, d.spawnA.z, world.spawnPoints.size());
+        d.spawnA.x, d.spawnA.y, d.spawnA.z, policy.candidates.size());
 }
 
 // ── Zombie Tower authored run helpers ──────────────────────────────────
@@ -2710,6 +2785,14 @@ struct SpawnResolutionInfo
     int candidateCount = 0;
     const char* fallback = "none";
     bool teamTaggedMode = false;
+    std::string spawnId;
+    std::string spawnSource;
+    std::string policy = "authored-spawnpoint>legacy-raw-glb>validated-fallback";
+    bool completeManifest = false;
+    int disabledAuthoredExcluded = 0;
+    int disabledManifestExcluded = 0;
+    int excludedOpposing = 0;
+    int totalCandidates = 0;
 };
 
 // Team-aware spawn point: uses the team's tagged spawn cluster when resolved,
@@ -2730,6 +2813,8 @@ static glm::vec3 resolveGamemodeSpawnPoint(const ServerGamemodeState& d, int tea
     // starts at the single map anchor so the fighters begin on the same level.
     if (gm.spawnStrategy == "shared") {
         info.fallback = "spawn-strategy-shared";
+        info.spawnSource = "shared-anchor";
+        info.policy = "mode-spawn-strategy-shared";
         std::uniform_real_distribution<float> off(-d.spawnOffsetRadius, d.spawnOffsetRadius);
         return d.sharedAnchor + glm::vec3(off(rng), off(rng), 0.0f);
     }
@@ -2744,36 +2829,33 @@ static glm::vec3 resolveGamemodeSpawnPoint(const ServerGamemodeState& d, int tea
             opposingGroup = gm.teams[(size_t)opposingTeam].spawnGroup;
         std::vector<glm::vec3> opposingPositions;
         if (!opposingGroup.empty()) {
-            for (const auto& e : MapConfigRegistry::instance().current().entities)
-                if (e.type == "spawnpoint" && e.enabled && e.tag == opposingGroup)
-                    opposingPositions.push_back(e.position);
+            const ServerSpawnPolicyResult opposingPolicy =
+                serverCollectSpawnPolicy(nullptr, opposingGroup, false, false, nullptr);
+            for (const ServerSpawnPolicyPoint& point : opposingPolicy.authored)
+                opposingPositions.push_back(point.position);
         }
         if (opposingTeam >= 0 && opposingTeam < 2)
             opposingPositions.insert(opposingPositions.end(),
                 d.teamSpawnPoints[opposingTeam].begin(), d.teamSpawnPoints[opposingTeam].end());
 
-        std::vector<const MapEntity*> candidates;
-        const bool allowUntagged = !info.teamTaggedMode;
-        for (const auto& e : MapConfigRegistry::instance().current().entities) {
-            if (e.type != "spawnpoint" || !e.enabled) continue;
-            if (info.group.empty()) {
-                if (!e.tag.empty() || !allowUntagged) continue;
-            } else if (e.tag != info.group) {
-                continue;
-            }
-            if (std::none_of(opposingPositions.begin(), opposingPositions.end(),
-                    [&](const glm::vec3& position) {
-                        return glm::length(e.position - position) <= 0.01f;
-                    }))
-                candidates.push_back(&e);
-        }
-        info.candidateCount = (int)candidates.size();
-        if (!candidates.empty()) {
-            std::uniform_int_distribution<size_t> pick(0, candidates.size() - 1);
-            const MapEntity* chosen = candidates[pick(rng)];
+        const ServerSpawnPolicyResult policy =
+            serverCollectSpawnPolicy(nullptr, info.group, !info.teamTaggedMode,
+                                     false, &opposingPositions);
+        info.policy = policy.policy;
+        info.completeManifest = policy.completeManifest;
+        info.disabledAuthoredExcluded = (int)policy.disabledAuthoredExcluded;
+        info.disabledManifestExcluded = (int)policy.disabledManifestExcluded;
+        info.excludedOpposing = (int)policy.excludedOpposingAuthored;
+        info.totalCandidates = (int)policy.candidates.size();
+        info.candidateCount = (int)policy.authored.size();
+        if (!policy.authored.empty()) {
+            std::uniform_int_distribution<size_t> pick(0, policy.authored.size() - 1);
+            const ServerSpawnPolicyPoint& chosen = policy.authored[pick(rng)];
             std::uniform_real_distribution<float> off(-d.spawnOffsetRadius, d.spawnOffsetRadius);
             info.fallback = "authored-team-group";
-            return chosen->position + glm::vec3(off(rng), off(rng), 0.0f);
+            info.spawnId = chosen.id;
+            info.spawnSource = chosen.source;
+            return chosen.position + glm::vec3(off(rng), off(rng), 0.0f);
         }
     }
 
@@ -2785,18 +2867,23 @@ static glm::vec3 resolveGamemodeSpawnPoint(const ServerGamemodeState& d, int tea
         std::uniform_int_distribution<size_t> pick(0, d.teamSpawnPoints[0].size() - 1);
         base = d.teamSpawnPoints[0][pick(rng)];
         info.fallback = "team-cluster";
+        info.spawnSource = "team-cluster-a";
     } else if (team == 1 && !d.teamSpawnPoints[1].empty()) {
         std::uniform_int_distribution<size_t> pick(0, d.teamSpawnPoints[1].size() - 1);
         base = d.teamSpawnPoints[1][pick(rng)];
         info.fallback = "team-cluster";
+        info.spawnSource = "team-cluster-b";
     } else if (team == 0) {
         base = d.spawnA;
         info.fallback = "team-anchor-a";
+        info.spawnSource = "team-anchor-a";
     } else if (team == 1) {
         base = d.spawnB;
         info.fallback = "team-anchor-b";
+        info.spawnSource = "team-anchor-b";
     } else {
         info.fallback = "neutral-anchor";
+        info.spawnSource = "neutral-anchor";
     }
     return base + glm::vec3(dist(rng), dist(rng), 0.0f);
 }
@@ -2862,16 +2949,33 @@ glm::vec3 gamemodeSpawnPointForActor(
     const ServerGamemodeState& d, uint32_t actorId,
     const std::unordered_map<uint32_t, ServerPlayer>& players,
     const std::unordered_map<uint32_t, ServerNpc>& npcs,
-    const char* reason)
+    const char* reason, SpawnResolutionInfo* outInfo = nullptr)
 {
     const int spawnTeam = actorTeamOf(d, actorId, players, npcs);
-    if (isZombieTowerRun(d))
-        return zombieTowerSpawnPointForActor(d, spawnTeam, actorId, reason);
+    if (isZombieTowerRun(d)) {
+        SpawnResolutionInfo info;
+        info.fallback = "zombie-tower-rule";
+        info.spawnSource = "zombie-tower-authored-checkpoint";
+        info.policy = "zombie-tower-auth-precedence";
+        const glm::vec3 spawn =
+            zombieTowerSpawnPointForActor(d, spawnTeam, actorId, reason);
+        if (outInfo)
+            *outInfo = info;
+        return spawn;
+    }
 
     // A checkpointed run respawns players at the latest authored checkpoint.
     if (d.hasCheckpointSpawn && players.find(actorId) != players.end()) {
         static std::mt19937 crng(std::random_device{}());
         std::uniform_real_distribution<float> off(-d.spawnOffsetRadius, d.spawnOffsetRadius);
+        if (outInfo) {
+            SpawnResolutionInfo info;
+            info.fallback = "checkpoint";
+            info.spawnSource = "checkpoint-precedence";
+            info.spawnId = d.currentCheckpointId;
+            info.policy = "checkpoint-precedence";
+            *outInfo = info;
+        }
         return d.currentCheckpointPos + glm::vec3(off(crng), off(crng), 0.0f);
     }
     const int team = actorTeamOf(d, actorId, players, npcs);
@@ -2887,6 +2991,8 @@ glm::vec3 gamemodeSpawnPointForActor(
             d.matchMode.c_str());
         SpawnResolutionInfo info;
         const glm::vec3 spawn = resolveGamemodeSpawnPoint(d, -1, info);
+        if (outInfo)
+            *outInfo = info;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Duel, StructuredLevel::Errors,
             "gamemode.spawn-resolved", std::to_string(actorId), reason,
@@ -2897,7 +3003,15 @@ glm::vec3 gamemodeSpawnPointForActor(
                            {"spawn_tag_contains", info.spawnTagContains},
                            {"team_tagged_mode", info.teamTaggedMode},
                            {"candidate_count", info.candidateCount},
+                           {"total_candidates", info.totalCandidates},
                            {"fallback", info.fallback},
+                           {"spawn_id", info.spawnId},
+                           {"spawn_source", info.spawnSource},
+                           {"policy", info.policy},
+                           {"manifest_complete", info.completeManifest},
+                           {"disabled_authored_excluded", info.disabledAuthoredExcluded},
+                           {"disabled_manifest_excluded", info.disabledManifestExcluded},
+                           {"excluded_opposing", info.excludedOpposing},
                            {"position", {spawn.x, spawn.y, spawn.z}},
                            {"reason", reason}},
             __FILE__, __LINE__, __FUNCTION__);
@@ -2906,6 +3020,8 @@ glm::vec3 gamemodeSpawnPointForActor(
 
     SpawnResolutionInfo info;
     const glm::vec3 spawn = resolveGamemodeSpawnPoint(d, team, info);
+    if (outInfo)
+        *outInfo = info;
     if (managedTeamMode) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Duel, StructuredLevel::Important,
@@ -2917,7 +3033,15 @@ glm::vec3 gamemodeSpawnPointForActor(
                            {"spawn_tag_contains", info.spawnTagContains},
                            {"team_tagged_mode", info.teamTaggedMode},
                            {"candidate_count", info.candidateCount},
+                           {"total_candidates", info.totalCandidates},
                            {"fallback", info.fallback},
+                           {"spawn_id", info.spawnId},
+                           {"spawn_source", info.spawnSource},
+                           {"policy", info.policy},
+                           {"manifest_complete", info.completeManifest},
+                           {"disabled_authored_excluded", info.disabledAuthoredExcluded},
+                           {"disabled_manifest_excluded", info.disabledManifestExcluded},
+                           {"excluded_opposing", info.excludedOpposing},
                            {"position", {spawn.x, spawn.y, spawn.z}},
                            {"reason", reason}},
             __FILE__, __LINE__, __FUNCTION__);
@@ -3161,8 +3285,9 @@ bool serverGamemodeSpawnPointForNewActor(std::uint32_t actorId,
 
     static const std::unordered_map<std::uint32_t, ServerPlayer> noPlayers;
     static const std::unordered_map<std::uint32_t, ServerNpc> noNpcs;
+    SpawnResolutionInfo info;
     *outPosition = effectiveServerSpawn(gamemodeSpawnPointForActor(
-        d, actorId, noPlayers, noNpcs, "join"));
+        d, actorId, noPlayers, noNpcs, "join", &info));
     int team = -1;
     const auto teamIt = d.matchTeams.find(actorId);
     if (teamIt != d.matchTeams.end()) team = teamIt->second;
@@ -3175,6 +3300,15 @@ bool serverGamemodeSpawnPointForNewActor(std::uint32_t actorId,
         nlohmann::json{{"actor", actorId}, {"actor_type", "player"},
                        {"team", team}, {"mode", d.matchMode},
                        {"map", d.mapId}, {"reason", "join"},
+                       {"spawn_id", info.spawnId},
+                       {"spawn_source", info.spawnSource},
+                       {"policy", info.policy},
+                       {"fallback", info.fallback},
+                       {"manifest_complete", info.completeManifest},
+                       {"disabled_authored_excluded", info.disabledAuthoredExcluded},
+                       {"disabled_manifest_excluded", info.disabledManifestExcluded},
+                       {"candidate_count", info.candidateCount},
+                       {"total_candidates", info.totalCandidates},
                        {"position", {outPosition->x, outPosition->y,
                                       outPosition->z}}});
     return true;
@@ -3323,6 +3457,258 @@ void broadcastMapChange(SOCKET sock,
 
 } // namespace
 
+ServerSpawnManifestState serverQuerySpawnManifest()
+{
+    ServerSpawnManifestState state;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const MapObjectiveConfig& config = registry.current();
+    state.mapId = config.mapId;
+    state.configRevision = registry.revision();
+    if (!registry.hasCompleteSpawnManifest())
+        return state;
+    state.complete = true;
+    const auto& entries = registry.spawnManifestEntries();
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const MapSpawnManifestEntry& entry = entries[i];
+        if (!entry.enabled || entry.orphaned) {
+            ++state.disabledCount;
+            continue;
+        }
+        ServerSpawnPolicyPoint point;
+        point.position = entry.position;
+        point.yaw = glm::radians(entry.yaw);
+        point.id = entry.id.empty() ? entry.sourceNodeId : entry.id;
+        point.tag = entry.tag;
+        point.source = entry.source.empty() ? "spawn-manifest" : entry.source;
+        point.sourceIndex = i;
+        state.enabled.push_back(std::move(point));
+    }
+    return state;
+}
+
+namespace {
+
+bool finiteSpawnPosition(const glm::vec3& position)
+{
+    return std::isfinite(position.x) && std::isfinite(position.y) &&
+           std::isfinite(position.z);
+}
+
+struct SpawnPolicyWindowStats
+{
+    uint64_t windowStartMs = 0;
+    uint64_t calls = 0;
+    double totalMs = 0.0;
+    double maxMs = 0.0;
+    uint64_t authoredTotal = 0;
+    uint64_t inheritedTotal = 0;
+    uint64_t disabledAuthoredTotal = 0;
+    uint64_t disabledManifestTotal = 0;
+    uint64_t completeManifestCalls = 0;
+};
+
+SpawnPolicyWindowStats& spawnPolicyWindowStats()
+{
+    static SpawnPolicyWindowStats stats;
+    return stats;
+}
+
+void recordSpawnPolicyWindow(const ServerSpawnPolicyResult& result,
+                             double elapsedMs)
+{
+    SpawnPolicyWindowStats& stats = spawnPolicyWindowStats();
+    const uint64_t now = nowMs();
+    if (stats.windowStartMs == 0)
+        stats.windowStartMs = now;
+    ++stats.calls;
+    stats.totalMs += elapsedMs;
+    stats.maxMs = std::max(stats.maxMs, elapsedMs);
+    stats.authoredTotal += result.authored.size();
+    stats.inheritedTotal += result.inherited.size();
+    stats.disabledAuthoredTotal += result.disabledAuthoredExcluded;
+    stats.disabledManifestTotal += result.disabledManifestExcluded;
+    if (result.completeManifest)
+        ++stats.completeManifestCalls;
+    if (stats.calls < 4 || now - stats.windowStartMs < 5000)
+        return;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Performance, StructuredLevel::Important,
+        "spawn.policy.window", "server",
+        "bounded spawn selection policy timing window", 0,
+        nlohmann::json{
+            {"calls", stats.calls},
+            {"avg_ms", stats.totalMs / (double)stats.calls},
+            {"max_ms", stats.maxMs},
+            {"authored_candidates", stats.authoredTotal},
+            {"inherited_candidates", stats.inheritedTotal},
+            {"disabled_authored_excluded", stats.disabledAuthoredTotal},
+            {"disabled_manifest_excluded", stats.disabledManifestTotal},
+            {"complete_manifest_calls", stats.completeManifestCalls}},
+        __FILE__, __LINE__, __FUNCTION__);
+    stats = SpawnPolicyWindowStats{};
+    stats.windowStartMs = now;
+}
+
+} // namespace
+
+ServerSpawnPolicyResult serverCollectSpawnPolicy(
+    const HeadlessWorld* world, const std::string& spawnGroup,
+    bool allowUntagged, bool acceptAnyAuthoredTag,
+    const std::vector<glm::vec3>* excludePositions)
+{
+    const auto started = std::chrono::steady_clock::now();
+    ServerSpawnPolicyResult result;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const MapObjectiveConfig& config = registry.current();
+    result.configRevision = registry.revision();
+    const ServerSpawnManifestState manifest = serverQuerySpawnManifest();
+    result.completeManifest = manifest.complete;
+    result.disabledManifestExcluded = manifest.disabledCount;
+    result.policy = manifest.complete
+        ? "authored-spawnpoint>complete-spawn-manifest>validated-fallback"
+        : "authored-spawnpoint>legacy-raw-glb>validated-fallback";
+
+    const auto excludedByOpposing = [&](const glm::vec3& position) {
+        if (!excludePositions)
+            return false;
+        for (const glm::vec3& excluded : *excludePositions)
+            if (glm::length(position - excluded) <= 0.01f)
+                return true;
+        return false;
+    };
+
+    for (size_t i = 0; i < config.entities.size(); ++i) {
+        const MapEntity& entity = config.entities[i];
+        if (entity.type != "spawnpoint")
+            continue;
+        if (!entity.enabled) {
+            ++result.disabledAuthoredExcluded;
+            continue;
+        }
+        if (!finiteSpawnPosition(entity.position)) {
+            ++result.invalidPositionExcluded;
+            continue;
+        }
+        bool tagEligible = false;
+        if (!spawnGroup.empty())
+            tagEligible = entity.tag == spawnGroup;
+        else if (acceptAnyAuthoredTag)
+            tagEligible = true;
+        else if (allowUntagged)
+            tagEligible = entity.tag.empty();
+        if (!tagEligible)
+            continue;
+        if (excludedByOpposing(entity.position)) {
+            ++result.excludedOpposingAuthored;
+            continue;
+        }
+        ServerSpawnPolicyPoint point;
+        point.position = entity.position;
+        point.yaw = glm::radians(entity.yaw);
+        point.id = entity.id;
+        point.tag = entity.tag;
+        point.source = "authored-entity";
+        point.sourceIndex = i;
+        result.authored.push_back(std::move(point));
+    }
+
+    if (manifest.complete) {
+        // A complete manifest replaces the raw GLB spawn list. Disabled
+        // inherited entries are counted by the registry hook and never fall
+        // back to world.spawnPoints/rawSpawnPoints.
+        for (const ServerSpawnPolicyPoint& source : manifest.enabled) {
+            if (!finiteSpawnPosition(source.position)) {
+                ++result.invalidPositionExcluded;
+                continue;
+            }
+            ServerSpawnPolicyPoint point = source;
+            if (point.source.empty())
+                point.source = "spawn-manifest";
+            result.inherited.push_back(std::move(point));
+        }
+    } else if (world) {
+        const std::vector<ServerSpawnPoint>* points = nullptr;
+        size_t count = 0;
+        if (world->authoredSpawnPointsApplied) {
+            points = &world->spawnPoints;
+            count = std::min(world->authoredSpawnPointBaseCount,
+                             world->spawnPoints.size());
+        } else if (world->rawBaseValid) {
+            points = &world->rawSpawnPoints;
+            count = world->rawSpawnPoints.size();
+        } else {
+            points = &world->spawnPoints;
+            count = world->spawnPoints.size();
+        }
+        if (points) {
+            for (size_t i = 0; i < count; ++i) {
+                const ServerSpawnPoint& spawn = (*points)[i];
+                if (!finiteSpawnPosition(spawn.position)) {
+                    ++result.invalidPositionExcluded;
+                    continue;
+                }
+                ServerSpawnPolicyPoint point;
+                point.position = spawn.position;
+                point.yaw = spawn.yaw;
+                const bool chunkSpawn = spawn.tag == "human" ||
+                                        spawn.tag == "npc" ||
+                                        spawn.tag == "any";
+                point.source = chunkSpawn ? "chunk-spawn" : "legacy-glb-spawn";
+                point.id = (spawn.tag.empty() ? std::string("spawn")
+                                              : spawn.tag) +
+                           "#" + std::to_string(i);
+                point.tag = spawn.tag;
+                point.sourceIndex = i;
+                result.inherited.push_back(std::move(point));
+            }
+        }
+    }
+
+    result.candidates.reserve(result.authored.size() + result.inherited.size());
+    for (const ServerSpawnPolicyPoint& point : result.authored)
+        result.candidates.push_back(point);
+    for (const ServerSpawnPolicyPoint& point : result.inherited)
+        result.candidates.push_back(point);
+
+    const double elapsedMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    recordSpawnPolicyWindow(result, elapsedMs);
+    return result;
+}
+
+bool serverHeadlessWorldHasSpawnCandidates(const HeadlessWorld* world)
+{
+    if (!world)
+        return false;
+    const ServerSpawnPolicyResult result =
+        serverCollectSpawnPolicy(world, "", true, true, nullptr);
+    return !result.candidates.empty();
+}
+
+bool serverSelectStartupNpcSpawn(
+    const HeadlessWorld* world, size_t index, glm::vec3& outPosition,
+    float& outYaw, size_t* outCandidateCount, size_t* outDisabledAuthored,
+    size_t* outDisabledManifest, bool* outManifestComplete)
+{
+    const ServerSpawnPolicyResult policy =
+        serverCollectSpawnPolicy(world, "", true, true, nullptr);
+    if (outCandidateCount)
+        *outCandidateCount = policy.candidates.size();
+    if (outDisabledAuthored)
+        *outDisabledAuthored = policy.disabledAuthoredExcluded;
+    if (outDisabledManifest)
+        *outDisabledManifest = policy.disabledManifestExcluded;
+    if (outManifestComplete)
+        *outManifestComplete = policy.completeManifest;
+    if (policy.candidates.empty())
+        return false;
+    const ServerSpawnPolicyPoint& chosen =
+        policy.candidates[index % policy.candidates.size()];
+    outPosition = chosen.position;
+    outYaw = chosen.yaw;
+    return true;
+}
+
 void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
                                          uint64_t& totalPacketsOut)
 {
@@ -3333,7 +3719,43 @@ void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
     const MapObjectiveConfig& config = MapConfigRegistry::instance().current();
     if (config.mapId != d.mapId)
         return;
+    const uint64_t configRevision = MapConfigRegistry::instance().revision();
+    const uint64_t liveSignature = authoredGeometrySignatureLive(config);
+    const bool geometryPending =
+        d.geometryRebuildPending || d.authoredRebuildInFlight ||
+        (d.pendingGeometrySignature != 0 &&
+         d.pendingGeometrySignature != d.appliedGeometrySignature) ||
+        (d.appliedGeometrySignature != 0 &&
+         d.appliedGeometrySignature != liveSignature);
+    if (geometryPending) {
+        // Do not ship a config document describing collision the server has not
+        // applied yet; the rebuild completion paths broadcast the snapshot.
+        static uint64_t sLastDeferredEventMs = 0;
+        const uint64_t now = nowMs();
+        if (now - sLastDeferredEventMs >= 1000) {
+            sLastDeferredEventMs = now;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map.geometry.snapshot.deferred", d.mapId,
+                "map config snapshot deferred until authoritative collision rebuild completes",
+                d.currentServerTick,
+                nlohmann::json{{"map", d.mapId},
+                               {"player", player.id},
+                               {"config_revision", configRevision},
+                               {"applied_signature", d.appliedGeometrySignature},
+                               {"live_signature", liveSignature},
+                               {"pending_signature", d.pendingGeometrySignature},
+                               {"geometry_pending", d.geometryRebuildPending},
+                               {"rebuild_in_flight", d.authoredRebuildInFlight},
+                               {"geometry_revision", d.geometryRevision}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        return;
+    }
+    const auto serializeStart = std::chrono::steady_clock::now();
     const std::string json = MapConfigRegistry::instance().toJsonString(false);
+    const double serializeMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - serializeStart).count();
     if (json.empty() || json.size() > MAP_CONFIG_SNAPSHOT_MAX_BYTES) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Errors,
@@ -3341,7 +3763,8 @@ void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
             "map config snapshot exceeds the reliable snapshot budget", 0,
             nlohmann::json{{"map", d.mapId}, {"bytes", json.size()},
                            {"max_bytes", MAP_CONFIG_SNAPSHOT_MAX_BYTES},
-                           {"player", player.id}},
+                           {"player", player.id},
+                           {"serialize_ms", serializeMs}},
             __FILE__, __LINE__, __FUNCTION__);
         return;
     }
@@ -3349,6 +3772,7 @@ void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
     const uint64_t contentHash = mapConfigContentHash(json);
     uint32_t chunks = 0;
     uint32_t queued = 0;
+    const auto queueStart = std::chrono::steady_clock::now();
     for (uint32_t offset = 0; offset < (uint32_t)json.size();
          offset += MAP_CONFIG_SNAPSHOT_CHUNK_BYTES) {
         const uint32_t chunkBytes = std::min<uint32_t>(
@@ -3360,10 +3784,9 @@ void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
         packet.header.transformEpoch = player.transformEpoch;
         packet.eventId = nextReliableGameplayEventId();
         std::strncpy(packet.mapId, d.mapId.c_str(), sizeof(packet.mapId) - 1);
-        packet.configRevision = MapConfigRegistry::instance().revision();
+        packet.configRevision = configRevision;
         packet.geometryRevision = d.geometryRevision;
-        packet.geometrySignature =
-            authoredGeometrySignature(config);
+        packet.geometrySignature = liveSignature;
         packet.contentHash = contentHash;
         packet.totalBytes = (uint32_t)json.size();
         packet.offset = offset;
@@ -3380,6 +3803,8 @@ void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
         else
             break;
     }
+    const double queueMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - queueStart).count();
 
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
@@ -3387,13 +3812,15 @@ void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
         "authoritative map config snapshot queued", d.currentServerTick,
         nlohmann::json{{"map", d.mapId},
                        {"player", player.id},
-                       {"config_revision", MapConfigRegistry::instance().revision()},
+                       {"config_revision", configRevision},
                        {"geometry_revision", d.geometryRevision},
-                       {"geometry_signature", authoredGeometrySignature(config)},
+                       {"geometry_signature", liveSignature},
                        {"content_hash", contentHash},
                        {"bytes", json.size()},
                        {"chunks", chunks},
-                       {"queued", queued}},
+                       {"queued", queued},
+                       {"serialize_ms", serializeMs},
+                       {"queue_ms", queueMs}},
         __FILE__, __LINE__, __FUNCTION__);
 }
 
@@ -3984,8 +4411,9 @@ static void surviveShopTouchTick(ServerGamemodeState& d, SOCKET sock,
 }
 
 
-// Load a map into a fresh temp world; true only if it loads AND has real
-// spawn points, so players always anchor at spawn points, never under the map.
+// Load a map into a fresh temp world; true only if it loads and can provide
+// authoritative spawn placement (authored/GLB spawn points or collision
+// geometry from which the server validates a derived standing spawn).
 bool tryLoadDuelMap(const std::string& mapId, HeadlessWorld& out,
                     HeadlessWorld* baseOut = nullptr)
 {
@@ -3996,12 +4424,28 @@ bool tryLoadDuelMap(const std::string& mapId, HeadlessWorld& out,
     HeadlessWorld candidate = base;
     // Authored spawnpoint entities are part of the map, so apply them before
     // deciding whether the map has any usable spawns.
-    applyAuthoredMapGeometry(
+    const bool authoredApplied = applyAuthoredMapGeometry(
         candidate, mapId,
         GamemodeRegistry::instance().get(serverGamemodeState().matchMode)
             .worldStreaming.enabled);
-    if (candidate.spawnPoints.empty())
+    if (!authoredApplied)
         return false;
+    const bool hasPlacementData =
+        !candidate.spawnPoints.empty() || !candidate.triangles.empty() ||
+        candidate.connectedFlatGround;
+    if (!hasPlacementData) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map.swap.rejected", mapId,
+            "map has no spawn candidates and no collision geometry for a derived spawn",
+            0,
+            nlohmann::json{{"map", mapId},
+                           {"path", path},
+                           {"triangles", candidate.triangles.size()},
+                           {"spawn_points", candidate.spawnPoints.size()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return false;
+    }
     out = std::move(candidate);
     if (baseOut)
         *baseOut = std::move(base);
@@ -4035,6 +4479,27 @@ void commitGamemodeMap(ServerGamemodeState& d, HeadlessWorld& world, World& npcW
 // Reload the world for a chosen map (changemap / rotation commit). Only ever
 // touches the live world after the new map is confirmed loaded, so a failed
 // swap never empties the world (players never fall under it).
+glm::vec3 validateMapChangeSpawn(const HeadlessWorld& world, uint32_t actorId,
+                                 const char* reason, const glm::vec3& proposed)
+{
+    glm::vec3 standing;
+    if (serverValidateAuthoritativeSpawn(world, proposed, standing))
+        return standing;
+    glm::vec3 fallbackPos;
+    float fallbackYaw = 0.0f;
+    if (serverPickSafeSpawn(&world, actorId, fallbackPos, fallbackYaw))
+        return fallbackPos;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Errors,
+        "spawn.map-change-invalid", std::to_string(actorId),
+        "map-change spawn could not be validated and no safe fallback exists",
+        serverGamemodeState().currentServerTick,
+        nlohmann::json{{"actor", actorId}, {"reason", reason},
+                       {"proposed", {proposed.x, proposed.y, proposed.z}}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return proposed;
+}
+
 bool reloadGamemodeMap(SOCKET sock,
                    ServerGamemodeState& d,
                    std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -4050,7 +4515,7 @@ bool reloadGamemodeMap(SOCKET sock,
     if (!tryLoadDuelMap(mapId, tmp, &base))
     {
         Debug::error(Debug::Category::Duel,
-            "[DUEL SERVER] map swap failed or has no spawn points: %s\n", mapId.c_str());
+            "[DUEL SERVER] map swap failed or map has no collision/spawn placement data: %s\n", mapId.c_str());
         return false;
     }
     commitGamemodeMap(d, world, npcWorld, tmp, mapId);
@@ -4063,8 +4528,10 @@ bool reloadGamemodeMap(SOCKET sock,
     teleportGamemodeParticipantsToSpawns(d, players);
     for (Npc& npc : npcSystem.all())
     {
-        const glm::vec3 spawn =
+        const glm::vec3 rawSpawn =
             gamemodeSpawnPointForActor(d, npc.id, players, npcs, "map-change");
+        const glm::vec3 spawn =
+            validateMapChangeSpawn(world, npc.id, "map-change-npc", rawSpawn);
         npc.body.pos = spawn;
         npc.body.respawnPosition = spawn;
         npc.body.vel = glm::vec3(0.0f);
@@ -4089,7 +4556,10 @@ bool reloadGamemodeMap(SOCKET sock,
     for (auto& kv : players) {
         ServerPlayer& p = kv.second;
         if (p.spawnState != ServerPlayer::Active) continue;
-        p.duelSpawnPos = gamemodeSpawnPointForActor(d, p.id, players, npcs, "map-change");
+        const glm::vec3 rawSpawn =
+            gamemodeSpawnPointForActor(d, p.id, players, npcs, "map-change");
+        p.duelSpawnPos =
+            validateMapChangeSpawn(world, p.id, "map-change-player", rawSpawn);
         p.hasDuelSpawnPos = true;
         beginAuthoritativeTransform(p, p.duelSpawnPos,
                                     spawnImpulseEnabled(d)
@@ -4155,8 +4625,10 @@ bool rotateToNextGamemodeMap(SOCKET sock,
             teleportGamemodeParticipantsToSpawns(d, players);
             for (Npc& npc : npcSystem.all())
             {
-                const glm::vec3 spawn =
+                const glm::vec3 rawSpawn =
                     gamemodeSpawnPointForActor(d, npc.id, players, npcs, "map-rotate");
+                const glm::vec3 spawn =
+                    validateMapChangeSpawn(world, npc.id, "map-rotate-npc", rawSpawn);
                 npc.body.pos = spawn;
                 npc.body.respawnPosition = spawn;
                 npc.body.vel = glm::vec3(0.0f);
@@ -7049,18 +7521,45 @@ void spawnNpcWaveBatch(ServerGamemodeState& d,
     const uint32_t batch = d.waveStaggerEnabled
         ? std::min<uint32_t>((uint32_t)std::max(1, d.waveNpcsPerTick), remaining)
         : remaining;
+    SpawnResolutionInfo waveInfo;
+    bool haveWaveInfo = false;
     for (uint32_t i = 0; i < batch; ++i)
     {
         while (npcs.find(d.waveNextNpcId) != npcs.end()) ++d.waveNextNpcId;
         ServerNpc npc;
         npc.entityId = d.waveNextNpcId++;
         npc.name = "Wave NPC " + std::to_string(d.waveNpcSpawned + 1);
-        npc.pos = gamemodeSpawnPoint(d, 1);
+        SpawnResolutionInfo info;
+        npc.pos = resolveGamemodeSpawnPoint(d, 1, info);
+        if (!haveWaveInfo) {
+            waveInfo = info;
+            haveWaveInfo = true;
+        }
         npc.yaw = 0.0f;
         npc.difficulty = 1.0f;
         addNpcWaveParticipant(d, npc);
         npcs.emplace(npc.entityId, std::move(npc));
         ++d.waveNpcSpawned;
+    }
+    if (haveWaveInfo && batch > 0) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "npc.wave-spawn-policy", std::to_string(d.duelId),
+            "wave NPC spawn selected by shared server spawn policy", tick,
+            nlohmann::json{{"map", d.mapId}, {"mode", d.matchMode},
+                           {"wave", d.waveNumber}, {"spawned", batch},
+                           {"candidate_count", waveInfo.candidateCount},
+                           {"total_candidates", waveInfo.totalCandidates},
+                           {"fallback", waveInfo.fallback},
+                           {"spawn_id", waveInfo.spawnId},
+                           {"spawn_source", waveInfo.spawnSource},
+                           {"policy", waveInfo.policy},
+                           {"manifest_complete", waveInfo.completeManifest},
+                           {"disabled_authored_excluded",
+                            waveInfo.disabledAuthoredExcluded},
+                           {"disabled_manifest_excluded",
+                            waveInfo.disabledManifestExcluded},
+                           {"reason", "npc-wave"}});
     }
     if (spawnedBefore == 0 || d.waveNpcSpawned >= d.waveNpcTarget)
     {
@@ -10736,6 +11235,8 @@ bool serverDrainAuthoredGeometryRebuild(
     d.geometryRebuildPending = false;
     d.pendingGeometrySignature = 0;
     markAuthoredParityForAppliedSignature(d.appliedGeometrySignature);
+    const ServerSpawnPolicyResult reloadSpawnPolicy =
+        serverCollectSpawnPolicy(&world, "", true, true, nullptr);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map.geometry.reload.applied", d.mapId,
@@ -10746,6 +11247,13 @@ bool serverDrainAuthoredGeometryRebuild(
                        {"signature", d.appliedGeometrySignature},
                        {"triangles", world.triangles.size()},
                        {"spawn_points", world.spawnPoints.size()},
+                       {"spawn_candidates", reloadSpawnPolicy.candidates.size()},
+                       {"manifest_complete", reloadSpawnPolicy.completeManifest},
+                       {"disabled_authored_excluded",
+                        reloadSpawnPolicy.disabledAuthoredExcluded},
+                       {"disabled_manifest_excluded",
+                        reloadSpawnPolicy.disabledManifestExcluded},
+                       {"spawn_policy", reloadSpawnPolicy.policy},
                        {"npc_collision_ms", result->npcMs},
                        {"authored_ms", result->authoredMs},
                        {"worker_ms", result->workerMs},
@@ -10923,6 +11431,8 @@ bool rebuildServerAuthoredGeometry(SOCKET sock,
 
     const double durationMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start).count();
+    const ServerSpawnPolicyResult reloadSpawnPolicy =
+        serverCollectSpawnPolicy(&world, "", true, true, nullptr);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map.geometry.reload.applied", d.mapId,
@@ -10934,6 +11444,13 @@ bool rebuildServerAuthoredGeometry(SOCKET sock,
                        {"config_revision", MapConfigRegistry::instance().revision()},
                        {"triangles", world.triangles.size()},
                        {"spawn_points", world.spawnPoints.size()},
+                       {"spawn_candidates", reloadSpawnPolicy.candidates.size()},
+                       {"manifest_complete", reloadSpawnPolicy.completeManifest},
+                       {"disabled_authored_excluded",
+                        reloadSpawnPolicy.disabledAuthoredExcluded},
+                       {"disabled_manifest_excluded",
+                        reloadSpawnPolicy.disabledManifestExcluded},
+                       {"spawn_policy", reloadSpawnPolicy.policy},
                        {"bounds_min", {world.boundsMin.x, world.boundsMin.y,
                                        world.boundsMin.z}},
                        {"bounds_max", {world.boundsMax.x, world.boundsMax.y,
@@ -11440,11 +11957,14 @@ void serverGamemodeTick(SOCKET sock,
                 if (reloadGamemodeMap(sock, d, players, world, npcWorld, npcs, npcSystem, next, totalPacketsOut)) {
                     d.nextMapRotationMs = now + (uint64_t)d.mapRotationMinutes * 60000ull;
                     npcSystem.destroyAll();
+                    const ServerSpawnPolicyResult mapSpawnPolicy =
+                        serverCollectSpawnPolicy(&world, "", true, true, nullptr);
                     size_t spawnIndex = 0;
                     for (auto& kv : npcs) {
                         ServerNpc& npc = kv.second;
-                        if (!world.spawnPoints.empty()) {
-                            const auto& sp = world.spawnPoints[spawnIndex % world.spawnPoints.size()];
+                        if (!mapSpawnPolicy.candidates.empty()) {
+                            const auto& sp = mapSpawnPolicy.candidates[
+                                spawnIndex % mapSpawnPolicy.candidates.size()];
                             npc.pos = effectiveServerSpawn(sp.position);
                             npc.yaw = sp.yaw;
                             ++spawnIndex;
@@ -11478,11 +11998,14 @@ void serverGamemodeTick(SOCKET sock,
         {
             if (reloadGamemodeMap(sock, d, players, world, npcWorld, npcs, npcSystem, mapId, totalPacketsOut)) {
                 npcSystem.destroyAll();
+                const ServerSpawnPolicyResult mapSpawnPolicy =
+                    serverCollectSpawnPolicy(&world, "", true, true, nullptr);
                 size_t spawnIndex = 0;
                 for (auto& kv : npcs) {
                     ServerNpc& npc = kv.second;
-                    if (!world.spawnPoints.empty()) {
-                        const auto& sp = world.spawnPoints[spawnIndex % world.spawnPoints.size()];
+                    if (!mapSpawnPolicy.candidates.empty()) {
+                        const auto& sp = mapSpawnPolicy.candidates[
+                            spawnIndex % mapSpawnPolicy.candidates.size()];
                         npc.pos = effectiveServerSpawn(sp.position);
                         npc.yaw = sp.yaw;
                         ++spawnIndex;
@@ -11780,7 +12303,7 @@ void serverGamemodeTick(SOCKET sock,
                 for (const auto& kv : players)
                     if (kv.second.spawnState == ServerPlayer::Active) { hasHuman = true; break; }
                 if (hasHuman || headlessMatchAllowed()) {
-                    if (world.spawnPoints.empty())
+                    if (!serverHeadlessWorldHasSpawnCandidates(&world))
                         rotateToNextGamemodeMap(sock, d, players, world, npcWorld, npcs, npcSystem, totalPacketsOut);
                     assignGamemodeSpawns(d, world);
                     buildObjectiveRoster(d, players, npcs, npcSystem);
@@ -12076,8 +12599,8 @@ void serverGamemodeTick(SOCKET sock,
                 (!d.npcWaves && (countActivePlayers(players) >= 2 ||
                 (countActivePlayers(players) >= 1 && !npcs.empty()))))
             {
-                // If the current map has no spawn points, rotate.
-                if (world.spawnPoints.empty())
+                // If the current map has no usable spawn candidates, rotate.
+                if (!serverHeadlessWorldHasSpawnCandidates(&world))
                     rotateToNextGamemodeMap(sock, d, players, world, npcWorld, npcs, npcSystem, totalPacketsOut);
                 assignGamemodeSpawns(d, world);
                 if ((d.winCondition == "first_to_score" ||
@@ -12707,9 +13230,9 @@ void serverGamemodeTick(SOCKET sock,
         if (countActivePlayers(players) >= 2)
         {
             assignGamemodeParticipants(d, players);
-            // If the current map has no spawn points (e.g. the host picked a
-            // spawn-less map), rotate to a spawn-capable one before starting.
-            if (world.spawnPoints.empty())
+            // If the current map has no spawn candidates (e.g. the host picked
+            // a spawn-less map), rotate to a spawn-capable one before starting.
+            if (!serverHeadlessWorldHasSpawnCandidates(&world))
                 rotateToNextGamemodeMap(sock, d, players, world, npcWorld, npcs, npcSystem, totalPacketsOut);
             // Drop the practice NPC(s) once the real duel is about to start.
             npcs.clear();

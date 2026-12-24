@@ -166,6 +166,44 @@ struct BooleanPiece
     glm::vec3 centroid{0.0f};  // local-space centroid for velocity seeding
 };
 
+// Generic map-authoring boolean operation result.  Unlike the destruction
+// cutter path, this API preserves per-face material IDs and supports nested
+// boolean expressions evaluated recursively from canonical source meshes.
+enum class BooleanOperation : uint8_t
+{
+    Union = 0,
+    Subtract = 1
+};
+
+struct BooleanApplyResult
+{
+    bool success = false;
+    BooleanError error = BooleanError::None;
+    std::string message;
+    BooleanMesh mesh;
+    float baseVolume = 0.0f;
+    float resultVolume = 0.0f;
+    uint32_t inputTrianglesA = 0;
+    uint32_t inputTrianglesB = 0;
+    uint32_t outputTriangles = 0;
+    bool changed = true;
+};
+
+// Builds a watertight sphere at the local origin using Manifold's topology.
+// This avoids the duplicate-pole degenerate triangles of the render-only
+// sphere tessellator when the result is fed back into another boolean.
+BooleanMesh buildBooleanSphereMesh(float radius, int segments, uint32_t materialId);
+
+// Builds a centered box with explicit full dimensions in metres.
+BooleanMesh buildBooleanBoxMeshSize(const glm::vec3& size, uint32_t materialId);
+
+// Evaluates one boolean node from already-evaluated closed child meshes.
+// Per-triangle source material IDs are preserved through Manifold runs so
+// repeated cuts retain earlier face materials.
+BooleanApplyResult booleanApply(const BooleanMesh& base,
+                                const BooleanMesh& operand,
+                                BooleanOperation operation);
+
 // Decomposes the canonical base minus the full ordered cut history into its
 // separated solid pieces, largest volume first. A shape with a single connected
 // solid returns exactly one piece. Interior cavities (negative-volume shells)

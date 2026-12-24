@@ -1,0 +1,67 @@
+{
+  "input_path": "C:\\mimita-v9\\content\\videoeditorcmd\\output\\marker-proof-20261223\\source.mp4",
+  "output_path": "C:\\mimita-v9\\content\\videoeditorcmd\\output\\marker-proof-20261223\\export.mp4",
+  "source_start": 0,
+  "source_end": 24,
+  "clip_duration": 24,
+  "output_width": 160,
+  "output_height": 90,
+  "crop_mode": "stretch",
+  "text_overlay": {
+    "text": "",
+    "color": "white",
+    "timing_mode": "whole",
+    "visible_duration": null,
+    "borderw": 0,
+    "bordercolor": "black"
+  },
+  "media_overlays": [],
+  "audio_overlays": [],
+  "branding": {
+    "watermark_path": null,
+    "intro_outro_path": null,
+    "ignore_watermark_audio": true
+  },
+  "encoder_settings": {
+    "video_encoder": "libx264",
+    "preset_arg": "ultrafast",
+    "crf_arg": 16
+  },
+  "source_has_audio": false,
+  "plan_version": 1,
+  "marker_presets": {
+    "hit": {
+      "name": "hit",
+      "audio_path": "C:\\mimita-v9\\content\\videoeditorcmd\\output\\marker-proof-20261223\\hit.wav",
+      "image_path": "C:\\mimita-v9\\content\\videoeditorcmd\\output\\marker-proof-20261223\\red.png",
+      "text": "X",
+      "placement": "middle middle",
+      "duration": 1,
+      "initial_opacity": 1.0,
+      "final_opacity": 0.0,
+      "fade_duration": 0.5,
+      "retrigger": true,
+      "audio_gain": 1.0
+    }
+  },
+  "markers": [
+    {
+      "time": 20,
+      "preset": "hit",
+      "overrides": {},
+      "id": "856475bd0d524c2ab7cf19ef5406650c"
+    },
+    {
+      "time": 21,
+      "preset": "hit",
+      "overrides": {},
+      "id": "b70a3f0c5956430fafcfb67a80213f96"
+    },
+    {
+      "time": 21.5,
+      "preset": "hit",
+      "overrides": {},
+      "id": "fb13b0971aaa4104a84384af76317d78"
+    }
+  ]
+}

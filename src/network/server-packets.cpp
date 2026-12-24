@@ -63,6 +63,11 @@
 #include <nlohmann/json.hpp>
 
 namespace MimitaNet {
+bool serverHeadlessWorldCollisionReady(const HeadlessWorld& world);
+bool serverValidateAuthoritativeSpawn(const HeadlessWorld& world,
+                                      const glm::vec3& candidate,
+                                      glm::vec3& outStanding,
+                                      float* outYaw = nullptr);
 namespace {
 
 // This is the bounded pre-fragmentation list for the chunked snapshot path.
@@ -2077,10 +2082,12 @@ void handleDisconnect(SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& p
     }
 }
 
-void handleSpawnNpcRequest(const char* buffer, int bytes,
-                           std::unordered_map<uint32_t, ServerPlayer>& players,
-                           uint32_t& nextEntityId,
-                           std::unordered_map<uint32_t, ServerNpc>& npcs)
+void handleSpawnNpcRequestResolved(
+    const char* buffer, int bytes,
+    std::unordered_map<uint32_t, ServerPlayer>& players,
+    uint32_t& nextEntityId,
+    std::unordered_map<uint32_t, ServerNpc>& npcs,
+    const HeadlessWorld* world)
 {
     if (bytes < (int)sizeof(SpawnNpcRequestPacket))
         return;
@@ -2098,18 +2105,93 @@ void handleSpawnNpcRequest(const char* buffer, int bytes,
         if (liveNpcs >= 1) {
             printf("%s [SERVER NPC SPAWN REJECT] reason=melee-one-npc live=%d\n",
                    serverTimestamp(), liveNpcs);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "npc.spawn.rejected", std::to_string(request->header.playerId),
+                "server rejected NPC spawn request", 0,
+                nlohmann::json{{"reason", "melee-one-npc"},
+                               {"live_npcs", liveNpcs},
+                               {"requester", request->header.playerId}},
+                __FILE__, __LINE__, __FUNCTION__);
             return;
         }
     }
 
+    const uint32_t npcId = nextEntityId++;
+    const glm::vec3 requested{request->px, request->py, request->pz};
+    glm::vec3 resolved = requested;
+    float resolvedYaw = 0.0f;
+    bool validated = false;
+    std::string spawnSource = "client-request-unvalidated";
+    if (world) {
+        const bool finite = std::isfinite(requested.x) &&
+                            std::isfinite(requested.y) &&
+                            std::isfinite(requested.z);
+        glm::vec3 standing;
+        if (finite &&
+            serverValidateAuthoritativeSpawn(*world, requested, standing,
+                                            &resolvedYaw)) {
+            resolved = standing;
+            validated = true;
+            spawnSource = "client-request-validated";
+        } else {
+            glm::vec3 policyPos;
+            float policyYaw = 0.0f;
+            if (serverPickSafeSpawn(world, npcId, policyPos, policyYaw)) {
+                resolved = policyPos;
+                resolvedYaw = policyYaw;
+                validated = true;
+                spawnSource = "server-spawn-policy-fallback";
+            } else {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Errors,
+                    "spawn.server-no-safe-spawn", std::to_string(npcId),
+                    "NPC spawn rejected: requested position invalid and no safe spawn exists",
+                    0,
+                    nlohmann::json{{"npc_id", npcId},
+                                   {"requester", request->header.playerId},
+                                   {"requested", {requested.x, requested.y, requested.z}},
+                                   {"reason", "npc-spawn-no-safe-spawn"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                return;
+            }
+        }
+    }
+
     ServerNpc npc;
-    npc.entityId = nextEntityId++;
+    npc.entityId = npcId;
     npc.name = "NPC " + std::to_string(npc.entityId);
-    npc.pos = {request->px, request->py, request->pz};
+    npc.pos = resolved;
+    npc.yaw = resolvedYaw;
     npc.difficulty = request->difficulty;
     npcs[npc.entityId] = npc;
-    printf("%s [SERVER ENTITY SPAWN] entityId=%u type=NPC ownerClientId=0 position=(%.2f,%.2f,%.2f) difficulty=%.1f\n",
-           serverTimestamp(), npc.entityId, npc.pos.x, npc.pos.y, npc.pos.z, npc.difficulty);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "npc.spawn.requested", std::to_string(npc.entityId),
+        "server accepted NPC spawn request", 0,
+        nlohmann::json{{"npc_id", npc.entityId},
+                       {"requester", request->header.playerId},
+                       {"requested", {requested.x, requested.y, requested.z}},
+                       {"resolved", {resolved.x, resolved.y, resolved.z}},
+                       {"validated", validated},
+                       {"spawn_source", spawnSource},
+                       {"policy", world ? "server-spawn-policy"
+                                        : "client-request-legacy"},
+                       {"reason", "npc_spawn_request"}},
+        __FILE__, __LINE__, __FUNCTION__);
+    printf("%s [SERVER ENTITY SPAWN] entityId=%u type=NPC ownerClientId=0 "
+           "position=(%.2f,%.2f,%.2f) difficulty=%.1f source=%s validated=%d\n",
+           serverTimestamp(), npc.entityId, npc.pos.x, npc.pos.y, npc.pos.z,
+           npc.difficulty, spawnSource.c_str(), validated ? 1 : 0);
+}
+
+void handleSpawnNpcRequest(const char* buffer, int bytes,
+                           std::unordered_map<uint32_t, ServerPlayer>& players,
+                           uint32_t& nextEntityId,
+                           std::unordered_map<uint32_t, ServerNpc>& npcs)
+{
+    handleSpawnNpcRequestResolved(buffer, bytes, players, nextEntityId, npcs,
+                                  nullptr);
 }
 
 void handleTeleportRequest(const char* buffer, int bytes,
@@ -2540,6 +2622,21 @@ void handleJoinRequest(SOCKET sock, const sockaddr_in& from, const char* buffer,
         printf("%s [SERVER REJOIN] id=%u name=\"%s\" addr=%s\n",
                serverTimestamp(), id, p.name.c_str(), addressToString(from).c_str());
         beginAuthoritativeTransform(p, p.pos, p.vel, p.yaw, "rejoin");
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "spawn.server-rejoin-preserved", std::to_string(p.id),
+            "rejoin preserved authoritative position instead of reselecting spawn",
+            tick,
+            nlohmann::json{{"player_id", p.id},
+                           {"position", {p.pos.x, p.pos.y, p.pos.z}},
+                           {"yaw_deg", glm::degrees(p.yaw)},
+                           {"spawn_generation", p.spawnGeneration},
+                           {"source", "rejoin-preserved"},
+                           {"spawn_source", "reconnect-preserved"},
+                           {"policy", "preserve-authoritative-position"},
+                           {"validation", "existing-life-preserved"},
+                           {"reason", "rejoin"}},
+            __FILE__, __LINE__, __FUNCTION__);
         // A repeated initial join can arrive before ClientMapReady. Preserve
         // the current spawn gate so that this new player still follows the
         // map-ready path (including profile roster seeding). A true reconnect
@@ -2752,6 +2849,21 @@ void handleReconnectRequest(SOCKET sock, const sockaddr_in& from, const char* bu
         p.reconnectToken = generateReconnectToken(); // rotate token
         beginAuthoritativeTransform(p, p.pos, p.vel, p.yaw, "reconnect");
         p.awaitingAuthoritativeTransformAck = false;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "spawn.server-reconnect-preserved", std::to_string(p.id),
+            "reconnect preserved authoritative position instead of reselecting spawn",
+            tick,
+            nlohmann::json{{"player_id", p.id},
+                           {"position", {p.pos.x, p.pos.y, p.pos.z}},
+                           {"yaw_deg", glm::degrees(p.yaw)},
+                           {"spawn_generation", p.spawnGeneration},
+                           {"source", "reconnect-preserved"},
+                           {"spawn_source", "reconnect-preserved"},
+                           {"policy", "preserve-authoritative-position"},
+                           {"validation", "existing-life-preserved"},
+                           {"reason", "reconnect"}},
+            __FILE__, __LINE__, __FUNCTION__);
     }
 
     ReconnectAcceptPacket accept{};
@@ -3038,7 +3150,8 @@ ServerPacketProcessResult processServerPacket(
     }
     else if (header->type == PACKET_SPAWN_NPC_REQUEST)
     {
-        handleSpawnNpcRequest(buffer, bytes, players, nextEntityId, npcs);
+        handleSpawnNpcRequestResolved(buffer, bytes, players, nextEntityId,
+                                      npcs, &world);
         result.handled = true;
     }
     else if (header->type == PACKET_TELEPORT_REQUEST)
@@ -3234,6 +3347,27 @@ ServerPacketProcessResult processServerPacket(
                            "readyMap=%s serverMap=%s\n",
                            serverTimestamp(), ready->assignedPlayerId,
                            readyMap.c_str(), serverMap.c_str());
+                }
+                else if (!serverHeadlessWorldCollisionReady(world))
+                {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Network, StructuredLevel::Errors,
+                        "spawn.server-map-not-ready", std::to_string(it->second.id),
+                        "client map ready rejected: server collision world is not ready",
+                        tick,
+                        nlohmann::json{{"player_id", it->second.id},
+                                       {"map", readyMap},
+                                       {"triangles", world.triangles.size()},
+                                       {"connected_flat_ground",
+                                        world.connectedFlatGround},
+                                       {"raw_base_valid", world.rawBaseValid},
+                                       {"spawn_points", world.spawnPoints.size()},
+                                       {"reason", "server-collision-not-ready"}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    printf("%s [SERVER MAP READY REJECT] reason=server-collision-not-ready "
+                           "id=%u map=%s triangles=%zu\n",
+                           serverTimestamp(), it->second.id, readyMap.c_str(),
+                           world.triangles.size());
                 }
                 else if (!it->second.spawned)
                 {

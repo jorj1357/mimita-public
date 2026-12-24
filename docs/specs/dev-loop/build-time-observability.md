@@ -960,3 +960,23 @@ writer cannot block another.
 | 2026-12-08 | Include per-file queue wait and available compiler-profile details beside compile duration for the bounded top five slow TUs in the postmortem | The attempt JSONL already has these typed rows, while the summary kept only compile durations and aggregate queue statistics; the extra view makes the dominant compilation cost directly actionable without rescanning logs | User's active build-observability goal; issue-136d4553ff92 | human |
 | 2026-12-07 | Persist the exact output object path and millisecond UTC/monotonic boundaries for every translation unit; timestamp structured build-log rows | Makes each compiler action and its destination traceable while keeping per-line telemetry cost observable | User clarification in this session; issue-136d4553ff92 | human |
 | 2026-12-08 | Require source/object identity and explicit start/end boundaries on every TU terminal row, including cache skips; label phase wall intervals separately from exclusive attempt accounting and parallel TU work | Prevents missing object destinations and prevents overlapping or nested durations from being mistaken for additive build time | User request; issue-136d4553ff92 | human |
+
+### R-BUILD-LINK-DEADLINE-01 — Bound linker execution
+
+The game DLL worker bounds the linker subprocess tree independently of the
+whole-attempt deadline. The default is 600 seconds, configurable with
+`MIMITA_LINK_TIMEOUT_SECONDS` within 30 to 1800 seconds. On expiry the worker
+terminates its own linker tree, records a link timeout with the configured
+duration and captured output, and fails without publishing the staging DLL.
+A completed link retains its normal result. The whole-attempt deadline still
+applies when it expires first.
+
+Good events include a normal link completion or an explicit link timeout.
+Bad events include an unbounded linker wait or publication after a timeout.
+A timeout establishes elapsed time, and does not establish a deadlock cause.
+
+Decision 2026-12-23, context ctx-04da3e31e768, issue-a1ae485b0002. Attempt
+game-dll-20261223T201749908876Z-109854 reached the 3600-second attempt limit
+after the linker stopped making observable progress. A separate link deadline
+limits wasted time. A phase warning alone cannot establish a stall. Verify
+with a short-lived and a deliberately sleeping subprocess without compiling.

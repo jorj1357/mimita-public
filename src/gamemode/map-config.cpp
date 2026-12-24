@@ -23,6 +23,7 @@
 #include "debug/structured-log.h"
 #include "game/state-bridge-module.h"
 #include "gamemode/gamemode.h"
+#include "map/map-boolean-geometry.h"
 #include "utils/json-comments.h"
 #include "utils/path_utils.h"
 
@@ -188,6 +189,8 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
         });
     }
     root["blocks"] = json::array();
+    root["boolean_parts"] = json::array();
+    bool hasBooleanParts = false;
     for (const auto& block : current.blocks) {
         json b = {
             {"id", block.id}, {"name", block.name}, {"shape", block.shape},
@@ -235,7 +238,31 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             b["radius_top"] = block.radiusTop;
         }
         b["tags"] = block.tags;
-        root["blocks"].push_back(std::move(b));
+        if (block.shape == "boolean")
+        {
+            hasBooleanParts = true;
+            if (!block.booleanData.empty())
+            {
+                json parsed = json::parse(block.booleanData, nullptr, false);
+                b["boolean_data"] = parsed.is_discarded()
+                    ? json(block.booleanData) : std::move(parsed);
+            }
+            root["boolean_parts"].push_back(std::move(b));
+        }
+        else
+        {
+            root["blocks"].push_back(std::move(b));
+        }
+    }
+    if (hasBooleanParts)
+    {
+        root["geometry_format_version"] = 2;
+        root["required_features"] = json::array({"boolean_parts_v1"});
+    }
+    else
+    {
+        root.erase("geometry_format_version");
+        root.erase("required_features");
     }
     root["ropes"] = json::array();
     for (const auto& rope : current.ropes) {
@@ -382,10 +409,27 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"id", group.id}, {"type", group.type}, {"name", group.name},
             {"primary_kind", group.primaryKind},
             {"primary_id", group.primaryId},
+            {"parent_folder_id", group.parentFolderId},
             {"members", members},
         });
     }
     root["generation_zones"] = json::array();
+    root["spawn_manifest"] = {
+        {"complete", current.spawnManifestComplete},
+        {"entries", json::array()},
+    };
+    for (const auto& entry : current.spawnManifest)
+        root["spawn_manifest"]["entries"].push_back({
+            {"id", entry.id},
+            {"source", entry.source},
+            {"source_node_id", entry.sourceNodeId},
+            {"source_node_index", entry.sourceNodeIndex},
+            {"enabled", entry.enabled},
+            {"orphaned", entry.orphaned},
+            {"position", {entry.position.x, entry.position.y, entry.position.z}},
+            {"yaw", entry.yaw},
+            {"tag", entry.tag},
+        });
     for (const auto& zone : current.generationZones) {
         root["generation_zones"].push_back({
             {"id", zone.id}, {"name", zone.name},
@@ -608,7 +652,7 @@ MapConfigRegistry& MapConfigRegistry::instance()
     static MapConfigRegistry* sResident = nullptr;
     if (sResident) return *sResident;
     bool created = false;
-    constexpr std::uint64_t kResidentSchema = 2;
+    constexpr std::uint64_t kResidentSchema = 4;
     void* storage = mimita::game::ensureResidentObject(
         mimita::host::StateObjectId::MapConfigRegistry,
         sizeof(MapConfigRegistry), alignof(MapConfigRegistry), &created);
@@ -713,6 +757,80 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
         MapObjectiveConfig next;
         next.mapId = mapId;
         next.loaded = true;
+        const auto recordRejectedFile = [&]() {
+            // Advance the tracked mtime on a rejected authored file so the
+            // hot-reload poller retries only after the file changes instead of
+            // emitting the same rejection event every frame.
+            if (trackFile && mCurrent.mapId == mapId)
+                mLastWrite = getLastWrite(nextPath);
+        };
+
+        // Reject unsupported authored geometry before touching the active map.
+        // Older readers that do not know this gate are documented as
+        // incompatible with Boolean maps; new builds fail closed here.
+        if (root.contains("geometry_format_version"))
+        {
+            const json& versionValue = root["geometry_format_version"];
+            if (!versionValue.is_number_integer() || versionValue.get<int>() < 0 ||
+                versionValue.get<int>() > 2)
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Errors,
+                    "map.geometry-format.rejected", mapId,
+                    "unsupported authored geometry format version", 0,
+                    nlohmann::json{{"map", mapId}, {"config_path", nextPath},
+                                   {"geometry_format_version",
+                                    versionValue.is_number_integer()
+                                        ? versionValue.get<int>() : -1},
+                                   {"supported_max", 2}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                recordRejectedFile();
+                return false;
+            }
+        }
+        if (root.contains("required_features"))
+        {
+            if (!root["required_features"].is_array())
+            {
+                recordRejectedFile();
+                return false;
+            }
+            for (const auto& feature : root["required_features"])
+            {
+                if (!feature.is_string() ||
+                    feature.get<std::string>() != "boolean_parts_v1")
+                {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Errors,
+                        "map.geometry-format.rejected", mapId,
+                        "unsupported required geometry feature", 0,
+                        nlohmann::json{{"map", mapId}, {"config_path", nextPath},
+                                       {"feature", feature.is_string()
+                                           ? feature.get<std::string>() : std::string{}}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    recordRejectedFile();
+                    return false;
+                }
+            }
+        }
+        if (root.contains("boolean_parts") &&
+            root["boolean_parts"].is_array() &&
+            !root["boolean_parts"].empty())
+        {
+            const int version = root.value("geometry_format_version", 0);
+            if (version < 2)
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Errors,
+                    "map.geometry-format.rejected", mapId,
+                    "boolean geometry requires format version 2", 0,
+                    nlohmann::json{{"map", mapId}, {"config_path", nextPath},
+                                   {"geometry_format_version", version}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                recordRejectedFile();
+                return false;
+            }
+        }
 
         if (root.contains("bomb") && root["bomb"].is_object()) {
             const auto& bomb = root["bomb"];
@@ -816,10 +934,29 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
             }
         }
 
-        if (root.contains("blocks") && root["blocks"].is_array()) {
-            next.blocks.resize(root["blocks"].size());
+        json blockItems = json::array();
+        if (root.contains("blocks") && root["blocks"].is_array())
+        {
+            for (const auto& item : root["blocks"])
+                blockItems.push_back(item);
+        }
+        if (root.contains("boolean_parts") && root["boolean_parts"].is_array())
+        {
+            for (const auto& item : root["boolean_parts"])
+            {
+                if (item.is_object())
+                {
+                    json copy = item;
+                    if (!copy.contains("shape"))
+                        copy["shape"] = "boolean";
+                    blockItems.push_back(std::move(copy));
+                }
+            }
+        }
+        if (!blockItems.empty()) {
+            next.blocks.resize(blockItems.size());
             size_t blockIndex = 0;
-            for (const auto& item : root["blocks"]) {
+            for (const auto& item : blockItems) {
                 if (!item.is_object()) continue;
                 AuthoredBlock& block = next.blocks[blockIndex++];
                 block.id = item.value("id", std::string{});
@@ -910,8 +1047,35 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                     for (const auto& tag : item["tags"])
                         if (tag.is_string()) block.tags.push_back(tag.get<std::string>());
                 }
+                if (item.contains("boolean_data")) {
+                    if (item["boolean_data"].is_string())
+                        block.booleanData = item["boolean_data"].get<std::string>();
+                    else
+                        block.booleanData = item["boolean_data"].dump();
+                }
             }
             next.blocks.resize(blockIndex);
+            for (const AuthoredBlock& block : next.blocks)
+            {
+                if (block.shape != "boolean")
+                    continue;
+                MapBooleanBakedMesh validated;
+                std::string validateError;
+                if (mapBooleanExtractBaked(block, validated, validateError))
+                    continue;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Errors,
+                    "map.geometry-format.rejected", mapId,
+                    "invalid or stale Boolean baked geometry; map load rejected",
+                    0,
+                    nlohmann::json{{"map", mapId}, {"config_path", nextPath},
+                                   {"block_id", block.id},
+                                   {"reason", validateError},
+                                   {"result", "rejected"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                recordRejectedFile();
+                return false;
+            }
         }
         if (root.contains("ropes") && root["ropes"].is_array()) {
             for (const auto& item : root["ropes"]) {
@@ -1151,6 +1315,9 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                     item.value("primaryKind", std::string{}));
                 group.primaryId = item.value("primary_id",
                     item.value("primaryId", std::string{}));
+                group.parentFolderId = item.value("parent_folder_id",
+                    item.value("parentFolderId", item.value("parent",
+                    std::string{})));
                 if (item.contains("members") && item["members"].is_array()) {
                     for (const auto& memberItem : item["members"]) {
                         if (!memberItem.is_object()) continue;
@@ -1161,9 +1328,39 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                             group.members.push_back(std::move(member));
                     }
                 }
-                if (group.members.empty()) continue;
+                // Folders may be empty or hold one member. Models keep their
+                // existing at-least-two-members contract.
+                if (group.members.empty() && group.type != "folder") continue;
                 next.objectGroups.push_back(std::move(group));
             }
+        }
+
+        if (root.contains("spawn_manifest") && root["spawn_manifest"].is_object()) {
+            const auto& manifest = root["spawn_manifest"];
+            next.spawnManifestComplete = manifest.value("complete", false);
+            if (manifest.contains("entries") && manifest["entries"].is_array()) {
+                for (const auto& item : manifest["entries"]) {
+                    if (!item.is_object()) continue;
+                    MapSpawnManifestEntry entry;
+                    entry.id = item.value("id", std::string{});
+                    entry.sourceNodeId = item.value("source_node_id",
+                        item.value("sourceNodeId", std::string{}));
+                    if (entry.id.empty()) entry.id = entry.sourceNodeId;
+                    if (entry.id.empty() && entry.sourceNodeId.empty()) continue;
+                    entry.sourceNodeIndex = item.value("source_node_index",
+                        item.value("sourceNodeIndex", -1));
+                    entry.source = item.value("source", std::string{"map_glb"});
+                    entry.enabled = item.value("enabled", true);
+                    entry.orphaned = item.value("orphaned", false);
+                    entry.position = readMapVec(item.value("position",
+                        json::array({0.0f, 0.0f, 0.0f})), entry.position);
+                    entry.yaw = item.value("yaw", 0.0f);
+                    entry.tag = item.value("tag", std::string{});
+                    next.spawnManifest.push_back(std::move(entry));
+                }
+            }
+            if (next.spawnManifest.empty())
+                next.spawnManifestComplete = false;
         }
 
         if (root.contains("generation_zones") && root["generation_zones"].is_array()) {
@@ -1693,18 +1890,29 @@ MapObjectGroup* MapConfigRegistry::findObjectGroupMutable(const std::string& id)
 std::string MapConfigRegistry::createObjectGroup(
     const std::string& type, const std::vector<MapGroupMember>& members,
     const std::string& primaryKind, const std::string& primaryId,
-    const std::string& name)
+    const std::string& name, const std::string& parentFolderId)
 {
-    if (members.size() < 2) return {};
     const std::string normalizedType = type == "folder" ? "folder" : "model";
+    // Folders support empty and single-member organizations. Models still
+    // require at least two members.
+    if (normalizedType != "folder" && members.size() < 2) return {};
+    if (!parentFolderId.empty()) {
+        const MapObjectGroup* parent = findObjectGroup(parentFolderId);
+        if (!parent || parent->type != "folder") return {};
+    }
     const std::string id = uniqueId(normalizedType);
     if (id.empty() || findObjectGroup(id)) return {};
     MapObjectGroup group;
     group.id = id;
     group.type = normalizedType;
     group.name = name.empty() ? (normalizedType == "folder" ? "Folder" : "Model") : name;
-    group.primaryKind = primaryKind.empty() ? members.front().kind : primaryKind;
-    group.primaryId = primaryId.empty() ? members.front().id : primaryId;
+    group.primaryKind = primaryKind.empty()
+        ? (members.empty() ? std::string{} : members.front().kind)
+        : primaryKind;
+    group.primaryId = primaryId.empty()
+        ? (members.empty() ? std::string{} : members.front().id)
+        : primaryId;
+    group.parentFolderId = parentFolderId;
     group.members = members;
     mCurrent.objectGroups.push_back(group);
     markChanged();
@@ -1744,14 +1952,22 @@ void MapConfigRegistry::pruneObjectGroupMembers(const std::string& kind,
                 return member.kind == kind && member.id == id;
             }), it->members.end());
         if (it->members.size() != before) changed = true;
-        if (it->members.size() < 2) {
+        const bool isFolder = it->type == "folder";
+        if (!isFolder && it->members.size() < 2) {
             it = mCurrent.objectGroups.erase(it);
             changed = true;
             continue;
         }
-        if (it->primaryKind == kind && it->primaryId == id) {
+        if (!it->members.empty() &&
+            (it->primaryKind == kind && it->primaryId == id ||
+             it->primaryKind.empty())) {
             it->primaryKind = it->members.front().kind;
             it->primaryId = it->members.front().id;
+            changed = true;
+        } else if (it->members.empty() &&
+                   (!it->primaryKind.empty() || !it->primaryId.empty())) {
+            it->primaryKind.clear();
+            it->primaryId.clear();
             changed = true;
         }
         ++it;
@@ -2075,6 +2291,30 @@ MapGLBObjectOverride* MapConfigRegistry::findGLBObjectOverrideMutable(
 {
     for (auto& object : mCurrent.glbObjects)
         if (object.id == id) return &object;
+    return nullptr;
+}
+
+const MapSpawnManifestEntry* MapConfigRegistry::findSpawnManifestEntry(
+    const std::string& sourceNodeId, const std::string& id) const
+{
+    for (const auto& entry : mCurrent.spawnManifest) {
+        if (!sourceNodeId.empty() && entry.sourceNodeId == sourceNodeId)
+            return &entry;
+        if (!id.empty() && entry.id == id)
+            return &entry;
+    }
+    return nullptr;
+}
+
+MapSpawnManifestEntry* MapConfigRegistry::findSpawnManifestEntryMutable(
+    const std::string& sourceNodeId, const std::string& id)
+{
+    for (auto& entry : mCurrent.spawnManifest) {
+        if (!sourceNodeId.empty() && entry.sourceNodeId == sourceNodeId)
+            return &entry;
+        if (!id.empty() && entry.id == id)
+            return &entry;
+    }
     return nullptr;
 }
 

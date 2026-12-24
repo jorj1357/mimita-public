@@ -285,7 +285,7 @@ void registerMapEditorCommands()
     auto& terminal = Terminal::instance();
     terminal.registerCommand({
         "mapeditor", "Enter/leave the freecam map editor or run an editor action",
-        "mapeditor [0|1|status|save|reload|freeze <0|1>|rebuild_collision|autosave|focus|add <entity <type>|block|vehicle [template]|bombsite|goal [team] [id]|route|cart|chunk <geometry>|zone <seed>> [id]|chunk_connector <chunkId> <connectorId> <side> <orientation> [tags...]|spawn_vehicle [id]|vehicle_wheel <index> <hub x y z|radius|width> [values]|goal_field <id> <team|enabled|center|halfExtents|facing|yaw|id> <value...>|route_checkpoint <0|1>|route_final <0|1>|route_enabled <0|1>|route_radius <m>|route_bonus <sec>|route_wait <ticks>|route_move <up|down>|route_validate|cart_origin_to_route_start|route_start_to_cart_origin|nudge <dx> <dy> <dz>|set_position <x> <y> <z>|set_radius <m>|select <id>|select_kind <entity|block|vehicle|bombsite|goal|route|cart|glb|all>|select_route|selectall|copy|paste|cut|duplicate|delete|undo|redo|glbdump|chunk_field <id> <field> <value>|zone_field <id> <field> <value>|env|env_set <field> <value...>|env_panel <0|1>|help]",
+        "mapeditor [0|1|status|save|reload|freeze <0|1>|rebuild_collision|autosave|focus|add <entity <type>|block|vehicle [template]|bombsite|goal [team] [id]|route|cart|chunk <geometry>|zone <seed>> [id]|chunk_connector <chunkId> <connectorId> <side> <orientation> [tags...]|spawn_vehicle [id]|vehicle_wheel <index> <hub x y z|radius|width> [values]|goal_field <id> <team|enabled|center|halfExtents|facing|yaw|id> <value...>|route_checkpoint <0|1>|route_final <0|1>|route_enabled <0|1>|route_radius <m>|route_bonus <sec>|route_wait <ticks>|route_move <up|down>|route_validate|cart_origin_to_route_start|route_start_to_cart_origin|nudge <dx> <dy> <dz>|set_position <x> <y> <z>|set_radius <m>|select <path|id>|inspect <path|id>|path <path|id>|copy_path <path|id>|folder [name] [parent]|folder_move <id> <parent|root>|object_move_to_folder <path|id> <folder|root>|folder_delete <id>|select_kind <entity|block|vehicle|bombsite|goal|route|cart|glb|folder|spawnpoint|all>|boolean <subtract|union> <baseId> <operandId>|boolean_apply|boolean_cancel|select_route|selectall|copy|paste|cut|duplicate|delete|undo|redo|glbdump|chunk_field <id> <field> <value>|zone_field <id> <field> <value>|env|env_set <field> <value...>|env_panel <0|1>|help]",
         [](const std::vector<std::string>& args) {
             MapEditor& editor = MapEditor::instance();
             if (args.empty()) {
@@ -532,6 +532,44 @@ void registerMapEditorCommands()
                 }
                 return;
             }
+            if (command == "boolean") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (args.size() < 4) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] boolean <subtract|union> <baseId> <operandId>");
+                    return;
+                }
+                std::string error;
+                if (editor.booleanPreview(args[1], args[2], args[3], error))
+                    Terminal::instance().addLog("[MAPEDIT] boolean preview " +
+                                                args[1] + " " + args[2] +
+                                                " " + args[3]);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] boolean rejected: " +
+                                                error);
+                return;
+            }
+            if (command == "boolean_apply") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                std::string appliedId;
+                std::string error;
+                if (editor.booleanApply(appliedId, error))
+                    Terminal::instance().addLog("[MAPEDIT] boolean applied " +
+                                                appliedId);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] boolean apply rejected: " +
+                                                error);
+                return;
+            }
+            if (command == "boolean_cancel") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                if (editor.booleanCancel())
+                    Terminal::instance().addLog("[MAPEDIT] boolean cancelled");
+                else
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] no boolean preview to cancel");
+                return;
+            }
             if (command == "block_shape") {
                 if (!editor.active() && !editor.setActive(true)) return;
                 if (args.size() < 2) {
@@ -722,11 +760,22 @@ void registerMapEditorCommands()
                 command == "set_scale" || command == "set_size" ||
                 command == "resize" || command == "set_radius" ||
                 command == "site_radius" || command == "rename" ||
-                command == "glbdump";
+                command == "glbdump" ||
+                command == "inspect" || command == "object_info" ||
+                command == "path" || command == "object_path" ||
+                command == "copy_path" || command == "folder" ||
+                command == "folder_create" || command == "add_folder" ||
+                command == "folder_move" || command == "reparent_folder" ||
+                command == "object_move_to_folder" || command == "move_to_folder" ||
+                command == "folder_delete" || command == "delete_folder" ||
+                command == "rename_object";
             if (moduleCommand) {
                 const bool needsActive =
                     command != "save" && command != "reload" &&
-                    command != "autosave" && command != "rebuild_collision";
+                    command != "autosave" && command != "rebuild_collision" &&
+                    command != "inspect" && command != "object_info" &&
+                    command != "path" && command != "object_path" &&
+                    command != "copy_path";
                 if (needsActive && !editor.active() && !editor.setActive(true))
                     return;
                 std::string moduleArgs;
@@ -751,10 +800,152 @@ void registerMapEditorCommands()
                 if (moduleHandled)
                     return;
             }
+            if (command == "inspect" || command == "object_info") {
+                std::string target = args.size() >= 2 ? args[1] : std::string();
+                if (target.empty()) {
+                    if (!editor.active() && !editor.setActive(true)) return;
+                    if (editor.selectionCount() == 0) {
+                        Terminal::instance().addLog("[MAPEDIT] inspect <path|id> (or select an object)");
+                        return;
+                    }
+                    // Reuse the canonical resolver through the selected path.
+                    target = editor.objectPath(editor.selection().front());
+                }
+                std::string report;
+                (void)editor.inspectObject(target, report);
+                Terminal::instance().addLog("[MAPEDIT] " + report);
+                return;
+            }
+            if (command == "object_path" || command == "path") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] path <path|id> | copy_path <path|id>");
+                    return;
+                }
+                EditorObjectRef ref;
+                std::string error;
+                if (!editor.resolveObjectPath(args[1], ref, error)) {
+                    Terminal::instance().addLog("[MAPEDIT] path rejected: " + error);
+                    return;
+                }
+                Terminal::instance().addLog("[MAPEDIT] " + editor.objectPath(ref));
+                return;
+            }
+            if (command == "rename_object") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog("[MAPEDIT] rename_object <path|id> <name>");
+                    return;
+                }
+                std::string error;
+                if (!editor.renameObject(args[1], args[2], error))
+                    Terminal::instance().addLog("[MAPEDIT] rename rejected: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] renamed " + args[1]);
+                return;
+            }
+            if (command == "copy_path") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] copy_path <path|id>");
+                    return;
+                }
+                EditorObjectRef ref;
+                std::string error;
+                if (!editor.resolveObjectPath(args[1], ref, error)) {
+                    Terminal::instance().addLog("[MAPEDIT] copy_path rejected: " + error);
+                    return;
+                }
+                editor.copyObjectPath(ref);
+                return;
+            }
+            if (command == "folder" || command == "folder_create" ||
+                command == "add_folder") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                const std::string name = args.size() >= 2 ? args[1] : "Folder";
+                std::string parentFolder;
+                if (args.size() >= 3 && args[2] != "root" && args[2] != "world") {
+                    EditorObjectRef parent;
+                    std::string parentError;
+                    if (!editor.resolveObjectPath(args[2], parent, parentError) ||
+                        parent.kind != EditorObjectKind::Folder) {
+                        Terminal::instance().addLog("[MAPEDIT] folder parent rejected: " +
+                            (parentError.empty() ? std::string("parent_not_folder") : parentError));
+                        return;
+                    }
+                    parentFolder = parent.id;
+                }
+                std::string error;
+                const std::string folderId = editor.createFolder(name, parentFolder, &error);
+                if (folderId.empty())
+                    Terminal::instance().addLog("[MAPEDIT] folder failed: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] folder " + folderId +
+                        " path=" + editor.objectPath({EditorObjectKind::Folder, folderId}));
+                return;
+            }
+            if (command == "folder_move" || command == "reparent_folder") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog("[MAPEDIT] folder_move <folderId> <parentFolderId|root>");
+                    return;
+                }
+                std::string parentId;
+                if (args[2] != "root" && args[2] != "world") {
+                    EditorObjectRef parent;
+                    std::string parentError;
+                    if (!editor.resolveObjectPath(args[2], parent, parentError) ||
+                        parent.kind != EditorObjectKind::Folder) {
+                        Terminal::instance().addLog("[MAPEDIT] folder move rejected: " +
+                            (parentError.empty() ? std::string("parent_not_folder") : parentError));
+                        return;
+                    }
+                    parentId = parent.id;
+                }
+                std::string error;
+                if (!editor.moveFolder(args[1], parentId, error))
+                    Terminal::instance().addLog("[MAPEDIT] folder move rejected: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] folder moved " + args[1]);
+                return;
+            }
+            if (command == "object_move_to_folder" || command == "move_to_folder") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog("[MAPEDIT] object_move_to_folder <path|id> <folderId|root>");
+                    return;
+                }
+                std::string folderId;
+                if (args[2] != "root" && args[2] != "world") {
+                    EditorObjectRef folderRef;
+                    std::string folderError;
+                    if (!editor.resolveObjectPath(args[2], folderRef, folderError) ||
+                        folderRef.kind != EditorObjectKind::Folder) {
+                        Terminal::instance().addLog("[MAPEDIT] folder target rejected: " +
+                            (folderError.empty() ? std::string("target_not_folder") : folderError));
+                        return;
+                    }
+                    folderId = folderRef.id;
+                }
+                std::string error;
+                if (!editor.moveObjectToFolder(args[1], folderId, error))
+                    Terminal::instance().addLog("[MAPEDIT] folder move rejected: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] moved " + args[1] + " to " +
+                        (folderId.empty() ? std::string("root") : folderId));
+                return;
+            }
+            if (command == "folder_delete" || command == "delete_folder") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] folder_delete <folderId>");
+                    return;
+                }
+                std::string error;
+                if (!editor.deleteFolder(args[1], error))
+                    Terminal::instance().addLog("[MAPEDIT] folder delete rejected: " + error);
+                else
+                    Terminal::instance().addLog("[MAPEDIT] folder deleted " + args[1]);
+                return;
+            }
             if (command == "select") {
                 if (!editor.active() && !editor.setActive(true)) return;
                 if (args.size() < 2) {
-                    Terminal::instance().addLog("[MAPEDIT] select <id>");
+                    Terminal::instance().addLog("[MAPEDIT] select <path|id>");
                     return;
                 }
                 editor.selectObject(args[1]);
@@ -932,6 +1123,20 @@ void registerMapEditorCommands()
                     editor.setSelectedChunkPartMaterial(args[1]);
                 else
                     editor.setSelectedEnabled(args[1] == "1");
+                return;
+            }
+            if (command == "selection_uv") {
+                if (args.size() != 3) {
+                    Terminal::instance().addLog("[MAPEDIT] selection_uv <u> <v>");
+                    return;
+                }
+                if (!editor.active() && !editor.setActive(true)) return;
+                try {
+                    editor.setSelectedChunkPartUvScale(std::stof(args[1]),
+                                                      std::stof(args[2]));
+                } catch (const std::exception&) {
+                    Terminal::instance().addLog("[MAPEDIT] invalid uv scale");
+                }
                 return;
             }
             if (command == "chunk_part_material" ||
@@ -1555,6 +1760,27 @@ void registerMapEditorCommands()
                     if (!ModuleHost::instance().mapEditorAddConnector(
                             args.size() > 2 ? args[2].c_str() : "east"))
                         editor.addConnector(args.size() > 2 ? args[2] : "east");
+                } else if (kind == "folder") {
+                    const std::string folderName = args.size() > 2 ? args[2] : "Folder";
+                    std::string parentFolder;
+                    if (args.size() > 3 && args[3] != "root" && args[3] != "world") {
+                        EditorObjectRef parent;
+                        std::string parentError;
+                        if (!editor.resolveObjectPath(args[3], parent, parentError) ||
+                            parent.kind != EditorObjectKind::Folder) {
+                            Terminal::instance().addLog("[MAPEDIT] folder parent rejected: " +
+                                (parentError.empty() ? std::string("parent_not_folder") : parentError));
+                            return;
+                        }
+                        parentFolder = parent.id;
+                    }
+                    std::string error;
+                    const std::string created =
+                        editor.createFolder(folderName, parentFolder, &error);
+                    Terminal::instance().addLog(created.empty()
+                        ? "[MAPEDIT] folder failed: " + error
+                        : "[MAPEDIT] folder " + created + " path=" +
+                          editor.objectPath({EditorObjectKind::Folder, created}));
                 } else if (kind == "chunk_spawn" || kind == "spawn") {
                     editor.addChunkSpawn(args.size() > 2 ? args[2] : "any");
                 } else if (kind == "zone") {
@@ -2451,6 +2677,9 @@ void registerMapEditorCommands()
                 Terminal::instance().addLog("[MAPEDIT] mapeditor set_position <x> <y> <z> | set_size <x> <y> <z> | nudge <dx> <dy> <dz>");
                 Terminal::instance().addLog("[MAPEDIT] add chunk [id] | add chunk_part [box|wall|floor] | add connector [side] | preview_connections");
                 Terminal::instance().addLog("[MAPEDIT] chunks: chunk_preview <chunk> | chunk_part_material <chunk/part> <material> | chunk_part_uv <chunk/part> <u> <v>");
+                Terminal::instance().addLog("[MAPEDIT] selection_material <material> | selection_uv <u> <v>");
+                Terminal::instance().addLog("[MAPEDIT] paths: inspect <path|id> | path <path|id> | copy_path <path|id>");
+                Terminal::instance().addLog("[MAPEDIT] folders: folder [name] [parent] | folder_move <id> <parent|root> | object_move_to_folder <path|id> <folder|root> | folder_delete <id>");
                 Terminal::instance().addLog("[MAPEDIT] chunks: chunk_connector_field <chunk/connector> <side|role|orientation|tag> <value>");
                 Terminal::instance().addLog("[MAPEDIT] properties: click an outliner row; edit X/Y/Z fields, Enter applies");
                 return;
