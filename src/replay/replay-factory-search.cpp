@@ -11,7 +11,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include "combat/weapon-types.h"
 #include "gui/ui-system.h"
 
 using json = nlohmann::json;

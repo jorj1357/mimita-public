@@ -18,7 +18,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKETS_H = Path("src/network/packets.h")
+PACKETS_H = Path("src/network/schema/packet-ids.h")
 REPORT_MD = Path("docs/handoffs/cpp-packet-catalog-20261112.md")
 REPORT_CSV = Path("docs/handoffs/cpp-packet-catalog-20261112.csv")
 
@@ -52,31 +52,36 @@ def parse_packets() -> tuple[dict[str, int], dict[str, dict], list[dict]]:
             if match:
                 packet_ids[match.group(1)] = int(match.group(2))
 
+    schema_files = sorted((ROOT / "src" / "network" / "schema").glob("packet-*.h"))
     structs: dict[str, dict] = {}
-    current = None
-    start = 0
-    fields = 0
-    for index, line in enumerate(lines, start=1):
-        match = STRUCT_RE.match(line)
-        if match and current is None:
-            current = match.group(1)
-            start = index
-            fields = 0
-            continue
-        if current is not None:
-            if line.strip().startswith("};"):
-                structs[current] = {"line": start, "fields": fields}
-                current = None
-                continue
-            if ";" in line and not line.strip().startswith("//"):
-                fields += 1
-
     constants: list[dict] = []
-    for index, line in enumerate(lines, start=1):
-        match = CONST_RE.match(line)
-        if match:
-            constants.append({"line": index, "type": match.group(1).strip(),
-                              "name": match.group(2), "text": line.strip()[:140]})
+    for schema in schema_files:
+        if schema == ROOT / PACKETS_H:
+            continue
+        schema_lines = schema.read_text(encoding="utf-8", errors="replace").splitlines()
+        current = None
+        start = 0
+        fields = 0
+        rel = schema.relative_to(ROOT).as_posix()
+        for index, line in enumerate(schema_lines, start=1):
+            match = STRUCT_RE.match(line)
+            if match and current is None:
+                current = match.group(1)
+                start = index
+                fields = 0
+                continue
+            if current is not None:
+                if line.strip().startswith("};"):
+                    structs[current] = {"line": start, "fields": fields, "path": rel}
+                    current = None
+                    continue
+                if ";" in line and not line.strip().startswith("//"):
+                    fields += 1
+        for index, line in enumerate(schema_lines, start=1):
+            match = CONST_RE.match(line)
+            if match:
+                constants.append({"line": index, "type": match.group(1).strip(),
+                                  "name": match.group(2), "text": line.strip()[:140]})
     return packet_ids, structs, constants
 
 

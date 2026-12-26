@@ -4,6 +4,9 @@
 
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-header.h"
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-combat.h"
+#include "network/schema/packet-player.h"
 
 namespace MimitaNet {
 

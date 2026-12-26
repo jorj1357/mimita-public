@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "bomb_sites": [],
+  "bomb": {
+    "plant_seconds": 3.0,
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0
+  },
+  "entities": [
+    {
+      "id": "spawn_player",
+      "name": "Aim Trainer Spawn",
+      "type": "spawnpoint",
+      "position": [
+        0,
+        0,
+        2
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "yaw": 0,
+      "radius": 1,
+      "enabled": true,
+      "visible": true,
+      "tag": "player_spawn"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "floor_main",
+      "name": "Matte Black Floor",
+      "shape": "box",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "size": [
+        2048,
+        2048,
+        0.5
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/aimtrainer_black.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.018,
+        0.018,
+        0.022,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    }
+  ],
+  "environment": {
+    "present": true,
+    "daynight_enabled": false,
+    "ambient_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ambient_intensity": 1.25,
+    "fog_enabled": true,
+    "fog_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "fog_start_m": 25.0,
+    "fog_end_m": 80.0,
+    "fog_density": 0.015,
+    "fog_density_mode": false,
+    "rain_enabled": false,
+    "skybox_enabled": false,
+    "skybox_folder": "blue",
+    "start_hour": 12.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "night_intensity": 0.5
+  }
+}

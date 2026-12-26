@@ -1,11 +1,13 @@
 // Actor adapters for the shared physical-contact weapon owner. Equipped clip
 // profiles provide a fixed-tick pose; rendering and contact share attachment
 // geometry, and every actor pair submits the same typed damage request.
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
 #include "network/server.h"
 #include "network/server-contact.h"
 #include "network/server-gamemode.h"
 #include "network/network-weapons.h"
-#include "network/packets.h"
 #include "gamemode/map-config.h"
 #include "npc/npc-template-runtime.h"
 #include "config/collision-config.h"

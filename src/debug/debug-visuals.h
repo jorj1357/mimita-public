@@ -20,13 +20,14 @@
 #define GLFW_INCLUDE_NONE
 #endif
 #include <GLFW/glfw3.h>
-#include "physics/physics-types.h"
 
 // forward declatrions so we can use them elsewhere i think idk 
 // jan 30 2026 
 class Player;
 class Camera;
 class World;   // forward declare
+struct CollisionTriangle;
+struct Capsule;
 
 extern bool gDebugVisEnabled;
 

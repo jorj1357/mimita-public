@@ -1,5 +1,6 @@
+#include "entities/player-animation-types.h"
+#include "config.h"
 #include "devtools/terminal.h"
-#include "debug/debug-log.h"
 #include "debug/config-npc.h"
 #include "devtools/dev-config.h"
 #include "entities/player.h"

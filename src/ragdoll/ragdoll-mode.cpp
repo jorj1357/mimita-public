@@ -1,3 +1,6 @@
+#include "entities/actor-body.h"
+#include "physics/physics-body-types.h"
+#include "physics/collision-primitives.h"
 #include "ragdoll/ragdoll-mode.h"
 #include "ragdoll/ragdoll-mode-config.h"
 
@@ -24,7 +27,6 @@
 #include "npc/npc.h"
 #include "render/render-player.h"
 #include "input/input-state.h"
-#include "physics/physics-types.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/ray-utils.h"
@@ -254,6 +256,7 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
                                              glm::vec3(0.0f, 0.0f, 1.0f));
 
     nlohmann::json parts = nlohmann::json::array();
+    nlohmann::json presentationParts = nlohmann::json::array();
     for (const auto& part : body.parts) {
         if (part.nodeIndex < 0 ||
             part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
@@ -348,6 +351,21 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
                 : 0.0f}
         };
         parts.push_back(std::move(partFields));
+        if (part.name == "head" || part.name == "leftArm" ||
+            part.name == "rightArm") {
+            presentationParts.push_back({
+                {"part", part.name},
+                {"independent", part.presentationIndependent},
+                {"weight", part.presentationWeight},
+                {"requested_quaternion_wxyz",
+                    quatJson(part.aimTargetOrientation)},
+                {"applied_quaternion_wxyz", quatJson(finalBodyOrientation)},
+                {"angular_error_deg", quatAngleDegrees(targetVsFinal)},
+                {"node_pivot_error_m", glm::length(
+                    glm::vec3(node.worldTransform[3]) -
+                    visualPartOrigin(part, part.body.position,
+                                     part.body.orientation))}});
+        }
     }
 
     const glm::vec3 weaponBarrelVector = glm::vec3(
@@ -405,6 +423,24 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
         "AIMBODY_LIVE_SAMPLE", "AIMBODY_" + avatarIdentity,
         "Sampling camera, procedural target, physics, and final hybrid pose",
         (uint32_t)player.movementSimulationTick, fields,
+        __FILE__, __LINE__, __FUNCTION__);
+
+    // R-ARM-AIM-02: compact bounded evidence for the physical/hybrid applied
+    // presentation pose. Kept separate so AIMBODY_LIVE_SAMPLE stays within the
+    // journal record limit.
+    logger.writeEvent(StructuredCategory::Avatar, StructuredLevel::Important,
+        "anim.presentation.physical", player.username,
+        "physical/hybrid camera-follow presentation sample",
+        (uint32_t)player.movementSimulationTick,
+        {{"actor", player.username}, {"avatar", avatarIdentity},
+         {"mode", aimConfig.mode()}, {"arms_mode", aimConfig.armsMode()},
+         {"active_animation_state", player.currentAnimName},
+         {"presentation_enabled", aimConfig.presentationEnabled()},
+         {"camera_forward", vec3Json(cameraForward)},
+         {"camera_look_pitch_deg", lookPitchDegrees},
+         {"camera_look_yaw_deg", lookYawDegrees},
+         {"root_yaw_deg", player.yaw},
+         {"parts", std::move(presentationParts)}},
         __FILE__, __LINE__, __FUNCTION__);
 }
 
@@ -1217,6 +1253,7 @@ void RagdollModeSystem::applyLeftArmPointMotor(RagdollBody& b,
 // physics overwrites the skeleton. Hybrid springs pull the body toward it.
 void RagdollModeSystem::captureAimTargets(const Player& player, RagdollBody& b)
 {
+    const AimBodyConfig& aimConfig = AimBodyConfig::instance();
     for (auto& part : b.parts) {
         if (part.nodeIndex < 0
             || part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
@@ -1226,6 +1263,15 @@ void RagdollModeSystem::captureAimTargets(const Player& player, RagdollBody& b)
         glm::mat4 bodyWorld = nodeWorld * glm::inverse(part.meshLocal);
         part.aimTargetPosition = glm::vec3(bodyWorld[3]);
         part.aimTargetOrientation = glm::normalize(glm::quat_cast(glm::mat3(bodyWorld)));
+        const LimbPresentation* rule =
+            aimConfig.presentationEnabled() ? aimConfig.presentation(part.name)
+                                            : nullptr;
+        part.presentationIndependent = rule &&
+            (part.name == "leftArm" || part.name == "rightArm" ||
+             part.name == "head") &&
+            rule->locomotionWeight > 0.001f;
+        part.presentationWeight = rule
+            ? glm::clamp(rule->locomotionWeight, 0.0f, 1.0f) : 0.0f;
     }
 }
 
@@ -1316,6 +1362,19 @@ void RagdollModeSystem::stabilizeHybridArms(RagdollBody& b,
                 aimConfig.normalMovementArmAimResponseMultiplier();
             alpha = glm::clamp(
                 1.0f - std::exp(-aimRate * dt), 0.0f, 1.0f);
+        } else if (part.presentationIndependent) {
+            // R-ARM-AIM-02: the presentation target is authoritative. Do not
+            // re-center it on the torso-relative walk pose, which would
+            // reintroduce the clip's downward arm stance.
+            target = part.aimTargetOrientation;
+            const LimbPresentation* rule =
+                aimConfig.presentation(part.name);
+            const float response = rule && rule->blendSeconds > 0.0001f
+                ? glm::clamp(rule->blendSeconds, 0.02f, 0.5f)
+                : 0.15f;
+            alpha = glm::clamp(
+                1.0f - std::exp(-std::max(0.0f, dt) / response),
+                0.0f, 1.0f);
         } else if (armsDefaultMode || cameraFollow > 1.0f) {
             const float defaultBlend =
                 armsDefaultMode ? 1.0f : glm::clamp(
@@ -1368,6 +1427,40 @@ void RagdollModeSystem::stabilizeHybridArms(RagdollBody& b,
 // Keep each limb inside its configured range of motion so the body cannot fold
 // or throw limbs far from their attachments. The torso is clamped relative to
 // the movement yaw frame; child limbs are clamped by swing magnitude.
+// R-ARM-AIM-02: final post-physics presentation correction. Physical/hybrid
+// bodies keep collisions and joints, then arms/head settle smoothly onto the
+// composed camera-follow target. The visual pivot is held fixed while the
+// orientation changes so the shoulder/neck socket stays attached.
+void RagdollModeSystem::stabilizeIndependentPresentation(RagdollBody& b,
+                                                         const Player& player,
+                                                         float dt)
+{
+    (void)player;
+    const AimBodyConfig& aimConfig = AimBodyConfig::instance();
+    if (!aimConfig.presentationEnabled()) return;
+    for (auto& part : b.parts) {
+        if (!part.presentationIndependent) continue;
+        if (part.name == "rightArm" && b.rightArmPointingBlend > 1e-3f)
+            continue;
+        const LimbPresentation* rule = aimConfig.presentation(part.name);
+        if (!rule || rule->locomotionWeight <= 0.001f) continue;
+        const glm::quat target = glm::normalize(part.aimTargetOrientation);
+        const float response = rule->blendSeconds > 0.0001f
+            ? glm::clamp(rule->blendSeconds, 0.02f, 0.5f) : 0.15f;
+        const float alpha = glm::clamp(
+            1.0f - std::exp(-std::max(0.0f, dt) / response), 0.0f, 1.0f);
+        if (alpha <= 1e-4f) continue;
+        const glm::vec3 originBefore = visualPartOrigin(
+            part, part.body.position, part.body.orientation);
+        const glm::quat newOrientation = glm::normalize(glm::slerp(
+            part.body.orientation, target, alpha));
+        part.body.position += originBefore - visualPartOrigin(
+            part, part.body.position, newOrientation);
+        part.body.orientation = newOrientation;
+        part.body.angularVelocity *= (1.0f - alpha);
+    }
+}
+
 void RagdollModeSystem::clampAimRanges(const Player& player, RagdollBody& b, float beta)
 {
     const auto& pc = RagdollModeConfig::instance().data().physicalAim;
@@ -1393,6 +1486,10 @@ void RagdollModeSystem::clampAimRanges(const Player& player, RagdollBody& b, flo
     for (int pi = 0; pi < (int)b.parts.size(); ++pi) {
         RagdollModePart& part = b.parts[pi];
         if (pi == b.rightArmIndex && b.rightArmPointingBlend > 1e-3f) continue;
+        // R-ARM-AIM-02: an independent head presentation target is already
+        // limited by its configured look limits; do not clamp it back to the
+        // downward walk torso pose.
+        if (part.presentationIndependent && part.name == "head") continue;
         if (part.parentIndex < 0 || part.parentIndex >= (int)b.parts.size()) continue;
 
         float maxDeg = pc.headMaxSwingDeg;
@@ -1527,6 +1624,35 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
                 glm::inverse(parentWorld) * preservedLegs[i].world;
             nodes[nodeIndex].localTransform = local;
         }
+    }
+
+    // R-ARM-AIM-02: make the independent presentation part's visible node
+    // orientation equal its physics body orientation after the skeleton parent
+    // frame is resolved. This removes the parent-frame residual that otherwise
+    // left the arm/head visibly offset from the requested camera-follow target,
+    // while keeping the shoulder/neck pivot at its physics visual origin.
+    const AimBodyConfig& aimConfig = AimBodyConfig::instance();
+    if (aimConfig.presentationEnabled()) {
+        player.updateModelWorldTransforms();
+        auto& nodes = player.perfectPoseSkeleton.nodes;
+        for (const RagdollModePart& part : b.parts) {
+            if (!part.presentationIndependent) continue;
+            if (part.nodeIndex < 0 || part.nodeIndex >= (int)nodes.size())
+                continue;
+            const int parent = nodes[part.nodeIndex].parent;
+            const glm::mat4 parentWorld =
+                (parent >= 0 && parent < (int)nodes.size())
+                    ? nodes[parent].worldTransform : rootWorld;
+            glm::mat4 meshLinear = part.meshLocal;
+            meshLinear[3] = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+            const glm::mat4 desiredWorld =
+                glm::translate(glm::mat4(1.0f), visualPartOrigin(
+                    part, part.body.position, part.body.orientation)) *
+                glm::mat4_cast(part.body.orientation) * meshLinear;
+            nodes[part.nodeIndex].localTransform =
+                glm::inverse(parentWorld) * desiredWorld;
+        }
+        player.updateModelWorldTransforms();
     }
 }
 
@@ -1720,7 +1846,9 @@ void RagdollModeSystem::stepAimBody(float dt, const World& world, Player& player
     // the physical writeback owns the final body-part frame below.
     const size_t nodeCount = std::min(player.perfectPoseSkeleton.nodes.size(),
                                       player.perfectPoseSkeleton.restLocalTransforms.size());
-    if (hybrid) {
+    const bool presentationActive = aimConfig.presentationEnabled() &&
+                                    !aimConfig.presentations().empty();
+    if (hybrid || presentationActive) {
         for (int anc : b.rootAncestorNodes) {
             if (anc >= 0 && anc < (int)nodeCount)
                 player.perfectPoseSkeleton.nodes[anc].localTransform =
@@ -1728,6 +1856,43 @@ void RagdollModeSystem::stepAimBody(float dt, const World& world, Player& player
         }
         player.updateModelWorldTransforms();
         captureAimTargets(player, b);
+        if (presentationActive) {
+            // R-ARM-AIM-02: for an independent presentation part the physical
+            // target is the camera look direction composed from the configured
+            // pitch/yaw weights, not the clip-relative correction. This keeps
+            // the walking clip from pulling the visible arm/head back down.
+            const float camPitchDeg = glm::degrees(std::asin(glm::clamp(
+                rawForward.z, -1.0f, 1.0f)));
+            const glm::vec2 flatForward(rawForward.x, rawForward.y);
+            const float camYawDeg = glm::length(flatForward) > 1e-5f
+                ? glm::degrees(std::atan2(flatForward.y, flatForward.x))
+                : player.yaw;
+            const float yawRelDeg = std::fmod(
+                camYawDeg - player.yaw + 540.0f, 360.0f) - 180.0f;
+            for (RagdollModePart& part : b.parts) {
+                if (!part.presentationIndependent) continue;
+                const LimbPresentation* rule =
+                    aimConfig.presentation(part.name);
+                if (!rule) continue;
+                const float targetYaw = player.yaw + glm::clamp(
+                    yawRelDeg * rule->yawWeight,
+                    -rule->yawLimitDeg, rule->yawLimitDeg);
+                const float targetPitch = glm::clamp(
+                    camPitchDeg * rule->pitchWeight,
+                    -rule->pitchLimitDeg, rule->pitchLimitDeg);
+                const float yawRad = glm::radians(targetYaw);
+                const float pitchRad = glm::radians(targetPitch);
+                const glm::vec3 lookDir(
+                    std::cos(pitchRad) * std::cos(yawRad),
+                    std::cos(pitchRad) * std::sin(yawRad),
+                    std::sin(pitchRad));
+                glm::vec3 up(0.0f, 0.0f, 1.0f);
+                if (glm::length(glm::cross(lookDir, up)) < 0.05f)
+                    up = glm::length(rawUp) > 1e-5f ? rawUp : glm::vec3(0.0f, 1.0f, 0.0f);
+                part.aimTargetOrientation = glm::normalize(
+                    aimLookRotation(lookDir, up) * part.aimOffset);
+            }
+        }
     }
 
     const float blendTarget = pointingWanted ? 1.0f : 0.0f;
@@ -1763,6 +1928,7 @@ void RagdollModeSystem::stepAimBody(float dt, const World& world, Player& player
     if (hybrid) stabilizeHybridArms(b, player, dt);
     clampAimRanges(player, b, 1.0f);
     solveRotationLimits(1.0f, b);
+    stabilizeIndependentPresentation(b, player, dt);
     tetherAimRoot(player, b, dt);
     syncAimToPlayer(player, b);
     player.updateModelWorldTransforms();
@@ -3581,9 +3747,9 @@ void RagdollModeSystem::applyCorpseHit(const std::string& corpseId,
             actorBodyPartFromRagdollIndex(partIndex);
         if (bodyPart == ActorBodyPart::Unknown)
             return;
-        corpse.actor.body.applyDamage(bodyPart, std::max(1, damage));
-        const int healthAfter = (int)corpse.actor.body.health(bodyPart);
-        const bool destroyed = corpse.actor.body.destroyed(bodyPart);
+        corpse.actor.body->applyDamage(bodyPart, std::max(1, damage));
+        const int healthAfter = (int)corpse.actor.body->health(bodyPart);
+        const bool destroyed = corpse.actor.body->destroyed(bodyPart);
 
         HitEvent event;
         event.position = point;
@@ -3621,8 +3787,8 @@ void RagdollModeSystem::applyCorpseHit(const std::string& corpseId,
                 {"part_index", partIndex},
                 {"damage", damage},
                 {"part_health_after", healthAfter},
-                {"layer_after", (int)corpse.actor.body.layer(bodyPart)},
-                {"gore_damage", corpse.actor.body.goreDamage(bodyPart)},
+                {"layer_after", (int)corpse.actor.body->layer(bodyPart)},
+                {"gore_damage", corpse.actor.body->goreDamage(bodyPart)},
                 {"destroyed", destroyed},
                 {"position", {point.x, point.y, point.z}},
                 {"direction", {event.direction.x, event.direction.y, event.direction.z}}});

@@ -719,3 +719,9 @@ Observed generation 1417: progress.json heartbeat updated continuously, while co
 ### 2026-12-21T21:14:09.651Z — actor-inspector
 
 Resource observation at 2026-12-21T21:13:58.719814Z: sandbox psutil 1.0 s process sample, 12 logical CPUs, host 96.1% CPU, 1161 MiB available. Visible top PID 0 System Idle Process 118.75% of one CPU / 9.9% machine, other visible processes 0%; process visibility is restricted and this does not attribute host load. Dev-loop status separately reported 99% CPU, 1915.4 MB build-job budget, host-saturated-aggressive-jobs, no active build source, generation 1447. Live run 20261221_204934 fun counter strike on dust2cyberiav4, server PID 10116; journal logs/2026-12-21/20261221_204934/server-01/events.jsonl. Inference resource contention may delay builds; competing host processes and FPS unknown. No build started for actor inspector during this sample.
+
+## Agent suggestion
+
+### 2026-12-24T20:55:09.410Z — grounded-direct-walk
+
+Measured build friction, generation 1559: build-request-5a68080704f4, game-dll-20261224T205238780623Z-92b9da took 85.812s against 45s estimate. Postmortem .dev/build-timings/game-dll-20261224T205238780623Z-92b9da.json reports changed-source preflight 34.169s, server-players.cpp compile 33.670s, link 11.395s, scan 5.955s. Two compiled TUs including identity, 791 skipped, no invalidation. Preflight is the largest measured phase. Suggest identify repeated parsing work before the compiler invocation and measure a one-TU preflight budget; no build-system changes made in this task.

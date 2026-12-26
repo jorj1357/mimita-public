@@ -3,6 +3,10 @@
 * Implements the local client Melee action driver. See melee-client.h.
 */
 
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
 #include "melee-client.h"
 #include "npc/npc.h"
 
@@ -15,9 +19,7 @@
 #include "combat/weapon-attachment.h"
 #include "combat/weapon-collision-config.h"
 #include "combat/weapon-execution.h"
-#include "combat/weapon-types.h"
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 #include "network/network-weapons.h"
 #include "network/community-server-config.h"
 #include "audio/audio.h"

@@ -8,6 +8,7 @@
 * Does NOT keep the obsolete 100-force external-impulse dash as an active implementation.
 */
 
+#include "../../config.h"
 #include "physics/movement/physics-dash.h"
 
 #include "debug/debug-log.h"

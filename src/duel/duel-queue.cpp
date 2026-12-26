@@ -9,6 +9,8 @@
 * Does NOT persist history (duel-history.h) or own the coordinator protocol.
 */
 
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-ids.h"
 #include "duel/duel-queue.h"
 #include "npc/npc.h"
 #include "duel/duel-history.h"
@@ -705,8 +707,8 @@ void DuelQueue::onDuelState(const DuelStatePacket& pkt)
                 auto it = MP_CONTEXT.remotePlayers.find(pkt.ffaLeaderIds[i]);
                 if (it != MP_CONTEXT.remotePlayers.end())
                 {
-                    entry.vipAppearance = it->second.vipAppearance;
-                    entry.vipStyleDetail = it->second.vipStyleDetail;
+                    entry.vipAppearance = it->second.vipAppearance();
+                    entry.vipStyleDetail = it->second.vipStyleDetail();
                 }
             }
             ffaLeaders.push_back(entry);

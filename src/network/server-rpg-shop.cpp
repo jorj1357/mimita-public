@@ -2,8 +2,9 @@
 // The server owns the purchase decision, the accepted profile revision, and the
 // idempotency record. The client only requests an authored offer and renders
 // the returned result; it never mutates gold or items for a purchase.
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-gamemode.h"
 #include "network/server.h"
-#include "network/packets.h"
 #include "network/server-gamemode.h"
 #include "rpg/rpg-shop.h"
 #include "rpg/rpg-profile-store.h"

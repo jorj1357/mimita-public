@@ -6,6 +6,8 @@
 * No hand-placed points, no global map load pass, no gameplay decisions.
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "npc/npc-nav-graph.h"
 
 #include <algorithm>
@@ -17,7 +19,6 @@
 
 #include "world/world.h"
 #include "map/map-loader-collision.h"
-#include "physics/physics-types.h"
 #include "physics/movement/physics-collision.h"
 #include "debug/structured-log.h"
 

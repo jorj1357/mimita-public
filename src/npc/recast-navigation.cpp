@@ -9,6 +9,7 @@
 // adapter therefore converts Z-up -> Y-up on input with the handedness-
 // preserving rotation (x,y,z) -> (x, z, -y) and converts query results back
 // with (x,y,z) -> (x, -z, y). Recorded in RecastNavigationResult.
+#include "physics/collision-primitives.h"
 #include "npc/recast-navigation.h"
 
 #include <algorithm>
@@ -24,10 +25,8 @@
 #include "DetourNavMesh.h"
 #include "DetourNavMeshBuilder.h"
 #include "DetourNavMeshQuery.h"
-#include "physics/physics-types.h"
 #include "world/world.h"
 #include "perf/perf.h"
-#include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "hot-reload/module-host.h"
 #include "modules/api/navigation-policy-api.h"

@@ -1,6 +1,6 @@
+#include "combat/weapon-runtime-types.h"
 #include "weapon-godball.h"
 #include "weapon-audio.h"
-#include "weapon-types.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,6 @@
 #include "camera.h"
 #include "combat/death-system.h"
 #include "config.h"
-#include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
 #include "devtools/terminal.h"
 #include "effects/effect-part.h"

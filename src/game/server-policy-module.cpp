@@ -5,6 +5,7 @@
 // This owner performs server startup/config/world policy inside the
 // replaceable generation, behind the optional GameServerPolicyV1 export.
 
+#include "physics/config.h"
 #include "host/abi/game-server-abi.h"
 
 #include <algorithm>

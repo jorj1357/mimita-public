@@ -11,6 +11,36 @@
 
 # Build time and progress observability
 
+## R-BUILD-HEADER-COST-01 — Header rebuild cost history
+
+For each game-DLL attempt, record changed-header dependencies on terminal
+translation-unit events using the worker's existing dependency scan. Report
+successful compiler invocations and their measured elapsed time, grouped by
+header. Count directly changed sources separately. When several changed headers
+match a source, report its work in a shared bucket and count the source for
+each matching header without assigning its time to any one header. Summed
+translation-unit time is parallel work and can exceed build wall time.
+
+The history report ranks headers by exclusively associated compile work and
+shows shared work and attempt frequency separately. Missing dependency or timing
+evidence stays unknown. Legacy attempts without dependency attribution cannot
+be used to rank measured cost. Failed attempts remain visible in per-attempt
+evidence and are excluded from the successful-build ranking. The source scan
+uses the previous object's dependency list, so associations are estimates of
+rebuild burden, not marginal header parse cost or proof of sole causation.
+
+Good evidence includes matching attempt IDs, per-source changed-header lists,
+durations and a ranked report. Bad evidence includes double-counted shared
+time, invented historical attribution, or reporting summed work as wall time.
+The report must require no extra compiler invocation or dependency scan.
+
+Decision 2026-12-24, `ctx-55335abc0f48`. Use existing worker dependency scan
+and timing events with the existing build report. Git churn alone misses
+uncommitted edits, and attributing whole-build duration to every changed header
+double-counts overlapping work. Check with synthetic timing rows covering
+shared, directly changed, missing, and failed cases, and inspect the next real
+game-DLL attempt for matching event and report totals.
+
 ## Audience and authority
 
 This specification is for the dev-loop, its canonical EXE and whole-game DLL build workers, the

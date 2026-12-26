@@ -1,3 +1,7 @@
+#include "replay/replay-factory.h"
+#include "gui/hud/chat-bubble.h"
+#include "combat/weapon-viewmodel.h"
+#include "combat/weapon-system.h"
 #include "engine/engine-tick-state.h"
 #include "npc/npc.h"
 #include "game/window-bridge-module.h"

@@ -55,6 +55,7 @@ enum class HostCapabilityId : std::uint32_t {
     EntityDomain = 26,
     Window = 27,
     EditorServices = 28,
+    Vr = 30,
 };
 
 // Stable entity identity. The low bits are generation-specific; the host owns

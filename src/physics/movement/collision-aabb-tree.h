@@ -10,6 +10,7 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <algorithm>
 #include <cstddef>
 #include <utility> // actor/world pair traversal requires stable pair values
@@ -17,7 +18,6 @@
 
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 
 struct AabbTree
 {

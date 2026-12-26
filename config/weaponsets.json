@@ -376,6 +376,22 @@
       "name": "FFA Test",
       "description": "ffatest sniper and rifle presets.",
       "weapons": ["ffatest_sniper", "ffatest_rifle", "nothing"]
+    },
+     {
+      "id": 39,
+      "key": "tdm_nohitscan2",
+      "name": "tdm no hitscan2",
+      "description": "TDM loadout with NO deathball OR HITSACNNNNNNN.",
+      "weapons": [
+        "projectile_revolver",
+        "projectile_shotgun",
+        "rocket_launcher",
+        "mace",
+        "chainsaw",
+        "projectile_rifle",
+        "swordsword",
+        "nothing"
+      ]
     }
   ]
 }

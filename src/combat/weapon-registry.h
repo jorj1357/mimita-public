@@ -1,6 +1,6 @@
 #pragma once
 
-#include "weapon-types.h"
+#include "combat/weapon-definition.h"
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -15,6 +15,10 @@ public:
     const WeaponDefinition* getBase(const std::string& id) const;
     void setActiveDefinitions(std::unordered_map<std::string, WeaponDefinition> definitions);
     void clearActiveDefinitions();
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: overlay one weapon's model path on the
+    // active definition copy without changing base JSON or gameplay stats.
+    bool setActiveModelPath(const std::string& id, const std::string& path);
+    void restoreBaseModelPath(const std::string& id);
     bool hasActiveDefinitions() const { return !mActiveWeapons.empty(); }
     std::vector<std::string> getAllIds() const;
     const std::unordered_map<std::string, WeaponDefinition>& all() const;

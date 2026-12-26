@@ -581,6 +581,95 @@ struct ReloadResultPacket
 
 // ── Respawn request/result ───────────────────────────────────────────
 
+
+struct NpcDamageRequestPacket
+{
+    PacketHeader header;
+    uint32_t npcEntityId = 0;
+    int32_t damage = 0;
+    float originX = 0.0f;
+    float originY = 0.0f;
+    float originZ = 0.0f;
+    float hitX = 0.0f;
+    float hitY = 0.0f;
+    float hitZ = 0.0f;
+    float dirX = 0.0f;
+    float dirY = 0.0f;
+    float dirZ = 0.0f;
+    float normalX = 0.0f;
+    float normalY = 0.0f;
+    float normalZ = 0.0f;
+    float knockX = 0.0f;
+    float knockY = 0.0f;
+    float knockZ = 0.0f;
+    uint16_t effectFlags = 0;
+    uint8_t weapon = NETWORK_WEAPON_NONE;
+    uint8_t impactType = SHOT_IMPACT_ENTITY;
+};
+
+struct NpcDamageEventPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t npcEntityId = 0;
+    uint32_t shooterPlayerId = 0;
+    int32_t damage = 0;
+    int32_t npcHealth = 0;
+    uint8_t killed = 0;
+    uint8_t attackerEntityType = ENTITY_PLAYER;
+    // Reused without growing the packet: the confirmed body part (ActorBodyPart)
+    // and whether the projectile punched through the part. Remote clients use
+    // these to apply the local per-part damage hole on the NPC.
+    uint8_t bodyPart = 0;
+    uint8_t punchThrough = 0;
+    float originX = 0.0f;
+    float originY = 0.0f;
+    float originZ = 0.0f;
+    float hitX = 0.0f;
+    float hitY = 0.0f;
+    float hitZ = 0.0f;
+    float dirX = 0.0f;
+    float dirY = 0.0f;
+    float dirZ = 0.0f;
+    float normalX = 0.0f;
+    float normalY = 0.0f;
+    float normalZ = 0.0f;
+    uint16_t effectFlags = 0;
+    uint8_t weapon = NETWORK_WEAPON_NONE;
+    uint8_t impactType = SHOT_IMPACT_ENTITY;
+    float contactForce = -1.0f;
+};
+
+// Server → all clients: one authoritative kill. The reliable envelope encodes
+// eventId at the byte immediately after the header, so eventId/eventSessionId
+// must stay first (see RELIABLE_EVENT_ID_OFFSET).
+struct KillEventPacket
+{
+    PacketHeader header;
+    uint32_t eventId = 0;
+    uint32_t eventSessionId = 0;
+    uint32_t killerId = 0;
+    uint32_t victimId = 0;
+    uint32_t serverTick = 0;
+    uint64_t correlationId = 0;
+    // Authored RPG reward for the credited killer. Zero means "no RPG reward";
+    // the account-wide persistence path is separate.
+    int32_t rewardGold = 0;
+    int32_t rewardXp = 0;
+    uint8_t killerEntityType = ENTITY_PLAYER;
+    uint8_t victimEntityType = ENTITY_PLAYER;
+    uint8_t reserved[6] = {};
+    // R-REWARD-VISUAL-01: every client spawns the same collection effect from
+    // this authoritative victim position. Presentation only.
+    float victimX = 0.0f;
+    float victimY = 0.0f;
+    float victimZ = 0.0f;
+    char killerName[64] = {};
+    char victimName[64] = {};
+    char weaponDisplay[64] = {};
+};
+
 #pragma pack(pop)
 
 }  // namespace MimitaNet

@@ -1,11 +1,11 @@
 // 2026-12-03
 // Client-side per-disaster fog override. See disaster-environment.h.
 
+#include "network/schema/packet-gamemode.h"
 #include "gamemode/disaster-environment.h"
 
 #include <algorithm>
 
-#include "network/packets.h"
 
 DisasterEnvironment& DisasterEnvironment::instance()
 {

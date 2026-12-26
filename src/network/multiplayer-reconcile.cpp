@@ -10,6 +10,8 @@
 * Does NOT smooth over authoritative lifecycle changes.
 */
 
+#include "entities/actor-body.h"
+#include "entities/avatar-rig.h"
 #include "network/multiplayer-context.h"
 #include "network/server.h"
 #include "vehicles/vehicle-system.h"
@@ -88,7 +90,7 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
                 {"hard_corrections", sWindowHardCorrections},
                 {"smooth_corrections", sWindowSmoothCorrections},
                 {"max_correction_error_m", sWindowMaxCorrectionError},
-                {"movement_mode", player.rig.movement.mode},
+                {"movement_mode", player.avatarRig().movement.mode},
                 {"position", {player.pos.x, player.pos.y, player.pos.z}}},
             __FILE__, __LINE__, __FUNCTION__);
         sTelemetryWindowStartMs = telemetryNowMs;
@@ -140,7 +142,7 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
     // Client-authoritative roll avatars: the local prediction owns the
     // transform, so skip drift correction (the epoch hard-snap above still
     // applies for spawn/respawn/teleport).
-    if (player.rig.movement.mode == "roll")
+    if (player.avatarRig().movement.mode == "roll")
         return;
 
     const glm::vec3 clientPosition = player.pos;
@@ -404,7 +406,7 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
     player.currentHp = ctx.localServerHealth;
     player.maxHp = ctx.localServerHealth;
     for (int part = 0; part < 6; ++part)
-        player.body.partHealth[(size_t)part] = ctx.localServerPartHealth[part];
+        player.body->partHealth[(size_t)part] = ctx.localServerPartHealth[part];
         player.dead = false;
         player.netPredictedDead = false;
         player.networkDeathPresented = false;
@@ -543,13 +545,13 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
     // only on respawn, so skin/meat/bone and destroyed limbs stay visible.
     for (int part = 0; part < kActorBodyPartCount; ++part) {
         const ActorBodyPart bodyPart = (ActorBodyPart)part;
-        const uint8_t beforeHealth = player.body.partHealth[(size_t)part];
+        const uint8_t beforeHealth = player.body->partHealth[(size_t)part];
         const uint8_t afterHealth = ctx.localServerPartHealth[part];
         if (beforeHealth == afterHealth)
             continue;
-        const ActorBodyLayer beforeLayer = player.body.layer(bodyPart);
-        player.body.partHealth[(size_t)part] = afterHealth;
-        const ActorBodyLayer afterLayer = player.body.layer(bodyPart);
+        const ActorBodyLayer beforeLayer = player.body->layer(bodyPart);
+        player.body->partHealth[(size_t)part] = afterHealth;
+        const ActorBodyLayer afterLayer = player.body->layer(bodyPart);
         if (beforeLayer != afterLayer) {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Network, StructuredLevel::Important,

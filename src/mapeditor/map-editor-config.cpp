@@ -109,6 +109,9 @@ bool MapEditorConfig::load(const std::string& path)
         next.focusPadding = readFloat(root, "focus_padding", next.focusPadding, 0.5f, 5.0f);
         next.cameraSpeedMultiplier = readFloat(root, "camera_speed_multiplier",
             next.cameraSpeedMultiplier, 0.01f, 1000.0f);
+        if (root.contains("auto_reveal_selection") && root["auto_reveal_selection"].is_boolean())
+            next.autoRevealSelection = root["auto_reveal_selection"].get<bool>();
+        next.gizmoScale = readFloat(root, "gizmo_scale", next.gizmoScale, 0.1f, 4.0f);
         next.autosaveDelayMs =
             readInt(root, "autosave_delay_ms", next.autosaveDelayMs, 0, 10000);
         if (root.contains("snap_enabled") && root["snap_enabled"].is_boolean())

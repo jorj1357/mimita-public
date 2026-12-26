@@ -12,7 +12,6 @@
 
 #include "animation-rotation.h"
 #include "animation-tick-rate.h"
-#include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "utils/path_utils.h"
 #include "worldproject/world-project-sha256.h"

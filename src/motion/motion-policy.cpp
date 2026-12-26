@@ -200,6 +200,18 @@ bool parseMovement(const json& spec, MotionMovementPolicy& out,
         error = "movement.mode must be mimita, accel, source or smash";
         return false;
     }
+    if (!readString(spec, "ground_direction_mode", out.groundDirectionMode, "movement", error)) return false;
+    out.groundDirectionMode = lower(out.groundDirectionMode);
+    if (out.groundDirectionMode != "source" && out.groundDirectionMode != "direct")
+    {
+        error = "movement.ground_direction_mode must be source or direct";
+        return false;
+    }
+    if (out.groundDirectionMode == "direct" && out.mode != "source")
+    {
+        error = "movement.ground_direction_mode direct requires source mode";
+        return false;
+    }
     if (!readNumber(spec, "ground_speed", out.groundSpeed, 0.5f, 60.0f, true, "movement", error)) return false;
     if (!readNumber(spec, "ground_acceleration", out.groundAcceleration, 0.0f, 5000.0f, true, "movement", error)) return false;
     if (!readNumber(spec, "ground_deceleration", out.groundDeceleration, 0.0f, 5000.0f, false, "movement", error)) return false;
@@ -289,6 +301,51 @@ bool parseProcedural(const json& spec, MotionProceduralPolicy& out,
     out.enabled = true;
     if (!readBool(spec, "enabled", out.enabled, "animation.procedural", error))
         return false;
+    if (spec.contains("mode"))
+    {
+        if (!readString(spec, "mode", out.mode, "animation.procedural", error))
+            return false;
+        out.mode = lower(out.mode);
+        if (out.mode != "replace" && out.mode != "layer")
+        {
+            error = "animation.procedural.mode must be replace or layer";
+            return false;
+        }
+    }
+    if (spec.contains("parts"))
+    {
+        if (!spec["parts"].is_array() || spec["parts"].empty())
+        {
+            error = "animation.procedural.parts must be a non-empty array";
+            return false;
+        }
+        for (const auto& part : spec["parts"])
+        {
+            if (!part.is_string())
+            {
+                error = "animation.procedural.parts entries must be strings";
+                return false;
+            }
+            const int index = partIndex(part.get<std::string>());
+            if (index < 0)
+            {
+                error = "animation.procedural.parts unknown part: " +
+                        part.get<std::string>();
+                return false;
+            }
+            out.layerParts[index] = true;
+        }
+    }
+    if (out.mode == "layer")
+    {
+        bool any = false;
+        for (bool on : out.layerParts) any = any || on;
+        if (!any)
+        {
+            error = "animation.procedural.mode layer requires parts";
+            return false;
+        }
+    }
 
     if (spec.contains("neutral"))
     {
@@ -621,6 +678,7 @@ json policyToPayload(const MotionPolicy& policy)
         const auto& m = policy.movement;
         payload["movement"] = {
             {"mode", m.mode},
+            {"ground_direction_mode", m.groundDirectionMode},
             {"ground_speed", m.groundSpeed},
             {"air_speed", m.airSpeed},
             {"ground_acceleration", m.groundAcceleration},
@@ -713,8 +771,14 @@ json policyToPayload(const MotionPolicy& policy)
             }
             const auto& f = a.procedural.footIk;
             const auto& r = a.procedural.ragdoll;
+            json layerParts = json::array();
+            for (int i = 0; i < 6; ++i)
+                if (a.procedural.layerParts[i])
+                    layerParts.push_back(kPartNames[i]);
             payload["animation"]["procedural"] = {
                 {"enabled", a.procedural.enabled},
+                {"mode", a.procedural.mode},
+                {"parts", layerParts},
                 {"neutral", neutral},
                 {"look", look},
                 {"foot_ik", {
@@ -778,6 +842,7 @@ void emitActivated(const MotionPolicy& policy, const char* source,
         {"activation_tick", policy.activationTick},
         {"movement_enabled", policy.movement.enabled},
         {"movement_mode", policy.movement.mode},
+        {"ground_direction_mode", policy.movement.groundDirectionMode},
         {"ground_speed", policy.movement.groundSpeed},
         {"crouch_speed", policy.movement.crouchSpeed},
         {"air_strafing", policy.movement.airStrafing},
@@ -789,6 +854,7 @@ void emitActivated(const MotionPolicy& policy, const char* source,
         {"animation_state_count", policy.animation.states.size()},
         {"animation_layer_count", policy.animation.layers.size()},
         {"animation_procedural_enabled", policy.animation.procedural.enabled},
+        {"animation_procedural_mode", policy.animation.procedural.mode},
         {"animation_procedural_look_enabled",
          policy.animation.procedural.enabled &&
              policy.animation.procedural.lookEnabled},
@@ -814,6 +880,8 @@ void emitActivated(const MotionPolicy& policy, const char* source,
                   {"layers", policy.animation.layers.size()},
                   {"procedural_enabled",
                    policy.animation.procedural.enabled},
+                  {"procedural_mode",
+                   policy.animation.procedural.mode},
                   {"procedural_neutral_parts", neutralParts},
                   {"procedural_look_enabled",
                    policy.animation.procedural.lookEnabled},
@@ -1002,6 +1070,7 @@ void applyMovementOverlay(MovementConfig& config)
         config.walkMode = MovementWalkMode::Compose;
     else
         config.walkMode = MovementWalkMode::Override;
+    config.directGroundDirection = m.groundDirectionMode == "direct";
     config.groundSpeed = m.groundSpeed;
     config.airSpeed = m.airSpeed;
     config.groundAcceleration = m.groundAcceleration;

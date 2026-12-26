@@ -16,6 +16,7 @@
 // Uses physics/config.h
 // Debug heavy
 
+#include "../../config.h"
 #include <cstdio>
 #include <algorithm>
 

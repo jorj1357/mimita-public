@@ -1,6 +1,7 @@
 // 2026-11-13
 // R-DASHBOARD-CONTAINER-01: respect agent focus policy during game initialization.
 #include "game/window-bridge-module.h"
+#include "game/vr-input-adapter.h"
 #include "game/transport-bridge-module.h"
 #include "engine/whole-game-entry.h"
 #include "input/input-router.h"
@@ -407,6 +408,10 @@ void tickWholeGame(double deltaSeconds) {
     (void)deltaSeconds;
     if (!gWholeGameReady || !gWholeGameEngine)
         return;
+    // Sample the resident XR frame once per game frame before simulation so
+    // shared VR bindings, UI pointer rays and head look are applied before the
+    // fixed-tick input builder consumes them.
+    mimita::game::updateVrInputFrame();
     // Closing the game window must never leave the desktop cursor clipped.
     // This is a DLL-owned path; the resident renderer shutdown also releases.
     if (!gWholeGameEngine->running())

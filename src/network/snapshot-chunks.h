@@ -1,7 +1,7 @@
 #pragma once
 
-#include "network/packets.h"
 
+#include "network/schema/packet-snapshot.h"
 #include <cstddef>
 #include <cstdint>
 #include <string>

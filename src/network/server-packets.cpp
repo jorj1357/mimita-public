@@ -8,6 +8,11 @@
 * Does NOT bypass lifecycle, ownership, or movement validation before mutating players.
 */
 
+#include "physics/collision-constants.h"
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-ids.h"
 #include "network/server.h"
 #if defined(MIMITA_GAME_DLL)
 #include "game/session-identity-bridge-module.h"
@@ -37,7 +42,6 @@
 #include "physics/movement/collision-aabb-tree.h"
 #include "physics/physical-entity.h"
 #include "combat/weapon-registry.h"
-#include "combat/weapon-types.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "hot-reload/module-host.h"

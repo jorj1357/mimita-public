@@ -49,6 +49,8 @@
 #include "host/abi/diagnostics-capability.h"
 #include "host/abi/render-device-capability.h"
 #include "host/abi/window-capability.h"
+#include "host/abi/vr-capability.h"
+#include "host/vr-openxr.h"
 #include "host/abi/state-capability.h"
 #include "game/state-bridge-module.h"
 #include "host/abi/persistence-capability.h"
@@ -695,6 +697,7 @@ void* renderDeviceAcquire(void*, std::int32_t width, std::int32_t height,
         // The thread that creates the context is the only thread allowed to
         // call GL. Workers must marshal uploads to the main thread.
         HostRuntime::instance().markGlThread();
+        mimita::host::vr::OpenXrRuntime::instance().onGlReady();
     }
     return gRenderDevice;
 }
@@ -2254,6 +2257,8 @@ void HostRuntime::shutdown() {
 
     stopReadyWatcher();
     lap("ready-watcher");
+    mimita::host::vr::OpenXrRuntime::instance().shutdown();
+    lap("vr-shutdown");
     probeEnabled_.store(false, std::memory_order_release);
     barrier_.beginQuiesce(QuiesceMode::Shutdown);
     barrier_.finishQuiesce(2000);
@@ -2686,9 +2691,17 @@ HostResult HostRuntime::driveFrame(double deltaSeconds, void* renderContext) {
     processDeferredGlDeletes();
     dispatchQueuedStartup();
     dispatchQueuedInput();
+    // Resident XR frame bracket: wait/begin and publish this frame's view,
+    // pose, input and eye-target snapshot before the game tick/render, then
+    // submit exactly one zero-or-projection layer after render.
+    mimita::host::vr::OpenXrRuntime::instance().beginFrame();
     const HostResult tickResult = driveTick(deltaSeconds);
-    if (tickResult != HostResult::Ok) return tickResult;
-    return driveRender(renderContext);
+    HostResult renderResult = HostResult::Ok;
+    if (tickResult == HostResult::Ok) {
+        renderResult = driveRender(renderContext);
+    }
+    mimita::host::vr::OpenXrRuntime::instance().finishFrame();
+    return tickResult == HostResult::Ok ? renderResult : tickResult;
 }
 
 bool HostRuntime::deliverInbound(const TransportMessageV1& message) {
@@ -3701,6 +3714,10 @@ void* HostRuntime::getCapabilityThunk(void*, std::uint32_t capability,
             &renderDeviceSetCursorVisible,
         };
         return &renderDeviceCapability;
+    }
+    if (capability == static_cast<std::uint32_t>(HostCapabilityId::Vr) &&
+        version == kVrCapabilityVersion) {
+        return const_cast<VrCapabilityV2*>(mimita::host::vrCapability());
     }
     if (capability == static_cast<std::uint32_t>(HostCapabilityId::Window) &&
         version == kWindowCapabilityVersion) {

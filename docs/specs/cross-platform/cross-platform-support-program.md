@@ -333,6 +333,7 @@ issue has a verified proof or a reasoned exemption; zero rows promoted to
 | 2026-12-04 | Keep the platform matrix as a separate artifact with explicit observed/inferred/unknown/blocked status | prevents blanket all-platform claims; makes progress measurable | `issue-7630cc571a8f` |
 | 2026-12-04 | Reuse the existing `InputRouter` and `issue-22e043046cd0` owners instead of a new input system | one action owner, no duplicate gameplay authority | `docs/specs/input/input-router.md` |
 | 2026-12-04 | Console support stays `blocked_external` until a licensed SDK/devkit exists | cannot be tested or certified otherwise | `issue-7630cc571a8f` |
+| 2026-12-25 | Prefer PC VR first for the Quest 3S feasibility work | Reuse the Windows renderer and simulation for the first headset prototype; standalone remains a separate Android port | `ctx-ded227ee8aa5` |
 
 ## Open decisions
 

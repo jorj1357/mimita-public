@@ -1,4 +1,6 @@
 // 07 30 2026, 13 26
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-chat.h"
 #include "input/input-router.h"
 /* purpose
 * Implements the 2D chat window renderer at top-left of the screen.
@@ -77,7 +79,6 @@ void noteChatActivity()
 #include "gui/ui-system-internal.h"
 #include "debug/debug-log.h"
 #include "terminal/terminal-state.h"
-#include "network/packets.h"
 #include "network/multiplayer-context.h"
 #include "vip/vip-name-render.h"
 #include "input/input-commands.h"

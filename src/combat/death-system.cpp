@@ -1,3 +1,4 @@
+#include "network/multiplayer-context.h"
 #include "combat/death-system.h"
 #include "game/resident-state-module.h"
 #include "combat/weapon-runtime.h"
@@ -13,6 +14,7 @@
 
 #include "config.h"
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 #include "perf/perf-spike.h"
 #include "perf/perf-frame.h"
 #include "debug/debug-visuals.h"

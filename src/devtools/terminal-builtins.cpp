@@ -1,6 +1,5 @@
 #include "devtools/terminal.h"
 #include "devtools/command-search.h"
-#include "debug/debug-log.h"
 #include "game/window-bridge-module.h"
 
 #include <algorithm>

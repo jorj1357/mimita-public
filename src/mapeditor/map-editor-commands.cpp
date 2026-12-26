@@ -1,5 +1,8 @@
 // 2026-12-17: template maps and shared gizmo configuration share this command owner (g3).
 // 2026-10-23
+#include "physics/config.h"
+#include "world/world.h"
+#include "entities/player.h"
 #include "mapeditor/map-editor-commands.h"
 
 #include <algorithm>
@@ -9,6 +12,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -1183,6 +1187,165 @@ void registerMapEditorCommands()
             if (command == "focus") {
                 if (!editor.active() && !editor.setActive(true)) return;
                 editor.focusSelection();
+                return;
+            }
+            if (command == "actor_spawn") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                const std::string avatar = args.size() > 1 ? args[1] : "";
+                const std::string preset = args.size() > 2 ? args[2] : "";
+                const std::string id = editor.spawnActorModel(
+                    avatar == "-" ? "" : avatar,
+                    preset == "-" ? "" : preset);
+                Terminal::instance().addLog(id.empty()
+                    ? "[MAPEDIT] actor_spawn rejected"
+                    : "[MAPEDIT] actor spawned " + id);
+                return;
+            }
+            if (command == "actor_field") {
+                if (args.size() < 3) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] actor_field <field> <value>");
+                    return;
+                }
+                if (editor.selectionCount() == 1 &&
+                    editor.isEditorObjectSelected(
+                        EditorObjectKind::AuthoredActor,
+                        editor.selection().front().id)) {
+                    const bool ok = editor.setSelectedAuthoredActorField(
+                        args[1], args[2]);
+                    Terminal::instance().addLog(ok
+                        ? "[MAPEDIT] actor field " + args[1] + " = " + args[2]
+                        : "[MAPEDIT] actor field rejected");
+                } else {
+                    const bool ok = editor.setSelectedActorChildField(
+                        args[1], args[2]);
+                    Terminal::instance().addLog(ok
+                        ? "[MAPEDIT] actor child field " + args[1] + " = " + args[2]
+                        : "[MAPEDIT] actor child field rejected");
+                }
+                return;
+            }
+            if (command == "actor_transform") {
+                if (args.size() < 10 ||
+                    editor.selectionCount() != 1 ||
+                    editor.selection().front().kind !=
+                        EditorObjectKind::Attachment) {
+                    Terminal::instance().addLog(
+                        "[MAPEDIT] actor_transform <px py pz rx ry rz sx sy sz>");
+                    return;
+                }
+                std::string error;
+                const bool ok = editor.setAuthoredChildTransform(
+                    editor.selection().front().id,
+                    glm::vec3(std::stof(args[1]), std::stof(args[2]),
+                              std::stof(args[3])),
+                    glm::vec3(std::stof(args[4]), std::stof(args[5]),
+                              std::stof(args[6])),
+                    glm::vec3(std::stof(args[7]), std::stof(args[8]),
+                              std::stof(args[9])),
+                    error);
+                Terminal::instance().addLog(ok
+                    ? "[MAPEDIT] actor transform applied"
+                    : "[MAPEDIT] actor transform rejected: " + error);
+                return;
+            }
+            if (command == "actor_dump") {
+                MapConfigRegistry& registry = MapConfigRegistry::instance();
+                for (const AuthoredActor& actor : registry.authoredActors()) {
+                    std::function<bool(const MapAttachment&)> relatedToActor =
+                        [&](const MapAttachment& attachment) {
+                            std::string parentKind = attachment.parentKind;
+                            std::string parentId = attachment.parentId;
+                            int guard = 0;
+                            while (guard++ < 64) {
+                                if (parentKind == "authored_actor")
+                                    return parentId == actor.id;
+                                if (parentKind != "attachment") return false;
+                                const MapAttachment* parent = nullptr;
+                                for (const MapAttachment& candidate : registry.attachments())
+                                    if (candidate.id == parentId) { parent = &candidate; break; }
+                                if (!parent) return false;
+                                parentKind = parent->parentKind;
+                                parentId = parent->parentId;
+                            }
+                            return false;
+                        };
+                    nlohmann::json children = nlohmann::json::array();
+                    for (const MapAttachment& attachment : registry.attachments()) {
+                        if (!relatedToActor(attachment)) continue;
+                        children.push_back({{"id", attachment.id},
+                            {"type", attachment.type},
+                            {"name", attachment.name},
+                            {"parent_kind", attachment.parentKind},
+                            {"parent_id", attachment.parentId},
+                            {"value", attachment.value},
+                            {"local_position", {attachment.localPosition.x,
+                                attachment.localPosition.y,
+                                attachment.localPosition.z}},
+                            {"local_rotation", {attachment.localRotation.x,
+                                attachment.localRotation.y,
+                                attachment.localRotation.z}},
+                            {"local_scale", {attachment.localScale.x,
+                                attachment.localScale.y,
+                                attachment.localScale.z}}});
+                    }
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        "map-editor.actor.model.dump", actor.id,
+                        "authored actor model hierarchy snapshot", 0,
+                        nlohmann::json{{"map", registry.mapId()},
+                                       {"actor_id", actor.id},
+                                       {"preset_id", actor.presetId},
+                                       {"avatar", actor.avatar},
+                                       {"enabled", actor.enabled},
+                                       {"position", {actor.position.x,
+                                                     actor.position.y,
+                                                     actor.position.z}},
+                                       {"children", children},
+                                       {"revision", registry.revision()}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                return;
+            }
+            if (command == "actor_bind") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                const int bound = editor.bindActorModelParts();
+                Terminal::instance().addLog(bound > 0
+                    ? "[MAPEDIT] actor parts bound: " + std::to_string(bound)
+                    : "[MAPEDIT] actor parts not bound or already bound");
+                return;
+            }
+            if (command == "actor_pick_probe") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                const std::string actorId = args.size() > 1 ? args[1] : std::string();
+                const std::string selector = args.size() > 2 ? args[2] : std::string();
+                const bool matched = editor.probeActorPartPick(
+                    actorId == "-" ? std::string() : actorId, selector);
+                Terminal::instance().addLog(matched
+                    ? "[MAPEDIT] actor pick probe matched"
+                    : "[MAPEDIT] actor pick probe failed");
+                return;
+            }
+            if (command == "actor_select") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] actor_select <actor|type|role|id>");
+                    return;
+                }
+                const bool ok = editor.selectActorModelChild(args[1]);
+                Terminal::instance().addLog(ok
+                    ? "[MAPEDIT] selected actor child " + args[1]
+                    : "[MAPEDIT] actor child not found: " + args[1]);
+                return;
+            }
+            if (command == "actor_add") {
+                if (args.size() < 2) {
+                    Terminal::instance().addLog("[MAPEDIT] actor_add <type>");
+                    return;
+                }
+                const std::string created = editor.addActorChildForSelected(args[1]);
+                Terminal::instance().addLog(created.empty()
+                    ? "[MAPEDIT] actor_add rejected"
+                    : "[MAPEDIT] actor child added " + created);
                 return;
             }
             if (command == "undo") {

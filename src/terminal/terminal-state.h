@@ -4,24 +4,33 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+#include <glm/glm.hpp>
 
-#include "entities/player.h"
-#include "camera.h"
-#include "world/world.h"
 // NpcSystem is only held by pointer here. Keeping the full npc.h out of this
 // hub header cuts the NPC header fan-out: TUs that actually use Npc/NpcSystem
 // include npc/npc.h themselves.
 class NpcSystem;
-#include "combat/weapon-system.h"
-#include "replay/replay.h"
-#include "replay/replay-factory.h"
-#include "replay/replay-camera.h"
-#include "network/multiplayer-context.h"
-#include "game/duel.h"
+// The accessors below only declare pointers/references and macros. Forward
+// declarations keep the full owner headers out of every hub consumer; TUs that
+// dereference or construct these types include their owner header directly.
+class Player;
+class Camera;
+struct World;
+class WeaponSystem;
+class ReplayRingBuffer;
+class ReplayPlayer;
+class ReplayFactory;
+class ReplayBrowser;
+class ReplayTimeline;
+class ReplayCameraMgr;
+struct DuelConfig;
+namespace MimitaNet { struct MultiplayerContext; }
+// GameState is an unscoped enum without a fixed underlying type, so keep its
+// tiny owner header rather than repeating the enumerators here.
 #include "game/game-state.h"
-#include "gui/hud/chat-bubble.h"
-#include "gui/hud/chat-history.h"
-#include "combat/weapon-viewmodel.h"
+class ChatHistory;
+struct ActorChatState;
+struct WeaponViewModel;
 
 #define GP_ACCESS(Name, Field, Type) \
     inline Type& g##Name() { return *gp##Name; }

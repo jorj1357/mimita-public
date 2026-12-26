@@ -1,6 +1,6 @@
 #pragma once
+#include "physics/collision-primitives.h"
 #include <glm/glm.hpp>
-#include "physics/physics-types.h"
 
 struct World;
 

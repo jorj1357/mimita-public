@@ -1,4 +1,8 @@
 // build cache refresh 2026-11-24
+#include "entities/actor-body.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
 #include "combat/weapon-audio.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
@@ -11,7 +15,6 @@
 */
 #include "network/multiplayer-context.h"
 #include "network/net_common.h"
-#include "network/packets.h"
 #include "network/network-weapons.h"
 #include "network/disagreement-visuals.h"
 #include "combat/weapon-fire.h"

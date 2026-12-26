@@ -72,6 +72,23 @@ export default function PortfolioHistory() {
         <p className="metric-note">Sources checked Dec 23, 2026. Snapshots may lag current counts.</p>
       </section>
 
+      <section className="history-metrics">
+        <h2>MiMITA footage and evidence</h2>
+        <details>
+          <summary>August 27, 2026 · Multiplayer stream</summary>
+          <p>Playing with another person in a live MiMITA session.</p>
+          <a href="https://www.youtube.com/live/HKVqqFbNoRI?t=2223">Watch the stream at 37:03 ↗</a>
+        </details>
+        <details>
+          <summary>December 26, 2026 · Multiplayer clip file</summary>
+          <video controls playsInline preload="none" src="/portfolio-multiplayer-20261226.mp4" />
+        </details>
+        <details>
+          <summary>Creator tools demonstration</summary>
+          <video controls playsInline preload="none" src="/portfolio-creator-tools.mp4" />
+        </details>
+      </section>
+
       <section className="history-timeline" aria-label="Creative timeline">
         {chapters.map(chapter => (
           <article key={chapter.title} className="history-entry">

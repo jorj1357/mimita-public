@@ -6,6 +6,8 @@
 * Does NOT block the simulation tick or wait for backend confirmation.
 */
 
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-ids.h"
 #include "persistence/persistence-emit.h"
 #include "persistence/persistence-queue.h"
 #include "persistence/persistence-events.h"

@@ -6,10 +6,11 @@
 */
 #pragma once
 
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "physics/collision-primitives.h"
 #include <unordered_map>
 
-#include "weapon-types.h"
-#include "physics/physics-types.h"
 
 class Camera;
 class Player;

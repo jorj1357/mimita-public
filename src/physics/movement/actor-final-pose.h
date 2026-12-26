@@ -7,13 +7,15 @@
 */
 #pragma once
 
+#include "physics/movement/actor-final-pose-state.h"
+
+#include "physics/collision-owner-kind.h"
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 
 class Player;
 struct World;
@@ -33,14 +35,7 @@ struct ActorFinalPoseContact
     std::string ownerSource;
 };
 
-struct ActorFinalPoseState
-{
-    bool hasClearPose = false;
-    glm::vec3 clearPosition{0.0f};
-    float clearYaw = 0.0f;
-    bool clearOnGround = false;
-    std::uint64_t clearTick = 0;
-};
+
 
 struct ActorFinalPoseResult
 {

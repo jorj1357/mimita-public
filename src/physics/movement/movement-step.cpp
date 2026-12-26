@@ -1285,7 +1285,8 @@ void applySourceExternalImpulse(MovementState& state,
 
     glm::vec2 extXY(ext.x, ext.y);
     const float impulseSpeed = glm::length(extXY);
-    if (impulseSpeed > config.maximumExternalImpulseSpeed && impulseSpeed > 0.0f) {
+    if ((!config.directGroundDirection || config.maximumExternalImpulseSpeed > 0.0f) &&
+        impulseSpeed > config.maximumExternalImpulseSpeed && impulseSpeed > 0.0f) {
         extXY *= config.maximumExternalImpulseSpeed / impulseSpeed;
         ext.x = extXY.x;
         ext.y = extXY.y;
@@ -1315,6 +1316,21 @@ void applySourceGround(MovementState& state,
     if (state.jump.jumpIntentTimerSeconds > 0.0f)
         frictionAmount *= config.landingOverspeedBleed;
 
+    // R-MOVE-GROUND-DIRECT-01: ordinary walking owns base XY only.
+    // Protected dash velocity and external impulse retain their existing owners.
+    const glm::vec2 wish = movementClampUnitOrZero(command.moveAxes);
+    if (config.directGroundDirection && movementHasMoveInput(wish) &&
+        !state.dashMomentumProtection.active)
+    {
+        vel = movementNormalizeDirectionOrZero(wish) * maxSpeed;
+        state.baseVelocity.x = vel.x;
+        state.baseVelocity.y = vel.y;
+        if (config.groundSnap &&
+            std::fabs(state.baseVelocity.z) <= config.velocityClipEpsilon)
+            state.baseVelocity.z = 0.0f;
+        return;
+    }
+
     // PM_Friction (horizontal only, every grounded tick).
     float speed = glm::length(vel);
     if (speed > 0.1f) {
@@ -1328,7 +1344,6 @@ void applySourceGround(MovementState& state,
     }
 
     // PM_Accelerate along wishdir (wishspeed capped to maxspeed).
-    const glm::vec2 wish = movementClampUnitOrZero(command.moveAxes);
     if (movementHasMoveInput(wish)) {
         const glm::vec2 wishDir = movementNormalizeDirectionOrZero(wish);
         const float wishSpeed = maxSpeed;
@@ -1418,7 +1433,14 @@ void applySourceAir(MovementState& state,
     wishspd = std::min(wishspd, wishSpeed);
     state.airDebug.cappedWishSpeed = wishspd;
 
-    state.airDebug.currentSpeed = glm::dot(vel, wishDir);
+    const glm::vec2 projectedVelocity = config.directGroundDirection
+        ? vel + glm::vec2(state.externalImpulse) : vel;
+    if (config.directGroundDirection)
+    {
+        state.airDebug.horizontalVelocity = projectedVelocity;
+        state.airDebug.horizontalSpeed = glm::length(projectedVelocity);
+    }
+    state.airDebug.currentSpeed = glm::dot(projectedVelocity, wishDir);
     if (state.airDebug.horizontalSpeed <= 0.1f)
         return; // MiMITA Source contract: air input cannot launch from rest.
 
@@ -1471,6 +1493,17 @@ void applySourceAir(MovementState& state,
     state.airDebug.finalHorizontalSpeed = glm::length(vel);
 }
 
+// R-MOVE-GROUND-DIRECT-01: collision can omit the raw ground flag for
+// one tick while the actor remains on the same world support.
+bool sourceDirectGrounded(const MovementState& state, const MovementConfig& config,
+                          float dt)
+{
+    return state.ground.onGround ||
+        (config.directGroundDirection && state.ground.stableOnGround &&
+         state.ground.hasWorldContact && state.baseVelocity.z <= 0.0f &&
+         state.ground.groundLostTimerSeconds <= dt * 1.01f);
+}
+
 // Dispatcher: runs the Source step every tick (friction even with no input).
 void applySourceMovement(MovementState& state,
                          const MovementCommand& command,
@@ -1485,9 +1518,10 @@ void applySourceMovement(MovementState& state,
         state.dash.dashGraceTimerSeconds =
             std::max(0.0f, state.dash.dashGraceTimerSeconds - dt);
 
-    const bool jumpingNow = state.ground.onGround &&
+    const bool grounded = sourceDirectGrounded(state, config, dt);
+    const bool jumpingNow = grounded &&
         (command.jumpPressed || (config.autoBhopEnabled && command.jumpHeld));
-    if (state.ground.onGround && !jumpingNow) {
+    if (grounded && !jumpingNow) {
         state.airDebug.branch = MovementAirDebug::Branch::Ground;
         state.airDebug.hasInput = movementHasMoveInput(command.moveAxes);
         state.airDebug.horizontalVelocity =
@@ -1637,7 +1671,8 @@ void applyBasicFriction(MovementState& state,
         // shape the external impulse.
         const float frictionOverride =
             std::clamp(state.dash.frictionOverride, 0.0f, 1.0f);
-        if (config.impulseFrictionMode == MovementImpulseFrictionMode::Source)
+        if (config.directGroundDirection ||
+            config.impulseFrictionMode == MovementImpulseFrictionMode::Source)
             applySourceExternalImpulse(state, config, dt);
         else
             movementDecayAndClampExternalImpulse(
@@ -1686,7 +1721,16 @@ void applyPreCollisionBasicMovement(MovementState& state,
     // TO REVERT: delete this block and external impulse goes back to the old
     // separate-tank decay behavior (impulse_friction_mode / external_impulse_decay
     // / impulse_carry_seconds in the movement preset), restoring the old tests.
-    if (config.walkMode != MovementWalkMode::Compose)
+    // Direct steering keeps horizontal impulses separate from walking.
+    // Vertical impulse still enters base velocity so gravity integrates it.
+    if (config.walkMode == MovementWalkMode::Source && config.directGroundDirection)
+    {
+        state.baseVelocity.z += state.externalImpulse.z / std::max(
+            0.0001f, config.externalImpulseResistanceMultiplier);
+        state.externalImpulse.z = 0.0f;
+    }
+    if (config.walkMode != MovementWalkMode::Compose &&
+        !(config.walkMode == MovementWalkMode::Source && config.directGroundDirection))
     {
         const float impulseResistance = std::max(
             0.0001f, config.externalImpulseResistanceMultiplier);
@@ -1710,6 +1754,33 @@ void applyPreCollisionBasicMovement(MovementState& state,
         state.externalImpulse = glm::vec3(0.0f);
         state.externalImpulseCarryTimerSeconds = 0.0f;
         state.externalImpulseMagnitude = 0.0f;
+    }
+
+    // R-MOVE-GROUND-DIRECT-01: steer from support at the start of the tick.
+    // A collision can lose its raw ground flag for one tick on a flat floor.
+    // Leave jump and dash velocity to their existing action owners.
+    const bool jumpRequested = command.jumpPressed ||
+        (command.jumpHeld && (!state.jump.jumpHeldPreviously || config.autoBhopEnabled)) ||
+        state.jump.jumpIntentTimerSeconds > 0.0f;
+    const float dt = movementClampStepDelta(fixedDt, config);
+    if (config.walkMode == MovementWalkMode::Source && config.directGroundDirection &&
+        sourceDirectGrounded(state, config, dt) && !jumpRequested &&
+        !command.dashPressed && !state.dashMomentumProtection.active &&
+        movementHasMoveInput(command.moveAxes))
+    {
+        MovementConfig walkConfig = config;
+        if (command.crouchHeld)
+        {
+            const float crouchSpeed = LuauMotionPolicy::crouchSpeedOverride();
+            if (crouchSpeed > 0.0f)
+            {
+                walkConfig.groundSpeed = std::min(walkConfig.groundSpeed, crouchSpeed);
+                if (walkConfig.sourceMaxSpeed > 0.0f)
+                    walkConfig.sourceMaxSpeed =
+                        std::min(walkConfig.sourceMaxSpeed, crouchSpeed);
+            }
+        }
+        applySourceGround(state, command, walkConfig, dt);
     }
 
     state.previousMoveAxes = state.lastInputMoveAxes;
@@ -1808,8 +1879,24 @@ static MovementStepResult applyPostCollisionMovementInternal(
         } else {
             applyBasicExternalImpulseControl(state, command);
         }
-    } else if (specialMovementEnabled && !sourceMode) {
+    } else if (specialMovementEnabled && (!sourceMode || config.directGroundDirection)) {
         updateDashMomentumProtectionForWalk(state, command);
+    }
+
+    // Resolve a valid jump before direct ground steering can replace carry.
+    // The normal jump pass below still handles all other cases.
+    const bool earlyJump = sourceMode && config.directGroundDirection &&
+        sourceDirectGrounded(state, config, dt) &&
+        (command.jumpPressed || (command.jumpHeld && !state.jump.jumpHeldPreviously) ||
+         (config.autoBhopEnabled && command.jumpHeld) ||
+         state.jump.jumpIntentTimerSeconds > 0.0f);
+    if (earlyJump)
+    {
+        const bool rawGrounded = state.ground.onGround;
+        state.ground.onGround = true;
+        applyBasicJump(state, command, config, dt, &events);
+        if (!events.didGroundJump)
+            state.ground.onGround = rawGrounded;
     }
 
     // Luau-authored policy crouch speed (metres/second). Applied in the shared
@@ -1844,7 +1931,8 @@ static MovementStepResult applyPostCollisionMovementInternal(
 
     if (specialMovementEnabled)
         applySpecialMovementPostCollision(state, command, config, dt, events);
-    applyBasicJump(state, command, config, dt, &events);
+    if (!earlyJump)
+        applyBasicJump(state, command, config, dt, &events);
     if (!sourceMode)
         applyBasicFrictionOverrideRecovery(state, command);
     applyBasicFriction(state, config, dt);

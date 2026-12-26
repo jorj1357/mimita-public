@@ -56,6 +56,7 @@ class RenderPlan:
     marker_presets: dict[str, MarkerPreset] = field(default_factory=dict)
     markers: list[Marker] = field(default_factory=list)
     background_music: MediaOverlaySettings | None = None
+    crop_rect: list[int] | None = None  # x, y, width, height in source pixels
 
     @property
     def audio_tracks(self) -> list[MediaOverlaySettings]:
@@ -126,6 +127,7 @@ def render_plan_from_dict(data: dict[str, Any]) -> RenderPlan:
         marker_presets={name: MarkerPreset(**value) for name, value in data.get("marker_presets", {}).items()},
         markers=[Marker(**value) for value in data.get("markers", [])],
         background_music=music,
+        crop_rect=data.get("crop_rect"),
     )
 
 

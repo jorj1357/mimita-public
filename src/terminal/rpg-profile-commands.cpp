@@ -1,3 +1,4 @@
+#include "network/schema/packet-ids.h"
 #include "terminal/rpg-profile-commands.h"
 
 #include "devtools/terminal.h"

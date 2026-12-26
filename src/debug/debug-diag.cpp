@@ -1,3 +1,4 @@
+#include "physics/config.h"
 #include "debug-diag.h"
 
 #include <cstdio>

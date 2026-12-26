@@ -1,5 +1,10 @@
 // build cache refresh 2026-11-25
 // 07 21 2026, 17 10
+#include "entities/avatar-rig.h"
+#include "game/duel.h"
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-ids.h"
+#include "replay/replay-factory.h"
 #include "game/window-bridge-module.h"
 #include <cstdlib>
 #include <cstring>
@@ -69,6 +74,7 @@
 #include "hot-reload/module-host.h"
 #include "modules/api/network-policy-api.h"
 
+class DuelManager;
 extern DuelManager gDuelManager;
 
 namespace {
@@ -281,7 +287,7 @@ void engineTickNet(Engine& engine, float dt)
                     "local player part transforms",
                     (uint32_t)player.movementSimulationTick,
                     {{"avatar", player.avatarName()},
-                     {"movement_mode", player.rig.movement.mode},
+                     {"movement_mode", player.avatarRig().movement.mode},
                      {"model_root_active", player.modelRootRotationActive},
                      {"model_root_quat", {player.modelRootRotation.w,
                                           player.modelRootRotation.x,
@@ -1502,7 +1508,7 @@ void engineTickNet(Engine& engine, float dt)
             {
                 if (kv.second.username == chatMsg.senderName)
                 {
-                    addChatMessage(kv.second.chatState, chatMsg.text, chatMsg.senderName);
+                    addChatMessage(kv.second.chatState.get(), chatMsg.text, chatMsg.senderName);
                     break;
                 }
             }

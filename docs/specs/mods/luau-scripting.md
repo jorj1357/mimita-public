@@ -1565,3 +1565,21 @@ reward and an invalid reference creates no NPC.
 ### 2026-12-23 — Shop authoring example
 
 Decision: Provide a Luau example for physical shop stands using R-LUAU-PROMPT-01 and the existing shop purchase owner. Authors choose offer IDs and interaction radii per stand. Prices and item validation remain in the native catalog until per-project catalogs are supported. Reject overlapping example stands to avoid multiple purchases from one interaction. The native counter UI remains a separate existing workflow. See issue-c79fe5c9a6af.
+
+
+### 2026-12-26 — Luau-first game and animation authoring
+
+Decision: The creator prefers reusable Luau libraries for procedural animation
+and clip blending, with game-specific choices authored in each game's scripts.
+The desired flow includes Luau-authored menus, favorites and recent presets,
+sorting and random selection, a map picker, and loading GLB assets or object
+sets as maps. TDM is the proposed first migration. See user context
+`codex-luau-direction-20261226`.
+
+Keep the existing avatar rig, pose application, physics and authoritative
+simulation owners as reusable engine capabilities. Expose the operations
+needed for a shared animation library to author state selection, look
+following and blending in Luau. A project should be able to copy or import
+that library and edit its behavior live. Preserve existing modes while the
+replacement is verified. This is a direction for further specification and
+implementation; the complete menu and TDM migration remain open.

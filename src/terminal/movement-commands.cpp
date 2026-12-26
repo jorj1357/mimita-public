@@ -7,6 +7,7 @@
 * Does NOT edit movement preset files or the selector file except through savePresetSelection.
 */
 
+#include "entities/player.h"
 #include "terminal/movement-commands.h"
 
 #include <cstdio>

@@ -1,3 +1,4 @@
+#include "network/schema/packet-header.h"
 // 07 21 2026, 18 32
 /* purpose
 * Implements shared packet-header validation for MiMITA networking code.
@@ -8,7 +9,6 @@
 * Does NOT allocate, send, receive, or buffer network datagrams.
 */
 
-#include "network/packets.h"
 
 namespace MimitaNet {
 

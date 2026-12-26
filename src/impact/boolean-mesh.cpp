@@ -9,6 +9,7 @@
 * Does NOT expose manifold:: types across its header.
 */
 
+#include "physics/collision-primitives.h"
 #include "impact/boolean-mesh.h"
 
 #include <algorithm>

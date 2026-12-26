@@ -161,7 +161,11 @@ moves an arm that a full-weight independent layer holds fixed.
 
 Visual-only client scripts use read-only state. Any pose affecting hit
 volumes or gameplay requires the shared validated authoritative pose path.
-Respect `R-ANIM-LUA-01` for coordinates, layer order and fallback.
+Respect `R-ANIM-LUA-01` for coordinates, layer order and fallback. Under
+`R-ARM-AIM-02` (`issue-03b31bc765b6`), `animation.procedural.mode = "layer"`
+with a `parts` mask applies the procedural neutral/look pose only to those
+parts over the normal clip; the default `"replace"` keeps the prior full-pose
+behavior.
 
 ### R-LUA-MOTION-04 — Live authoring and cleanup
 

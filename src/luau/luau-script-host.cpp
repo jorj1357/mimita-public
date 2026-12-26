@@ -9,6 +9,11 @@
  * process, or C++ reflection to a script.
  */
 
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-common.h"
+#include "physics/config.h"
 #include "luau/luau-script-host.h"
 #include "perf/vehicle-ai-tick-profiler.h"
 #include "luau/capability-registry.h"
@@ -61,7 +66,6 @@
 #include "creative/creative-video.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-runtime.h"
-#include "combat/weapon-types.h"
 #include "config/material-config.h"
 #include "effects/effect-part.h"
 #include "effects/cosmetic-effect-presets.h"
@@ -82,7 +86,6 @@
 #include "replay/video-project-store.h"
 #include "mapeditor/map-editor-projects.h"
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 #include "network/schema/packet-physical.h"
 #include "network/script-sound-codes.h"
 #include "network/server-gamemode.h"

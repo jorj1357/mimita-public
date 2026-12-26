@@ -1,3 +1,5 @@
+#include "physics/collision-primitives.h"
+#include "physics/collision-constants.h"
 #include "spawn-utils.h"
 #include "world/world.h"
 #include "entities/player.h"
@@ -6,7 +8,6 @@
 #include "physics/ray-utils.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/actor-final-pose.h"
-#include "physics/physics-types.h"
 #include "debug/debug-log.h"
 
 #include <algorithm>

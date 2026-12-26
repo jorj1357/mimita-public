@@ -130,8 +130,8 @@ void AuthSystem::applyUserInfo(const GameUserInfo& info)
     if (mimita::game::playerPtr())
     {
         mimita::game::playerPtr()->username = displayName();
-        mimita::game::playerPtr()->vipAppearance = info.vipAppearance;
-        mimita::game::playerPtr()->vipStyleDetail = info.vipStyleDetail;
+        mimita::game::playerPtr()->vipAppearance() = info.vipAppearance;
+        mimita::game::playerPtr()->vipStyleDetail() = info.vipStyleDetail;
     }
     storeProfileCache({
         info.id, info.username, info.displayName, info.avatarUrl,
@@ -153,8 +153,8 @@ void AuthSystem::applyBootstrap(const std::string& token, const GameBootstrap& b
     if (mimita::game::playerPtr())
     {
         mimita::game::playerPtr()->username = displayName();
-        mimita::game::playerPtr()->vipAppearance = mUser.vipAppearance;
-        mimita::game::playerPtr()->vipStyleDetail = mUser.vipStyleDetail;
+        mimita::game::playerPtr()->vipAppearance() = mUser.vipAppearance;
+        mimita::game::playerPtr()->vipStyleDetail() = mUser.vipStyleDetail;
     }
     cacheAndFinish(mUser);
     Debug::warn(Debug::Category::Auth,
@@ -355,8 +355,8 @@ void AuthSystem::finishAuth(const std::string& token, const GameUserInfo* userIn
         if (mimita::game::playerPtr())
         {
             mimita::game::playerPtr()->username = displayName();
-            mimita::game::playerPtr()->vipAppearance = mUser.vipAppearance;
-            mimita::game::playerPtr()->vipStyleDetail = mUser.vipStyleDetail;
+            mimita::game::playerPtr()->vipAppearance() = mUser.vipAppearance;
+            mimita::game::playerPtr()->vipStyleDetail() = mUser.vipStyleDetail;
         }
         Debug::warn(Debug::Category::Auth, "current username=%s logged in=1\n",
                displayName().c_str());

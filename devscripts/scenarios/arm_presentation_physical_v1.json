@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "id": "arm_presentation_physical_v1",
+  "description": "R-ARM-AIM-02 (issue-03b31bc765b6): independent camera-follow arm/head presentation in physical AimBody mode. Samples neutral forward, look up/down, walking, jumping and look transitions; asserts anim.presentation.applied and anim.presentation.physical presence and no process crash.",
+  "launch": {
+    "profile": "npc-navigation",
+    "launch_mode": "45",
+    "map": "dust2cyberiav4",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_player_ready",
+      "wait_for_event": "state.player-core.created",
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "settle",
+      "command": "agent.move",
+      "args": ["0", "0", "200"],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "neutral_forward",
+      "wait_seconds": 1.2
+    },
+    {
+      "id": "look_up",
+      "command": "agent.input",
+      "args": ["look", "0", "-200"],
+      "delay_ms_after": 1300
+    },
+    {
+      "id": "look_down",
+      "command": "agent.input",
+      "args": ["look", "0", "400"],
+      "delay_ms_after": 1400
+    },
+    {
+      "id": "look_center",
+      "command": "agent.input",
+      "args": ["look", "0", "-200"],
+      "delay_ms_after": 1100
+    },
+    {
+      "id": "walk_forward",
+      "command": "agent.move",
+      "args": ["1", "0", "900"],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "walk_look_up",
+      "command": "agent.input",
+      "args": ["look", "0", "-180"],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "walk_look_down",
+      "command": "agent.input",
+      "args": ["look", "0", "360"],
+      "delay_ms_after": 1300
+    },
+    {
+      "id": "look_center_2",
+      "command": "agent.input",
+      "args": ["look", "0", "-180"],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "stop",
+      "command": "agent.move",
+      "args": ["0", "0", "200"],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "jump",
+      "command": "agent.input",
+      "args": ["key", "SPACE", "tap"],
+      "delay_ms_after": 1600
+    },
+    {
+      "id": "settle_end",
+      "wait_seconds": 1.0
+    }
+  ],
+  "assertions": [
+    {"type": "event_present", "event": "anim.presentation.applied"},
+    {"type": "event_present", "event": "anim.presentation.physical"},
+    {"type": "event_present", "event": "AIMBODY_LIVE_SAMPLE"},
+    {"type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

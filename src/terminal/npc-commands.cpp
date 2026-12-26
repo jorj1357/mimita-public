@@ -6,6 +6,7 @@
 * Does NOT modify NPC behavior at runtime beyond what the config supports.
 */
 
+#include "world/world.h"
 #include <cstdio>
 #include "game/resident-state-module.h"
 #include <cstdlib>

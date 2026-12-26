@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "config.h"
-#include "debug/debug-log.h"
 #include "camera.h"
 #include "physics/config.h"
 #include "world/world.h"

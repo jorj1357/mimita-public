@@ -11,6 +11,9 @@
 // This is intentionally not PBR. The loader only extracts enough data for the engine's
 // stylized gameplay shader: position, normal, UV, and one base-color texture.
 
+#include "physics/config.h"
+#include "map/map-mesh-types.h"
+#include "config.h"
 #include "map_common.h"
 #include "game/gl-resource-bridge-module.h"
 #include "map_loader.h"

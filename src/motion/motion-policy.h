@@ -26,6 +26,7 @@ struct MotionMovementPolicy
 {
     bool enabled = false;
     std::string mode = "source";
+    std::string groundDirectionMode = "source";
     float groundSpeed = 20.0f;
     float airSpeed = 20.0f;
     float groundAcceleration = 55.0f;
@@ -120,6 +121,10 @@ struct MotionProceduralRagdollPolicy
 struct MotionProceduralPolicy
 {
     bool enabled = false;
+    // "replace" (legacy default) owns the whole pose. "layer" applies the
+    // procedural neutral/look pose only to layerParts over the normal clip.
+    std::string mode = "replace";
+    std::array<bool, 6> layerParts{{false, false, false, false, false, false}};
     // Canonical order: head, torso, leftArm, rightArm, leftLeg, rightLeg.
     std::array<MotionProceduralPartPose, 6> neutral;
     std::array<MotionProceduralLookRule, 6> look;

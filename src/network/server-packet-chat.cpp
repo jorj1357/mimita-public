@@ -9,6 +9,9 @@
 * DOES NOT trust client-provided account ids or VIP appearance data.
 * DOES NOT own NPC combat, projectile, or movement packet handling.
 */
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-ids.h"
+#include "config.h"
 #include "network/server.h"
 #include "devtools/terminal.h"
 #include "network/vehicle-seat-policy.h"

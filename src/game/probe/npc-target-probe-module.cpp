@@ -22,7 +22,6 @@
 #include "game/entity-bridge-module.h"
 #include "game/server-command-dispatch.h"
 #include "host/abi/transport-capability.h"
-#include "network/packets.h"
 #include "npc/npc-targeting.h"
 
 namespace mimita::game {

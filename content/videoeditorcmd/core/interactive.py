@@ -3,6 +3,7 @@ from __future__ import annotations
 import shlex
 import subprocess
 import math
+from functools import lru_cache
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,7 +22,8 @@ from core.file_types import (
     is_visual_overlay,
 )
 from core.paths import build_output_path, ensure_work_dirs, normalize_dropped_path
-from editing.manual_crop import export_trimmed_clip, run_manual_crop
+from editing.quick_crop import pick_crop
+from editing.manual_crop import get_video_dimensions
 from core.render_plan import (
     BrandingSettings,
     MediaOverlaySettings,
@@ -35,6 +37,9 @@ RATIOS = {
     "1": ("9:16", 1080, 1920),
     "2": ("4:3", 1440, 1080),
     "3": ("1:1", 1080, 1080),
+    "4": ("16:9", 1920, 1080),
+    "5": ("4:5", 1080, 1350),
+    "6": ("21:9", 2520, 1080),
 }
 
 PLACEMENTS = {
@@ -72,6 +77,11 @@ class BatchDefaults:
 
 def _input(prompt: str) -> str:
     return input(prompt).strip()
+
+
+@lru_cache(maxsize=1)
+def _encoder_settings() -> dict[str, str | int]:
+    return detect_encoder()
 
 
 def _parse_dropped_paths(raw: str) -> list[Path]:
@@ -185,28 +195,49 @@ def _ask_time(prompt: str, default: float, maximum: float) -> float:
 
 def _ask_output_size() -> tuple[str, int, int]:
     choice = _choose(
-        "Output ratio?\n1 = 9:16\n2 = 4:3\n3 = 1:1\nPress Enter = 1\n> ",
-        {"1", "2", "3"},
+        "Output ratio?\n1 = 9:16\n2 = 4:3\n3 = 1:1\n4 = 16:9\n5 = 4:5\n6 = 21:9\n"
+        "7 = source dimensions\n8 = custom dimensions\nPress Enter = 1\n> ",
+        set("12345678"),
         "1",
     )
+    if choice == "7":
+        return "source", 0, 0
+    if choice == "8":
+        while True:
+            try:
+                width, height = map(int, _input("Width height in pixels\n> ").split())
+                if min(width, height) < 2 or width % 2 or height % 2:
+                    raise ValueError
+                return "custom", width, height
+            except ValueError:
+                warn("Enter two positive even dimensions, e.g. 1920 1080.")
     return RATIOS[choice]
 
 
 def _ask_crop_mode() -> str:
     choice = _choose(
-        "Crop/stretch mode?\n1 = center crop / cut\n2 = stretch to fit\nPress Enter = 1\n> ",
-        {"1", "2"},
+        "Crop mode?\n1 = center crop\n2 = stretch\n3 = fit with black bars\n"
+        "4 = left crop\n5 = right crop\n6 = top crop\n7 = bottom crop\n"
+        "8 = drag crop rectangle\nPress Enter = 1\n> ",
+        set("12345678"),
         "1",
     )
-    return "center_crop" if choice == "1" else "stretch"
+    return dict(zip("12345678", ("center_crop", "stretch", "fit", "left", "right", "top", "bottom", "manual")))[choice]
 
 
 def _ask_clip_range(source_duration: float) -> tuple[float, float, float]:
     debug(f"Source duration: {format_timecode(source_duration)}", "ffprobe")
     while True:
-        raw = _input("What section should be clipped?\nExample: 00:03:30 to 00:03:45\n> ")
+        raw = _input("Clip start (e.g. 1h 1m 12s), or start to end. Enter = 0\n> ")
         try:
-            start, end = parse_range(raw)
+            if " to " in raw.lower():
+                start, end = parse_range(raw)
+            else:
+                start = parse_timecode(raw) if raw else 0.0
+                end_raw = _input("Clip end (e.g. 1h 3m 32s), Enter = video end\n> ")
+                end = parse_timecode(end_raw) if end_raw else source_duration
+            if end <= start:
+                raise ValueError("End must be after start.")
         except ValueError as exc:
             warn(str(exc))
             continue
@@ -511,6 +542,7 @@ def build_render_plan(
     total: int,
     preset_name: str | None = None,
     batch_defaults: BatchDefaults | None = None,
+    quick: bool = False,
 ) -> RenderPlan:
     ensure_work_dirs()
     debug(f"Processing video {index} of {total}: {input_path}", "plan")
@@ -519,14 +551,6 @@ def build_render_plan(
     start, end, clip_duration = _ask_clip_range_first(source_duration)
     source_has_audio = has_audio_stream(input_path)
 
-    working_path = export_trimmed_clip(input_path, start, end)
-    debug(f"Working clip: {working_path}", "plan")
-
-    cropped = run_manual_crop(working_path)
-    if cropped:
-        debug(f"Using precropped working clip: {cropped}", "crop")
-        working_path = cropped
-
     if batch_defaults:
         preset = batch_defaults.preset
         ratio_name = batch_defaults.ratio_name
@@ -534,36 +558,46 @@ def build_render_plan(
         height = batch_defaults.output_height
         crop_mode = batch_defaults.crop_mode
     else:
-        preset = resolve_preset(preset_name, ask_if_missing=preset_name is None)
+        preset = resolve_preset(preset_name, ask_if_missing=preset_name is None and not quick)
         ratio_name, width, height = _ask_output_size()
         crop_mode = _ask_crop_mode()
 
-    if batch_defaults:
+    crop_rect = None
+    if ratio_name == "source":
+        width, height = get_video_dimensions(input_path)
+        width, height = width // 2 * 2, height // 2 * 2
+    if crop_mode == "manual":
+        crop_rect = pick_crop(input_path, start)
+        crop_mode = "fit" if crop_rect else "center_crop"
+
+    if quick:
+        text_overlay = TextOverlaySettings()
+    elif batch_defaults:
         text_overlay = _text_for_clip(batch_defaults.text_overlay, clip_duration)
     else:
         text_overlay = _ask_text_overlay(clip_duration, preset)
 
     preset_media, preset_audio = _apply_preset(preset, clip_duration)
-    if batch_defaults or preset_name:
+    if quick or batch_defaults or preset_name:
         manual_media, manual_audio = [], []
     else:
         manual_media, manual_audio = _ask_media_overlay(clip_duration)
 
-    music = _ask_custom_music(clip_duration)
+    music = None if quick else _ask_custom_music(clip_duration)
 
-    branding = batch_defaults.branding if batch_defaults else (_ask_branding() if not preset_name else BrandingSettings())
+    branding = batch_defaults.branding if batch_defaults else (_ask_branding() if not preset_name and not quick else BrandingSettings())
     output_path = build_output_path(input_path)
-    encoder_settings = detect_encoder()
+    encoder_settings = dict(_encoder_settings())
 
     debug(f"Output ratio: {ratio_name} / {width}x{height}", "plan")
     debug(f"Crop mode: {crop_mode}", "plan")
     debug(f"Output path: {output_path}", "plan")
 
     return RenderPlan(
-        input_path=working_path,
+        input_path=input_path,
         output_path=output_path,
-        source_start=0.0,
-        source_end=clip_duration,
+        source_start=start,
+        source_end=end,
         clip_duration=clip_duration,
         output_width=width,
         output_height=height,
@@ -575,4 +609,5 @@ def build_render_plan(
         encoder_settings=encoder_settings,
         source_has_audio=source_has_audio,
         background_music=music,
+        crop_rect=crop_rect,
     )

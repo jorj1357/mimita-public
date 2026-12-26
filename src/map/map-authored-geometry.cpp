@@ -1,4 +1,7 @@
 // 2026-10-23
+#include "physics/collision-constants.h"
+#include "physics/config.h"
+#include "map/map-mesh-types.h"
 #include <cstdint>
 #include "map/map-authored-geometry.h"
 #include "map/map-glb-authored.h"

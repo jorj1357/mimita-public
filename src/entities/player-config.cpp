@@ -7,7 +7,6 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
-#include "debug/debug-log.h"
 #include "player-animation-config.h"
 
 namespace {

@@ -47,6 +47,7 @@ Source gLookSource = Source::Unknown;
 bool gPointerLocked = false;
 bool gPointerLockWanted = false;
 bool gHostCursorActive = false;
+bool gVrCursorActive = false;
 
 double nowMs() {
     return static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -147,9 +148,10 @@ void beginFrame(std::uint64_t clientTick, std::uint64_t serverTick) {
             {{"focused", focusedNow}});
     }
     if (focusedNow && !gFocused) {
-        // Never clear an agent-injected absolute pointer on focus changes;
-        // only discard stale relative deltas and relative host cursor state.
-        if (!gAgentCursorActive) {
+        // Never clear an agent-injected absolute pointer or an active VR
+        // pointer on focus changes; only discard stale relative deltas and
+        // relative host cursor state.
+        if (!gAgentCursorActive && !gVrCursorActive) {
             gHasCursor = false;
             gPendingLookX = 0.0f;
             gPendingLookY = 0.0f;
@@ -171,7 +173,7 @@ void beginFrame(std::uint64_t clientTick, std::uint64_t serverTick) {
         gMouseInjected[button] = false;
     }
     if (!gFocused) {
-        if (!gAgentCursorActive)
+        if (!gAgentCursorActive && !gVrCursorActive)
             gHasCursor = false;
         return;
     }
@@ -179,7 +181,7 @@ void beginFrame(std::uint64_t clientTick, std::uint64_t serverTick) {
     // Once the resident cursor callback is delivering events, it is the only
     // look source. Sampling Win32 absolute position here would overwrite the
     // callback baseline and cause the cursor-inside-window snap/jitter.
-    if (gHostCursorActive || gAgentCursorActive) return;
+    if (gHostCursorActive || gAgentCursorActive || gVrCursorActive) return;
 
     double x = 0.0;
     double y = 0.0;
@@ -225,7 +227,11 @@ void ingestMouseButton(int button, int action, Source source) {
     gMouseDown[button] = action == GLFW_PRESS;
     if (source == Source::Host && action == GLFW_PRESS)
         gAgentCursorActive = false;  // a real host click reclaims pointer control
-    if (source == Source::Agent) {
+    if (source == Source::Vr) {
+        // VR pointer clicks are refreshed every frame by the VR adapter; keep
+        // them authoritative until the adapter releases the button.
+        gMouseInjected[button] = true;
+    } else if (source == Source::Agent) {
         gAgentMouseControlled[button] = action != GLFW_RELEASE;
         gAgentClickFramesRemaining[button] = 0;
         gAgentClickReleasePending[button] = false;
@@ -256,10 +262,17 @@ void ingestCursor(double x, double y, Source source) {
     gCursorX = x;
     gCursorY = y;
     gHasCursor = true;
+    if (source == Source::Vr) {
+        gVrCursorActive = true;
+        gHostCursorActive = false;
+        return;
+    }
     if (source == Source::Agent)
         gAgentCursorActive = true;
-    else if (source == Source::Host)
+    else if (source == Source::Host) {
         gAgentCursorActive = false;
+        gVrCursorActive = false;
+    }
     if (source != Source::Host) return;
 
     gHostCursorActive = true;
@@ -271,6 +284,11 @@ void ingestCursor(double x, double y, Source source) {
     gPendingLookX += static_cast<float>(dx);
     gPendingLookY += static_cast<float>(dy);
     gLookSource = Source::Host;
+}
+
+void setVrPointerActive(bool active) {
+    gVrCursorActive = active;
+    if (!active && !gHostCursorActive) gHasCursor = false;
 }
 
 void ingestText(unsigned int, Source) {}

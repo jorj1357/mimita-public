@@ -13,7 +13,10 @@
 #include <deque>
 #include <string>
 #include <vector>
-#include "network/packets.h"
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-combat.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-gamemode.h"
 #include "gui/hud/match-leaderboard.h"
 #include "physics/movement/movement-types.h"
 #include <glm/glm.hpp>

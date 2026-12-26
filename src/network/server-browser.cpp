@@ -8,11 +8,12 @@
 * Does NOT own socket lifecycle beyond short-lived probe sockets.
 */
 
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-ids.h"
 #include "network/server-browser.h"
 #include "game/job-bridge-module.h"
 #include "game/socket-bridge-module.h"
 #include "network/net_common.h"
-#include "network/packets.h"
 #include "network/coordinator-client.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"

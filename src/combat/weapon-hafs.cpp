@@ -1,5 +1,6 @@
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
 #include "weapon-hafs.h"
-#include "weapon-types.h"
 #include "weapon-audio.h"
 #include "camera.h"
 #include "audio/audio.h"
@@ -7,7 +8,6 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "world/world.h"
-#include "physics/physics-types.h"
 
 bool gHafsDebug = false;
 

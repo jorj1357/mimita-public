@@ -4,7 +4,6 @@
 
 #include <cstdio>
 
-#include "config.h"
 #include "devtools/terminal.h"
 #include "terminal/terminal-state.h"
 

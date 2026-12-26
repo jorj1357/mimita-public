@@ -5910,6 +5910,21 @@ and field layouts. IDs are tombstones and are never reused. Field
 changes bump the owning domain schema and provide documented defaults/migration
 at activation. No packet behavior may depend on a cold resident duplicate.
 
+Implementation note (2026-12-26, `issue-25f5d7eea1d8`). The generated/stable
+packet IDs and tombstones now live in
+`src/network/schema/packet-ids.h`; top-level session/player/combat structs live
+in their domain headers (`packet-session.h`, `packet-player.h`,
+`packet-combat.h`) and `validHeader` lives in `packet-header.h`.
+`src/network/packets.h` is an umbrella with zero active compiler dependents
+(measured 176 -> 0 in generation 1594); active consumers include only their
+domain headers. Packet IDs, wire sizes, packing, and generated
+`src/host/generated/packet-registry-v1.h` are unchanged (89 packets,
+`packet_registry_codegen.py --check` passes). Runtime check: isolated run
+`20261226_032041` joined and applied 6934 snapshots with 0 missed across
+generation 1594 -> 1595. The measured graph and remaining floors are recorded
+in `docs/architecture/headers/header-hygiene.md` (R-HEADER-USAGE-01) and the
+issue.
+
 ## Server scheduler boundary (Option A)
 
 For the server, "all networking hot" means all MiMITA networking behavior is

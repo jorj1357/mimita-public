@@ -8,6 +8,7 @@
 * Does NOT produce per-frame log spam — uses throttled debug logging.
 */
 
+#include "entities/player-animation-types.h"
 #include "gamemode-manager.h"
 #include "game/resident-state-module.h"
 

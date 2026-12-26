@@ -10647,3 +10647,59 @@ Observed build-resource blocker during issue-acfbf8bbf281. At the dev-loop statu
 ### 2026-12-24T04:37:12.547Z — skybox-project-settings
 
 Correction to my earlier resource note: my approved request is build-request-b7ff2b19d109 / game-dll-20261224T043416688469Z-1314da. Its attempt started 2026-12-24T04:34:17.119Z and failed preflight 52 ms later with disk_low: 247 MB free, need 2048 MB after auto-prune. No compile/link occurred. Postmortem .dev/build-timings/game-dll-20261224T043416688469Z-1314da.json captured 2 host samples at 1 s interval, mean/peak CPU 75%, minimum available memory 2110.4 MB; per-process CPU attribution and matched baseline were unavailable. The earlier status sample (930 MB free) was another agent's attempt, game-dll-20261224T041802484665Z-6554ae, and should not be attributed to this task. The attempt blocks skybox runtime proof; no process or files were cleaned.
+
+## Review (evidence)
+
+### 2026-12-25T01:27:26.734Z — daily-review-20261225
+
+Reviewer: daily-review-20261225
+
+Read-only review 2026-12-25 01:29 UTC: generation 1571 build game-dll-20261224T224558451363Z-0589a4 succeeded in 509.796 s. Postmortem .dev/build-timings/game-dll-20261224T224558451363Z-0589a4.json measures changed_source_preflight 290255.830 ms, compile 5485.746 ms, link 22982.796 ms, object_cache_scan 17374.033 ms. Preflight dominates the measured wait. Cause within preflight remains unknown. No build or runtime state changed by this review.
+
+## Agent suggestion
+
+### 2026-12-25T07:27:33.581Z — header-fanout-reduction
+
+Build-pressure evidence for generation 1576, related issue-196c3045b4cb: attempt 7b1430 ran 728.014s, 581 samples, 12 logical CPUs. At 2026-12-25T07:07:50.781Z compile phase 515/794, host CPU 100%, available RAM 114397184 bytes (109.1 MiB). Compiler/linker cc1plus.exe PID 27932 49.7% of one CPU / 4.14% host, RSS 569004032 bytes; orchestrator pythonw PID 3448 49.7% / 4.14%; other RobloxPlayerBeta PID 24288 240.6% / 20.05%, MsMpEng PID 6888 67.5% / 5.63%. These asynchronous process samples are not additive. Build mean CPU 96.71%; runtime context had no run ID, map, NPC count, frame cap or tick evidence. Concurrent build stage compile; causation of elapsed time remains unmeasured. Artifact .dev/build-timings/game-dll-20261225T070724946200Z-7b1430.resource.jsonl and matching .json.
+
+## Agent suggestion
+
+### 2026-12-26T17:47:15.012Z — player-fanout
+
+### 2026-12-26T17:50Z — player-fanout — One-TU game-DLL latency breakdown (gen 1595, 23.528s reported / 24.394s postmortem)
+
+User asked why the one-TU follow-up took 23.528s with only 1.407s of compilation. Measured from `.dev/build-timings/game-dll-20261226T031616359001Z-785185.json`/`.jsonl` (changed `src/host/vr-openxr.cpp`, generation 1595, worker_metrics compiled=1/skipped=795):
+
+Request/queue (from request_lifecycle + postmortem.request_timing): requested 03:16:14.329Z, approved 0.364s later (auto:peers_idle), approved->queued 0.431s, queued->building 1.301s, building->attempt start 0.417s; sealed request -> build.started 2.554s total (requested -> published 26.893s).
+
+Build attempt `total_seconds` 23.528 (postmortem wall 24.394s; build.started 03:16:16.883 -> ready 03:16:41.222 = 24.339s). Phase split:
+- fixed pre-worker driver gates: build.started -> worker launch 12.716s (~52% of attempt): manifest_snapshot ~0.264s (started 1.473s after build.started), manifest_validation 0.010s, source_snapshot 0.201s, resident/packet codegen stages ~1.264s packet_registry_codegen (resident cache hit ~0), network_regression:test_network_trace 3.302s, network_regression:test_packet_registry_codegen 1.757s, driver writes ~0.39s, and ~3.3s in Python/subprocess launch/inter-stage gaps. The two network regression Python tests (5.06s) are unconditional for every whole-game DLL attempt (`devscripts/dev_loop/game_build.py:2126-2129`) even for a non-network `vr-openxr.cpp` edit; codegen check cache missed here and cost 1.264s.
+- worker launch -> first output (`[GAME BUILD]`): 1.30s from launch to first output line at 03:16:30.625, 2.201s total to worker ready/first build line at 03:16:31.800 (includes Python worker + cache-hit RocketSim/RocketGPU/toolchain setup messaging).
+- worker phases (worker_total_seconds 10.595; phase_durations sum ~10.15s): toolchain_setup 1.459s; object_cache_scan 2.235s (dependency prepass 0.895s, freshness checks 0.924s, stat prewarm 0.377s); compile 1.981s phase (actual reported TU compile seconds 1.407; `compile_sum_ms` 1180.379 for module-identity-provider.cpp; changed-source preflight reported 0s); link 3.858s (LLD link 3.830s over 795 inputs / 733,058,112 bytes; input verify 0.565s; response prepare 0.013s); publish 0.467s (rename+hash 0.374s); coherence 0.115s; identity/cache 0.031s.
+- activation: this attempt's postmortem does not record runtime activation (`ready_utc` 03:16:41.222Z is publish readiness; no activation timestamp in build artifacts). Activation latency is therefore unmeasured for 785185; the isolated later run `20261226_032041` did observe a 1594->1595 swap separately.
+
+Conclusion: compilation is ~5.8% of the reported 23.5s. Fixed pre-worker codegen/network-regression gates (~12.7s), monolithic link (~3.86s), object-cache scan (~2.24s), worker startup (~2.2s), and toolchain setup (~1.46s) dominate. The 3d2f59 follow-up (2 TUs) shows same pattern: total 25.021s, pre-worker/snapshot overhead ~? plus changed_source_preflight 10.278s, link 1.562s, object scan 1.263s, toolchain 0.931s, compile 0.552s worker (slowest ragdoll-mode.cpp 10.055s preflight).
+
+Evidence-based improvement candidates (kept separate from Player header-fanout work):
+1. Cache or path-filter the two unconditional network regression tests: key by source/tool hash and skip when no network/schema/codegen/quality input changed; should remove ~5.06s from non-network one-TU builds while preserving the correctness gate for network changes.
+2. Run the fixed pre-worker gates (packet codegen check + network regressions) concurrently with source snapshot/worker startup instead of serially; potential overlap of 4-8s, bounded by gate result before publish.
+3. Reduce monolithic link cost (3.83s LLD for 733MB/795 objects even with one changed TU) via module split or link-input reduction; separate architecture work.
+4. Reduce object scan/dependency freshness cost (2.24s/795 objects) with a faster stat/prepass path for single-TU changes; separate build-worker work.
+5. Capture activation timestamp in build/postmortem or correlate runtime `game.generation.activated` events to complete end-to-end latency; currently missing for 785185.
+No build-tooling code was edited in this suggestion; Player header work is tracked in issue-25f5d7eea1d8.
+
+## Agent suggestion
+
+### 2026-12-26T18:58:05.661Z — instant-feedback-handoff
+
+### 2026-12-26 — instant-feedback-handoff — Handoff and artifact corrections for build-path investigation
+
+Durable research handoff: `docs/handoffs/2026-12-26-instant-cpp-feedback-handoff.md` (ready-to-copy next-agent prompt included; no C++/build-tooling edits or build started).
+
+New artifact facts from re-reading `.dev/build-timings/game-dll-20261226T031616359001Z-785185.{json,jsonl}`:
+- Changed path `src/host/vr-openxr.cpp` has manifest owner `resident`; the DLL worker compiled only generated `module-identity-provider.cpp` (1.180 s). Treat 785185 as a fixed-overhead/generation baseline, not a game-owned single-TU compile baseline.
+- Pre-worker 12.7166 s includes ~4.229 s outside named timed stages (1.473 s before manifest stage start plus ~2.76 s inter-stage gaps of 0.28-0.42 s each) and ~0.79 s stage wall vs reported timer differences. Hypothesis to test: synchronous progress/state/event writes and output-callback handling; exact cause currently unknown.
+- No-op reference `game-dll-20261226T033552214513Z-042d2e`: total 10.716 s, worker 1.464 s, compile/link/publish 0, unconditional network tests 3.756 s. Current no-op does not meet the 1 s worker-start objective.
+- Game-cpp reference `game-dll-20261226T035335122377Z-3d2f59`: total 25.021 s, seal-to-attempt-start 9.312 s (approval-to-queued 8.317 s), changed-source preflight 10.275 s, link 1.536 s.
+
+Handoff maps exact owners/functions for detection/batching, approval/queue, snapshot/codegen/tests, scan/startup/toolchain, compile/link/publish, activation/readiness; lists safe caching/test-selection and separate link/module-boundary research; and defines matched-workload success metrics. Next agent should expand this issue and issue-25f5d7eea1d8 with implementation-ready proposals and spec decisions before code changes. No proposed speedup is claimed achieved.

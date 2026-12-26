@@ -8,6 +8,7 @@
 * Does NOT touch GPU resources or require a window/GL context.
 */
 
+#include "physics/config.h"
 #include "network/server.h"
 
 #include "tinygltf/tiny_gltf.h"

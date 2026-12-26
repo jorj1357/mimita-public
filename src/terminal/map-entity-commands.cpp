@@ -1,3 +1,5 @@
+#include "world/world.h"
+#include "camera.h"
 #include "terminal/map-entity-commands.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
@@ -8,7 +10,6 @@
 #include <string>
 #include <vector>
 
-#include "config.h"
 #include "debug/debug-visuals.h"
 #include "debug/entity-visibility.h"
 #include "devtools/terminal.h"

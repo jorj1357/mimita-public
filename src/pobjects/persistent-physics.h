@@ -1,5 +1,6 @@
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <functional>
 #include <string>

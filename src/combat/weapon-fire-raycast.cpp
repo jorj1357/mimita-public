@@ -5,6 +5,7 @@
 * Does NOT apply damage, spawn hit effects, or render tracers.
 * Does NOT own server weapon authority, packet send/receive, or damage validation.
 */
+#include "physics/config.h"
 #include "combat/weapon-fire.h"
 #include <cstdio>
 #include <algorithm>

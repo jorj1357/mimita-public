@@ -55,6 +55,7 @@ from build_toolchain import glfw_lib as resolve_glfw_lib
 from jsonc import load as load_jsonc
 from devscripts.module_ownership import module_source_paths, read_catalog
 from devscripts.dev_loop.build_stop import BuildStopController
+from devscripts.dev_loop.control_retry import BuildControlRetry, record_result as record_build_control_result
 from devscripts.dev_loop.batch_targets import (
     can_share_source_generation_baseline,
     filter_reverted_batch_paths,
@@ -2897,6 +2898,7 @@ class DevLoop:
 
     def record_control_event(self, request: dict, status: str, message: str) -> None:
         """Append control-plane evidence to the active canonical journal."""
+        record_build_control_result(request, status, message)
         self.last_control = {
             "request_id": str(request.get("request_id", "")),
             "dashboard_action_id": str(request.get("dashboard_action_id", "")),
@@ -4485,6 +4487,8 @@ class DevLoop:
                 return
             action = str(request.get("action", "")).strip().lower()
             request_id = str(request.get("request_id", ""))
+            if request.get("build_control_attempt"):
+                record_build_control_result(request, "in_progress", "Daemon processing request")
             self._current_control_requested_by = str(
                 request.get("requested_by") or "")
             print(f"[DEV CONTROL] request={request_id or '(none)'} action={action}")
@@ -10412,16 +10416,47 @@ def read_watch_state() -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def send_control_request(port, token: str, payload: dict, timeout: float = 5.0):
+def send_control_request(port, token: str, payload: dict, timeout: float = 5.0,
+                         diagnostics: dict | None = None):
     if not port or not token:
+        if diagnostics is not None:
+            diagnostics.update(phase="precheck", error="missing control endpoint")
         return None
+    phase = "connect"
     try:
         with socket.create_connection(("127.0.0.1", int(port)), timeout=timeout) as connection:
+            phase = "send"
             connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+            phase = "receive"
             data = connection.recv(65536)
-        return json.loads(data.decode("utf-8"))
-    except (OSError, ValueError, json.JSONDecodeError):
+        phase = "decode"
+        response = json.loads(data.decode("utf-8"))
+        if diagnostics is not None:
+            diagnostics.update(phase="complete" if response.get("accepted") else "auth",
+                               error=response.get("error", ""))
+        return response
+    except (OSError, ValueError, UnicodeError) as error:
+        if diagnostics is not None:
+            diagnostics.update(phase=phase, error=f"{type(error).__name__}: {error}")
         return None
+
+
+def daemon_control_ready(current: dict | None, timeout: float = 2.0) -> bool:
+    """Use the small authenticated health response for readiness."""
+    current = current or {}
+    diagnostics = {}
+    response = send_control_request(current.get("control_port"), current.get("control_token"),
+                                    {"token": current.get("control_token"), "action": "health"},
+                                    timeout=timeout, diagnostics=diagnostics)
+    health = (response or {}).get("health") or {}
+    if (response and response.get("accepted")
+            and str(health.get("daemon_pid")) == str(current.get("daemon_pid"))
+            and current.get("daemon_pid")):
+        return True
+    print(f"[DEV CONTROL] health unavailable phase={diagnostics.get('phase', 'unknown')} "
+          f"error={diagnostics.get('error') or 'daemon PID mismatch or missing health'}",
+          file=sys.stderr)
+    return False
 
 
 def request_daemon_status(current: dict, timeout: float = 2.0):
@@ -10651,8 +10686,7 @@ def wait_for_daemon_ready(timeout: float):
     deadline = time.time() + timeout
     while time.time() < deadline:
         current = read_current_run() or {}
-        if request_daemon_status(
-                current, timeout=DAEMON_READY_STATUS_TIMEOUT_SECONDS) is not None:
+        if daemon_control_ready(current, timeout=DAEMON_READY_STATUS_TIMEOUT_SECONDS):
             return current
         time.sleep(0.5)
     return None
@@ -10692,14 +10726,13 @@ def ensure_running(profile: str, launch_mode, visibility: str,
     events: list[dict] = []
     current = read_current_run()
     if has_fresh_daemon_heartbeat(current):
-        ready = request_daemon_status(current, timeout=2.0)
-        if ready is not None:
+        if daemon_control_ready(current, timeout=2.0):
             if open_dashboard:
                 started = ensure_dashboard(profile, launch_mode, visibility)
                 if started:
                     events.append({"action": "dashboard_ensure", "pid": started,
                                    "ok": True})
-            return ready, events
+            return current, events
         print("[DEV CONTROL] fresh daemon heartbeat but control endpoint is unreachable; "
               "refusing to start a duplicate", file=sys.stderr)
         return None, events
@@ -11059,7 +11092,7 @@ def _dashboard_control(current: dict, action: str, **fields):
     """Send one authenticated dashboard control request to the daemon."""
     port = current.get("control_port")
     token = current.get("control_token")
-    if not port or not token:
+    if (not port or not token) and action not in _MANUAL_BUILD_ACTIONS:
         return None
     payload = {
         "token": token,
@@ -11068,6 +11101,10 @@ def _dashboard_control(current: dict, action: str, **fields):
         "request_id": f"dashboard-{uuid.uuid4().hex[:8]}",
     }
     payload.update(fields)
+    if action in _MANUAL_BUILD_ACTIONS:
+        retry = BuildControlRetry(action, payload["request_id"])
+        ready = retry.prepare(read_current_run)
+        return retry.send(ready, payload, read_current_run) if ready else None
     return send_control_request(port, token, payload, timeout=5.0)
 
 
@@ -12338,6 +12375,7 @@ def run_control_client(args: argparse.Namespace) -> int:
 
     visibility = args.launch_visibility or "visible"
     current = read_current_run()
+    build_retry = BuildControlRetry(action) if action in _MANUAL_BUILD_ACTIONS else None
     if action == "agent-build":
         request_id = str(getattr(args, "build_request", "") or "").strip()
         requester = (getattr(args, "coord_agent", "") or
@@ -12377,9 +12415,14 @@ def run_control_client(args: argparse.Namespace) -> int:
         # Control/build/test invocations are headless. Only the explicit
         # dashboard entry point may open a visible GUI window; recovery here
         # must not raise the Tk dashboard over the user's foreground app.
-        current, ensure_events = ensure_running(
-            args.profile, args.launch_mode, visibility,
-            open_dashboard=False)
+        ensure_events = []
+        def prepare_control():
+            ready, events = ensure_running(args.profile, args.launch_mode, visibility,
+                                           open_dashboard=False)
+            ensure_events.extend(events)
+            return ready
+        current = (build_retry.prepare(prepare_control) if build_retry
+                   else prepare_control())
         for event in ensure_events:
             print(f"[DEV CONTROL] recovery action={event.get('action')} "
                   f"pid={event.get('pid')} ok={event.get('ok')}")
@@ -12504,7 +12547,8 @@ def run_control_client(args: argparse.Namespace) -> int:
             pre_offset = Path(str(current.get("events_path") or "")).stat().st_size
         except OSError:
             pre_offset = 0
-    response = send_control_request(port, token, request, timeout=5.0)
+    response = (build_retry.send(current, request, read_current_run) if build_retry
+                else send_control_request(port, token, request, timeout=5.0))
     if response is None:
         print("[DEV CONTROL] unable to contact daemon", file=sys.stderr)
         return 2

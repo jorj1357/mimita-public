@@ -7,7 +7,6 @@
 #include "effect-part.h"
 #include "debug/debug-log.h"
 #include "effects/hit-effects.h"
-#include "config.h"
 #include "replay/replay.h"
 #include "perf/perf-spike.h"
 

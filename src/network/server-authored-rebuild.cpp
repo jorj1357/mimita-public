@@ -1,4 +1,5 @@
 // 2026-11-08
+#include "physics/collision-constants.h"
 #include "network/server-authored-rebuild.h"
 
 #include <algorithm>

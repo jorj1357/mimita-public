@@ -8,3 +8,6 @@ Thumbs.db
 deploy.tar
 !public/portfolio-gameplay.mp4
 !public/portfolio-rocketgpu.mp4
+
+!public/portfolio-multiplayer-20261226.mp4
+!public/portfolio-creator-tools.mp4

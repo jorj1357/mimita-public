@@ -2,6 +2,7 @@
 // Game-owned queries used by the resident ModuleHost bridge.
 // Module entry exports are game-owned and resolved locally by the host.
 
+#include "world/world.h"
 #include "host/abi/game-host-abi.h"
 
 #include <algorithm>

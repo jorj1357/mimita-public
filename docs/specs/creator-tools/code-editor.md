@@ -565,6 +565,27 @@ behavior with save/reopen. Reject stale, unauthorized and invalid requests
 without changing the document or world. These are target requirements and
 remain unproven until the linked issue passes its runtime and human gates.
 
+#### R-EDITOR-SYNTAX-01 — Luau source coloring
+
+The shared Luau document view colors keywords, strings, comments and numbers
+using the code editor layout palette. Other text uses the source text color.
+Long bracket strings and comments retain their classification across lines.
+Coloring is presentation only and never changes source bytes, cursor offsets,
+selection or the validation result. This editor currently opens Luau documents;
+other languages need their own lexer when supported.
+
+The rendered event reports the language and visible colored span count.
+Zero colored spans is valid for plain text. Missing palette entries fall back
+to the source text color. A failure is source mutation or a multiline token
+losing its color at a line boundary.
+
+Decision log, 2026-12-25. The user requested language coloring to make
+scripts easier to read. Use a presentation-only Luau lexer and the existing
+layout palette so edits and execution keep the same buffer. A separate
+formatted buffer would complicate cursor and revision ownership. Verify by
+opening a script containing keywords, comments and multiline strings and
+checking the rendered event and visible colors while editing.
+
 #### R-EDITOR-AGENT-01 — Discoverable scoped editor requests
 
 The `editor <json>` command is the external-agent request surface over the

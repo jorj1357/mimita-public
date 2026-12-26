@@ -5,7 +5,7 @@
 #include <glm/glm.hpp>
 #include <vector>
 
-#include "map/map-mesh-types.h"
+// (map-mesh-types.h is included by the consumers that name Mesh/Vertex/Face.)
 
 // Pristine authored-GLB bases owned by the resident World. These survive hot
 // generation swaps so overrides never have to be recovered by inverting an

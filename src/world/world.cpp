@@ -16,6 +16,7 @@
 // bc C:\important\quiet\n\mimita-priv-v7\src\physics\movement\physics-collision.cpp
 // has a issue right now where i fall thru sometimes
 
+#include "map/map-mesh-types.h"
 #include "world.h"
 #include "map/map-glb-authored.h"
 #include "physics/config.h"

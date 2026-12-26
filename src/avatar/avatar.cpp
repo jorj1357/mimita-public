@@ -1284,7 +1284,7 @@ bool AvatarSystem::applyToPlayer(Player& player, bool reloadTextures) {
         }
         player.setCosmetics(playerCosmetics);
     } else if (applied) {
-        player.setCosmetics({});
+        player.clearCosmetics();
     }
     // Set avatar instance from cache
     auto cacheIt = mCache.find(mAvatarName);

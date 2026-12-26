@@ -8,6 +8,8 @@
 * Does NOT interpolate across respawn, teleport, or stale lifecycle boundaries.
 */
 
+#include "vip/vip-appearance.h"
+#include "camera.h"
 #include "network/multiplayer-context.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
@@ -1810,7 +1812,7 @@ void updateRenderedReplica(
     player.spawnGeneration = render.spawnGeneration;
     if (player.username != interpolation.displayName)
         player.username = interpolation.displayName;
-    player.vipAppearance = render.vipAppearance;
+    player.vipAppearance() = render.vipAppearance;
     player.networkStateFlags = render.stateFlags;
     player.ground.onGround = render.onGround;
     player.ground.stableOnGround = player.ground.onGround;

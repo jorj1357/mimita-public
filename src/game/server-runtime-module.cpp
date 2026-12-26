@@ -5,6 +5,7 @@
 // step below runs inside the replaceable generation, so editing player, NPC,
 // combat, publish, or gamemode behavior no longer requires an EXE rebuild.
 
+#include "world/world.h"
 #include "game/server-runtime.h"
 #include "perf/vehicle-ai-tick-profiler.h"
 

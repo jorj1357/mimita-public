@@ -1,4 +1,5 @@
 #include "structured-log.h"
+#include "audio/audio-buffer-analysis.h"
 #include "perf/vehicle-ai-tick-profiler.h"
 // cache-break 2026-12-06: force this TU to recompile after the
 // journal-telemetry namespace move; the previous cached object lacked the

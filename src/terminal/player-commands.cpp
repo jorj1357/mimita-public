@@ -1,3 +1,8 @@
+#include "replay/replay.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-chat.h"
+#include "combat/weapon-system.h"
+#include "world/world.h"
 #include <cstdio>
 #include "game/resident-state-module.h"
 #include <cstdlib>
@@ -18,7 +23,6 @@
 #include "input/input-poll.h"
 #include "config/player-settings.h"
 #include "config/size-scaling-config.h"
-#include "network/packets.h"
 #include "network/multiplayer-context.h"
 #include "physics/movement/movement-step.h"
 #include "physics/movement/physics-collision.h"
@@ -108,7 +112,7 @@ void requestSendChatMessage(const std::string& message)
     }
 
     // Offline/local chat has no server echo, so append it directly.
-    addChatMessage(player.chatState, trimmed, player.username);
+    addChatMessage(player.chatState.get(), trimmed, player.username);
     playChatSound((int)trimmed.size());
     noteChatActivity();
     Debug::log(Debug::Category::Chat, "[CHAT LOCAL] player=%s len=%zu\n",
@@ -118,8 +122,8 @@ void requestSendChatMessage(const std::string& message)
         ChatHistoryEntry entry;
         entry.senderType = ChatSenderType::Player;
         entry.senderName = player.username;
-        entry.senderVipAppearance = player.vipAppearance;
-        entry.senderVipStyleDetail = player.vipStyleDetail;
+        entry.senderVipAppearance = player.vipAppearance();
+        entry.senderVipStyleDetail = player.vipStyleDetail();
         entry.text = trimmed;
         gChatHistory.append(entry);
     }

@@ -8,6 +8,7 @@
 * Does NOT own pathfinding, combat decisions, or physics.
 */
 
+#include "combat/weapon-definition.h"
 #include "npc/npc-traversal.h"
 
 #include <algorithm>
@@ -17,7 +18,6 @@
 #include "npc/npc-internal.h"
 #include "config/movement-config.h"
 #include "combat/weapon-registry.h"
-#include "combat/weapon-types.h"
 #include "debug/debug-log.h"
 #include "hot-reload/module-host.h"
 

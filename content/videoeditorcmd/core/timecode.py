@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+import math
+import re
+
 
 def parse_timecode(value: str) -> float:
     text = value.strip()
     if not text:
         raise ValueError("empty timecode")
+    if re.search(r"[hms]", text, re.IGNORECASE):
+        match = re.fullmatch(r"\s*(?:(\d+(?:\.\d+)?)\s*h\s*)?(?:(\d+(?:\.\d+)?)\s*m\s*)?(?:(\d+(?:\.\d+)?)\s*s\s*)?", text, re.IGNORECASE)
+        if not match or not any(match.groups()):
+            raise ValueError(f"invalid timecode: {value}")
+        seconds = sum(float(n or 0) * unit for n, unit in zip(match.groups(), (3600, 60, 1)))
+        if not math.isfinite(seconds):
+            raise ValueError("timecode must be finite")
+        return seconds
     parts = text.split(":")
     if len(parts) > 3:
         raise ValueError(f"invalid timecode: {value}")
@@ -17,7 +28,7 @@ def parse_timecode(value: str) -> float:
             seconds = int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
     except ValueError as exc:
         raise ValueError(f"invalid timecode: {value}") from exc
-    if seconds < 0:
+    if not math.isfinite(seconds) or seconds < 0:
         raise ValueError("timecode cannot be negative")
     return seconds
 

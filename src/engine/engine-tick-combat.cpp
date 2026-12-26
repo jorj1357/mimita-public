@@ -1,4 +1,7 @@
 // 07 21 2026, 21 30
+#include "physics/movement/actor-final-pose-state.h"
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
 #include "game/window-bridge-module.h"
 /* purpose
 * Runs frame-level combat, weapon, duel, replay, and gameplay input orchestration.
@@ -38,7 +41,6 @@
 #include "perf/perf-spike.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-registry.h"
-#include "combat/weapon-types.h"
 #include "combat/weapon-rocket-launcher.h"
 #include "combat/melee-client.h"
 #include "combat/death-system.h"
@@ -157,7 +159,7 @@ void engineTickCombat(Engine& engine, float dt)
     {
         ActorFinalPoseResult weaponPose;
         { MIMITA_PERF_SCOPE("Combat::PostWeaponContainment");
-          containActorFinalPose(player, world, player.finalPose, weaponPose,
+          containActorFinalPose(player, world, *player.finalPose, weaponPose,
                                 0.02f, "post_weapon"); }
         static uint64_t lastWeaponPoseLogTick = 0;
         const uint64_t tick = player.movementSimulationTick;
@@ -319,9 +321,9 @@ void engineTickCombat(Engine& engine, float dt)
         }
     }
 
-    updateChatBubbles(player.chatState);
+    updateChatBubbles(player.chatState.get());
     for (auto& kv : mpContext.remotePlayers)
-        updateChatBubbles(kv.second.chatState);
+        updateChatBubbles(kv.second.chatState.get());
     for (auto& kv : gReplayChatStates)
         updateChatBubbles(kv.second);
 

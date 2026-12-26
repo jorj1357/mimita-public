@@ -283,3 +283,90 @@ PROPOSED PLAN (scope decision needed before any code change)
 BLOCKER: items 1-3 touch shared dev-loop authority/watcher lifecycle and sandbox assumptions; that is broader than a one-file local edit, so no source change was made here. Disk space (293 MB free) also blocks retrying the build until cleanup/space decision.
 
 EVIDENCE PATHS: .dev/state.json; .dev/last-dev-loop-unresponsive.json; .dev/dev-loop-watch.json; .dev/exit-reports/daemon-*.json above; .dev/dev-loop-watch-{34340,35072,21736,22472,27644}.log; .dev/dev-loop-console.log; logs/2026-12-24/20261224_013036/dev-loop/events.jsonl; .dev/build-timings/game-dll-20261224T041802484665Z-6554ae.json; build/game/current.json; ~/.codex/config.toml; ~/.codex/sqlite/codex.db local_thread_catalog; ~/.codex/.sandbox/sandbox.2026-12-24.log; ~/.local/share/opencode/opencode.db session_v2.
+
+## Agent suggestion
+
+### 2026-12-24T18:06:56.260Z — codex-build-request-status
+
+2026-12-24: Approved launcher request build-request-8ae0ba26814a could not reach the root daemon. State named PID 2168, port 51900, heartbeat fresh; TCP connect timed out and CIM process inspection was denied. Supported stop/ensure-running failed, refusing a duplicate. Added bounded pre-send retries and dashboard history; five attempts still failed, no launcher compilation started. Journal .dev/build-control-attempts.jsonl. Investigate endpoint reachability in the host session.
+
+## Agent suggestion
+
+### 2026-12-24T18:31:57.784Z — codex-timeout-trace
+
+2026-12-24 diagnostic: watchdog reported healthy PID 24232 with 2.5 ms probe while this command environment's authenticated probe timed out in TCP connect to 127.0.0.1:58673 after 2007 ms. Its process listing did not show PID 24232; local self-loopback succeeded. This supports an execution-environment reachability mismatch, but does not establish model-specific behavior. Added devscripts/request-launcher-build.py to expose probe phase and delegate once to the canonical dev-loop. No build requested in this diagnostic session.
+
+## User context
+
+### 2026-12-24T19:38:31.106Z — dev-loop-connectivity
+
+<!-- user-context:ctx-074a4ce5c1eb -->
+Context: `ctx-074a4ce5c1eb`
+Source reference: `codex-dev-loop-connectivity-20261224`
+
+```text
+You are the new MiMITA development agent. Work directly on Windows at C:\mimita-v9 with authorized Full Access.\
+\
+Goal: Fix the dev-loop connectivity problem so agents can request builds reliably.\
+\
+Known evidence:\
+\- Watchdog reports daemon PID 24232 healthy in ~2.5 ms.\
+\- AI command environment times out connecting to 127.0.0.1:58673.\
+\- TCP connect fails after ~2 seconds.\
+\- Five retries failed.\
+\- The launcher build never started.\
+\- Windows PowerShell and Python 3.12 were available in the restricted environment.\
+\- Different process/network visibility is suspected. Verify this.\
+\
+Start by running:\
+\
+python devscripts/request-launcher-build.py --probe-only\
+\
+Then compare:\
+\
+\- .dev/state.json\
+\- .dev/dev-loop-watch.json\
+\- devscripts/dev-loop.py: send_control_request, ensure_running\
+\- devscripts/dev-loop-watch.py: probe_daemon_health\
+\- devscripts/dev_loop/control_retry.py\
+\
+Tasks:\
+1\. Determine exactly whether the failure is TCP connect, authentication, receive, stale state, or process isolation.\
+2\. Verify the agent can access the same daemon as the watchdog.\
+3\. Fix the actual cause using the smallest safe change.\
+4\. Keep the existing root dev-loop as the only build authority.\
+5\. Never start duplicate daemons or bypass build approval.\
+6\. Retry the approved launcher request if still valid:\
+\
+python devscripts/request-launcher-build.py --build-request build-request-8ae0ba26814a\
+7\. Verify the actual build result and artifact.\
+8\. Verify dashboard request history shows timestamps, attempts, elapsed seconds, status, and rejection reasons.\
+\
+Follow AGENTS.md and repository coordination rules. Preserve unrelated edits.\
+\
+Report:\
+\- Root cause with exact evidence\
+\- Files changed\
+\- Build request ID and outcome\
+\- What remains unresolved
+```
+
+## Agent suggestion
+
+### 2026-12-24T19:47:42.047Z — dev-loop-connectivity
+
+Current probe reached daemon 24232: health 11.25ms, status 316.26ms (57969 bytes), same PID as watchdog. Historical retry journal lacks phase evidence; isolation remains unconfirmed. Readiness now uses authenticated PID-matched health with phase diagnostics. Client-preserving restart initially rejected with No module named psutil in Python 3.14; installed psutil 7.2.2 in that user's site, watcher handed off client 26312 to daemon 24756. Approved replacement build-request-7e13b03fc4d9 succeeded, artifact and SHA in .dev/launcher-builds/2026-12-24T19-44-37.146Z/result.json. Dashboard history formatter verified against actual journal; visual verification blocked by active user input.
+
+## User context
+
+### 2026-12-24T20:06:16.060Z — dev-loop-access-mode
+
+<!-- user-context:ctx-1e116fe90393 -->
+Context: `ctx-1e116fe90393`
+Source reference: `codex-dev-loop-access-mode-20261224`
+
+```text
+its ebcuase now u full access, previous was chatgpt => gpt 6 luna medium => ask for build => it cant bc no access, now fulla ccess/codex mode => it works
+so  idk can u log that in like
+appropraite spec for that finding
+```

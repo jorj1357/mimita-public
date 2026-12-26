@@ -1068,7 +1068,7 @@ bool AvatarSystem::applyAvatarToPlayer(Player& player, const std::string& avatar
         }
         player.setCosmetics(playerCosmetics);
     } else {
-        player.setCosmetics({});
+        player.clearCosmetics();
     }
 
     const bool applied = player.modelLoaded && finalizeAvatarForPlayer(player);
@@ -1121,7 +1121,7 @@ bool AvatarSystem::finalizeAvatarForPlayer(Player& player)
         }
         player.setCosmetics(playerCosmetics);
     } else {
-        player.setCosmetics({});
+        player.clearCosmetics();
     }
 
     Debug::log(Debug::Category::Avatar,

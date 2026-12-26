@@ -8,16 +8,19 @@
 * Does NOT own projectile simulation internals, render correction, or legacy direct fire packets.
 */
 
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
+#include "physics/config.h"
 #include "network/server-attack-clock.h"
 #include "network/server.h"
 #include "network/server-contact.h"
-#include "network/packets.h"
 #include "network/network-weapons.h"
 #include "network/server-gamemode.h"
 #include "network/disagreement-visuals.h"
 #include "combat/weapon-execution.h"
 #include "combat/weapon-registry.h"
-#include "combat/weapon-types.h"
 #include "combat/weapon-melee-config.h"
 #include "combat/weapon-fire.h"
 #include "combat/weapon-runtime.h"

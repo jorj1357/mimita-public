@@ -20,6 +20,7 @@
 
 #include "devtools/terminal.h"
 #include "entities/aimbody-config.h"
+#include "entities/player.h"
 #include "entities/player-avatar-animations.h"
 #include "entities/rig-joint-authoring.h"
 #include "mapeditor/animation-curve.h"

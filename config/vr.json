@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "launch_preference": "auto",
+  "auto_entry_timeout_ms": 5000,
+  "session_begin_timeout_ms": 5000,
+  "exit_to_desktop_timeout_ms": 1000,
+  "hot_reload_resume_timeout_ms": 5000,
+  "trigger_press": 0.55,
+  "trigger_release": 0.45,
+  "stick_deadzone": 0.15,
+  "stick_saturation": 0.95,
+  "pose_position_tolerance_m": 0.001,
+  "pose_orientation_tolerance_deg": 0.1,
+  "render_scale": 1.0,
+  "display_refresh_hz": 0,
+  "sample_summary_interval_ms": 1000,
+  "frame_over_budget_factor": 1.1,
+  "frame_missed_factor": 1.5,
+  "max_missed_frame_percent": 1.0,
+  "panel_distance_m": 1.8,
+  "panel_width_m": 2.0,
+  "recenter_step_deg": 30
+}

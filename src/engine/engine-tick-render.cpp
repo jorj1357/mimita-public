@@ -8,6 +8,7 @@
 * Does NOT advance replay export job state or encode video frames.
 * Does NOT own menus, terminal rendering, or UI input.
 */
+#include "physics/config.h"
 #include "video/video-presentation.h"
 #include "engine/engine-tick-render.h"
 #include "game/resident-state-module.h"
@@ -25,11 +26,15 @@
 #include <chrono>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <GLFW/glfw3.h>
+#include <glm/gtc/type_ptr.hpp>
 #include "camera.h"
 #include "config.h"
 #include "entities/player.h"
+#include "entities/actor-part-transforms.h"
 #include "entities/player-avatar-animations.h"
+#include "gamemode/map-config.h"
 #include "avatar/avatar.h"
 #include "avatar/cosmetic-system.h"
 #include "world/world.h"
@@ -95,6 +100,10 @@
 #include "video/frame-pacer.h"
 #include "render/render-command.h"
 #include "render/world-shader.h"
+#include "render/shader-program.h"
+#include "camera-projection.h"
+#include "game/gl-resource-bridge-module.h"
+#include "game/vr-bridge-module.h"
 
 namespace r = mimita::game::render;
 
@@ -750,6 +759,41 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                     "actor.replica.trace", std::to_string(id),
                     "remote actor render position evidence", 0, fields);
             };
+            const MapObjectiveConfig& actorMapConfig =
+                MapConfigRegistry::instance().current();
+            const auto authoredActorForReplica =
+                [&](const Player& actor) -> const AuthoredActor* {
+                    if (actor.username.empty()) return nullptr;
+                    const auto matchesWireName =
+                        [&](const std::string& full) {
+                            if (actor.username == full) return true;
+                            // Snapshot displayName is capped at 31 bytes
+                            // (MAX_NAME_BYTES - 1); actor IDs are longer, so a
+                            // full-width prefix match still resolves the same
+                            // authored actor on the runtime replica.
+                            return actor.username.size() >= 31 &&
+                                full.size() > actor.username.size() &&
+                                full.compare(0, actor.username.size(),
+                                             actor.username) == 0;
+                        };
+                    const AuthoredActor* prefixMatch = nullptr;
+                    int prefixMatches = 0;
+                    for (const AuthoredActor& authored :
+                         actorMapConfig.authoredActors) {
+                        if (!authored.enabled) continue;
+                        if (actor.username == authored.id ||
+                            (!authored.name.empty() &&
+                             actor.username == authored.name))
+                            return &authored;
+                        if (matchesWireName(authored.id) ||
+                            (!authored.name.empty() &&
+                             matchesWireName(authored.name))) {
+                            prefixMatch = &authored;
+                            ++prefixMatches;
+                        }
+                    }
+                    return prefixMatches == 1 ? prefixMatch : nullptr;
+                };
             uint64_t sDrawnNpcs = 0;
             uint64_t sBandNear = 0;
             uint64_t sBandMid = 0;
@@ -792,6 +836,108 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
             for (auto& kv : mpContext.remoteNpcs) {
                 Perf::state().renderPerf.actorRemoteNpcs++;
                 if (kv.second.dead) continue;
+                const AuthoredActor* authoredActor =
+                    authoredActorForReplica(kv.second);
+                ActorParts::TransformStats actorPartStats;
+                std::vector<ActorParts::TransformBackup> actorPartBackups;
+                if (authoredActor) {
+                    actorPartBackups = ActorParts::applyTransforms(
+                        kv.second, *authoredActor, actorMapConfig.attachments,
+                        false, actorPartStats);
+                }
+                struct AuthoredPartRenderGuard
+                {
+                    Player& player;
+                    const std::vector<ActorParts::TransformBackup>& backups;
+                    ~AuthoredPartRenderGuard()
+                    {
+                        ActorParts::restoreTransforms(player, backups);
+                    }
+                } actorPartGuard{kv.second, actorPartBackups};
+                if (authoredActor && actorPartStats.applied > 0) {
+                    static std::unordered_set<std::string> loggedRuntimeParts;
+                    if (loggedRuntimeParts.insert(authoredActor->id).second) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Rendering,
+                            StructuredLevel::Important,
+                            "map-editor.actor.parts.runtime.applied",
+                            authoredActor->id,
+                            "authored actor part position/rotation applied to runtime replica",
+                            0,
+                            nlohmann::json{
+                                {"actor_id", authoredActor->id},
+                                {"npc_id", kv.first},
+                                {"applied", actorPartStats.applied},
+                                {"missing", actorPartStats.missing},
+                                {"position", true},
+                                {"rotation", true},
+                                {"scale_runtime", false},
+                                {"collision_runtime", false},
+                                {"source", "client_runtime"}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                } else if (authoredActor) {
+                    static std::unordered_set<std::string> loggedUnresolvedParts;
+                    if (loggedUnresolvedParts.insert(authoredActor->id).second) {
+                        std::string firstSourceModel;
+                        std::string firstSourceNode;
+                        for (const MapAttachment& attachment :
+                             actorMapConfig.attachments) {
+                            if (attachment.parentKind != "authored_actor" &&
+                                attachment.parentKind != "attachment")
+                                continue;
+                            const nlohmann::json doc = nlohmann::json::parse(
+                                attachment.value, nullptr, false);
+                            const std::string sourceModel =
+                                doc.is_object() ? doc.value("source_model", std::string())
+                                                : std::string();
+                            if (sourceModel.empty()) continue;
+                            if (attachment.id.rfind(authoredActor->id, 0) == 0) {
+                                firstSourceModel = sourceModel;
+                                firstSourceNode = doc.value("source_node", std::string());
+                                break;
+                            }
+                        }
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Rendering,
+                            StructuredLevel::Important,
+                            "map-editor.actor.parts.runtime.unresolved",
+                            authoredActor->id,
+                            "authored actor runtime replica has no applied part transforms yet",
+                            0,
+                            nlohmann::json{
+                                {"actor_id", authoredActor->id},
+                                {"npc_id", kv.first},
+                                {"username", kv.second.username},
+                                {"applied", actorPartStats.applied},
+                                {"missing", actorPartStats.missing},
+                                {"model_loaded", kv.second.modelLoaded},
+                                {"render_model_key", kv.second.renderModelKey()},
+                                {"node_count", kv.second.nodes.size()},
+                                {"first_source_model", firstSourceModel},
+                                {"first_source_node", firstSourceNode}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+                if (!authoredActor && kv.second.username.rfind("actor_", 0) == 0) {
+                    static std::unordered_set<std::string> loggedMissingActors;
+                    if (loggedMissingActors.insert(kv.second.username).second) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Rendering,
+                            StructuredLevel::Important,
+                            "map-editor.actor.parts.runtime.unresolved",
+                            kv.second.username,
+                            "remote npc username did not resolve to authored actor",
+                            0,
+                            nlohmann::json{
+                                {"npc_id", kv.first},
+                                {"username", kv.second.username},
+                                {"reason", "authored_actor_not_found"},
+                                {"model_loaded", kv.second.modelLoaded},
+                                {"render_model_key", kv.second.renderModelKey()}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
                 if (!remoteActorVisible(kv.second))
                     continue;
                 auto interpIt = mpContext.remoteNpcInterpolation.find(kv.first);
@@ -1503,5 +1649,271 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
              {"run_id", runId ? runId : ""},
              {"map_loaded", true}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+}
+
+namespace {
+
+struct VrPanelVertex {
+    float x, y, z, u, v;
+};
+
+struct VrProjectionOverrideGuard {
+    ~VrProjectionOverrideGuard() { cameraClearProjectionOverride(); }
+};
+
+}  // namespace
+
+void engineTickRenderVrStereo(Engine& engine) {
+    if (!engine.renderer || !mimita::game::hostVrAvailable()) return;
+    mimita::host::VrFrameV1 frame{};
+    if (!mimita::game::hostVrGetFrame(&frame)) return;
+    if (!frame.should_render) return;
+    if (frame.app_state != static_cast<std::int32_t>(mimita::host::VrAppStateV1::Running) &&
+        frame.app_state != static_cast<std::int32_t>(mimita::host::VrAppStateV1::Suspended)) {
+        return;
+    }
+    if (frame.eyes[0].target_fbo == 0 || frame.eyes[1].target_fbo == 0 ||
+        frame.eyes[0].width <= 0 || frame.eyes[0].height <= 0 ||
+        frame.eyes[1].width <= 0 || frame.eyes[1].height <= 0) {
+        return;
+    }
+
+    std::int32_t desktopViewport[4] = {0, 0, 0, 0};
+    r::getViewport(desktopViewport);
+    const int panelW = desktopViewport[2] > 0 ? desktopViewport[2] : engine.renderer->width;
+    const int panelH = desktopViewport[3] > 0 ? desktopViewport[3] : engine.renderer->height;
+
+    // The UI panel is a live mirror of the same PC frame (world + UI), drawn
+    // once into the desktop framebuffer and copied to a texture for eye
+    // composition. This preserves one UI update/pass and keeps PC controls.
+    static r::Texture panelTex = 0;
+    static r::Framebuffer panelFbo = 0;
+    static int panelTexW = 0;
+    static int panelTexH = 0;
+    static bool panelReady = false;
+    bool blitPanel = false;
+    if (panelW > 0 && panelH > 0) {
+        if (!panelTex) panelTex = mimita::game::genTexture();
+        if (!panelFbo) panelFbo = mimita::game::genFramebuffer();
+        if (panelTex && panelFbo) {
+            if (panelW != panelTexW || panelH != panelTexH) {
+                r::activeTexture(0);
+                r::bindTexture(r::TextureTarget::Texture2D, panelTex);
+                r::texImage2D(r::TextureTarget::Texture2D, 0, r::TextureFormat::RGBA8,
+                              panelW, panelH, 0, r::PixelFormat::RGBA,
+                              r::PixelType::UnsignedByte, nullptr);
+                r::texParameteri(r::TextureTarget::Texture2D, r::TextureParameter::MinFilter,
+                                 r::TextureValue::Linear);
+                r::texParameteri(r::TextureTarget::Texture2D, r::TextureParameter::MagFilter,
+                                 r::TextureValue::Linear);
+                r::texParameteri(r::TextureTarget::Texture2D, r::TextureParameter::WrapS,
+                                 r::TextureValue::ClampToEdge);
+                r::texParameteri(r::TextureTarget::Texture2D, r::TextureParameter::WrapT,
+                                 r::TextureValue::ClampToEdge);
+                r::bindFramebuffer(r::FramebufferTarget::Framebuffer, panelFbo);
+                r::framebufferTexture2D(r::TextureTarget::Texture2D,
+                                        r::FramebufferAttachment::Color0, panelTex);
+                r::drawBuffer(r::FramebufferBuffer::Color0);
+                r::readBuffer(r::FramebufferBuffer::Color0);
+                panelReady = r::checkFramebufferStatus();
+                r::bindFramebuffer(r::FramebufferTarget::Framebuffer, 0);
+                panelTexW = panelW;
+                panelTexH = panelH;
+            }
+            if (panelReady) {
+                r::bindFramebuffer(r::FramebufferTarget::Read, 0);
+                r::bindFramebuffer(r::FramebufferTarget::Draw, panelFbo);
+                r::blitFramebuffer(0, 0, panelW, panelH, 0, 0, panelW, panelH,
+                                   r::BlitMask::Color, r::BlitFilter::Nearest);
+                r::bindFramebuffer(r::FramebufferTarget::Framebuffer, 0);
+                blitPanel = true;
+            }
+        }
+    }
+
+    // Panel shader and quad buffer are owned by the active game generation.
+    static r::ShaderProgram panelProgram;
+    static r::VertexArray panelVao = 0;
+    static r::Buffer panelVbo = 0;
+    if (!panelProgram.valid()) {
+        const char* vs = R"(#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUV;
+uniform mat4 uView;
+uniform mat4 uProj;
+out vec2 vUV;
+void main() {
+    vUV = aUV;
+    gl_Position = uProj * uView * vec4(aPos, 1.0);
+}
+)";
+        const char* fs = R"(#version 330 core
+in vec2 vUV;
+uniform sampler2D uTex;
+out vec4 FragColor;
+void main() {
+    FragColor = texture(uTex, vUV);
+}
+)";
+        panelProgram.build(vs, fs);
+    }
+    if (panelProgram.valid() && blitPanel) {
+        if (!panelVao) panelVao = mimita::game::genVertexArray();
+        if (!panelVbo) panelVbo = mimita::game::genBuffer();
+    }
+
+    Camera& camera = THE_CAMERA;
+    const glm::vec3 camFront = glm::length(camera.front) > 1e-5f
+        ? glm::normalize(camera.front) : glm::vec3(0, 1, 0);
+    const glm::vec3 camRight0 = glm::length(camera.right) > 1e-5f
+        ? glm::normalize(camera.right) : glm::vec3(1, 0, 0);
+    const glm::vec3 camUp = glm::normalize(glm::cross(camRight0, camFront));
+    const glm::vec3 camRight = glm::normalize(glm::cross(camFront, camUp));
+    const glm::mat3 camRot(camRight, camFront, camUp);
+    const glm::quat camQ = glm::quat_cast(camRot);
+    const glm::quat headQ = glm::normalize(glm::quat(
+        frame.head_pose.orientation[3], frame.head_pose.orientation[0],
+        frame.head_pose.orientation[1], frame.head_pose.orientation[2]));
+    const glm::vec3 headPos(frame.head_pose.position[0], frame.head_pose.position[1],
+                            frame.head_pose.position[2]);
+
+    const float panelDistance = std::max(0.2f, frame.panel_distance_m);
+    const float panelWidth = std::max(0.2f, frame.panel_width_m);
+    const float panelHeight = panelW > 0 && panelH > 0
+        ? panelWidth * (static_cast<float>(panelH) / static_cast<float>(panelW))
+        : panelWidth;
+    const glm::vec3 panelCenter = camera.pos + camRot * glm::vec3(0.0f, panelDistance, 0.0f);
+    const glm::vec3 panelRight = camRot * glm::vec3(panelWidth * 0.5f, 0.0f, 0.0f);
+    const glm::vec3 panelUp = camRot * glm::vec3(0.0f, 0.0f, panelHeight * 0.5f);
+
+    int eyeWorldDraws[2] = {0, 0};
+    int uiDraws = 0;
+    bool eyeSubmitted[2] = {false, false};
+
+    for (int eye = 0; eye < 2; ++eye) {
+        const auto& view = frame.eyes[eye];
+        if (view.target_fbo == 0 || view.width <= 0 || view.height <= 0) continue;
+        const glm::vec3 eyeLocalPos(view.position[0], view.position[1], view.position[2]);
+        const glm::quat eyeLocalQ = glm::normalize(glm::quat(
+            view.orientation[3], view.orientation[0], view.orientation[1], view.orientation[2]));
+        const glm::quat headFromEye = glm::inverse(headQ) * eyeLocalQ;
+        const glm::vec3 eyeOffsetLocal = eyeLocalPos - headPos;
+        const glm::vec3 eyeWorldPos = camera.pos + camRot * eyeOffsetLocal;
+        const glm::quat eyeWorldQ = glm::normalize(camQ * headFromEye);
+        glm::vec3 eyeFront = glm::normalize(eyeWorldQ * glm::vec3(0, 1, 0));
+        glm::vec3 eyeUp = glm::normalize(eyeWorldQ * glm::vec3(0, 0, 1));
+        glm::vec3 eyeRight = glm::normalize(glm::cross(eyeFront, eyeUp));
+        eyeUp = glm::normalize(glm::cross(eyeRight, eyeFront));
+
+        Camera eyeCam = camera;
+        eyeCam.sway = {};
+        eyeCam.roll = 0.0f;
+        eyeCam.pos = eyeWorldPos;
+        eyeCam.front = eyeFront;
+        eyeCam.up = eyeUp;
+        eyeCam.right = eyeRight;
+
+        r::pushState();
+        r::bindFramebuffer(r::FramebufferTarget::Framebuffer, view.target_fbo);
+        r::viewport(0, 0, view.width, view.height);
+        if (!r::checkFramebufferStatus()) {
+            r::popState();
+            continue;
+        }
+        r::enable(r::Capability::DepthTest);
+        r::depthFunc(r::DepthFunc::Lequal);
+        r::depthMask(true);
+        r::enable(r::Capability::CullFace);
+        r::cullFace(r::CullFaceMode::Back);
+        r::clearColor(0.02f, 0.02f, 0.025f, 1.0f);
+        r::clear(true, true, false);
+
+        cameraSetProjectionOverride(view.projection);
+        {
+            VrProjectionOverrideGuard projectionGuard;
+            int draws = 0;
+            if (WORLD_LOADED) {
+                if (gSkybox.isEnabled()) {
+                    gSkybox.render(eyeCam);
+                    ++draws;
+                } else {
+                    renderSky(THE_WORLD, eyeCam);
+                    ++draws;
+                }
+                renderWorld(THE_WORLD, eyeCam);
+                ++draws;
+                renderPlayer(THE_PLAYER, eyeCam);
+                ++draws;
+                THE_WEAPONS.render(eyeCam, THE_PLAYER);
+                ++draws;
+                THE_NPC_SYSTEM.render(eyeCam, -1);
+                ++draws;
+                EffectPartSystem::instance().render(eyeCam);
+                ++draws;
+                DeathSystem::instance().render(eyeCam);
+                ++draws;
+                RagdollModeSystem::instance().render(eyeCam);
+                ++draws;
+            }
+            eyeWorldDraws[eye] = draws;
+
+            if (panelProgram.valid() && blitPanel && panelVao && panelVbo) {
+                const glm::vec3 c0 = panelCenter - panelRight + panelUp;
+                const glm::vec3 c1 = panelCenter + panelRight + panelUp;
+                const glm::vec3 c2 = panelCenter + panelRight - panelUp;
+                const glm::vec3 c3 = panelCenter - panelRight - panelUp;
+                const VrPanelVertex verts[6] = {
+                    {c0.x, c0.y, c0.z, 0.0f, 1.0f},
+                    {c1.x, c1.y, c1.z, 1.0f, 1.0f},
+                    {c2.x, c2.y, c2.z, 1.0f, 0.0f},
+                    {c0.x, c0.y, c0.z, 0.0f, 1.0f},
+                    {c2.x, c2.y, c2.z, 1.0f, 0.0f},
+                    {c3.x, c3.y, c3.z, 0.0f, 0.0f},
+                };
+                r::disable(r::Capability::DepthTest);
+                r::disable(r::Capability::CullFace);
+                r::disable(r::Capability::Blend);
+                panelProgram.use();
+                const glm::mat4 viewMat = eyeCam.getView();
+                const glm::mat4 projMat = glm::make_mat4(view.projection);
+                r::uniformMatrix4fv(panelProgram.uniform("uView"), 1, &viewMat[0][0]);
+                r::uniformMatrix4fv(panelProgram.uniform("uProj"), 1, &projMat[0][0]);
+                r::activeTexture(0);
+                r::bindTexture(r::TextureTarget::Texture2D, panelTex);
+                r::uniform1i(panelProgram.uniform("uTex"), 0);
+                r::bindVertexArray(panelVao);
+                r::bindBuffer(r::BufferTarget::Array, panelVbo);
+                r::bufferData(r::BufferTarget::Array, panelVbo, verts,
+                              static_cast<std::uint32_t>(sizeof(verts)),
+                              r::BufferUsage::Dynamic);
+                r::enableVertexAttribArray(0);
+                r::vertexAttribPointer(0, 3, r::VertexType::Float, false,
+                                       static_cast<std::int32_t>(sizeof(VrPanelVertex)), 0);
+                r::enableVertexAttribArray(1);
+                r::vertexAttribPointer(1, 2, r::VertexType::Float, false,
+                                       static_cast<std::int32_t>(sizeof(VrPanelVertex)),
+                                       static_cast<std::uint32_t>(3 * sizeof(float)));
+                r::drawArrays(r::Primitive::Triangles, 0, 6);
+                r::bindVertexArray(0);
+                uiDraws = 1;
+            }
+        }
+        cameraClearProjectionOverride();
+        r::popState();
+        eyeSubmitted[eye] = true;
+    }
+
+    // Restore the desktop framebuffer state explicitly before the swap; the
+    // host's next frame starts with the PC window as the live mirror.
+    r::bindFramebuffer(r::FramebufferTarget::Framebuffer, 0);
+    r::viewport(desktopViewport[0], desktopViewport[1],
+                desktopViewport[2] > 0 ? desktopViewport[2] : engine.renderer->width,
+                desktopViewport[3] > 0 ? desktopViewport[3] : engine.renderer->height);
+    if (eyeSubmitted[0] && eyeSubmitted[1]) {
+        mimita::game::hostVrReportRendered(3, eyeWorldDraws[0], eyeWorldDraws[1], uiDraws);
+    } else if (eyeSubmitted[0] || eyeSubmitted[1]) {
+        mimita::game::hostVrReportRendered(eyeSubmitted[0] ? 1 : 2,
+                                           eyeWorldDraws[0], eyeWorldDraws[1], uiDraws);
     }
 }

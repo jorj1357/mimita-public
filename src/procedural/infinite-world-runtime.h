@@ -7,6 +7,7 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -18,7 +19,6 @@
 
 #include "gamemode/gamemode.h"
 #include "gamemode/map-config.h"
-#include "physics/physics-types.h"
 #include "worldgen/worldgen-types.h"
 
 struct World;

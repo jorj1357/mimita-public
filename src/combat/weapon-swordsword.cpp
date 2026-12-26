@@ -1,5 +1,7 @@
+#include "combat/weapon-collision-debug.h"
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
 #include "weapon-swordsword.h"
-#include "weapon-types.h"
 #include "weapon-audio.h"
 
 #include <algorithm>
@@ -133,7 +135,7 @@ static void checkCapsuleHits(SwordswordState& state, const WeaponDefinition& def
     bool isLunge = (state.state == SwordswordState::AttackState::LungeActive);
 
     // Use weapon collision spheres from JSON config (large, positioned along blade)
-    const auto& spheres = owner.weaponCollisionDebug.spheres;
+    const auto& spheres = owner.weaponCollisionDebug->spheres;
     if (spheres.empty()) return;
 
     float playerSpeed = glm::length(owner.vel);
@@ -376,7 +378,7 @@ static void updateSpheres(SwordswordState& state, const WeaponDefinition& def,
 
 static void checkWorldCollision(SwordswordState& state, const WeaponDefinition& def,
                                   Player& owner, const World& world) {
-    const auto& spheres = owner.weaponCollisionDebug.spheres;
+    const auto& spheres = owner.weaponCollisionDebug->spheres;
     if (spheres.empty() || state.swordSpeed < cp(def, "worldHitSoundMinSpeed", 5.0f))
         return;
 

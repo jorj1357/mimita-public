@@ -1,4 +1,6 @@
 // Bloodtest presentation fade pass 2026-11-25
+#include "entities/actor-body.h"
+#include "avatar/avatar.h"
 #include "player.h"
 #include <cstdint>
 
@@ -66,7 +68,6 @@ std::uint32_t bindAvatarTexture(const Player& player, const Mesh::Batch& batch,
     return texture;
 }
 }  // namespace
-#include "avatar/avatar.h"
 #include "entities/player-avatar-animations.h"
 #include "hot-reload/module-host.h"
 #include "modules/api/actor-rendering-api.h"
@@ -574,7 +575,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 (part.nodeIndex >= 0 && part.nodeIndex < (int)perfectPoseSkeleton.nodes.size()) ? 1u : 0u,
                 i < physicalBody.partMeshes.size() ? (std::uint32_t)physicalBody.partMeshes[i].verts.size() : 0u,
                 part.name == "head" ? 1u : 0u,
-                (std::uint32_t)(kind == ActorBodyPart::Unknown ? ActorBodyLayer::Skin : body.layer(kind))};
+                (std::uint32_t)(kind == ActorBodyPart::Unknown ? ActorBodyLayer::Skin : body->layer(kind))};
         }
         mimita_actor_rendering::DrawPlanV1 drawPlan{};
         drawPlan.parts = planParts.data();
@@ -595,7 +596,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 const ActorBodyPart actorPart = actorBodyPartFromName(part.name);
                 if (actorPart == ActorBodyPart::Unknown)
                     continue;
-                if (body.layer(actorPart) != ActorBodyLayer::Skin ||
+                if (body->layer(actorPart) != ActorBodyLayer::Skin ||
                     part.damageHoleCount > 0)
                 {
                     allPartsSkin = false;
@@ -655,7 +656,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 continue;
             const ActorBodyPart actorPart = actorBodyPartFromName(part.name);
             const ActorBodyLayer layer = actorPart == ActorBodyPart::Unknown
-                ? ActorBodyLayer::Skin : body.layer(actorPart);
+                ? ActorBodyLayer::Skin : body->layer(actorPart);
             if (!moduleDrawPlan && layer == ActorBodyLayer::Destroyed)
                 continue;
             const Mesh* drawMesh = &mesh;

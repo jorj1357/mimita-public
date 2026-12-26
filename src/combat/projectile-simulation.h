@@ -11,6 +11,7 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -19,7 +20,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "physics/physics-types.h"
 
 // ── Shared projectile simulation ─────────────────────────────────────
 // Pure physics: gravity, drag, angular velocity, collision, bounce.

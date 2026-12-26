@@ -1,3 +1,5 @@
+#include "world/world.h"
+#include "camera.h"
 #include "combat/weapon-manager.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-system.h"

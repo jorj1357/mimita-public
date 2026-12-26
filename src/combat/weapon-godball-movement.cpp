@@ -1,7 +1,9 @@
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
 #include "weapon-godball.h"
 #include "game/resident-state-module.h"
 #include "weapon-audio.h"
-#include "weapon-types.h"
 #include "weapon-execution.h"
 
 #include <algorithm>

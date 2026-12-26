@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import time
+
+SCRIPT_STARTED = time.monotonic()
+
 import argparse
 import json
 from pathlib import Path
@@ -15,6 +19,7 @@ from core.ffprobe import ensure_ffprobe_available
 from core.ffprobe import get_duration
 from core.interactive import build_batch_defaults, build_render_plan, choose_pipeline_mode, collect_dropped_paths
 from core.render_plan import load_render_plan, render_plan_to_dict
+from core.terminal_output import offer_compression, report_export
 from editing.renderer import render_video
 
 
@@ -23,6 +28,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", help="Print the RenderPlan and ffmpeg command without rendering")
     parser.add_argument("--preset", help="Use a named overlay preset and skip optional manual overlay questions")
     parser.add_argument("--batch-fast", action="store_true", help="Ask shared defaults once and apply them to every dropped video")
+    parser.add_argument("--full", action="store_true", help="Ask all overlay, music and branding questions")
     parser.add_argument("--plan", type=Path, help="Rerender from a previously saved render plan JSON")
     parser.add_argument("--marker-editor", action="store_true", help="Open the interactive marker clip editor")
     parser.add_argument("media", nargs="?", type=Path, help="Video or saved plan for the marker editor")
@@ -46,13 +52,13 @@ def main() -> int:
             plan = load_render_plan(args.plan)
             if args.dry_run:
                 debug(json.dumps(render_plan_to_dict(plan), indent=2), "plan")
-            render_video(plan, dry_run=args.dry_run)
+            render_and_report(plan, dry_run=args.dry_run)
             return 0
         except Exception as exc:
             error(f"Failed to rerender plan {args.plan}: {exc}")
             return 1
 
-    paths = collect_dropped_paths()
+    paths = [args.media.resolve()] if args.media else collect_dropped_paths()
     if not paths:
         error("No valid videos were provided.")
         return 1
@@ -73,10 +79,11 @@ def main() -> int:
                 len(paths),
                 preset_name=args.preset,
                 batch_defaults=batch_defaults,
+                quick=not (args.full or args.preset or args.batch_fast),
             )
             if args.dry_run:
                 debug(json.dumps(render_plan_to_dict(plan), indent=2), "plan")
-            render_video(plan, dry_run=args.dry_run)
+            render_and_report(plan, dry_run=args.dry_run)
         except KeyboardInterrupt:
             error("Cancelled by user.")
             return 130
@@ -85,6 +92,15 @@ def main() -> int:
 
     debug("All queued videos have been processed.", "done")
     return 0
+
+
+def render_and_report(plan, dry_run: bool = False) -> None:
+    started = time.monotonic()
+    render_video(plan, dry_run=dry_run)
+    if not dry_run:
+        finished = time.monotonic()
+        report_export(plan.output_path, finished - started, finished - SCRIPT_STARTED)
+        offer_compression(plan.output_path)
 
 
 def run_automation_mode(mode: str, paths: list[Path], dry_run: bool = False) -> int:

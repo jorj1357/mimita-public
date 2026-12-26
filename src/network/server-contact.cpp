@@ -6,6 +6,7 @@
 * Does NOT own weapon-specific traces or render/packet presentation.
 */
 
+#include "physics/config.h"
 #include "network/server-contact.h"
 
 #include "combat/projectile-simulation.h"

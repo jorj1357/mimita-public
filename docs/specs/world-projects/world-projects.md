@@ -641,3 +641,110 @@ existing server session policy and snapshot budgets.
 Decision log 2026-12-22, issue-9c242c68ef4b. Reuse the existing listen server
 and room registration for the selected project so creators can host directly
 from My Creations while retaining the normal client/server authority path.
+
+
+## File-backed creation structure and live external editing
+
+The creator can open a project in the OS file explorer, edit its files in VS Code,
+rename an object file, and see the same open world update. In-game edits must
+also appear in those files. This is the desired contract; the existing map.json
+workspace contract above remains the migration input.
+
+### Workspace layout
+
+Use the shared per-user data-path owner to resolve Mimita/Creations on each OS.
+On Windows show the resolved absolute path in Open in File Explorer and Copy
+Path. Do not hardcode a username or assume the home directory equals LocalAppData.
+The proposed logical layout is
+
+```text
+Mimita/
+  Creations/
+    rpg2012.mproj/
+      project.json
+      3d/
+        objects/
+          arena1_base_floor.json
+          spawn_blue.json
+          spawn_orange.json
+        assets/
+      2d/
+      audio/
+      video/
+      code/
+        server/
+          main.luau
+          monsterspawner.luau
+  Versions/
+    v2.0.6/
+    v2.0.7/
+```
+
+The .mproj directory is the editable project. project.json owns the stable
+project ID, display title and schema version. Object filenames are readable
+names, with collision-safe suffixes when needed. Each object JSON contains
+its stable ID, kind, name, transform and typed properties. For inherited GLB
+nodes retain source asset/node identity and authored overrides, including
+deletion and collision state. References use stable IDs across renames and moves.
+A file rename updates the display name when unambiguous; reject conflicting
+simultaneous name edits with a visible explanation. Keep scripts under code;
+ServerScriptService may remain a logical editor view of server scripts.
+Keep existing object kinds and hierarchy owners; avoid a second independent
+object registry. Empty categories may be created on first use.
+
+### Copy Path and deletion
+
+Copy Path in Object Explorer copies the resolved absolute path to the selected
+object file once file-backed storage exists. Offer Copy Object ID separately
+for scripts and references. Until migration, show the existing canonical
+locator explicitly as an object ID path. Percent encoding belongs to that
+locator and has no effect on the filesystem name.
+
+Deleting an imported GLB node saves a tombstone override with visibility and
+collision disabled. Keep the original asset unchanged. A deleted row may be
+shown in a filterable history view and restored by undo. Verify that render and
+collision owners both honor the override after save and reload.
+
+### Change propagation and history
+
+Use one validation and persistence owner for GUI, scripts and external saves.
+Watch project-relative paths, coalesce partial writes and rename pairs, validate
+before applying to the live preview, and suppress echoes of the editor's own
+writes. Preserve the last valid revision on malformed JSON, missing references,
+or concurrent conflicting edits. Surface the error and affected path. In-game
+edits write through the same owner using atomic replacement. Deleting a file
+requests object deletion subject to the same reference checks and undo policy.
+Never infer identity solely from a filename.
+
+Show a brief notification after an accepted change with stable object ID,
+previous and current values, UTC ISO 8601 timestamp and known actor. External
+filesystem edits have unknown author unless authenticated provenance is
+available. Record the change in a bounded project history accessible from the
+editor. A server information dashboard should expose authorized session changes
+when a server is hosting the project. Local edits remain viewable locally.
+Multiplayer publication requires server authorization and validated revisions.
+
+Good events should identify project ID, object ID, relative path, revision,
+actor provenance and UTC time for accepted changes. Reject events identify the
+path and reason and preserve the active revision. Verify external transform
+edit, rename, delete, undo, in-game edit reflected on disk, invalid edit,
+reload, and authorized multiplayer propagation in live journals.
+
+### Versions and storage
+
+Installed game versions may use Versions/v2.0.6 and subsequent version names.
+Project revisions use UTC timestamps such as 2026-12-24T14:01:05.284Z plus
+a content hash for identity. Encode unsafe filename characters for storage
+without changing the recorded timestamp. Reuse unchanged content and assets
+by hash across revisions; retain a manifest per revision. Define retention and
+garbage collection before deleting unreferenced content. Preserve existing
+projects and verify hashes before switching storage. Exact installed-version
+retention and dashboard presentation remain open decisions.
+
+### Decision log
+
+2026-12-24 — User request for file-backed creations and external editing.
+Adopt a discoverable per-project directory with readable object files, stable
+IDs, shared validation and live updates. Preserve source assets and existing
+project ownership. This makes external editing practical while keeping
+references stable across renames. Implementation and runtime proof remain open.

@@ -10,13 +10,13 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 #include "config/actor-collision-config.h"
 
 enum class ActorPairKind : std::uint8_t

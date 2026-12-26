@@ -9,6 +9,9 @@
 */
 // Crouch anchor geometry owner: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 
+#include "physics/movement/actor-final-pose-state.h"
+#include "physics/collision-primitives.h"
+#include "camera.h"
 #include "sim/sim-context.h"
 #include "input/input-frame.h"
 #include "input/input-commands.h"
@@ -17,8 +20,6 @@
 #include "perf/perf-spike.h"
 #include "input/input-state.h"
 #include "physics/physics-mini.h"
-#include "physics/config.h"
-#include "physics/physics-types.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/actor-final-pose.h"
@@ -32,7 +33,6 @@
 #include "config/camera-config.h"
 #include "world/world.h"
 #include "config.h"
-#include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "combat/weapon-hit.h"
 #include "combat/death-system.h"
@@ -98,7 +98,7 @@ static void containAndLogPlayerFinalPose(Player& player, const World& world,
 {
     ActorFinalPoseResult result;
     const bool clear = containActorFinalPose(
-        player, world, player.finalPose, result, 0.02f, stage);
+        player, world, *player.finalPose, result, 0.02f, stage);
     static uint64_t lastLogTick = 0;
     const uint64_t tick = player.movementSimulationTick;
     const bool reset = result.restored || result.usedSafePoint || result.failed;

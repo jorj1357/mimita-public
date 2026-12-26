@@ -1,6 +1,13 @@
 // 2026-11-13
 // Shared command policy for the probe and whole-game generations.
 
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-header.h"
+#include "network/schema/packet-combat.h"
+#include "network/schema/packet-chat.h"
+#include "physics/config.h"
 #include "game/server-command-dispatch.h"
 
 #include <algorithm>
@@ -21,11 +28,9 @@
 #include "network/community-server-config.h"
 #include "network/coordinator-client.h"
 #include "network/server-gamemode.h"
-#include "network/packets.h"
 #include "network/server.h"
 #include "physics/movement/movement-conversion.h"
 #include "website/api-client.h"
-#include "debug/structured-log.h"
 
 namespace mimita::game {
 

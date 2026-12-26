@@ -1,4 +1,5 @@
 #pragma once
+#include "map/map-mesh-types.h"
 #include <cstdint>
 #include <vector>
 #include <string>

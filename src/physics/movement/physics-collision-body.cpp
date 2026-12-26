@@ -1,3 +1,4 @@
+#include "combat/weapon-collision-debug.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -62,13 +63,13 @@ void recomputeWeaponCapsule(Player& p)
 
     if (!foundArm) {
         p.weaponCollisionWorld = glm::mat4(1.0f);
-        p.weaponCollisionDebug.fromJsonConfig = false;
-        p.weaponCollisionDebug.capsuleMode = false;
-        p.weaponCollisionDebug.valid = false;
-        p.weaponCollisionDebug.spheres.clear();
-        p.weaponCollisionDebug.capsule.enabled = false;
-        p.weaponCollisionDebug.capsules.clear();
-        p.weaponCollisionDebug.usesJsonMesh = false;
+        p.weaponCollisionDebug->fromJsonConfig = false;
+        p.weaponCollisionDebug->capsuleMode = false;
+        p.weaponCollisionDebug->valid = false;
+        p.weaponCollisionDebug->spheres.clear();
+        p.weaponCollisionDebug->capsule.enabled = false;
+        p.weaponCollisionDebug->capsules.clear();
+        p.weaponCollisionDebug->usesJsonMesh = false;
         p.weaponColliderMesh.clear();
         p.weaponColliderMeshPath.clear();
         p.collision.hasWeaponCollisionCapsule = false;
@@ -79,13 +80,13 @@ void recomputeWeaponCapsule(Player& p)
     // Apply JSON config — this is the ONLY source of weapon collision data.
     WeaponCollisionJsonConfig::instance().applyCollisionConfig(p);
 
-    if (p.weaponCollisionDebug.usesJsonMesh)
+    if (p.weaponCollisionDebug->usesJsonMesh)
         return;
 
     // Capsule mode (default): rebuild the world-space weapon collision capsule
     // from the local capsule shape (model-derived or config-overridden) via the
     // weapon's world transform, so the collision matches the rendered weapon.
-    if (p.weaponCollisionDebug.capsuleMode) {
+    if (p.weaponCollisionDebug->capsuleMode) {
         Capsule cap;
         cap.a = glm::vec3(p.weaponCollisionWorld * glm::vec4(p.weaponGripLocal, 1.0f));
         cap.b = glm::vec3(p.weaponCollisionWorld * glm::vec4(p.weaponMuzzleLocal, 1.0f));
@@ -93,17 +94,17 @@ void recomputeWeaponCapsule(Player& p)
         if (glm::length(cap.b - cap.a) > 0.001f && cap.r > 0.001f) {
             p.weaponCollisionCapsule = cap;
             p.collision.hasWeaponCollisionCapsule = true;
-            p.weaponCollisionDebug.valid = true;
+            p.weaponCollisionDebug->valid = true;
         }
         return;
     }
 
-    if (!p.weaponCollisionDebug.fromJsonConfig) {
+    if (!p.weaponCollisionDebug->fromJsonConfig) {
         // No JSON config for this weapon: no weapon collision.
         // This is intentional — weapon collision is fully data-driven.
-        p.weaponCollisionDebug.valid = false;
-        p.weaponCollisionDebug.spheres.clear();
-        p.weaponCollisionDebug.capsule.enabled = false;
+        p.weaponCollisionDebug->valid = false;
+        p.weaponCollisionDebug->spheres.clear();
+        p.weaponCollisionDebug->capsule.enabled = false;
     }
 }
 
@@ -157,7 +158,7 @@ std::vector<BodyWeaponSphere> collectBodyWeaponSpheres(Player& p, bool includeBo
     // fallback only; they are not part of the normal weapon-world path yet.
     {
         auto tw0 = std::chrono::steady_clock::now();
-        const auto& wcd = p.weaponCollisionDebug;
+        const auto& wcd = *p.weaponCollisionDebug;
         if (wcd.valid)
         {
             if (wcd.fromJsonConfig)
@@ -240,8 +241,8 @@ std::vector<RecoveryContact> collectBodyWeaponContacts(
     constexpr float SLIDE_SLOP = 0.002f;
 
     // Use per-weapon collision skin from config, fall back to default
-    float skin = p.weaponCollisionDebug.valid
-        ? p.weaponCollisionDebug.collisionSkin
+    float skin = p.weaponCollisionDebug->valid
+        ? p.weaponCollisionDebug->collisionSkin
         : DEFAULT_WEAPON_COLLISION_SKIN;
 
     gBW.candidateCount = 0;

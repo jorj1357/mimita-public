@@ -9,6 +9,7 @@
 * Does not accept client-authored scores or win conditions.
 */
 #include "network/community-match-client.h"
+#include "network/schema/packet-gamemode.h"
 #include "npc/npc.h"
 #include "network/multiplayer-context.h"
 #include "physics/physical-entity.h"
@@ -868,8 +869,8 @@ void CommunityMatchClient::onState(const DuelStatePacket& packet)
             auto it = MP_CONTEXT.remotePlayers.find(packet.ffaLeaderIds[i]);
             if (it != MP_CONTEXT.remotePlayers.end())
             {
-                entry.vipAppearance = it->second.vipAppearance;
-                entry.vipStyleDetail = it->second.vipStyleDetail;
+                entry.vipAppearance = it->second.vipAppearance();
+                entry.vipStyleDetail = it->second.vipStyleDetail();
             }
         }
         leaders.push_back(entry);

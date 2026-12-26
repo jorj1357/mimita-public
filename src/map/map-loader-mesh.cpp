@@ -1,3 +1,4 @@
+#include "map/map-mesh-types.h"
 #include "map_common.h"
 #include "map-loader-mesh.h"
 

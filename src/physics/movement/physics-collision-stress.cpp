@@ -11,7 +11,6 @@
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
-#include "debug/debug-log.h"
 
 static void addStressTriangle(World& world, glm::vec3 a, glm::vec3 b, glm::vec3 c)
 {

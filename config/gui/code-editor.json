@@ -183,6 +183,26 @@
       ]
     },
     {
+      "id": "code-editor.syntax-keyword",
+      "type": "text",
+      "textColor": [0.75, 0.61, 1.0, 1.0]
+    },
+    {
+      "id": "code-editor.syntax-string",
+      "type": "text",
+      "textColor": [0.62, 0.84, 0.62, 1.0]
+    },
+    {
+      "id": "code-editor.syntax-comment",
+      "type": "text",
+      "textColor": [0.50, 0.60, 0.68, 1.0]
+    },
+    {
+      "id": "code-editor.syntax-number",
+      "type": "text",
+      "textColor": [1.0, 0.72, 0.43, 1.0]
+    },
+    {
       "id": "code-editor.output-text",
       "type": "text",
       "x": 284,

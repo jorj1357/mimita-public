@@ -336,6 +336,26 @@ public:
     // Slice 8: place a persisted authored actor record referencing a map-local
     // NpcPreset (or empty for the default role) at the editor camera target.
     std::string addAuthoredActor(const std::string& presetId = {});
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: spawn a full editable authoring model
+    // (actor + six limbs + ActorObject) in front of the camera, reusing the
+    // shared MapAttachment hierarchy and existing avatar/preset owners.
+    std::string spawnActorModel(const std::string& avatar = {},
+                                const std::string& presetId = {});
+    bool setSelectedActorChildField(const std::string& field,
+                                    const std::string& value);
+    std::string addActorChildForSelected(const std::string& type);
+    bool selectActorModelChild(const std::string& selector);
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: bind actual GLB mesh nodes to stable
+    // ActorPart children (arbitrary count, nested) using the loaded preview
+    // player's node/rest/mesh data. Returns number of created/upgraded parts.
+    int bindActorModelParts(const std::string& actorId = {},
+                            bool autoBind = false);
+    bool isActorModelSelection() const;
+    // Viewport pick probe shared with the normal cursor picker: casts a ray
+    // from the editor camera to the target bound part's posed collider center
+    // and verifies the picked Explorer identity matches that part ID.
+    bool probeActorPartPick(const std::string& actorId = {},
+                            const std::string& partSelector = {});
     // R-MAP-EDITOR-AUTHORED-ACTOR-01: edit the selected authored actor's reusable
     // preset/behavior/avatar reference or enabled state. Invalid references are
     // rejected; changes persist in the project map document with undo.
@@ -527,6 +547,7 @@ private:
     std::string mAnimationClip;
     float mAnimationScrubTick = 0.0f;
     UIScrollState mAnimationScroll;
+    UIScrollState mActorInspectorScroll;
 
     // Attack timeline draft for the animation editor. One document at a time;
     // client-side authoring only (no damage runs from this state).
@@ -792,6 +813,7 @@ private:
     bool folderExpanded(const std::string& folderId) const;
     bool finishOutlinerDrag(const glm::vec2& cursor);
     void syncPropertyPositionFields();
+    void commitActorFieldInput(const std::string& id);
     void applyPropertyPosition();
     void applyPropertySize();
     void applyPropertyRotation();
@@ -841,6 +863,8 @@ private:
     void applyGLBOverridesToWorld();
 
     bool pickAtCursor(EditorObjectRef& out, float& outDistance) const;
+    bool pickAtRay(glm::vec3 origin, glm::vec3 direction,
+                   EditorObjectRef& out, float& outDistance) const;
     // R-MAP-EDITOR-SELECTION-01: every object under the cursor ordered by
     // distance, used by repeated-click cycling on overlapping objects.
     bool pickAllAtCursor(std::vector<EditorObjectRef>& outRefs,

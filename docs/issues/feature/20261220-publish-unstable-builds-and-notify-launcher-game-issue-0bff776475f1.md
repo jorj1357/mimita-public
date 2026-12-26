@@ -581,3 +581,43 @@ Next: wait for build approval and publish
 ### 2026-12-24T17:38:25.548Z — codex-update-social
 
 Context ctx-fb98e9902e37 requests automatic verified staging with visible status and safe restart. Local source now stages asynchronously and throttles checks to 15 minutes plus jitter. Publisher includes a verified launcher asset in signed manifests. Production trust is empty; dev-loop control is unreachable, so new launcher build and Windows proof remain pending. Existing production rollout remains unauthorized.
+
+## Attempt
+
+### 2026-12-24T18:34:38.407Z — authored-actor-model
+
+Source: build (build-request-8ae0ba26814a:superseded)
+Hypothesis: build build-request-8ae0ba26814a reached superseded
+Result: blocked
+Build: build-request-8ae0ba26814a generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-24T19:42:07.351Z — dev-loop-connectivity
+
+Source: build (build-request-7e13b03fc4d9:requested)
+Hypothesis: Build separate launcher artifact; existing game snapshot publication does not include launcher and prior approval was superseded
+Result: unknown
+Files: launcher/main.cpp, launcher/updater_stage1.h
+Build: build-request-7e13b03fc4d9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-24T19:47:55.462Z — dev-loop-connectivity
+
+Launcher build-request-7e13b03fc4d9 succeeded, but build_requests still reports approved after completion. The launcher-build branch checks approval without updating lifecycle. Suggest using the existing _coord_build_update around the launcher action to record building and terminal status with evidence, and reject replay of completed requests. Artifact: .dev/launcher-builds/2026-12-24T19-44-37.146Z/result.json.
+
+## Attempt
+
+### 2026-12-24T19:48:04.842Z — dev-loop-connectivity
+
+Source: build (build-request-7e13b03fc4d9:superseded)
+Hypothesis: build build-request-7e13b03fc4d9 reached superseded
+Result: blocked
+Build: build-request-7e13b03fc4d9 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause

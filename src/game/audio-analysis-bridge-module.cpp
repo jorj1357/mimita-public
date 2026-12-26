@@ -4,6 +4,7 @@
 // The analysis is stateless math. Logging goes through the game StructuredLogger
 // bridge, which forwards one bounded event to the resident events.jsonl sink.
 
+#include "audio/audio-buffer-analysis.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

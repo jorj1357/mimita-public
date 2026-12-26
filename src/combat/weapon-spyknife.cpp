@@ -8,9 +8,13 @@
 * Does NOT render the hitbox outside debug visualization mode.
 */
 
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-combat.h"
+#include "physics/config.h"
 #include "weapon-spyknife.h"
 #include "game/resident-state-module.h"
-#include "weapon-types.h"
 #include "weapon-audio.h"
 #include "weapon-execution.h"
 #include "spyknife-damage.h"
@@ -22,13 +26,11 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "world/world.h"
-#include "physics/physics-types.h"
 #include "effects/hit-effects.h"
 #include "ui/hitmarker.h"
 #include "combat/death-system.h"
 #include "devtools/terminal.h"
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 
 
 #include <algorithm>

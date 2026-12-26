@@ -72,8 +72,8 @@
         // "strength": 0.1,
         "friction": 0.0,
         "minSpeed": 0.01,
-        // "maxSpeed": 999999.0,
-        "maxSpeed": 50.0,
+        "maxSpeed": 999999.0,
+        // "maxSpeed": 50.0,
         // "maxSpeed": 100.0,
 
         // "maxSpeed": 250.0,

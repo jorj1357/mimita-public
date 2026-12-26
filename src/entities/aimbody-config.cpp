@@ -50,6 +50,26 @@ bool readLimb(const json& j, LimbAim& out)
     return true;
 }
 
+bool readPresentation(const json& j, LimbPresentation& out)
+{
+    if (!j.is_object())
+        return false;
+    auto number = [&](const char* key, float current, float lo, float hi) {
+        if (!j.contains(key) || !j[key].is_number())
+            return current;
+        const float v = j[key].get<float>();
+        return std::isfinite(v) ? std::clamp(v, lo, hi) : current;
+    };
+    out.pitchWeight = number("pitch_weight", out.pitchWeight, -2.0f, 2.0f);
+    out.yawWeight = number("yaw_weight", out.yawWeight, -2.0f, 2.0f);
+    out.locomotionWeight =
+        number("locomotion_weight", out.locomotionWeight, 0.0f, 1.0f);
+    out.pitchLimitDeg = number("pitch_limit_deg", out.pitchLimitDeg, 0.0f, 120.0f);
+    out.yawLimitDeg = number("yaw_limit_deg", out.yawLimitDeg, 0.0f, 120.0f);
+    out.blendSeconds = number("blend_seconds", out.blendSeconds, 0.0f, 2.0f);
+    return true;
+}
+
 } // namespace
 
 AimBodyConfig& AimBodyConfig::instance()
@@ -81,7 +101,9 @@ bool AimBodyConfig::load(const std::string& path)
         mRightArmPointingFovEasing = "ease_in_out";
         mSmoothingFactor = 1.0f;
         mNormalMovementArmAimResponseMultiplier = 1.5f;
+        mPresentationEnabled = false;
         mLimbs.clear();
+        mPresentations.clear();
         Debug::warn(Debug::Category::Animation,
             "[AIMBODY] missing %s; defaults active (enabled=1, pitch-only)\n", path.c_str());
         save();
@@ -99,7 +121,9 @@ bool AimBodyConfig::load(const std::string& path)
         mMode = "default";
         mSmoothingFactor = 1.0f;
         mNormalMovementArmAimResponseMultiplier = 1.5f;
+        mPresentationEnabled = false;
         mLimbs.clear();
+        mPresentations.clear();
         if (j.contains("enabled"))
             mEnabled = j.value("enabled", true);
         const std::string mode = j.value("mode", std::string("default"));
@@ -195,6 +219,30 @@ bool AimBodyConfig::load(const std::string& path)
                     mLimbs[it.key()] = limb;
             }
         }
+        if (j.contains("presentation") && j["presentation"].is_object()) {
+            const auto& presentation = j["presentation"];
+            mPresentationEnabled = presentation.value("enabled", false);
+            const json* parts = nullptr;
+            if (presentation.contains("parts") && presentation["parts"].is_object())
+                parts = &presentation["parts"];
+            else
+                parts = &presentation;
+            for (auto it = parts->begin(); it != parts->end(); ++it) {
+                if (it.key() == "enabled" || it.key() == "parts" ||
+                    it.key() == "blend_seconds" || !it.value().is_object())
+                    continue;
+                if (it.key() != "leftArm" && it.key() != "rightArm" &&
+                    it.key() != "head")
+                    continue;
+                LimbPresentation limb;
+                if (presentation.contains("blend_seconds") &&
+                    presentation["blend_seconds"].is_number())
+                    limb.blendSeconds = std::clamp(
+                        presentation["blend_seconds"].get<float>(), 0.0f, 2.0f);
+                if (readPresentation(it.value(), limb))
+                    mPresentations[it.key()] = limb;
+            }
+        }
         mLastModified = modifiedTimeNs(path);
         Debug::log(Debug::Category::Animation,
             "[AIMBODY] loaded %s enabled=%d limbs=%zu\n",
@@ -249,6 +297,19 @@ bool AimBodyConfig::save()
         };
     }
     j["limbs"] = limbs;
+    json presentation = {
+        {"enabled", mPresentationEnabled},
+        {"parts", json::object()}};
+    for (const auto& [name, limb] : mPresentations) {
+        presentation["parts"][name] = {
+            {"pitch_weight", limb.pitchWeight},
+            {"yaw_weight", limb.yawWeight},
+            {"locomotion_weight", limb.locomotionWeight},
+            {"pitch_limit_deg", limb.pitchLimitDeg},
+            {"yaw_limit_deg", limb.yawLimitDeg},
+            {"blend_seconds", limb.blendSeconds}};
+    }
+    j["presentation"] = presentation;
     std::ofstream file(mPath);
     if (!file.is_open()) return false;
     file << j.dump(2) << '\n';
@@ -320,4 +381,10 @@ const LimbAim* AimBodyConfig::limb(const std::string& name) const
 {
     auto it = mLimbs.find(name);
     return it != mLimbs.end() ? &it->second : nullptr;
+}
+
+const LimbPresentation* AimBodyConfig::presentation(const std::string& name) const
+{
+    auto it = mPresentations.find(name);
+    return it != mPresentations.end() ? &it->second : nullptr;
 }

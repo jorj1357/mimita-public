@@ -8,11 +8,18 @@
 * Does NOT make ICE connected state create authoritative gameplay players.
 */
 
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-input.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-header.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
 #include "network/ice/ice-server.h"
 #include "network/ice/ice-agent.h"
 #include "network/ice/ice-config.h"
 #include "network/coordinator-client.h"
-#include "network/packets.h"
 #include "network/movement-validation.h"
 #include "network/snapshot-chunks.h"
 #include "network/ice/ice-events.h"

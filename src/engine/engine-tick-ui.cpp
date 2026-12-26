@@ -63,6 +63,7 @@
 #include "network/community-match-client.h"
 
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 #include "config/player-settings.h"
 #include "npc/npc-combat.h"
 #include "network/server.h"

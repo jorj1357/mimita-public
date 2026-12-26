@@ -1,5 +1,5 @@
+#include "combat/weapon-definition.h"
 #include "combat/weapon-attachment.h"
-#include "combat/weapon-types.h"
 #include "combat/weapon-config.h"
 #include "combat/weapon-execution.h"
 #include "entities/player.h"

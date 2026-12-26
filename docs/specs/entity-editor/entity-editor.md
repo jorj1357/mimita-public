@@ -2123,6 +2123,79 @@ its authored position with the authored avatar/preset; a disabled record emits
 the skip event and no NPC. Remaining slice work: per-actor cosmetic hierarchy
 overrides and rig editing beyond the avatar-owned cosmetic list.
 
+**GLB actor parts binding (2026-12-24, issue-d5ecfe5fe7ec).** Authored actor
+parts are bound to actual GLB mesh nodes through a shared catalog read from the
+loaded preview `Player` (`nodes`, `restLocalTransforms`, `physicalBody.parts`,
+`physicalBody.extraParts`), never a second mesh store. Bound records use
+`ActorPart` (legacy `ActorLimb` upgraded in place, IDs preserved) and store
+source node name/index/path, parent source node, source avatar/model identity,
+rest position/rotation/scale relative to the nearest ancestor part, and a
+mesh-local pivot at the center of the node's total mesh bounds. Attachment
+local position is the pivot position in parent space; rotation/scale compose
+around that pivot; authored transforms are absolute rest-space transforms with
+the stored loader rest as the zero-delta baseline, so default binding preserves
+source animation. Any number of parts and nested part hierarchies are allowed;
+six humanoid roles are optional `role` shortcuts only. Duplicate node names get
+stable unique display names and remain distinct by node index/path. Matching
+is by exact node path where possible; ambiguous legacy/role matches remain for
+the creator to assign. Preview applies position/rotation/scale (scale marked
+preview-only). Editor preview and Play Test runtime share one transform owner
+(`src/entities/actor-part-transforms.*`): editor preview applies authored
+position/rotation/scale to its loaded preview player, and Play Test runtime
+applies authored position/rotation to the client-rendered remote NPC replica
+skeleton (and the server NPC skeleton when loaded) before animation/render.
+Collision and skinning runtime consumption remain follow-ups. Viewport picking uses each bound part's actual
+posed collider bounds and selects the same stable part ID as Object Explorer.
+Explorer rows carry type badges/icons plus text labels for models, actors and
+parts. Legacy actors with placeholder limbs are upgraded by an undoable
+binding action or initial preview bind; unmatched legacy records are marked
+`legacy_unbound` rather than silently deleted. Good events:
+`map-editor.actor.parts.bound`, `map-editor.actor.parts.runtime.applied`,
+existing selection/transform/save/undo events. Bad events: placeholder binding
+kept with zero transforms, source GLB modified, duplicate names collapsing
+into one part, pick selecting a different identity than Explorer, or runtime
+claiming unsupported scale/collision/skinning.
+
+**Authored actor model hierarchy and object authoring (2026-12-24,
+issue-e449b56a4e8b).** This extends `R-MAP-EDITOR-AUTHORED-ACTOR-01` without a
+second hierarchy store. An authored actor is the parent object; its six limb
+objects (`head`, `torso`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg`) and one
+`ActorObject` are entries in the existing `MapAttachment` list with stable IDs
+and `parent_kind`/`parent_id` references. `ActorObject` owns authoring setup:
+`health` (`maxhp` nullable override, `starting_hp` nullable starting value,
+`heal_delay_ticks`, `heal_amount`, `heal_interval_ticks`, all integer fixed
+60 Hz ticks/HP, with `heal_amount=0` disabling) and child `InventoryEntry`
+objects referencing existing `WeaponRegistry` weapon IDs (`weapon_id`, `count`,
+`slot`). Live `currenthp`, live inventory, pose and runtime IDs are never saved
+into `map.json`. Animated limb transforms are editor-preview cosmetic deltas
+(position metres, rotation degrees, scale multiplier in actor-local space),
+never edits to avatar files or animation clips. Weapon overrides are
+`WeaponModel` children referencing an existing weapon ID plus optional
+`model_path` and `WeaponPart` children (`grip`, `blade`, `hilt`, `effectPart`);
+scripts/effects remain existing `Script`/`CosmeticEffect` attachments owned by
+the Luau and effect owners. Invalid IDs, duplicate roles/IDs, cycles, non-finite
+transforms and invalid health values reject with no revision/undo mutation and
+emit a rejected event. Good events: `map-editor.actor.model.spawned`,
+`map-editor.actor.model.field.changed`, `map-editor.actor.field.rejected`,
+`map-editor.actor.preview.limb.applied`, `map-editor.actor.playtest.spawned`,
+`map-editor.actor.runtime.heal`, and existing script/effect events. The
+Animation Editor exposes a Spawn Actor action selecting avatar/preset and
+placing the actor in front of the camera like block placement. Slice 1 persists
+and previews the hierarchy; Slice 2 binds health/inventory at Play Test spawn;
+Slice 3 applies weapon model overrides through the existing weapon definition
+copy path; custom named part runtime binding, non-weapon tool inventory, and
+actor-limb physical rope endpoints remain explicit follow-ups where the
+existing owner has no consumer.
+
+**Implementation state (2026-12-24).** Slice 1 authoring UI and persistence,
+Slice 2 Play Test health/inventory binding with fixed-tick healing and damage
+reset, and Slice 3 weapon model path override plus Script/CosmeticEffect child
+attachments are implemented and proven by scenario
+`map_editor_actor_model_v1` in run `20261224_185513` on generation 1555 (20/20
+assertions). Remaining explicit follow-ups: issue-187589fea113 (runtime named
+WeaponPart transforms), issue-584a0c67d3b3 (per-limb material rendering), and
+issue-fda17e0de6a2 (physical rope endpoints on animated actor limbs).
+
 ### Continuation 2026-12-22 — property animation, view presets, cycling, script attachments
 
 - **General property animation (`R-MAP-EDITOR-PROPERTY-ANIM-01`).** A
@@ -2382,3 +2455,188 @@ The complete Boolean expression tree is retained in the resulting custom part af
 Baked Boolean triangles are authoritative for both rendering and collision. Their solid ids are marked full-fidelity so collision vertex-cluster LOD, static solid union and covered-face removal do not erase or close authored holes or thin walls; concave Boolean solid containment is classified by signed volume rather than an AABB-center orientation heuristic that a hollowed center would invert. Client and headless server build the same triangles from the same validated baked mesh. Original faces retain their source material/UV; faces introduced by a cutter use the cutter material and deterministic projected UVs; later cuts retain earlier material assignments. Good events: `map-entity.loaded` with matching `content_hash_fnv1a64` on client/server, `map-authored-geometry.applied` on client/server with matching `collision_triangles` and saved Boolean `mesh_hash`, `collision.probe` showing open through-hole rays while surrounding solid rays report `inside_solid:true`, and stable player traversal. Bad events: visible hole is blocked in collision, server/client collision counts differ, phantom floor or NaN appears, or material assignment changes after save/reload.
 
 Decision log (2026-12-23, issue-20f3784f85bc): choose a versioned source-expression tree plus validated baked closed mesh for the first slice because the current collision engine is triangle-based while analytic source retention preserves the exact primitive definitions for future analytic collision and Edit Boolean. Reject stale cached meshes at map-load time before swapping active state, and reject unsupported map geometry formats; mark Boolean collision solid ids as full-fidelity and classify their interior with signed volume so concave holes remain valid solids for containment. Falsifiers: a preview mutates authored data, Apply loses the source tree, a valid through-hole is blocked after reload, corrupt baked data is accepted or drops a previously valid part, or an unsupported format is silently accepted.
+
+### Actor selection and transform follow-up — 2026-12-24
+
+Rule R-MAP-EDITOR-AUTHORED-ACTOR-01. Placed actor previews retain authored
+facing during Animate Rig. Viewport clicks select the nearest visible authored
+limb through the existing attachment identity, with the actor root available
+when no limb is hit. Explorer auto-reveal is configurable and expands ancestors
+and scrolls to the selected row. Selection remains usable with reveal disabled.
+Legacy placed actors without children offer an explicit undoable rig-children
+creation action. Live network actors retain read-only authority.
+
+Actor root rotation currently supports yaw. Limb transforms use their existing
+local transform records. Full root scaling requires a separate contract for
+runtime collision, animation, attachments and network replication before it can
+be enabled. The editor must avoid showing an unsupported scale handle.
+
+Decision: reuse the existing preview, attachment, selection and transform owners.
+Reject a second hierarchy and camera-relative preview facing. Verify the same
+actor ID before/after camera orbit, viewport limb selection, expanded and scrolled
+Explorer rows, undo and save/reopen. Record selection and transform events with
+the resolved IDs. Reject unsupported root scale without mutation.
+
+
+### Actor GLB part conversion and Explorer presentation — 2026-12-24
+
+Rule R-MAP-EDITOR-AUTHORED-ACTOR-01. Context ctx-d2e971343403,
+issue-e449b56a4e8b. The desired actor editor exposes real, individually
+selectable body parts with readable names such as head, torso, leftArm,
+rightArm, leftLeg and rightLeg. A generic ActorLimb type alone is insufficient.
+Model and part rows in Object Explorer display recognizable type icons with
+text labels. Viewport selection and Explorer selection resolve the same part.
+
+The conversion reads the existing model loader's node identities, mesh
+geometry, bind/local transforms and hierarchy. Preserve source GLB bytes,
+animation and skin weights. Store stable per-asset part bindings and per-actor
+overrides through the existing authoring owners where possible. Resolve each
+part's actual pivot and coordinate space; identical node origins do not imply
+identical geometry or a usable pivot. Apply transforms once. A semantic role
+may bind multiple mesh nodes. Six roles are convenient defaults and do not
+limit arbitrary imported parts. Expose unmatched or ambiguous nodes and allow
+explicit assignment. Never silently guess left/right from a posed world position.
+
+The editor must show the same part identity through selection, local transform
+editing, undo/redo and save/reopen. Runtime support must be demonstrated for
+each supported override, with unsupported changes clearly marked. Existing
+actors require an explicit, undoable binding or migration that preserves IDs.
+Preview-only changes must be identified as such until runtime ownership exists.
+
+Decision log — 2026-12-24. Record the user's requested named, editable parts and
+Explorer icons. Prefer shared loader and attachment identities over a second
+mesh database to preserve animation and saved references. Exact automatic
+mapping policy, pivot generation for merged meshes, hierarchy presentation and
+runtime collision/scale semantics remain open for review. Verify with rigid and
+skinned assets, duplicate names/shared origins, viewport picks, transform
+round trips and visible icons. A mismatched node, double transform, lost skin
+weight, missing row or silent unsupported runtime change falsifies the result.
+
+
+Decision log — 2026-12-24, issue-d5ecfe5fe7ec implementation.
+Problem and evidence: actor creation produced six zero-transform ActorLimb
+placeholders (first incorrect step in `ensureActorRigChildren`/`spawnActorModel`)
+and preview/picking scanned only the six canonical `physicalBody.parts`, while
+`abusivegirl3` has no skins and six rigid GLB nodes with distinct translations
+and `monstergriever` has 19 mesh nodes. Chosen option: treat the loaded GLB
+nodes and loader rest transforms as the single source catalog; bind one
+`ActorPart` per mesh node (nested parent links by nearest mesh ancestor,
+duplicate display names suffixed deterministically, arbitrary count/names) and
+keep six names only as optional `role` shortcuts. Authored transforms are
+absolute rest-space transforms relative to the nearest parent part with the
+stored loader rest as zero-delta baseline, which preserves animation at
+default binding. Pivot defaults to the center of the node's total mesh bounds
+and stays editable; editing the pivot shifts parent-space position so geometry
+does not jump. Ambiguous names remain creator-assignable; default binding uses
+exact node identity/path, and legacy six-limb actors are upgraded in place with
+unchanged IDs and undo retained. Alternatives rejected: keeping six fixed
+channels or a second mesh/catalog database (duplicates source data and breaks
+arbitrary/nested rigs); forcing a single combined pivot (wrong for duplicate or
+shared origins); applying authored values as animation deltas (drifts from
+saved rest pose). Chosen runtime scope for this pass is position/rotation on
+editor preview and Play Test replica skeletons shared through
+`src/entities/actor-part-transforms.*`; scale/collision/skinning runtime is
+explicitly labeled unsupported and tracked by issue-95ed539d592d. Falsifier:
+a zero-transform placeholder replaces a source node, a duplicate name collapses
+two parts, default binding changes source animation, a pick selects a different
+ID than Explorer, or runtime claims scale/collision/skinning support without
+observed consumption. Proof: pinned scenario `map_editor_actor_glb_parts_v1`
+asserts humanoid, griever 19-part, nested/duplicate/shared-origin fixture,
+legacy migration, pivot/name/transform edits, undo/redo, save/reopen, pick
+identity, Explorer icon screenshot, and runtime applied events.
+
+Decision log — 2026-12-24, ctx-3c330259b08f, issue-d5ecfe5fe7ec.
+The user confirmed actors support any number of parts. Six humanoid roles are
+optional shortcuts. Arbitrary named parts and nested hierarchies must be
+supported throughout binding, selection, editing and persistence. Include
+non-humanoid actors and multiple meshes per part. Report resource limits
+explicitly and reject invalid data without silently dropping parts. Verify an
+actor with more than six parts and nested custom parts through save/reopen,
+undo/redo and animation. Runtime support remains subject to the documented
+ownership and proof for each edit.
+
+
+### R-MAP-EDITOR-OBJECT-OPERATIONS-01 — Shared object operations
+
+The Map Editor exposes a consistent set of operations for every kind available
+through Add Object and for other selectable authored world objects. GUI,
+Explorer drag/drop, terminal commands and Luau editor requests call the same
+validated operation owner. Use existing map registries and kind-specific
+runtime owners as storage and execution authorities. The common layer resolves
+stable kind/ID references and dispatches to them.
+
+For each kind, declare supported operations and relationships in the shared
+registry. Cover create, inspect/select, rename, enable/visibility, transform,
+parent/unparent, duplicate/delete, undo/redo and save/reopen as applicable.
+Declare accepted parent kinds, whether it accepts children, spatial capability,
+organizational membership and constraint endpoints separately. A kind with an
+unsupported operation returns a specific reason without mutation. New Add
+Object kinds require a capability declaration and coverage of every operation.
+
+Explorer drop on a compatible spatial parent invokes the same parent operation
+as commands. Dropping on a folder changes organizational membership only.
+Dropping on root unparents or removes folder membership according to the
+visible drop action. Show the intended action and rejection reason in the UI.
+Rope endpoints remain distinct from hierarchy parents. Define which parent
+frames a rope supports and how endpoint references behave before enabling it.
+
+For spatial reparenting preserve the child's world transform by computing
+inverse(new_parent_world) * old_child_world in the existing transform convention.
+Reject singular or unrepresentable transforms without mutation. Validate
+missing IDs, kind compatibility, cycles, permissions and constraints before
+mutation. A successful action creates one undo transaction and updates the
+registry revision; undo/redo restore relationships, transforms and selection.
+Delete handles children and dependent constraints according to their owner
+policy, and save/reopen retains stable references.
+
+Evidence contract
+- Record bounded operation results at the actual mutation or rejection owner,
+  including kind/ID, parent before/after, revision, transaction ID, reason and
+  measured world transforms where relevant.
+- Verify each declared operation against independently read resulting state.
+  Exercise GUI drag/drop and command/Luau paths with the same fixtures. Include
+  rotated/scaled parents, cycles, missing IDs, folder membership, rope
+  endpoints, undo/redo and save/reopen.
+- A disabled or bypassed operation must fail the verifier. A rejected operation
+  leaves data, selection and undo unchanged. Verify runtime effects through
+  the owning subsystem and visible GUI state separately.
+
+Decision log — 2026-12-24, issue-1fde7fee00b1,
+source codex-general-object-operations-20261224.
+The user requests general object operations for consistent authoring. Reuse
+existing storage and runtime owners with shared validation and capability
+routing. Current drag/drop handles folder organization only, while child
+reparenting handles MapAttachment and ropes use separate endpoint records.
+This contract is a target for implementation. Verify all registered kinds
+through the operation matrix and live Explorer interaction.
+
+
+### Universal authored hierarchy clarification — R-MAP-EDITOR-OBJECT-OPERATIONS-01
+
+Every authored object exposed by Add Object can be a hierarchy parent and a
+child of any other authored object, including Rope, Rod, Attachment and actor
+parts. Support arbitrary nesting and multiple children with stable IDs.
+Reject self-parenting, cycles, missing references and invalid transforms.
+Explorer drag/drop on an object changes the hierarchy through the shared
+operation. Folder membership remains an explicitly separate organizational
+action. Show the intended action before committing a drop.
+
+Actor limbs are general editable parts with an optional rig/GLB binding.
+Their names, local transforms, pivots, hierarchy, selection and undo use the
+shared part operations. Preserve the source rig, animation and saved IDs when
+migrating legacy ActorLimb records. An actor can contain any number of parts.
+
+Rope and Rod retain their independent endpoint references and constraint
+owners while participating in the same hierarchy. Parenting a constraint
+changes its hierarchy relationship and applicable coordinate frame. It does
+not silently rewrite its endpoints. Define and verify how parent-frame edits,
+endpoint movement and deletion affect the runtime constraint. Non-spatial
+parents expose an inherited hierarchy frame so any valid child can be nested.
+
+Decision log — 2026-12-24, issue-0ab11baa2e13,
+source codex-object-hierarchy-clarification-20261224.
+The user explicitly requests general parts and arbitrary parent/child nesting
+for every authored object, including ropes and rods. Use one hierarchy
+operation with kind-specific runtime dispatch. Verify mixed-kind nesting,
+world-transform preservation, endpoint integrity, cycle rejection, undo,
+save/reopen and actual Explorer drag/drop.

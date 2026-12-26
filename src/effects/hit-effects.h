@@ -7,6 +7,7 @@
 */
 #pragma once
 
+#include "combat/weapon-definition.h"
 #include <cstdint>
 #include <string>
 #include <vector>

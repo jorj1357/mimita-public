@@ -9,6 +9,8 @@
 * Does NOT own the authoritative simulation; PhysicalEntitySystem still does.
 */
 
+#include "network/schema/packet-physical.h"
+#include "network/schema/packet-ids.h"
 #include "network/server.h"
 
 #include <cstdio>
@@ -20,7 +22,6 @@
 
 #include "luau/luau-script-host.h"
 
-#include "network/packets.h"
 #include "physics/physical-entity.h"
 
 namespace MimitaNet {

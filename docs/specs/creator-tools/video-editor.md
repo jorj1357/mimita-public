@@ -1,5 +1,34 @@
 # In-App Video Editor
 
+## R-VIDEO-TERMINAL-01 — Fast terminal clipping
+
+The external CLI accepts seconds, colon timecodes and unit times such as
+`1h 1m 12s`. Ask for start and end separately, or accept a range in one
+entry. Render directly from the source in one export pass. Offer center fill,
+fit with padding, stretch, original aspect and a manual rectangle. The optional
+manual picker shows one decoded frame in a lightweight window. Drag to select
+a rectangle and confirm it; closing cancels the selection. Persist the crop in
+the render plan so preview and export use the same filter.
+
+After a successful export print the path, render seconds and elapsed seconds
+since script entry. Append both durations and the output path to a JSON lines
+log in the tool directory. Select the output in a new Explorer window on
+Windows. Offer compression using the existing 8 MB compressor, with Enter or
+1 accepting and 2 declining. Preserve the original export.
+
+Good evidence is a parsed unit range, a persisted crop that matches decoded
+output, and a successful export with one timing record and a selectable file.
+Failures and dry runs must not reveal or compress an incomplete output.
+The existing render plan, filter graph and compressor own these operations.
+
+### Decision log — 2026-12-26, terminal workflow
+
+User request in Codex session 16f5b884d188. Keep terminal interaction and use
+a small optional Tk rectangle picker. A full editor window adds startup and
+interaction cost. Rendering intermediate trims adds another encode. Apply the
+crop in the existing export graph and reuse the compressor. Verify time parsing,
+crop dimensions, output timing and compression defaults with focused tests.
+
 ## R-VIDEO-MARKER-01 — Marker clip editor for ClipForge CMD
 
 The external `content/videoeditorcmd` tool provides a quick local stream

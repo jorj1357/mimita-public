@@ -266,6 +266,8 @@ def translation_unit_rows(events: list[dict]) -> list[dict]:
                 row.get("ended_elapsed_ms"), (int, float)) else "legacy_elapsed_ms"
                 if isinstance(row.get("elapsed_ms"), (int, float)) else "unavailable"),
             "compiler_timing": row.get("compiler_timing"),
+            "header_cost_dependencies": row.get("header_cost_dependencies"),
+            "header_cost_direct_source": row.get("header_cost_direct_source"),
         })
     return rows
 
@@ -292,6 +294,80 @@ def translation_unit_work_summary(rows: list[dict]) -> dict:
     }
 
 
+def header_cost_for_attempt(attempt: dict, units: list[dict]) -> dict:
+    """Associate measured TU work with changed headers without splitting overlap."""
+    metrics = attempt.get("worker_metrics") or {}
+    changed = metrics.get("changed_headers", attempt.get("changed_headers", [])) or []
+    headers = {str(path): {"exclusive_ms": 0.0, "shared_ms": 0.0,
+                           "exclusive_sources": 0, "shared_sources": 0}
+               for path in changed}
+    coverage = {"direct_sources": 0, "unattributed_sources": 0,
+                "unknown_sources": 0, "shared_sources": 0,
+                "shared_ms": 0.0}
+    seen = set()
+    for unit in units:
+        path = unit.get("source_path")
+        if not path or path in seen or unit.get("compile_invoked") is not True:
+            continue
+        seen.add(path)
+        duration = unit.get("compile_duration_ms")
+        deps = unit.get("header_cost_dependencies")
+        if unit.get("header_cost_direct_source") is True:
+            coverage["direct_sources"] += 1
+            continue
+        if not isinstance(duration, (int, float)) or not isinstance(deps, list):
+            coverage["unknown_sources"] += 1
+            continue
+        matches = sorted(set(deps))
+        if not matches or any(header not in headers for header in matches):
+            coverage["unattributed_sources"] += 1
+            continue
+        if len(matches) == 1:
+            entry = headers[matches[0]]
+            entry["exclusive_ms"] += duration
+            entry["exclusive_sources"] += 1
+        else:
+            coverage["shared_sources"] += 1
+            coverage["shared_ms"] += duration
+            for header in matches:
+                headers[header]["shared_ms"] += duration
+                headers[header]["shared_sources"] += 1
+    return {"headers": headers, "coverage": coverage}
+
+
+def header_cost_history(attempts: list[dict]) -> dict:
+    """Rank successful attempts by exclusive associated TU time, in parallel ms."""
+    headers = {}
+    coverage = {"successful_attempts": 0, "failed_attempts_excluded": 0,
+                "direct_sources": 0, "unattributed_sources": 0,
+                "unknown_sources": 0, "shared_sources": 0, "shared_ms": 0.0}
+    for attempt in attempts:
+        if not attempt.get("success", True):
+            coverage["failed_attempts_excluded"] += 1
+            continue
+        coverage["successful_attempts"] += 1
+        cost = attempt.get("_header_cost") or {}
+        for key, value in (cost.get("coverage") or {}).items():
+            coverage[key] += value
+        for path, values in (cost.get("headers") or {}).items():
+            entry = headers.setdefault(path, {"path": path, "changed_attempts": 0,
+                "measured_attempts": 0, "exclusive_ms": 0.0, "shared_ms": 0.0,
+                "exclusive_sources": 0, "shared_sources": 0})
+            entry["changed_attempts"] += 1
+            if values["exclusive_sources"] or values["shared_sources"]:
+                entry["measured_attempts"] += 1
+            for key, value in values.items():
+                entry[key] += value
+    ranked = sorted(headers.values(), key=lambda row: (-row["exclusive_ms"],
+                    -row["shared_ms"], row["path"]))
+    for row in ranked:
+        row["exclusive_ms"] = round(row["exclusive_ms"], 3)
+        row["shared_ms"] = round(row["shared_ms"], 3)
+    coverage["shared_ms"] = round(coverage["shared_ms"], 3)
+    return {"ranking_basis": "exclusive_associated_translation_unit_ms",
+            "coverage": coverage, "headers": ranked}
+
+
 def load_attempts(limit: int) -> list[dict]:
     rows = []
     for path in glob.glob(str(TIMINGS / "game-dll-*.json")):
@@ -311,7 +387,9 @@ def load_attempts(limit: int) -> list[dict]:
         events = read_attempt_events(row)
         row["_phase_accounting"] = phase_accounting(events, row["_seconds"] * 1000.0)
         row["_tu_coverage"] = translation_unit_trace_coverage(events)
-        row["_tu_work"] = translation_unit_work_summary(translation_unit_rows(events))
+        units = translation_unit_rows(events)
+        row["_tu_work"] = translation_unit_work_summary(units)
+        row["_header_cost"] = header_cost_for_attempt(row, units)
     return rows
 
 
@@ -322,6 +400,19 @@ def print_report(rows: list[dict], show_errors: bool) -> None:
     failures = [row for row in rows if not row.get("success", True)]
     successes = [row for row in rows if row.get("success", True)]
     print(f"attempts {len(rows)}  success {len(successes)}  failed {len(failures)}")
+    costs = header_cost_history(rows)
+    print("\nheader rebuild history (successful attempts, summed parallel TU time)")
+    if not any(item["measured_attempts"] for item in costs["headers"]):
+        print("  No measured header associations in this window yet.")
+    else:
+        for item in costs["headers"][:15]:
+            print(f"  {item['exclusive_ms'] / 1000:9.2f}s exclusive  "
+                  f"{item['shared_ms'] / 1000:9.2f}s shared  "
+                  f"{item['measured_attempts']} measured / "
+                  f"{item['changed_attempts']} changed  {item['path']}")
+    print(f"  coverage: {costs['coverage']['unknown_sources']} unknown TUs; "
+          f"{costs['coverage']['direct_sources']} directly edited TUs. "
+          "Shared time may appear under multiple headers.")
     if rows:
         first = rows[0].get("started_utc") or rows[0].get("completed_utc")
         last = rows[-1].get("completed_utc") or rows[-1].get("started_utc")
@@ -445,6 +536,7 @@ def main() -> int:
     if args.json:
         payload = {
             "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "header_rebuild_cost": header_cost_history(rows),
             "attempts": [
                 {
                     "attempt": row["_path"],
@@ -458,6 +550,7 @@ def main() -> int:
                     "phase_accounting": row.get("_phase_accounting"),
                     "translation_unit_trace_coverage": row.get("_tu_coverage"),
                     "translation_unit_work": row.get("_tu_work"),
+                    "header_rebuild_cost": row.get("_header_cost"),
                     **({"translation_units": translation_unit_rows(read_attempt_events(row))}
                        if args.include_translation_units else {}),
                     "errors": (row.get("errors") or row.get("worker_errors")

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "weapon-types.h"
+#include "combat/weapon-definition.h"
 #include <nlohmann/json.hpp>
 #include <string>
 

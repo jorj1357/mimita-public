@@ -156,3 +156,9 @@ Published docs/specs/cross-platform/platform-support-matrix.md (agent survive-di
 ### 2026-12-20T15:58:18.843Z — universal-device-lab
 
 Related proposal issue-e31e8b81f02b extends the Device Lab goal with local and remote runner discovery, on-demand images, bounded nested virtualization, and explicit unsupported targets. Reuse the platform evidence matrix and root dev-loop authority.
+
+## Agent suggestion
+
+### 2026-12-25T23:09:07.567Z — quest-vr-parity
+
+PC VR full desktop parity is tracked in issue-8109043933b1. It links the existing input and presentation work and adds seamless launch plus paired player, creator and developer capability proof.

@@ -1,0 +1,277 @@
+file	removed_includes	added_includes
+src/actor/player-ai.cpp		world/world.h
+src/audio/audio-acoustics.cpp	physics/physics-types.h	physics/collision-primitives.h
+src/audio/audio.cpp		world/world.h
+src/camera.cpp	physics/physics-types.h	
+src/camera/camera-commands.cpp		entities/player.h
+src/combat/client-collision-world-view.h	physics/physics-types.h	physics/collision-mesh-types.h,physics/collision-primitives.h
+src/combat/death-system-bodies.cpp	config.h,debug/debug-log.h	
+src/combat/death-system.cpp		debug/structured-log.h,network/multiplayer-context.h
+src/combat/melee-client.cpp	combat/weapon-types.h,network/packets.h	combat/weapon-definition.h,network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-ids.h
+src/combat/projectile-simulation.h	physics/physics-types.h	physics/collision-primitives.h
+src/combat/revolver-system.h	combat/weapon-types.h	combat/weapon-runtime-types.h
+src/combat/spyknife-damage.h	combat/weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-attachment.cpp	combat/weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-audio.cpp	weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-data.h	weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-execution.cpp		network/schema/packet-common.h
+src/combat/weapon-execution.h	combat/weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-fire-effects.cpp		config.h
+src/combat/weapon-fire-hit.cpp		config.h
+src/combat/weapon-fire-raycast.cpp		physics/config.h
+src/combat/weapon-fire.cpp	debug/debug-log.h	
+src/combat/weapon-fire.h	physics/physics-types.h,weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,physics/collision-primitives.h
+src/combat/weapon-godball-movement.cpp	weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,network/schema/packet-ids.h
+src/combat/weapon-godball-physics.cpp	debug/debug-log.h,weapon-types.h	combat/weapon-runtime-types.h
+src/combat/weapon-godball.cpp	weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h
+src/combat/weapon-grenade-launcher.cpp	weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,config.h,physics/config.h
+src/combat/weapon-hafs.cpp	physics/physics-types.h,weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h
+src/combat/weapon-hit.cpp		config.h
+src/combat/weapon-json-config.h	weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-manager.cpp		camera.h,world/world.h
+src/combat/weapon-manager.h	combat/weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h
+src/combat/weapon-quick-hit.cpp	physics/physics-types.h,weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,physics/collision-primitives.h,physics/config.h
+src/combat/weapon-quick-hit.h	physics/physics-types.h	physics/collision-primitives.h
+src/combat/weapon-registry.h	weapon-types.h	combat/weapon-definition.h
+src/combat/weapon-rocket-launcher.cpp	config.h,physics/physics-types.h,weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,physics/collision-primitives.h,physics/config.h
+src/combat/weapon-runtime.h	weapon-types.h	weapon-runtime-types.h
+src/combat/weapon-spyknife.cpp	network/packets.h,physics/physics-types.h,weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,network/schema/packet-combat.h,network/schema/packet-ids.h,physics/config.h
+src/combat/weapon-spyknife.h	physics/physics-types.h	physics/collision-primitives.h
+src/combat/weapon-swordsword.cpp	weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h
+src/combat/weapon-system.cpp	network/packets.h	network/schema/packet-common.h,physics/config.h
+src/combat/weapon-system.h	weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h
+src/combat/weapon-viewmodel.cpp	network/packets.h,weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,network/schema/packet-common.h,physics/config.h
+src/debug/debug-diag-commands.cpp		physics/config.h,world/world.h
+src/debug/debug-diag.cpp		physics/config.h
+src/debug/debug-log.h	../config.h,structured-log.h	
+src/debug/debug-visuals-labels.cpp	physics/physics-types.h	physics/collision-primitives.h
+src/debug/debug-visuals-scene.cpp	debug/debug-log.h	
+src/debug/debug-visuals.cpp	debug/debug-log.h	physics/collision-primitives.h
+src/debug/debug-visuals.h	physics/physics-types.h	
+src/debug/entity-visibility.cpp		physics/config.h
+src/debug/validate-assets.cpp	debug/debug-log.h	
+src/devtools/dev-npc-selection.cpp		camera.h
+src/devtools/dev-overlay-commands.cpp		entities/player.h,world/world.h
+src/devtools/npc-spawn-commands.cpp		network/multiplayer-context.h
+src/devtools/scenario-commands.cpp		network/multiplayer-context.h
+src/devtools/terminal-builtins.cpp	debug/debug-log.h	
+src/devtools/terminal.cpp	config.h	
+src/duel/duel-queue.cpp		network/schema/packet-ids.h,network/schema/packet-session.h
+src/duel/duel-queue.h	network/packets.h	network/schema/packet-gamemode.h
+src/effects/effect-part-blood.cpp		physics/config.h
+src/effects/effect-part-debris.cpp	config.h,debug/debug-log.h	physics/config.h
+src/effects/effect-part-particles.cpp	config.h	physics/config.h
+src/effects/effect-part-system.cpp	config.h	
+src/effects/effect-part.cpp	combat/weapon-types.h,config.h	combat/weapon-definition.h
+src/effects/hit-effects-render.cpp	debug/debug-log.h	
+src/engine/engine-tick-camera.cpp	network/packets.h	combat/weapon-system.h,config.h,network/schema/packet-gamemode.h
+src/engine/engine-tick-combat.cpp	combat/weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h
+src/engine/engine-tick-net.cpp		game/duel.h,network/schema/packet-ids.h,network/schema/packet-session.h,replay/replay-factory.h
+src/engine/engine-tick-render.cpp		entities/actor-part-transforms.h,gamemode/map-config.h,physics/config.h,unordered_set
+src/engine/engine-tick-replay.cpp		gui/hud/chat-bubble.h
+src/engine/engine-tick-setup.cpp		world/world.h
+src/engine/engine-tick-state.cpp		combat/weapon-system.h,combat/weapon-viewmodel.h,gui/hud/chat-bubble.h,replay/replay-factory.h
+src/engine/engine-tick-ui-game-hud.cpp		config.h,gui/hud/chat-history.h,physics/config.h
+src/engine/engine-tick.cpp		combat/weapon-viewmodel.h,gui/hud/chat-bubble.h,physics/config.h
+src/entities/animation-overrides.cpp	debug/debug-log.h	
+src/entities/player-config.cpp	debug/debug-log.h	
+src/entities/player-loader.cpp		avatar/avatar.h
+src/entities/player-render-mesh.cpp	config.h	
+src/entities/player.cpp		config.h
+src/entities/player.h	avatar/avatar.h,combat/weapon-collision-config.h,combat/weapon-types.h,gui/hud/chat-bubble.h,physics/movement/actor-final-pose.h,physics/physics-types.h	avatar/avatar-cosmetic-types.h,combat/weapon-bounce-mode.h,combat/weapon-runtime-types.h,gui/hud/chat-state.h,nlohmann/json.hpp,physics/collision-primitives.h,physics/movement/actor-final-pose-state.h,physics/physics-body-types.h
+src/game/bomb-tag-state.cpp	config.h,debug/debug-log.h	
+src/game/duel-state.cpp		camera.h
+src/game/main-menu-command-module.cpp		combat/weapon-viewmodel.h
+src/game/module-host-query-module.cpp		world/world.h
+src/game/probe/npc-target-probe-module.cpp	network/packets.h	
+src/game/resident-state-module.h	combat/weapon-viewmodel.h,gui/hud/chat-bubble.h,host/abi/game-host-abi.h,replay/replay-camera.h,replay/replay-factory.h,replay/replay.h	
+src/game/server-command-dispatch-module.cpp	debug/structured-log.h,network/packets.h	network/schema/packet-chat.h,network/schema/packet-combat.h,network/schema/packet-header.h,network/schema/packet-ids.h,network/schema/packet-player.h,network/schema/packet-session.h,physics/config.h
+src/game/server-policy-module.cpp		physics/config.h
+src/game/server-runtime-module.cpp		world/world.h
+src/game/spawn-utils.cpp	physics/physics-types.h	physics/collision-constants.h,physics/collision-primitives.h
+src/game/transport-bridge-module.cpp	network/packets.h	network/schema/packet-header.h,network/schema/packet-ids.h,network/schema/packet-session.h
+src/gamemode/disaster-environment.cpp	network/packets.h	network/schema/packet-gamemode.h
+src/gamemode/disaster-primitives.cpp	debug/debug-log.h,network/packets.h	network/schema/packet-common.h,network/schema/packet-gamemode.h,network/schema/packet-ids.h,physics/config.h
+src/gui/gui-editor-commands.cpp	debug/debug-log.h	
+src/gui/gui-element-render.cpp	debug/debug-log.h	
+src/gui/gui-main.cpp		game/duel.h,network/multiplayer-context.h,physics/config.h
+src/gui/hud/chat-window.cpp	network/packets.h	network/schema/packet-chat.h,network/schema/packet-ids.h
+src/gui/menus/menu-avatar-preview.cpp		avatar/avatar.h
+src/gui/menus/online-menu.cpp		physics/config.h
+src/gui/ui-system-buttons.cpp	debug/debug-log.h	
+src/gui/ui-system.cpp		config.h
+src/host/host-server-session-events.cpp	network/packets.h	network/schema/packet-header.h
+src/host/host-server-transport-adapter.cpp	network/packets.h	
+src/host/host-transport-adapter.cpp	network/packets.h	
+src/impact/destructible-geometry.h	map/map_common.h,physics/physics-types.h	map/map-mesh-types.h,physics/collision-primitives.h
+src/impact/destructible-render.cpp		map/map-mesh-types.h
+src/input/input-poll.cpp		entities/player.h,physics/config.h,world/world.h
+src/interaction/interaction-commands.cpp		camera.h
+src/interaction/interaction-system.cpp		camera.h,entities/player.h
+src/interaction/world-interaction-runtime.cpp		camera.h,entities/player.h
+src/luau/luau-script-host.cpp	combat/weapon-types.h,network/packets.h	combat/weapon-definition.h,network/schema/packet-common.h,network/schema/packet-gamemode.h,network/schema/packet-ids.h,physics/config.h
+src/main-systems.cpp		physics/config.h
+src/map/authored-block-rebuild.cpp	physics/physics-types.h	physics/collision-constants.h,physics/collision-primitives.h
+src/map/map-authored-geometry.cpp		map/map-mesh-types.h,physics/collision-constants.h,physics/config.h
+src/map/map-boolean-geometry.h	physics/physics-types.h	physics/collision-primitives.h
+src/map/map-loader-collision.cpp	physics/physics-types.h	map/map-mesh-types.h,physics/collision-constants.h,physics/collision-mesh-types.h,physics/collision-owner-kind.h,physics/collision-primitives.h
+src/map/map-loader-collision.h	physics/physics-types.h	physics/collision-mesh-types.h,physics/collision-primitives.h
+src/map/map-loader-gltf-accessors.cpp		config.h
+src/map/map-loader-gltf-extract.cpp		map/map-mesh-types.h
+src/map/map-loader-gltf-mesh.cpp		map/map-mesh-types.h
+src/map/map-loader-gltf-nodes.cpp		config.h,map/map-mesh-types.h
+src/map/map-loader-gltf-prims.cpp		map/map-mesh-types.h
+src/map/map-loader-gltf.cpp		config.h
+src/map/map-loader-mesh.cpp		map/map-mesh-types.h
+src/map/map-loader-mesh.h		map/map-mesh-types.h
+src/map/map-static-union.cpp		physics/collision-constants.h,physics/config.h
+src/map/map-static-union.h	physics/physics-types.h	physics/collision-primitives.h
+src/map/map_common.h	map/map-mesh-types.h	
+src/map/map_loader.cpp		config.h,map/map-mesh-types.h,physics/config.h
+src/map/map_loader.h		map/map-mesh-types.h
+src/map/map_render.h		map/map-mesh-types.h
+src/mapeditor/map-editor-commands.cpp		entities/player.h,functional,physics/config.h,world/world.h
+src/mapeditor/map-editor.cpp	debug/debug-log.h,physics/physics-types.h	cerrno,combat/weapon-model-cache.h,combat/weapon-registry.h,config/material-config.h,cstdlib,entities/actor-part-transforms.h,functional,gamemode/match-roles.h,physics/collision-primitives.h,physics/config.h,physics/physics-body-types.h
+src/network/avatar-network-client.cpp		network/schema/packet-avatar.h,network/schema/packet-ids.h
+src/network/badconn/badconn.cpp	network/packets.h	network/schema/packet-combat.h,network/schema/packet-header.h,network/schema/packet-ids.h
+src/network/community-match-client.cpp		network/schema/packet-gamemode.h
+src/network/confirmed-damage-presentation.h	network/packets.h	network/schema/packet-combat.h
+src/network/coordinator-client.cpp		debug/structured-log.h
+src/network/disagreement-visuals.h	network/packets.h	
+src/network/ice/ice-server.cpp	network/packets.h	network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-header.h,network/schema/packet-ids.h,network/schema/packet-input.h,network/schema/packet-player.h,network/schema/packet-session.h,network/schema/packet-snapshot.h
+src/network/multiplayer-chat.cpp	network/packets.h	network/schema/packet-chat.h
+src/network/multiplayer-context.cpp	network/packets.h	
+src/network/multiplayer-context.h	network/packets.h	network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-input.h,network/schema/packet-physical.h,network/schema/packet-player.h,network/schema/packet-snapshot.h
+src/network/multiplayer-interpolation.cpp		camera.h
+src/network/multiplayer-packets.cpp	network/packets.h	network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-header.h,network/schema/packet-ids.h,network/schema/packet-player.h,network/schema/packet-session.h,network/schema/packet-snapshot.h
+src/network/multiplayer-physical-entities.cpp	network/packets.h	network/schema/packet-physical.h
+src/network/multiplayer-projectiles.cpp	combat/weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,network/schema/packet-ids.h,physics/config.h
+src/network/multiplayer-shop.cpp	network/packets.h	network/schema/packet-gamemode.h,network/schema/packet-ids.h
+src/network/multiplayer-shots.cpp	network/packets.h	network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-ids.h
+src/network/multiplayer-tick.cpp	network/packets.h	network/schema/packet-avatar.h,network/schema/packet-chat.h,network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-gamemode.h,network/schema/packet-header.h,network/schema/packet-ids.h,network/schema/packet-input.h,network/schema/packet-luau.h,network/schema/packet-physical.h,network/schema/packet-player.h,network/schema/packet-session.h,network/schema/packet-snapshot.h,network/schema/packet-vehicle.h,replay/replay-scene.h,replay/replay.h
+src/network/network-weapons.cpp	combat/weapon-types.h,network/packets.h	combat/weapon-definition.h,network/schema/packet-common.h
+src/network/packets.cpp	network/packets.h	network/schema/packet-header.h
+src/network/packets.h		network/schema/packet-ids.h
+src/network/pending-victim-damage.cpp	network/packets.h	network/schema/packet-combat.h
+src/network/physical-entity-replication.cpp	network/packets.h	network/schema/packet-ids.h,network/schema/packet-physical.h
+src/network/schema/packet-gamemode.h		network/schema/packet-combat.h,network/schema/packet-player.h,network/schema/packet-snapshot.h
+src/network/schema/packet-vehicle.h		network/schema/packet-physical.h
+src/network/server-attack.cpp	combat/weapon-types.h,network/packets.h	combat/weapon-definition.h,network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-ids.h,physics/config.h
+src/network/server-body-contact.cpp		network/schema/packet-ids.h,network/schema/packet-physical.h
+src/network/server-body-template.cpp		physics/config.h
+src/network/server-browser.cpp	network/packets.h	network/schema/packet-ids.h,network/schema/packet-session.h
+src/network/server-contact.cpp		physics/config.h
+src/network/server-damage.cpp		network/schema/packet-ids.h
+src/network/server-gamemode.cpp	network/packets.h	network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-gamemode.h,network/schema/packet-ids.h,network/schema/packet-luau.h,network/schema/packet-session.h,physics/collision-constants.h,physics/config.h
+src/network/server-gamemode.h		network/schema/packet-gamemode.h
+src/network/server-melee-actions.cpp		network/schema/packet-ids.h,network/schema/packet-snapshot.h,physics/config.h
+src/network/server-npcs.cpp	network/packets.h	entities/actor-part-transforms.h,network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-gamemode.h,network/schema/packet-ids.h,network/schema/packet-snapshot.h,physics/collision-constants.h
+src/network/server-packet-chat.cpp		config.h,network/schema/packet-ids.h,network/schema/packet-session.h
+src/network/server-packet-handlers.cpp		debug/structured-log.h,network/schema/packet-ids.h,network/schema/packet-session.h,physics/config.h
+src/network/server-packets.cpp	combat/weapon-types.h	combat/weapon-definition.h,network/schema/packet-gamemode.h,network/schema/packet-ids.h,network/schema/packet-session.h,physics/collision-constants.h
+src/network/server-physical-contact-actors.cpp	network/packets.h	network/schema/packet-combat.h,network/schema/packet-common.h,network/schema/packet-ids.h
+src/network/server-physical-contact.cpp		physics/config.h
+src/network/server-players.cpp	combat/weapon-types.h	combat/weapon-definition.h,config.h,network/schema/packet-ids.h,network/schema/packet-player.h,network/schema/packet-snapshot.h,physics/config.h
+src/network/server-projectiles.cpp	combat/weapon-types.h	combat/weapon-definition.h,network/schema/packet-ids.h,physics/collision-constants.h
+src/network/server-rpg-shop.cpp	network/packets.h	network/schema/packet-gamemode.h,network/schema/packet-ids.h
+src/network/server-world-destruction.cpp		physics/collision-constants.h,world/world.h
+src/network/server.cpp		network/schema/packet-ids.h
+src/network/server.h	network/packets.h,physics/config.h,physics/physics-types.h	network/schema/packet-avatar.h,network/schema/packet-chat.h,network/schema/packet-combat.h,network/schema/packet-common.h,physics/collision-primitives.h
+src/network/snapshot-chunks.cpp		network/schema/packet-ids.h
+src/network/snapshot-chunks.h	network/packets.h	network/schema/packet-snapshot.h
+src/network/udp-echo.cpp	network/packets.h	network/schema/packet-header.h
+src/network/vehicle-networking.cpp		network/schema/packet-ids.h,network/schema/packet-vehicle.h,physics/config.h
+src/network/weapon-runtime-reconciliation.cpp	combat/weapon-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,network/schema/packet-ids.h
+src/npc/npc-combat.cpp	combat/weapon-types.h,config.h,physics/physics-types.h	combat/weapon-definition.h,combat/weapon-runtime-types.h,physics/collision-primitives.h,physics/config.h
+src/npc/npc-nav-graph.cpp	physics/physics-types.h	physics/collision-primitives.h,physics/config.h
+src/npc/npc-navigation.cpp	physics/physics-types.h	physics/collision-primitives.h,physics/config.h
+src/npc/npc-navigation.h	physics/physics-types.h	physics/collision-primitives.h
+src/npc/npc-navigator.cpp	physics/physics-types.h	physics/collision-primitives.h,physics/config.h
+src/npc/npc-spawn.cpp		debug/structured-log.h
+src/npc/npc-state-machine.cpp	config.h,debug/debug-log.h	
+src/npc/npc-traversal.cpp	combat/weapon-types.h	combat/weapon-definition.h
+src/npc/npc-world-query.cpp		world/world.h
+src/npc/npc.cpp		camera.h,config.h
+src/npc/npc.h	physics/movement/actor-final-pose.h	physics/movement/actor-final-pose-state.h
+src/npc/recast-navigation.cpp	debug/debug-log.h,physics/physics-types.h	physics/collision-primitives.h
+src/perf/perf-frame.cpp	config.h	
+src/persistence/persistence-emit.cpp		network/schema/packet-gamemode.h,network/schema/packet-ids.h
+src/physics/constraints/constraint-commands.cpp		camera.h,entities/player.h
+src/physics/mesh-mass-properties.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/actor-collision-mesh.cpp	combat/weapon-types.h	combat/weapon-definition.h
+src/physics/movement/actor-collision-mesh.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/actor-final-pose.h	physics/physics-types.h	physics/collision-owner-kind.h,physics/movement/actor-final-pose-state.h
+src/physics/movement/actor-pair-collision.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/collision-aabb-tree.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/crouch-capsule.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/physics-collision-block.cpp	config.h	../../config.h
+src/physics/movement/physics-collision-core.cpp	config.h	../../config.h
+src/physics/movement/physics-collision-dispatch.cpp	config.h	../../config.h
+src/physics/movement/physics-collision-glb-body.cpp	config.h	../../config.h
+src/physics/movement/physics-collision-glb-main.cpp	config.h	../../config.h
+src/physics/movement/physics-collision-glb-sweep-slide.cpp	config.h	../../config.h
+src/physics/movement/physics-collision-mesh.cpp	physics/physics-types.h	physics/collision-mesh-types.h,physics/collision-primitives.h
+src/physics/movement/physics-collision-shared.h	physics/physics-types.h	physics/collision-mesh-types.h,physics/collision-primitives.h
+src/physics/movement/physics-collision-stress.cpp	debug/debug-log.h	
+src/physics/movement/physics-collision-subgrid.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/physics-collision.cpp	config.h	../../config.h,physics/collision-constants.h
+src/physics/movement/physics-collision.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/physics-dash.cpp		../../config.h
+src/physics/movement/physics-friction.cpp		../../config.h
+src/physics/movement/physics-gravity.cpp		../../config.h
+src/physics/movement/physics-ground-return.cpp		../../config.h
+src/physics/movement/physics-jump.cpp		../../config.h
+src/physics/movement/physics-scratch.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/movement/physics-walk.cpp		../../config.h
+src/physics/physical-body.h	physics/physics-types.h	physics/collision-primitives.h
+src/physics/physical-entity.h	physics/physics-types.h	physics/collision-mesh-types.h,physics/collision-primitives.h
+src/physics/physics-mini.cpp	config.h	../config.h,network/multiplayer-context.h
+src/physics/ray-utils.h	physics/physics-types.h	physics/collision-primitives.h
+src/pobjects/persistent-physics.cpp	physics/physics-types.h	physics/collision-primitives.h,physics/config.h
+src/procedural/infinite-world-runtime.cpp		world/world.h
+src/procedural/infinite-world-runtime.h	physics/physics-types.h	physics/collision-primitives.h
+src/ragdoll/ragdoll-commands.cpp	config.h	
+src/ragdoll/ragdoll-mode.cpp	physics/physics-types.h	physics/collision-primitives.h,physics/physics-body-types.h
+src/render/render-player.cpp		avatar/avatar.h,physics/config.h
+src/render/render-world-mesh.cpp		map/map-mesh-types.h,physics/config.h
+src/render/render-world-shadow.cpp		map/map-mesh-types.h,physics/config.h
+src/render/render-world-sky.cpp		map/map-mesh-types.h,physics/config.h
+src/render/render-world.cpp		physics/config.h
+src/replay/replay-camera-commands.cpp		replay/replay.h
+src/replay/replay-editor-commands.cpp		combat/weapon-viewmodel.h,entities/player.h,gui/hud/chat-bubble.h
+src/replay/replay-editor.cpp		camera.h
+src/replay/replay-export-json.cpp	debug/structured-log.h	
+src/replay/replay-export.cpp		combat/weapon-viewmodel.h,entities/player.h,physics/config.h
+src/replay/replay-factory-clips.cpp	combat/weapon-types.h	
+src/replay/replay-factory-search.cpp	combat/weapon-types.h	
+src/replay/replay-factory.cpp	combat/weapon-types.h	
+src/replay/replay-frame-provider.cpp		physics/config.h
+src/replay/replay-recording-commands.cpp	debug/debug-log.h	
+src/replay/replay-world.cpp		physics/config.h
+src/shadow/shadow-render.cpp		world/world.h
+src/sim/simulate-tick.cpp	debug/debug-log.h,physics/config.h,physics/physics-types.h	camera.h,physics/collision-primitives.h
+src/terminal/crate-commands.cpp		camera.h
+src/terminal/debug-commands.cpp		config.h,network/multiplayer-context.h
+src/terminal/duel-commands.cpp		replay/replay.h,world/world.h
+src/terminal/editor-commands.cpp		world/world.h
+src/terminal/map-entity-commands.cpp	config.h	camera.h,world/world.h
+src/terminal/movement-commands.cpp		entities/player.h
+src/terminal/npc-commands.cpp		world/world.h
+src/terminal/player-commands.cpp	network/packets.h	combat/weapon-system.h,network/schema/packet-chat.h,network/schema/packet-ids.h,replay/replay.h,world/world.h
+src/terminal/replay-commands.cpp		combat/weapon-viewmodel.h,entities/player.h,gui/hud/chat-bubble.h
+src/terminal/rpg-profile-commands.cpp		network/schema/packet-ids.h
+src/terminal/terminal-debug-toggles.cpp	debug/debug-log.h	config.h
+src/terminal/terminal-state.h	camera.h,combat/weapon-system.h,combat/weapon-viewmodel.h,entities/player.h,game/duel.h,gui/hud/chat-bubble.h,gui/hud/chat-history.h,network/multiplayer-context.h,replay/replay-camera.h,replay/replay-factory.h,replay/replay.h,world/world.h	glm/glm.hpp
+src/terminal/vip-commands.cpp		entities/player.h
+src/terminal/weapon-bench-commands.cpp	debug/debug-log.h	camera.h,physics/config.h,world/world.h
+src/terminal/weapon-commands.cpp		camera.h,config.h,physics/config.h,world/world.h
+src/vehicles/rocketsim-backend.cpp	physics/physics-types.h	physics/collision-primitives.h,physics/config.h
+src/vehicles/vehicle-commands.cpp	config.h	camera.h,world/world.h
+src/vehicles/vehicle-hud.cpp		camera.h
+src/vehicles/vehicle-profile.cpp		debug/structured-log.h
+src/vehicles/vehicle-system.cpp		physics/config.h
+src/world/streamed-world-layer.cpp		map/map-mesh-types.h,physics/config.h
+src/world/streamed-world-layer.h	physics/physics-types.h	map/map-mesh-types.h,physics/collision-primitives.h
+src/world/texture-store.cpp		config.h
+src/world/world.cpp		map/map-mesh-types.h
+src/world/world.h	physics/config.h,physics/physics-types.h	map/map-mesh-types.h,physics/chunk-size.h,physics/collision-mesh-types.h

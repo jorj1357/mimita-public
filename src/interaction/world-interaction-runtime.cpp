@@ -1,4 +1,6 @@
 // 2026-11-05
+#include "camera.h"
+#include "entities/player.h"
 #include "interaction/world-interaction-runtime.h"
 
 #include <algorithm>

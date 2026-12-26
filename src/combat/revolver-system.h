@@ -1,10 +1,10 @@
 #pragma once
 
+#include "combat/weapon-runtime-types.h"
 #include <string>
 #include <vector>
 #include <glm/glm.hpp>
 #include <glm/mat4x4.hpp>
-#include "combat/weapon-types.h"
 #include "map/map-mesh-types.h"
 
 class Camera;

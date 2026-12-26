@@ -1,3 +1,4 @@
+#include "physics/collision-constants.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -12,7 +13,7 @@
 #include "physics/config.h"
 #include "world/world.h"
 #include "entities/player.h"
-#include "config.h"
+#include "../../config.h"
 #include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
 #include "config/player-settings.h"

@@ -220,8 +220,8 @@ void renderChatBubbles(const ActorChatState& state, const Player& player, const 
         nameOptions.scale = nameScale;
         nameOptions.alpha = fade;
         nameOptions.phase = 0.0f;
-        nameOptions.detail = &player.vipStyleDetail;
-        float nameW = vipMeasureStyledName(msg.senderName, player.vipAppearance, nameOptions);
+        nameOptions.detail = &player.vipStyleDetail();
+        float nameW = vipMeasureStyledName(msg.senderName, player.vipAppearance(), nameOptions);
         float bubbleW = std::max(textW, nameW) + bubblePadding * 2.0f;
         float bubbleH = lineHeight * ((float)lines.size() + 1.0f) + bubblePadding * 2.0f;
 
@@ -239,7 +239,7 @@ void renderChatBubbles(const ActorChatState& state, const Player& player, const 
         uiDrawRectOutline({bx, by, bubbleW, bubbleH}, border, "chat-bubble-border");
 
         float nameX = screenX - nameW * 0.5f;
-        vipDrawStyledName(msg.senderName, player.vipAppearance, nameX,
+        vipDrawStyledName(msg.senderName, player.vipAppearance(), nameX,
                           by + bubblePadding, nameOptions);
 
         for (size_t lineIndex = 0; lineIndex < lines.size(); ++lineIndex)

@@ -30,6 +30,7 @@ from .watcher_behavior import (
 )
 from devscripts.dev_loop import agent_windows
 from .crash_display import crash_summary, show_crash_details
+from .control_retry import recent_events
 
 
 BLACK = "#000000"
@@ -39,7 +40,7 @@ ACCENT = "#00aaff"
 WHITE = "#ffffff"
 YELLOW = "#ffcc00"
 BORDER = "#ff0000"
-HOVER = "#330000"
+HOVER = "#282828"
 SURFACE = "#260000"
 PANEL = "#180000"
 MUTED = "#aa0000"
@@ -1725,7 +1726,6 @@ def run(status_provider: Callable[[], dict],
         "dashboard_launch_terminal_logged": set(),
         "coordination_send_status": "",
         "coordination_recipient": "all",
-        "scroll_canvases": [],
     }
 
     def dashboard_work_active() -> bool:
@@ -2147,6 +2147,16 @@ def run(status_provider: Callable[[], dict],
                         font=(family, _scaled_size(size), weight), anchor="w",
                         justify="left", **kwargs)
 
+    def pointer_feedback(widget):
+        """R-DASHBOARD-BUTTON-01: restore the theme background on pointer exit."""
+        def set_background(color):
+            if str(widget.cget("state")) != "disabled":
+                widget.configure(bg=color)
+
+        widget.bind("<Enter>", lambda _event: set_background(HOVER), add="+")
+        widget.bind("<Leave>", lambda _event: set_background(BLACK), add="+")
+        return widget
+
     def button(parent, text, callback, *, width=None):
         options = {
             "text": text,
@@ -2154,13 +2164,13 @@ def run(status_provider: Callable[[], dict],
             "bg": BLACK,
             "fg": RED,
             "activebackground": HOVER,
-            "activeforeground": WHITE,
+            "activeforeground": RED,
             "disabledforeground": DISABLED,
             "relief": "flat",
-            "bd": 1,
-            "highlightthickness": 1,
+            "bd": 0,
+            "highlightthickness": 2,
             "highlightbackground": BORDER,
-            "highlightcolor": ACCENT,
+            "highlightcolor": BORDER,
             "font": (family, _scaled_size(10), "bold"),
             "padx": 5,
             "pady": 2,
@@ -2168,7 +2178,60 @@ def run(status_provider: Callable[[], dict],
         }
         if width is not None:
             options["width"] = width
-        return tk.Button(parent, **options)
+        class OutlinedButton(tk.Frame):
+            def __init__(self):
+                super().__init__(parent, bg=BORDER, padx=2, pady=2)
+                self.inner = pointer_feedback(tk.Button(self, **options))
+                self.inner.pack(fill="both", expand=True)
+                self.inner.bind("<FocusIn>", lambda _e: self.inner.configure(underline=0), add="+")
+                self.inner.bind("<FocusOut>", lambda _e: self.inner.configure(underline=-1), add="+")
+                self.bind("<Button-1>", lambda _e: self.inner.invoke())
+                self.bind("<Enter>", lambda _e: self.inner.configure(bg=HOVER)
+                          if str(self.inner.cget("state")) != "disabled" else None)
+                self.bind("<Leave>", lambda _e: self.inner.configure(bg=BLACK))
+
+            def configure(self, **kwargs):
+                return self.inner.configure(**kwargs)
+
+            config = configure
+
+            def invoke(self):
+                return self.inner.invoke()
+
+        return OutlinedButton()
+
+    # R-DASHBOARD-SCROLL-01: associate each scrollbar with its viewport.
+    scroll_owners = {}
+    scroll_bars = {}
+
+    class DashboardScrollbar(tk.Frame):
+        def __init__(self, parent, **options):
+            super().__init__(parent, bg=BLACK, padx=2, pady=2)
+            self.inner = tk.Scrollbar(self, **options)
+            self.inner.pack(fill="both", expand=True)
+            target = options["command"].__self__
+            scroll_owners[self] = scroll_owners[self.inner] = target
+            scroll_owners[target] = target
+            scroll_bars[target] = self
+            if isinstance(target, tk.Canvas):
+                target.configure(yscrollincrement=1)
+            def remove_registration(event):
+                if event.widget is self:
+                    scroll_owners.pop(self, None)
+                    scroll_owners.pop(self.inner, None)
+                    scroll_owners.pop(target, None)
+                    scroll_bars.pop(target, None)
+            self.bind("<Destroy>", remove_registration, add="+")
+
+        def set(self, first, last):
+            self.inner.set(first, last)
+
+        def highlight(self, enabled):
+            self.configure(bg=BORDER if enabled else BLACK)
+            self.inner.configure(activebackground=RED if enabled else BLACK)
+
+    def make_scrollbar(parent, **options):
+        return DashboardScrollbar(parent, **options)
 
     def collapsible_section(parent, row, title_text, key, default_open=True):
         """Wrap a section in a collapsible, vertically resizable scroll viewport."""
@@ -2191,7 +2254,7 @@ def run(status_provider: Callable[[], dict],
                 key, PANEL_HEIGHT_DEFAULTS[key]),
             background=BLACK, highlightthickness=0, bd=0)
         body_canvas.grid(row=1, column=0, sticky="ew", pady=(1, 0))
-        body_scroll = tk.Scrollbar(
+        body_scroll = make_scrollbar(
             container, orient="vertical", command=body_canvas.yview,
             bg=BLACK, troughcolor=BLACK, activebackground=RED,
             highlightbackground=BORDER, bd=1)
@@ -2204,7 +2267,7 @@ def run(status_provider: Callable[[], dict],
         body_canvas.bind("<Configure>", lambda event, canvas=body_canvas,
                          item=body_window: canvas.itemconfigure(
                              item, width=event.width))
-        state["scroll_canvases"].append(body_canvas)
+        scroll_owners[container] = body_canvas
 
         resize_bar = tk.Frame(container, bg=SURFACE, height=10,
                               cursor="size_ns")
@@ -2262,10 +2325,8 @@ def run(status_provider: Callable[[], dict],
             save_ui_state()
             apply_state()
 
-        toggle = tk.Button(header, text="[-]", command=on_toggle, bg=BLACK, fg=RED,
-                           activebackground=HOVER, activeforeground=WHITE,
-                           relief="flat", bd=0, highlightthickness=0,
-                           font=(family, _scaled_size(11), "bold"), padx=2, pady=0, takefocus=True)
+        toggle = button(header, "[-]", on_toggle)
+        toggle.configure(font=(family, _scaled_size(11), "bold"), padx=2, pady=0)
         toggle.grid(row=0, column=1, sticky="e")
         toggle_holder["button"] = toggle
         apply_state()
@@ -2515,7 +2576,7 @@ def run(status_provider: Callable[[], dict],
     server_text = tk.Text(server_view, bg=BLACK, fg=WHITE, insertbackground=WHITE,
                           font=(family, _scaled_size(10)), wrap="word", state="disabled")
     server_text.grid(row=1, column=0, sticky="nsew")
-    server_scroll = tk.Scrollbar(server_view, command=server_text.yview)
+    server_scroll = make_scrollbar(server_view, command=server_text.yview)
     server_scroll.grid(row=1, column=1, sticky="ns")
     server_text.configure(yscrollcommand=server_scroll.set)
     server_view.grid_remove()
@@ -2694,13 +2755,13 @@ def run(status_provider: Callable[[], dict],
     host_frame.bind("<Configure>", resize_host)
     body_canvas = tk.Canvas(body_shell, background=BLACK, highlightthickness=0, bd=0)
     body_canvas.grid(row=0, column=0, sticky="nsew")
-    body_scroll = tk.Scrollbar(
+    body_scroll = make_scrollbar(
         body_shell, orient="vertical", command=body_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
     body_scroll.grid(row=0, column=1, sticky="ns")
     body_canvas.configure(yscrollcommand=body_scroll.set)
-    state["scroll_canvases"].append(body_canvas)
+    scroll_owners[body_shell] = body_canvas
     body = tk.Frame(body_canvas, bg=BLACK)
     body.grid_columnconfigure(0, weight=1)
     body_window = body_canvas.create_window((0, 0), window=body, anchor="nw")
@@ -2708,45 +2769,82 @@ def run(status_provider: Callable[[], dict],
         scrollregion=body_canvas.bbox("all")))
     body_canvas.bind("<Configure>", lambda event: body_canvas.itemconfigure(
         body_window, width=event.width))
-    wheel_remainder = {"pixels": 0.0, "units": 0.0}
+    wheel_remainder = {}
+    highlighted = [None]
+    highlight_pending = [False]
 
-    def scroll_body(event):
-        widget = root.winfo_containing(event.x_root, event.y_root)
-        if widget is None:
-            return None
-        target = widget
-        while target is not None and target.winfo_class() != "Text":
-            target = getattr(target, "master", None)
-        delta = float(event.delta or 0)
+    def scroll_target_at(x, y):
+        try:
+            widget = root.winfo_containing(x, y)
+            while widget is not None:
+                target = scroll_owners.get(widget)
+                if target is not None and target.winfo_exists() and target.winfo_ismapped():
+                    return target
+                if widget.winfo_class() in ("Text", "Listbox"):
+                    return widget
+                widget = getattr(widget, "master", None)
+        except tk.TclError:
+            pass
+        return None
+
+    def update_scroll_highlight():
+        highlight_pending[0] = False
+        try:
+            target = scroll_target_at(*root.winfo_pointerxy())
+            bar = scroll_bars.get(target)
+            if bar is highlighted[0]:
+                return
+            if highlighted[0] is not None and highlighted[0].winfo_exists():
+                highlighted[0].highlight(False)
+            highlighted[0] = bar
+            if bar is not None and bar.winfo_exists():
+                bar.highlight(True)
+        except tk.TclError:
+            highlighted[0] = None
+
+    def schedule_scroll_highlight(_event=None):
+        if not highlight_pending[0]:
+            highlight_pending[0] = True
+            root.after_idle(update_scroll_highlight)
+
+    def scroll_under_pointer(event):
+        target = scroll_target_at(event.x_root, event.y_root)
         if target is not None:
-            wheel_remainder["units"] += -delta / 120.0
-            amount = int(wheel_remainder["units"])
+            number = getattr(event, "num", None)
+            steps = (-1.0 if number == 4 else 1.0 if number == 5
+                     else -float(event.delta or 0) / 120.0)
+            scale = 42 if isinstance(target, tk.Canvas) else 3
+            remainder = wheel_remainder.get(target, 0.0) + steps * scale
+            amount = int(remainder)
+            wheel_remainder[target] = remainder - amount
             if amount:
-                wheel_remainder["units"] -= amount
                 target.yview_scroll(amount, "units")
-            return "break"
-        target = next((canvas for canvas in reversed(state["scroll_canvases"])
-                       if canvas.winfo_rootx() <= event.x_root
-                       < canvas.winfo_rootx() + canvas.winfo_width()
-                       and canvas.winfo_rooty() <= event.y_root
-                       < canvas.winfo_rooty() + canvas.winfo_height()), None)
-        if target is None:
-            return None
-        wheel_remainder["pixels"] += -delta * 0.25
-        pixels = int(wheel_remainder["pixels"])
-        if pixels:
-            wheel_remainder["pixels"] -= pixels
-            try:
-                _left, top, _right, bottom = target.bbox("all")
-                scroll_height = max(1, bottom - top - target.winfo_height())
-                first = target.yview()[0]
-                target.yview_moveto(max(0.0, min(1.0,
-                                                 first + pixels / scroll_height)))
-            except (TypeError, tk.TclError):
-                pass
+            wake_dashboard_refresh(event)
+        schedule_scroll_highlight()
         return "break"
 
-    body_canvas.bind_all("<MouseWheel>", scroll_body)
+    # Run before Tk's Text/Listbox class bindings to avoid a second scroll.
+    wheel_tag = "MiMITADashboardWheel"
+    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind_class(wheel_tag, sequence, scroll_under_pointer)
+
+    def install_wheel_tag(widget):
+        try:
+            tags = widget.bindtags()
+            if wheel_tag not in tags:
+                widget.bindtags((wheel_tag, *tags))
+        except (AttributeError, tk.TclError):
+            pass
+
+    def install_existing_tags(widget):
+        install_wheel_tag(widget)
+        for child in widget.winfo_children():
+            install_existing_tags(child)
+
+    install_existing_tags(root)
+    root.bind_all("<Map>", lambda event: install_wheel_tag(event.widget), add="+")
+    for sequence in ("<Motion>", "<Enter>", "<Leave>"):
+        root.bind_all(sequence, schedule_scroll_highlight, add="+")
 
     def set_text_content(widget, value: str, cache_key: str) -> None:
         """Update a text view only when its contents change, retaining its viewport."""
@@ -2866,12 +2964,25 @@ def run(status_provider: Callable[[], dict],
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
         font=(family, _scaled_size(10)), state="disabled", padx=3, pady=2)
     game_queue_rows.grid(row=6, column=0, sticky="ew")
-    game_queue_scroll = tk.Scrollbar(
+    game_queue_scroll = make_scrollbar(
         game_queue_card, orient="vertical", command=game_queue_rows.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
     game_queue_scroll.grid(row=6, column=1, sticky="ns")
     game_queue_rows.configure(yscrollcommand=game_queue_scroll.set)
+    request_history_card = frame(queue_host, padx=7, pady=5)
+    request_history_card.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+    request_history_card.grid_columnconfigure(0, weight=1)
+    label(request_history_card, "BUILD REQUEST ATTEMPTS", size=12, bold=True).grid(
+        row=0, column=0, sticky="w")
+    request_history_rows = tk.Text(request_history_card, height=10, wrap="word",
+        bg=BLACK, fg=WHITE, relief="flat", bd=0, state="disabled",
+        font=(family, _scaled_size(10)), padx=3, pady=2)
+    request_history_rows.grid(row=1, column=0, sticky="ew")
+    request_history_scroll = make_scrollbar(request_history_card, orient="vertical",
+        command=request_history_rows.yview)
+    request_history_scroll.grid(row=1, column=1, sticky="ns")
+    request_history_rows.configure(yscrollcommand=request_history_scroll.set)
     runtime_card, runtime_value, runtime_detail = make_card("Runtime and mode/map")
     scenario_card, scenario_value, scenario_detail = make_card("Scenario evidence")
 
@@ -2895,7 +3006,7 @@ def run(status_provider: Callable[[], dict],
     checkout_canvas = tk.Canvas(checkout_card, height=126, background=BLACK,
                                 highlightthickness=0, bd=0)
     checkout_canvas.grid(row=1, column=0, sticky="ew")
-    checkout_scroll = tk.Scrollbar(
+    checkout_scroll = make_scrollbar(
         checkout_card, orient="vertical", command=checkout_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
@@ -2935,7 +3046,7 @@ def run(status_provider: Callable[[], dict],
     process_canvas = tk.Canvas(process_card, height=190, background=BLACK,
                                highlightthickness=0, bd=0)
     process_canvas.grid(row=2, column=0, sticky="ew")
-    process_scroll = tk.Scrollbar(
+    process_scroll = make_scrollbar(
         process_card, orient="vertical", command=process_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
@@ -3036,7 +3147,7 @@ def run(status_provider: Callable[[], dict],
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
         font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     jobs_log.grid(row=0, column=0, sticky="ew")
-    jobs_log_scroll = tk.Scrollbar(
+    jobs_log_scroll = make_scrollbar(
         jobs_log_frame, orient="vertical", command=jobs_log.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
@@ -3131,7 +3242,7 @@ def run(status_provider: Callable[[], dict],
     agent_canvas = tk.Canvas(coordination_card, height=120, background=BLACK,
                              highlightthickness=0, bd=0)
     agent_canvas.grid(row=2, column=0, sticky="ew")
-    agent_scroll = tk.Scrollbar(
+    agent_scroll = make_scrollbar(
         coordination_card, orient="vertical", command=agent_canvas.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
@@ -3154,7 +3265,7 @@ def run(status_provider: Callable[[], dict],
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
         font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     coordination_messages.grid(row=4, column=0, sticky="ew")
-    coordination_messages_scroll = tk.Scrollbar(
+    coordination_messages_scroll = make_scrollbar(
         coordination_card, orient="vertical", command=coordination_messages.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
@@ -3169,7 +3280,7 @@ def run(status_provider: Callable[[], dict],
         insertbackground=RED, relief="flat", bd=0, highlightthickness=0,
         font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     coordination_issues.grid(row=6, column=0, sticky="ew")
-    coordination_issues_scroll = tk.Scrollbar(
+    coordination_issues_scroll = make_scrollbar(
         coordination_card, orient="vertical", command=coordination_issues.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
@@ -3183,15 +3294,13 @@ def run(status_provider: Callable[[], dict],
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
         font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     coordination_attempts.grid(row=8, column=0, sticky="ew")
-    coordination_attempts_scroll = tk.Scrollbar(
+    coordination_attempts_scroll = make_scrollbar(
         coordination_card, orient="vertical", command=coordination_attempts.yview,
         bg=BLACK, troughcolor=BLACK, activebackground=RED,
         highlightbackground=BORDER, bd=1)
     coordination_attempts_scroll.grid(row=8, column=1, sticky="ns")
     coordination_attempts.configure(
         yscrollcommand=coordination_attempts_scroll.set)
-    state["scroll_canvases"].extend(
-        [checkout_canvas, process_canvas, agent_canvas])
 
     composer = tk.Frame(coordination_card, bg=BLACK)
     composer.grid(row=9, column=0, sticky="ew", pady=(4, 0))
@@ -3200,8 +3309,9 @@ def run(status_provider: Callable[[], dict],
     recipient_var = tk.StringVar(value="all")
     recipient_menu = tk.OptionMenu(composer, recipient_var, "all")
     recipient_menu.configure(
-        bg=BLACK, fg=RED, activebackground=HOVER, activeforeground=WHITE,
-        highlightthickness=1, highlightbackground=BORDER, relief="flat",
+        bg=BLACK, fg=RED, activebackground=HOVER, activeforeground=RED,
+        highlightthickness=2, highlightbackground=BORDER, highlightcolor=BORDER,
+        bd=0, relief="flat",
         font=(family, _scaled_size(10)), width=18)
     recipient_menu["menu"].configure(
         bg=BLACK, fg=RED, activebackground=HOVER,
@@ -3636,7 +3746,7 @@ def run(status_provider: Callable[[], dict],
                      relief="flat", bd=0, highlightthickness=0,
                      font=(family, _scaled_size(11)), padx=1, pady=1)
     output.pack(side="left", fill="both", expand=True)
-    output_scroll = tk.Scrollbar(output_frame, orient="vertical", command=output.yview,
+    output_scroll = make_scrollbar(output_frame, orient="vertical", command=output.yview,
                                  bg=BLACK, troughcolor=BLACK, activebackground=RED,
                                  highlightbackground=BORDER, bd=1)
     output_scroll.pack(side="right", fill="y")
@@ -4034,7 +4144,7 @@ def run(status_provider: Callable[[], dict],
             exportselection=False, relief="flat", bd=0, highlightthickness=1,
             highlightbackground=BORDER, highlightcolor=ACCENT,
             font=(family, _scaled_size(10)), height=14)
-        scrollbar = tk.Scrollbar(
+        scrollbar = make_scrollbar(
             list_frame, orient="vertical", command=mode_list.yview,
             bg=BLACK, troughcolor=BLACK, activebackground=RED,
             highlightbackground=BORDER, bd=1)
@@ -4464,12 +4574,14 @@ def run(status_provider: Callable[[], dict],
                 variable = tk.BooleanVar(value=False)
                 widget = tk.Checkbutton(
                     process_rows_frame, text=text, variable=variable, anchor="w",
-                    bg=BLACK, fg=RED, activebackground=BLACK, activeforeground=WHITE,
+                    bg=BLACK, fg=RED, activebackground=HOVER, activeforeground=RED,
                     selectcolor=BLACK, disabledforeground=DISABLED, relief="flat",
-                    bd=0, highlightthickness=0, font=(family, _scaled_size(11)),
+                    bd=0, highlightthickness=2, highlightbackground=BORDER,
+                    highlightcolor=BORDER, font=(family, _scaled_size(11)),
                     wraplength=wraplength, justify="left",
                     command=lambda process_key=key:
                     state.__setitem__("selected_process_key", process_key))
+                pointer_feedback(widget)
                 row_state = {"variable": variable, "widget": widget,
                              "text": text, "row": None}
                 state["process_rows"][key] = row_state
@@ -4505,6 +4617,36 @@ def run(status_provider: Callable[[], dict],
                 state["process_empty_visible"] = False
 
     def update_game_queue_panel(model: dict) -> None:
+        events = recent_events(100)
+        attempts = {}
+        status_rank = {"attempting": 0, "acknowledged": 1, "accepted": 2,
+                       "in_progress": 2, "completed": 3, "failed": 3,
+                       "rejected": 3, "unknown": 3, "unavailable": 3, "retrying": 3}
+        for event in events:
+            key = (event.get("request_id"), event.get("attempt"))
+            if key not in attempts:
+                attempts[key] = {}
+            previous = attempts[key]
+            if status_rank.get(event.get("status"), 0) >= status_rank.get(previous.get("status"), 0):
+                previous.update(event)
+        lines = []
+        now = datetime.now(timezone.utc)
+        for event in reversed(list(attempts.values())):
+            stamp = str(event.get("attempt_utc") or "")
+            elapsed = event.get("elapsed_s")
+            if elapsed is None:
+                try:
+                    start = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                    end = now if event.get("status") == "attempting" else datetime.fromisoformat(
+                        str(event.get("utc") or "").replace("Z", "+00:00"))
+                    elapsed = max(0, (end - start).total_seconds())
+                except (ValueError, TypeError):
+                    pass
+            duration = f"{elapsed:.1f}s" if elapsed is not None else "unknown"
+            lines.append(f"{event.get('action', '')}  attempt {event.get('attempt', '?')}  {stamp}  ({duration})")
+            lines.append(f"  {event.get('status', '')} | {event.get('reason', '')}")
+            lines.append(f"  {event.get('request_id', '')}")
+        set_text_content(request_history_rows, "\n".join(lines) or "No build requests recorded.", "request_history_text")
         snapshot = model.get("_game_queue_snapshot") or {}
         # Keep the Crash details control bound to the newest persisted exit
         # report even when the visible queue panel itself did not re-render.

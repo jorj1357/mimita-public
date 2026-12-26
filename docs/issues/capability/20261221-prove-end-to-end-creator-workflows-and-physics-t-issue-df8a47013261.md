@@ -28,3 +28,9 @@ User decisions 2026-12-21: When selecting save current simulation state, restore
 ### 2026-12-21T19:49:46.112Z — creator-clarification
 
 Further user decisions 2026-12-21: Default dropped-item restart policy keeps the item in the world; creator can configure return to owner instead. During simulation, gizmo dragging moves a moving part immediately and physics continues afterward. First FFA test: both rifle and sniper usable by all eight actors. Exact release velocity and selection controls remain implementation/design questions; preserve authority and prevent duplication.
+
+## Agent suggestion
+
+### 2026-12-25T05:04:48.119Z — creator-parts-spawner
+
+User context ctx-947c979091b7 reports falling physical objects change texture and disagree with their editor gizmo, possibly related to unanchored cloud blocks. Existing creator workflow contract calls for appearance and selection to follow the simulated pose. Exact affected object and run are unverified; trace authored material/shape/anchor state into physical rendering and selection.

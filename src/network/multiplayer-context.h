@@ -10,8 +10,14 @@
 
 #pragma once
 
+#include "vip/vip-appearance.h"
 #include "network/net_common.h"
-#include "network/packets.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
+#include "network/schema/packet-input.h"
+#include "network/schema/packet-physical.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-snapshot.h"
 #include "network/projectile-terminal-dedupe.h"
 #include "network/movement-validation.h"
 #include "network/remote-entity-lifecycle.h"
@@ -32,6 +38,20 @@
 #include <glm/gtc/quaternion.hpp>
 #include "combat/weapon-swordsword.h"
 #include "network/game-transport.h"
+
+namespace MimitaNet {
+struct AvatarManifestChunkPacket;
+struct AvatarAssetChunkPacket;
+struct ChatPacket;
+struct RpgShopResultPacket;
+struct VehicleSpawnEventPacket;
+struct VehicleDespawnEventPacket;
+struct VehicleStatePacket;
+struct VehiclePosePacket;
+struct BoostPadStatePacket;
+struct VehicleSeatEventPacket;
+}
+
 
 struct World;
 

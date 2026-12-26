@@ -1,3 +1,4 @@
+#include "combat/weapon-collision-debug.h"
 #include "debug/debug-visuals.h"
 // Debug drawing uses the movement-owned crouch anchor:
 // docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
@@ -16,7 +17,6 @@
 #include "entities/player-avatar-animations.h"
 #include "renderer/renderer.h"
 #include "world/world.h"
-#include "debug/debug-log.h"
 #include "debug/config-npc.h"
 #include "debug/entity-visibility.h"
 #include "mapeditor/map-editor.h"
@@ -216,7 +216,7 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                 const glm::vec4 color = EntityVisibility::applyFade(
                     EntityVisibility::Category::WeaponHitboxes, selected,
                     glm::length(actor.pos - camera.pos), hitboxColor);
-                const auto& dbgCaps = actor.weaponCollisionDebug.capsules;
+                const auto& dbgCaps = actor.weaponCollisionDebug->capsules;
                 if (!dbgCaps.empty()) {
                     for (const auto& cap : dbgCaps) {
                         if (!cap.enabled) continue;
@@ -389,7 +389,7 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
         if (player.collision.hasWeaponCollisionCapsule) {
             const glm::vec4 weaponColor{1.0f, 0.85f, 0.15f, 0.9f};
             // Draw all capsules from multi-capsule config
-            const auto& dbgCaps = player.weaponCollisionDebug.capsules;
+            const auto& dbgCaps = player.weaponCollisionDebug->capsules;
             if (!dbgCaps.empty()) {
                 for (size_t ci = 0; ci < dbgCaps.size(); ++ci) {
                     if (!dbgCaps[ci].enabled) continue;
@@ -419,7 +419,7 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
         if (DebugConfig::DEBUG_WEAPON_HITBOX && player.collision.hasWeaponCollisionCapsule) {
             const glm::vec4 hitboxColor{1.0f, 0.4f, 1.0f, 0.95f};
             // Draw all hitbox capsules
-            const auto& dbgCaps = player.weaponCollisionDebug.capsules;
+            const auto& dbgCaps = player.weaponCollisionDebug->capsules;
             if (!dbgCaps.empty()) {
                 for (size_t ci = 0; ci < dbgCaps.size(); ++ci) {
                     if (!dbgCaps[ci].enabled) continue;

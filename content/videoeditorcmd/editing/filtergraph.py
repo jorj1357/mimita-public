@@ -46,7 +46,7 @@ def build_filtergraph_result(plan: RenderPlan) -> FilterGraphResult:
     audio_labels = ["[0:a]" if plan.source_has_audio else "[baseaudio]"]
 
     graph.add_video(
-        f"[0:v]{base_video_filter(plan.output_width, plan.output_height, plan.crop_mode)}[{video_label}]"
+        f"[0:v]{base_video_filter(plan.output_width, plan.output_height, plan.crop_mode, plan.crop_rect)}[{video_label}]"
     )
 
     if plan.text_overlay.text:

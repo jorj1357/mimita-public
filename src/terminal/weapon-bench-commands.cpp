@@ -1,3 +1,6 @@
+#include "physics/config.h"
+#include "world/world.h"
+#include "camera.h"
 #include <algorithm>
 #include "npc/npc.h"
 #include <chrono>
@@ -15,7 +18,6 @@
 #include "combat/weapon-fire.h"
 #include "config.h"
 #include "debug/structured-log.h"
-#include "debug/debug-log.h"
 
 static void logPathNotice(const char* label, const std::string& path)
 {

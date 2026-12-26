@@ -269,8 +269,8 @@ void renderDuelMatchHud(GLFWwindow* win, float dt)
     auto it = MP_CONTEXT.remotePlayers.find(dq.enemyPlayerId());
     if (it != MP_CONTEXT.remotePlayers.end())
     {
-        oppVip = it->second.vipAppearance;
-        oppDetail = it->second.vipStyleDetail;
+        oppVip = it->second.vipAppearance();
+        oppDetail = it->second.vipStyleDetail();
     }
     nameOpts.detail = &oppDetail;
     vipDrawStyledName(dq.opponentName(), oppVip,

@@ -10,11 +10,12 @@
 * Does NOT own response, reset formulas, networking, rendering, audio, or weapon
 * behavior. Does NOT change root capsule, sweep-slide, safety, or block phases.
 */
+#include "physics/collision-primitives.h"
+#include "physics/collision-mesh-types.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/actor-collision-mesh.h"
 #include "physics/movement/collision-aabb-tree.h"
-#include "physics/physics-types.h"
 #include "physics/config.h"
 #include "config/collision-config.h"
 #include "debug/structured-log.h"

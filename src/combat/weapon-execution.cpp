@@ -8,6 +8,7 @@
 * Does NOT trust client target, damage, death, health, or knockback claims.
 */
 
+#include "network/schema/packet-common.h"
 #include "combat/weapon-execution.h"
 
 #include <algorithm>

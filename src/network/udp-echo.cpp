@@ -8,10 +8,10 @@
 * Does NOT run indefinitely when a timeout is omitted by a test harness.
 */
 
+#include "network/schema/packet-header.h"
 #include "network/udp-echo.h"
 #include "network/net_common.h"
 #include "game/socket-bridge-module.h"
-#include "network/packets.h"
 
 #include <cstdio>
 #include <filesystem>

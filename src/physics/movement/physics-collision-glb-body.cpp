@@ -8,6 +8,7 @@
 * Does NOT replace root capsule, sweep-slide, safety, or block collision phases.
 */
 
+#include "combat/weapon-collision-debug.h"
 #include "physics/movement/physics-collision-glb-body.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/config.h"
@@ -15,7 +16,7 @@
 #include "entities/player.h"
 #include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
-#include "config.h"
+#include "../../config.h"
 #include "effects/effect-part.h"
 
 #include <chrono>
@@ -95,7 +96,7 @@ static int runBodyWeaponPass(
 
     // Weapon capsules: the weapon's solid bounding volume, tested exactly
     // against nearby world triangles.
-    if (p.weaponCollisionDebug.capsuleMode && p.collision.hasWeaponCollisionCapsule) {
+    if (p.weaponCollisionDebug->capsuleMode && p.collision.hasWeaponCollisionCapsule) {
         const Capsule& wCap = p.weaponCollisionCapsule;
         std::vector<int> weaponCands = gatherGLBTriangles(
             world, wCap, glm::vec3(0.0f), "weaponGather");
@@ -215,9 +216,9 @@ static int runBodyWeaponPass(
                 pc.label && std::strcmp(pc.label, "weapon") == 0;
             float bounceScale = 1.0f;
             if (weaponContact) {
-                switch (p.weaponCollisionDebug.bounceMode) {
+                switch (p.weaponCollisionDebug->bounceMode) {
                 case WeaponBounceMode::Custom:
-                    bounceScale = p.weaponCollisionDebug.playerBounce;
+                    bounceScale = p.weaponCollisionDebug->playerBounce;
                     break;
                 case WeaponBounceMode::None:
                     bounceScale = 0.0f;

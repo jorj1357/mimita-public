@@ -5,7 +5,6 @@
 #include "gui/gui-editor.h"
 #include "gui/ui-system.h"
 #include "gui/gui-layout.h"
-#include "debug/debug-log.h"
 #include "input/input-commands.h"
 
 void registerGuiEditorCommands()

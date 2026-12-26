@@ -1121,3 +1121,93 @@ separately so a fresh heartbeat with stalled completions or a recovered orphan
 attempt is visible without guessing. Tests in test_dashboard_build_state.py
 cover stale frozen clocks, explicit unknown values, in-flight capacity
 warnings, request/attempt identity and published generation.
+
+### R-DASHBOARD-BUILD-REQUEST-01 - Build request attempts
+
+The dashboard shows recent build control requests with UTC ISO 8601 attempt
+timestamps, attempt numbers, elapsed seconds, status and reason. A failed
+connection before sending is retried up to five times with bounded backoff.
+A daemon acknowledgement means queued, and final acceptance or rejection is
+reported separately when available. A failure after sending has an unknown
+outcome and must not automatically submit a duplicate build. Rejections are
+terminal. Existing approval and root dev-loop build authority remain required.
+
+Good events: build.control.attempt, build.control.acknowledged and
+build.control.result carry the request identity and reason. Bad events include
+duplicate dispatch after an ambiguous send and missing rejection reasons.
+Acceptance requires a refused connection followed by recovery and a visible
+history entry, plus terminal rejection and ambiguous-send checks.
+
+Decision log 2026-12-24, context codex-build-request-status-user-20261224:
+Reuse the existing control path and dashboard. Retry only before sending because
+the current daemon has no durable duplicate suppression. Preserve uncertainty
+after a send and show it in the history.
+
+Decision log 2026-12-24, context codex-timeout-trace-user-20261224:
+Provide a launcher request entry point that reports the local health probe
+phase and invokes the existing approved dev-loop request once. A healthy
+watchdog probe can coexist with an unreachable client endpoint in a different
+execution environment. The entry point cannot repair network isolation and
+must preserve the dev-loop's approval and retry authority.
+
+  Decision log 2026-12-24, context codex-dev-loop-connectivity-20261224,
+  issue-80dfb9ab9c5c: Use the authenticated health action for readiness.
+  A full status response contains the growing state document and can fail
+  independently of the health endpoint. Readiness requires the returned daemon
+  PID to match the state file. Report the failed control phase when health
+  fails. Keep dispatch on the existing approved build path. Historical
+  endpoint-unavailable records lack phase evidence, so process isolation
+  remains unconfirmed. Acceptance requires health and status to be
+  distinguishable and an unreachable endpoint to refuse duplicate startup.
+
+  Decision log 2026-12-24, context ctx-1e116fe90393, issue-80dfb9ab9c5c:
+  The user identified the execution access mode as the difference. The earlier
+  ChatGPT session (reported as GPT 6 Luna medium) lacked access to the local
+  daemon and reported a TCP connect timeout. The full-access Codex session
+  reached the watchdog's daemon at 127.0.0.1:58673 (PID 24232) and received
+  authenticated health and status responses. A newly approved launcher request
+  later completed through the root dev-loop. Treat access mode as the reported
+  explanation for the earlier failure. The restricted session's exact network
+  policy was not independently inspected.
+
+  When a local probe times out, report the phase and check the execution
+  environment's access to the checkout and loopback endpoint. If access is
+  unavailable, use an authorized host/Codex session for the request. Preserve
+  the same daemon, build approval and root dev-loop authority. A successful
+  watchdog probe alone does not establish client access.
+
+### R-DASHBOARD-BUTTON-01 - Button outlines and pointer feedback
+
+Dashboard buttons, including section toggles, have a visible outline using
+the selected theme's border color. In the default black and red theme, the
+outline is red and the background changes from RGB (0, 0, 0) to
+RGB (40, 40, 40) while the pointer is over the button. Leaving restores the
+normal background. Disabled buttons remain disabled and do not show hover.
+Keyboard focus remains visible.
+
+Decision log 2026-12-24, user dashboard button request. Use the shared button
+helper and theme colors so section toggles match other buttons. Acceptance
+requires observing the outline and hover/leave transitions in the dashboard.
+
+R-DASHBOARD-BUTTON-01 requires a two-pixel rectangular border around the
+entire clickable widget, including padding. The border and text retain the
+theme color during pointer entry, press and exit. Keyboard focus is indicated
+by underlining the focused button label. The option selector and process
+selectors use the same border thickness.
+
+### R-DASHBOARD-SCROLL-01 - Pointer-owned scrolling
+
+The nearest scrollable viewport under the pointer owns each wheel event.
+A section viewport scrolls independently of the outer dashboard, including
+when the section reaches its limit. Outside a section, the outer dashboard
+scrolls. Nested text views and lists take precedence over their containing
+section. Hovering any part of a viewport highlights its associated scrollbar.
+Leaving restores the normal scrollbar appearance. Wheel events must be
+handled once, with small consistent increments and no outer-page movement
+while an inner viewport owns the event.
+
+Decision 2026-12-24, user pointer-scroll request. Resolve ownership through
+widget ancestry so clipped areas and nested views follow the visible widget.
+Good evidence is the inner viewport moving while the outer offset stays fixed,
+and the matching scrollbar highlighting. Bad evidence is double scrolling,
+scrolling a covered viewport, or a large jump from a single wheel notch.

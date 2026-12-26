@@ -1,3 +1,4 @@
+#include "network/multiplayer-context.h"
 #include "devtools/scenario-commands.h"
 
 #include <chrono>

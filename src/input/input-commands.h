@@ -99,9 +99,20 @@ public:
     int getKeyForAction(InputAction action) const;
     int getKeyForAction(const std::string& actionName) const;
 
-    // Load/save binds from JSON
+    // Load/save binds from JSON (v1 compatible; v2 adds token arrays + vr section)
     void loadBinds(const std::string& path);
     void saveBinds(const std::string& path) const;
+
+    // Virtual controller controls sampled by the VR adapter after OpenXR sync.
+    // The shared binding owner maps vr:<hand>:<control>[:axis] tokens to named
+    // actions; no VR-specific action table exists outside this owner.
+    void setVrControl(const std::string& token, float value);
+    void clearVrControls();
+    bool tokenTriggersAction(const std::string& token, const std::string& action) const;
+    float vrTriggerPress() const { return mVrTriggerPress; }
+    float vrTriggerRelease() const { return mVrTriggerRelease; }
+    float vrStickDeadzone() const { return mVrStickDeadzone; }
+    float vrStickSaturation() const { return mVrStickSaturation; }
 
     // Default binds
     void setupDefaultBinds();
@@ -135,6 +146,20 @@ private:
 
     // Debug
     bool mInputDebug = false;
+
+    // Shared VR token bindings and hysteresis state. Values are updated by
+    // the VR adapter; only this owner turns tokens into action edges.
+    std::unordered_map<std::string, std::vector<std::string>> mVrActionTokens;
+    std::unordered_map<std::string, float> mVrControlValues;
+    std::unordered_map<std::string, bool> mVrActionHeld;
+    std::unordered_map<std::string, bool> mVrActionPressed;
+    std::unordered_map<std::string, bool> mVrActionReleased;
+    std::unordered_map<std::string, float> mVrActionValue;
+    float mVrTriggerPress = 0.55f;
+    float mVrTriggerRelease = 0.45f;
+    float mVrStickDeadzone = 0.15f;
+    float mVrStickSaturation = 0.95f;
+    void updateVirtualActions();
 };
 
 const char* inputActionToString(InputAction action);

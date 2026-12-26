@@ -11,6 +11,7 @@
 * Does NOT delete or replace the legacy owners.
 */
 
+#include "combat/weapon-collision-debug.h"
 #include "physics/movement/actor-triangle-solver.h"
 
 #include <algorithm>
@@ -679,7 +680,7 @@ bool solveActorTriangleCollision(
     // source "boxes"/triangle mode) is already part of `baseMeshes`, so the
     // legacy JSON sphere/capsule injection must be skipped to keep ONE owner.
     // The sphere path remains only for weapons without a triangle config.
-    const bool weaponTriangleMode = player.weaponCollisionDebug.usesJsonMesh;
+    const bool weaponTriangleMode = player.weaponCollisionDebug->usesJsonMesh;
     const std::vector<BodyWeaponSphere> weaponSpheres =
         weaponTriangleMode ? std::vector<BodyWeaponSphere>{}
                            : collectBodyWeaponSpheres(player, false);
@@ -1111,9 +1112,9 @@ bool solveActorTriangleCollision(
                 {"sweep_velocity", vec3Json(actorSweepVelocity(c.sweepDelta, dt))},
                 {"weapon_contact", c.label && std::strcmp(c.label, "weapon") == 0},
                 {"weapon_bounce_mode", c.label && std::strcmp(c.label, "weapon") == 0
-                    ? static_cast<int>(player.weaponCollisionDebug.bounceMode) : -1},
+                    ? static_cast<int>(player.weaponCollisionDebug->bounceMode) : -1},
                 {"weapon_bounce_scale", c.label && std::strcmp(c.label, "weapon") == 0
-                    ? player.weaponCollisionDebug.playerBounce : 1.0f},
+                    ? player.weaponCollisionDebug->playerBounce : 1.0f},
                 {"equipped_weapon_id", player.equippedWeaponId},
                 {"aimbody_mode", AimBodyConfig::instance().mode()},
                 {"penetration", c.penetration},
@@ -1187,9 +1188,9 @@ bool solveActorTriangleCollision(
         {
             float bounceScale = 1.0f;
             if (weaponContact) {
-                switch (player.weaponCollisionDebug.bounceMode) {
+                switch (player.weaponCollisionDebug->bounceMode) {
                 case WeaponBounceMode::Custom:
-                    bounceScale = player.weaponCollisionDebug.playerBounce;
+                    bounceScale = player.weaponCollisionDebug->playerBounce;
                     break;
                 case WeaponBounceMode::None:
                     bounceScale = 0.0f;

@@ -1,3 +1,4 @@
+#include "config.h"
 #include "video/video-presentation.h"
 #include "gui/ui-system.h"
 #include "gui/ui-input-ownership.h"

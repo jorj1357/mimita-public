@@ -15,7 +15,6 @@
 #include "gui/ui-typography.h"
 #include "gui/font-stuff/font-loader.h"
 #include "audio/audio.h"
-#include "debug/debug-log.h"
 #include "debug/structured-log.h"
 
 using namespace UISys;

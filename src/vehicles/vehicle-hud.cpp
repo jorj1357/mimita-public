@@ -1,5 +1,6 @@
 // 2026-10-27
 
+#include "camera.h"
 #include "vehicles/vehicle-hud.h"
 
 #include <algorithm>

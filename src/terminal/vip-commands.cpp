@@ -8,6 +8,7 @@
 * DOES NOT persist account style changes.
 */
 
+#include "entities/player.h"
 #include "terminal/vip-commands.h"
 #include "game/resident-state-module.h"
 
@@ -56,7 +57,7 @@ void vipStatus()
     term.addLog("[VIP] account=" + (user.username.empty() ? std::string("guest") : user.username));
     logAppearance("[VIP] appearance", user.vipAppearance);
     if (mimita::game::playerPtr())
-        logAppearance("[VIP] local-player", mimita::game::playerPtr()->vipAppearance);
+        logAppearance("[VIP] local-player", mimita::game::playerPtr()->vipAppearance());
 }
 
 } // namespace
@@ -89,7 +90,7 @@ void registerVipCommands()
 
             const std::string tierArg = args[0] == "off" ? "free" : args[0];
             const uint8_t tier = MimitaVip::tierFromString(tierArg);
-            mimita::game::playerPtr()->vipAppearance = MimitaVip::tierDefaultAppearance(tier);
+            mimita::game::playerPtr()->vipAppearance() = MimitaVip::tierDefaultAppearance(tier);
 
             MimitaVip::VipStyleDetail detail;
             if (tier == MimitaVip::VIP_TIER_VIP)
@@ -123,11 +124,11 @@ void registerVipCommands()
                 };
                 detail.solidColor = detail.colors[0];
             }
-            mimita::game::playerPtr()->vipStyleDetail = detail;
+            mimita::game::playerPtr()->vipStyleDetail() = detail;
             Debug::warn(Debug::Category::Vip,
                 "[VIP TEST] local preview tier=%s\n",
-                MimitaVip::tierToString(mimita::game::playerPtr()->vipAppearance.tier));
-            logAppearance("[VIP] preview", mimita::game::playerPtr()->vipAppearance);
+                MimitaVip::tierToString(mimita::game::playerPtr()->vipAppearance().tier));
+            logAppearance("[VIP] preview", mimita::game::playerPtr()->vipAppearance());
             term.addLog("[VIP] preview is local-only and does not grant online VIP");
         },
         "08 05 2026",

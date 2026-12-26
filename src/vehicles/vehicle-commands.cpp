@@ -1,5 +1,7 @@
 // 2026-10-27
 
+#include "world/world.h"
+#include "camera.h"
 #include "vehicles/vehicle-commands.h"
 
 #include <algorithm>
@@ -13,7 +15,6 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "debug/structured-log.h"
-#include "config.h"
 #include "devtools/terminal.h"
 #include "game/resident-state-module.h"
 #include "gamemode/map-config.h"

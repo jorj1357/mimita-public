@@ -8,6 +8,8 @@
 * Does NOT change the active collision path.
 */
 
+#include "combat/weapon-collision-debug.h"
+#include "combat/weapon-definition.h"
 #include "physics/movement/actor-collision-mesh.h"
 
 #include <algorithm>
@@ -24,7 +26,6 @@
 #include "entities/player.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-config.h"
-#include "combat/weapon-types.h"
 #include "tinygltf/tiny_gltf.h"
 #include "utils/path_utils.h"
 
@@ -207,7 +208,7 @@ std::vector<ActorCollisionMesh> collectActorCollisionMeshes(Player& player)
     // actor solver. Render-mesh triangles remain available as a fallback for
     // tests or weapons without an initialized collider config, but they are
     // too sharp and too expensive for the normal movement path.
-    if ((!player.weaponCollisionDebug.valid || player.weaponCollisionDebug.usesJsonMesh) &&
+    if ((!player.weaponCollisionDebug->valid || player.weaponCollisionDebug->usesJsonMesh) &&
         !player.weaponColliderMesh.empty())
     {
         const glm::vec3 weaponOrigin(player.weaponModelTransform[3]);
@@ -373,7 +374,7 @@ bool ensureActorWeaponColliderMeshFromEquipped(Player& player)
         player.weaponColliderMeshPath.clear();
         return false;
     }
-    if (player.weaponCollisionDebug.usesJsonMesh)
+    if (player.weaponCollisionDebug->usesJsonMesh)
         return !player.weaponColliderMesh.empty();
 
     // The viewmodel sets weaponModelTransform when a weapon model is active.

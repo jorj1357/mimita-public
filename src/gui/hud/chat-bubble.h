@@ -3,21 +3,10 @@
 #include <string>
 #include <deque>
 #include <glm/glm.hpp>
+#include "gui/hud/chat-state.h"
 
 struct Player;
 struct Camera;
-
-struct ChatMessage {
-    std::string text;
-    std::string senderName;
-    float durationTicks;
-    float ageTicks;
-};
-
-struct ActorChatState {
-    std::deque<ChatMessage> activeMessages;
-    static constexpr int MAX_BUBBLES = 3;
-};
 
 // ── Config-driven chat visuals (config/gui/hud.json) ────────────────
 // Fade semantics mirror config/healthbar.json: max/start/end distance and

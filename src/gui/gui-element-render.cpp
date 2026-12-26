@@ -4,7 +4,6 @@
 #include "ui-typography.h"
 #include "gui-bindings.h"
 #include "ui-text-input.h"
-#include "debug/debug-log.h"
 #include "../avatar/avatar-editor-dropdown.h"
 #include "gui/font-stuff/font-loader.h"
 #include "network/net_common.h"

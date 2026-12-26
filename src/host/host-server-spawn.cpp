@@ -5,6 +5,7 @@
 // game-owned collision helpers; spawn selection is rare, so a bounded linear
 // scan is acceptable.
 
+#include "physics/collision-constants.h"
 #include "host/host-server-spawn.h"
 
 #include <algorithm>
@@ -16,6 +17,9 @@
 
 namespace mimita::host {
 namespace {
+
+using MimitaNet::PLAYER_HEIGHT;
+using MimitaNet::PLAYER_RADIUS;
 
 bool spawn_ray_triangle(const glm::vec3& origin, const glm::vec3& direction,
                         const CollisionTriangle& triangle, float& distance) {

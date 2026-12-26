@@ -8,6 +8,7 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -15,7 +16,7 @@
 #include <glm/glm.hpp>
 
 #include "map/map_common.h"
-#include "physics/physics-types.h"
+#include "map/map-mesh-types.h"
 
 struct AuthoredChunk;
 struct Camera;

@@ -8,6 +8,12 @@
 * Does NOT let stale movement sequences survive spawn, respawn, teleport, or death.
 */
 
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-ids.h"
+#include "physics/config.h"
+#include "config.h"
 #include "network/server.h"
 #include "network/vehicle-seat-policy.h"
 #include "network/actor-lifecycle.h"
@@ -23,7 +29,6 @@
 #include "physics/ray-utils.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-runtime.h"
-#include "combat/weapon-types.h"
 #include "combat/melee-rules-config.h"
 #include "entities/aimbody-config.h"
 #include "entities/player-avatar-animations.h"
@@ -1757,6 +1762,20 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
             ? applyRuntimeMovementTuning(*roleMove)
             : makeCurrentRuntimeMovementConfig();
         LuauMotionPolicy::applyMovementOverlay(cfg);
+        // R-MOVE-GROUND-DIRECT-01: input packets carry camera-relative axes.
+        // The shared movement kernel consumes world-space directions.
+        const glm::vec2 packetWish = p.input.wish;
+        if (cfg.directGroundDirection)
+        {
+            glm::vec2 forward(cmd.horizontalCameraForward.x,
+                              cmd.horizontalCameraForward.y);
+            const float length = glm::length(forward);
+            forward = length > 0.0001f
+                ? forward / length : movementHorizontalForwardFromYaw(cmd.lookYaw);
+            const glm::vec2 right(forward.y, -forward.x);
+            cmd.moveAxes = movementClampUnitOrZero(
+                right * cmd.moveAxes.x + forward * cmd.moveAxes.y);
+        }
         MovementState state = movementStateFromServerPlayer(p);
         const MovementConfig effectiveCfg =
             applySprintToMovementConfig(state, cmd, cfg, SERVER_DT);
@@ -1782,6 +1801,9 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
         MovementStepResult stepResult = applyPostCollisionMovementWithSpecials(
             state, cmd, effectiveCfg, collision, SERVER_DT, preEvents);
         applyMovementStateToServerPlayer(stepResult.state, p);
+        // Keep the input owner in packet coordinates for fallback commands.
+        if (cfg.directGroundDirection)
+            p.input.wish = packetWish;
         p.clientStateUpdated = false;
         LuauMotionPolicy::maybeEmitMovementSample(
             std::to_string(p.id), false, false,

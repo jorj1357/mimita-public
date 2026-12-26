@@ -9,6 +9,7 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,7 +17,6 @@
 #include <glm/glm.hpp>
 
 #include "gamemode/map-config.h"
-#include "physics/physics-types.h"
 
 struct MapBooleanStats
 {

@@ -18,7 +18,6 @@
 #include <windows.h>
 #include <nlohmann/json.hpp>
 
-#include "config.h"
 #include "devtools/dev-config.h"
 #include "devtools/dev-overlay.h"
 #include "devtools/account-config.h"

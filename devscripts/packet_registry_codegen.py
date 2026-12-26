@@ -3,7 +3,7 @@
 # Generate the packet hotness ledger from actual inbound dispatch code.
 #
 # Source of truth:
-#   src/network/packets.h              packet ids
+#   src/network/schema/packet-ids.h     packet ids
 #   src/network/multiplayer-tick.cpp   client inbound dispatch
 #   src/network/server-packets.cpp     server inbound dispatch
 #   build/source-manifest.json         source owner
@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_PACKETS = "src/network/packets.h"
+DEFAULT_PACKETS = "src/network/schema/packet-ids.h"
 DEFAULT_HEADER = "src/host/generated/packet-registry-v1.h"
 DEFAULT_LEDGER = "config/hot-reload/packet-ledger.json"
 MANIFEST = "build/source-manifest.json"

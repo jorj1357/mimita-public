@@ -1,9 +1,9 @@
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <vector>
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 
 struct World;
 class Npc;

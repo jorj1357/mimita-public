@@ -1,3 +1,4 @@
+#include "gui/hud/chat-bubble.h"
 #include "engine/engine-tick-replay.h"
 #include "engine/engine.h"
 #include "engine/fixed-tick-clock.h"

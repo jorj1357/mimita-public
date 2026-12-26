@@ -1,5 +1,6 @@
 // 2026-10-27
 
+#include "camera.h"
 #include "interaction/interaction-commands.h"
 
 #include <cstdio>

@@ -184,6 +184,20 @@ struct ClientMapReadyPacket
 
 static_assert(sizeof(ClientMapReadyPacket) == 88, "ClientMapReadyPacket wire size changed");
 
+
+struct ServerCommandPacket
+{
+    PacketHeader header;
+    char commandText[240];
+};
+
+struct ServerCommandResultPacket
+{
+    PacketHeader header;
+    int32_t accepted = 0;      // 1 = applied, 0 = rejected (not authorized)
+    char statusText[240];      // human-readable result for the terminal
+};
+
 #pragma pack(pop)
 
 }  // namespace MimitaNet

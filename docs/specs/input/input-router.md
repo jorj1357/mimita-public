@@ -565,3 +565,19 @@ See the Logging Catalog in `docs/specs/debug-logging/debug-logging.md`.
 - Look deltas are applied only while pointer lock is on.
 - Pointer-lock and focus transitions reset the cursor baseline, so no delta is
   carried across a warp, lock change, or alt-tab.
+
+## Decision log — PC VR input extension
+
+### 2026-12-25 — Reuse the shared input owner for PC VR
+
+Decision: head pose drives the stereo view, each hand has independent pose
+and bindable controls, and the existing InputRouter and binding owners remain
+authoritative. The PC VR presentation contract is drafted in
+`docs/specs/vr/pc-vr-openxr.md` under R-VR-PC-01.
+
+Rationale: one input owner preserves context routing and settings across
+desktop and VR. OpenXR session and stereo presentation need a separate
+presentation owner. Event names and thresholds remain subject to review.
+
+Context: `ctx-94ff280c9e0d`, `issue-c5d14c0342a9`,
+`issue-22e043046cd0`.

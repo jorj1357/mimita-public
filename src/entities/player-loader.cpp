@@ -1,3 +1,5 @@
+#include "entities/player-model-load.h"
+#include "avatar/avatar.h"
 #include "player.h"
 #include "game/gl-resource-bridge-module.h"
 #include "game/job-bridge-module.h"
@@ -2386,13 +2388,13 @@ static void buildBodyPartCollidersFromModel(const tinygltf::Model& model, Player
                                    player.physicalBody.extraParts,
                                    player.physicalBody.extraPartMeshes,
                                    player.nodes, buildRenderMeshes);
-    // Collision parts must also exist on headless/server actors. Only render
-    // mesh creation depends on a GL context.
-    if (player.physicalBody.parts.empty() || !gAvatarRigExtraNodes.empty())
-        appendGenericRenderParts(model, player.nodes, player.physicalBody.parts,
-                                 player.physicalBody.extraParts,
-                                 player.physicalBody.extraPartMeshes,
-                                 buildRenderMeshes);
+    // Expose every remaining mesh node (arbitrary names, additional nested
+    // parts, non-humanoid rigs) as a render/physical extra part so the editor
+    // and owner-part binding can see actual GLB geometry, not only six names.
+    appendGenericRenderParts(model, player.nodes, player.physicalBody.parts,
+                             player.physicalBody.extraParts,
+                             player.physicalBody.extraPartMeshes,
+                             buildRenderMeshes);
 }
 
 bool Player::loadModel(const char* path)
@@ -2668,10 +2670,9 @@ static void buildPlayerDataFromModel(PendingPlayerModel* d, const tinygltf::Mode
                                    d->physicalBodyData.extraParts,
                                    d->physicalBodyData.extraPartMeshes,
                                    d->nodes, true);
-    if (d->physicalBodyData.parts.empty() || !d->rigExtraNodes.empty())
-        appendGenericRenderParts(model, d->nodes, d->physicalBodyData.parts,
-                                 d->physicalBodyData.extraParts,
-                                 d->physicalBodyData.extraPartMeshes, true);
+    appendGenericRenderParts(model, d->nodes, d->physicalBodyData.parts,
+                             d->physicalBodyData.extraParts,
+                             d->physicalBodyData.extraPartMeshes, true);
 }
 
 static void modelLoadThreadFunc(PendingPlayerModel* d)

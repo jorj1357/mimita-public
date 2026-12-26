@@ -11,6 +11,8 @@
 
 // #pragma message("COMPILING physics-mini.cpp")
 
+#include "entities/avatar-rig.h"
+#include "network/multiplayer-context.h"
 #include <algorithm>
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
@@ -46,7 +48,7 @@
 
 #include "physics/physics-debug-movement.h"
 #include "input/input-state.h"
-#include "config.h"
+#include "../config.h"
 #include "debug/debug-log.h"
 #include "terminal/terminal-state.h"
 #include "fister/fister-port.h"
@@ -255,9 +257,9 @@ static void physicsMainUpdate_Internal(
     // swept collision integrate and bounce the actor. All force/gravity/speed
     // math lives in the shared roll kernel. See
     // docs/specs/griever-monster/griever-monster.md (Slice 1).
-    if (p.rig.movement.mode == "roll")
+    if (p.avatarRig().movement.mode == "roll")
     {
-        const AvatarMovementCap& m = p.rig.movement;
+        const AvatarMovementCap& m = p.avatarRig().movement;
 
         // Full camera basis including pitch (spec 5.3): W/S follow the camera
         // forward, so looking down + W applies downward force; A/D use the

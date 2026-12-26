@@ -559,3 +559,142 @@ pimpl, and header fanout etc
 ### 2026-12-23T17:11:26.729Z — hot-reload-analysis
 
 Subsecond C++ assessment: current gen 1530 build .dev/build-timings/game-dll-20261223T051603218618Z-50c5fb.json took 109.754s. changed_source_preflight 89.138s runs real compilation via run_compile_batch (game_build_worker.py:3569), later compile 1.349s, link 3.815s, object scan 2.434s. Save-to-visible latency unmeasured. Current graph player.h 258 affected, 25 stale records. Recommend bounded batches: forward declare Player in void-death.h, physics-freeze.h, death-system.h with implementation includes; separate cold render/model data, audit Player copy/move and hot-reload ABI before PImpl. Measure closure and compile/link/activation separately. User requests delegated independent passes with one integration owner.
+
+## Agent suggestion
+
+### 2026-12-24T19:58:10.934Z — grounded-direct-walk
+
+Grounded steering build-request-e4b2a48d938d, attempt game-dll-20261224T194825873438Z-931e92: observer at 19:57:50 UTC reported 518/793 processed, 23 compiled, 495 skipped, zero failed, elapsed 562.1 s against 180 s estimate. This change touched movement-types.h, historically 293 dependent sources. Final postmortem pending; shared snapshot also contains unrelated edits, so attribution of all 793 entries to this header is unproven.
+
+## Agent suggestion
+
+### 2026-12-24T20:20:48.391Z — grounded-direct-walk
+
+Final attempt 931e92 published gen 1556. Postmortem .dev/build-timings/game-dll-20261224T194825873438Z-931e92.json reports 1758.641 s total, 1618.488 s compile, 4.511 s link, 298 compiled and 495 skipped. movement-types.h fanout 294, motion-policy.h 11. Slowest TU map-editor.cpp 207.399 s. Postmortem sampled peak host CPU 93.6%, mean 60.78%, minimum available memory 287.9 MB. Process attribution and live workload are unknown from these aggregates. Split movement header dependencies and investigate the slowest TU; the shared snapshot contains unrelated changes.
+
+## User context
+
+### 2026-12-25T06:26:10.713Z — header-fanout-reduction
+
+<!-- user-context:ctx-b639c8ec138b -->
+Context: `ctx-b639c8ec138b`
+Source reference: `codex:header-fanout-reduction:20261224-verbatim`
+
+```text
+Work in C:\mimita-v9 on codex/creative-studio.\
+\
+Goal\
+Reduce C++ header fanout so small changes rebuild fewer translation units.\
+\
+Investigate independently. Use compiler .d files and\
+devscripts/dependency_graph.py to identify actual dependencies.\
+\
+Start with:\
+\- src/debug/structured-log.h\
+\- src/network/packets.h\
+\- src/physics/physics-types.h\
+\
+Workflow\
+1\. Measure baseline fanout and identify why each header is included.\
+2\. Choose one small, high-impact change.\
+3\. Replace umbrella includes with specific includes where possible.\
+4\. Forward-declare types where legal.\
+5\. Move implementation into .cpp where appropriate.\
+6\. Preserve behavior, network layouts, and public interfaces.\
+7\. Compile and run relevant tests using the existing build workflow.\
+8\. Measure affected translation units and rebuild time before/after.\
+9\. Repeat for the next safe improvement.\
+\
+Acceptance\
+\- Relevant tests pass.\
+\- No protocol or ABI regressions.\
+\- Measured fanout decreases.\
+\- Report files changed, measurements, and remaining opportunities.\
+\
+Investigate and resolve routine implementation problems independently.\
+Ask me only when a product decision or authorization is necessary.
+```
+
+## Attempt
+
+### 2026-12-25T06:30:33.095Z — header-fanout-reduction
+
+Source: build (build-request-d9d9e611b60b:requested)
+Hypothesis: R-HEADER-USAGE-01 verify narrow debug visuals physics dependency
+Result: unknown
+Files: src/debug/debug-visuals.h, src/debug/debug-visuals.cpp
+Build: build-request-d9d9e611b60b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-25T06:35:47.744Z — header-fanout-reduction
+
+R-HEADER-USAGE-01 pilot removes physics-types.h from debug-visuals.h, preserving two reference signatures. Baseline compiler graph: physics-types 338, debug-visuals 138. Project include graph predicts 12 physics dependencies removed; verify using rebuilt .d files. Next candidate debug-log.h -> structured-log.h has 162 potentially removable paths; six apparent direct symbol users need explicit includes, with transitive compatibility and macros requiring build verification.
+
+## Agent suggestion
+
+### 2026-12-25T06:39:44.138Z — header-fanout-reduction
+
+Next batch also narrows community-match-client.h to three forward-declared packet references and includes packet-gamemode.h in the implementation. The header has 28 dependent sources; packets.h has 201 in the baseline. Both edits preserve wire declarations. Verify actual compiler dependency reduction after the current build.
+
+## Agent suggestion
+
+### 2026-12-25T06:54:09.145Z — header-fanout-reduction
+
+Generation 1573 published in 681.587s, 135 compiled, 659 skipped. Compile 637.711s, link 5.925s, scan 11.889s. Rebuilt compiler graph physics-types.h 338 -> 326 affected sources (-12); structured-log.h 420 and packets.h 201 unchanged. Peak CPU 100%, minimum available RAM 232 MB, so elapsed time is pressure-sensitive. Next batch addresses remaining logging and packet umbrella edges; avoid overlapping tests/builds. Postmortem .dev/build-timings/game-dll-20261225T063652065380Z-87a246.json.
+
+## Attempt
+
+### 2026-12-25T06:54:18.931Z — header-fanout-reduction
+
+Source: build (build-request-85c1b7d56249:requested)
+Hypothesis: R-HEADER-USAGE-01 verify structured logging and packet umbrella separation
+Result: unknown
+Files: src/debug/debug-log.h, src/combat/death-system.cpp, src/engine/engine-tick-ui.cpp, src/network/coordinator-client.cpp, src/network/server-packet-handlers.cpp, src/npc/npc-spawn.cpp, src/vehicles/vehicle-profile.cpp, src/network/community-match-client.h, src/network/community-match-client.cpp
+Build: build-request-85c1b7d56249 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-25T07:00:35.647Z — header-fanout-reduction
+
+Attempt 838eec failed early on community-match-client.h: by-value ProceduralWorldNetworkState and DUEL_PHASE_WAITING require the gamemode schema. Its existing static assertions also reference SnapshotPacket and shot types. Restore the specific schema includes, retaining packet layouts. Compile failure surfaced before broad work.
+
+## Attempt
+
+### 2026-12-25T07:00:52.508Z — header-fanout-reduction
+
+Source: build (build-request-1c987e7d148d:requested)
+Hypothesis: R-HEADER-USAGE-01 verify explicit schema prerequisites after compile failure 838eec
+Result: unknown
+Files: src/network/community-match-client.h, src/network/community-match-client.cpp, src/debug/debug-log.h, src/combat/death-system.cpp, src/engine/engine-tick-ui.cpp, src/network/coordinator-client.cpp, src/network/server-packet-handlers.cpp, src/npc/npc-spawn.cpp, src/vehicles/vehicle-profile.cpp
+Build: build-request-1c987e7d148d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-25T07:07:07.098Z — header-fanout-reduction
+
+Attempt 0f84df failed in 34.554s on additional gamemode size assertions for RespawnRequestPacket and PlayerRespawnedPacket. Enumerated every sizeof type in packet-gamemode.h: external owners are packet-combat.h, packet-snapshot.h and packet-player.h. Add the final prerequisite; no wire definitions change.
+
+## Attempt
+
+### 2026-12-25T07:07:19.947Z — header-fanout-reduction
+
+Source: build (build-request-9abc9e2d498f:requested)
+Hypothesis: R-HEADER-USAGE-01 verify schema prerequisites and logging split
+Result: unknown
+Files: src/network/community-match-client.h, src/debug/debug-log.h, src/combat/death-system.cpp, src/engine/engine-tick-ui.cpp, src/network/coordinator-client.cpp, src/network/server-packet-handlers.cpp, src/npc/npc-spawn.cpp, src/vehicles/vehicle-profile.cpp
+Build: build-request-9abc9e2d498f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-25T07:27:34.258Z — header-fanout-reduction
+
+Generation 1576 published in 728.014s, 280 compiled, compile 703.747s, link 5.646s. Rebuilt compiler graph: structured-log.h 420 -> 268 (-152), packets.h 201 -> 197 (-4), physics-types.h 338 -> 326 (-12, already verified at 1573). Gen1573 removed 12 physics edges whose measured compilation totaled 116.401 parallel TU seconds; not wall time saved. Gen1576 isolated run 20261225_072542 joined atdm, applied snapshots and completed collision_draw_triangles commands; no visual acceptance. Resource evidence linked in issue-136d4553ff92. Postmortem .dev/build-timings/game-dll-20261225T070724946200Z-7b1430.json.

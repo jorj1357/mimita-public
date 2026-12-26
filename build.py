@@ -321,6 +321,7 @@ INCLUDE_FLAGS = [
     "-Iexternal/recastnavigation/Recast/Include",
     "-Iexternal/recastnavigation/Detour/Include",
     "-Iexternal/recastnavigation/DetourTileCache/Include",
+    "-Iexternal/openxr/include",
 ]
 
 DEFINE_FLAGS = [

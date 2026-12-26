@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "player.h"
+#include "entities/player-animation-types.h"
 #include <nlohmann/json.hpp>
 
 bool animationConfigChanged();

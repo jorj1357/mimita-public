@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "network/schema/packet-gamemode.h"
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -21,7 +22,6 @@
 
 #include <glm/glm.hpp>
 
-#include "network/packets.h"
 
 enum class DuelQueueState
 {

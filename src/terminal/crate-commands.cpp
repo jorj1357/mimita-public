@@ -8,6 +8,7 @@
 * Does NOT modify NPC, weapon, damage, or network behavior.
 */
 
+#include "camera.h"
 #include "terminal/crate-commands.h"
 #include "npc/npc.h"
 

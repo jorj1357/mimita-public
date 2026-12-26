@@ -8,11 +8,11 @@
 * Does NOT infer weapon ids from unordered spawn inventory packet order.
 */
 
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-common.h"
 #include "network/network-weapons.h"
 
-#include "combat/weapon-types.h"
 #include "combat/weapon-registry.h"
-#include "network/packets.h"
 
 namespace MimitaNet {
 

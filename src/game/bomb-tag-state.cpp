@@ -17,11 +17,9 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "world/world.h"
-#include "debug/debug-log.h"
 #include "network/community-match-client.h"
 #include "network/multiplayer-context.h"
 #include "terminal/terminal-state.h"
-#include "config.h"
 
 using namespace MimitaNet;
 

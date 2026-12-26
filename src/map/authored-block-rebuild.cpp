@@ -5,6 +5,8 @@
 * does not rebuild the whole world on the fixed tick.
 * This file DOES NOT own map data, rendering, navmesh baking, or the editor.
 */
+#include "physics/collision-primitives.h"
+#include "physics/collision-constants.h"
 #include "map/authored-block-rebuild.h"
 
 #include <algorithm>
@@ -18,7 +20,6 @@
 #include "map/map-loader-collision.h"
 #include "network/server.h"
 #include "physics/movement/physics-collision-shared.h"
-#include "physics/physics-types.h"
 #include "world/world.h"
 
 namespace {

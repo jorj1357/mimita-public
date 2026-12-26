@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "id": "map_editor_actor_glb_parts_v1",
+  "description": "Prove actor GLB named parts binding: humanoid rigid GLB, arbitrary non-humanoid rig (>6 parts), nested/duplicate-name/shared-origin catalog fixture, editable transform/name/pivot, undo/redo, save/reopen, legacy ActorLimb migration, Explorer preview events, and Play Test runtime part transforms.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "create_project",
+      "command": "mapeditor_create",
+      "args": [
+        "scenario_actor_glb_parts_v1",
+        "Actor GLB parts proof"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "spawn_humanoid",
+      "command": "mapeditor",
+      "args": [
+        "actor_spawn",
+        "abusivegirl3",
+        "-"
+      ],
+      "delay_ms_after": 3500
+    },
+    {
+      "id": "bind_humanoid",
+      "command": "mapeditor",
+      "args": [
+        "actor_bind"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "dump_humanoid",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "behavior_humanoid",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "behavior",
+        "idle"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "select_head",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "head"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "transform_head",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "-0.0886",
+        "1.5053",
+        "-0.0004",
+        "0",
+        "0",
+        "15",
+        "1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "undo_head_transform",
+      "command": "mapeditor",
+      "args": [
+        "undo"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "redo_head_transform",
+      "command": "mapeditor",
+      "args": [
+        "redo"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "edit_pivot_x",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "pivot_x",
+        "-0.2"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "undo_pivot",
+      "command": "mapeditor",
+      "args": [
+        "undo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "redo_pivot",
+      "command": "mapeditor",
+      "args": [
+        "redo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "edit_part_name",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "name",
+        "head_renamed"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "pick_head_probe",
+      "command": "mapeditor",
+      "args": [
+        "actor_pick_probe",
+        "-",
+        "head_renamed"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "reselect_humanoid_actor",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "actor"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "place_humanoid",
+      "command": "mapeditor",
+      "args": [
+        "set_position",
+        "0",
+        "0",
+        "2"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "spawn_griever",
+      "command": "mapeditor",
+      "args": [
+        "actor_spawn",
+        "monstergriever",
+        "-"
+      ],
+      "delay_ms_after": 3500
+    },
+    {
+      "id": "behavior_griever",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "behavior",
+        "idle"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "place_griever",
+      "command": "mapeditor",
+      "args": [
+        "set_position",
+        "1.5",
+        "0",
+        "2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "bind_griever",
+      "command": "mapeditor",
+      "args": [
+        "actor_bind"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "dump_griever",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "spawn_fixture",
+      "command": "mapeditor",
+      "args": [
+        "actor_spawn",
+        "actorparts_fixture",
+        "-"
+      ],
+      "delay_ms_after": 3500
+    },
+    {
+      "id": "behavior_fixture",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "behavior",
+        "idle"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "place_fixture",
+      "command": "mapeditor",
+      "args": [
+        "set_position",
+        "-1.5",
+        "0",
+        "2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "bind_fixture",
+      "command": "mapeditor",
+      "args": [
+        "actor_bind"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "dump_fixture",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_nested_duplicate",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "duplicate_2"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "transform_nested",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "-0.1",
+        "0.6",
+        "0.05",
+        "0",
+        "0",
+        "25",
+        "1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "rename_nested",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "name",
+        "nested_tip"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "invalid_name",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "name",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_scale",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "-1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "clear_selection_for_legacy",
+      "command": "mapeditor",
+      "args": [
+        "clear_selection"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_humanoid_torso",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "torso"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "add_legacy_limb",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "ActorLimb"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_head_for_delete",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "head_renamed"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "delete_head_part",
+      "command": "mapeditor",
+      "args": [
+        "delete"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_legacy_limb",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "ActorLimb"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_legacy_role",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "role",
+        "head"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "bind_legacy_migration",
+      "command": "mapeditor",
+      "args": [
+        "actor_bind"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "select_migrated_head",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "head"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "restore_head_transform",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "-0.0886",
+        "1.5053",
+        "-0.0004",
+        "0",
+        "0",
+        "15",
+        "1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "dump_before_save",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"request_id\":\"req-actor-parts-save\",\"op\":\"project.save\",\"capabilities\":[\"editor.project\"],\"title\":\"actor glb parts proof\"}"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "reopen_project",
+      "command": "editor",
+      "args": [
+        "{\"request_id\":\"req-actor-parts-open\",\"op\":\"project.open\",\"capabilities\":[\"editor.project\"],\"project_id\":\"scenario_actor_glb_parts_v1\"}"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "dump_after_reopen",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "screenshot_ready",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "map_editor_actor_glb_parts_ready"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 12000
+    },
+    {
+      "id": "return_editor",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 5000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-SPAWN-THREE",
+      "type": "event_count_at_least",
+      "event": "map-editor.actor.model.spawned",
+      "minimum": 3
+    },
+    {
+      "id": "A-BOUND-THREE-ACTORS",
+      "type": "event_field_distinct_at_least",
+      "event": "map-editor.actor.parts.bound",
+      "field": "actor_id",
+      "minimum": 3
+    },
+    {
+      "id": "A-HUMANOID-SIX",
+      "type": "event_present",
+      "event": "map-editor.actor.parts.bound",
+      "where": {
+        "catalog_nodes": 6,
+        "nested_parts": 5,
+        "max_part_depth": 2
+      }
+    },
+    {
+      "id": "A-GRIEVER-NINETEEN",
+      "type": "event_present",
+      "event": "map-editor.actor.parts.bound",
+      "where": {
+        "catalog_nodes": 19,
+        "avatar": "monstergriever"
+      }
+    },
+    {
+      "id": "A-FIXTURE-TEN-NESTED",
+      "type": "event_present",
+      "event": "map-editor.actor.parts.bound",
+      "where": {
+        "catalog_nodes": 10,
+        "nested_parts": 9,
+        "max_part_depth": 3
+      }
+    },
+    {
+      "id": "A-FIXTURE-DUPLICATE-NAMES",
+      "type": "event_present",
+      "event": "map-editor.actor.parts.bound",
+      "where": {
+        "duplicate_name_parts": 2,
+        "shared_origin_parts": 1
+      }
+    },
+    {
+      "id": "A-LEGACY-UPGRADE",
+      "type": "event_present",
+      "event": "map-editor.actor.parts.bound",
+      "where": {
+        "avatar": "abusivegirl3",
+        "catalog_nodes": 6,
+        "nested_parts": 5,
+        "new_or_upgraded": 1,
+        "already_bound": 5,
+        "legacy_upgrades": 1,
+        "legacy_id_reused": true,
+        "auto_bind": false
+      }
+    },
+    {
+      "id": "A-PREVIEW-APPLIED",
+      "type": "event_present",
+      "event": "map-editor.actor.preview.limb.applied"
+    },
+    {
+      "id": "A-TRANSFORM-COMMITTED",
+      "type": "event_present",
+      "event": "map-editor.transform.committed"
+    },
+    {
+      "id": "A-PIVOT-EDIT",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "pivot_x"
+      }
+    },
+    {
+      "id": "A-NAME-EDIT",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "name"
+      }
+    },
+    {
+      "id": "A-REJECT-NAME",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "name",
+        "reason": "invalid_part_name"
+      }
+    },
+    {
+      "id": "A-UNDO",
+      "type": "event_count_at_least",
+      "event": "map-editor.undo.applied",
+      "minimum": 2
+    },
+    {
+      "id": "A-REDO",
+      "type": "event_count_at_least",
+      "event": "map-editor.redo.applied",
+      "minimum": 2
+    },
+    {
+      "id": "A-SAVE",
+      "type": "event_present",
+      "event": "editor.project.saved"
+    },
+    {
+      "id": "A-REOPEN",
+      "type": "event_count_at_least",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "project.open",
+        "ok": true
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-RUNTIME-APPLIED",
+      "type": "event_count_at_least",
+      "event": "map-editor.actor.parts.runtime.applied",
+      "minimum": 3
+    },
+    {
+      "id": "A-RUNTIME-SCOPE",
+      "type": "event_present",
+      "event": "map-editor.actor.parts.runtime.applied",
+      "where": {
+        "position": true,
+        "rotation": true,
+        "scale_runtime": false,
+        "collision_runtime": false
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-PICK-EXPLORER-IDENTITY",
+      "type": "event_present",
+      "event": "map-editor.actor.pick.probe",
+      "where": {
+        "matched": true,
+        "reason": "matched"
+      }
+    },
+    {
+      "id": "A-MIGRATED-HEAD-EDIT",
+      "type": "event_present",
+      "event": "map-editor.transform.committed",
+      "where": {
+        "kind": "attachment",
+        "result": "applied"
+      }
+    }
+  ],
+  "timeout_seconds": 300
+}

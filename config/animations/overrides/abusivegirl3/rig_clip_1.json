@@ -1,0 +1,228 @@
+{
+  "avatar": "abusivegirl3",
+  "base_clip_sha256": "",
+  "clip": "rig_clip_1",
+  "duration_ticks": 60,
+  "loop": true,
+  "standalone": true,
+  "tick_rate": 60,
+  "tracks": {
+    "head": {
+      "rotation": [
+        {
+          "interp": "linear",
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tick": 0
+        }
+      ],
+      "scale": [
+        {
+          "interp": "linear",
+          "tick": 0,
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "translation": [
+        {
+          "interp": "linear",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tick": 0
+        }
+      ]
+    },
+    "leftArm": {
+      "rotation": [
+        {
+          "interp": "linear",
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tick": 0
+        }
+      ],
+      "scale": [
+        {
+          "interp": "linear",
+          "tick": 0,
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "translation": [
+        {
+          "interp": "linear",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tick": 0
+        }
+      ]
+    },
+    "leftLeg": {
+      "rotation": [
+        {
+          "interp": "linear",
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tick": 0
+        }
+      ],
+      "scale": [
+        {
+          "interp": "linear",
+          "tick": 0,
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "translation": [
+        {
+          "interp": "linear",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tick": 0
+        }
+      ]
+    },
+    "rightArm": {
+      "rotation": [
+        {
+          "interp": "linear",
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tick": 0
+        }
+      ],
+      "scale": [
+        {
+          "interp": "linear",
+          "tick": 0,
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "translation": [
+        {
+          "interp": "linear",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tick": 0
+        }
+      ]
+    },
+    "rightLeg": {
+      "rotation": [
+        {
+          "interp": "linear",
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tick": 0
+        }
+      ],
+      "scale": [
+        {
+          "interp": "linear",
+          "tick": 0,
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "translation": [
+        {
+          "interp": "linear",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tick": 0
+        }
+      ]
+    },
+    "torso": {
+      "rotation": [
+        {
+          "interp": "linear",
+          "quat": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tick": 0
+        }
+      ],
+      "scale": [
+        {
+          "interp": "linear",
+          "tick": 0,
+          "value": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      ],
+      "translation": [
+        {
+          "interp": "linear",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "tick": 0
+        }
+      ]
+    }
+  },
+  "version": 1
+}

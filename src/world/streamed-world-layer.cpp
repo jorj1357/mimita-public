@@ -1,4 +1,6 @@
 // 2026-11-05
+#include "physics/config.h"
+#include "map/map-mesh-types.h"
 #include "world/streamed-world-layer.h"
 #include "game/gl-resource-bridge-module.h"
 

@@ -153,6 +153,7 @@ void InputCommandSystem::setupDefaultBinds() {
     mActionToKey.clear();
     mKeyToAction.clear();
     mActionStates.clear();
+    mVrActionTokens.clear();
 
     bindAction("walkforward", GLFW_KEY_W);
     bindAction("walkback", GLFW_KEY_S);
@@ -166,17 +167,81 @@ void InputCommandSystem::setupDefaultBinds() {
     bindAction("crouch", GLFW_KEY_LEFT_CONTROL);
     bindAction("reload", GLFW_KEY_R);
 
-    mActionStates["walkforward"] = {};
-    mActionStates["walkback"] = {};
-    mActionStates["walkleft"] = {};
-    mActionStates["walkright"] = {};
-    mActionStates["jump"] = {};
-    mActionStates["dash"] = {};
-    mActionStates["down_dash"] = {};
-    mActionStates["freeze"] = {};
-    mActionStates["sprint"] = {};
-    mActionStates["crouch"] = {};
-    mActionStates["reload"] = {};
+    mVrActionTokens["walkforward"] = {"vr:left:stick:y"};
+    mVrActionTokens["walkback"] = {"vr:left:stick:y"};
+    mVrActionTokens["walkleft"] = {"vr:left:stick:x"};
+    mVrActionTokens["walkright"] = {"vr:left:stick:x"};
+    mVrActionTokens["jump"] = {"vr:right:primary"};
+    mVrActionTokens["dash"] = {"vr:right:secondary"};
+    mVrActionTokens["down_dash"] = {"vr:left:secondary"};
+    mVrActionTokens["freeze"] = {"vr:left:primary"};
+    mVrActionTokens["crouch"] = {"vr:left:stick_click"};
+    mVrActionTokens["reload"] = {"vr:right:stick_click"};
+    mVrActionTokens["primary"] = {"vr:right:trigger"};
+    mVrActionTokens["secondary"] = {"vr:left:trigger"};
+    mVrActionTokens["interact"] = {"vr:left:grip"};
+    mVrActionTokens["terminal.toggle"] = {"vr:left:menu", "vr:right:menu"};
+
+    const char* actions[] = {
+        "walkforward", "walkback", "walkleft", "walkright", "jump", "dash",
+        "down_dash", "freeze", "sprint", "crouch", "reload", "primary",
+        "secondary", "interact", "terminal.toggle"
+    };
+    for (const char* action : actions) mActionStates[action] = {};
+}
+
+void InputCommandSystem::setVrControl(const std::string& token, float value) {
+    if (token.empty()) return;
+    mVrControlValues[token] = std::isfinite(value) ? value : 0.0f;
+}
+
+void InputCommandSystem::clearVrControls() {
+    for (auto& kv : mVrControlValues) kv.second = 0.0f;
+    updateVirtualActions();
+}
+
+bool InputCommandSystem::tokenTriggersAction(const std::string& token,
+                                              const std::string& action) const {
+    auto it = mVrActionTokens.find(action);
+    if (it == mVrActionTokens.end()) return false;
+    return std::find(it->second.begin(), it->second.end(), token) != it->second.end();
+}
+
+void InputCommandSystem::updateVirtualActions() {
+    for (const auto& [action, tokens] : mVrActionTokens) {
+        float value = 0.0f;
+        const bool movement =
+            action == "walkforward" || action == "walkback" ||
+            action == "walkleft" || action == "walkright";
+        for (const std::string& token : tokens) {
+            auto it = mVrControlValues.find(token);
+            const float raw = it == mVrControlValues.end() ? 0.0f : it->second;
+            const bool xAxis = token.size() >= 2 && token.compare(token.size() - 2, 2, ":x") == 0;
+            const bool yAxis = token.size() >= 2 && token.compare(token.size() - 2, 2, ":y") == 0;
+            float candidate = 0.0f;
+            if (action == "walkforward") {
+                if (yAxis && raw > 0.0f) candidate = raw;
+            } else if (action == "walkback") {
+                if (yAxis && raw < 0.0f) candidate = -raw;
+            } else if (action == "walkright") {
+                if (xAxis && raw > 0.0f) candidate = raw;
+            } else if (action == "walkleft") {
+                if (xAxis && raw < 0.0f) candidate = -raw;
+            } else {
+                candidate = std::clamp(raw, 0.0f, 1.0f);
+            }
+            value = std::max(value, candidate);
+        }
+        const bool prev = mVrActionHeld[action];
+        const float pressThreshold = movement ? 0.10f : mVrTriggerPress;
+        const float releaseThreshold = movement ? 0.05f : mVrTriggerRelease;
+        const bool held = prev ? (value > releaseThreshold) : (value >= pressThreshold);
+        mVrActionPressed[action] = held && !prev;
+        mVrActionReleased[action] = !held && prev;
+        mVrActionHeld[action] = held;
+        mVrActionValue[action] = held ? value : 0.0f;
+        if (mActionStates.find(action) == mActionStates.end()) mActionStates[action] = {};
+    }
 }
 
 void InputCommandSystem::ingestHostKey(int key, int scancode, int action,
@@ -206,6 +271,7 @@ void InputCommandSystem::update(float dt) {
     (void)dt;
     if (!mWindow) return;
     mUpdatedThisFrame = true;
+    updateVirtualActions();
 
     mCurrentTime = glfwGetTime();
 
@@ -242,35 +308,35 @@ void InputCommandSystem::update(float dt) {
     mFocused = InputRouter::focused();
 
     for (auto& [actionName, state] : mActionStates) {
-        auto it = mActionToKey.find(actionName);
-        if (it == mActionToKey.end()) continue;
+        auto keyIt = mActionToKey.find(actionName);
+        bool currDown = false;
+        bool edgePressed = false;
+        bool edgeReleased = false;
+        if (keyIt != mActionToKey.end()) {
+            const int key = keyIt->second;
+            // Use callback timestamps for press/release edges instead of
+            // polling, fall back to normalized held state across frames.
+            currDown = mKeyboardEnabled && InputRouter::keyDown(key);
+            const bool prevDown = mPrevKeyStates[key];
+            const double lastPollTime = mCurrentTime - dt;
+            const bool callbackPress = mKeyboardEnabled &&
+                mKeyPressTime[key] > lastPollTime &&
+                mKeyPressTime[key] > mKeyReleaseTime[key];
+            const bool callbackRelease = mKeyReleaseTime[key] > lastPollTime &&
+                mKeyReleaseTime[key] > mKeyPressTime[key];
+            edgePressed = callbackPress || (currDown && !prevDown);
+            edgeReleased = callbackRelease || (!currDown && prevDown);
+            mPrevKeyStates[key] = currDown;
+        }
+        const bool vrHeld = mVrActionHeld[actionName];
+        const bool vrPressed = mVrActionPressed[actionName];
+        const bool vrReleased = mVrActionReleased[actionName];
+        const float vrValue = mVrActionValue[actionName];
 
-        int key = it->second;
-
-        // Use callback timestamps for press/release edges instead of polling,
-        // fall back to the normalized held state (which works across frames)
-        bool currDown = mKeyboardEnabled &&
-            ((mHostKeySeen && InputRouter::keyDown(key)) ||
-             (!mHostKeySeen && InputRouter::keyDown(key)));
-        bool prevDown = mPrevKeyStates[key];
-
-        // Callback-based press detection: a press occurred if the callback
-        // timestamp is more recent than the last poll timestamp
-        // Must also gate on mKeyboardEnabled — when terminal is open the
-        // callback still records timestamps (before the terminal check) but
-        // those presses belong to the terminal, not to game actions.
-        double lastPollTime = mCurrentTime - dt;
-        bool callbackPress = mKeyboardEnabled && mKeyPressTime[key] > lastPollTime && mKeyPressTime[key] > mKeyReleaseTime[key];
-        bool callbackRelease = mKeyReleaseTime[key] > lastPollTime && mKeyReleaseTime[key] > mKeyPressTime[key];
-
-        // Prefer callback edges, fall back to polling edges for safety
-        bool edgePressed = callbackPress || (currDown && !prevDown);
-        bool edgeReleased = callbackRelease || (!currDown && prevDown);
-
-        state.pressed = edgePressed;
-        state.released = edgeReleased;
-        state.held = currDown;
-        state.value = currDown ? 1.0f : 0.0f;
+        state.pressed = edgePressed || vrPressed;
+        state.released = edgeReleased || vrReleased;
+        state.held = currDown || vrHeld;
+        state.value = std::max(currDown ? 1.0f : 0.0f, vrValue);
 
         // Pending pulses (from terminal commands)
         auto pulse = mPendingPulses.find(actionName);
@@ -280,8 +346,6 @@ void InputCommandSystem::update(float dt) {
             state.value = 1.0f;
             pulse->second = false;
         }
-
-        mPrevKeyStates[key] = currDown;
     }
 
     // Fill input buffers for critical movement actions

@@ -12,12 +12,12 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <string>
 #include <vector>
 
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 
 class Player;
 

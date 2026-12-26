@@ -1636,3 +1636,96 @@ Decision log
   20261221_040806, enabling replay_record restored movement. This follows
   issue-2d5ecc26fffc and context ctx-cf464cfc983c. Check both capture states
   in Payload on mimita-pipes.
+
+## R-MOVE-GROUND-DIRECT-01 - Optional direct grounded steering
+
+Decision log
+
+2026-12-24 - User decision, issue-0192328187b8, ctx-74d910c71183.
+Source ground acceleration retains perpendicular velocity after a direction
+change. Run 20261224_191424 recorded 12.116 m/s of old forward velocity
+at tick 336 after switching left. Keep Source ground behavior as the default
+for existing policies and offer ground_direction_mode = "direct" in the
+Source motion policy. Direct walking sets horizontal base velocity to normalized
+input times the scaled ground speed on grounded ticks with input. Diagonals
+have the same speed as cardinal input. With no input, use existing ground
+friction. Source air acceleration remains the airborne controller.
+
+Resolve a valid jump before direct ground steering, including an immediate
+landing jump. Preserve external impulse as a separate contribution in direct
+mode so walking cannot erase it. Use the existing impulse friction and collision
+paths. Retain dash momentum protection while it is active and use the existing
+collision and surface response for slopes and moving supports. A fresh movement
+direction may take control of protected dash momentum under the existing dash
+rules. Client and server consume the same validated, replicated policy.
+
+Good evidence: on the flat probe, each ordinary grounded input switch reaches
+the desired horizontal base velocity on its first simulation tick, within
+0.1 m/s. Capture input, velocity, grounded state, policy and generation per tick.
+Air turns retain the previous component and add velocity along the wish direction.
+An immediate landing jump retains horizontal carry. Compare dash and knockback
+with walking, release input, test reversals and diagonals, and compare matching
+client/server ticks. Disabled mode must reproduce the existing Source response.
+
+Bad evidence: perpendicular walking velocity exceeds 0.1 m/s on an ordinary
+grounded switch, a valid jump loses carry to ground steering, an external impulse
+is erased by walking, or matching client/server policy and inputs diverge.
+Runtime proof and human feel review remain separate from compilation.
+
+2026-12-24 - Supported contact gaps. Run 20261224_202513 recorded
+alternating raw ground flags on the flat probe while stable ground and world
+contact remained true. At tick 1346 the new direction received air acceleration
+before direct steering at tick 1347. For direct mode, treat one fixed tick of
+lost raw ground with stable world support and nonpositive vertical velocity as
+grounded for walking and valid ground jumps. A real upward jump or loss of world
+contact remains airborne. Verify the first simulated movement after a switch
+and a jump from support, plus walking off an edge.
+
+2026-12-24 - Tick-start support. Gen 1557 run 20261224_203914
+still recorded an occasional air acceleration tick on a direction switch
+before the post-collision ground step. Apply direct walking from tick-start
+support before collision, unless a jump or protected dash owns the velocity.
+Collision remains responsible for clipping movement. Preserve the post-contact
+jump decision for a landing in the same tick. Verify the first processed
+direction change and airborne turns in a new recording.
+
+2026-12-24 - Generation 1558, run 20261224_204530. The direct probe
+reached 20 m/s aligned velocity on the first processed supported movement
+after turns, reversal and diagonal input. The air turn at ticks 3015–3017
+retained -20 m/s forward and added -0.4 then -0.8 m/s sideways. Dash and
+repeated jumps retained horizontal carry. The source comparison retained
+perpendicular velocity. The recorder samples new input before its movement
+result and raw contact flags intermittently drop on this flat map.
+Client/server velocity agreement remains unproven. A same-server-tick and
+wish comparison includes large sign differences in the server velocity field.
+Verify the authoritative movement state and sampling alignment, then test
+knockback, slopes and moving platforms before accepting the rule.
+
+2026-12-24 - Coordinate boundary. In run 20261224_204530, the client
+recorded world-space movement while the server consumed camera-relative
+packet axes as world-space movement. At yaw -90 degrees, forward maps to
+world (0,-1). Convert direct-mode server commands using the packet camera
+basis before the shared kernel. Preserve camera-relative input in the server
+input owner for subsequent fallback commands. Source compatibility mode
+keeps its existing path. Verify matched world directions and velocity on
+both sides with the pinned live run.
+
+2026-12-24 - Generation 1559, run 20261224_205531. After converting
+camera-relative packet input at the server boundary, 503 steady samples
+matched by server tick and input had 0 m/s horizontal velocity difference.
+The direct probe reached 20 m/s aligned on the first processed movement
+after turns and reversal, and 14.142 m/s on each diagonal axis. The air
+turn at ticks 3002–3003 retained -20 m/s forward and added -0.4 m/s
+sideways. Dash reached -30 m/s and repeated jumps retained -20 m/s.
+The source comparison retained 6.974 m/s perpendicular at tick 1225.
+Raw ground flags intermittently drop on the flat map. Capture input is
+sampled before its movement result. Knockback, slopes, moving platforms,
+and human feel remain to be verified.
+
+2026-12-24 - Landing transition, run 20261224_210125, generation 1559.
+The tightened jump probe recorded ground contact at tick 3296, jump input
+at 3297, and vertical velocity 7.5 m/s at 3298 with horizontal carry
+of 20 m/s. The direct turn samples reached aligned velocity on the next
+processed tick. A separate 547-sample steady client/server comparison
+recorded zero horizontal velocity difference. Input and velocity in a
+recorder row can straddle the simulation step.

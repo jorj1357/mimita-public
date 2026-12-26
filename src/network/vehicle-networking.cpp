@@ -6,6 +6,9 @@
 * prediction. Client mirrors never apply vehicle forces.
 */
 
+#include "network/schema/packet-vehicle.h"
+#include "network/schema/packet-ids.h"
+#include "physics/config.h"
 #include "network/server.h"
 #include "network/vehicle-seat-policy.h"
 

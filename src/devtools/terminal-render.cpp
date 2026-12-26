@@ -1,6 +1,7 @@
 #include "devtools/terminal.h"
 #include "gui/ui-system.h"
 #include "gui/ui-text-input.h"
+#include "game/vr-input-adapter.h"
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
@@ -192,6 +193,7 @@ void Terminal::render() {
         }
     }
 
+    mimita::game::renderVrOnScreenKeyboard();
     uiEndFrame();
 }
 

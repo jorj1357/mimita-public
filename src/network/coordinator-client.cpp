@@ -19,6 +19,7 @@
 #include <winhttp.h>
 #include <nlohmann/json.hpp>
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 
 #pragma comment(lib, "winhttp.lib")
 

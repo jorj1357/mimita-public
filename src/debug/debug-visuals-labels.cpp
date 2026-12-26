@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "video/video-presentation.h"
 #include "debug/debug-visuals.h"
 #include "debug/structured-log.h"
@@ -21,7 +22,6 @@
 #include "debug/entity-visibility.h"
 #include "game/resident-state-module.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/physics-types.h"
 #include "world/world.h"
 
 extern Renderer* gRenderer;

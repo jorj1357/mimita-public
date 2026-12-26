@@ -10,6 +10,22 @@
 * Rule: R-NET-JOIN-01 (report the exact initial-join timeout stage).
 */
 
+#include "entities/actor-body.h"
+#include "replay/replay.h"
+#include "network/schema/packet-vehicle.h"
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-physical.h"
+#include "network/schema/packet-luau.h"
+#include "network/schema/packet-input.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-header.h"
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
+#include "network/schema/packet-chat.h"
+#include "network/schema/packet-avatar.h"
 #include "network/multiplayer-context.h"
 #include "audio/audio.h"
 #include "npc/npc.h"
@@ -19,7 +35,6 @@
 #include "interaction/interaction-system.h"
 #include "luau/luau-script-host.h"
 #include "motion/motion-policy.h"
-#include "network/packets.h"
 #include "network/script-sound-codes.h"
 #include "network/schema/packet-rpg-profile.h"
 #include "network/packet-route.h"
@@ -55,6 +70,7 @@
 #include "entities/player.h"
 #include "impact/destructible-async-cut.h"
 #include "ragdoll/ragdoll-mode.h"
+#include "replay/replay-scene.h"
 #include "notifications/notifications.h"
 #include "effects/effect-part.h"
 #include "gamemode/disaster-environment.h"
@@ -1032,13 +1048,13 @@ static void processSnapshotEntities(
         }
         for (int part = 0; part < 6; ++part) {
             const ActorBodyPart bodyPart = (ActorBodyPart)part;
-            const uint8_t beforeHealth = p.body.partHealth[(size_t)part];
+            const uint8_t beforeHealth = p.body->partHealth[(size_t)part];
             const uint8_t afterHealth = entity.partHealth[part];
             if (beforeHealth == afterHealth)
                 continue;
-            const ActorBodyLayer beforeLayer = p.body.layer(bodyPart);
-            p.body.partHealth[(size_t)part] = afterHealth;
-            const ActorBodyLayer afterLayer = p.body.layer(bodyPart);
+            const ActorBodyLayer beforeLayer = p.body->layer(bodyPart);
+            p.body->partHealth[(size_t)part] = afterHealth;
+            const ActorBodyLayer afterLayer = p.body->layer(bodyPart);
             if (beforeLayer != afterLayer) {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Network, StructuredLevel::Important,
@@ -1210,7 +1226,7 @@ static void processSnapshotEntities(
                 if (!networkAvatar.empty())
                     AvatarSystem::instance().applyAvatarToPlayer(p, networkAvatar);
                 else
-                    p.setCosmetics({});
+                    p.clearCosmetics();
                 p.setAvatarName(networkAvatar);
                 Debug::warn(Debug::Category::Avatar,
                     "[REMOTE AVATAR] entityId=%u changed avatar='%s' ready=%d\n",
@@ -3207,7 +3223,7 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 bool found = false;
                 if (ev->senderEntityId == ctx.localPlayerId)
                 {
-                    addChatMessage(THE_PLAYER.chatState, ev->utf8Message,
+                    addChatMessage(THE_PLAYER.chatState.get(), ev->utf8Message,
                                    ev->senderName);
                     found = true;
                     Debug::log(Debug::Category::Chat,
@@ -3220,7 +3236,7 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                     if (kv.first == ev->senderEntityId ||
                         kv.second.username == ev->senderName)
                     {
-                        addChatMessage(kv.second.chatState, ev->utf8Message, ev->senderName);
+                        addChatMessage(kv.second.chatState.get(), ev->utf8Message, ev->senderName);
                         found = true;
                         Debug::log(Debug::Category::Chat,
                                    "[CHAT BUBBLE ASSIGNED] playerId=%u name=%s target=remote\n",
@@ -3285,9 +3301,9 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             }
             auto rp = ctx.remotePlayers.find(ev->playerId);
             if (rp != ctx.remotePlayers.end())
-                rp->second.vipStyleDetail = detail;
+                rp->second.vipStyleDetail() = detail;
             if (ev->playerId == ctx.localPlayerId && mimita::game::playerPtr())
-                mimita::game::playerPtr()->vipStyleDetail = detail;
+                mimita::game::playerPtr()->vipStyleDetail() = detail;
 
             Debug::warn(Debug::Category::Vip,
                 "[VIP STYLE RX] player=%u epoch=%u kind=%u colors=%u anim=%u\n",

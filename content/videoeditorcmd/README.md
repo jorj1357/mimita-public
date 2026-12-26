@@ -36,6 +36,29 @@ Drop video or videos here, then press Enter:
 
 Drag one or more video files into CMD and press Enter. Files with spaces should work because Windows usually drops them quoted.
 
+## Quick clips
+
+The default workflow asks for the start and end on separate lines. Enter
+`1h 1m 12s`, press Enter, then enter `1h 3m 32s`. A single
+`1h 1m 12s to 1h 3m 32s` range also works. Seconds and colon timecodes
+are supported. Blank start and end use the beginning and end of the video.
+
+Choose an output size and crop mode. Center, edge-aligned, fit with bars,
+stretch and custom dimensions are available. Choose drag crop to open a small
+Tk window with one frame. Drag a rectangle and press Enter to apply, or
+Escape to cancel. The selected rectangle is fitted to the output without
+discarding its edges. The source remains unchanged.
+
+Successful exports print render and total elapsed seconds and append a record
+to `render-times.jsonl` beside `main.py`. Windows Explorer opens with the
+export selected. Press Enter or 1 to run `compress-8mb-v1.py`, or 2 to skip.
+Compression keeps the original export. The 8 MB target is approximate.
+
+Use `python main.py --full` for the overlay, music and branding prompts.
+Use `python main.py "C:\\path\\video.mp4"` to supply the source directly.
+Tk is only needed for the drag picker. The quick workflow renders directly
+from the source in one pass.
+
 ## Saved background music
 
 Open the marker editor from this folder with

@@ -22,6 +22,7 @@
 #include <glm/glm.hpp>
 
 #include "network/server.h"
+#include "network/schema/packet-gamemode.h"
 #include "network/actor-match.h"
 #include "game/objective-state.h"
 #include "combat/area-effect.h"

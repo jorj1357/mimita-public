@@ -1,7 +1,7 @@
 {
   "comment": "default preserves immediate aimbody behavior; smooth treats camera look as a wish direction and smoothly moves the body and configured limbs toward it; physical runs the body as an active ragdoll during normal play (torso tethered to the movement root, head+torso receive look torque, limbs inherit through joints); hybrid does that but also springs limbs toward the procedural animation pose so it follows animations/weapons while carrying momentum. All physical tuning is in ragdoll.json physical.*. World Z is vertical and body yaw rotates around world Z. smoothingFactor 1.0 is approximately a 250 ms response; larger values are slower and smaller values are faster. Smooth mode never snaps. For each limb, gains scale camera look pitch into local pitch/yaw/roll rotations (default/smooth only). Camera sway is configured separately in camconfig.json.",
-  "enabled": true,
-  // "enabled": false,
+  // "enabled": true,
+  "enabled": false,
   "mode": "default",
   // "mode": "hybrid", 
   // In hybrid body mode: "default" makes only the arms use the normal
@@ -79,9 +79,36 @@
     "head":     { "pitch": 0.0, "yaw": 0.0, "roll": -0.7 },
     "torso":    { "pitch": 0.0, "yaw": 0.0, "roll": -0.2 },
     "leftArm":  { "pitch": 0.0, "yaw": 0.0, "roll": -1.0},
+    // "leftArm":  { "pitch": 0.0, "yaw": 0.0, "roll": 2.5},
+    // "rightArm": { "pitch": 0.0, "yaw": 0.0, "roll": -99.0 },
     "rightArm": { "pitch": 0.0, "yaw": 0.0, "roll": -1.0 },
+    // "rightArm": { "pitch": 0.0, "yaw": 0.0, "roll": 2.5 },
     "leftLeg":  { "pitch": 0.0, "yaw": 0.0, "roll": 0.0 },
     "rightLeg": { "pitch": 0.0, "yaw": 0.0, "roll": 0.0 }
+  },
+  // R-ARM-AIM-02: arms and head follow camera look independently of the
+  // selected walking/jumping clip. locomotion_weight 1 replaces the clip
+  // orientation for that part; 0 keeps the clip. pitch/yaw_weight scale look.
+  "presentation": {
+    "enabled": false,
+    // "enabled": true,
+    "parts": {
+      "leftArm":  { "pitch_weight": 1.0, "yaw_weight": 1.0, "locomotion_weight": 1.0, "pitch_limit_deg": 90.0, "yaw_limit_deg": 90.0, "blend_seconds": 0.15 },
+      "rightArm": {
+         "pitch_weight": 12.0, 
+        //  "pitch_weight": 0.1, 
+      "yaw_weight": 12.0, 
+      // "yaw_weight": 0.01, 
+      // "locomotion_weight": 1.0, 
+      "locomotion_weight": 12.0, 
+      // "locomotion_weight": 0.01, 
+      // "pitch_limit_deg": 90.0, 
+      "pitch_limit_deg": 10.0, 
+      // "yaw_limit_deg": 90.0, 
+      "yaw_limit_deg": 10.0, 
+      "blend_seconds": 0.15 },
+      "head":     { "pitch_weight": 1.0, "yaw_weight": 1.0, "locomotion_weight": 1.0, "pitch_limit_deg": 90.0, "yaw_limit_deg": 90.0, "blend_seconds": 0.15 }
+    }
   }
 
 }

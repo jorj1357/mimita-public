@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
+#include "physics/collision-mesh-types.h"
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -18,7 +20,6 @@
 #include <glm/glm.hpp>
 
 #include "combat/projectile-simulation.h"
-#include "physics/physics-types.h"
 #include "world/world.h"
 
 class ClientCollisionWorldView final : public CollisionWorldView

@@ -9,6 +9,8 @@
 * Does NOT add a global graph/navmesh (maps here are far too large for this slice).
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "npc/npc-navigator.h"
 
 #include <algorithm>
@@ -29,7 +31,6 @@
 #include "npc/recast-navigation.h"
 #include "config/movement-config.h"
 #include "world/world.h"
-#include "physics/physics-types.h"
 #include "debug/structured-log.h"
 #include "physics/movement/physics-collision.h"
 #include "debug/debug-log.h"

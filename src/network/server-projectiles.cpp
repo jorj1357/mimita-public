@@ -11,6 +11,9 @@
 * Does NOT create a separate local-play projectile simulation path.
 */
 
+#include "physics/collision-constants.h"
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
 #include "network/server-attack-clock.h"
 #include "network/server.h"
 #include "entities/player-avatar-animations.h"
@@ -38,7 +41,6 @@
 #include "rpg/rpg-profile-store.h"
 #include "combat/weapon-runtime.h"
 #include "combat/weapon-execution.h"
-#include "combat/weapon-types.h"
 #include "entities/actor-body.h"
 #include "config/actor-collision-config.h"
 #include "npc/npc-difficulty-config.h"

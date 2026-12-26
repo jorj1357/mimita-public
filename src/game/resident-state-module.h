@@ -5,11 +5,9 @@
 
 #include <string>
 
-#include "host/abi/game-host-abi.h"
-
 struct Player;
 struct World;
-struct Camera;
+class Camera;
 struct DuelConfig;
 class ChatHistory;
 #include "game/game-state.h"
@@ -17,14 +15,20 @@ class ChatHistory;
 #include <memory>
 #include <unordered_map>
 #include <vector>
-#include "combat/weapon-viewmodel.h"
-#include "gui/hud/chat-bubble.h"
-#include "replay/replay-camera.h"
-#include "replay/replay-factory.h"
-#include "replay/replay.h"
+struct WeaponViewModel;
+struct ActorChatState;
+class ReplayCameraMgr;
+class ReplayFactory;
+class ReplayBrowser;
+class ReplayTimeline;
+class ReplayRingBuffer;
+class ReplayPlayer;
+class ReplayBrowser;
+class ReplayTimeline;
 class NpcSystem;
 class WeaponSystem;
-namespace MimitaNet { class MultiplayerContext; }
+namespace MimitaNet { struct MultiplayerContext; }
+namespace mimita::host { struct HostServicesV1; }
 
 namespace mimita::game {
 void initializeResidentState(const mimita::host::HostServicesV1* services);

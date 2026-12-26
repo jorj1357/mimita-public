@@ -1,6 +1,6 @@
+#include "combat/weapon-definition.h"
 #include "weapon-audio.h"
 #include "game/resident-state-module.h"
-#include "weapon-types.h"
 #include "combat/weapon-execution.h"
 #include "audio/audio.h"
 #include "config/size-scaling-config.h"

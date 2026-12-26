@@ -1,10 +1,11 @@
 #pragma once
 
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
 #include <string>
 #include <vector>
 
 #include "combat/revolver-system.h"
-#include "combat/weapon-types.h"
 #include "combat/weapon-system.h"
 
 class Camera;

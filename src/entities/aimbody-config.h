@@ -19,6 +19,18 @@ struct LimbAim {
     float roll = 0.0f;   // rotation about the character's forward axis (tilt sideways)
 };
 
+// R-ARM-AIM-02: independent camera-follow presentation for selected upper-body
+// parts. locomotionWeight 1 fully replaces the clip orientation for that part,
+// 0 leaves the clip unchanged. Weights are look degrees per camera degree.
+struct LimbPresentation {
+    float pitchWeight = 1.0f;
+    float yawWeight = 1.0f;
+    float locomotionWeight = 1.0f;
+    float pitchLimitDeg = 90.0f;
+    float yawLimitDeg = 90.0f;
+    float blendSeconds = 0.15f;
+};
+
 class AimBodyConfig {
 public:
     static AimBodyConfig& instance();
@@ -122,6 +134,12 @@ public:
     // limb is not configured.
     const LimbAim* limb(const std::string& name) const;
 
+    bool presentationEnabled() const { return mPresentationEnabled; }
+    const LimbPresentation* presentation(const std::string& name) const;
+    const std::unordered_map<std::string, LimbPresentation>& presentations() const {
+        return mPresentations;
+    }
+
     const std::unordered_map<std::string, LimbAim>& limbs() const { return mLimbs; }
     void setLimb(const std::string& name, const LimbAim& v) { mLimbs[name] = v; }
     void setLimbPitch(const std::string& name, float v) { mLimbs[name].pitch = v; }
@@ -162,7 +180,9 @@ private:
     float mRightArmPointingFovBlend = 0.0f;
     float mSmoothingFactor = 1.0f;
     float mNormalMovementArmAimResponseMultiplier = 1.5f;
+    bool mPresentationEnabled = false;
     std::unordered_map<std::string, LimbAim> mLimbs;
+    std::unordered_map<std::string, LimbPresentation> mPresentations;
     std::string mPath = "config/aimbody.json";
     int64_t mLastModified = 0;
     int64_t mLastPollMs = 0;

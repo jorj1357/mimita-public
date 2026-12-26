@@ -18,10 +18,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -62,6 +64,89 @@ bool gRenderSubmitted = false;
 bool gLayoutFailureReported = false;
 std::vector<Snapshot> gUndo;
 std::vector<Snapshot> gRedo;
+
+// R-EDITOR-SYNTAX-01: presentation spans refer to the original buffer bytes.
+struct SyntaxSpan {
+    std::size_t begin;
+    std::size_t end;
+    const char* palette;
+};
+std::string gSyntaxSource;
+std::vector<SyntaxSpan> gSyntaxSpans;
+
+void refreshSyntaxSpans()
+{
+    if (gSyntaxSource == gSource)
+        return;
+    gSyntaxSource = gSource;
+    gSyntaxSpans.clear();
+    const auto& s = gSyntaxSource;
+    auto add = [](std::size_t start, std::size_t end, const char* palette) {
+        gSyntaxSpans.push_back({start, end, palette});
+    };
+    auto longBracket = [&](std::size_t pos, std::size_t& end) {
+        if (pos >= s.size() || s[pos] != '[')
+            return false;
+        std::size_t p = pos + 1;
+        while (p < s.size() && s[p] == '=')
+            ++p;
+        if (p >= s.size() || s[p] != '[')
+            return false;
+        const std::string close = "]" + s.substr(pos + 1, p - pos - 1) + "]";
+        const std::size_t found = s.find(close, p + 1);
+        end = found == std::string::npos ? s.size() : found + close.size();
+        return true;
+    };
+    auto ident = [](char c) {
+        const auto u = static_cast<unsigned char>(c);
+        return std::isalnum(u) || c == '_';
+    };
+    constexpr std::string_view keywords[] = {
+        "and", "break", "continue", "do", "else", "elseif", "end", "export",
+        "false", "for", "function", "if", "in", "local", "nil", "not", "or",
+        "repeat", "return", "then", "true", "type", "until", "while"
+    };
+    for (std::size_t i = 0; i < s.size();) {
+        const std::size_t start = i;
+        if (s[i] == '-' && i + 1 < s.size() && s[i + 1] == '-') {
+            i += 2;
+            if (!longBracket(i, i)) {
+                i = s.find('\n', i);
+                if (i == std::string::npos) i = s.size();
+            }
+            add(start, i, "code-editor.syntax-comment");
+        } else if (s[i] == '\'' || s[i] == '"' || s[i] == '`') {
+            const char quote = s[i++];
+            while (i < s.size()) {
+                const char c = s[i++];
+                if (c == '\\' && i < s.size()) ++i;
+                else if (c == quote || c == '\n') break;
+            }
+            add(start, i, "code-editor.syntax-string");
+        } else if (longBracket(i, i)) {
+            add(start, i, "code-editor.syntax-string");
+        } else if (std::isdigit(static_cast<unsigned char>(s[i]))) {
+            ++i;
+            while (i < s.size()) {
+                const char c = s[i];
+                if (ident(c) || (c == '.' && i + 1 < s.size() && s[i + 1] != '.') ||
+                    ((c == '+' || c == '-') && i > start &&
+                     (s[i - 1] == 'e' || s[i - 1] == 'E' ||
+                      s[i - 1] == 'p' || s[i - 1] == 'P')))
+                    ++i;
+                else break;
+            }
+            add(start, i, "code-editor.syntax-number");
+        } else if (ident(s[i])) {
+            while (i < s.size() && ident(s[i])) ++i;
+            const std::string_view word(s.data() + start, i - start);
+            if (std::find(std::begin(keywords), std::end(keywords), word) != std::end(keywords))
+                add(start, i, "code-editor.syntax-keyword");
+        } else {
+            ++i;
+        }
+    }
+}
 
 // R-CODE-EXPLORER-OUTPUT-01: display bounded excerpts from the existing journals.
 std::vector<std::string> gOutput;
@@ -899,6 +984,9 @@ void render(GLFWwindow* window, const std::string& mapId)
         static_cast<int>((sourceRect.y + sourceRect.h - sourceTextRect.y) /
                          lineHeight));
     ensureCursorVisible(visibleLines);
+    refreshSyntaxSpans();
+    const glm::vec4 sourceColor = colorOf(layout, "code-editor.source-text", true);
+    std::size_t coloredSpans = 0;
     const int totalLines = lineCount();
     for (int row = 0; row < visibleLines && gTopLine + row < totalLines; ++row) {
         const int line = gTopLine + row;
@@ -912,8 +1000,29 @@ void render(GLFWwindow* window, const std::string& mapId)
         uiDrawText(number, lineNumberRect.x, y,
             fontOf(layout, "code-editor.line-number"),
             colorOf(layout, "code-editor.line-number", true));
-        uiDrawText(text.c_str(), sourceTextRect.x, y, sourceFont,
-            colorOf(layout, "code-editor.source-text", true));
+        const auto lineStart = static_cast<std::size_t>(start);
+        const auto lineEnd = static_cast<std::size_t>(bounds.second);
+        auto span = std::lower_bound(gSyntaxSpans.begin(), gSyntaxSpans.end(), lineStart,
+            [](const SyntaxSpan& item, std::size_t pos) { return item.end <= pos; });
+        std::size_t drawn = lineStart;
+        auto drawSegment = [&](std::size_t from, std::size_t to, const glm::vec4& color) {
+            if (from >= to) return;
+            const std::string prefix = gSource.substr(lineStart, from - lineStart);
+            const std::string segment = gSource.substr(from, to - from);
+            const float x = sourceTextRect.x + uiMeasureText(prefix.c_str(), sourceFont);
+            uiDrawText(segment.c_str(), x, y, sourceFont, color);
+        };
+        for (; span != gSyntaxSpans.end() && span->begin < lineEnd; ++span) {
+            const std::size_t from = std::max(lineStart, span->begin);
+            const std::size_t to = std::min(lineEnd, span->end);
+            drawSegment(drawn, from, sourceColor);
+            const glm::vec4 color = layout.get(span->palette)
+                ? colorOf(layout, span->palette, true) : sourceColor;
+            drawSegment(from, to, color);
+            drawn = to;
+            ++coloredSpans;
+        }
+        drawSegment(drawn, lineEnd, sourceColor);
         if (line == currentLine()) {
             const int column = std::clamp(gCursor - start, 0,
                 static_cast<int>(text.size()));
@@ -989,6 +1098,7 @@ void render(GLFWwindow* window, const std::string& mapId)
               {"layout_path", "config/gui/code-editor.json"},
               {"configured_elements", requiredElements.size()},
               {"presentation_config_valid", true},
+              {"language", "luau"}, {"colored_spans", coloredSpans},
               {"panel_x", panel.x}, {"panel_y", panel.y},
               {"panel_w", panel.w}, {"panel_h", panel.h},
               {"source_x", sourceRect.x}, {"source_y", sourceRect.y},

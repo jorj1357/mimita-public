@@ -1,3 +1,4 @@
+#include "world/world.h"
 #include "engine/engine-tick-setup.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"

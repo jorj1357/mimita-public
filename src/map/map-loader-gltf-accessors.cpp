@@ -1,3 +1,4 @@
+#include "config.h"
 #include "map_common.h"
 #include "map-loader-gltf-accessors.h"
 #include "tinygltf/tiny_gltf.h"

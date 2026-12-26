@@ -8,6 +8,9 @@
 * Does NOT implement client rendering, audio, or local prediction.
 */
 
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-ids.h"
+#include "physics/config.h"
 #include "network/server.h"
 #include "network/server-contact.h"
 #include "network/server-gamemode.h"
@@ -27,6 +30,7 @@
 #include "combat/spyknife-damage.h"
 #include "physics/movement/physics-collision.h"
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 
 #include <algorithm>
 #include <cmath>

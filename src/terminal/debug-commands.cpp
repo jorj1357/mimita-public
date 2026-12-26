@@ -8,6 +8,8 @@
 * Does not launch or manage the game executable.
 */
 
+#include "config.h"
+#include "network/multiplayer-context.h"
 #include <cstdio>
 #include <cctype>
 #include "game/resident-state-module.h"

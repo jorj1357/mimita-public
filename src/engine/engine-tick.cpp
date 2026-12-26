@@ -1,3 +1,6 @@
+#include "physics/config.h"
+#include "gui/hud/chat-bubble.h"
+#include "combat/weapon-viewmodel.h"
 #include "video/video-presentation.h"
 #include "engine/engine-tick.h"
 #include "npc/npc.h"
@@ -919,6 +922,8 @@ void engineTickRenderFrame(Engine& engine, EngineFrameState& state)
     { MIMITA_PERF_PROGRESS("Swap");
       MIMITA_PERF_SCOPE("Swap");
       Perf::ScopedTimer _beforeSwap("FramePacing::BeforeSwap");
+      { Perf::ScopedTimer _vrStereo("Render::VrStereo");
+        engineTickRenderVrStereo(engine); }
       { Perf::ScopedTimer _engineEndFrame("FramePacing::EngineEndFrame");
         engine.endFrame(); }
     }

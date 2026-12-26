@@ -1,3 +1,4 @@
+#include "replay/replay.h"
 #include "replay-camera.h"
 
 #include <cstdio>

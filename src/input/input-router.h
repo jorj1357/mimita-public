@@ -12,7 +12,7 @@ class Camera;
 
 namespace InputRouter {
 
-enum class Source : std::uint32_t { Unknown, Host, Win32, Agent, Scenario };
+enum class Source : std::uint32_t { Unknown, Host, Win32, Agent, Scenario, Vr };
 
 void setWindow(GLFWwindow* window);
 GLFWwindow* window();
@@ -24,6 +24,7 @@ void ingestKey(int key, int scancode, int action, int mods, Source source);
 void ingestMouseButton(int button, int action, Source source);
 void queueAgentMouseClick(int button);
 void ingestCursor(double x, double y, Source source);
+void setVrPointerActive(bool active);
 void ingestText(unsigned int codepoint, Source source);
 void ingestFocus(bool focused, Source source);
 void ingestLookDelta(float dx, float dy, Source source);

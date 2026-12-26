@@ -1,5 +1,6 @@
 // 2026-10-27
 
+#include "physics/config.h"
 #include "vehicles/vehicle-system.h"
 #include "vehicles/rocketsim-backend.h"
 #include "vehicles/rl-physics-owner.h"

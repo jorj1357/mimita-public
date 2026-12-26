@@ -3,12 +3,14 @@
 // packet and asks the host to send it. No socket, sockaddr, or context pointer
 // is stored here.
 
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-header.h"
 #include "game/transport-bridge-module.h"
 
 #include <cstring>
 
 #include "host/abi/transport-capability.h"
-#include "network/packets.h"
 #include "network/server.h"
 
 namespace mimita::game {

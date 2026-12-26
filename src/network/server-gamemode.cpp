@@ -8,6 +8,14 @@
 * Does NOT own mode presentation or mode-specific GUI layout.
 */
 
+#include "physics/collision-constants.h"
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-luau.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
+#include "physics/config.h"
 #include "network/server-gamemode.h"
 #include "game/state-bridge-module.h"
 #include "network/server-authored-rebuild.h"
@@ -28,7 +36,6 @@
 #include "editor/creative-authoring.h"
 #include "vehicles/vehicle-script-capabilities.h"
 #include "gui/hud/world-labels.h"
-#include "network/packets.h"
 #include "network/server.h"
 #include "entities/actor-body.h"
 #include "npc/npc.h"

@@ -1,8 +1,10 @@
 #pragma once
 
-#include "weapon-types.h"
+#include "weapon-runtime-types.h"
 #include <unordered_map>
 #include <string>
+
+struct WeaponDefinition;
 
 class Player;
 

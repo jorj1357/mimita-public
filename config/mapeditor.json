@@ -26,6 +26,8 @@
   "focus_min_distance": 1.5,
   "focus_padding": 1.35,
   "camera_speed_multiplier": 1.0,
+  "auto_reveal_selection": true,
+  "gizmo_scale": 1.0,
   "autosave_delay_ms": 400,
   "snap_enabled": true,
   "snap_increment_m": 1.0,

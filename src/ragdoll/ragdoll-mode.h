@@ -10,6 +10,7 @@
 
 #include "physics/physical-body.h"
 #include "entities/player.h"
+#include "combat/weapon-definition.h"
 #include "ragdoll/ragdoll-replication.h"
 
 struct World;
@@ -59,6 +60,10 @@ struct RagdollModePart {
     // Shared camera-forward target for an arm during normal-movement RMB aim.
     glm::quat normalArmAimTarget{1.0f, 0.0f, 0.0f, 0.0f};
     bool hasNormalArmAimTarget = false;
+    // R-ARM-AIM-02: upper-body part driven by the independent camera-follow
+    // presentation layer rather than the locomotion clip pose.
+    bool presentationIndependent = false;
+    float presentationWeight = 0.0f;
 };
 
 // Mode-owned bodycam presentation filters. One filter per quantity so the
@@ -300,6 +305,8 @@ private:
     void captureAimTargets(const Player& player, RagdollBody& b);
     void applyHybridSprings(RagdollBody& b, float dt);
     void stabilizeHybridArms(RagdollBody& b, const Player& player, float dt);
+    void stabilizeIndependentPresentation(RagdollBody& b, const Player& player,
+                                          float dt);
     void stepAimBody(float dt, const World& world, Player& player,
                      RagdollBody& body, const glm::vec3& aimForward,
                      const glm::vec3& aimPosition, bool pointingWanted,

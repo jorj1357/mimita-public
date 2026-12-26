@@ -8,8 +8,10 @@
 #include <string>
 
 #include "combat/weapon-runtime.h"
+#include "combat/weapon-viewmodel.h"
 #include "debug/debug-log.h"
 #include "entities/player.h"
+#include "gui/hud/chat-state.h"
 #include "game/duel.h"
 #include "game/game-state.h"
 #include "game/render-device-bridge-module.h"

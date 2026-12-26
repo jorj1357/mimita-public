@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -17,7 +18,6 @@
 #include <glm/glm.hpp>
 
 #include "world/world.h"
-#include "physics/physics-types.h"
 
 namespace collision_subgrid {
 

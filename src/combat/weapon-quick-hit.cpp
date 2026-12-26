@@ -7,8 +7,11 @@
 * Does NOT render the glowing capsule for remote players (that is a separate render path).
 */
 
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "weapon-quick-hit.h"
-#include "weapon-types.h"
 #include "weapon-audio.h"
 #include "weapon-execution.h"
 #include "weapon-registry.h"
@@ -18,7 +21,6 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "world/world.h"
-#include "physics/physics-types.h"
 #include "debug/debug-visuals.h"
 #include "hot-reload/game-api.h"
 

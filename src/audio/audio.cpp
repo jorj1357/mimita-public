@@ -20,6 +20,7 @@
 // MINIAUDIO_IMPLEMENTATION), so editing audio behaviour no longer recompiles
 // ~35-39 s of third-party code.
 
+#include "world/world.h"
 #include "miniaudio.h"
 
 #include "audio.h"

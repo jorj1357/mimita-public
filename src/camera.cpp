@@ -11,9 +11,10 @@
 #include <chrono>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <cmath>
+#include <cstring>
 #include "combat/weapon-fire.h"
-#include "physics/physics-types.h"
 #include "physics/movement/physics-collision.h"
 #include "world/world.h"
 #include "debug/structured-log.h"
@@ -31,6 +32,8 @@ float sNextCollisionAwayFromSurfacePerSec = 7.0f;
 bool sHasNextCollisionResponseOverride = false;
 bool sOrthographicProjection = false;
 float sOrthographicHalfHeight = 6.0f;
+bool sProjectionOverride = false;
+float sProjectionOverrideMatrix[16] = {};
 }
 
 float cameraLastCollisionDistance() { return sLastCameraCollisionDistance; }
@@ -204,6 +207,9 @@ glm::mat4 Camera::getView() const {
 }
 
 glm::mat4 Camera::getProj(float width, float height) const {
+    if (sProjectionOverride) {
+        return glm::make_mat4(sProjectionOverrideMatrix);
+    }
     // Log projection params once per second
     static float logTimer = 0.0f;
     logTimer += 1.0f / 60.0f;
@@ -227,6 +233,21 @@ glm::mat4 Camera::getProj(float width, float height) const {
 bool cameraOrthographicEnabled() { return sOrthographicProjection; }
 
 float cameraOrthographicHalfHeight() { return sOrthographicHalfHeight; }
+
+void cameraSetProjectionOverride(const float* columnMajor16) {
+    if (!columnMajor16) {
+        sProjectionOverride = false;
+        return;
+    }
+    std::memcpy(sProjectionOverrideMatrix, columnMajor16, sizeof(sProjectionOverrideMatrix));
+    sProjectionOverride = true;
+}
+
+void cameraClearProjectionOverride() {
+    sProjectionOverride = false;
+}
+
+bool cameraProjectionOverrideActive() { return sProjectionOverride; }
 
 void setCameraOrthographic(bool enabled, float halfHeightMeters)
 {

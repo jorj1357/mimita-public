@@ -40,7 +40,6 @@
 #include "render/post-fx.h"
 #include "audio/audio-codec.h"
 #include "replay/replay-export.h"
-#include "debug/structured-log.h"
 #include "gui/hud/player-nameplates.h"
 
 void encodeReplayToMp4();

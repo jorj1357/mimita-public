@@ -11,6 +11,8 @@
 */
 #pragma once
 
+#include "physics/collision-primitives.h"
+#include "physics/collision-mesh-types.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -19,7 +21,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "physics/physics-types.h"
 #include "physics/movement/actor-collision-mesh.h"
 #include "physics/movement/physics-collision.h"
 #include "impact/destructible-geometry.h"

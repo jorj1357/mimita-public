@@ -8,6 +8,7 @@
 * Does NOT own authority, send packets, or predict cuts on mirrors.
 */
 
+#include "network/schema/packet-physical.h"
 #include "network/multiplayer-context.h"
 #include "vehicles/rl-physics-owner.h"
 
@@ -34,7 +35,6 @@
 #include "impact/destructible-world-config.h"
 #include "impact/impact-system.h"
 #include "map/map-authored-geometry.h"
-#include "network/packets.h"
 #include "physics/physical-entity.h"
 #include "vehicles/vehicle-system.h"
 

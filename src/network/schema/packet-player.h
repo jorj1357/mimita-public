@@ -89,6 +89,30 @@ struct SpawnActivatedPacket
 // the match phase so clients can render HUD and bomb visual from one
 // authoritative source without running their own simulation.
 
+
+constexpr int MAX_VIP_STYLE_COLORS = 32;
+
+struct VipStyleEventPacket
+{
+    PacketHeader header;
+    uint32_t playerId = 0;
+    uint32_t styleEpoch = 0;
+    uint8_t styleKind = 0;
+    uint8_t animation = 0;
+    uint8_t direction = 0;
+    uint8_t colorCount = 0;
+    float rainbowSpeed = 1.0f;
+    struct VipStyleColor
+    {
+        uint8_t r = 158;
+        uint8_t g = 158;
+        uint8_t b = 158;
+    };
+    VipStyleColor colors[MAX_VIP_STYLE_COLORS];
+};
+
+static_assert(sizeof(VipStyleEventPacket) <= 200, "VipStyleEventPacket is too large");
+
 #pragma pack(pop)
 
 }  // namespace MimitaNet

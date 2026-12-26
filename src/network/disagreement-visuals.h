@@ -1,6 +1,5 @@
 #pragma once
 
-#include "network/packets.h"
 #include "network/multiplayer-context.h"
 
 #include <string>

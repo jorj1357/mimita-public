@@ -47,3 +47,9 @@ Follow-up tech-debt filed for the unreadable reason field: issue-6e08d89b55e3 (d
 ### 2026-11-22T10:04:36.344Z — build-wait-reviewer
 
 Follow-up tech-debt filed for the unreadable reason field: issue-6e08d89b55e3 (dev-loop _record_game_build_output stores the last 240 chars of raw worker JSON). The wait itself was legitimate (generation 479 succeeded in 85.457s); no fix is required on this issue.
+
+## Assignment
+
+### 2026-12-25T22:36:05.854Z — opencode
+
+Owner: opencode

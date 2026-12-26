@@ -10,6 +10,9 @@
 * Does NOT add per-move C++ logic; every value comes from config/weapons.json.
 */
 
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-ids.h"
+#include "physics/config.h"
 #include "network/server.h"
 #include "network/server-gamemode.h"
 #include "npc/npc-behavior.h"

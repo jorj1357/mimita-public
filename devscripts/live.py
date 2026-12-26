@@ -61,7 +61,7 @@ WATCH_FILES = (
     "config/build/source-owners.json",
     "config/modules/modules.json",
     "config/hot-reload/state-schema.json",
-    "src/network/packets.h",
+    "src/network/schema/packet-ids.h",
 )
 WATCH_SUFFIXES = (".cpp", ".h", ".hpp", ".hh", ".hxx", ".inl", ".ipp", ".json", ".rc")
 EXCLUDE_DIRS = {".git", ".dev", "build", "dist", "node_modules", ".venv", "__pycache__"}

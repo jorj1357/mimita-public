@@ -2,6 +2,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "entities/avatar-rig.h"
+#include "entities/player-animation-types.h"
+#include "physics/config.h"
 #include <cstdint>
 /* purpose
 * Initializes MiMITA runtime subsystems, command registration, and default binds.
@@ -148,6 +151,7 @@
 #include "entities/aim-commands.h"
 #include "entities/aimbody-config.h"
 void registerCompetitiveCommands();
+void registerVrCommands();
 void registerLeaderboardCommands();
 void registerCursorCommands();
 void registerLuauCommands();
@@ -528,7 +532,7 @@ void registerAgentCommands()
                 {"freeze_active", gpPlayer->freeze.freezeActive},
                 {"procedural_frozen", gpPlayer->proceduralFrozen},
                 {"ragdoll_active", gpPlayer->ragdollModeActive},
-                {"movement_mode", gpPlayer->rig.movement.mode},
+                {"movement_mode", gpPlayer->avatarRig().movement.mode},
                 {"anim_clip_count",
                     gpPlayer->animationSet ? gpPlayer->animationSet->clips.size() : 0},
                 {"server_pos_error",
@@ -1484,6 +1488,7 @@ void gameInitSubsystems(Engine& engine)
     registerTransformDebugCommands();
 
     registerEditorCommands();
+    registerVrCommands();
     registerMapEditorCommands();
     registerWorldProjectCommands();
     MimitaEditor::registerCreativeAuthoringCommands();

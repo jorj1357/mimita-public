@@ -11,6 +11,12 @@
 * Player actor-pair capsules follow docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 */
 
+#include "physics/collision-constants.h"
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
 #include "network/server.h"
 #include "network/server-npc-admission.h"
 #include "network/actor-lifecycle.h"
@@ -38,6 +44,7 @@
 #include "perf/perf.h"
 #include "npc/npc-avatar.h"
 #include "entities/player.h"
+#include "entities/actor-part-transforms.h"
 #include "entities/player-avatar-animations.h"
 #include "world/world.h"
 #include "physics/physical-entity.h"
@@ -53,7 +60,6 @@
 #include "combat/weapon-execution.h"
 #include "combat/weapon-runtime.h"
 #include "network/network-weapons.h"
-#include "network/packets.h"
 #include "debug/debug-log.h"
 
 #include <algorithm>
@@ -3154,14 +3160,55 @@ static void syncAuthoredNpcTemplates(NpcSystem& npcSystem, uint32_t tick)
 // finalizeServerNpcSpawn -> admitServerNpc) so authored actors share the one
 // authoritative NPC simulation, snapshot, and animation owner. It is idempotent
 // per map/server session and never writes runtime IDs back to map.json.
+struct AuthoredActorHealthRuntime {
+    AuthoredActorHealthConfig config;
+    int lastHp = 0;
+    uint32_t delayElapsed = 0;
+    uint32_t healAccumulator = 0;
+    uint32_t lastProcessedTick = 0;
+};
+
 struct AuthoredActorPlaytestState {
     std::string mapId;
     uint32_t lastTick = 0;
     bool templatesSynced = false;
     std::unordered_map<std::string, uint32_t> spawned;
     std::unordered_set<std::string> skipped;
+    std::unordered_map<std::string, AuthoredActorHealthRuntime> healthRuntime;
+    std::unordered_map<std::string, std::string> modelPathOverrides;
 };
 static AuthoredActorPlaytestState gAuthoredActorPlaytest;
+
+static void applyAuthoredActorPartRuntimeTransforms(
+    Npc& npc, const AuthoredActor& actor, const MapObjectiveConfig& map, uint32_t tick)
+{
+    // Runtime position/rotation share the exact authored part math used by the
+    // editor preview. Scale, collision and skinning runtime remain follow-ups.
+    if (!npc.body.modelLoaded ||
+        static_cast<int>(npc.body.perfectPoseSkeleton.nodes.size()) <= 0)
+        return;
+    ActorParts::TransformStats stats;
+    const auto backups = ActorParts::applyTransforms(
+        npc.body, actor, map.attachments, false, stats);
+    if (stats.applied <= 0) {
+        ActorParts::restoreTransforms(npc.body, backups);
+        return;
+    }
+    ActorParts::restoreTransforms(npc.body, backups);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.parts.runtime.applied", actor.id,
+        "authored actor part position/rotation resolved against runtime skeleton",
+        tick,
+        nlohmann::json{{"actor_id", actor.id},
+                       {"npc_id", npc.id},
+                       {"applied", stats.applied},
+                       {"missing", stats.missing},
+                       {"position", true}, {"rotation", true},
+                       {"scale_runtime", false}, {"collision_runtime", false},
+                       {"source", "server_playtest"}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
 
 static void syncAuthoredMapActorsForPlaytest(
     const std::unordered_map<uint32_t, ServerPlayer>& players,
@@ -3173,6 +3220,8 @@ static void syncAuthoredMapActorsForPlaytest(
     const ServerGamemodeState& modeState = serverGamemodeState();
     if (gAuthoredActorPlaytest.mapId != modeState.mapId ||
         tick < gAuthoredActorPlaytest.lastTick) {
+        for (const auto& entry : gAuthoredActorPlaytest.modelPathOverrides)
+            WeaponRegistry::instance().restoreBaseModelPath(entry.first);
         gAuthoredActorPlaytest = AuthoredActorPlaytestState{};
         gAuthoredActorPlaytest.mapId = modeState.mapId;
     }
@@ -3254,7 +3303,115 @@ static void syncAuthoredMapActorsForPlaytest(
         else if (role)
             movement = role->movementPreset;
         const int team = role && role->team >= 0 ? role->team : 1;
-        const int health = role && role->health > 0 ? role->health : 100;
+        int health = role && role->health > 0 ? role->health : 100;
+        int startingHealth = health;
+        AuthoredActorHealthRuntime healthRuntime;
+        const std::string roleId = preset ? preset->roleId : std::string();
+        std::string healthError;
+        if (!resolveAuthoredActorSpawnHealth(actor, roleId, map.attachments,
+                                             health, startingHealth, healthError)) {
+            emitSkipped(actor, "invalid_health");
+            continue;
+        }
+        if (const MapAttachment* actorObject =
+                findAuthoredActorObject(map.attachments, actor.id)) {
+            parseAuthoredActorHealthConfig(*actorObject,
+                                           healthRuntime.config, healthError);
+        }
+        healthRuntime.lastHp = startingHealth;
+
+        // Authored initial inventory references existing weapon definitions.
+        std::vector<AuthoredActorInventoryEntry> inventoryEntries;
+        if (const MapAttachment* actorObject =
+                findAuthoredActorObject(map.attachments, actor.id)) {
+            for (const MapAttachment& attachment : map.attachments) {
+                if (attachment.type != "InventoryEntry") continue;
+                if (attachment.parentKind != "attachment" ||
+                    attachment.parentId != actorObject->id) continue;
+                AuthoredActorInventoryEntry entry;
+                std::string entryError;
+                if (!parseAuthoredActorInventoryEntry(attachment, entry,
+                                                      entryError) ||
+                    !WeaponRegistry::instance().get(entry.weaponId)) {
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Errors,
+                        "map-editor.actor.inventory.rejected", attachment.id,
+                        "authored actor inventory entry skipped", tick,
+                        nlohmann::json{{"actor_id", actor.id},
+                                       {"entry_id", attachment.id},
+                                       {"reason", entryError.empty()
+                                           ? "unknown_weapon_id" : entryError}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    continue;
+                }
+                inventoryEntries.push_back(std::move(entry));
+            }
+        }
+        std::sort(inventoryEntries.begin(), inventoryEntries.end(),
+            [](const AuthoredActorInventoryEntry& a,
+               const AuthoredActorInventoryEntry& b) {
+                if (a.slot != b.slot) return a.slot < b.slot;
+                return a.objectId < b.objectId;
+            });
+        std::vector<std::string> inventoryWeapons;
+        for (const AuthoredActorInventoryEntry& entry : inventoryEntries) {
+            if (std::find(inventoryWeapons.begin(), inventoryWeapons.end(),
+                          entry.weaponId) == inventoryWeapons.end())
+                inventoryWeapons.push_back(entry.weaponId);
+        }
+        // Authored weapon model overrides reference existing weapon definitions
+        // and only overlay their model path in the active registry copy.
+        std::string actorObjectId;
+        if (const MapAttachment* actorObject =
+                findAuthoredActorObject(map.attachments, actor.id))
+            actorObjectId = actorObject->id;
+        for (const MapAttachment& attachment : map.attachments) {
+            if (attachment.type != "WeaponModel") continue;
+            const bool underActor =
+                attachment.parentKind == "authored_actor" &&
+                attachment.parentId == actor.id;
+            const bool underActorObject =
+                attachment.parentKind == "attachment" &&
+                !actorObjectId.empty() &&
+                attachment.parentId == actorObjectId;
+            if (!underActor && !underActorObject) continue;
+            nlohmann::json doc = nlohmann::json::parse(
+                attachment.value, nullptr, false);
+            if (doc.is_discarded() || !doc.is_object()) continue;
+            const std::string weaponId =
+                doc.value("weapon_id", std::string());
+            const std::string modelPath =
+                doc.value("model_path", std::string());
+            if (weaponId.empty() || modelPath.empty()) continue;
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(modelPath, ec)) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Errors,
+                    "map-editor.weapon.model.rejected", attachment.id,
+                    "authored weapon model path missing at runtime", tick,
+                    nlohmann::json{{"actor_id", actor.id},
+                                   {"weapon_id", weaponId},
+                                   {"model_path", modelPath},
+                                   {"reason", "model_path_not_found"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                continue;
+            }
+            if (WeaponRegistry::instance().setActiveModelPath(weaponId,
+                                                              modelPath)) {
+                gAuthoredActorPlaytest.modelPathOverrides[weaponId] = modelPath;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.weapon.model.override.applied", attachment.id,
+                    "authored weapon model override applied to active definition",
+                    tick,
+                    nlohmann::json{{"actor_id", actor.id},
+                                   {"weapon_id", weaponId},
+                                   {"model_path", modelPath},
+                                   {"object_id", attachment.id},
+                                   {"source", "playtest"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
 
         // R-MAP-EDITOR-AUTHORED-ACTOR-01: authored actors are not mode roster
         // slots. Spawn them in a reserved high ID namespace so a later RPG/TDM
@@ -3299,7 +3456,7 @@ static void syncAuthoredMapActorsForPlaytest(
         auto applyAuthoredIdentity = [&]() {
             npc->body.matchTeam = team;
             npc->body.maxHp = health;
-            npc->body.currentHp = health;
+            npc->body.currentHp = startingHealth;
             if (!avatar.empty()) {
                 npc->avatarName = avatar;
                 npc->avatarIsPlaceholder = false;
@@ -3315,9 +3472,12 @@ static void syncAuthoredMapActorsForPlaytest(
                 if (npc->behavior.active && npc->behavior.aggression >= 0.0f)
                     npc->tuning.aggression = npc->behavior.aggression;
             }
-            if (role && !role->startingWeapon.empty())
+            if (!inventoryWeapons.empty()) {
+                npcApplyLoadout(*npc, inventoryWeapons, inventoryWeapons.front());
+            } else if (role && !role->startingWeapon.empty()) {
                 npcApplyLoadout(*npc, {role->startingWeapon},
                                 role->startingWeapon);
+            }
             npc->body.pos = actor.position;
             npc->body.respawnPosition = actor.position;
             npc->body.yaw = actor.yaw;
@@ -3356,8 +3516,14 @@ static void syncAuthoredMapActorsForPlaytest(
                 __FILE__, __LINE__, __FUNCTION__);
         }
         admitServerNpc(npcs, *npc, "map_editor_authored_actor");
+        applyAuthoredActorPartRuntimeTransforms(*npc, actor, map, tick);
         npcIdsAlive.insert(id);
         gAuthoredActorPlaytest.spawned[actor.id] = id;
+        healthRuntime.lastProcessedTick = tick;
+        gAuthoredActorPlaytest.healthRuntime[actor.id] = healthRuntime;
+        if (auto mirror = npcs.find(id); mirror != npcs.end()) {
+            mirror->second.health = startingHealth;
+        }
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Important,
             "map-editor.actor.playtest.spawned", actor.id,
@@ -3379,10 +3545,89 @@ static void syncAuthoredMapActorsForPlaytest(
                 {"yaw_deg", actor.yaw},
                 {"team", team},
                 {"health", health},
+                {"starting_hp", startingHealth},
+                {"maxhp", health},
+                {"inventory_weapons", inventoryWeapons},
+                {"heal_delay_ticks", healthRuntime.config.healDelayTicks},
+                {"heal_amount", healthRuntime.config.healAmount},
+                {"heal_interval_ticks", healthRuntime.config.healIntervalTicks},
                 {"mode", modeState.matchMode},
                 {"map", map.mapId},
                 {"source", "playtest"}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+
+    // Authoritative fixed-tick authored actor healing (Slice 2). Damage resets
+    // the delay; healing cannot exceed resolved maxhp and never writes map data.
+    for (auto& entry : gAuthoredActorPlaytest.spawned) {
+        const std::string& actorId = entry.first;
+        auto rtIt = gAuthoredActorPlaytest.healthRuntime.find(actorId);
+        if (rtIt == gAuthoredActorPlaytest.healthRuntime.end()) continue;
+        AuthoredActorHealthRuntime& runtime = rtIt->second;
+        if (runtime.lastProcessedTick == tick) continue;
+        runtime.lastProcessedTick = tick;
+        Npc* npc = nullptr;
+        for (Npc& candidate : npcSystem.all())
+            if (candidate.id == entry.second) { npc = &candidate; break; }
+        if (!npc) continue;
+        auto mirrorIt = npcs.find(entry.second);
+        int current = mirrorIt != npcs.end() ? mirrorIt->second.health
+                                             : npc->body.currentHp;
+        const int maxHp = npc->body.maxHp;
+        if (current < runtime.lastHp) {
+            runtime.delayElapsed = 0;
+            runtime.healAccumulator = 0;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.actor.runtime.damage", actorId,
+                "authored actor damage reset healing delay", tick,
+                nlohmann::json{{"actor_id", actorId},
+                               {"npc_id", entry.second},
+                               {"health_delta", current - runtime.lastHp},
+                               {"health", current}, {"maxhp", maxHp}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        runtime.lastHp = current;
+        if (runtime.config.healAmount > 0 && current > 0 &&
+            current < maxHp && !npc->body.dead) {
+            if (runtime.delayElapsed <
+                static_cast<uint32_t>(runtime.config.healDelayTicks)) {
+                ++runtime.delayElapsed;
+            } else {
+                ++runtime.healAccumulator;
+                if (runtime.healAccumulator >=
+                    static_cast<uint32_t>(runtime.config.healIntervalTicks)) {
+                    runtime.healAccumulator = 0;
+                    const int before = current;
+                    const int after = std::min(
+                        maxHp, current + runtime.config.healAmount);
+                    if (after > before) {
+                        npc->body.currentHp = after;
+                        if (mirrorIt != npcs.end())
+                            mirrorIt->second.health = after;
+                        runtime.lastHp = after;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World, StructuredLevel::Important,
+                            "map-editor.actor.runtime.heal", actorId,
+                            "authored actor fixed-tick heal applied", tick,
+                            nlohmann::json{{"actor_id", actorId},
+                                           {"npc_id", entry.second},
+                                           {"before_hp", before},
+                                           {"after_hp", after},
+                                           {"amount", after - before},
+                                           {"maxhp", maxHp},
+                                           {"heal_delay_ticks",
+                                            runtime.config.healDelayTicks},
+                                           {"heal_amount",
+                                            runtime.config.healAmount},
+                                           {"heal_interval_ticks",
+                                            runtime.config.healIntervalTicks},
+                                           {"tick", tick}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+            }
+        }
     }
 }
 

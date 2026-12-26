@@ -6,7 +6,6 @@
 #include <cstring>
 
 #include "host/net-core-primitive.h"
-#include "network/packets.h"
 
 namespace mimita::host {
 

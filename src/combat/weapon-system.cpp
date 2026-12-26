@@ -10,6 +10,9 @@
 * Does NOT define weapon JSON parsing, collision mesh loading, or world tick scheduling.
 */
 
+#include "combat/weapon-collision-debug.h"
+#include "network/schema/packet-common.h"
+#include "physics/config.h"
 #include "weapon-system.h"
 #include "game/resident-state-module.h"
 #include "physics/movement/physics-collision.h"
@@ -25,7 +28,6 @@
 #include "combat/projectile-render.h"
 #include "perf/perf-spike.h"
 #include "pobjects/persistent-physics.h"
-#include "network/packets.h"
 #include "debug/debug-visuals.h"
 #include "render/dynamic-light.h"
 
@@ -745,8 +747,8 @@ void WeaponSystem::render(const Camera& camera, const Player& player) const {
 
     // Weapon collision debug visuals (draws actual runtime collision data)
     bool anyVis = gWeaponCollisionVisualsJson || gWeaponCollisionVisualsProbes;
-    if (anyVis && player.weaponCollisionDebug.valid) {
-        const auto& wcd = player.weaponCollisionDebug;
+    if (anyVis && player.weaponCollisionDebug->valid) {
+        const auto& wcd = *player.weaponCollisionDebug;
 
         // Count spheres by type for logging
         if (DebugConfig::DEBUG_WEAPON_COLLISION)
@@ -814,15 +816,15 @@ void WeaponSystem::render(const Camera& camera, const Player& player) const {
     // Config-driven weapon collision visibility (from weaponcollisions.json
     // "visible" field). Boxes use the same local geometry and transform as
     // the collision owner; capsules retain their capsule renderer.
-    if (player.weaponCollisionDebug.visibleFromConfig &&
-        player.weaponCollisionDebug.usesJsonMesh) {
-        for (const auto& box : player.weaponCollisionDebug.boxes) {
+    if (player.weaponCollisionDebug->visibleFromConfig &&
+        player.weaponCollisionDebug->usesJsonMesh) {
+        for (const auto& box : player.weaponCollisionDebug->boxes) {
             if (!box.enabled) continue;
             DebugVis::drawWeaponWireBox(camera, player.weaponModelTransform,
                 box.center, box.halfSize, box.scale, box.rotationDegrees,
                 {0.0f, 0.85f, 1.0f, 0.7f});
         }
-    } else if (player.weaponCollisionDebug.visibleFromConfig &&
+    } else if (player.weaponCollisionDebug->visibleFromConfig &&
                player.collision.hasWeaponCollisionCapsule) {
         const Capsule& cap = player.weaponCollisionCapsule;
         DebugVis::drawWeaponCapsuleWire(camera, cap, {0.0f, 0.85f, 1.0f, 0.5f});

@@ -8,7 +8,7 @@
       "colors": {
         "BLACK": "#000000", "RED": "#ff0000", "GREEN": "#00ff00",
         "ACCENT": "#00aaff", "WHITE": "#ffffff", "YELLOW": "#ffcc00",
-        "BORDER": "#ff0000", "HOVER": "#330000", "SURFACE": "#260000",
+        "BORDER": "#ff0000", "HOVER": "#282828", "SURFACE": "#260000",
         "PANEL": "#180000", "MUTED": "#aa0000", "DISABLED": "#660000"
       }
     },

@@ -1,3 +1,4 @@
+#include "physics/collision-constants.h"
 #include "physics/movement/physics-collision-shared.h"
 
 #include <chrono>

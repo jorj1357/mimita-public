@@ -2659,6 +2659,62 @@ an authored override), a second clip storage format (duplicates the existing
 override parser/sampler), or writing per-actor animation blobs into
 `map.json` (bypasses `NpcPreset`/`MimitaNpcTemplate` ownership).
 
+### 2026-12-26 — R-ARM-AIM-02 independent camera-follow upper-body presentation
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | normal locomotion and physical/hybrid AimBody presentation | `docs/specs/animations/animations.md`; `src/entities/player-animation.cpp::Player::updateProceduralAnimation`; `src/ragdoll/ragdoll-mode.cpp`; `src/entities/aimbody-config.*` | - | 2026-12-26 |
+
+Context `ctx-20517c55600e`, issue `issue-03b31bc765b6`. The creator reported
+that walking animations make the arms and head look aimed down, and asked for
+arms and head to follow camera look with their own pitch/yaw weights while
+walking, running, jumping and other clips continue normally.
+
+Decision: keep one final pose owner in `Player::updateProceduralAnimation` and
+one ragdoll owner in `RagdollModeSystem`. Do not edit the walking clip JSON and
+do not add a second animation system. A presentation layer is composed from
+`config/aimbody.json` (`presentation`) and can be overridden by the existing
+Luau `animation.procedural` policy in `mode = "layer"`. The layer changes only
+orientation of the selected parts; it never writes gameplay state or moves the
+shoulder/neck socket.
+
+Fields per part (`leftArm`, `rightArm`, `head`):
+
+- `pitch_weight`, `yaw_weight` (`-2..2`): camera look pitch/yaw degrees applied
+  per degree of camera look relative to the actor facing.
+- `pitch_limit_deg`, `yaw_limit_deg` (`0..120`).
+- `locomotion_weight` (`0..1`): `1` fully replaces the clip orientation for
+  that part, `0` leaves the clip pose unchanged, fractional blends.
+- `blend_seconds` (`0..2`): transition time for changing the layer weight.
+
+Composition order: base clip (including clip overrides) -> scripted animation
+layers -> independent presentation layer for selected parts -> weapon/ADS,
+recoil, reload, melee exclusive and procedural overrides. Dead, ragdoll death,
+and exclusive authored poses keep their existing priority. ADS weapon aim keeps
+camera-forward weapon alignment.
+
+In physical/hybrid AimBody the captured presentation target is authoritative
+for an independent part: hybrid springs and post-physics stabilization must not
+re-center it on the walk clip or the torso-relative clip pose, and the head/arm
+range clamp must use the presentation target rather than the walk pose.
+Shoulder and neck joint positions remain attached; orientation changes are
+applied around the existing pivot. Transitions use the existing bounded damped
+follow (no snap except spawn/respawn/avatar swap).
+
+Good events: `anim.pose.aim` / `anim.presentation.applied` carrying camera
+forward, active clip/state, configured weights, requested and applied
+orientations, and angular error; `AIMBODY_LIVE_SAMPLE` carrying the same for
+physical/hybrid applied orientation. Bad events: walk phase changes a full-weight
+independent arm/head orientation by more than `1°`, shoulder/neck pivot moves
+more than `0.001 m` from aiming, or the physical target is overridden by clip
+re-centering.
+
+Falsifiable check: in a pinned isolated run, neutral forward, look up/down,
+walking, jumping and a layer weight transition are sampled; at weight 1 changing
+only the walk phase leaves the arm/head orientation within `1°`, at weight 0 the
+original clip returns, legs keep walking, and requested-vs-applied angular error
+is reported. Visual acceptance remains a separate human check.
+
 ### 2026-12-22 — R-ANIM-EDITOR-TIMELINE-01 draggable timeline playhead/keys and live part preview
 
 The animation panel timeline ruler is interactive on the shared UI input

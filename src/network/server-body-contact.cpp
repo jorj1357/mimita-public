@@ -7,6 +7,8 @@
  * use ImpactSystem::submit.
  */
 
+#include "network/schema/packet-physical.h"
+#include "network/schema/packet-ids.h"
 #include "network/server.h"
 #include "network/server-gamemode.h"
 

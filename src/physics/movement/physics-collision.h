@@ -18,11 +18,11 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <string>
 #include <vector>
 #include <cstdint>
 
-#include "physics/physics-types.h"
 #include "physics/movement/movement-types.h"
 
 class Block;

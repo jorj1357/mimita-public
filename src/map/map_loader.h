@@ -2,6 +2,7 @@
 
 #pragma once
 #include "map_common.h"
+#include "map/map-mesh-types.h"
 #include <string>
 #include <vector>
 

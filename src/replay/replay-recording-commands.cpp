@@ -21,7 +21,6 @@
 
 #include "combat/weapon-system.h"
 #include "config/player-settings.h"
-#include "debug/debug-log.h"
 #include "devtools/terminal.h"
 #include "game/job-bridge-module.h"
 #include "render/lighting-config.h"

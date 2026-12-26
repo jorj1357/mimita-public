@@ -1,5 +1,5 @@
+#include "network/schema/packet-chat.h"
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 #include "gui/hud/chat-bubble.h"
 
 #include <cstdio>

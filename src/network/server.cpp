@@ -8,6 +8,7 @@
 * Does NOT change simulation delta to compensate for load.
 */
 
+#include "network/schema/packet-ids.h"
 #include "network/server.h"
 #include "network/server-perf-flags.h"
 #include "utils/thread-name.h"

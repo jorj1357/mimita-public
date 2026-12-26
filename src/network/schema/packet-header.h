@@ -46,4 +46,6 @@ static_assert(sizeof(PacketHeader) == 20, "PacketHeader wire size changed");
 
 #pragma pack(pop)
 
+bool validHeader(const PacketHeader& header, uint8_t expectedType);
+
 }  // namespace MimitaNet

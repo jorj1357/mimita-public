@@ -9,11 +9,17 @@
 * Rule: R-NET-SESSION-DAMAGE-01 (discard queued damage presentation on teardown).
 */
 
+#include "network/schema/packet-snapshot.h"
+#include "network/schema/packet-session.h"
+#include "network/schema/packet-player.h"
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-header.h"
+#include "network/schema/packet-common.h"
+#include "network/schema/packet-combat.h"
 #include "network/multiplayer-context.h"
 #include "game/job-bridge-module.h"
 #include "game/socket-bridge-module.h"
 #include "network/community-match-client.h"
-#include "network/packets.h"
 #include "network/pending-victim-damage.h"
 #if defined(MIMITA_GAME_DLL)
 #include "game/transport-bridge-module.h"

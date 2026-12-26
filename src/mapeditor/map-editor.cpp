@@ -3,6 +3,10 @@
 // 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
 // R-MAP-EDITOR-SCRIPT-01: open child scripts and expose their source file.
+#include "entities/actor-body.h"
+#include "physics/physics-body-types.h"
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
 #include "utils/sort-by.h"
@@ -29,7 +33,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <chrono>
+#include <functional>
 #include <cstdint>
 #include <cmath>
 #include <cstdio>
@@ -55,7 +62,6 @@
 
 #include "camera.h"
 #include "config.h"
-#include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
 #include "debug/entity-visibility.h"
 #include "debug/crash-handler.h"
@@ -63,10 +69,15 @@
 #include "devtools/terminal.h"
 #include "avatar/avatar-editor-helpers.h"
 #include "entities/player-avatar-animations.h"
+#include "entities/actor-part-transforms.h"
 #include "entities/animation-clip-sampling.h"
 #include "entities/animation-overrides.h"
 #include "entities/animation-procedural.h"
 #include "combat/weapon-pose.h"
+#include "combat/weapon-registry.h"
+#include "combat/weapon-model-cache.h"
+#include "config/material-config.h"
+#include "gamemode/match-roles.h"
 #include "entities/animation-rotation.h"
 #include "creative/creative-property.h"
 #include "physics/physical-entity.h"
@@ -95,7 +106,6 @@
 #include "network/server-gamemode.h"
 #include "network/server.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/physics-types.h"
 #include "procedural/infinite-world-runtime.h"
 #include "render/environment-runtime.h"
 #include "renderer/renderer.h"
@@ -110,6 +120,7 @@
 #include "worldproject/world-project-sha256.h"
 
 extern Renderer* gRenderer;
+using namespace ActorParts;
 
 namespace {
 
@@ -122,6 +133,7 @@ constexpr size_t kMaxHistory = 60;
 struct RigPickerState {
     bool open = false;
     std::string avatar;
+    std::string preset;
     UIScrollState scroll;
     std::string targetActor;
     bool targetReady = false;
@@ -130,6 +142,35 @@ struct RigPickerState {
     std::string lastClip;
 };
 RigPickerState sRigPicker;
+// R-MAP-EDITOR-AUTHORED-ACTOR-01: session overrides for editor settings.
+int sAutoRevealOverride = -1;
+float sGizmoScaleOverride = 0.0f;
+bool sEditorSettingsOpen = false;
+bool sRevealSelectionPending = false;
+bool autoRevealSelection()
+{
+    return sAutoRevealOverride < 0 ? MapEditorConfig::instance().data().autoRevealSelection
+                                   : sAutoRevealOverride != 0;
+}
+float editorGizmoScale()
+{
+    return sGizmoScaleOverride > 0.0f ? sGizmoScaleOverride
+                                     : MapEditorConfig::instance().data().gizmoScale;
+}
+struct ActorLimbPickBounds
+{
+    std::string actorId, attachmentId;
+    glm::mat4 world;
+    glm::vec3 min, max;
+};
+std::vector<ActorLimbPickBounds> sActorLimbPickBounds;
+std::unordered_map<std::string, UITextInputState> gActorFieldInputs;
+std::unordered_map<std::string, std::string> gActorFieldValues;
+
+UITextInputState& actorFieldInput(const std::string& id)
+{
+    return gActorFieldInputs[id];
+}
 
 std::string placedRigAvatar(const AuthoredActor& actor)
 {
@@ -876,8 +917,33 @@ void MapEditor::clearSelection()
 
 void MapEditor::selectOnly(const EditorObjectRef& ref)
 {
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: commit before changing the field owner.
+    for (auto& entry : gActorFieldInputs) {
+        if (!entry.second.focused) continue;
+        entry.second.focused = false;
+        commitActorFieldInput(entry.first);
+    }
     mSelection.clear();
     mSelection.push_back(ref);
+    if (autoRevealSelection()) {
+        const auto& attachments = MapConfigRegistry::instance().attachments();
+        std::string id = ref.id;
+        std::string kind = kindName(ref.kind);
+        for (int guard = 0; guard < 64 && kind == "attachment"; ++guard) {
+            const MapAttachment* node = nullptr;
+            for (const MapAttachment& a : attachments)
+                if (a.id == id) { node = &a; break; }
+            if (!node) break;
+            id = node->parentId;
+            kind = node->parentKind;
+            if (kind == "attachment" || kind == "block" || kind == "authored_actor")
+                mExpandedObjects[id] = true;
+        }
+        ++mExplorerExpandVersion;
+        setExplorerSectionOpen("project", true);
+        setExplorerSectionOpen("3D", true);
+        sRevealSelectionPending = true;
+    }
     if (ref.kind == EditorObjectKind::Actor)
         emitEditorInput("map-editor.actor.selected", "live actor selected",
                         {{"actor_id", ref.id}, {"read_only", true}});
@@ -937,17 +1003,36 @@ const AuthoredRope* MapEditor::ropeFor(const EditorObjectRef& ref) const
         ? MapConfigRegistry::instance().findRope(ref.id) : nullptr;
 }
 
-static glm::vec3 attachmentWorldPosition(const MapAttachment& start)
+static glm::mat4 attachmentLocalTransformMatrix(const MapAttachment& attachment)
+{
+    glm::mat4 m = glm::translate(glm::mat4(1.0f), attachment.localPosition);
+    m = glm::rotate(m, glm::radians(attachment.localRotation.x), glm::vec3(1, 0, 0));
+    m = glm::rotate(m, glm::radians(attachment.localRotation.y), glm::vec3(0, 1, 0));
+    m = glm::rotate(m, glm::radians(attachment.localRotation.z), glm::vec3(0, 0, 1));
+    m = glm::scale(m, attachment.localScale);
+    return m;
+}
+
+static glm::mat4 attachmentWorldTransformMatrix(const MapAttachment& start)
 {
     const auto& attachments = MapConfigRegistry::instance().attachments();
-    glm::vec3 world = start.localPosition;
+    glm::mat4 world = attachmentLocalTransformMatrix(start);
     const MapAttachment* current = &start;
     int guard = 0;
     while (current && guard++ < 64) {
         if (current->parentKind == "block") {
             if (const AuthoredBlock* block =
                     MapConfigRegistry::instance().findBlock(current->parentId))
-                world += block->position;
+                world = glm::translate(glm::mat4(1.0f), block->position) * world;
+            break;
+        }
+        if (current->parentKind == "authored_actor") {
+            if (const AuthoredActor* actor =
+                    MapConfigRegistry::instance().findAuthoredActor(current->parentId)) {
+                glm::mat4 actorWorld = glm::translate(glm::mat4(1.0f), actor->position) *
+                    glm::rotate(glm::mat4(1.0f), glm::radians(actor->yaw), glm::vec3(0, 0, 1));
+                world = actorWorld * world;
+            }
             break;
         }
         if (current->parentKind != "attachment") break;
@@ -955,10 +1040,15 @@ static glm::vec3 attachmentWorldPosition(const MapAttachment& start)
         for (const MapAttachment& candidate : attachments)
             if (candidate.id == current->parentId) { parent = &candidate; break; }
         if (!parent) break;
-        world += parent->localPosition;
+        world = attachmentLocalTransformMatrix(*parent) * world;
         current = parent;
     }
     return world;
+}
+
+static glm::vec3 attachmentWorldPosition(const MapAttachment& start)
+{
+    return glm::vec3(attachmentWorldTransformMatrix(start)[3]);
 }
 
 // R-MAP-EDITOR-ACTOR-01: resolve live actors by identity on every access.
@@ -1465,7 +1555,9 @@ void MapEditor::setObjectPosition(const EditorObjectRef& ref, const glm::vec3& p
     if (ref.kind == EditorObjectKind::Attachment) {
         for (MapAttachment& attachment : reg.attachmentsMutable()) {
             if (attachment.id != ref.id) continue;
-            attachment.localPosition += position - objectPosition(ref);
+            const glm::mat4 parentWorld = attachmentWorldTransformMatrix(attachment) *
+                glm::inverse(attachmentLocalTransformMatrix(attachment));
+            attachment.localPosition = glm::vec3(glm::inverse(parentWorld) * glm::vec4(position, 1.0f));
             reg.markChanged();
             return;
         }
@@ -1788,7 +1880,12 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
     glm::vec3 origin{0.0f};
     glm::vec3 direction{0.0f};
     if (!rayFromCursor(origin, direction)) return false;
+    return pickAtRay(origin, direction, out, outDistance);
+}
 
+bool MapEditor::pickAtRay(glm::vec3 origin, glm::vec3 direction,
+                          EditorObjectRef& out, float& outDistance) const
+{
     float best = std::numeric_limits<float>::max();
     EditorObjectRef bestRef;
     bool found = false;
@@ -1809,6 +1906,41 @@ bool MapEditor::pickAtCursor(EditorObjectRef& out, float& outDistance) const
         }
     });
     const auto& config = MapConfigRegistry::instance().current();
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: use the same posed bounds drawn in the viewport.
+    for (const AuthoredActor& actor : config.authoredActors) {
+        if (!actor.enabled) continue;
+        bool limbHit = false;
+        float limbDistance = std::numeric_limits<float>::max();
+        std::string limbId;
+        for (const ActorLimbPickBounds& limb : sActorLimbPickBounds) {
+            if (limb.actorId != actor.id || isPickExcluded(EditorObjectKind::Attachment, limb.attachmentId))
+                continue;
+            const glm::mat4 inv = glm::inverse(limb.world);
+            const glm::vec3 localOrigin = glm::vec3(inv * glm::vec4(origin, 1.0f));
+            const glm::vec3 localDirection = glm::vec3(inv * glm::vec4(direction, 0.0f));
+            float distance = 0.0f;
+            if (rayAABB(localOrigin, localDirection, limb.min, limb.max, distance) &&
+                distance < limbDistance && pickable(EditorObjectKind::Attachment, limb.attachmentId, distance)) {
+                limbHit = true;
+                limbDistance = distance;
+                limbId = limb.attachmentId;
+            }
+        }
+        if (limbHit) {
+            best = limbDistance;
+            bestRef = {EditorObjectKind::Attachment, limbId};
+            found = true;
+        } else {
+            float distance = 0.0f;
+            if (rayOBB(origin, direction, actor.position + glm::vec3(0, 0, 0.9f),
+                       glm::vec3(0.9f, 0.9f, 1.8f), glm::vec3(0, 0, actor.yaw), distance) &&
+                pickable(EditorObjectKind::AuthoredActor, actor.id, distance)) {
+                best = distance;
+                bestRef = {EditorObjectKind::AuthoredActor, actor.id};
+                found = true;
+            }
+        }
+    }
     for (const auto& entity : config.entities) {
         if (!entity.enabled) continue;
         const bool box = entity.size.x > 1.001f || entity.size.y > 1.001f ||
@@ -2115,7 +2247,7 @@ float MapEditor::mapGizmoLength(const glm::vec3& pivot) const
     // Shared overlay scale policy: screen-constant pixels (clamped to a useful
     // world range) or an explicit world-space size. The same helper can drive
     // animation and visibility gizmos without three incompatible formulas.
-    return EntityVisibility::gizmoWorldLength(
+    return editorGizmoScale() * EntityVisibility::gizmoWorldLength(
         EntityVisibility::mapGizmoScale(), distance, THE_CAMERA.fov,
         static_cast<float>(gRenderer ? gRenderer->sceneHeight : 1080));
 }
@@ -2546,6 +2678,11 @@ bool MapEditor::beginGizmoDrag(int handle, const glm::vec2& cursor,
         glm::vec3 rotation(0.0f);
         if (const AuthoredBlock* block = blockFor(ref)) {
             size = block->size; rotation = block->rotationEuler;
+        } else if (const MapAttachment* child = attachmentFor(ref)) {
+            size = child->localScale; rotation = child->localRotation;
+        } else if (ref.kind == EditorObjectKind::AuthoredActor) {
+            if (const AuthoredActor* actor = MapConfigRegistry::instance().findAuthoredActor(ref.id))
+                rotation.z = actor->yaw;
         } else if (const ChunkPart* part = chunkPartFor(ref)) {
             size = part->size; rotation = part->rotationEuler;
         } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
@@ -2783,6 +2920,8 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
                 if (ref.kind == EditorObjectKind::Block) {
                     if (auto* block = MapConfigRegistry::instance().findBlockMutable(ref.id))
                         block->size = size;
+                } else if (ref.kind == EditorObjectKind::Attachment) {
+                    setObjectScale(ref, size);
                 } else if (ChunkPart* part = chunkPartFor(ref)) {
                     part->size = size;
                     refreshPreviewChunk();
@@ -2823,6 +2962,8 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
                 if (ref.kind == EditorObjectKind::Block) {
                     if (auto* block = MapConfigRegistry::instance().findBlockMutable(ref.id))
                         block->size = size;
+                } else if (ref.kind == EditorObjectKind::Attachment) {
+                    setObjectScale(ref, size);
                 } else if (ChunkPart* part = chunkPartFor(ref)) {
                     part->size = size;
                     refreshPreviewChunk();
@@ -2869,6 +3010,21 @@ void MapEditor::updateGizmoDrag(const glm::vec2& cursor)
             } else if (ChunkPart* part = chunkPartFor(ref)) {
                 part->rotationEuler = MimitaEditor::quatToEulerXyzDegrees(q);
                 refreshPreviewChunk();
+            } else if (ref.kind == EditorObjectKind::AuthoredActor) {
+                if (std::abs(mDrag.gizmoAxis.z) > 0.9f)
+                    setObjectRotation(ref, glm::vec3(0.0f, 0.0f, mDrag.originalRotations[i].z + degrees));
+            } else if (ref.kind == EditorObjectKind::Attachment) {
+                const MapAttachment* child = attachmentFor(ref);
+                if (child) {
+                    const glm::mat4 parent = attachmentWorldTransformMatrix(*child) *
+                        glm::inverse(attachmentLocalTransformMatrix(*child));
+                    const glm::mat3 basis(glm::normalize(glm::vec3(parent[0])),
+                                          glm::normalize(glm::vec3(parent[1])),
+                                          glm::normalize(glm::vec3(parent[2])));
+                    const glm::quat parentQ = glm::quat_cast(basis);
+                    const glm::quat localQ = glm::inverse(parentQ) * dq * parentQ * mDrag.originalQuats[i];
+                    setObjectRotation(ref, MimitaEditor::quatToEulerXyzDegrees(localQ));
+                }
             } else if (ref.kind == EditorObjectKind::Vehicle) {
                 if (auto* vehicle = MapConfigRegistry::instance().findVehicleMutable(ref.id))
                     if (std::abs(mDrag.gizmoAxis.z) > 0.9f)
@@ -3866,8 +4022,38 @@ void MapEditor::deleteSelection()
                 registry.pruneObjectGroupMembers("attachment", ref.id);
             }
         } else if (ref.kind == EditorObjectKind::AuthoredActor) {
-            if (MapConfigRegistry::instance().deleteAuthoredActor(ref.id))
+            MapConfigRegistry& registry = MapConfigRegistry::instance();
+            std::vector<std::string> removeAttachmentIds;
+            for (const MapAttachment& attachment : registry.attachments()) {
+                if (attachment.parentKind == "authored_actor" &&
+                    attachment.parentId == ref.id)
+                    removeAttachmentIds.push_back(attachment.id);
+            }
+            for (std::size_t i = 0; i < removeAttachmentIds.size(); ++i) {
+                for (const MapAttachment& attachment : registry.attachments())
+                    if (attachment.parentKind == "attachment" &&
+                        attachment.parentId == removeAttachmentIds[i] &&
+                        std::find(removeAttachmentIds.begin(),
+                                  removeAttachmentIds.end(), attachment.id) ==
+                            removeAttachmentIds.end())
+                        removeAttachmentIds.push_back(attachment.id);
+            }
+            if (!removeAttachmentIds.empty()) {
+                auto& attachments = registry.attachmentsMutable();
+                attachments.erase(std::remove_if(attachments.begin(), attachments.end(),
+                    [&](const MapAttachment& attachment) {
+                        return std::find(removeAttachmentIds.begin(),
+                                         removeAttachmentIds.end(),
+                                         attachment.id) != removeAttachmentIds.end();
+                    }), attachments.end());
+            }
+            if (registry.deleteAuthoredActor(ref.id)) {
                 deleted.push_back({"authored_actor", ref.id, "", 0, 0, 0});
+                for (const std::string& id : removeAttachmentIds) {
+                    deleted.push_back({"attachment", id, "", 0, 0, 0});
+                    registry.pruneObjectGroupMembers("attachment", id);
+                }
+            }
         } else if (ref.kind == EditorObjectKind::Rope) {
             MapConfigRegistry& registry = MapConfigRegistry::instance();
             const size_t before = registry.ropes().size();
@@ -5302,11 +5488,6 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
         }
     }
     const auto& attachments = config.attachments;
-    for (const AuthoredActor& actor : config.authoredActors) {
-        if (matches(actor.id + " " + actor.name + " " + actor.presetId +
-                    " " + actor.behaviorProfile + " authored actor"))
-            append(EditorObjectKind::AuthoredActor, actor.id);
-    }
     auto appendChildren = [&](auto&& self, const std::string& parentKind,
                               const std::string& parentId) -> void {
         for (const MapAttachment& attachment : attachments) {
@@ -5322,6 +5503,14 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
                 self(self, "attachment", attachment.id);
         }
     };
+    for (const AuthoredActor& actor : config.authoredActors) {
+        if (!matches(actor.id + " " + actor.name + " " + actor.presetId +
+                     " " + actor.behaviorProfile + " authored actor")) continue;
+        append(EditorObjectKind::AuthoredActor, actor.id);
+        const auto expanded = mExpandedObjects.find(actor.id);
+        if (expanded != mExpandedObjects.end() ? expanded->second : !filter.empty())
+            appendChildren(appendChildren, "authored_actor", actor.id);
+    }
     for (const auto& block : config.blocks) {
         const std::string state = std::string(block.enabled ? "" : " disabled") +
             (block.visible ? "" : " hidden") +
@@ -5336,7 +5525,8 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
         if (isExpanded) appendChildren(appendChildren, "block", block.id);
     }
     for (const MapAttachment& attachment : attachments) {
-        if (attachment.parentKind == "block" || attachment.parentKind == "attachment")
+        if (attachment.parentKind == "block" || attachment.parentKind == "attachment" ||
+            attachment.parentKind == "authored_actor")
             continue;
         if (matches(attachment.id + " " + attachment.name + " " +
                     attachment.type + " " + attachment.value + " attachment"))
@@ -6916,6 +7106,16 @@ bool MapEditor::handleChar(unsigned int codepoint)
         uiTextInputHandleChar(field, codepoint, options);
         return true;
     }
+    for (auto& entry : gActorFieldInputs) {
+        if (!entry.second.focused) continue;
+        UITextInputOptions options;
+        options.maxLength = 512;
+        options.submitOnEnter = false;
+        if (!uiTextInputHandleChar(entry.second, codepoint, options))
+            return true;
+        gActorFieldValues[entry.first] = entry.second.value;
+        return true;
+    }
     return false;
 }
 
@@ -7106,7 +7306,80 @@ bool MapEditor::handleTextKey(int key, int mods, int action)
         }
         return true;
     }
+    for (auto& entry : gActorFieldInputs) {
+        UITextInputState& field = entry.second;
+        if (!field.focused) continue;
+        if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS && !ctrl) {
+            field.focused = false;
+            return true;
+        }
+        UITextInputOptions options;
+        options.maxLength = 512;
+        options.submitOnEnter = false;
+        uiTextInputHandleKey(nullptr, field, key, action, mods, options);
+        gActorFieldValues[entry.first] = field.value;
+        if ((key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) &&
+            action == GLFW_PRESS) {
+            field.focused = false;
+            commitActorFieldInput(entry.first);
+        }
+        return true;
+    }
     return false;
+}
+
+void MapEditor::commitActorFieldInput(const std::string& id)
+{
+    const std::string key = id.find("actorfield:") == 0
+        ? id.substr(10) : id;
+    auto valueOf = [&](const std::string& fieldId) {
+        auto it = gActorFieldInputs.find("actorfield:" + fieldId);
+        return it == gActorFieldInputs.end() ? std::string() : it->second.value;
+    };
+    if (key.rfind("root:", 0) == 0) {
+        setSelectedAuthoredActorField(key.substr(5), valueOf(key));
+    } else if (key.rfind("child:", 0) == 0) {
+        setSelectedActorChildField(key.substr(6), valueOf(key));
+    } else if (key.rfind("transform:", 0) == 0) {
+        auto parseFloat = [](const std::string& text, float& out) {
+            if (text.empty()) return false;
+            char* end = nullptr;
+            errno = 0;
+            const float parsed = std::strtof(text.c_str(), &end);
+            if (errno != 0 || !end || *end != '\0' || !std::isfinite(parsed))
+                return false;
+            out = parsed;
+            return true;
+        };
+        glm::vec3 pos(0.0f), rot(0.0f), scale(1.0f);
+        const bool ok = parseFloat(valueOf("transform:px"), pos.x) &&
+            parseFloat(valueOf("transform:py"), pos.y) &&
+            parseFloat(valueOf("transform:pz"), pos.z) &&
+            parseFloat(valueOf("transform:rx"), rot.x) &&
+            parseFloat(valueOf("transform:ry"), rot.y) &&
+            parseFloat(valueOf("transform:rz"), rot.z) &&
+            parseFloat(valueOf("transform:sx"), scale.x) &&
+            parseFloat(valueOf("transform:sy"), scale.y) &&
+            parseFloat(valueOf("transform:sz"), scale.z);
+        if (!ok) {
+            notify("invalid transform value");
+            return;
+        }
+        if (mSelection.empty() ||
+            mSelection.front().kind != EditorObjectKind::Attachment) return;
+        std::string error;
+        if (!setAuthoredChildTransform(mSelection.front().id, pos, rot, scale,
+                                       error)) {
+            notify("transform rejected: " + error);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map-editor.actor.field.rejected", mSelection.front().id,
+                "actor child transform rejected without mutation", 0,
+                {{"field", "transform"}, {"reason", error},
+                 {"revision", MapConfigRegistry::instance().revision()}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
 }
 
 void MapEditor::syncPropertyPositionFields()
@@ -11804,6 +12077,22 @@ void MapEditor::renderAnimationPanel(GLFWwindow* window, const UIRect& screenRec
                  0.22f).clicked) {
         setAnimationTargetPreview(!mAnimationTargetPreview);
     }
+    if (uiButton(window, "Spawn Actor",
+                 {x + 252.0f, y - 2.0f, 124.0f, 22.0f},
+                 {0.18f, 0.38f, 0.55f, 0.98f}, "map-editor-anim-spawn-actor",
+                 nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+        sRigPicker.open = true;
+        sRigPicker.avatar.clear();
+        sRigPicker.preset.clear();
+        for (const NpcPreset& preset : MapConfigRegistry::instance().npcPresets())
+            if (preset.enabled) { sRigPicker.preset = preset.id; break; }
+        sRigPicker.scroll.scrollY = 0.0f;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.spawn.picker.opened", "map-editor",
+            "Spawn Actor picker opened from animation editor", 0, {},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     y += 26.0f;
     if (uiButton(window, "New clip", {x, y, 110, 24},
                  accent, "map-editor-anim-new-clip", nullptr, nullptr,
@@ -12401,6 +12690,7 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                     return;
                 }
                 if (clicked.kind == EditorObjectKind::Block ||
+                    clicked.kind == EditorObjectKind::AuthoredActor ||
                     clicked.kind == EditorObjectKind::Attachment) {
                     bool hasChildren = false;
                     for (const MapAttachment& attachment :
@@ -13584,6 +13874,26 @@ std::string MapEditor::createAuthoredBlock(
     return created;
 }
 
+static bool attachmentRopeHasBlockEndpoint(const MapConfigRegistry& registry,
+                                           const std::string& id)
+{
+    if (registry.findBlock(id)) return true;
+    const MapAttachment* current = nullptr;
+    for (const MapAttachment& attachment : registry.attachments())
+        if (attachment.id == id) { current = &attachment; break; }
+    int guard = 0;
+    while (current && guard++ < 64) {
+        if (current->parentKind == "block")
+            return registry.findBlock(current->parentId) != nullptr;
+        if (current->parentKind != "attachment") return false;
+        const MapAttachment* parent = nullptr;
+        for (const MapAttachment& candidate : registry.attachments())
+            if (candidate.id == current->parentId) { parent = &candidate; break; }
+        current = parent;
+    }
+    return false;
+}
+
 std::string MapEditor::createAuthoredRope(const AuthoredRope& rope,
                                           std::string& error)
 {
@@ -13604,6 +13914,19 @@ std::string MapEditor::createAuthoredRope(const AuthoredRope& rope,
     };
     if (!endpointExists(rope.from) || !endpointExists(rope.to)) {
         error = "rope endpoint does not exist";
+        return {};
+    }
+    if (!attachmentRopeHasBlockEndpoint(registry, rope.from) ||
+        !attachmentRopeHasBlockEndpoint(registry, rope.to)) {
+        error = "rope_requires_block_endpoint";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-editor.rope.rejected", rope.id,
+            "rope endpoint is not attached to an authored block", 0,
+            nlohmann::json{{"map", mapId()}, {"rope_id", rope.id},
+                           {"from", rope.from}, {"to", rope.to},
+                           {"reason", "rope_requires_block_endpoint"}},
+            __FILE__, __LINE__, __FUNCTION__);
         return {};
     }
     if (!std::isfinite(rope.length) || rope.length <= 0.0f) {
@@ -13692,39 +14015,1192 @@ std::string MapEditor::addMonsterVolume(const std::string& monsterPool)
     return created;
 }
 
-std::string MapEditor::addAuthoredActor(const std::string& presetId)
+static const char* const kActorLimbRoles[] = {
+    "head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"};
+static const char* const kWeaponPartRoles[] = {
+    "grip", "blade", "hilt", "effectPart"};
+
+static bool isCanonicalLimbRole(const std::string& role)
+{
+    for (const char* candidate : kActorLimbRoles)
+        if (role == candidate) return true;
+    return false;
+}
+
+static bool isWeaponPartRole(const std::string& role)
+{
+    for (const char* candidate : kWeaponPartRoles)
+        if (role == candidate) return true;
+    return false;
+}
+
+static bool actorModelType(const std::string& type)
+{
+    return type == "ActorPart" || type == "ActorLimb" || type == "ActorObject" ||
+        type == "InventoryEntry" || type == "WeaponModel" ||
+        type == "WeaponPart";
+}
+
+static bool parseStrictInt(const std::string& value, int& out)
+{
+    if (value.empty()) return false;
+    char* end = nullptr;
+    errno = 0;
+    long parsed = std::strtol(value.c_str(), &end, 10);
+    if (errno != 0 || !end || *end != '\0' || parsed < -2147483647L ||
+        parsed > 2147483647L)
+        return false;
+    out = static_cast<int>(parsed);
+    return true;
+}
+
+static bool materialNameExists(const std::string& name)
+{
+    if (name.empty()) return true;
+    static std::vector<std::string> cachedNames;
+    static std::filesystem::file_time_type cachedWrite{};
+    std::error_code ec;
+    const auto write = std::filesystem::last_write_time("config/materials.json", ec);
+    if (cachedNames.empty() || ec || write != cachedWrite) {
+        cachedNames.clear();
+        cachedWrite = write;
+        std::ifstream file("config/materials.json");
+        nlohmann::json doc = nlohmann::json::parse(file, nullptr, false);
+        if (!doc.is_discarded() && doc.contains("materials") &&
+            doc["materials"].is_object()) {
+            for (auto it = doc["materials"].begin();
+                 it != doc["materials"].end(); ++it)
+                cachedNames.push_back(it.key());
+        }
+    }
+    return std::find(cachedNames.begin(), cachedNames.end(), name) !=
+        cachedNames.end();
+}
+
+static std::string normalizeChildType(const std::string& raw);
+
+static std::string uniqueActorChildId(const MapConfigRegistry& registry,
+                                      const std::string& actorId, const std::string& suffix)
+{
+    const auto used = [&](const std::string& id) {
+        if (registry.findAuthoredActor(id)) return true;
+        for (const MapAttachment& child : registry.attachments())
+            if (child.id == id) return true;
+        return false;
+    };
+    const std::string base = actorId + "_" + suffix;
+    std::string id = base;
+    for (int n = 1; used(id); ++n) id = base + "_" + std::to_string(n);
+    return id;
+}
+
+// R-MAP-EDITOR-AUTHORED-ACTOR-01: upgrade older placed actors through the same
+// R-MAP-EDITOR-AUTHORED-ACTOR-01: legacy six-limb placeholder migration now
+// upgrades to real GLB-bound ActorPart records; no placeholder limbs are
+// created for new actors.
+int MapEditor::bindActorModelParts(const std::string& actorId, bool autoBind)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::string targetActorId = actorId;
+    if (targetActorId.empty() && !mSelection.empty()) {
+        if (mSelection.front().kind == EditorObjectKind::AuthoredActor) {
+            targetActorId = mSelection.front().id;
+        } else if (mSelection.front().kind == EditorObjectKind::Attachment) {
+            std::string cursorId = mSelection.front().id;
+            for (int guard = 0; guard < 64 && !cursorId.empty(); ++guard) {
+                const MapAttachment* current = nullptr;
+                for (const MapAttachment& candidate : registry.attachments())
+                    if (candidate.id == cursorId) { current = &candidate; break; }
+                if (!current) break;
+                if (current->parentKind == "authored_actor") {
+                    targetActorId = current->parentId;
+                    break;
+                }
+                if (current->parentKind != "attachment") break;
+                cursorId = current->parentId;
+            }
+        }
+    }
+    if (targetActorId.empty()) {
+        if (!autoBind) notify("select an authored actor first");
+        return 0;
+    }
+    AuthoredActor* actor = registry.findAuthoredActorMutable(targetActorId);
+    if (!actor) {
+        if (!autoBind) notify("actor not found: " + targetActorId);
+        return 0;
+    }
+    Player* body = avatarEditorPreviewPlayer();
+    if (!body || !body->modelLoaded) {
+        if (!autoBind) notify("actor model not loaded yet");
+        return 0;
+    }
+    std::string avatar = actor->avatar;
+    if (avatar.empty()) {
+        for (const NpcPreset& preset : registry.npcPresets())
+            if (preset.id == actor->presetId) { avatar = preset.appearance; break; }
+    }
+    if (avatar.empty()) avatar = AvatarSystem::instance().currentName();
+    if (!avatar.empty() && body->avatarName() != avatar) {
+        const bool applied = AvatarSystem::instance().applyAvatarToPlayer(
+            *body, avatar);
+        if (!applied || !body->modelLoaded || body->avatarName() != avatar) {
+            if (!autoBind) notify("load the actor avatar before binding parts");
+            return 0;
+        }
+    }
+    struct CatalogPart {
+        int nodeIndex = -1;
+        int parentNode = -1;
+        int depth = 0;
+        std::string sourceName;
+        std::string baseName;
+        std::string displayName;
+        std::string role;
+        std::string nodePath;
+        glm::vec3 boundsMin{0.0f};
+        glm::vec3 boundsMax{0.0f};
+        glm::vec3 centerLocal{0.0f};
+        glm::mat4 restWorld{1.0f};
+    };
+    std::unordered_map<int, std::pair<glm::vec3, glm::vec3>> nodeBounds;
+    auto addBounds = [&](const PhysicalBodyPart& part, const std::vector<Mesh>& meshes,
+                         std::size_t index) {
+        if (part.nodeIndex < 0) return;
+        glm::vec3 mn = part.collider.localMin;
+        glm::vec3 mx = part.collider.localMax;
+        bool valid = mx.x > mn.x && mx.y > mn.y && mx.z > mn.z;
+        if (!valid && index < meshes.size() && !meshes[index].verts.empty()) {
+            mn = glm::vec3(std::numeric_limits<float>::max());
+            mx = glm::vec3(std::numeric_limits<float>::lowest());
+            for (const auto& v : meshes[index].verts) {
+                mn = glm::min(mn, v.pos);
+                mx = glm::max(mx, v.pos);
+            }
+            valid = mx.x > mn.x && mx.y > mn.y && mx.z > mn.z;
+        }
+        if (valid)
+            nodeBounds[part.nodeIndex] = {mn, mx};
+    };
+    for (std::size_t i = 0; i < body->physicalBody.parts.size(); ++i)
+        addBounds(body->physicalBody.parts[i], body->physicalBody.partMeshes, i);
+    for (std::size_t i = 0; i < body->physicalBody.extraParts.size(); ++i)
+        addBounds(body->physicalBody.extraParts[i], body->physicalBody.extraPartMeshes, i);
+
+    const int nodeCount = static_cast<int>(body->nodes.size());
+    std::unordered_map<int, int> depthByNode;
+    std::function<int(int, int)> nodeDepth = [&](int node, int guard) -> int {
+        if (node < 0 || node >= nodeCount || guard > 128) return 0;
+        auto it = depthByNode.find(node);
+        if (it != depthByNode.end()) return it->second;
+        const int parent = body->nodes[node].parent;
+        const int d = parent >= 0 ? nodeDepth(parent, guard + 1) + 1 : 0;
+        depthByNode[node] = d;
+        return d;
+    };
+    std::unordered_map<std::string, int> baseTotals;
+    struct RawNode {
+        int nodeIndex = -1;
+        std::string sourceName;
+        std::string baseName;
+    };
+    std::vector<RawNode> rawNodes;
+    for (const auto& entry : nodeBounds) {
+        const int i = entry.first;
+        if (i < 0 || i >= nodeCount) continue;
+        std::string source = body->nodes[i].name;
+        std::string base = playerBodyPartBaseName(source);
+        if (base.empty()) base = "part_" + std::to_string(i);
+        rawNodes.push_back({i, source, base});
+        ++baseTotals[base];
+    }
+    std::sort(rawNodes.begin(), rawNodes.end(),
+              [](const RawNode& a, const RawNode& b) { return a.nodeIndex < b.nodeIndex; });
+    std::unordered_map<std::string, int> baseSeen;
+    std::vector<CatalogPart> catalog;
+    for (const RawNode& raw : rawNodes) {
+        const int occurrence = ++baseSeen[raw.baseName];
+        std::string display = raw.baseName;
+        if (baseTotals[raw.baseName] > 1)
+            display = raw.baseName + "_" + std::to_string(occurrence);
+        CatalogPart part;
+        part.nodeIndex = raw.nodeIndex;
+        part.sourceName = raw.sourceName;
+        part.baseName = raw.baseName;
+        part.displayName = display;
+        part.role = isCanonicalLimbRole(raw.baseName) && occurrence == 1
+            ? raw.baseName : std::string();
+        part.depth = nodeDepth(raw.nodeIndex, 0);
+        part.restWorld = actorNodeRestWorld(*body, raw.nodeIndex);
+        const auto bounds = nodeBounds[raw.nodeIndex];
+        part.boundsMin = bounds.first;
+        part.boundsMax = bounds.second;
+        part.centerLocal = (part.boundsMin + part.boundsMax) * 0.5f;
+        std::string path = raw.baseName;
+        int cursor = body->nodes[raw.nodeIndex].parent;
+        int guard = 0;
+        while (cursor >= 0 && cursor < nodeCount && guard++ < 64) {
+            const std::string pname = playerBodyPartBaseName(body->nodes[cursor].name);
+            path = (pname.empty() ? body->nodes[cursor].name : pname) + "/" + path;
+            cursor = body->nodes[cursor].parent;
+        }
+        part.nodePath = path;
+        catalog.push_back(std::move(part));
+    }
+    std::unordered_map<int, int> nodeToCatalog;
+    for (int i = 0; i < static_cast<int>(catalog.size()); ++i)
+        nodeToCatalog[catalog[i].nodeIndex] = i;
+    for (CatalogPart& part : catalog) {
+        int cursor = body->nodes[part.nodeIndex].parent;
+        int guard = 0;
+        while (cursor >= 0 && cursor < nodeCount && guard++ < 64) {
+            if (nodeToCatalog.count(cursor)) {
+                part.parentNode = cursor;
+                break;
+            }
+            cursor = body->nodes[cursor].parent;
+        }
+    }
+    std::sort(catalog.begin(), catalog.end(),
+              [](const CatalogPart& a, const CatalogPart& b) {
+                  if (a.depth != b.depth) return a.depth < b.depth;
+                  return a.nodeIndex < b.nodeIndex;
+              });
+
+    // Existing bound source nodes are left alone (idempotent binding).
+    std::unordered_map<int, std::string> existingBoundByNode;
+    std::unordered_set<int> alreadyBound;
+    for (const MapAttachment& attachment : registry.attachments()) {
+        if (!actorPartType(attachment.type)) continue;
+        nlohmann::json doc = attachment.value.empty() ? nlohmann::json::object()
+            : nlohmann::json::parse(attachment.value, nullptr, false);
+        if (!doc.is_object()) continue;
+        if (!doc.contains("source_node_index") ||
+            !doc["source_node_index"].is_number_integer())
+            continue;
+        std::string parentKind = attachment.parentKind;
+        std::string parentId = attachment.parentId;
+        bool belongs = false;
+        int guard = 0;
+        while (parentKind == "attachment" && guard++ < 64) {
+            const MapAttachment* parent = nullptr;
+            for (const MapAttachment& candidate : registry.attachments())
+                if (candidate.id == parentId) { parent = &candidate; break; }
+            if (!parent) break;
+            parentKind = parent->parentKind;
+            parentId = parent->parentId;
+        }
+        if (parentKind == "authored_actor" && parentId == targetActorId)
+            belongs = true;
+        if (belongs) {
+            const int nodeIndex = doc["source_node_index"].get<int>();
+            alreadyBound.insert(nodeIndex);
+            existingBoundByNode.emplace(nodeIndex, attachment.id);
+        }
+    }
+    // Reused legacy ActorLimb IDs by role/base name (only unbound records),
+    // including legacy placeholders nested under ActorObject/part parents.
+    auto attachmentDescendsFromTarget = [&](const MapAttachment& attachment) {
+        std::string parentKind = attachment.parentKind;
+        std::string parentId = attachment.parentId;
+        int guard = 0;
+        while (guard++ < 64) {
+            if (parentKind == "authored_actor")
+                return parentId == targetActorId;
+            if (parentKind != "attachment") return false;
+            const MapAttachment* parent = nullptr;
+            for (const MapAttachment& candidate : registry.attachments())
+                if (candidate.id == parentId) { parent = &candidate; break; }
+            if (!parent) return false;
+            parentKind = parent->parentKind;
+            parentId = parent->parentId;
+        }
+        return false;
+    };
+    std::unordered_map<std::string, std::string> legacyIds;
+    for (const MapAttachment& attachment : registry.attachments()) {
+        if (attachment.type != "ActorLimb" ||
+            actorPartIsBound(attachment)) continue;
+        if (!attachmentDescendsFromTarget(attachment)) continue;
+        nlohmann::json doc = attachment.value.empty() ? nlohmann::json::object()
+            : nlohmann::json::parse(attachment.value, nullptr, false);
+        if (!doc.is_object()) continue;
+        const std::string role = doc.value("role", attachment.name);
+        if (role.empty()) continue;
+        if (legacyIds.find(role) == legacyIds.end())
+            legacyIds[role] = attachment.id;
+    }
+
+    std::string actorObjectId;
+    for (const MapAttachment& child : registry.attachments())
+        if (child.parentKind == "authored_actor" && child.parentId == targetActorId &&
+            child.type == "ActorObject") { actorObjectId = child.id; break; }
+
+    bool anyChanges = false;
+    bool undoPushed = false;
+    auto ensureBindUndo = [&]() {
+        if (!undoPushed) {
+            pushUndo("bind actor parts");
+            undoPushed = true;
+        }
+    };
+    if (actorObjectId.empty()) {
+        ensureBindUndo();
+        MapAttachment child;
+        child.id = uniqueActorChildId(registry, targetActorId, "ActorObject");
+        child.name = "ActorObject";
+        child.type = "ActorObject";
+        child.parentKind = "authored_actor";
+        child.parentId = targetActorId;
+        child.value = nlohmann::json{{"health", {{"maxhp", nullptr}, {"starting_hp", nullptr},
+            {"heal_delay_ticks", 0}, {"heal_amount", 0}, {"heal_interval_ticks", 0}}}}.dump();
+        registry.attachmentsMutable().push_back(std::move(child));
+        actorObjectId = registry.attachments().back().id;
+        anyChanges = true;
+    }
+    int boundCount = 0;
+    int legacyUpgraded = 0;
+    std::unordered_map<int, std::string> nodePartIds = existingBoundByNode;
+    nlohmann::json boundNames = nlohmann::json::array();
+    for (const CatalogPart& part : catalog) {
+        if (alreadyBound.count(part.nodeIndex)) {
+            continue;
+        }
+        const int parentNode = part.parentNode;
+        const std::string parentPartId = parentNode >= 0 &&
+            nodePartIds.count(parentNode) ? nodePartIds[parentNode] : std::string();
+        const std::string parentKind = parentPartId.empty() ? "authored_actor" : "attachment";
+        const std::string parentId = parentPartId.empty() ? targetActorId : parentPartId;
+        const glm::mat4 parentWorld = parentNode >= 0
+            ? actorNodeRestWorld(*body, parentNode) : glm::mat4(1.0f);
+        const glm::mat4 rel = glm::inverse(parentWorld) * part.restWorld;
+        const glm::vec3 pivotRel = glm::vec3(rel * glm::vec4(part.centerLocal, 1.0f));
+        glm::vec3 restPos, restRot, restScale;
+        actorPartDecomposeMatrix(rel, restPos, restRot, restScale);
+        restPos = pivotRel;
+
+        nlohmann::json oldDoc = nlohmann::json::object();
+        std::string reuseId;
+        auto legacyIt = legacyIds.find(part.role.empty() ? part.displayName : part.role);
+        if (legacyIt == legacyIds.end())
+            legacyIt = legacyIds.find(part.displayName);
+        if (legacyIt != legacyIds.end()) reuseId = legacyIt->second;
+        if (!reuseId.empty()) {
+            for (const MapAttachment& attachment : registry.attachments())
+                if (attachment.id == reuseId) {
+                    oldDoc = attachment.value.empty() ? nlohmann::json::object()
+                        : nlohmann::json::parse(attachment.value, nullptr, false);
+                    break;
+                }
+            if (!oldDoc.is_object()) oldDoc = nlohmann::json::object();
+        }
+        nlohmann::json doc = oldDoc.is_object() ? oldDoc : nlohmann::json::object();
+        doc["part_name"] = part.displayName;
+        if (!part.role.empty()) doc["role"] = part.role;
+        else doc.erase("role");
+        doc["visible"] = actorPartXmlBool(oldDoc, "visible", true);
+        doc["material"] = oldDoc.value("material", std::string());
+        doc["source_node"] = part.sourceName;
+        doc["source_node_index"] = part.nodeIndex;
+        doc["source_node_path"] = part.nodePath;
+        doc["source_parent_node"] = part.parentNode;
+        doc["source_direct_parent"] = body->nodes[part.nodeIndex].parent;
+        doc["source_avatar"] = body->avatarName();
+        doc["source_model"] = body->renderModelKey();
+        doc["pivot_local"] = {part.centerLocal.x, part.centerLocal.y, part.centerLocal.z};
+        doc["rest_position"] = {restPos.x, restPos.y, restPos.z};
+        doc["rest_rotation"] = {restRot.x, restRot.y, restRot.z};
+        doc["rest_scale"] = {restScale.x, restScale.y, restScale.z};
+        doc["runtime_transform"] = {{"position", true}, {"rotation", true},
+                                    {"scale", false}, {"collision", false},
+                                    {"skinning", false}};
+        if (reuseId.empty()) {
+            ensureBindUndo();
+            MapAttachment attachment;
+            attachment.id = uniqueActorChildId(registry, targetActorId,
+                [&]() {
+                    std::string slug;
+                    for (char c : part.displayName)
+                        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
+                            slug.push_back(c);
+                    return slug.empty() ? std::string("part") : slug;
+                }());
+            attachment.name = part.displayName;
+            attachment.type = "ActorPart";
+            attachment.parentKind = parentKind;
+            attachment.parentId = parentId;
+            attachment.localPosition = restPos;
+            attachment.localRotation = restRot;
+            attachment.localScale = restScale;
+            attachment.value = doc.dump();
+            registry.attachmentsMutable().push_back(std::move(attachment));
+            nodePartIds[part.nodeIndex] = registry.attachments().back().id;
+            anyChanges = true;
+        } else {
+            ensureBindUndo();
+            for (MapAttachment& attachment : registry.attachmentsMutable()) {
+                if (attachment.id != reuseId) continue;
+                attachment.name = part.displayName;
+                attachment.type = "ActorPart";
+                attachment.parentKind = parentKind;
+                attachment.parentId = parentId;
+                attachment.localPosition = restPos;
+                attachment.localRotation = restRot;
+                attachment.localScale = restScale;
+                attachment.value = doc.dump();
+                nodePartIds[part.nodeIndex] = attachment.id;
+                break;
+            }
+            ++legacyUpgraded;
+            anyChanges = true;
+        }
+        ++boundCount;
+        boundNames.push_back({{"part_id", nodePartIds[part.nodeIndex]},
+                              {"name", part.displayName},
+                              {"role", part.role},
+                              {"node_index", part.nodeIndex},
+                              {"node_path", part.nodePath},
+                              {"parent_node", part.parentNode},
+                              {"nested", part.parentNode >= 0},
+                              {"legacy_id_reused", !reuseId.empty()}});
+    }
+    // Mark leftover legacy placeholders that have no matching GLB geometry.
+    for (const MapAttachment& check : registry.attachments()) {
+        if (check.type != "ActorLimb" || actorPartIsBound(check)) continue;
+        if (!attachmentDescendsFromTarget(check))
+            continue;
+        for (MapAttachment& attachment : registry.attachmentsMutable()) {
+            if (attachment.id != check.id) continue;
+            nlohmann::json doc = attachment.value.empty() ? nlohmann::json::object()
+                : nlohmann::json::parse(attachment.value, nullptr, false);
+            if (!doc.is_object()) doc = nlohmann::json::object();
+            doc["legacy_unbound"] = true;
+            doc["unavailable_reason"] = "no_matching_glb_geometry";
+            ensureBindUndo();
+            attachment.value = doc.dump();
+            anyChanges = true;
+            break;
+        }
+    }
+    if (anyChanges) {
+        registry.markChanged();
+        int duplicateNameParts = 0;
+        int nestedParts = 0;
+        int maxPartDepth = 0;
+        int sharedOriginParts = 0;
+        for (std::size_t i = 0; i < catalog.size(); ++i) {
+            const CatalogPart& part = catalog[i];
+            if (baseTotals[part.baseName] > 1) ++duplicateNameParts;
+            if (part.parentNode >= 0) ++nestedParts;
+            maxPartDepth = std::max(maxPartDepth, part.depth);
+            for (std::size_t j = 0; j < i; ++j) {
+                const CatalogPart& other = catalog[j];
+                if (part.parentNode != other.parentNode) continue;
+                if (glm::all(glm::equal(part.boundsMin, other.boundsMin)) &&
+                    glm::all(glm::equal(part.boundsMax, other.boundsMax)) &&
+                    glm::all(glm::equal(part.restWorld[3], other.restWorld[3])))
+                    ++sharedOriginParts;
+            }
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.parts.bound", targetActorId,
+            "actual GLB geometry bound to named actor parts", 0,
+            nlohmann::json{{"map", mapId()}, {"actor_id", targetActorId},
+                           {"avatar", body->avatarName()},
+                           {"model_key", body->renderModelKey()},
+                           {"catalog_nodes", catalog.size()},
+                           {"new_or_upgraded", boundCount},
+                           {"already_bound", alreadyBound.size()},
+                           {"legacy_upgrades", legacyUpgraded},
+                           {"legacy_id_reused", legacyUpgraded > 0},
+                           {"nested_parts", nestedParts},
+                           {"max_part_depth", maxPartDepth},
+                           {"duplicate_name_parts", duplicateNameParts},
+                           {"shared_origin_parts", sharedOriginParts},
+                           {"parts", boundNames},
+                           {"auto_bind", autoBind},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        if (!autoBind)
+            notify("bound " + std::to_string(boundCount) + " actor parts");
+    } else if (!autoBind) {
+        notify("actor parts already bound");
+    }
+    return boundCount;
+}
+
+std::string MapEditor::spawnActorModel(const std::string& avatar,
+                                       const std::string& presetId)
 {
     MapConfigRegistry& registry = MapConfigRegistry::instance();
     std::string resolvedPreset = presetId;
-    if (resolvedPreset.empty()) {
+    if (!resolvedPreset.empty()) {
+        const NpcPreset* found = nullptr;
+        for (const NpcPreset& preset : registry.npcPresets()) {
+            if (preset.id == resolvedPreset) { found = &preset; break; }
+        }
+        if (!found) {
+            notify("npc preset not found: " + resolvedPreset);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map-editor.actor.field.rejected", resolvedPreset,
+                "actor spawn rejected unknown preset", 0,
+                {{"field", "preset"}, {"value", resolvedPreset},
+                 {"reason", "preset_not_found"},
+                 {"revision", registry.revision()}},
+                __FILE__, __LINE__, __FUNCTION__);
+            return {};
+        }
+    } else {
         for (const NpcPreset& preset : registry.npcPresets()) {
             if (!preset.enabled) continue;
             resolvedPreset = preset.id;
             break;
         }
     }
+    if (!avatar.empty()) {
+        const std::vector<std::string> avatars =
+            AvatarSystem::instance().listAvatars();
+        if (std::find(avatars.begin(), avatars.end(), avatar) == avatars.end()) {
+            notify("avatar not found: " + avatar);
+            return {};
+        }
+    }
     pushUndo("add actor");
     const glm::vec3 position = THE_CAMERA.pos + THE_CAMERA.front * 8.0f;
-    const std::string created = registry.createAuthoredActor(
-        resolvedPreset, position, 0.0f);
+    const std::string created =
+        registry.createAuthoredActor(resolvedPreset, position, 0.0f);
     if (created.empty()) {
         notify("add actor failed");
         return {};
     }
+    if (!avatar.empty())
+        registry.findAuthoredActorMutable(created)->avatar = avatar;
+    // Author parts are never pre-created from the six humanoid role names.
+    // Only the shared actor object is created here; real ActorPart records are
+    // bound from the avatar GLB's mesh nodes when the model is loaded.
+    std::string actorObjectId;
+    {
+        MapAttachment child;
+        child.id = uniqueActorChildId(registry, created, "ActorObject");
+        actorObjectId = child.id;
+        child.name = "ActorObject";
+        child.type = "ActorObject";
+        child.parentKind = "authored_actor";
+        child.parentId = created;
+        child.value = nlohmann::json{{"health", {{"maxhp", nullptr}, {"starting_hp", nullptr},
+            {"heal_delay_ticks", 0}, {"heal_amount", 0}, {"heal_interval_ticks", 0}}}}.dump();
+        registry.attachmentsMutable().push_back(std::move(child));
+    }
+    const int limbCount = 0;
+    const auto makeId = [&](const std::string& suffix) {
+        return uniqueActorChildId(registry, created, suffix);
+    };
+    std::string defaultWeapon;
+    for (const NpcPreset& preset : registry.npcPresets()) {
+        if (preset.id != resolvedPreset || preset.roleId.empty()) continue;
+        if (const MatchRoleDefinition* role =
+                MatchRoleRegistry::instance().get(preset.roleId)) {
+            defaultWeapon = role->startingWeapon;
+        }
+        break;
+    }
+    if (defaultWeapon.empty() ||
+        !WeaponRegistry::instance().get(defaultWeapon))
+        defaultWeapon = WeaponRegistry::instance().get("revolver")
+            ? "revolver" : std::string();
+    int inventoryCount = 0;
+    if (!defaultWeapon.empty()) {
+        MapAttachment entry;
+        entry.id = makeId("inventory_1");
+        entry.name = defaultWeapon;
+        entry.type = "InventoryEntry";
+        entry.parentKind = "attachment";
+        entry.parentId = actorObjectId;
+        int slot = 0;
+        if (const WeaponDefinition* def =
+                WeaponRegistry::instance().get(defaultWeapon))
+            slot = def->slot;
+        entry.value = nlohmann::json{{"weapon_id", defaultWeapon},
+                                     {"count", 1}, {"slot", slot}}.dump();
+        registry.attachmentsMutable().push_back(std::move(entry));
+        inventoryCount = 1;
+    }
     registry.markChanged();
     selectOnly({EditorObjectKind::AuthoredActor, created});
-    notify("added authored actor " + created +
-           (resolvedPreset.empty() ? std::string() : " preset=" + resolvedPreset));
+    notify("spawned actor " + created +
+           (resolvedPreset.empty() ? "" : " preset=" + resolvedPreset) +
+           (avatar.empty() ? "" : " avatar=" + avatar));
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map-editor.actor.authored.added", created,
-        "authored actor placement created in the project map", 0,
+        "authored actor model placed in front of editor camera", 0,
         nlohmann::json{{"map", mapId()}, {"actor_id", created},
-                       {"preset_id", resolvedPreset},
+                       {"preset_id", resolvedPreset}, {"avatar", avatar},
+                       {"limb_count", limbCount},
+                       {"actor_object_id", actorObjectId},
+                       {"inventory_count", inventoryCount},
                        {"position", {position.x, position.y, position.z}},
                        {"revision", registry.revision()}},
         __FILE__, __LINE__, __FUNCTION__);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.model.spawned", created,
+        "authored actor model hierarchy created", 0,
+        nlohmann::json{{"map", mapId()}, {"actor_id", created},
+                       {"preset_id", resolvedPreset}, {"avatar", avatar},
+                       {"limb_count", limbCount},
+                       {"actor_object_id", actorObjectId},
+                       {"inventory_count", inventoryCount},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
     return created;
+}
+
+std::string MapEditor::addAuthoredActor(const std::string& presetId)
+{
+    return spawnActorModel({}, presetId);
+}
+
+bool MapEditor::isActorModelSelection() const
+{
+    if (mSelection.size() != 1) return false;
+    const EditorObjectRef& ref = mSelection.front();
+    if (ref.kind != EditorObjectKind::Attachment) return false;
+    for (const MapAttachment& attachment :
+         MapConfigRegistry::instance().attachments())
+        if (attachment.id == ref.id) return actorModelType(attachment.type);
+    return false;
+}
+
+bool MapEditor::setSelectedActorChildField(const std::string& field,
+                                           const std::string& value)
+{
+    if (mSelection.empty() ||
+        mSelection.front().kind != EditorObjectKind::Attachment) {
+        notify("select an actor child object first");
+        return false;
+    }
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    MapAttachment* attachment = nullptr;
+    for (MapAttachment& candidate : registry.attachmentsMutable())
+        if (candidate.id == mSelection.front().id) { attachment = &candidate; break; }
+    if (!attachment || !actorModelType(attachment->type)) return false;
+    auto reject = [&](const std::string& reason) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-editor.actor.field.rejected", attachment->id,
+            "actor model field rejected without mutation", 0,
+            nlohmann::json{{"map", mapId()}, {"object_id", attachment->id},
+                           {"object_type", attachment->type},
+                           {"field", field}, {"value", value},
+                           {"reason", reason},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify("actor field rejected: " + reason);
+        return false;
+    };
+    if (attachment->type == "ActorPart" || attachment->type == "ActorLimb" ||
+        attachment->type == "WeaponPart" || attachment->type == "WeaponModel" ||
+        attachment->type == "InventoryEntry") {
+        // Handled through JSON value mutation below.
+    }
+    nlohmann::json doc = attachment->value.empty()
+        ? nlohmann::json::object()
+        : nlohmann::json::parse(attachment->value, nullptr, false);
+    if (doc.is_discarded() || !doc.is_object())
+        doc = nlohmann::json::object();
+    std::string beforeValue = attachment->value;
+    glm::vec3 pendingPosDelta(0.0f);
+    if (attachment->type == "ActorPart" || attachment->type == "ActorLimb") {
+        if (field == "role") {
+            if (!isCanonicalLimbRole(value)) return reject("invalid_limb_role");
+            for (const MapAttachment& sibling : registry.attachments()) {
+                if (sibling.id == attachment->id || !actorPartType(sibling.type)) continue;
+                if (sibling.parentKind != attachment->parentKind ||
+                    sibling.parentId != attachment->parentId) continue;
+                nlohmann::json sd = nlohmann::json::parse(sibling.value, nullptr, false);
+                if (!sd.is_discarded() && sd.is_object() &&
+                    sd.value("role", std::string()) == value)
+                    return reject("duplicate_limb_role");
+            }
+            doc["role"] = value;
+        } else if (field == "name") {
+            if (value.empty() || value.size() > 64 ||
+                value.find_first_of(" \t\r\n") != std::string::npos)
+                return reject("invalid_part_name");
+            for (const MapAttachment& sibling : registry.attachments()) {
+                if (sibling.id == attachment->id || !actorPartType(sibling.type)) continue;
+                if (sibling.parentKind != attachment->parentKind ||
+                    sibling.parentId != attachment->parentId) continue;
+                if (sibling.name == value) return reject("duplicate_part_name");
+            }
+            doc["part_name"] = value;
+        } else if (field == "material") {
+            if (!materialNameExists(value)) return reject("unknown_material");
+            doc["material"] = value;
+        } else if (field == "visible") {
+            const bool visible = value == "1" || value == "true" ||
+                value == "on" || value == "visible";
+            const bool off = value == "0" || value == "false" ||
+                value == "off" || value == "hidden" || value.empty();
+            if (!visible && !off) return reject("invalid_visible");
+            doc["visible"] = visible;
+        } else if (field == "pivot_x" || field == "pivot_y" || field == "pivot_z") {
+            float parsed = 0.0f;
+            try { parsed = std::stof(value); } catch (...) {
+                return reject("invalid_pivot");
+            }
+            if (!std::isfinite(parsed)) return reject("invalid_pivot");
+            glm::vec3 pivot(0.0f);
+            if (doc.contains("pivot_local") && doc["pivot_local"].is_array() &&
+                doc["pivot_local"].size() >= 3)
+                pivot = glm::vec3(doc["pivot_local"][0].get<float>(),
+                                  doc["pivot_local"][1].get<float>(),
+                                  doc["pivot_local"][2].get<float>());
+            const int axis = field == "pivot_x" ? 0 : (field == "pivot_y" ? 1 : 2);
+            const glm::vec3 oldPivot = pivot;
+            pivot[axis] = parsed;
+            // Moving the pivot in mesh-local space shifts the authored pivot
+            // position by the same vector in parent space so geometry stays put.
+            const glm::mat4 rot = actorPartComposeMatrix(glm::vec3(0.0f),
+                attachment->localRotation, attachment->localScale);
+            pendingPosDelta = glm::vec3(rot * glm::vec4(pivot - oldPivot, 0.0f));
+            doc["pivot_local"] = {pivot.x, pivot.y, pivot.z};
+        } else {
+            return reject("unknown_field");
+        }
+    } else if (attachment->type == "ActorObject") {
+        if (field == "maxhp" || field == "starting_hp") {
+            if (value.empty() || value == "inherit" || value == "null") {
+                doc["health"][field] = nullptr;
+            } else {
+                int parsed = 0;
+                if (!parseStrictInt(value, parsed) || parsed < 1)
+                    return reject("invalid_" + field);
+                doc["health"][field] = parsed;
+            }
+        } else if (field == "heal_delay_ticks" || field == "heal_amount" ||
+                   field == "heal_interval_ticks") {
+            int parsed = 0;
+            if (!parseStrictInt(value, parsed) || parsed < 0)
+                return reject("invalid_" + field);
+            doc["health"][field] = parsed;
+        } else {
+            return reject("unknown_field");
+        }
+        MapAttachment tentative = *attachment;
+        tentative.value = doc.dump();
+        AuthoredActorHealthConfig cfg;
+        std::string error;
+        if (!parseAuthoredActorHealthConfig(tentative, cfg, error))
+            return reject(error);
+        const AuthoredActor* actor =
+            registry.findAuthoredActor(attachment->parentId);
+        if (!actor) return reject("actor_not_found");
+        std::string roleId;
+        for (const NpcPreset& preset : registry.npcPresets())
+            if (preset.id == actor->presetId) { roleId = preset.roleId; break; }
+        std::vector<MapAttachment> temp = registry.attachments();
+        for (MapAttachment& entry : temp)
+            if (entry.id == attachment->id) entry.value = tentative.value;
+        int maxHp = 0, startHp = 0;
+        if (!resolveAuthoredActorSpawnHealth(*actor, roleId, temp,
+                                             maxHp, startHp, error))
+            return reject(error);
+    } else if (attachment->type == "InventoryEntry") {
+        if (field == "weapon_id") {
+            if (!WeaponRegistry::instance().get(value))
+                return reject("unknown_weapon_id");
+            doc["weapon_id"] = value;
+        } else if (field == "count" || field == "slot") {
+            int parsed = 0;
+            if (!parseStrictInt(value, parsed))
+                return reject("invalid_" + field);
+            doc[field] = parsed;
+        } else {
+            return reject("unknown_field");
+        }
+        MapAttachment tentative = *attachment;
+        tentative.value = doc.dump();
+        AuthoredActorInventoryEntry entry;
+        std::string error;
+        if (!parseAuthoredActorInventoryEntry(tentative, entry, error))
+            return reject(error);
+        if (!WeaponRegistry::instance().get(entry.weaponId))
+            return reject("unknown_weapon_id");
+    } else if (attachment->type == "WeaponModel") {
+        if (field == "weapon_id") {
+            if (!WeaponRegistry::instance().get(value))
+                return reject("unknown_weapon_id");
+            doc["weapon_id"] = value;
+        } else if (field == "model_path") {
+            if (!value.empty()) {
+                std::error_code ec;
+                if (!std::filesystem::is_regular_file(value, ec))
+                    return reject("model_path_not_found");
+            }
+            doc["model_path"] = value;
+        } else {
+            return reject("unknown_field");
+        }
+    } else if (attachment->type == "WeaponPart") {
+        if (field != "role") return reject("unknown_field");
+        if (!isWeaponPartRole(value)) return reject("invalid_weapon_part_role");
+        for (const MapAttachment& sibling : registry.attachments()) {
+            if (sibling.id == attachment->id ||
+                sibling.type != "WeaponPart") continue;
+            if (sibling.parentKind != attachment->parentKind ||
+                sibling.parentId != attachment->parentId) continue;
+            nlohmann::json sd = nlohmann::json::parse(sibling.value, nullptr, false);
+            if (!sd.is_discarded() && sd.is_object() &&
+                sd.value("role", std::string()) == value)
+                return reject("duplicate_weapon_part_role");
+        }
+        doc["role"] = value;
+    }
+    const std::string afterValue = doc.dump();
+    if (afterValue == beforeValue) return true;
+    pushUndo("edit actor " + field);
+    attachment->value = afterValue;
+    if (field == "name") attachment->name = value;
+    if (glm::any(glm::notEqual(pendingPosDelta, glm::vec3(0.0f))))
+        attachment->localPosition -= pendingPosDelta;
+    registry.markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.model.field.changed", attachment->id,
+        "actor model child field changed", 0,
+        nlohmann::json{{"map", mapId()}, {"object_id", attachment->id},
+                       {"object_type", attachment->type},
+                       {"field", field}, {"before", beforeValue},
+                       {"after", afterValue},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify(attachment->type + " " + field + " = " + value);
+    return true;
+}
+
+bool MapEditor::selectActorModelChild(const std::string& selector)
+{
+    if (selector.empty()) return false;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    std::string actorId;
+    if (!mSelection.empty() &&
+        mSelection.front().kind == EditorObjectKind::AuthoredActor) {
+        actorId = mSelection.front().id;
+    } else if (!mSelection.empty() &&
+               mSelection.front().kind == EditorObjectKind::Attachment) {
+        std::string cursorKind = "attachment";
+        std::string cursorId = mSelection.front().id;
+        int guard = 0;
+        while (guard++ < 64) {
+            const MapAttachment* current = nullptr;
+            for (const MapAttachment& attachment : registry.attachments())
+                if (attachment.id == cursorId) { current = &attachment; break; }
+            if (!current) break;
+            if (current->parentKind == "authored_actor") {
+                actorId = current->parentId;
+                break;
+            }
+            if (current->parentKind != "attachment") break;
+            cursorKind = "attachment";
+            cursorId = current->parentId;
+        }
+        (void)cursorKind;
+    } else if (mSelection.empty() && selector != "actor") {
+        // With no current selection, resolve the selector across authored
+        // actors so terminal/GUI actions can re-enter a hierarchy after a
+        // delete or project load.
+        for (const MapAttachment& attachment : registry.attachments()) {
+            nlohmann::json doc = attachment.value.empty()
+                ? nlohmann::json::object()
+                : nlohmann::json::parse(attachment.value, nullptr, false);
+            const std::string role = doc.is_object()
+                ? doc.value("role", std::string()) : std::string();
+            const std::string partName = doc.is_object()
+                ? doc.value("part_name", std::string()) : std::string();
+            if (selector != attachment.id && selector != attachment.type &&
+                selector != attachment.name && selector != role &&
+                selector != partName)
+                continue;
+            std::string parentKind = attachment.parentKind;
+            std::string parentId = attachment.parentId;
+            int guard = 0;
+            while (guard++ < 64) {
+                if (parentKind == "authored_actor") {
+                    actorId = parentId;
+                    break;
+                }
+                if (parentKind != "attachment") break;
+                const MapAttachment* parent = nullptr;
+                for (const MapAttachment& candidate : registry.attachments())
+                    if (candidate.id == parentId) { parent = &candidate; break; }
+                if (!parent) break;
+                parentKind = parent->parentKind;
+                parentId = parent->parentId;
+            }
+            if (!actorId.empty()) break;
+        }
+    }
+    if (actorId.empty() || !registry.findAuthoredActor(actorId)) return false;
+    if (selector == "actor") {
+        selectOnly({EditorObjectKind::AuthoredActor, actorId});
+        return true;
+    }
+    // Collect direct children and their descendants under the actor.
+    std::vector<const MapAttachment*> children;
+    for (const MapAttachment& attachment : registry.attachments()) {
+        if (attachment.parentKind == "authored_actor" &&
+            attachment.parentId == actorId)
+            children.push_back(&attachment);
+    }
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        const std::string childId = children[i]->id;
+        for (const MapAttachment& attachment : registry.attachments()) {
+            if (attachment.parentKind == "attachment" &&
+                attachment.parentId == childId &&
+                std::find(children.begin(), children.end(), &attachment) ==
+                    children.end())
+                children.push_back(&attachment);
+        }
+    }
+    for (const MapAttachment* child : children) {
+        nlohmann::json doc = child->value.empty()
+            ? nlohmann::json::object()
+            : nlohmann::json::parse(child->value, nullptr, false);
+        std::string role;
+        if (!doc.is_discarded() && doc.is_object())
+            role = doc.value("role", std::string());
+        if (selector == child->id || selector == child->type ||
+            selector == child->name ||
+            (!role.empty() && selector == role)) {
+            selectOnly({EditorObjectKind::Attachment, child->id});
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapEditor::probeActorPartPick(const std::string& actorId,
+                                   const std::string& partSelector)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const auto& attachments = registry.attachments();
+    auto actorIdForAttachment = [&](const std::string& attachmentId) {
+        std::string cursorId = attachmentId;
+        for (int guard = 0; guard < 64 && !cursorId.empty(); ++guard) {
+            const MapAttachment* current = nullptr;
+            for (const MapAttachment& candidate : attachments)
+                if (candidate.id == cursorId) { current = &candidate; break; }
+            if (!current) return std::string();
+            if (current->parentKind == "authored_actor") return current->parentId;
+            if (current->parentKind != "attachment") return std::string();
+            cursorId = current->parentId;
+        }
+        return std::string();
+    };
+    std::string targetActorId = actorId;
+    std::string selectedAttachmentId;
+    if (targetActorId.empty() && mSelection.size() == 1) {
+        const EditorObjectRef& ref = mSelection.front();
+        if (ref.kind == EditorObjectKind::AuthoredActor) {
+            targetActorId = ref.id;
+        } else if (ref.kind == EditorObjectKind::Attachment) {
+            selectedAttachmentId = ref.id;
+            targetActorId = actorIdForAttachment(selectedAttachmentId);
+        }
+    }
+    const auto emitProbe = [&](const std::string& targetId,
+                              const std::string& pickedKind,
+                              const std::string& pickedId,
+                              bool matched, float distance,
+                              const std::string& reason) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.pick.probe", targetActorId,
+            "viewport actor part pick identity probe", 0,
+            nlohmann::json{{"actor_id", targetActorId},
+                           {"expected_part_id", targetId},
+                           {"selector", partSelector},
+                           {"picked_kind", pickedKind},
+                           {"picked_id", pickedId},
+                           {"matched", matched},
+                           {"distance", distance},
+                           {"reason", reason},
+                           {"pick_bounds", sActorLimbPickBounds.size()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    };
+    if (targetActorId.empty() || !registry.findAuthoredActor(targetActorId)) {
+        emitProbe({}, {}, {}, false, 0.0f, "no_actor");
+        return false;
+    }
+    const MapAttachment* target = nullptr;
+    for (const MapAttachment& attachment : attachments) {
+        if (!actorPartType(attachment.type)) continue;
+        if (actorIdForAttachment(attachment.id) != targetActorId) continue;
+        if (!partSelector.empty()) {
+            nlohmann::json doc = attachment.value.empty()
+                ? nlohmann::json::object()
+                : nlohmann::json::parse(attachment.value, nullptr, false);
+            const std::string role = doc.is_object()
+                ? doc.value("role", std::string()) : std::string();
+            const std::string partName = doc.is_object()
+                ? doc.value("part_name", std::string()) : std::string();
+            if (partSelector != attachment.id &&
+                partSelector != attachment.name &&
+                partSelector != role && partSelector != partName)
+                continue;
+        } else if (!selectedAttachmentId.empty()) {
+            if (attachment.id != selectedAttachmentId) continue;
+        }
+        target = &attachment;
+        break;
+    }
+    if (!target) {
+        emitProbe({}, {}, {}, false, 0.0f, "part_not_found");
+        return false;
+    }
+    const ActorLimbPickBounds* bounds = nullptr;
+    for (const ActorLimbPickBounds& candidate : sActorLimbPickBounds) {
+        if (candidate.actorId != targetActorId ||
+            candidate.attachmentId != target->id) continue;
+        bounds = &candidate;
+        break;
+    }
+    if (!bounds) {
+        emitProbe(target->id, {}, {}, false, 0.0f, "no_pick_bounds");
+        return false;
+    }
+    const glm::vec3 center = glm::vec3(
+        bounds->world * glm::vec4((bounds->min + bounds->max) * 0.5f, 1.0f));
+    const glm::vec3 origin = THE_CAMERA.pos;
+    const glm::vec3 delta = center - origin;
+    const float length = glm::length(delta);
+    if (length <= 1e-5f) {
+        emitProbe(target->id, {}, {}, false, 0.0f, "degenerate_ray");
+        return false;
+    }
+    EditorObjectRef hit;
+    float distance = 0.0f;
+    const bool hitOk = pickAtRay(origin, delta / length, hit, distance);
+    const bool matched = hitOk && hit.kind == EditorObjectKind::Attachment &&
+        hit.id == target->id;
+    if (matched) selectOnly(hit);
+    emitProbe(target->id, hitOk ? kindName(hit.kind) : std::string(),
+              hitOk ? hit.id : std::string(), matched, distance,
+              matched ? "matched" : (hitOk ? "different_identity" : "miss"));
+    return matched;
+}
+
+std::string MapEditor::addActorChildForSelected(const std::string& type)
+{
+    if (mSelection.empty()) return {};
+    const EditorObjectRef parentRef = mSelection.front();
+    const std::string normalized = normalizeChildType(type);
+    if (parentRef.kind != EditorObjectKind::Attachment &&
+        !(parentRef.kind == EditorObjectKind::AuthoredActor &&
+          normalized == "WeaponModel"))
+        return {};
+    std::string error;
+    std::string parentType;
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    for (const MapAttachment& attachment : registry.attachments())
+        if (attachment.id == parentRef.id) { parentType = attachment.type; break; }
+    if (parentType.empty() && parentRef.kind == EditorObjectKind::AuthoredActor)
+        parentType = "AuthoredActor";
+    if (parentType.empty()) return {};
+    if (normalized == "InventoryEntry" && parentType == "ActorObject") {
+        std::string weaponId = WeaponRegistry::instance().get("revolver")
+            ? "revolver" : std::string();
+        if (weaponId.empty()) {
+            const auto ids = WeaponRegistry::instance().getAllIds();
+            if (!ids.empty()) weaponId = ids.front();
+        }
+        if (weaponId.empty()) {
+            notify("no weapon definitions available");
+            return {};
+        }
+        const WeaponDefinition* def = WeaponRegistry::instance().get(weaponId);
+        const std::string value = nlohmann::json{
+            {"weapon_id", weaponId}, {"count", 1},
+            {"slot", def ? def->slot : 0}}.dump();
+        const std::string created = createAuthoredChild(
+            "attachment", parentRef.id, "InventoryEntry", {}, glm::vec3(0.0f),
+            value, error);
+        if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
+        return created;
+    }
+    if (normalized == "WeaponModel") {
+        std::string weaponId = WeaponRegistry::instance().get("revolver")
+            ? "revolver" : std::string();
+        if (weaponId.empty()) {
+            const auto ids = WeaponRegistry::instance().getAllIds();
+            if (!ids.empty()) weaponId = ids.front();
+        }
+        if (weaponId.empty()) {
+            notify("no weapon definitions available");
+            return {};
+        }
+        const std::string value = nlohmann::json{
+            {"weapon_id", weaponId}, {"model_path", ""}}.dump();
+        const std::string created = createAuthoredChild(
+            "authored_actor", parentRef.id, "WeaponModel", {}, glm::vec3(0.0f),
+            value, error);
+        if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
+        return created;
+    }
+    if (normalized == "WeaponPart") {
+        std::string role;
+        for (const char* candidate : kWeaponPartRoles) {
+            bool exists = false;
+            for (const MapAttachment& attachment : registry.attachments()) {
+                if (attachment.type != "WeaponPart" ||
+                    attachment.parentId != parentRef.id) continue;
+                nlohmann::json doc = nlohmann::json::parse(
+                    attachment.value, nullptr, false);
+                if (!doc.is_discarded() && doc.is_object() &&
+                    doc.value("role", std::string()) == candidate) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) { role = candidate; break; }
+        }
+        if (role.empty()) {
+            notify("all weapon parts already exist");
+            return {};
+        }
+        const std::string value = nlohmann::json{{"role", role}}.dump();
+        const std::string created = createAuthoredChild(
+            "attachment", parentRef.id, "WeaponPart", {}, glm::vec3(0.0f),
+            value, error);
+        if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
+        return created;
+    }
+    if (parentType == "WeaponModel" || parentType == "ActorLimb" ||
+        parentType == "ActorPart" || parentType == "ActorObject" || parentType == "WeaponPart") {
+        std::string value;
+        if (normalized == "Script") {
+            value = "-- @bind world\n-- @capabilities log.info\n"
+                    "mimita.log.info(\"actor model child script started\")\n";
+        } else if (normalized == "CosmeticEffect") {
+            value = nlohmann::json{{"enabled", true}, {"x", 0.0}, {"y", 0.0},
+                                   {"z", 2.0}, {"radius", 10.0},
+                                   {"lifetime", 1.0},
+                                   {"preset", "spark_burst"}}.dump();
+        }
+        const std::string parentKind =
+            parentRef.kind == EditorObjectKind::AuthoredActor
+                ? "authored_actor" : "attachment";
+        const std::string created = createAuthoredChild(
+            parentKind, parentRef.id, normalized, {}, glm::vec3(0.0f),
+            value, error);
+        if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
+        return created;
+    }
+    return {};
 }
 
 bool MapEditor::setSelectedAuthoredActorField(const std::string& field,
@@ -14118,6 +15594,12 @@ static std::string normalizeChildType(const std::string& raw)
     if (lower == "boolvalue" || lower == "bool") return "BoolValue";
     if (lower == "intvalue" || lower == "int") return "IntValue";
     if (lower == "stringvalue" || lower == "string") return "StringValue";
+    if (lower == "actorlimb" || lower == "actor_limb" || lower == "limb") return "ActorLimb";
+    if (lower == "actorpart" || lower == "actor_part") return "ActorPart";
+    if (lower == "actorobject" || lower == "actor_object") return "ActorObject";
+    if (lower == "inventoryentry" || lower == "inventory_entry" || lower == "inventory") return "InventoryEntry";
+    if (lower == "weaponmodel" || lower == "weapon_model") return "WeaponModel";
+    if (lower == "weaponpart" || lower == "weapon_part") return "WeaponPart";
     return {};
 }
 
@@ -14173,7 +15655,8 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
             registry.findRope(candidate) || registry.findEntity(candidate) ||
             registry.findVehicle(candidate) || registry.findObjectGroup(candidate) ||
             registry.findPayloadRoutePoint(candidate) ||
-            registry.findSite(candidate))
+            registry.findSite(candidate) ||
+            registry.findAuthoredActor(candidate))
             return true;
         for (const MapAttachment& attachment : registry.attachments())
             if (attachment.id == candidate) return true;
@@ -14181,7 +15664,11 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
     };
     if (id.empty()) {
         const std::string prefix = normalizedType == "Attachment"
-            ? "attachment" : std::string("child");
+            ? "attachment"
+            : normalizedType == "ActorLimb" ? "limb"
+            : normalizedType == "InventoryEntry" ? "inventory"
+            : normalizedType == "WeaponPart" ? "weaponpart"
+            : std::string("child");
         id = registry.uniqueId(prefix);
         while (idExists(id)) id = registry.uniqueId(prefix);
     } else if (idExists(id)) {
@@ -14243,7 +15730,12 @@ bool MapEditor::reparentAuthoredChild(const std::string& id,
         cursorId = cursor->parentId;
         cursorKind = cursor->parentKind;
     }
-    bool parentExists = parentKind == "block" && registry.findBlock(parentId) != nullptr;
+    bool parentExists = (parentKind == "block" &&
+                         registry.findBlock(parentId) != nullptr) ||
+                        (parentKind == "authored_actor" &&
+                         registry.findAuthoredActor(parentId) != nullptr) ||
+                        (parentKind == "entity" &&
+                         registry.findEntity(parentId) != nullptr);
     if (!parentExists)
         for (const MapAttachment& attachment : registry.attachments())
             if (attachment.id == parentId) { parentExists = true; break; }
@@ -14254,6 +15746,9 @@ bool MapEditor::reparentAuthoredChild(const std::string& id,
     glm::vec3 parentWorld(0.0f);
     if (parentKind == "block") {
         if (const AuthoredBlock* parent = registry.findBlock(parentId))
+            parentWorld = parent->position;
+    } else if (parentKind == "authored_actor") {
+        if (const AuthoredActor* parent = registry.findAuthoredActor(parentId))
             parentWorld = parent->position;
     } else if (parentKind == "attachment") {
         for (const MapAttachment& candidate : registry.attachments())
@@ -14326,6 +15821,13 @@ bool MapEditor::setAuthoredChildTransform(const std::string& id,
     MapConfigRegistry& registry = MapConfigRegistry::instance();
     for (MapAttachment& attachment : registry.attachmentsMutable()) {
         if (attachment.id != id) continue;
+        if ((attachment.type == "ActorPart" ||
+             attachment.type == "ActorLimb" || attachment.type == "WeaponPart") &&
+            (localScale.x <= 0.0f || localScale.y <= 0.0f ||
+             localScale.z <= 0.0f)) {
+            error = "invalid_scale";
+            return false;
+        }
         pushUndo("transform " + id);
         attachment.localPosition = localPosition;
         attachment.localRotation = localRotation;
@@ -14369,6 +15871,19 @@ bool MapEditor::setRopeEndpoints(const std::string& id, const std::string& from,
     }
     if (!endpointExists(from) || !endpointExists(to)) {
         error = "rope_endpoint_not_found"; return false;
+    }
+    if (!attachmentRopeHasBlockEndpoint(registry, from) ||
+        !attachmentRopeHasBlockEndpoint(registry, to)) {
+        error = "rope_requires_block_endpoint";
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-editor.rope.rejected", id,
+            "rope endpoint is not attached to an authored block", 0,
+            nlohmann::json{{"map", mapId()}, {"rope_id", id},
+                           {"from", from}, {"to", to},
+                           {"reason", "rope_requires_block_endpoint"}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return false;
     }
     if (!std::isfinite(length) || length <= 0.0f || length > 100000.0f) {
         error = "invalid_rope_length"; return false;
@@ -15646,6 +17161,7 @@ bool MapEditor::routeStartToCartOrigin()
 }
 void MapEditor::renderWorld(Camera& camera)
 {
+    sActorLimbPickBounds.clear();
     if (!mActive) return;
     EntityVisibility::setActiveDrawCategory(EntityVisibility::Category::MapObjects);
 
@@ -15655,7 +17171,15 @@ void MapEditor::renderWorld(Camera& camera)
     // through the shared actor render path so the authored pose is visible.
     if (mAnimationOpen && mAnimationTargetPreview) {
         MenuAvatarPreview& preview = MenuAvatarPreview::instance();
-        preview.update(1.0f / 60.0f, camera.front);
+        const AuthoredActor* placed = sRigPicker.targetActor.empty() ? nullptr :
+            MapConfigRegistry::instance().findAuthoredActor(sRigPicker.targetActor);
+        glm::vec3 facing = camera.front;
+        if (placed) {
+            const float yaw = glm::radians(placed->yaw);
+            facing = glm::vec3(std::cos(yaw), std::sin(yaw), 0.0f);
+            if (Player* body = avatarEditorPreviewPlayer()) body->yaw = placed->yaw;
+        }
+        preview.update(1.0f / 60.0f, facing);
         if (Player* actor = avatarEditorPreviewPlayer()) {
             const AuthoredActor* placed = sRigPicker.targetActor.empty() ? nullptr :
                 MapConfigRegistry::instance().findAuthoredActor(sRigPicker.targetActor);
@@ -15728,18 +17252,12 @@ void MapEditor::renderWorld(Camera& camera)
         }
     }
 
-    // R-MAP-EDITOR-AUTHORED-ACTOR-01: selected authored actor preview body.
-    // Reuse the shared preview player and per-avatar AvatarSystem path so the
-    // editor shows the actor's resolved body/avatar/cosmetics without creating
-    // a runtime NPC or writing transient state into map.json. The animation
-    // preview owns the same preview player while targeting the avatar preview.
-    if (!(mAnimationOpen && mAnimationTargetPreview) &&
-        mSelection.size() == 1 &&
-        mSelection.front().kind == EditorObjectKind::AuthoredActor) {
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: preview placed actors independently of selection.
+    if (!(mAnimationOpen && mAnimationTargetPreview)) {
         MapConfigRegistry& registry = MapConfigRegistry::instance();
-        const AuthoredActor* actor =
-            registry.findAuthoredActor(mSelection.front().id);
-        if (actor && actor->enabled) {
+        for (const AuthoredActor& placed : registry.authoredActors()) {
+          const AuthoredActor* actor = &placed;
+          if (actor->enabled) {
             const NpcPreset* preset = nullptr;
             if (!actor->presetId.empty()) {
                 for (const NpcPreset& candidate : registry.npcPresets()) {
@@ -15751,19 +17269,18 @@ void MapEditor::renderWorld(Camera& camera)
             std::string avatar = actor->avatar;
             if (avatar.empty() && preset) avatar = preset->appearance;
             if (avatar.empty()) avatar = AvatarSystem::instance().currentName();
+            // R-MAP-EDITOR-AUTHORED-ACTOR-01: the authored pose owns facing.
+            const float yawRadians = glm::radians(actor->yaw);
+            const glm::vec3 facing(std::cos(yawRadians), std::sin(yawRadians), 0.0f);
+            if (Player* previewBody = avatarEditorPreviewPlayer())
+                previewBody->yaw = actor->yaw;
             MenuAvatarPreview& preview = MenuAvatarPreview::instance();
-            preview.update(1.0f / 60.0f, camera.front);
+            preview.update(1.0f / 60.0f, facing);
             if (Player* body = avatarEditorPreviewPlayer()) {
-                static std::string sPreviewActor;
-                static std::string sPreviewAvatar;
-                static double sPreviewNextAttempt = 0.0;
-                static bool sPreviewLastFailed = false;
-                if (sPreviewActor != actor->id || sPreviewAvatar != avatar) {
-                    sPreviewActor = actor->id;
-                    sPreviewAvatar = avatar;
-                    sPreviewNextAttempt = 0.0;
-                    sPreviewLastFailed = false;
-                }
+                static std::unordered_map<std::string, double> nextAttempt;
+                static std::unordered_map<std::string, bool> lastFailed;
+                double& sPreviewNextAttempt = nextAttempt[avatar];
+                bool& sPreviewLastFailed = lastFailed[avatar];
                 bool avatarReady = !avatar.empty() &&
                     body->avatarName() == avatar;
                 const double nowSec = glfwGetTime();
@@ -15790,12 +17307,104 @@ void MapEditor::renderWorld(Camera& camera)
                         }
                     }
                 }
-                if (avatarReady) {
+                if (avatarReady && body->modelLoaded &&
+                    body->avatarName() == avatar) {
                     body->pos = actor->position;
                     body->yaw = actor->yaw;
                     body->username = actor->name.empty()
                         ? actor->id : actor->name;
+                    // Bind real GLB mesh nodes to named ActorPart children once
+                    // the shared preview player has loaded the avatar model.
+                    bool hasBoundPart = false;
+                    for (const MapAttachment& child : registry.attachments()) {
+                        if (!actorPartType(child.type) || !actorPartIsBound(child)) continue;
+                        std::string pk = child.parentKind;
+                        std::string pid = child.parentId;
+                        int guard = 0;
+                        while (pk == "attachment" && guard++ < 64) {
+                            const MapAttachment* parent = nullptr;
+                            for (const MapAttachment& candidate : registry.attachments())
+                                if (candidate.id == pid) { parent = &candidate; break; }
+                            if (!parent) break;
+                            pk = parent->parentKind;
+                            pid = parent->parentId;
+                        }
+                        if (pk == "authored_actor" && pid == actor->id) {
+                            hasBoundPart = true;
+                            break;
+                        }
+                    }
+                    if (!hasBoundPart) {
+                        static std::unordered_set<std::string> sAutoBindAttempted;
+                        if (sAutoBindAttempted.insert(actor->id).second)
+                            bindActorModelParts(actor->id, true);
+                    }
+                    ActorParts::TransformStats limbStats;
+                    const auto limbBackups = ActorParts::applyTransforms(
+                        *body, *actor, registry.attachments(), true, limbStats);
+                    body->updateModelWorldTransforms();
+                    const auto& currentAttachments = registry.attachments();
+                    for (const MapAttachment& child : currentAttachments) {
+                        if (!actorPartType(child.type)) continue;
+                        std::string pk = child.parentKind;
+                        std::string pid = child.parentId;
+                        int guard = 0;
+                        while (pk == "attachment" && guard++ < 64) {
+                            const MapAttachment* parent = nullptr;
+                            for (const MapAttachment& candidate : currentAttachments)
+                                if (candidate.id == pid) { parent = &candidate; break; }
+                            if (!parent) break;
+                            pk = parent->parentKind;
+                            pid = parent->parentId;
+                        }
+                        if (pk != "authored_actor" || pid != actor->id) continue;
+                        const auto doc = nlohmann::json::parse(child.value, nullptr, false);
+                        if (!doc.is_object() || !actorPartXmlBool(doc, "visible", true)) continue;
+                        const PhysicalBodyPart* boundPart = nullptr;
+                        if (actorPartIsBound(child)) {
+                            const int nodeIndex = doc.value("source_node_index", -1);
+                            auto findNode = [&](const std::vector<PhysicalBodyPart>& list) {
+                                for (const PhysicalBodyPart& p : list)
+                                    if (p.nodeIndex == nodeIndex) return &p;
+                                return static_cast<const PhysicalBodyPart*>(nullptr);
+                            };
+                            boundPart = findNode(body->physicalBody.parts);
+                            if (!boundPart) boundPart = findNode(body->physicalBody.extraParts);
+                        } else {
+                            const std::string role = doc.value("role", child.name);
+                            for (const PhysicalBodyPart& p : body->physicalBody.parts)
+                                if (playerBodyPartBaseName(p.name) == role) {
+                                    boundPart = &p; break;
+                                }
+                        }
+                        if (!boundPart ||
+                            glm::any(glm::lessThanEqual(boundPart->collider.localMax,
+                                                        boundPart->collider.localMin)))
+                            continue;
+                        sActorLimbPickBounds.push_back({actor->id, child.id,
+                            boundPart->worldTransform, boundPart->collider.localMin,
+                            boundPart->collider.localMax});
+                    }
                     renderNetworkPlayer(*body, camera, 0, false, -1, -1);
+                    ActorParts::restoreTransforms(*body, limbBackups);
+                    if (limbStats.applied > 0 || limbStats.missing > 0) {
+                        static double lastLimbEvidence = 0.0;
+                        const double nowSecLimb = glfwGetTime();
+                        if (nowSecLimb - lastLimbEvidence >= 1.0) {
+                            lastLimbEvidence = nowSecLimb;
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::World, StructuredLevel::Important,
+                                "map-editor.actor.preview.limb.applied", actor->id,
+                                "authored limb cosmetic overrides applied to editor preview",
+                                0,
+                                nlohmann::json{{"actor_id", actor->id},
+                                               {"applied", limbStats.applied},
+                                               {"missing", limbStats.missing},
+                                               {"hidden", limbStats.hidden},
+                                               {"source", "map_editor_preview"}},
+                                __FILE__, __LINE__, __FUNCTION__);
+                        }
+                    }
                     static std::uint64_t lastAuthoredPreviewMs = 0;
                     const std::uint64_t nowMs = static_cast<std::uint64_t>(
                         std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -15847,6 +17456,8 @@ void MapEditor::renderWorld(Camera& camera)
                 }
             }
         }
+    }
+
     }
 
     // Attack timeline preview: draw the active sphere tracks at the current
@@ -16599,6 +18210,30 @@ void MapEditor::renderUI(GLFWwindow* window)
                  nullptr, 0.26f).clicked) {
         setEnvironmentOpen(!mEnvironmentOpen);
     }
+    if (uiButton(window, "Editor settings", {610.0f, 166.0f, 140.0f, 32.0f},
+                 actionColor, "map-editor.settings-toggle", nullptr, nullptr,
+                 nullptr, nullptr, 0.26f).clicked)
+        sEditorSettingsOpen = !sEditorSettingsOpen;
+    if (sEditorSettingsOpen) {
+        UiInputOwnership::instance().registerRegion("map.settings.panel", {610.0f, 204.0f, 280.0f, 120.0f}, 3);
+        uiDrawRect({610.0f, 204.0f, 280.0f, 120.0f}, {0.05f, 0.07f, 0.10f, 0.97f}, "map-settings-bg");
+        if (uiButton(window, autoRevealSelection() ? "Auto reveal: ON" : "Auto reveal: OFF",
+                     {620.0f, 214.0f, 160.0f, 26.0f}, actionColor, "map-auto-reveal",
+                     nullptr, nullptr, nullptr, nullptr, 0.24f).clicked) {
+            sAutoRevealOverride = autoRevealSelection() ? 0 : 1;
+            sRevealSelectionPending = false;
+        }
+        uiDrawText("Gizmo size", 620.0f, 253.0f, 0.26f, text);
+        if (uiButton(window, "-", {620.0f, 278.0f, 34.0f, 26.0f}, actionColor,
+                     "map-gizmo-smaller", nullptr, nullptr, nullptr, nullptr, 0.24f).clicked)
+            sGizmoScaleOverride = std::clamp(editorGizmoScale() / 1.25f, 0.1f, 4.0f);
+        if (uiButton(window, "+", {730.0f, 278.0f, 34.0f, 26.0f}, actionColor,
+                     "map-gizmo-larger", nullptr, nullptr, nullptr, nullptr, 0.24f).clicked)
+            sGizmoScaleOverride = std::clamp(editorGizmoScale() * 1.25f, 0.1f, 4.0f);
+        char scaleText[24];
+        std::snprintf(scaleText, sizeof(scaleText), "%.2fx", editorGizmoScale());
+        uiDrawText(scaleText, 666.0f, 282.0f, 0.24f, text);
+    }
     const char* toolNames[] = {"1 Select", "2 Move", "3 Scale", "4 Rotate"};
     for (int i = 0; i < 4; ++i) {
         const int toolKey = i + 1;
@@ -16682,6 +18317,20 @@ void MapEditor::renderUI(GLFWwindow* window)
     const int totalRows = projectRowCount + (showWorld ? (int)objects.size() : 0);
     const float contentHeight = std::max(listH,
         (float)totalRows * cfg.rowHeight + 4.0f);
+    if (sRevealSelectionPending && !mSelection.empty() && showWorld) {
+        const auto it = std::find(objects.begin(), objects.end(), mSelection.front());
+        if (it != objects.end()) {
+            const float top = (projectRowCount + static_cast<int>(it - objects.begin())) * cfg.rowHeight;
+            const float bottom = top + cfg.rowHeight;
+            if (top < mOutlinerScroll.scrollY) mOutlinerScroll.scrollY = top;
+            else if (bottom > mOutlinerScroll.scrollY + listH)
+                mOutlinerScroll.scrollY = bottom - listH;
+            sRevealSelectionPending = false;
+        } else if (!mOutlinerFilter.empty()) {
+            mOutlinerSearch.value.clear();
+            mOutlinerFilter.clear();
+        } else sRevealSelectionPending = false;
+    }
     const double now = glfwGetTime();
     if (now - mLastLayoutLogTime >= 5.0 ||
         (int)objects.size() != mLastLayoutObjectCount) {
@@ -16773,12 +18422,11 @@ void MapEditor::renderUI(GLFWwindow* window)
         if (ref.kind == EditorObjectKind::Folder) {
             prefix = folderExpanded(ref.id) ? "v " : "> ";
         }
-        if (ref.kind == EditorObjectKind::Block || ref.kind == EditorObjectKind::Attachment) {
+        if (ref.kind == EditorObjectKind::Block || ref.kind == EditorObjectKind::AuthoredActor || ref.kind == EditorObjectKind::Attachment) {
             bool hasChildren = false;
             for (const MapAttachment& attachment :
                  MapConfigRegistry::instance().attachments()) {
-                if ((ref.kind == EditorObjectKind::Block ? "block" : "attachment") ==
-                        attachment.parentKind &&
+                if (kindName(ref.kind) == attachment.parentKind &&
                     ref.id == attachment.parentId) { hasChildren = true; break; }
             }
             const auto it = mExpandedObjects.find(ref.id);
@@ -16883,8 +18531,61 @@ void MapEditor::renderUI(GLFWwindow* window)
         default:
             break;
         }
-        uiDrawText(rowDisplay.c_str(), px + 12.0f + (projectRowCount ? 28.0f : 0.0f) +
-            (ref.indent + depth) * 16.0f, rowY + 5.0f, cfg.rowScale, color);
+        const float rowX = px + 12.0f + (projectRowCount ? 28.0f : 0.0f) +
+            (ref.indent + depth) * 16.0f;
+        char iconGlyph = 'o';
+        glm::vec4 iconColor{0.32f, 0.36f, 0.42f, 0.95f};
+        if (ref.kind == EditorObjectKind::AuthoredActor) {
+            iconGlyph = 'A';
+            iconColor = {0.20f, 0.58f, 0.36f, 0.95f};
+        } else if (ref.kind == EditorObjectKind::Folder) {
+            const MapObjectGroup* folder =
+                MapConfigRegistry::instance().findObjectGroup(ref.id);
+            const bool model = folder && folder->type == "model";
+            iconGlyph = model ? 'M' : 'F';
+            iconColor = model ? glm::vec4{0.22f, 0.42f, 0.68f, 0.95f}
+                              : glm::vec4{0.38f, 0.38f, 0.42f, 0.95f};
+        } else if (ref.kind == EditorObjectKind::Attachment) {
+            const MapAttachment* child = attachmentFor(ref);
+            const std::string type = child ? child->type : std::string();
+            if (actorPartType(type)) {
+                iconGlyph = 'P';
+                iconColor = {0.72f, 0.46f, 0.20f, 0.95f};
+            } else if (type == "ActorObject") {
+                iconGlyph = 'O';
+                iconColor = {0.24f, 0.56f, 0.62f, 0.95f};
+            } else if (type == "WeaponModel") {
+                iconGlyph = 'W';
+                iconColor = {0.56f, 0.34f, 0.62f, 0.95f};
+            } else if (type == "WeaponPart") {
+                iconGlyph = 'p';
+                iconColor = {0.50f, 0.38f, 0.68f, 0.95f};
+            } else if (type == "Script") {
+                iconGlyph = 'S';
+                iconColor = {0.55f, 0.48f, 0.22f, 0.95f};
+            } else if (type == "CosmeticEffect") {
+                iconGlyph = 'E';
+                iconColor = {0.64f, 0.30f, 0.44f, 0.95f};
+            } else {
+                iconGlyph = 'c';
+                iconColor = {0.34f, 0.44f, 0.52f, 0.95f};
+            }
+        } else if (ref.kind == EditorObjectKind::MapGLBObject) {
+            iconGlyph = 'G';
+            iconColor = {0.22f, 0.46f, 0.66f, 0.95f};
+        } else if (ref.kind == EditorObjectKind::Block) {
+            iconGlyph = 'B';
+            iconColor = {0.35f, 0.50f, 0.58f, 0.95f};
+        } else if (ref.kind == EditorObjectKind::Entity) {
+            iconGlyph = 'E';
+            iconColor = {0.46f, 0.42f, 0.24f, 0.95f};
+        }
+        uiDrawRect({rowX, rowY + 4.0f, 16.0f, 16.0f}, iconColor, "outliner-icon");
+        char glyphText[2] = {iconGlyph, '\0'};
+        uiDrawText(glyphText, rowX + 4.5f, rowY + 5.0f, cfg.rowScale,
+                   {0.96f, 0.97f, 1.0f, 1.0f});
+        uiDrawText(rowDisplay.c_str(), rowX + 20.0f,
+            rowY + 5.0f, cfg.rowScale, color);
     }
     uiEndScreenScrollArea(listRect, contentHeight, mOutlinerScroll,
         cfg.scrollbarWidth, cfg.scrollbarInset);
@@ -16901,6 +18602,24 @@ void MapEditor::renderUI(GLFWwindow* window)
 
     const float propY = listY + listH + kOutlinerListGap;
     const float propH = std::max(0.0f, py + ph - propY);
+    auto drawActorInspectorField = [&](float x, float y, float width,
+                                      const std::string& key,
+                                      const std::string& label,
+                                      const std::string& value) -> float {
+        UITextInputState& st = actorFieldInput("actorfield:" + key);
+        if (!st.focused) st.value = value;
+        uiDrawText(label.c_str(), x, y + 3.0f, cfg.rowScale, dim);
+        UIRect field{x + 104.0f, y, std::max(40.0f, width - 108.0f), 22.0f};
+        UITextInputOptions options;
+        options.maxLength = 512;
+        options.submitOnEnter = false;
+        const bool wasFocused = st.focused;
+        st.focused = uiTextInputRenderScreen(
+            window, ("actorfield_" + key).c_str(), field, st, options);
+        if (wasFocused && !st.focused)
+            commitActorFieldInput("actorfield:" + key);
+        return y + 26.0f;
+    };
     uiDrawRect({px + 4.0f, propY, pw - 8.0f, propH},
         bgOf("map-editor.properties", {0.03f, 0.04f, 0.06f, 0.9f}),
         "map-editor-properties");
@@ -16909,6 +18628,289 @@ void MapEditor::renderUI(GLFWwindow* window)
             cfg.rowScale, dim);
         uiDrawText("search filters the list; Ctrl+click multi-selects",
             px + 10.0f, propY + 32.0f, cfg.rowScale, dim);
+    } else if (mSelection.front().kind == EditorObjectKind::AuthoredActor) {
+        const EditorObjectRef& ref = mSelection.front();
+        AuthoredActor* actor =
+            MapConfigRegistry::instance().findAuthoredActorMutable(ref.id);
+        if (!actor) {
+            uiDrawText("Authored actor no longer available", px + 10.0f,
+                       propY + 10.0f, cfg.rowScale, dim);
+        } else {
+            uiDrawText(("ACTOR MODEL  " + actor->id).c_str(), px + 10.0f,
+                       propY + 8.0f, cfg.rowScale, text);
+            if (uiButton(window, "Copy Path",
+                         {px + pw - 104.0f, propY + 5.0f, 92.0f, 22.0f},
+                         bgOf("map-editor.property-button",
+                              {0.16f, 0.28f, 0.40f, 0.95f}),
+                         "mapeditor_actor_copy_path", nullptr, nullptr, nullptr,
+                         nullptr, 0.22f).clicked)
+                copyObjectPath(ref);
+            const UIRect scrollRect{px + 8.0f, propY + 34.0f, pw - 20.0f,
+                                    std::max(20.0f, propH - 40.0f)};
+            const float contentH = 250.0f;
+            mActorInspectorScroll.scrollY = std::clamp(
+                mActorInspectorScroll.scrollY, 0.0f,
+                std::max(0.0f, contentH - scrollRect.h));
+            uiBeginScreenScrollArea(window, scrollRect, contentH,
+                                    mActorInspectorScroll);
+            float y = scrollRect.y - mActorInspectorScroll.scrollY;
+            const float fx = px + 12.0f;
+            const float fw = pw - 28.0f;
+            y = drawActorInspectorField(fx, y, fw, "root:preset", "preset",
+                                        actor->presetId);
+            y = drawActorInspectorField(fx, y, fw, "root:behavior", "behavior",
+                                        actor->behaviorProfile);
+            y = drawActorInspectorField(fx, y, fw, "root:avatar", "avatar",
+                                        actor->avatar);
+            if (uiButton(window, actor->enabled ? "Enabled: ON" : "Enabled: OFF",
+                         {fx, y, 140.0f, 22.0f},
+                         actor->enabled ? glm::vec4(0.17f, 0.38f, 0.24f, 0.95f)
+                                        : glm::vec4(0.36f, 0.20f, 0.18f, 0.95f),
+                         "mapeditor_actor_enabled_toggle", nullptr, nullptr,
+                         nullptr, nullptr, 0.22f).clicked)
+                cycleSelectedAuthoredActorField("enabled");
+            bool missingRigChildren = false;
+            bool hasBoundParts = false;
+            {
+                bool hasObject = false;
+                for (const MapAttachment& child : MapConfigRegistry::instance().attachments()) {
+                    if (!actorPartType(child.type)) continue;
+                    std::string pk = child.parentKind;
+                    std::string pid = child.parentId;
+                    int guard = 0;
+                    while (pk == "attachment" && guard++ < 64) {
+                        const MapAttachment* parent = nullptr;
+                        for (const MapAttachment& candidate : MapConfigRegistry::instance().attachments())
+                            if (candidate.id == pid) { parent = &candidate; break; }
+                        if (!parent) break;
+                        pk = parent->parentKind;
+                        pid = parent->parentId;
+                    }
+                    if (pk == "authored_actor" && pid == actor->id &&
+                        actorPartIsBound(child))
+                        hasBoundParts = true;
+                }
+                for (const MapAttachment& child : MapConfigRegistry::instance().attachments())
+                    if (child.parentKind == "authored_actor" &&
+                        child.parentId == actor->id && child.type == "ActorObject")
+                        hasObject = true;
+                missingRigChildren = !hasObject || !hasBoundParts;
+            }
+            if (missingRigChildren) {
+                if (uiButton(window,
+                             hasBoundParts ? "Bind Actor Parts" : "Bind / Convert Actor Parts",
+                             {fx, y + 26.0f, 220.0f, 22.0f},
+                             {0.18f, 0.38f, 0.55f, 1}, "mapeditor_actor_create_rig",
+                             nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                    bindActorModelParts(actor->id, false);
+                    mExpandedObjects[actor->id] = true;
+                    ++mExplorerExpandVersion;
+                }
+                y += 26.0f;
+            }
+            if (uiButton(window, "Animate rig",
+                         {fx + 148.0f, y, 140.0f, 22.0f},
+                         {0.18f, 0.38f, 0.55f, 1}, "mapeditor_actor_animate",
+                         nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+                setAnimationTargetPreview(true);
+                setAnimationOpen(true);
+            }
+            if (uiButton(window, "Add Weapon Model",
+                         {fx, y + 26.0f, 180.0f, 22.0f},
+                         {0.18f, 0.32f, 0.42f, 0.95f},
+                         "mapeditor_actor_add_weapon_model", nullptr, nullptr,
+                         nullptr, nullptr, 0.22f).clicked) {
+                std::string error;
+                const std::string weaponId = WeaponRegistry::instance().get("revolver")
+                    ? "revolver" : (WeaponRegistry::instance().getAllIds().empty()
+                        ? std::string() : WeaponRegistry::instance().getAllIds().front());
+                if (!weaponId.empty()) {
+                    const std::string created = createAuthoredChild(
+                        "authored_actor", actor->id, "WeaponModel", {},
+                        glm::vec3(0.0f),
+                        nlohmann::json{{"weapon_id", weaponId},
+                                       {"model_path", ""}}.dump(), error);
+                    if (!created.empty())
+                        selectOnly({EditorObjectKind::Attachment, created});
+                }
+            }
+            uiEndScreenScrollArea(scrollRect, contentH, mActorInspectorScroll);
+        }
+    } else if (isActorModelSelection()) {
+        const EditorObjectRef& ref = mSelection.front();
+        MapAttachment* attachment = nullptr;
+        for (MapAttachment& candidate :
+             MapConfigRegistry::instance().attachmentsMutable())
+            if (candidate.id == ref.id) { attachment = &candidate; break; }
+        if (!attachment) {
+            uiDrawText("Actor child no longer available", px + 10.0f,
+                       propY + 10.0f, cfg.rowScale, dim);
+        } else {
+            nlohmann::json doc = attachment->value.empty()
+                ? nlohmann::json::object()
+                : nlohmann::json::parse(attachment->value, nullptr, false);
+            if (doc.is_discarded() || !doc.is_object())
+                doc = nlohmann::json::object();
+            const std::string title = attachment->type + "  " +
+                attachment->name + "  [" + attachment->id + "]";
+            uiDrawText(title.c_str(), px + 10.0f, propY + 8.0f,
+                       cfg.rowScale, text);
+            if (uiButton(window, "Copy Path",
+                         {px + pw - 104.0f, propY + 5.0f, 92.0f, 22.0f},
+                         bgOf("map-editor.property-button",
+                              {0.16f, 0.28f, 0.40f, 0.95f}),
+                         "mapeditor_actor_child_copy_path", nullptr, nullptr,
+                         nullptr, nullptr, 0.22f).clicked)
+                copyObjectPath(ref);
+            const UIRect scrollRect{px + 8.0f, propY + 34.0f, pw - 20.0f,
+                                    std::max(20.0f, propH - 40.0f)};
+            const float contentH = 560.0f;
+            mActorInspectorScroll.scrollY = std::clamp(
+                mActorInspectorScroll.scrollY, 0.0f,
+                std::max(0.0f, contentH - scrollRect.h));
+            uiBeginScreenScrollArea(window, scrollRect, contentH,
+                                    mActorInspectorScroll);
+            float y = scrollRect.y - mActorInspectorScroll.scrollY;
+            const float fx = px + 12.0f;
+            const float fw = pw - 28.0f;
+            auto fmt = [](float value) {
+                char buf[32];
+                std::snprintf(buf, sizeof(buf), "%.3f", value);
+                return std::string(buf);
+            };
+            auto docIntString = [&](const char* key) {
+                if (!doc.contains(key) || !doc[key].is_number_integer())
+                    return std::string();
+                return std::to_string(doc[key].get<int>());
+            };
+            if (attachment->type == "ActorPart" ||
+                attachment->type == "ActorLimb" ||
+                attachment->type == "WeaponPart") {
+                if (attachment->type == "ActorPart") {
+                    y = drawActorInspectorField(fx, y, fw, "child:name", "name",
+                        doc.value("part_name", attachment->name));
+                    y = drawActorInspectorField(fx, y, fw, "child:role", "role",
+                        doc.value("role", std::string()));
+                    const std::string src = doc.value("source_node_path",
+                        doc.value("source_node", std::string("unbound")));
+                    uiDrawText(("source: " + src).c_str(), fx, y, cfg.rowScale, dim);
+                    y += 20.0f;
+                    uiDrawText("runtime: position/rotation  preview: scale/other",
+                               fx, y, cfg.rowScale, dim);
+                    y += 22.0f;
+                    auto pivotValue = [&](int axis) {
+                        if (!doc.contains("pivot_local") || !doc["pivot_local"].is_array() ||
+                            doc["pivot_local"].size() <= static_cast<size_t>(axis))
+                            return std::string("0");
+                        char buf[32];
+                        std::snprintf(buf, sizeof(buf), "%.3f",
+                            doc["pivot_local"][axis].get<float>());
+                        return std::string(buf);
+                    };
+                    y = drawActorInspectorField(fx, y, fw, "child:pivot_x", "pivot x", pivotValue(0));
+                    y = drawActorInspectorField(fx, y, fw, "child:pivot_y", "pivot y", pivotValue(1));
+                    y = drawActorInspectorField(fx, y, fw, "child:pivot_z", "pivot z", pivotValue(2));
+                } else {
+                    y = drawActorInspectorField(fx, y, fw, "child:role", "role",
+                        doc.value("role", std::string()));
+                }
+                y = drawActorInspectorField(fx, y, fw, "transform:px", "pos x",
+                    fmt(attachment->localPosition.x));
+                y = drawActorInspectorField(fx, y, fw, "transform:py", "pos y",
+                    fmt(attachment->localPosition.y));
+                y = drawActorInspectorField(fx, y, fw, "transform:pz", "pos z",
+                    fmt(attachment->localPosition.z));
+                y = drawActorInspectorField(fx, y, fw, "transform:rx", "rot x",
+                    fmt(attachment->localRotation.x));
+                y = drawActorInspectorField(fx, y, fw, "transform:ry", "rot y",
+                    fmt(attachment->localRotation.y));
+                y = drawActorInspectorField(fx, y, fw, "transform:rz", "rot z",
+                    fmt(attachment->localRotation.z));
+                y = drawActorInspectorField(fx, y, fw, "transform:sx", "scale x",
+                    fmt(attachment->localScale.x));
+                y = drawActorInspectorField(fx, y, fw, "transform:sy", "scale y",
+                    fmt(attachment->localScale.y));
+                y = drawActorInspectorField(fx, y, fw, "transform:sz", "scale z",
+                    fmt(attachment->localScale.z));
+                if (attachment->type == "ActorPart" || attachment->type == "ActorLimb") {
+                    y = drawActorInspectorField(fx, y, fw, "child:material",
+                        "material", doc.value("material", std::string()));
+                    const bool visible = doc.value("visible", true);
+                    if (uiButton(window, visible ? "Visible: ON" : "Visible: OFF",
+                                 {fx, y, 140.0f, 22.0f},
+                                 visible ? glm::vec4(0.17f, 0.38f, 0.24f, 0.95f)
+                                         : glm::vec4(0.36f, 0.20f, 0.18f, 0.95f),
+                                 "mapeditor_actor_child_visible", nullptr,
+                                 nullptr, nullptr, nullptr, 0.22f).clicked)
+                        setSelectedActorChildField("visible", visible ? "0" : "1");
+                    y += 26.0f;
+                }
+            } else if (attachment->type == "ActorObject") {
+                const nlohmann::json health = doc.contains("health") &&
+                    doc["health"].is_object() ? doc["health"] : nlohmann::json::object();
+                auto healthInt = [&](const char* key, int fallback) {
+                    if (!health.contains(key) || !health[key].is_number_integer())
+                        return fallback;
+                    return health[key].get<int>();
+                };
+                const bool hasMax = health.contains("maxhp") &&
+                    health["maxhp"].is_number_integer();
+                const bool hasStart = health.contains("starting_hp") &&
+                    health["starting_hp"].is_number_integer();
+                y = drawActorInspectorField(fx, y, fw, "child:maxhp", "maxhp",
+                    hasMax ? std::to_string(health["maxhp"].get<int>()) : std::string());
+                y = drawActorInspectorField(fx, y, fw, "child:starting_hp",
+                    "starting_hp",
+                    hasStart ? std::to_string(health["starting_hp"].get<int>()) : std::string());
+                y = drawActorInspectorField(fx, y, fw, "child:heal_delay_ticks",
+                    "heal_delay_ticks",
+                    std::to_string(healthInt("heal_delay_ticks", 0)));
+                y = drawActorInspectorField(fx, y, fw, "child:heal_amount",
+                    "heal_amount", std::to_string(healthInt("heal_amount", 0)));
+                y = drawActorInspectorField(fx, y, fw, "child:heal_interval_ticks",
+                    "heal_interval_ticks",
+                    std::to_string(healthInt("heal_interval_ticks", 0)));
+                if (uiButton(window, "Add Inventory Entry",
+                             {fx, y, 180.0f, 22.0f},
+                             {0.18f, 0.32f, 0.42f, 0.95f},
+                             "mapeditor_actor_add_inventory", nullptr, nullptr,
+                             nullptr, nullptr, 0.22f).clicked)
+                    addActorChildForSelected("InventoryEntry");
+                y += 28.0f;
+                uiDrawText("fields with empty value inherit preset/role health",
+                           fx, y, cfg.rowScale, dim);
+                y += 22.0f;
+            } else if (attachment->type == "InventoryEntry") {
+                y = drawActorInspectorField(fx, y, fw, "child:weapon_id",
+                    "weapon_id", doc.value("weapon_id", std::string()));
+                y = drawActorInspectorField(fx, y, fw, "child:count", "count",
+                    docIntString("count"));
+                y = drawActorInspectorField(fx, y, fw, "child:slot", "slot",
+                    docIntString("slot"));
+                uiDrawText("references an existing weapon definition",
+                           fx, y, cfg.rowScale, dim);
+                y += 22.0f;
+            } else if (attachment->type == "WeaponModel") {
+                y = drawActorInspectorField(fx, y, fw, "child:weapon_id",
+                    "weapon_id", doc.value("weapon_id", std::string()));
+                y = drawActorInspectorField(fx, y, fw, "child:model_path",
+                    "model_path", doc.value("model_path", std::string()));
+                if (uiButton(window, "Add Part",
+                             {fx, y, 140.0f, 22.0f},
+                             {0.18f, 0.32f, 0.42f, 0.95f},
+                             "mapeditor_actor_add_weapon_part", nullptr,
+                             nullptr, nullptr, nullptr, 0.22f).clicked)
+                    addActorChildForSelected("WeaponPart");
+                y += 28.0f;
+                uiDrawText("grip / blade / hilt / effectPart children; Script and",
+                           fx, y, cfg.rowScale, dim);
+                y += 20.0f;
+                uiDrawText("CosmeticEffect children use their existing owners",
+                           fx, y, cfg.rowScale, dim);
+                y += 22.0f;
+            }
+            uiEndScreenScrollArea(scrollRect, contentH, mActorInspectorScroll);
+        }
     } else if (mSelection.front().kind == EditorObjectKind::Actor) {
         const EditorObjectRef& ref = mSelection.front();
         const EditorActorView actor = editorActorFor(ref.id);
@@ -16966,7 +18968,7 @@ void MapEditor::renderUI(GLFWwindow* window)
                 for (int i = 0; i < kActorBodyPartCount; ++i) {
                     const auto part = static_cast<ActorBodyPart>(i);
                     row(std::string(actorBodyPartName(part)) + ": " +
-                        std::to_string(static_cast<int>(actor.body->body.health(part))));
+                        std::to_string(static_cast<int>(actor.body->body->health(part))));
                 }
             } else if (section == 4) {
                 if (!actor.local || RpgProfileStore::instance().scopePath().empty()) {
@@ -17740,6 +19742,10 @@ void MapEditor::renderUI(GLFWwindow* window)
                     } else if (std::strcmp(row.type, "Rig") == 0) {
                         sRigPicker.open = true;
                         sRigPicker.avatar.clear();
+                        sRigPicker.preset.clear();
+                        for (const NpcPreset& preset :
+                             MapConfigRegistry::instance().npcPresets())
+                            if (preset.enabled) { sRigPicker.preset = preset.id; break; }
                         sRigPicker.scroll.scrollY = 0.0f;
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::World, StructuredLevel::Important,
@@ -17846,10 +19852,27 @@ void MapEditor::renderUI(GLFWwindow* window)
             "map.rig.modal", {x, y, pw, ph}, 111);
         uiDrawRect({0, 0, w, h}, {0, 0, 0, 0.55f}, "rig-picker-backdrop");
         uiDrawRect({x, y, pw, ph}, {0.05f, 0.07f, 0.10f, 0.98f}, "rig-picker");
-        uiDrawText("ADD RIG - Choose body", x + 12, y + 10, 0.32f,
+        uiDrawText("SPAWN ACTOR - Choose body and preset", x + 12, y + 10, 0.32f,
                    {0.9f, 0.95f, 1, 1});
+        const auto& presetsForSpawn = MapConfigRegistry::instance().npcPresets();
+        std::string presetLabel = "Preset: " +
+            (sRigPicker.preset.empty() ? std::string("default") : sRigPicker.preset);
+        if (uiButton(window, presetLabel.c_str(),
+                     GuiCoordinateSystem::instance().screenToDesign(
+                         {x + 12, y + 38, pw - 24, 24}),
+                     {0.16f, 0.24f, 0.34f, 0.95f}, "rig-picker-preset-cycle",
+                     nullptr, nullptr, nullptr, nullptr, 0.22f).clicked) {
+            std::vector<std::string> choices{""};
+            for (const NpcPreset& preset : presetsForSpawn)
+                if (preset.enabled) choices.push_back(preset.id);
+            auto it = std::find(choices.begin(), choices.end(), sRigPicker.preset);
+            if (it == choices.end() || std::next(it) == choices.end())
+                sRigPicker.preset = choices.front();
+            else
+                sRigPicker.preset = *std::next(it);
+        }
         const auto avatars = AvatarSystem::instance().listAvatars();
-        const UIRect list{x + 10, y + 44, pw - 20, std::max(20.0f, ph - 100)};
+        const UIRect list{x + 10, y + 68, pw - 20, std::max(20.0f, ph - 124)};
         const float content = std::max<std::size_t>(1, avatars.size()) * 28.0f;
         sRigPicker.scroll.scrollY = std::clamp(sRigPicker.scroll.scrollY, 0.0f,
                                                std::max(0.0f, content - list.h));
@@ -17876,16 +19899,17 @@ void MapEditor::renderUI(GLFWwindow* window)
                 nullptr, nullptr, nullptr, nullptr, 0.24f).clicked;
         };
         if (button("Cancel", x + 12, "rig-picker-cancel")) sRigPicker.open = false;
-        if (button("Add rig", x + pw - 122, "rig-picker-add") &&
+        if (button("Spawn Actor", x + pw - 142, "rig-picker-add") &&
             !sRigPicker.avatar.empty()) {
             const std::string avatar = sRigPicker.avatar;
-            const std::string id = addAuthoredActor();
-            if (!id.empty() && setSelectedAuthoredActorField("avatar", avatar)) {
+            const std::string id = spawnActorModel(avatar, sRigPicker.preset);
+            if (!id.empty()) {
                 sRigPicker.open = false;
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::World, StructuredLevel::Important,
                     "map-editor.rig.added", id, "placed rig created", 0,
-                    {{"actor_id", id}, {"avatar", avatar}},
+                    {{"actor_id", id}, {"avatar", avatar},
+                     {"preset_id", sRigPicker.preset}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
         }

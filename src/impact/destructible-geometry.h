@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -24,8 +25,7 @@
 #include <glm/glm.hpp>
 
 #include "impact/boolean-mesh.h"
-#include "map/map_common.h"          // Vertex
-#include "physics/physics-types.h"   // CollisionTriangle, AABB
+#include "map/map-mesh-types.h"      // Vertex
 
 namespace MimitaImpact {
 

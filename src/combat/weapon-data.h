@@ -1,6 +1,6 @@
+#include "combat/weapon-definition.h"
 #pragma once
 
-#include "weapon-types.h"
 
 namespace WeaponData {
 

@@ -1,3 +1,6 @@
+#include "entities/player.h"
+#include "gui/hud/chat-bubble.h"
+#include "combat/weapon-viewmodel.h"
 #include "replay-commands.h"
 #include "terminal-state.h"
 

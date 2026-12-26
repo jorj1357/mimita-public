@@ -160,6 +160,42 @@ struct AuthoredActor
     bool enabled = true;
 };
 
+struct MapAttachment;
+
+struct AuthoredActorHealthConfig
+{
+    bool hasMaxHp = false;
+    int maxHp = 0;
+    bool hasStartingHp = false;
+    int startingHp = 0;
+    int healDelayTicks = 0;
+    int healAmount = 0;
+    int healIntervalTicks = 0;
+};
+
+struct AuthoredActorInventoryEntry
+{
+    std::string objectId;
+    std::string weaponId;
+    int count = 1;
+    int slot = 0;
+};
+
+const MapAttachment* findAuthoredActorObject(
+    const std::vector<MapAttachment>& attachments,
+    const std::string& actorId);
+bool parseAuthoredActorHealthConfig(const MapAttachment& object,
+                                    AuthoredActorHealthConfig& out,
+                                    std::string& error);
+int resolveAuthoredActorInheritedHealth(const std::string& roleId);
+bool resolveAuthoredActorSpawnHealth(
+    const AuthoredActor& actor, const std::string& roleId,
+    const std::vector<MapAttachment>& attachments,
+    int& outMaxHp, int& outStartingHp, std::string& error);
+bool parseAuthoredActorInventoryEntry(const MapAttachment& object,
+                                      AuthoredActorInventoryEntry& out,
+                                      std::string& error);
+
 struct WorldWeaponOverride
 {
     std::string id;

@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <glm/gtc/constants.hpp>
 
-#include "config.h"
-#include "debug/debug-log.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-movement-policy.h"
 #include "hot-reload/module-host.h"

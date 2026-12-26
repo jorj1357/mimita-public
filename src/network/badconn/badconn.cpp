@@ -8,9 +8,11 @@
 * Does NOT persist any preset between game launches.
 */
 
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-header.h"
+#include "network/schema/packet-combat.h"
 #include "network/badconn/badconn.h"
 #include "network/badconn/badconn-internal.h"
-#include "network/packets.h"
 #include "debug/debug-log.h"
 #include "utils/path_utils.h"
 

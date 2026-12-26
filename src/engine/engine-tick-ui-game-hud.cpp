@@ -7,6 +7,9 @@
 * Does NOT own replay export framebuffer capture or encoder state.
 * Does NOT implement replay controls, timeline, or info panels.
 */
+#include "physics/config.h"
+#include "config.h"
+#include "gui/hud/chat-history.h"
 #include "video/video-presentation.h"
 #include "engine/engine-tick-ui.h"
 #include "game/resident-state-module.h"
@@ -398,8 +401,8 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 nameOpts.alpha = 1.0f;
                 nameOpts.phase = 0.0f;
                 nameOpts.drawBadge = false;
-                nameOpts.detail = &player.vipStyleDetail;
-                vipDrawStyledNameCentered(displayName, player.vipAppearance,
+                nameOpts.detail = &player.vipStyleDetail();
+                vipDrawStyledNameCentered(displayName, player.vipAppearance(),
                                           uiScaleX(nameEl->x + nameEl->w * 0.5f), uiScaleY(nameEl->y), nameOpts);
             }
         }
@@ -1066,11 +1069,11 @@ void engineTickUIGameHUD(Engine& engine, float dt)
     }
 
     if (!mimita::game::replayExportRenderModeRef() || ReplayExportUI::showChatBubbles()) {
-        renderChatBubbles(player.chatState, player, camera);
+        renderChatBubbles(player.chatState.get(), player, camera);
         if (!replayPlaybackActive)
         {
             for (auto& kv : mpContext.remotePlayers)
-                renderChatBubbles(kv.second.chatState, kv.second, camera);
+                renderChatBubbles(kv.second.chatState.get(), kv.second, camera);
         }
         else
         {

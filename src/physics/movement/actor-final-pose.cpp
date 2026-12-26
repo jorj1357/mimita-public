@@ -1,3 +1,4 @@
+#include "physics/collision-constants.h"
 #include "physics/movement/actor-final-pose.h"
 #include "config/collision-config.h"
 

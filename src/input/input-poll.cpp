@@ -10,6 +10,9 @@
 * Does NOT implement gameplay ability formulas or prediction history.
 */
 
+#include "physics/config.h"
+#include "world/world.h"
+#include "entities/player.h"
 #include "input/input-state.h"
 #include "input/input-poll.h"
 #include "input/input-commands.h"
@@ -173,11 +176,14 @@ bool effectiveGameplayMouseButton(GLFWwindow* window, int button)
     if (ScenarioInput::active())
         return ScenarioInput::mouseButton(window, button);
     const bool physical = InputRouter::mouseDown(button);
+    const auto& sharedActions = InputCommandSystem::instance();
     if (button == GLFW_MOUSE_BUTTON_LEFT)
-        return physical || gTerminalPrimaryHold.ticksRemaining > 0 ||
+        return physical || sharedActions.getState("primary").held ||
+            gTerminalPrimaryHold.ticksRemaining > 0 ||
             gTerminalPrimaryHold.appliedThisTick;
     if (button == GLFW_MOUSE_BUTTON_RIGHT)
-        return physical || gTerminalSecondaryHold.ticksRemaining > 0 ||
+        return physical || sharedActions.getState("secondary").held ||
+            gTerminalSecondaryHold.ticksRemaining > 0 ||
             gTerminalSecondaryHold.appliedThisTick;
     return physical;
 }
@@ -359,7 +365,8 @@ InputState pollInput(GLFWwindow* win, const Camera& cam)
     in.crouchHeld = cmd.isCrouchHeld() || MimitaMelee::debugCrouchHeld();
     const bool vehicleInteraction =
         InteractionSystem::instance().handleKey(win, cam);
-    in.interactHeld = InputRouter::keyDown(GLFW_KEY_F);
+    in.interactHeld = InputRouter::keyDown(GLFW_KEY_F) ||
+        cmd.getState("interact").held;
     {
         bool scheduledHeld = false;
         if (peekTerminalInteract(scheduledHeld))
@@ -475,6 +482,7 @@ InputFrame buildInputFrame(GLFWwindow* win, Camera& cam)
     frame.crouchHeld = cmd.isCrouchHeld() || MimitaMelee::debugCrouchHeld() ||
         gTerminalInputOverride.crouchHeld;
     frame.interactHeld = InputRouter::keyDown(GLFW_KEY_F) ||
+        cmd.getState("interact").held ||
         gTerminalInputOverride.interactHeld;
     bool scheduledInteractHeld = false;
     if (peekTerminalInteract(scheduledInteractHeld))

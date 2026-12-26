@@ -1,3 +1,6 @@
+#include "entities/player.h"
+#include "gui/hud/chat-bubble.h"
+#include "combat/weapon-viewmodel.h"
 #include "replay-editor.h"
 #include "replay/video-project-store.h"
 #include "creative/creative-kernel.h"

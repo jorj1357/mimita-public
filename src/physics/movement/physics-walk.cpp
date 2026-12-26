@@ -8,6 +8,7 @@
 * Does NOT replace the complete movement orchestrator.
 */
 
+#include "../../config.h"
 #include <cstdio>
 #include <algorithm>
 #include <cmath>

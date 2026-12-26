@@ -5,6 +5,8 @@
 * Does NOT own server projectile authority or packet routing.
 * Does NOT run the fixed-step simulation tick or render viewmodels.
 */
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "persistent-physics.h"
 
 #include <algorithm>
@@ -27,7 +29,6 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/physics-types.h"
 #include "renderer/renderer.h"
 #include "replay/replay.h"
 #include "world/world.h"

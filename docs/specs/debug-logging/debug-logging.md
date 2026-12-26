@@ -2558,6 +2558,40 @@ requires the literal `CONFIRM` argument.
   active on the same PIDs; if it does not, this split is wrong.
 
 
+### VR event catalog entry (2026-12-26, issue-8109043933b1)
+
+First slice (resident OpenXR owner, category `rendering`, default `important`):
+`vr.launch.resolved` once per launch (requested_preference, resolved_mode,
+reason, runtime, runtime_version, graphics_binding, headset_count, probe_ms,
+elapsed_since_launch_ms); `vr.session.changed` once per transition (previous,
+next, reason, runtime, graphics_binding, session_gen, xr_session_state,
+focused, visible); `vr.session.failed` rate-limited ≤1/s per stage+reason
+(stage, xr_result, xr_result_name, reason, fallback_state, session_gen,
+repeat_count, suppressed_repeats); `vr.views.submitted` aggregate ≤1/s while
+rendering (window_ms, frames_attempted, frames_submitted,
+frames_skipped_should_render_false, frames_skipped_invalid_views,
+frames_skipped_no_generation, views_submitted, views_valid,
+expected_views_per_frame, predicted_display_time_first/last_ns,
+swapchain_width/height, display_refresh_hz, frame_interval_p50/p95/p99_ms,
+frames_over_budget, missed_frames, gpu_renderer, session_gen). Additional
+proposed events `vr.pose.sampled`, `vr.pose.rejected`, `vr.input.mapped`,
+`vr.input.cleared`, `vr.input.duplicate`, `vr.recenter.applied`,
+`vr.text.submitted`, `vr.capability.checked` and `input.context.changed` are
+specified with producer/rate/count/falsifier in
+`docs/specs/vr/pc-vr-openxr.md`; no continuous raw tracking or typed text is
+logged. All rows use the existing canonical per-instance `events.jsonl`.
+
+2026-12-26 implementation additions (category `rendering`, topic `vr`, issue
+`issue-8109043933b1`): `vr.device.detected` once after system lookup;
+`vr.swapchain.ready` once per eye swapchain; `vr.render.world` aggregate ≤1/s
+with submitted frame and per-eye world/UI draw counts; `vr.pose.sampled` ≤1/s
+per source; `vr.pose.rejected` on validity transition; `vr.input.cleared` on
+focus/session/context clear; `vr.text.submitted` once per console
+commit/submission with counts only (never text content). The temporary
+`vr.bridge.init` diagnostic was removed; capability acceptance is proven by the
+existing launch/session and VR runtime events. No raw pose stream, typed text,
+or per-frame journal line is emitted.
+
 ## R-CRASH-EVIDENCE-01 — automatic crash evidence
 
 The resident crash handler records the fault context and best-effort stack,

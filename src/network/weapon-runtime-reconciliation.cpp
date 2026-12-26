@@ -1,3 +1,6 @@
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "network/schema/packet-ids.h"
 #include "weapon-runtime-reconciliation.h"
 
 #include <cstdio>
@@ -5,7 +8,6 @@
 
 #include "combat/weapon-registry.h"
 #include "combat/weapon-runtime.h"
-#include "combat/weapon-types.h"
 #include "entities/player.h"
 #include "network/multiplayer-context.h"
 #include "network/net_common.h"

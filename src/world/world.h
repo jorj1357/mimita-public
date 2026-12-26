@@ -21,15 +21,16 @@
 
 #pragma once
 
+#include "physics/collision-mesh-types.h"
 #include <vector>
 #include <unordered_map>
 #include <array>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include "map/map_common.h"
+#include "map/map-mesh-types.h"
 
-#include "physics/config.h"
-#include "physics/physics-types.h"
+#include "physics/chunk-size.h"
 #include "physics/movement/collision-aabb-tree.h"
 
 #include <string>

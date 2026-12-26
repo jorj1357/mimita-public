@@ -1,18 +1,29 @@
 {
-  "version": 1,
+  "version": 2,
   "input_version": 1,
   "default": {},
   "binds": {
-    "walkforward": "W",
-    "walkback": "S",
-    "walkleft": "A",
-    "walkright": "D",
-    "jump": "SPACE",
-    "dash": "LEFT_SHIFT",
-    "down_dash": "Q",
-    "freeze": "E",
-    "crouch": "LEFT_CONTROL",
-    "reload": "R"
+    "walkforward": ["W", "vr:left:stick:y"],
+    "walkback": ["S", "vr:left:stick:y"],
+    "walkleft": ["A", "vr:left:stick:x"],
+    "walkright": ["D", "vr:left:stick:x"],
+    "jump": ["SPACE", "vr:right:primary"],
+    "dash": ["LEFT_SHIFT", "vr:right:secondary"],
+    "down_dash": ["Q", "vr:left:secondary"],
+    "freeze": ["E", "vr:left:primary"],
+    "crouch": ["LEFT_CONTROL", "vr:left:stick_click"],
+    "reload": ["R", "vr:right:stick_click"],
+    "primary": ["vr:right:trigger"],
+    "secondary": ["vr:left:trigger"],
+    "interact": ["vr:left:grip"],
+    "terminal.toggle": ["vr:left:menu", "vr:right:menu"]
+  },
+  "vr": {
+    "interaction_profile_set": "default",
+    "trigger_press": 0.55,
+    "trigger_release": 0.45,
+    "stick_deadzone": 0.15,
+    "stick_saturation": 0.95
   },
   "accounts": {}
 }

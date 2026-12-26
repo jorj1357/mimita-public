@@ -1,10 +1,10 @@
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <string>
 #include <vector>
 
-#include "physics/physics-types.h"
 
 struct StaticUnionStats
 {

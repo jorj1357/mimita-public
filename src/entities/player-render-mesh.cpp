@@ -14,7 +14,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "config.h"
 #include "physics/config.h"
 #include "debug/debug-diag.h"
 #include "debug/gl-debug.h"

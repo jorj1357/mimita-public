@@ -2,6 +2,9 @@
 // the gen-954 game-DLL link reported engineTickCamera/replayRocketState and the
 // gRplx* counters missing. No behavior change.
 // Owner spec: docs/specs/vehicles/rl-freeplay-1to1.md#R-RL-CAMERA-LIVE-TUNING-01
+#include "network/schema/packet-gamemode.h"
+#include "config.h"
+#include "combat/weapon-system.h"
 #include "engine/engine-tick-camera.h"
 #include "game/window-bridge-module.h"
 #include "game/resident-state-module.h"
@@ -341,7 +344,6 @@ bool sVehicleCameraDistanceInitialised = false;
 #include "network/community-match-client.h"
 #include "network/multiplayer-context.h"
 #include "network/actor-match.h"
-#include "network/packets.h"
 #include "devtools/terminal.h"
 #include "input/input-commands.h"
 #include "input/mouse-lock.h"
@@ -1448,8 +1450,10 @@ void engineTickCamera(Engine& engine, float dt)
         if (!MapEditor::instance().active() &&
             (InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
              InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT))) speed *= 3.0f;
-        if (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
-            InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL)) speed *= 0.3f;
+        const bool precision = MapEditor::instance().active()
+            ? (InputRouter::keyDown(GLFW_KEY_LEFT_ALT) || InputRouter::keyDown(GLFW_KEY_RIGHT_ALT))
+            : (InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) || InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL));
+        if (precision) speed *= 0.3f;
         // Typed digits/letters belong to a focused field, never the camera.
         const bool textOwned = MapEditor::instance().wantsTextInput();
         if (!textOwned) {

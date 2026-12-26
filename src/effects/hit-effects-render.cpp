@@ -7,7 +7,6 @@
 #include <glm/glm.hpp>
 
 #include "debug/debug-visuals.h"
-#include "debug/debug-log.h"
 #include "gui/ui-system.h"
 #include "camera.h"
 #include "effects/effect-part.h"

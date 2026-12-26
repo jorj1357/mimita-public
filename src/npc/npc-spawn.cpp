@@ -20,6 +20,7 @@
 
 #include "config.h"
 #include "debug/debug-log.h"
+#include "debug/structured-log.h"
 #include "perf/perf-spike.h"
 #include "perf/perf-frame.h"
 #include "physics/config.h"

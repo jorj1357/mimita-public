@@ -1,6 +1,7 @@
 // Cache-refresh edit (2026-12-10, rpg-luau-cont): force this TU to rebuild
 // after a stale cached object caused undefined ScenarioRecorder::instance()
 // at link (attempt game-dll-20261210T183852811363Z-7e59c0). Behavior-neutral.
+#include "physics/movement/actor-final-pose-state.h"
 #include "devtools/scenario-recorder.h"
 #include "game/job-bridge-module.h"
 
@@ -514,7 +515,7 @@ nlohmann::json ScenarioRecorder::playerEvidenceJson(const Player& player,
             {"penetration_m", contact.penetrationDepth}
         });
     }
-    const int rootContainment = player.finalPose.hasClearPose ? 2 : 0;
+    const int rootContainment = player.finalPose->hasClearPose ? 2 : 0;
     return nlohmann::json{
         {"track", "player:" + std::to_string(mLocalPlayerId)},
         {"runtime_id", mLocalPlayerId},
@@ -535,7 +536,7 @@ nlohmann::json ScenarioRecorder::playerEvidenceJson(const Player& player,
         {"world_contact", player.ground.hasWorldContact},
         {"collision_backend", "player_movement"},
         {"root_containment", rootContainment},
-        {"containment_stage", player.finalPose.hasClearPose ? "last_clear" : "unknown"},
+        {"containment_stage", player.finalPose->hasClearPose ? "last_clear" : "unknown"},
         {"body_parts", [&]() {
             std::vector<ScenarioTracks::BodyPartBox> parts;
             appendBodyParts(player, parts);

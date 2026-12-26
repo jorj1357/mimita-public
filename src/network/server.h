@@ -10,16 +10,18 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include "network/net_common.h"
 #include "network/actor-lifecycle.h"
-#include "network/packets.h"
+#include "network/schema/packet-avatar.h"
+#include "network/schema/packet-chat.h"
+#include "network/schema/packet-combat.h"
+#include "network/schema/packet-common.h"
 #include "network/game-transport.h"
 #include "network/disagreement-rate-limit.h"
 #include "network/ice/ice-agent.h"
 #include "network/movement-validation.h"
 #include "network/simulation-constants.h"
-#include "physics/physics-types.h"
-#include "physics/config.h"
 #include "entities/avatar-rig.h"
 #include "entities/actor-body.h"
 #include "combat/weapon-execution.h"
@@ -64,6 +66,11 @@ class RecastNavMeshCandidate;
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+
+namespace MimitaNet {
+struct SnapshotEntity;
+}
+
 
 struct StaticUnionStats;
 struct RpgProfileState;

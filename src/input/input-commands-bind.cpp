@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cctype>
+#include <cmath>
+#include <filesystem>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
@@ -118,20 +120,70 @@ void InputCommandSystem::loadBinds(const std::string& path) {
         j = nlohmann::json::parse(file, nullptr, true, true);
         const int bindsVersion = j.value("version", 1);
         const int inputVersion = j.value("input_version", 1);
-        if (bindsVersion != 1 || inputVersion != 1) {
+        if ((bindsVersion != 1 && bindsVersion != 2) ||
+            (inputVersion != 1 && inputVersion != 2)) {
+            // Keep the last valid mapping instead of partially loading a
+            // future/invalid schema.
             printf("[INPUT COMMANDS] Unsupported binds version=%d input_version=%d in %s\n",
                    bindsVersion, inputVersion, path.c_str());
+            return;
         }
 
-        auto binds = j.value("binds", json::object());
-        for (auto& [action, keyStr] : binds.items()) {
-            int key = keyNameToGlfw(keyStr.get<std::string>());
-            if (key != -1) {
-                bindAction(action, key);
+        if (bindsVersion >= 2 || j.contains("vr")) {
+            mVrActionTokens.clear();
+        }
+        const auto binds = j.value("binds", json::object());
+        for (const auto& [action, value] : binds.items()) {
+            auto addToken = [&](const std::string& token, bool allowKey) {
+                if (token.empty()) return;
+                if (token.rfind("vr:", 0) == 0) {
+                    auto& tokens = mVrActionTokens[action];
+                    if (std::find(tokens.begin(), tokens.end(), token) == tokens.end())
+                        tokens.push_back(token);
+                    if (mActionStates.find(action) == mActionStates.end())
+                        mActionStates[action] = {};
+                } else if (allowKey) {
+                    const int key = keyNameToGlfw(token);
+                    if (key != -1) bindAction(action, key);
+                }
+            };
+            if (value.is_string()) {
+                addToken(value.get<std::string>(), true);
+            } else if (value.is_array()) {
+                bool keyBound = false;
+                for (const auto& item : value) {
+                    if (!item.is_string()) continue;
+                    const std::string token = item.get<std::string>();
+                    if (token.rfind("vr:", 0) == 0) {
+                        addToken(token, false);
+                    } else if (!keyBound) {
+                        keyBound = true;
+                        addToken(token, true);
+                    }
+                }
             }
         }
-
-        printf("[INPUT COMMANDS] Loaded binds from %s\n", path.c_str());
+        const auto vr = j.value("vr", json::object());
+        if (vr.is_object()) {
+            const float press = vr.value("trigger_press", mVrTriggerPress);
+            const float release = vr.value("trigger_release", mVrTriggerRelease);
+            const float deadzone = vr.value("stick_deadzone", mVrStickDeadzone);
+            const float saturation = vr.value("stick_saturation", mVrStickSaturation);
+            if (std::isfinite(press) && std::isfinite(release) &&
+                std::isfinite(deadzone) && std::isfinite(saturation) &&
+                release >= 0.0f && press <= 1.0f && release < press &&
+                deadzone >= 0.0f && saturation <= 1.0f && deadzone < saturation) {
+                mVrTriggerPress = press;
+                mVrTriggerRelease = release;
+                mVrStickDeadzone = deadzone;
+                mVrStickSaturation = saturation;
+            } else {
+                printf("[INPUT COMMANDS] Invalid vr thresholds ignored in %s\n", path.c_str());
+            }
+        }
+        updateVirtualActions();
+        printf("[INPUT COMMANDS] Loaded binds from %s (version=%d vr_actions=%zu)\n",
+               path.c_str(), bindsVersion, mVrActionTokens.size());
     } catch (const std::exception& e) {
         printf("[INPUT COMMANDS] Error loading %s: %s\n", path.c_str(), e.what());
     }
@@ -145,16 +197,54 @@ void InputCommandSystem::saveBinds(const std::string& path) const {
             try { existing >> j; } catch (...) { j = json::object(); }
         }
     }
-    json bindsJson = json::object();
+    if (!j.is_object()) j = json::object();
+    j["version"] = 2;
+    if (!j.contains("input_version")) j["input_version"] = 1;
 
-    for (const auto& [action, key] : mActionToKey) {
-        bindsJson[action] = glfwToKeyName(key);
+    json bindsJson = json::object();
+    // Preserve every action that has either a gamepad/keyboard key or a VR
+    // token; token order is stable for diagnostics/tests.
+    std::vector<std::string> actions;
+    for (const auto& [action, key] : mActionToKey) actions.push_back(action);
+    for (const auto& [action, tokens] : mVrActionTokens) {
+        if (std::find(actions.begin(), actions.end(), action) == actions.end())
+            actions.push_back(action);
+    }
+    std::sort(actions.begin(), actions.end());
+    for (const auto& action : actions) {
+        std::vector<std::string> tokens;
+        auto keyIt = mActionToKey.find(action);
+        if (keyIt != mActionToKey.end()) tokens.push_back(glfwToKeyName(keyIt->second));
+        auto vrIt = mVrActionTokens.find(action);
+        if (vrIt != mVrActionTokens.end()) {
+            for (const auto& token : vrIt->second) {
+                if (std::find(tokens.begin(), tokens.end(), token) == tokens.end())
+                    tokens.push_back(token);
+            }
+        }
+        bindsJson[action] = tokens;
     }
     j["binds"] = bindsJson;
+    j["vr"] = {
+        {"interaction_profile_set", "default"},
+        {"trigger_press", mVrTriggerPress},
+        {"trigger_release", mVrTriggerRelease},
+        {"stick_deadzone", mVrStickDeadzone},
+        {"stick_saturation", mVrStickSaturation}
+    };
 
-    std::ofstream file(path);
-    if (file.is_open()) {
-        file << j.dump(4);
-        printf("[INPUT COMMANDS] Saved binds to %s\n", path.c_str());
+    const std::string tempPath = path + ".tmp";
+    {
+        std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
+        if (!file.is_open()) return;
+        file << j.dump(4) << "\n";
+        if (!file.good()) return;
     }
+    std::error_code ec;
+    std::filesystem::rename(tempPath, path, ec);
+    if (ec) {
+        std::filesystem::remove(path, ec);
+        std::filesystem::rename(tempPath, path, ec);
+    }
+    if (!ec) printf("[INPUT COMMANDS] Saved binds to %s\n", path.c_str());
 }

@@ -1,6 +1,10 @@
 // 2026-12-03
 // Compiled disaster primitive runtime. See disaster-primitives.h.
 
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-common.h"
+#include "physics/config.h"
 #include "gamemode/disaster-primitives.h"
 
 #include <algorithm>
@@ -14,13 +18,11 @@
 #include <glm/gtc/constants.hpp>
 
 #include "config/actor-collision-config.h"
-#include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "entities/player-avatar-animations.h"
 #include "gamemode/disaster-environment.h"
 #include "gamemode/match-roles.h"
 #include "network/network-weapons.h"
-#include "network/packets.h"
 #include "network/server-gamemode.h"
 #include "network/server-npc-admission.h"
 #include "npc/npc-behavior.h"

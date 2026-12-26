@@ -1,6 +1,7 @@
 // 2026-11-09
 // Thin world-query adapter for hot NPC perception. The module owns the sense
 // policy; this file owns only the immutable world access and shared ray.
+#include "world/world.h"
 #include "npc/npc-world-query.h"
 
 #include <cmath>

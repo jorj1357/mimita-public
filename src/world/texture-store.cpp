@@ -1,4 +1,5 @@
 // C:\important\quiet\n\mimita-priv-v7\src\world\texture-store.cpp
+#include "config.h"
 #include <cstdint>
 /**
  * purpose

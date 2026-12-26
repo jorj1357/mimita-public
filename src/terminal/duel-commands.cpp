@@ -1,3 +1,5 @@
+#include "replay/replay.h"
+#include "world/world.h"
 #include <cstdio>
 #include "npc/npc.h"
 #include <string>

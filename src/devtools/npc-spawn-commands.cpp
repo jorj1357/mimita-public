@@ -1,6 +1,7 @@
 // C:\important\mimita-priv-v8\src\devtools\npc-spawn-commands.cpp
 // NPC spawn command handling
 
+#include "network/multiplayer-context.h"
 #include "npc-spawn-commands.h"
 #include "npc/npc.h"
 #include "camera.h"

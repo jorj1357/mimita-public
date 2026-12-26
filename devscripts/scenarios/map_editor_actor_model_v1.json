@@ -1,0 +1,703 @@
+{
+  "schema_version": 1,
+  "id": "map_editor_actor_model_v1",
+  "description": "Prove authored actor Spawn/model hierarchy, fields, limbs, inventory, weapon model override, validation, undo/redo, save/reopen, and Play Test health/inventory runtime.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "create",
+      "command": "mapeditor_create",
+      "args": [
+        "scenario_actor_model_v1",
+        "Actor model proof"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "damage_probe_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "scenario_actor_model_v1",
+        "main",
+        "scripts/main.luau",
+        "--\\s@bind\\sworld\\n--\\s@capabilities\\sactor.apply_damage,actor.get_state,log.info,world.find_actors\\nlocal\\sdamaged\\s=\\sfalse\\nmimita.on_tick(function()\\n\\s\\s\\s\\sif\\sdamaged\\sthen\\sreturn\\send\\n\\s\\s\\s\\slocal\\sids\\s=\\smimita.world.find_actors({kind=\"npc\"})\\n\\s\\s\\s\\sif\\s#ids\\s==\\s0\\sthen\\sreturn\\send\\n\\s\\s\\s\\slocal\\sstate\\s=\\smimita.actor.get_state(ids[1])\\n\\s\\s\\s\\sif\\sstate\\sand\\sstate.alive\\sand\\sstate.health\\s>=\\s150\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sdamaged\\s=\\strue\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.actor.apply_damage(ids[1],\\s30,\\s0.0,\\s0.0,\\s0.0)\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.info(\"actor\\smodel\\sdamage\\sprobe\\sapplied\")\\n\\s\\s\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "spawn_actor",
+      "command": "mapeditor",
+      "args": [
+        "actor_spawn",
+        "-",
+        "-"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "select_actor_object",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "ActorObject"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_maxhp",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "maxhp",
+        "150"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_starting_hp",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "starting_hp",
+        "40"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_heal_delay",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "heal_delay_ticks",
+        "30"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_heal_interval",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "heal_interval_ticks",
+        "15"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_heal_amount",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "heal_amount",
+        "10"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "undo_interval",
+      "command": "mapeditor",
+      "args": [
+        "undo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "redo_interval",
+      "command": "mapeditor",
+      "args": [
+        "redo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "invalid_maxhp",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "maxhp",
+        "0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_start_hp",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "starting_hp",
+        "999"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_heal_interval",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "heal_interval_ticks",
+        "notanumber"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_inventory",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "InventoryEntry"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "inventory_weapon",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "weapon_id",
+        "shotgun"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "inventory_count",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "count",
+        "2"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "inventory_slot",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "slot",
+        "1"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_weapon",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "weapon_id",
+        "missing_weapon_xyz"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_first_inventory",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "InventoryEntry"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "first_inventory_weapon",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "weapon_id",
+        "spyknife"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "first_inventory_slot",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "slot",
+        "0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_head",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "head"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "limb_transform",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "0",
+        "0",
+        "0.15",
+        "0",
+        "0",
+        "12",
+        "1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "limb_material",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "material",
+        "wood"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_limb_material",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "material",
+        "not_a_material"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_limb_role",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "role",
+        "bogusLimb"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "duplicate_limb_role",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "role",
+        "torso"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_limb_scale",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "-1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_actor",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "actor"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_weapon_model",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "WeaponModel"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "weapon_id",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "weapon_id",
+        "spyknife"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "weapon_model_path",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "model_path",
+        "assets/objects/weapons/mimita-spy-knife-v2.glb"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "invalid_model_path",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "model_path",
+        "assets/objects/weapons/does-not-exist.glb"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_part_grip",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "WeaponPart"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "part_transform",
+      "command": "mapeditor",
+      "args": [
+        "actor_transform",
+        "0.1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "1",
+        "1",
+        "1"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_weapon_model",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "WeaponModel"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_part_blade",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "WeaponPart"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "select_weapon_model2",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "WeaponModel"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_part_hilt",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "WeaponPart"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "select_weapon_model3",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "WeaponModel"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_part_effect",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "WeaponPart"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "select_weapon_model4",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "WeaponModel"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_model_script",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "Script"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_weapon_model5",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "WeaponModel"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "add_model_effect",
+      "command": "mapeditor",
+      "args": [
+        "actor_add",
+        "CosmeticEffect"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_actor2",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "actor"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "place_actor_on_floor",
+      "command": "mapeditor",
+      "args": [
+        "set_position",
+        "0",
+        "0",
+        "2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "dump_before_save",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "save",
+      "command": "editor",
+      "args": [
+        "{\"request_id\":\"req-actor-save\",\"op\":\"project.save\",\"capabilities\":[\"editor.project\"],\"title\":\"actor model proof\"}"
+      ],
+      "delay_ms_after": 1600
+    },
+    {
+      "id": "reopen",
+      "command": "editor",
+      "args": [
+        "{\"request_id\":\"req-actor-open\",\"op\":\"project.open\",\"capabilities\":[\"editor.project\"],\"project_id\":\"scenario_actor_model_v1\"}"
+      ],
+      "delay_ms_after": 1600
+    },
+    {
+      "id": "dump_after_reopen",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "screenshot_actor",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "map_editor_actor_model_ready"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 9000
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-SPAWN",
+      "type": "event_present",
+      "event": "map-editor.actor.model.spawned"
+    },
+    {
+      "id": "A-MAXHP",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "maxhp"
+      }
+    },
+    {
+      "id": "A-HEAL",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "heal_interval_ticks"
+      }
+    },
+    {
+      "id": "A-UNDO",
+      "type": "event_present",
+      "event": "map-editor.undo.applied"
+    },
+    {
+      "id": "A-REDO",
+      "type": "event_present",
+      "event": "map-editor.redo.applied"
+    },
+    {
+      "id": "A-REJECT-MAXHP",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "maxhp",
+        "reason": "invalid_maxhp"
+      }
+    },
+    {
+      "id": "A-REJECT-MATERIAL",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "material",
+        "reason": "unknown_material"
+      }
+    },
+    {
+      "id": "A-REJECT-ROLE",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "role",
+        "reason": "invalid_limb_role"
+      }
+    },
+    {
+      "id": "A-REJECT-DUP-ROLE",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "role",
+        "reason": "duplicate_limb_role"
+      }
+    },
+    {
+      "id": "A-REJECT-WEAPON",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "weapon_id",
+        "reason": "unknown_weapon_id"
+      }
+    },
+    {
+      "id": "A-WEAPON-MODEL",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "weapon_id"
+      }
+    },
+    {
+      "id": "A-SAVE",
+      "type": "event_present",
+      "event": "editor.project.saved"
+    },
+    {
+      "id": "A-REOPEN",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "project.open",
+        "ok": true
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.actor.playtest.spawned"
+    },
+    {
+      "id": "A-RUNTIME-HEAL",
+      "type": "event_present",
+      "event": "map-editor.actor.runtime.heal"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-WEAPON-OVERRIDE",
+      "type": "event_present",
+      "event": "map-editor.weapon.model.override.applied",
+      "where": {
+        "weapon_id": "spyknife"
+      }
+    },
+    {
+      "id": "A-SCRIPT",
+      "type": "event_present",
+      "event": "luau.script.print",
+      "where": {
+        "message": "actor model child script started"
+      }
+    },
+    {
+      "id": "A-EFFECT-ZONE",
+      "type": "event_present",
+      "event": "creative.effect.zone.triggered"
+    },
+    {
+      "id": "A-DAMAGE-RESET",
+      "type": "event_present",
+      "event": "map-editor.actor.runtime.damage"
+    }
+  ],
+  "timeout_seconds": 240
+}

@@ -1,4 +1,5 @@
 // 2026-11-05
+#include "world/world.h"
 #include "procedural/infinite-world-runtime.h"
 #include "game/resident-state-module.h"
 

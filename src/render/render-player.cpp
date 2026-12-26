@@ -10,6 +10,9 @@
  * think
  */
 
+#include "entities/actor-body.h"
+#include "physics/config.h"
+#include "avatar/avatar.h"
 #include "render-player.h"
 #include "npc/npc.h"
 #include "game/gl-resource-bridge-module.h"
@@ -921,7 +924,7 @@ void renderPlayerInternal(
             for (const auto& p : player.physicalBody.parts) {
                 const ActorBodyPart kind = actorBodyPartFromName(p.name);
                 if (kind == ActorBodyPart::Unknown) continue;
-                if (player.body.layer(kind) != ActorBodyLayer::Skin ||
+                if (player.body->layer(kind) != ActorBodyLayer::Skin ||
                     p.damageHoleCount > 0) {
                     allSkin = false;
                     break;

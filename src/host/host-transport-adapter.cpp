@@ -7,7 +7,6 @@
 #include <functional>
 
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 
 namespace mimita::host {
 

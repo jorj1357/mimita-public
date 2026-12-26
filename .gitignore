@@ -144,3 +144,7 @@ external/rocketsim/*
 !external/rocketsim/PARITY-PLAN.md
 !external/rocketsim/README.mimita.md
 
+# Local background-removal models, environments and generated cutouts
+content/remove-bg/assets/
+*-bgremove(*).png
+

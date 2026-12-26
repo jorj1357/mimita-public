@@ -1,7 +1,8 @@
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "vehicles/rocketsim-backend.h"
 
 #include "physics/physical-entity.h"
-#include "physics/physics-types.h"
 #include "rl_physics/rl_rocketgpu_simulation.h"
 #include "vehicles/rl-input-controls.h"
 #include "vehicles/rl-physics-owner.h"

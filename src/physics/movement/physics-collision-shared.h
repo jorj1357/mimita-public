@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
+#include "physics/collision-mesh-types.h"
 #include <vector>
 #include <cstring>
 #include <cstdlib>
@@ -17,7 +19,6 @@
 #include <utility> // broadphase candidate ranges use pointer pairs
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 #include "physics/config.h"
 #include "entities/player.h"
 #include "config/collision-config.h"

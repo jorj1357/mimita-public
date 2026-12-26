@@ -1,0 +1,19 @@
+{
+  "template_id": "ground-direct-probe",
+  "version": 1,
+  "title": "Ground Direction Probe",
+  "description": "Flat movement policy verification arena.",
+  "map": "map.json",
+  "scripts": [
+    {
+      "script_id": "main",
+      "path": "scripts/main.luau",
+      "kind": "world",
+      "context": "server",
+      "api_version": "1",
+      "capabilities": [
+        "motion.set_policy"
+      ]
+    }
+  ]
+}

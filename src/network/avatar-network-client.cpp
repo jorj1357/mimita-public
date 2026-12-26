@@ -8,6 +8,8 @@
 * Does NOT use a local path as a network identity or trust an unverified cache file.
 */
 
+#include "network/schema/packet-avatar.h"
+#include "network/schema/packet-ids.h"
 #include "network/multiplayer-context.h"
 #include "network/avatar-transfer.h"
 #include "avatar/avatar.h"

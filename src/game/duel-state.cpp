@@ -1,3 +1,4 @@
+#include "camera.h"
 #include "game/duel.h"
 #include "competitive/competitive-match.h"
 #include "combat/weapon-runtime.h"

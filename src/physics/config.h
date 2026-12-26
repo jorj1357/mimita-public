@@ -26,6 +26,7 @@ or if a variable is even used anywhere
 
 #pragma once
 #include <glm/glm.hpp>
+#include "chunk-size.h"
 
 struct PhysicsConfig {
     float gravity;
@@ -55,7 +56,6 @@ struct PlayerCapsule {
 inline float MAX_WALKABLE_SLOPE_DOT = 0.80f;
 inline float HOW_DEEP = 0.5f;
 inline float ALMOST_ZERO = 0.00001f;
-inline float CHUNK_SIZE = 3.0f;
 inline float MAX_FALL_SPEED = 400.0f;
 inline float MAX_PLAYER_MOVE_SPEED = PHYS.moveSpeed * 100;
 inline float MAX_EXTERNAL_IMPULSE_SPEED = 120.0f;

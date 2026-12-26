@@ -1,3 +1,5 @@
+#include "physics/config.h"
+#include "world/world.h"
 #include "debug/debug-diag.h"
 #include "debug/crash-handler.h"
 #include "game/resident-state-module.h"

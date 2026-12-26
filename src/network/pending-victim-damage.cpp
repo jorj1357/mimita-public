@@ -11,10 +11,10 @@
 * Rule: R-NET-SESSION-DAMAGE-01 (clear prior-session presentation entries).
 */
 
+#include "network/schema/packet-combat.h"
 #include "network/pending-victim-damage.h"
 
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 #include "config/networking-config.h"
 #include "entities/player.h"
 

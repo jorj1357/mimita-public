@@ -1,3 +1,4 @@
+#include "camera.h"
 #include "dev-npc-selection.h"
 #include "npc/npc.h"
 #include "debug/debug-visuals.h"

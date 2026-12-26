@@ -5,8 +5,11 @@
 * Does NOT own server projectile authority or packet routing.
 * Does NOT render viewmodels or run the fixed-step simulation tick.
 */
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "physics/config.h"
+#include "config.h"
 #include "weapon-grenade-launcher.h"
-#include "weapon-types.h"
 
 #include <glm/gtc/constants.hpp>
 

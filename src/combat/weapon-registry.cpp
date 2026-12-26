@@ -62,6 +62,30 @@ void WeaponRegistry::clearActiveDefinitions()
     ++mRevision;
 }
 
+bool WeaponRegistry::setActiveModelPath(const std::string& id,
+                                        const std::string& path)
+{
+    auto base = mWeapons.find(id);
+    if (base == mWeapons.end()) return false;
+    if (mActiveWeapons.empty()) mActiveWeapons = mWeapons;
+    auto it = mActiveWeapons.find(id);
+    if (it == mActiveWeapons.end())
+        it = mActiveWeapons.emplace(id, base->second).first;
+    it->second.modelPath = path;
+    ++mRevision;
+    return true;
+}
+
+void WeaponRegistry::restoreBaseModelPath(const std::string& id)
+{
+    auto base = mWeapons.find(id);
+    if (base == mWeapons.end() || mActiveWeapons.empty()) return;
+    auto it = mActiveWeapons.find(id);
+    if (it == mActiveWeapons.end()) return;
+    it->second.modelPath = base->second.modelPath;
+    ++mRevision;
+}
+
 std::vector<std::string> WeaponRegistry::getAllIds() const {
     std::vector<std::string> ids;
     ids.reserve(mWeapons.size());

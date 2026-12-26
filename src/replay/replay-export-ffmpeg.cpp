@@ -7,6 +7,7 @@
 * Does NOT capture OpenGL frames or register terminal commands.
 * Ships FFmpeg visibly as tools/ffmpeg.exe (never embedded in mimita.exe).
 */
+#include "audio/audio-buffer-analysis.h"
 #include "replay/replay-export.h"
 #include "game/job-bridge-module.h"
 

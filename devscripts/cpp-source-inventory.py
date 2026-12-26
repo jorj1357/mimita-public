@@ -566,9 +566,9 @@ def scan_lifetime_signals(source_texts: dict[str, str], exe_sources: set[str],
 
 
 def network_boundary_inventory(source_texts: dict[str, str]) -> dict:
-    packet_header = ROOT / "src" / "network" / "packets.h"
+    packet_header = ROOT / "src" / "network" / "schema" / "packet-ids.h"
     if not packet_header.is_file():
-        return {"status": "packets.h not found"}
+        return {"status": "packet-ids.h not found"}
     text = packet_header.read_text(encoding="utf-8", errors="replace")
     packet_ids = []
     packet_structs = []
@@ -576,11 +576,17 @@ def network_boundary_inventory(source_texts: dict[str, str]) -> dict:
         match = PACKET_ID_PATTERN.search(line)
         if match:
             packet_ids.append({"name": match.group(1), "wire_id": int(match.group(2)),
-                               "declared_at": {"path": "src/network/packets.h", "line": line_no}})
-        match = PACKET_STRUCT_PATTERN.search(line)
-        if match:
-            packet_structs.append({"name": match.group(1),
-                                   "declared_at": {"path": "src/network/packets.h", "line": line_no}})
+                               "declared_at": {"path": "src/network/schema/packet-ids.h", "line": line_no}})
+    for schema in sorted((ROOT / "src" / "network" / "schema").glob("packet-*.h")):
+        if schema == packet_header:
+            continue
+        rel = schema.relative_to(ROOT).as_posix()
+        schema_text = schema.read_text(encoding="utf-8", errors="replace")
+        for line_no, line in enumerate(schema_text.splitlines(), start=1):
+            match = PACKET_STRUCT_PATTERN.search(line)
+            if match:
+                packet_structs.append({"name": match.group(1),
+                                       "declared_at": {"path": rel, "line": line_no}})
 
     def consumers_for(symbol: str) -> list[dict]:
         pattern = re.compile(rf"\b{re.escape(symbol)}\b")
@@ -600,7 +606,7 @@ def network_boundary_inventory(source_texts: dict[str, str]) -> dict:
     for packet in packet_structs:
         packet["source_consumers"] = consumers_for(packet["name"])
     return {
-        "packet_type_header": "src/network/packets.h",
+        "packet_type_header": "src/network/schema/packet-ids.h",
         "packet_id_count": len(packet_ids),
         "packet_ids_and_cpp_use_sites": packet_ids,
         "packet_struct_count": len(packet_structs),

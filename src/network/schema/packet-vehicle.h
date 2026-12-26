@@ -4,6 +4,7 @@
 
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-header.h"
+#include "network/schema/packet-physical.h"
 
 namespace MimitaNet {
 

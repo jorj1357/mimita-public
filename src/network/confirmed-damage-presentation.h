@@ -10,8 +10,8 @@
 
 #pragma once
 
+#include "network/schema/packet-combat.h"
 #include "effects/hit-effects.h"
-#include "network/packets.h"
 
 namespace MimitaNet {
 

@@ -48,6 +48,7 @@ void initializeHostRender(const mimita::host::HostServicesV1* services);
 void initializeHostReplayWorker(const mimita::host::HostServicesV1* services);
 void initializeHostRenderDevice(const mimita::host::HostServicesV1* services);
 void initializeHostWindow(const mimita::host::HostServicesV1* services);
+void initializeHostVr(const void* services);
 void initializeHostDiagnostics(const mimita::host::HostServicesV1* services);
 void initializeHostIce(const mimita::host::HostServicesV1* services);
 void initializeHostTransportSession(const mimita::host::HostServicesV1* services);
@@ -94,6 +95,7 @@ HostResult gameInitialize(const HostServicesV1* services) {
     mimita::game::initializeHostReplayWorker(services);
     mimita::game::initializeHostRenderDevice(services);
     mimita::game::initializeHostWindow(services);
+    mimita::game::initializeHostVr(services);
     mimita::game::initializeHostDiagnostics(services);
     mimita::game::initializeHostIce(services);
     mimita::game::initializeHostTransportSession(services);

@@ -16,7 +16,10 @@
 
 #include <nlohmann/json.hpp>
 
-#include "player.h"
+#include "entities/avatar-rig.h"
+#include "entities/player-animation-types.h"
+
+class Player;
 
 // Parse the avatar.json "rig" object into an AvatarRig. Shared by the sync
 // avatar loader, the per-instance parser, and the animation registry.

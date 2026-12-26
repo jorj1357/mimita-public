@@ -19,6 +19,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "gamemode/match-roles.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "game/state-bridge-module.h"
@@ -2035,6 +2036,165 @@ std::string MapConfigRegistry::uniqueId(const std::string& prefix) const
         const std::string id = stem + "_" + suffix;
         if (!used(id)) return id;
     }
+}
+
+const MapAttachment* findAuthoredActorObject(
+    const std::vector<MapAttachment>& attachments,
+    const std::string& actorId)
+{
+    for (const MapAttachment& attachment : attachments) {
+        if (attachment.type != "ActorObject") continue;
+        if (attachment.parentKind == "authored_actor" &&
+            attachment.parentId == actorId)
+            return &attachment;
+    }
+    return nullptr;
+}
+
+bool parseAuthoredActorHealthConfig(const MapAttachment& object,
+                                    AuthoredActorHealthConfig& out,
+                                    std::string& error)
+{
+    out = AuthoredActorHealthConfig{};
+    if (object.value.empty()) return true;
+    json parsed = json::parse(object.value, nullptr, false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+        error = "invalid_actor_object_json";
+        return false;
+    }
+    const json health = parsed.value("health", json::object());
+    if (!health.is_object()) {
+        error = "invalid_health_object";
+        return false;
+    }
+    auto readInt = [&](const char* key, int& outValue, bool& present,
+                       int minValue) -> bool {
+        present = false;
+        if (!health.contains(key)) return true;
+        const json& value = health[key];
+        if (value.is_null()) return true;
+        if (!value.is_number_integer()) {
+            error = std::string("invalid_") + key;
+            return false;
+        }
+        const int v = value.get<int>();
+        if (v < minValue) {
+            error = std::string("invalid_") + key;
+            return false;
+        }
+        outValue = v;
+        present = true;
+        return true;
+    };
+    bool hasMax = false, hasStart = false, hasDelay = false,
+         hasAmount = false, hasInterval = false;
+    if (!readInt("maxhp", out.maxHp, hasMax, 1)) return false;
+    if (!readInt("starting_hp", out.startingHp, hasStart, 1)) return false;
+    if (!readInt("heal_delay_ticks", out.healDelayTicks, hasDelay, 0))
+        return false;
+    if (!readInt("heal_amount", out.healAmount, hasAmount, 0)) return false;
+    if (!readInt("heal_interval_ticks", out.healIntervalTicks, hasInterval, 0))
+        return false;
+    out.hasMaxHp = hasMax;
+    out.hasStartingHp = hasStart;
+    if (out.healAmount > 0 && out.healIntervalTicks <= 0) {
+        error = "invalid_heal_interval_ticks";
+        return false;
+    }
+    if (out.hasMaxHp && out.hasStartingHp) {
+        if (out.startingHp > out.maxHp) {
+            error = "starting_hp_exceeds_maxhp";
+            return false;
+        }
+    }
+    return true;
+}
+
+static int resolveRoleBaseHealth(const std::string& roleId)
+{
+    if (!roleId.empty()) {
+        if (const MatchRoleDefinition* role =
+                MatchRoleRegistry::instance().get(roleId)) {
+            if (role->health > 0) return role->health;
+        }
+    }
+    return 100;
+}
+
+int resolveAuthoredActorInheritedHealth(const std::string& roleId)
+{
+    return resolveRoleBaseHealth(roleId);
+}
+
+bool resolveAuthoredActorSpawnHealth(
+    const AuthoredActor& actor, const std::string& roleId,
+    const std::vector<MapAttachment>& attachments,
+    int& outMaxHp, int& outStartingHp, std::string& error)
+{
+    int resolvedMax = resolveRoleBaseHealth(roleId);
+    AuthoredActorHealthConfig config;
+    if (const MapAttachment* object =
+            findAuthoredActorObject(attachments, actor.id)) {
+        if (!parseAuthoredActorHealthConfig(*object, config, error))
+            return false;
+        if (config.hasMaxHp) resolvedMax = config.maxHp;
+    }
+    int resolvedStart = resolvedMax;
+    if (config.hasStartingHp) {
+        resolvedStart = config.startingHp;
+        if (resolvedStart > resolvedMax) {
+            error = "starting_hp_exceeds_maxhp";
+            return false;
+        }
+    }
+    if (resolvedMax < 1 || resolvedStart < 1 || resolvedStart > resolvedMax) {
+        error = "invalid_resolved_health";
+        return false;
+    }
+    outMaxHp = resolvedMax;
+    outStartingHp = resolvedStart;
+    return true;
+}
+
+bool parseAuthoredActorInventoryEntry(const MapAttachment& object,
+                                      AuthoredActorInventoryEntry& out,
+                                      std::string& error)
+{
+    out = AuthoredActorInventoryEntry{};
+    out.objectId = object.id;
+    if (object.value.empty()) {
+        error = "invalid_inventory_entry";
+        return false;
+    }
+    json parsed = json::parse(object.value, nullptr, false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+        error = "invalid_inventory_entry_json";
+        return false;
+    }
+    out.weaponId = parsed.value("weapon_id", std::string{});
+    if (out.weaponId.empty()) {
+        error = "weapon_id_required";
+        return false;
+    }
+    if (parsed.contains("count") && !parsed["count"].is_null()) {
+        if (!parsed["count"].is_number_integer()) {
+            error = "invalid_inventory_count";
+            return false;
+        }
+        out.count = parsed["count"].get<int>();
+    }
+    if (parsed.contains("slot") && !parsed["slot"].is_null()) {
+        if (!parsed["slot"].is_number_integer()) {
+            error = "invalid_inventory_slot";
+            return false;
+        }
+        out.slot = parsed["slot"].get<int>();
+    }
+    if (out.count < 1 || out.count > 64 || out.slot < 0 || out.slot > 9) {
+        error = "invalid_inventory_entry_values";
+        return false;
+    }
+    return true;
 }
 
 const AuthoredActor* MapConfigRegistry::findAuthoredActor(const std::string& id) const

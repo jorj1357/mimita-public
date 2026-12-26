@@ -11,11 +11,11 @@
 
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <cstdint>
 #include <unordered_map>
 #include <glm/glm.hpp>
 
-#include "physics/physics-types.h"
 
 struct WeaponDefinition;
 struct WeaponRuntime;

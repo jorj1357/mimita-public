@@ -8,6 +8,7 @@
 * DOES NOT change gameplay camera state when freecamav is used.
 */
 
+#include "entities/player.h"
 #include <cstdio>
 #include <cmath>
 #include "camera.h"

@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "audio/audio-acoustics.h"
 
 #include <algorithm>
@@ -6,7 +7,6 @@
 #include <vector>
 
 #include "physics/movement/physics-collision.h"
-#include "physics/physics-types.h"
 #include "physics/ray-utils.h"
 #include "world/world.h"
 

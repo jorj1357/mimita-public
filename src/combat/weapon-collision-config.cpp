@@ -1,3 +1,4 @@
+#include "combat/weapon-collision-debug.h"
 #include "weapon-collision-config.h"
 
 #include <algorithm>
@@ -254,16 +255,16 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
     if (definition && definition->grenadeEffect.enabled) {
         const bool hadCollider = player.collision.hasWeaponCollisionCapsule ||
             !player.weaponColliderMesh.empty() ||
-            !player.weaponCollisionDebug.capsules.empty();
-        const bool changedWeapon = player.weaponCollisionDebug.weaponId != weaponId;
+            !player.weaponCollisionDebug->capsules.empty();
+        const bool changedWeapon = player.weaponCollisionDebug->weaponId != weaponId;
         player.collision.hasWeaponCollisionCapsule = false;
         player.weaponCollisionCapsule = Capsule{};
         player.weaponColliderMesh.clear();
         player.weaponColliderMeshPath.clear();
         player.weaponCollisionName.clear();
-        player.weaponCollisionDebug = WeaponCollisionRuntimeDebug{};
-        player.weaponCollisionDebug.weaponId = weaponId;
-        player.weaponCollisionDebug.capsuleMode = true;
+        player.weaponCollisionDebug.reset();
+        player.weaponCollisionDebug->weaponId = weaponId;
+        player.weaponCollisionDebug->capsuleMode = true;
         if (hadCollider || changedWeapon) {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
@@ -277,14 +278,14 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
         return;
     }
 
-    const bool wasJsonMesh = player.weaponCollisionDebug.usesJsonMesh &&
+    const bool wasJsonMesh = player.weaponCollisionDebug->usesJsonMesh &&
         player.weaponColliderMeshPath == "__weaponcollisions_json_boxes__";
-    player.weaponCollisionDebug.usesJsonMesh = false;
-    player.weaponCollisionDebug.bounceMode = WeaponBounceMode::InheritActor;
-    player.weaponCollisionDebug.playerBounce = 0.0f;
+    player.weaponCollisionDebug->usesJsonMesh = false;
+    player.weaponCollisionDebug->bounceMode = WeaponBounceMode::InheritActor;
+    player.weaponCollisionDebug->playerBounce = 0.0f;
 
     const WeaponCollisionEntry* entry = get(weaponId);
-    WeaponCollisionRuntimeDebug& dbg = player.weaponCollisionDebug;
+    WeaponCollisionRuntimeDebug& dbg = *player.weaponCollisionDebug;
 
     // No config entry: capsule mode with the auto (model-derived) capsule.
     if (!entry) {

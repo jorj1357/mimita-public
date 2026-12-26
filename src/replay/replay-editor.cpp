@@ -1,3 +1,4 @@
+#include "camera.h"
 #include "replay-editor.h"
 #include "replay-io.h"
 #include "replay.h"

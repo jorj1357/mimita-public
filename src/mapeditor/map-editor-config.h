@@ -40,6 +40,8 @@ struct MapEditorConfigData
     float focusMinDistance = 1.5f;
     float focusPadding = 1.35f;
     float cameraSpeedMultiplier = 1.0f;
+    bool autoRevealSelection = true;
+    float gizmoScale = 1.0f;
     int autosaveDelayMs = 400;
     // Meters-based snapping and grid. Typed property fields stay exact.
     bool snapEnabled = true;

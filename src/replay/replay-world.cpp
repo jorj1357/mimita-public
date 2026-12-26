@@ -2,6 +2,7 @@
 // C06 non-destructive replay-world editing, independent cameras and
 // worker-safe generalized presentation reconstruction. R-REPLAY-WORLD-01,
 // R-REPLAY-WORLD-02 (issue-55a96d192b8b).
+#include "physics/config.h"
 #include "replay/replay-world.h"
 
 #include <algorithm>

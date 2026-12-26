@@ -8,6 +8,7 @@
 * Does NOT own projectile, weapon, damage, or contact reset behavior.
 */
 
+#include "../../config.h"
 #include <cstdio>
 #include <cmath>
 #include <algorithm>

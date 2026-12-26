@@ -1,6 +1,5 @@
 #include "debug/validate-assets.h"
 
-#include "debug/debug-log.h"
 #include "utils/path_utils.h"
 
 #include <cstdio>

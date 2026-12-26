@@ -1,8 +1,9 @@
 // Client side of the server-accepted RPG shop transaction.
 // The client asks the server to buy an authored offer and renders the server's
 // result. It never mutates gold or items for a purchase on its own.
+#include "network/schema/packet-ids.h"
+#include "network/schema/packet-gamemode.h"
 #include "network/multiplayer-context.h"
-#include "network/packets.h"
 #include "rpg/rpg-profile-store.h"
 #include "debug/structured-log.h"
 

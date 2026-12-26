@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "debug-visuals.h"
 
 #include <cstdio>
@@ -16,7 +17,6 @@
 namespace r = mimita::game::render;
 #include "gui/ui-system.h"
 #include "world/world.h"
-#include "debug/debug-log.h"
 #include "debug/gl-debug.h"
 #include "debug/debug-diag.h"
 #include "config.h"

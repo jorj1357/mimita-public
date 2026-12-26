@@ -1,5 +1,7 @@
 #pragma once
 
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -7,7 +9,6 @@
 extern bool gWeaponCollisionVisualsJson;
 extern bool gWeaponCollisionVisualsProbes;
 
-#include "weapon-types.h"
 #include "weapon-viewmodel.h"
 #include "weapon-godball.h"
 #include "weapon-swordsword.h"

@@ -10,8 +10,8 @@
 
 #pragma once
 
+#include "combat/weapon-definition.h"
 #include "combat/pellet-pattern.h"
-#include "combat/weapon-types.h"
 #include "entities/actor-body.h"
 
 #include <cstdint>

@@ -4,6 +4,7 @@
 * Applies fade and optional color darkening without changing decal geometry.
 * Does NOT own hit detection, config file parsing, or world rendering.
 */
+#include "physics/config.h"
 #include "effect-part.h"
 #include "combat/actor-preset-weapons.h"
 #include "entities/player.h"
@@ -11,7 +12,6 @@
 #include "effects/hit-effects.h"
 #include "config/impact-decals-config.h"
 #include "debug/debug-log.h"
-#include "config.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

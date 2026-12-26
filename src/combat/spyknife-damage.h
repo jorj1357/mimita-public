@@ -1,6 +1,6 @@
+#include "combat/weapon-definition.h"
 #pragma once
 
-#include "combat/weapon-types.h"
 
 namespace SpyKnifeDamage {
 

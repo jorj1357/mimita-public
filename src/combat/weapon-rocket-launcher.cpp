@@ -11,14 +11,16 @@
 * Does NOT implement movement, spawn, or respawn policy.
 */
 
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
+#include "physics/collision-primitives.h"
+#include "physics/config.h"
 #include "weapon-rocket-launcher.h"
 #include "replay/replay-capture.h"
 
 #include <cmath>
-#include "weapon-types.h"
 #include "weapon-fire.h"
 #include "weapon-audio.h"
-#include "config.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,7 +42,6 @@
 #include "replay/replay.h"
 #include "npc/npc.h"
 #include "world/world.h"
-#include "physics/physics-types.h"
 #include "physics/movement/physics-collision.h"
 #include "combat/projectile-render.h"
 

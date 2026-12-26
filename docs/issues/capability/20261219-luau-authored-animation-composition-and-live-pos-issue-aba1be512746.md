@@ -176,3 +176,147 @@ Gate 6 gen1510 request build-request-d6bec5288a32 attempt game-dll-20261222T2113
 ### 2026-12-22T22:28:16.693Z — rpg-creative-cont
 
 Gen1513 run 20261222_222427 closes Slice 9 remaining live remote playback gap for new authored animations: remote_probe_wave standalone clip created/saved/reloaded in engine and assigned via temp preset; server replicated NPC preset index (reserved snapshot byte) with high actor id 1073741824; both client-01 and client-02 emitted anim.state.changed assigned_clip remote_probe_wave + anim.override.applied clip remote_probe_wave parts6 with advancing/sampled ticks (c1 6.0..1.0, c2 2.0/1.0) for RemoteAnimProbe avatar abusivegirl3. Dedicated server now syncs map npc_presets into MimitaNpcTemplate once per map session (npc.template.registry-synced) and authored actors avoid mode roster ID collisions. Remaining Animation Editor gaps unchanged: timelines markers/retime, per-key selection, custom rig/joint authoring, general property keyframes, visual screenshot/human acceptance (screenshots capture desktop not game window).
+
+## User context
+
+### 2026-12-26T18:56:26.310Z — opencode
+
+<!-- user-context:ctx-0afec8e83a0a -->
+Context: `ctx-0afec8e83a0a`
+Source reference: `ses_d50a766b7ffeICSHnMY9lhs1jM:msg_2b3b61b320014WYJGpyeDhf8j8`
+
+```text
+Please prepare a self-contained prompt for a new agent to PLAN
+Luau-owned animation authoring in MiMITA.
+
+Use the current checkout C:\mimita-v9. Your generation 1610 work
+addressed header dependencies. Preserve that work and explain its
+relevance to the animation handoff.
+
+My goal
+=======
+
+I want all authored animation behavior controlled through Luau.
+
+A creator should be able to open the in-game Map Editor or VS Code,
+edit a Luau script, save it, and immediately see the actor change
+behavior during play.
+
+No animation behavior should require editing JSON or C++.
+
+Creators should be able to:
+- Control every rig part independently.
+- Define neutral poses and procedural rotations/translations.
+- Define walking, idle, running, jumping and other animation states.
+- Blend procedural poses with authored clips.
+- Replace selected limb rotations while other limbs keep animating.
+- Control coordinate spaces, weights, transitions and timing.
+- Author procedural foot placement using reusable engine primitives.
+- Reuse a portable Luau animation library across games and avatars.
+- Disable legacy animation completely and hold a neutral pose until
+  Luau supplies a pose.
+- Live-edit the same script from the Map Editor or VS Code.
+
+C++ should provide reusable tools for rig transforms, interpolation,
+physics, ground queries, rendering and authoritative simulation.
+Luau should compose those tools into animation behavior.
+
+Relevant existing issues
+========================
+
+Read the actual issue discussions and current proof state:
+
+- issue-aba1be512746
+  docs/issues/capability/20261219-luau-authored-animation-composition-and-live-pos-issue-aba1be512746.md
+
+- issue-00cc93774728
+  docs/issues/capability/20261222-luau-procedural-player-and-npc-animation-with-pl-issue-00cc93774728.md
+
+- issue-f7861e3563d0
+  Shared Luau player/NPC movement, camera and animation policy.
+
+- issue-03b31bc765b6
+  Independent arm/head presentation and physical pose tracking.
+
+- issue-495b31431059
+  Broader Lua-first game architecture program.
+
+Verify their current statuses in the coordination brain.
+
+Relevant specs
+==============
+
+Read:
+- docs/specs/animations/animations.md
+  R-ANIM-LUA-01, R-ANIM-LUA-02, R-ARM-AIM-02
+- docs/specs/movement/luau-player-npc-motion.md
+- docs/specs/mods/luau-scripting.md
+- docs/specs/gamemodes/rpg-vertical-plan.md
+  Especially Slice 7
+- docs/specs/gamemodes/rpg.md
+- docs/specs/entity-editor/entity-editor.md
+- docs/specs/world-projects/world-projects.md
+- docs/specs/animations/animation-editor.md
+- docs/specs/dev-loop/agent-proof-and-verification.md
+- docs/workflows/runtime-scenario-validation.md
+- AGENTS.md and docs/ROUTER.md
+
+What the new agent must plan
+============================
+
+1. Trace every current pose writer, JSON dependency, fallback,
+   Luau policy and final pose consumer.
+
+2. Identify exactly which operations Luau already supports and
+   which general native primitives are missing.
+
+3. Design one reusable Luau animation library that controls all
+   selected rig parts and composes poses through the existing
+   final pose owner.
+
+4. Explain how to prevent legacy animation from leaking into
+   Luau-owned parts or fully Luau-owned actors.
+
+5. Define how the in-game Map Editor creates, opens, saves,
+   reloads and plays these scripts. Ensure VS Code edits use
+   the same project files and live reload path.
+
+6. Evaluate the existing RPG project as the real integration
+   proof. Reuse ffatest's existing technical evidence. Identify
+   the exact RPG project and any missing dependencies.
+
+7. Plan a demonstration with a player and NPC sharing the same
+   library, neutral pose, procedural movement, clip blending,
+   independent limb control, and live script edits.
+
+8. Define multiplayer observation, persistence across reopening,
+   invalid-script handling, and bounded runtime diagnostics.
+
+9. Specify exact events and numerical acceptance criteria for
+   requested versus applied part transforms, script revision,
+   legacy contribution, transitions and live reload.
+
+10. Separate source inspection, build proof, runtime proof and
+    human visual acceptance.
+
+Deliverable
+===========
+
+Return a copy-paste-ready prompt for a new planning agent.
+
+Include the issue IDs, relevant file paths, existing evidence,
+known gaps, ordered investigation tasks, expected proof matrix,
+and instructions to update the relevant spec/issue plan.
+
+The new agent should produce a concrete implementation plan
+with dependencies and acceptance criteria. Do not implement or
+start a build in this handoff.
+
+Use existing issue records where possible. Avoid creating a
+duplicate issue for the same requirement.
+
+The key acceptance test is that I can edit a Luau animation
+script in the running RPG project and immediately see the
+player or NPC pose change, with no animation JSON edits and no
+C++ rebuild for ordinary authoring changes.
+```

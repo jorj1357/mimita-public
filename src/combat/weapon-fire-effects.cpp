@@ -1,3 +1,4 @@
+#include "config.h"
 #include "combat/weapon-fire.h"
 #include <cstdio>
 #include <algorithm>

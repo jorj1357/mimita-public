@@ -1,3 +1,5 @@
+#include "world/world.h"
+#include "entities/player.h"
 #include <cstdio>
 #include "game/resident-state-module.h"
 #include <string>

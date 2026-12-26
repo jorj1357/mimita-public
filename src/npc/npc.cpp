@@ -7,6 +7,8 @@
 * Does NOT render NPCs or manage NPC spawning.
 */
 
+#include "camera.h"
+#include "config.h"
 #include "npc.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"

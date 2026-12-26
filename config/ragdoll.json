@@ -127,6 +127,7 @@
         // more movement momentum; max_stretch permits the shoulder link to
         // move from the ordinary side position toward center.
         "right_arm_pointing_position_force": 28.0,
+        // "right_arm_pointing_position_force": 282.0,
         "right_arm_pointing_position_damping": 2.0,
         "right_arm_pointing_max_stretch": 0.9,
         "damping_mode": "physical",
@@ -142,6 +143,7 @@
             // "head_max_swing_deg": 5.0,
             // "head_max_swing_deg": 90.0,
             "arm_max_swing_deg": 180.0,
+            // "arm_max_swing_deg": 90.0,
             "leg_max_swing_deg": 65.0
         },
         "hybrid": {

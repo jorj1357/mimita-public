@@ -43,11 +43,7 @@ struct WeaponCollisionGeneratedSpheresConfig {
     float radius = 0.12f;
 };
 
-enum class WeaponBounceMode {
-    InheritActor,
-    Custom,
-    None
-};
+#include "combat/weapon-bounce-mode.h"
 
 struct WeaponCollisionEntry {
     bool enabled = true;

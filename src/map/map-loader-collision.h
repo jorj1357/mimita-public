@@ -1,6 +1,7 @@
 #pragma once
+#include "physics/collision-primitives.h"
+#include "physics/collision-mesh-types.h"
 #include <vector>
-#include "physics/physics-types.h"
 
 class World;
 struct MapLoadMetrics;

@@ -13,6 +13,7 @@
  * - own wall impact damage
  */
 
+#include "config.h"
 #include "weapon-hit.h"
 #include "combat/death-system.h"
 #include "entities/player.h"

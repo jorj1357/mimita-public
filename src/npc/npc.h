@@ -18,7 +18,7 @@
 
 #include "debug/debug-visuals.h"
 #include "entities/player.h"
-#include "physics/movement/actor-final-pose.h"
+#include "physics/movement/actor-final-pose-state.h"
 #include "input/input-state.h"
 #include "input/input-frame.h"
 #include "npc/npc-brain.h"

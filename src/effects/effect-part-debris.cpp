@@ -4,13 +4,12 @@
 * Owns debris spawn velocity, lifetime, gravity, and size scaling inputs.
 * Does NOT render chunks, own collision authority, or decide when impacts occur.
 */
+#include "physics/config.h"
 #include "effect-part.h"
 #include "config/size-scaling-config.h"
 #include "world/world.h"
 #include "audio/audio.h"
 #include "effects/hit-effects.h"
-#include "debug/debug-log.h"
-#include "config.h"
 #include "replay/replay.h"
 #include <algorithm>
 #include <cmath>

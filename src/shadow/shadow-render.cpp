@@ -1,3 +1,4 @@
+#include "world/world.h"
 #include "shadow-render.h"
 #include "shadow/shadow-shader.h"
 #include "game/resident-state-module.h"

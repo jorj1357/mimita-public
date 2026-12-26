@@ -7,7 +7,6 @@
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "debug/crash-handler.h"
-#include "config.h"
 #include "game/job-bridge-module.h"
 #include "utils/thread-name.h"
 

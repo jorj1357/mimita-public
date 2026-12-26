@@ -1,10 +1,10 @@
 #pragma once
 
+#include "physics/collision-primitives.h"
 #include <vector>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include "physics/movement/physics-collision-shared.h"
-#include "physics/physics-types.h"
 
 // Thread-local scratch buffers for physics collision functions.
 // Eliminates ~10,000 heap allocations per frame by reusing buffers.

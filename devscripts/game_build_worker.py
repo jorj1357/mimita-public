@@ -309,6 +309,7 @@ INCLUDE_DIRS = [
     "external/luau/Bytecode/include",
     "external/luau/Compiler/include",
     "external/luau/VM/include",
+    "external/openxr/include",
 ]
 
 DEFINE_FLAGS = [
@@ -748,6 +749,8 @@ class Progress:
                  context: dict | None = None, output: NonBlockingOutput | None = None):
         self.out_root = out_root
         self.lock = threading.Lock()
+        self.header_cost_dependencies: dict[str, list[str]] | None = None
+        self.header_cost_changed_sources: set[str] = set()
         self.path = out_root / "progress.json"
         self.log_path = out_root / "progress.log"
         context = context or {}
@@ -1057,6 +1060,12 @@ class Progress:
             }
             if diagnostics is not None:
                 file_event["compiler_timing"] = diagnostics
+            if compile_invoked:
+                file_event["header_cost_dependencies"] = (
+                    self.header_cost_dependencies.get(path, [])
+                    if self.header_cost_dependencies is not None else None)
+                file_event["header_cost_direct_source"] = (
+                    path in self.header_cost_changed_sources)
             self.data["last_completed_path"] = path
             self.data["last_completed_utc"] = ended_utc
             self.data["last_completion_ms"] = round(
@@ -2913,6 +2922,10 @@ def build(args: argparse.Namespace) -> int:
         for path in ((change_report.get("changed_headers") or []) +
                      (change_report.get("added_headers") or [])):
             changed_header_paths[_dependency_cache_key(path)] = normalized(path)
+        progress.header_cost_changed_sources = {
+            normalized(path) for path in ((change_report.get("changed") or []) +
+                                           (change_report.get("added") or []))
+            if str(path).endswith(".cpp")}
 
     timing_report_paths = {
         normalized(str(path))
@@ -3762,6 +3775,9 @@ def build(args: argparse.Namespace) -> int:
         scan_unique_dependencies = scan["unique_dependencies"]
 
     header_fanout = scan.get("header_fanout", {})
+    # The scan's depfiles describe the previous objects. Preserve all matching
+    # changed headers so the report can separate shared from exclusive work.
+    progress.header_cost_dependencies = scan.get("stale_changed_header_dependencies")
     changed_headers = []
     if change_report:
         changed_headers = [

@@ -592,6 +592,8 @@ struct MovementConfig {
     float maximumDeltaSeconds = 0.033f;
 
     MovementWalkMode walkMode = MovementWalkMode::Override;
+    // Optional direct ground steering for Source movement.
+    bool directGroundDirection = false;
     // Keep the legacy replacement behavior as the built-in fallback. Presets
     // can opt into additive jumps explicitly (the active Source preset does).
     MovementJumpMode jumpMode = MovementJumpMode::Replace;

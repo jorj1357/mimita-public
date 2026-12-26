@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "id": "ground_direct_probe",
+  "description": "R-MOVE-GROUND-DIRECT-01: flat ground direction, reversal, diagonal, release, jump and dash recording.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "create_probe",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "ground-direct-probe-r5"
+      ],
+      "delay_ms_after": 3000,
+      "timeout_seconds": 75
+    },
+    {
+      "id": "play",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "ground-direct-probe-r5"
+      ],
+      "delay_ms_after": 15000,
+      "timeout_seconds": 75
+    },
+    {
+      "id": "policy",
+      "wait_for_event": "motion.policy.activated",
+      "where": {
+        "ground_direction_mode": "direct"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "walk_before_record",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "record_launch",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "record",
+      "command": "scenario_startrecord",
+      "args": [
+        "ground-direct-probe"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "300"
+      ],
+      "delay_ms_after": 5100
+    },
+    {
+      "id": "left",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "300"
+      ],
+      "delay_ms_after": 5100
+    },
+    {
+      "id": "forward_again",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "300"
+      ],
+      "delay_ms_after": 5100
+    },
+    {
+      "id": "right",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "-1",
+        "300"
+      ],
+      "delay_ms_after": 5100
+    },
+    {
+      "id": "reversal_start",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2050
+    },
+    {
+      "id": "reverse",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2050
+    },
+    {
+      "id": "diagonal_start",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2050
+    },
+    {
+      "id": "diagonal",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "1",
+        "120"
+      ],
+      "delay_ms_after": 2050
+    },
+    {
+      "id": "jump_move",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "jump",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "air_turn",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "30"
+      ],
+      "delay_ms_after": 650
+    },
+    {
+      "id": "dash_move",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "dash",
+      "command": "agent.action",
+      "args": [
+        "dash"
+      ],
+      "delay_ms_after": 2200
+    },
+    {
+      "id": "bhop_move",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "180"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "bhop_jump_1",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "bhop_jump_2",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "bhop_jump_3",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "stop_record",
+      "command": "scenario_endrecord",
+      "args": [],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "source_policy",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "ground-source-probe-r5"
+      ],
+      "delay_ms_after": 3000,
+      "timeout_seconds": 75
+    },
+    {
+      "id": "source_play",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "ground-source-probe-r5"
+      ],
+      "delay_ms_after": 15000,
+      "timeout_seconds": 75
+    },
+    {
+      "id": "source_active",
+      "wait_for_event": "motion.policy.activated",
+      "where": {
+        "ground_direction_mode": "source"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "source_walk_before_record",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 883
+    },
+    {
+      "id": "source_record_launch",
+      "command": "agent.action",
+      "args": [
+        "jump"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "source_record",
+      "command": "scenario_startrecord",
+      "args": [
+        "ground-source-probe"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "source_forward",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2050
+    },
+    {
+      "id": "source_left",
+      "command": "agent.move",
+      "args": [
+        "0",
+        "1",
+        "120"
+      ],
+      "delay_ms_after": 2050
+    },
+    {
+      "id": "source_stop",
+      "command": "scenario_endrecord",
+      "args": [],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "type": "event_present",
+      "event": "motion.policy.activated",
+      "where": {
+        "ground_direction_mode": "direct"
+      }
+    },
+    {
+      "type": "event_present",
+      "event": "scenario.record.started"
+    },
+    {
+      "type": "event_present",
+      "event": "scenario.record.completed"
+    },
+    {
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "type": "event_present",
+      "event": "motion.policy.activated",
+      "where": {
+        "ground_direction_mode": "source"
+      }
+    },
+    {
+      "type": "event_count_at_least",
+      "event": "scenario.record.completed",
+      "minimum": 2
+    }
+  ],
+  "timeout_seconds": 240
+}

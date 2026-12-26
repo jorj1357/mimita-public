@@ -7,6 +7,7 @@
 * DOES NOT send full player profile, style JSON, or payment state over the network.
 * DOES NOT mutate gameplay entities outside snapshot serialization.
 */
+#include "network/schema/packet-ids.h"
 #include "network/snapshot-chunks.h"
 #include "vip/vip-appearance.h"
 

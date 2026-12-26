@@ -6,6 +6,7 @@
 * Does NOT generate geometry, own collision, or manage textures.
 */
 
+#include "map/map-mesh-types.h"
 #include "impact/destructible-render.h"
 #include "game/gl-resource-bridge-module.h"
 

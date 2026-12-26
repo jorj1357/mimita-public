@@ -9,6 +9,7 @@
 */
 // Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 
+#include "config.h"
 #include "player.h"
 #include "game/resident-state-module.h"
 #include "combat/weapon-runtime.h"
@@ -34,8 +35,15 @@
 #include "entities/animation-gait.h"
 #include "entities/animation-tick-rate.h"
 #include "entities/player-avatar-animations.h"
+#include "entities/avatar-rig.h"
+#include "avatar/avatar-cosmetic-types.h"
+#include "combat/weapon-collision-debug.h"
+#include "entities/actor-body.h"
+#include "gui/hud/chat-state.h"
+#include "physics/movement/actor-final-pose-state.h"
 #include "physics/movement/crouch-capsule.h"
 #include "physics/config.h"
+#include "vip/vip-appearance.h"
 
 
 // =====================================================
@@ -53,6 +61,226 @@ glm::quat yawRotation(float yawDegrees)
 glm::mat4 transformMatrix(const glm::vec3& position, const glm::quat& rotation)
 {
     return glm::translate(glm::mat4(1.0f), position) * glm::mat4_cast(rotation);
+}
+
+namespace {
+const ActorChatState& emptyActorChatState()
+{
+    static const ActorChatState empty;
+    return empty;
+}
+
+const WeaponCollisionRuntimeDebug& emptyWeaponCollisionDebug()
+{
+    static const WeaponCollisionRuntimeDebug empty{};
+    return empty;
+}
+
+const AvatarRig& emptyAvatarRig()
+{
+    static const AvatarRig empty;
+    return empty;
+}
+}
+
+struct PlayerVipState
+{
+    MimitaVip::VipAppearance appearance;
+    MimitaVip::VipStyleDetail detail;
+};
+
+namespace {
+const ActorFinalPoseState& emptyActorFinalPoseState()
+{
+    static const ActorFinalPoseState empty{};
+    return empty;
+}
+
+const ActorBodyState& emptyActorBodyState()
+{
+    static const ActorBodyState empty;
+    return empty;
+}
+
+const PlayerVipState& emptyPlayerVipState()
+{
+    static const PlayerVipState empty{};
+    return empty;
+}
+}
+
+PlayerFinalPoseState::~PlayerFinalPoseState() = default;
+PlayerFinalPoseState::PlayerFinalPoseState(const PlayerFinalPoseState& other)
+    : mImpl(other.mImpl ? std::make_unique<ActorFinalPoseState>(*other.mImpl) : nullptr) {}
+PlayerFinalPoseState& PlayerFinalPoseState::operator=(const PlayerFinalPoseState& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<ActorFinalPoseState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerFinalPoseState::PlayerFinalPoseState(PlayerFinalPoseState&& other) noexcept = default;
+PlayerFinalPoseState& PlayerFinalPoseState::operator=(PlayerFinalPoseState&& other) noexcept = default;
+ActorFinalPoseState& PlayerFinalPoseState::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<ActorFinalPoseState>();
+    return *mImpl;
+}
+const ActorFinalPoseState& PlayerFinalPoseState::peek() const
+{
+    return mImpl ? *mImpl : emptyActorFinalPoseState();
+}
+ActorFinalPoseState* PlayerFinalPoseState::operator->() { return &ensure(); }
+const ActorFinalPoseState* PlayerFinalPoseState::operator->() const { return &peek(); }
+ActorFinalPoseState& PlayerFinalPoseState::operator*() { return ensure(); }
+const ActorFinalPoseState& PlayerFinalPoseState::operator*() const { return peek(); }
+void PlayerFinalPoseState::reset() { mImpl.reset(); }
+
+PlayerBodyState::PlayerBodyState()
+    : mImpl(std::make_unique<ActorBodyState>()) {}
+PlayerBodyState::~PlayerBodyState() = default;
+PlayerBodyState::PlayerBodyState(const PlayerBodyState& other)
+    : mImpl(other.mImpl ? std::make_unique<ActorBodyState>(*other.mImpl) : nullptr) {}
+PlayerBodyState& PlayerBodyState::operator=(const PlayerBodyState& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<ActorBodyState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerBodyState::PlayerBodyState(PlayerBodyState&& other) noexcept = default;
+PlayerBodyState& PlayerBodyState::operator=(PlayerBodyState&& other) noexcept = default;
+ActorBodyState& PlayerBodyState::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<ActorBodyState>();
+    return *mImpl;
+}
+const ActorBodyState& PlayerBodyState::peek() const
+{
+    return mImpl ? *mImpl : emptyActorBodyState();
+}
+ActorBodyState* PlayerBodyState::operator->() { return &ensure(); }
+const ActorBodyState* PlayerBodyState::operator->() const { return &peek(); }
+ActorBodyState& PlayerBodyState::operator*() { return ensure(); }
+const ActorBodyState& PlayerBodyState::operator*() const { return peek(); }
+void PlayerBodyState::reset() { mImpl.reset(); }
+
+PlayerVipStateHandle::~PlayerVipStateHandle() = default;
+PlayerVipStateHandle::PlayerVipStateHandle(const PlayerVipStateHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<PlayerVipState>(*other.mImpl) : nullptr) {}
+PlayerVipStateHandle& PlayerVipStateHandle::operator=(const PlayerVipStateHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<PlayerVipState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerVipStateHandle::PlayerVipStateHandle(PlayerVipStateHandle&& other) noexcept = default;
+PlayerVipStateHandle& PlayerVipStateHandle::operator=(PlayerVipStateHandle&& other) noexcept = default;
+PlayerVipState& PlayerVipStateHandle::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<PlayerVipState>();
+    return *mImpl;
+}
+const PlayerVipState& PlayerVipStateHandle::peek() const
+{
+    return mImpl ? *mImpl : emptyPlayerVipState();
+}
+
+MimitaVip::VipAppearance& Player::vipAppearance()
+{
+    return m_vip.ensure().appearance;
+}
+const MimitaVip::VipAppearance& Player::vipAppearance() const
+{
+    return m_vip.peek().appearance;
+}
+MimitaVip::VipStyleDetail& Player::vipStyleDetail()
+{
+    return m_vip.ensure().detail;
+}
+const MimitaVip::VipStyleDetail& Player::vipStyleDetail() const
+{
+    return m_vip.peek().detail;
+}
+
+PlayerChatState::~PlayerChatState() = default;
+PlayerChatState::PlayerChatState(const PlayerChatState& other)
+    : mImpl(other.mImpl ? std::make_unique<ActorChatState>(*other.mImpl) : nullptr) {}
+PlayerChatState& PlayerChatState::operator=(const PlayerChatState& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<ActorChatState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerChatState::PlayerChatState(PlayerChatState&& other) noexcept = default;
+PlayerChatState& PlayerChatState::operator=(PlayerChatState&& other) noexcept = default;
+ActorChatState& PlayerChatState::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<ActorChatState>();
+    return *mImpl;
+}
+const ActorChatState& PlayerChatState::peek() const
+{
+    return mImpl ? *mImpl : emptyActorChatState();
+}
+ActorChatState& PlayerChatState::get() { return ensure(); }
+const ActorChatState& PlayerChatState::get() const { return peek(); }
+ActorChatState* PlayerChatState::operator->() { return &ensure(); }
+const ActorChatState* PlayerChatState::operator->() const { return &peek(); }
+
+PlayerWeaponCollisionDebug::~PlayerWeaponCollisionDebug() = default;
+PlayerWeaponCollisionDebug::PlayerWeaponCollisionDebug(const PlayerWeaponCollisionDebug& other)
+    : mImpl(other.mImpl ? std::make_unique<WeaponCollisionRuntimeDebug>(*other.mImpl) : nullptr) {}
+PlayerWeaponCollisionDebug& PlayerWeaponCollisionDebug::operator=(const PlayerWeaponCollisionDebug& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<WeaponCollisionRuntimeDebug>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerWeaponCollisionDebug::PlayerWeaponCollisionDebug(PlayerWeaponCollisionDebug&& other) noexcept = default;
+PlayerWeaponCollisionDebug& PlayerWeaponCollisionDebug::operator=(PlayerWeaponCollisionDebug&& other) noexcept = default;
+WeaponCollisionRuntimeDebug& PlayerWeaponCollisionDebug::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<WeaponCollisionRuntimeDebug>();
+    return *mImpl;
+}
+const WeaponCollisionRuntimeDebug& PlayerWeaponCollisionDebug::peek() const
+{
+    return mImpl ? *mImpl : emptyWeaponCollisionDebug();
+}
+WeaponCollisionRuntimeDebug* PlayerWeaponCollisionDebug::operator->() { return &ensure(); }
+const WeaponCollisionRuntimeDebug* PlayerWeaponCollisionDebug::operator->() const { return &peek(); }
+WeaponCollisionRuntimeDebug& PlayerWeaponCollisionDebug::operator*() { return ensure(); }
+const WeaponCollisionRuntimeDebug& PlayerWeaponCollisionDebug::operator*() const { return peek(); }
+void PlayerWeaponCollisionDebug::reset() { mImpl.reset(); }
+
+const AvatarRig& Player::avatarRig() const
+{
+    return mAvatarRig ? *mAvatarRig : emptyAvatarRig();
+}
+
+void Player::setAvatarRig(const AvatarRig& rig)
+{
+    mAvatarRig = std::make_shared<const AvatarRig>(rig);
+}
+
+void Player::clearAvatarRig()
+{
+    mAvatarRig.reset();
+}
+
+const std::vector<CosmeticSlot>& Player::getCosmetics() const
+{
+    static const std::vector<CosmeticSlot> empty;
+    return mCosmetics ? *mCosmetics : empty;
+}
+
+void Player::setCosmetics(const std::vector<CosmeticSlot>& c)
+{
+    mCosmetics = std::make_shared<const std::vector<CosmeticSlot>>(c);
+}
+
+void Player::clearCosmetics()
+{
+    mCosmetics.reset();
 }
 
 Player::Player()
@@ -97,7 +325,7 @@ void Player::reset()
     movementContactHistory.clear();
     lastValidWorldCollisionPosition = pos;
     hasLastValidWorldCollisionPosition = false;
-    finalPose = ActorFinalPoseState{};
+    finalPose.reset();
 
     jump.jumpHeldPrev = false;
     dash.moveHeldPrev = false;
@@ -134,7 +362,7 @@ void Player::reset()
     weaponRecoilArmRecoveryRate = 5.0f;
     weaponAimDownSights = false;
     weaponCollisionName.clear();
-    weaponCollisionDebug = WeaponCollisionRuntimeDebug{};
+    weaponCollisionDebug.reset();
 
     for (BodyPart& part : bodyParts)
     {
@@ -170,7 +398,8 @@ void Player::syncLegacyStateToLayers()
 
 void Player::applyAvatarMovementCap(const AvatarRig& newRig)
 {
-    rig = newRig;
+    setAvatarRig(newRig);
+    const AvatarRig& rig = avatarRig();
     const bool roll = rig.present && rig.movement.mode == "roll";
 
     avatarRootOffsetZ = roll ? rig.movement.rootOffsetZ : 0.0f;

@@ -11,7 +11,6 @@
 #include "audio/audio.h"
 #include "camera.h"
 #include "config/player-settings.h"
-#include "debug/debug-log.h"
 #include "devtools/terminal.h"
 #include "effects/effect-part.h"
 #include "effects/hit-effects.h"

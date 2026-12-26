@@ -1,4 +1,7 @@
 // 08 16 2026, 01 35
+#include "entities/player.h"
+#include "physics/config.h"
+#include "combat/weapon-viewmodel.h"
 #include <cstdint>
 /* purpose
 * Captures rendered replay frames and advances the selected MP4 export backend.

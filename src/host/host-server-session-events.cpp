@@ -1,6 +1,7 @@
 // 2026-11-13
 // Resident reliable-event id/session owner and enqueue adapter.
 
+#include "network/schema/packet-header.h"
 #include "host/host-server-session-events.h"
 
 #include <cstring>
@@ -9,7 +10,6 @@
 
 #include "host/host-server-transport-adapter.h"
 #include "network/net_common.h"
-#include "network/packets.h"
 
 namespace mimita::host {
 namespace {

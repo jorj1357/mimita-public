@@ -1,4 +1,7 @@
 // 08 21 2026, 12 00
+#include "physics/config.h"
+#include "network/multiplayer-context.h"
+#include "game/duel.h"
 #include "game/window-bridge-module.h"
 /* purpose
 * Orchestrates menu rendering, menu transitions, and menu-specific 3D previews.

@@ -10,6 +10,7 @@
 * R-PERF-CLIENT-240-01, actor-presets Decision log 2026-12-06.
 * Does NOT own collision, damage, weapon formulas, or server authority.
 */
+#include "world/world.h"
 #include "actor/player-ai.h"
 #include "npc/npc.h"
 

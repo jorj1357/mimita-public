@@ -3,9 +3,9 @@
 // Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 // Shared vertical capsule anchoring for player movement, actor pairs, and hits.
 
+#include "physics/collision-primitives.h"
 #include <algorithm>
 
-#include "physics/physics-types.h"
 
 inline float crouchCapsuleCenterOffset(float standingHeight,
                                       float crouchedHeight,

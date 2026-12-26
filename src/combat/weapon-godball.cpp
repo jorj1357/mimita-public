@@ -1,6 +1,7 @@
+#include "combat/weapon-runtime-types.h"
+#include "combat/weapon-definition.h"
 #include "weapon-godball.h"
 #include "weapon-audio.h"
-#include "weapon-types.h"
 #include "weapon-execution.h"
 
 #include <algorithm>

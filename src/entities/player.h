@@ -9,6 +9,9 @@
 */
 
 #pragma once
+#include "combat/weapon-runtime-types.h"
+#include "physics/physics-body-types.h"
+#include "physics/collision-primitives.h"
 #include <atomic>
 #include <array>
 #include <cstdint>
@@ -19,20 +22,23 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
-#include "entities/animation-clip-types.h"
 #include "map/map-mesh-types.h"
-#include "physics/physics-types.h"
-#include "gui/hud/chat-bubble.h"
-#include "entities/avatar-rig.h"
-#include "entities/actor-body.h"
 
-#include "avatar/avatar.h"
-#include "combat/weapon-collision-config.h"
-#include "combat/weapon-types.h"
-#include "physics/movement/actor-final-pose.h"
 #include "physics/movement/movement-types.h"
-#include "tinygltf/tiny_gltf.h"
-#include "vip/vip-appearance.h"
+
+struct AvatarInstance;
+struct AvatarAnimationSet;
+struct AvatarRig;
+struct ActorChatState;
+struct ActorBodyState;
+struct ActorFinalPoseState;
+struct CosmeticSlot;
+struct PendingPlayerModel;
+struct PlayerProceduralConfig;
+struct PlayerVipState;
+struct WeaponCollisionRuntimeDebug;
+enum class ActorBodyPart : uint8_t;
+namespace MimitaVip { struct VipAppearance; struct VipStyleDetail; }
 
 // Clears the shared immutable player-GLB parse cache. Immutable parsed model
 // data (skeleton, colliders, part meshes) is cached per resolved path so
@@ -45,56 +51,110 @@ void clearPlayerModelCache();
 
 struct ReplayBodyPartState;
 
-struct WeaponColliderDebugSphere {
-    enum class SourceType {
-        JsonSphere,
-        CapsuleSample,
-        GeneratedProbe
-    };
+// Opaque value handle for the cold per-actor chat state. Player copies deep-copy
+// the chat state; accesses go through implicit conversion to ActorChatState&.
+class PlayerChatState {
+public:
+    PlayerChatState() = default;
+    ~PlayerChatState();
+    PlayerChatState(const PlayerChatState& other);
+    PlayerChatState& operator=(const PlayerChatState& other);
+    PlayerChatState(PlayerChatState&& other) noexcept;
+    PlayerChatState& operator=(PlayerChatState&& other) noexcept;
 
-    std::string name;
-    glm::vec3 currentCenter;
-    glm::vec3 previousCenter;
-    glm::vec3 sweepDelta;  // currentCenter - previousCenter, for collision solver
-    float radius = 0.0f;
-    bool collidesWithWorld = true;
-    SourceType sourceType = SourceType::JsonSphere;
+    ActorChatState& get();
+    const ActorChatState& get() const;
+    ActorChatState* operator->();
+    const ActorChatState* operator->() const;
+
+private:
+    std::unique_ptr<ActorChatState> mImpl;
+    ActorChatState& ensure();
+    const ActorChatState& peek() const;
 };
 
-struct WeaponColliderDebugCapsule {
-    glm::vec3 currentStart;
-    glm::vec3 currentEnd;
-    glm::vec3 previousStart;
-    glm::vec3 previousEnd;
-    float radius = 0.0f;
-    bool enabled = false;
+// Opaque value handle for weapon-collision debug/configuration data. Player
+// copies deep-copy the payload; consumers use operator-> / operator*.
+class PlayerWeaponCollisionDebug {
+public:
+    PlayerWeaponCollisionDebug() = default;
+    ~PlayerWeaponCollisionDebug();
+    PlayerWeaponCollisionDebug(const PlayerWeaponCollisionDebug& other);
+    PlayerWeaponCollisionDebug& operator=(const PlayerWeaponCollisionDebug& other);
+    PlayerWeaponCollisionDebug(PlayerWeaponCollisionDebug&& other) noexcept;
+    PlayerWeaponCollisionDebug& operator=(PlayerWeaponCollisionDebug&& other) noexcept;
+
+    WeaponCollisionRuntimeDebug* operator->();
+    const WeaponCollisionRuntimeDebug* operator->() const;
+    WeaponCollisionRuntimeDebug& operator*();
+    const WeaponCollisionRuntimeDebug& operator*() const;
+    void reset();
+
+private:
+    std::unique_ptr<WeaponCollisionRuntimeDebug> mImpl;
+    WeaponCollisionRuntimeDebug& ensure();
+    const WeaponCollisionRuntimeDebug& peek() const;
 };
 
-struct WeaponColliderDebugBox {
-    std::string name;
-    glm::vec3 center{0.0f};
-    glm::vec3 halfSize{0.0f};
-    glm::vec3 scale{1.0f};
-    glm::vec3 rotationDegrees{0.0f};
-    bool enabled = false;
+// Opaque value handle for the hot final-pose containment state.
+class PlayerFinalPoseState {
+public:
+    PlayerFinalPoseState() = default;
+    ~PlayerFinalPoseState();
+    PlayerFinalPoseState(const PlayerFinalPoseState& other);
+    PlayerFinalPoseState& operator=(const PlayerFinalPoseState& other);
+    PlayerFinalPoseState(PlayerFinalPoseState&& other) noexcept;
+    PlayerFinalPoseState& operator=(PlayerFinalPoseState&& other) noexcept;
+
+    ActorFinalPoseState* operator->();
+    const ActorFinalPoseState* operator->() const;
+    ActorFinalPoseState& operator*();
+    const ActorFinalPoseState& operator*() const;
+    void reset();
+
+private:
+    std::unique_ptr<ActorFinalPoseState> mImpl;
+    ActorFinalPoseState& ensure();
+    const ActorFinalPoseState& peek() const;
 };
 
-struct WeaponCollisionRuntimeDebug {
-    std::vector<WeaponColliderDebugSphere> spheres;
-    WeaponColliderDebugCapsule capsule;                  // primary capsule (backward compat)
-    std::vector<WeaponColliderDebugCapsule> capsules;    // all capsules from JSON config
-    std::vector<WeaponColliderDebugBox> boxes;            // all boxes from JSON config
-    std::string weaponId;
-    bool valid = false;
-    bool visibleFromConfig = false;  // from weaponcollisions.json "visible" field
-    bool fromJsonConfig = false; // true when JSON config drives this data
-    bool capsuleMode = false;    // true = smooth capsule collision (default), false = JSON spheres
-    bool usesJsonMesh = false;   // true = weaponColliderMesh is generated from weaponcollisions.json
-    float collisionSkin = 0.04f; // per-weapon skin from config, defaults to 0.04
-    // Weapon collision response mode from weaponcollisions.json.
-    WeaponBounceMode bounceMode = WeaponBounceMode::InheritActor;
-    // Used only when bounceMode == WeaponBounceMode::Custom.
-    float playerBounce = 0.0f;
+// Opaque value handle for the six-part actor body state.
+class PlayerBodyState {
+public:
+    PlayerBodyState();
+    ~PlayerBodyState();
+    PlayerBodyState(const PlayerBodyState& other);
+    PlayerBodyState& operator=(const PlayerBodyState& other);
+    PlayerBodyState(PlayerBodyState&& other) noexcept;
+    PlayerBodyState& operator=(PlayerBodyState&& other) noexcept;
+
+    ActorBodyState* operator->();
+    const ActorBodyState* operator->() const;
+    ActorBodyState& operator*();
+    const ActorBodyState& operator*() const;
+    void reset();
+
+private:
+    std::unique_ptr<ActorBodyState> mImpl;
+    ActorBodyState& ensure();
+    const ActorBodyState& peek() const;
+};
+
+// Opaque value handle for the per-player VIP appearance/style payload.
+class PlayerVipStateHandle {
+public:
+    PlayerVipStateHandle() = default;
+    ~PlayerVipStateHandle();
+    PlayerVipStateHandle(const PlayerVipStateHandle& other);
+    PlayerVipStateHandle& operator=(const PlayerVipStateHandle& other);
+    PlayerVipStateHandle(PlayerVipStateHandle&& other) noexcept;
+    PlayerVipStateHandle& operator=(PlayerVipStateHandle&& other) noexcept;
+
+    PlayerVipState& ensure();
+    const PlayerVipState& peek() const;
+
+private:
+    std::unique_ptr<PlayerVipState> mImpl;
 };
 
 // ---------------- Player ----------------
@@ -174,189 +234,9 @@ struct PhysicalBody {
     std::vector<Mesh> extraPartMeshes;
 };
 
-struct PendingPlayerModel {
-    std::atomic<bool> ready{false};
-    std::string path;
-    std::string resolvedPath;
-    std::string renderModelKey;
-    std::string glbDir;
-    bool loadOk = false;
-    std::string error;
-
-    std::vector<TransformNode> nodes;
-    std::vector<glm::mat4> restLocalTransforms;
-    std::vector<Collider> bodyColliders;
-    std::vector<BodyPart> bodyParts;
-    std::vector<Mesh> bodyPartMeshes;
-    PerfectPoseSkeleton perfectPose;
-    PhysicalBody physicalBodyData;
-    Mesh renderMeshData;
-
-    std::vector<tinygltf::Image> images;
-    int imageCount = 0;
-    nlohmann::json bodypartOverrides;
-    bool useModelTransforms = false;
-    bool canonicalizePlayerModel = false;
-    std::vector<std::pair<std::string, std::string>> rigExtraNodes;
-};
-
-struct AxisLock {
-    bool x = true;
-    bool y = true;
-    bool z = true;
-};
-
-// ── Per-avatar animation set (animations.json + includes) ──────────
-struct AvatarStateMap {
-    std::string def = "idle";
-    std::string walk = "walk";
-    std::string fly = "fly";
-    std::string crawl = "crawl";
-    std::string swim = "swim";
-    // Optional per-state clips; empty means "not provided" and the legacy
-    // locomotion/default selection is used for that state.
-    std::string run;      // fast grounded locomotion
-    std::string jump;     // airborne and rising
-    std::string fall;     // airborne and falling
-    std::string land;     // brief landing pose
-    std::string crouch;   // grounded crouch
-    std::string crouchWalk; // grounded crouched locomotion
-    std::string crouchIn; // transition into crouch
-    std::string crouchOut;// transition out of crouch
-    std::string dash;     // authored dash pose
-    std::string downDash; // authored down-dash pose
-    std::string freeze;   // authored freeze pose
-    std::string knockback;// authored knockback pose
-    std::string respawn;  // brief spawn pose
-    std::string attack;   // empty = off
-    std::string equip;    // tool equip clip
-    std::string hurt;     // generic hurt fallback
-    std::string hurtSmall;
-    std::string hurtNormal;
-    std::string hurtLarge;
-    std::string death;    // generic death fallback
-    std::string deathSmall;
-};
-
-struct AvatarAnimationSet {
-    bool valid = false;
-    // Opt-in authored base-pose policy (avatar.json `animation_profile.poseComposition`).
-    // Other procedural pose layers are suppressed; AimBody remains layered
-    // unless the selected clip sets aimLayer to false.
-    bool authoredOnly = false;
-    // Opt-in NPC playback: advance one authored clip tick per simulation tick
-    // and ignore velocity/multiplier playback scaling. Player actors ignore it.
-    bool npcTickLocked = false;
-    std::unordered_map<std::string, AnimClip> clips;
-    AvatarStateMap states;
-};
-
-struct WeaponPoseConfig {
-    bool useWeaponPose = true;
-    AnimKeyframePart leftArm;
-    AnimKeyframePart rightArm;
-};
-
-struct LayeredAnimConfig {
-    std::unordered_map<std::string, AnimClip> animations;
-    AnimKeyframePart reloadOverlay;
-};
-
-// Generic pose overlay config — used by dashPose, freezePose, etc.
-// Each body part has rotation (Euler degrees) + translation (meters).
-struct PoseOverlayConfig {
-    glm::vec3 torsoRotation{0.0f};
-    glm::vec3 torsoTranslation{0.0f};
-    glm::vec3 headRotation{0.0f};
-    glm::vec3 headTranslation{0.0f};
-    glm::vec3 leftArmRotation{0.0f};
-    glm::vec3 leftArmTranslation{0.0f};
-    glm::vec3 rightArmRotation{0.0f};
-    glm::vec3 rightArmTranslation{0.0f};
-    glm::vec3 leftLegRotation{0.0f};
-    glm::vec3 leftLegTranslation{0.0f};
-    glm::vec3 rightLegRotation{0.0f};
-    glm::vec3 rightLegTranslation{0.0f};
-    float blendInTime = 0.08f;
-    float blendOutTime = 0.12f;
-    bool snapIn = false;
-};
-
-struct DashPoseConfig : PoseOverlayConfig {
-    DashPoseConfig() {
-        torsoRotation = {10.0f, 0.0f, 0.0f};
-        torsoTranslation = {0.1f, 0.0f, 0.0f};
-        headRotation = {5.0f, 0.0f, 0.0f};
-        headTranslation = {0.05f, 0.0f, 0.0f};
-        leftArmRotation = {0.0f, 0.0f, 160.0f};
-        rightArmRotation = {0.0f, 0.0f, -160.0f};
-        leftLegRotation = {0.0f, 0.0f, -30.0f};
-        rightLegRotation = {0.0f, 0.0f, 50.0f};
-        blendInTime = 0.08f;
-        blendOutTime = 0.12f;
-    }
-};
-
-struct FreezePoseConfig : PoseOverlayConfig {
-    FreezePoseConfig() {
-        torsoRotation = {18.0f, 0.0f, -10.0f};
-        torsoTranslation = {0.15f, -0.05f, 0.0f};
-        headRotation = {-10.0f, 0.0f, -8.0f};
-        headTranslation = {0.1f, -0.05f, 0.0f};
-        leftArmRotation = {-20.0f, 20.0f, 85.0f};
-        leftArmTranslation = {0.18f, 0.05f, 0.0f};
-        rightArmRotation = {10.0f, -15.0f, -55.0f};
-        rightArmTranslation = {0.12f, -0.05f, 0.0f};
-        leftLegRotation = {12.0f, 0.0f, -10.0f};
-        rightLegRotation = {12.0f, 0.0f, 10.0f};
-        blendInTime = 0.03f;
-        blendOutTime = 0.05f;
-        snapIn = true;
-    }
-};
-
-struct PlayerProceduralConfig
-{
-    float weaponSwayAmount = 0.15f;
-    float weaponSwaySpeed = 8.0f;
-    float torsoAimYawStrength = 0.6f;
-    float torsoAimPitchStrength = 0.3f;
-    float armAimYawStrength = 0.25f;
-    float armAimPitchStrength = 0.45f;
-    float armSwingAmount = 75.0f;
-    float legSwingAmount = 65.0f;
-    float torsoLeanAmount = -20.0f;
-    float headCounterAmount = 12.0f;
-    float bobHeight = 0.12f;
-    float walkFrequency = 6.5f;
-    float walkFrequencyMultiplier = 6.0f;
-    float idleSwayAmount = 0.05f;
-    float idleSwaySpeed = 3.0f;
-    float idleArmRotationDeg = 3.0f;
-    float idleLegRotationDeg = 3.0f;
-    float idleTorsoRotationDeg = 1.0f;
-    float idleHeadRotationDeg = 0.5f;
-    float idleArmSpeed = 2.0f;
-    float idleLegSpeed = 1.8f;
-    float idleTorsoSpeed = 1.5f;
-    float idleHeadSpeed = 1.0f;
-    float idleBreathingAmount = 0.02f;
-    float idleBreathingSpeed = 1.0f;
-    float idleDebugStrength = 1.0f;
-    LayeredAnimConfig layers;
-    std::unordered_map<std::string, WeaponPoseConfig> weaponPoses;
-    std::unordered_map<std::string, AxisLock> axisLocks;
-    DashPoseConfig dashPose;
-    FreezePoseConfig freezePose;
-    int walkStartTickOnEnter = 7;
-    int animationStateTransitionFrames = 1;
-};
-
 extern PlayerProceduralConfig gPlayerProcedural;
 
 // Poll config/player-procedural.json for changes.
-// Call each frame from main loop to ensure hot reload works regardless of physics state.
-// Uses wall-clock 250ms throttle internally.
 void updatePlayerProceduralHotReload(float dt);
 bool reloadPlayerProceduralConfig();
 
@@ -517,8 +397,10 @@ public:
     // geometry; they are not rendered actors and do not participate in the
     // creator-authored procedural animation policy.
     bool collisionPoseOnly = false;
-    MimitaVip::VipAppearance vipAppearance;
-    MimitaVip::VipStyleDetail vipStyleDetail;
+    MimitaVip::VipAppearance& vipAppearance();
+    const MimitaVip::VipAppearance& vipAppearance() const;
+    MimitaVip::VipStyleDetail& vipStyleDetail();
+    const MimitaVip::VipStyleDetail& vipStyleDetail() const;
     int currentHp = 100;
     int maxHp = 100;
     // Melee damage meter (percent). SSBM mode displays this instead of the
@@ -634,7 +516,7 @@ public:
     DashState dash;
     FreezeState freeze;
     CollisionState collision;
-    ActorFinalPoseState finalPose;
+    PlayerFinalPoseState finalPose;
     GroundReturnState groundReturn;
 
     // -------- Godball replication (set from network) --------
@@ -685,7 +567,7 @@ public:
     PhysicalBody physicalBody;
     // Authoritative part health copied from snapshots; drives visible damage
     // layers and part removal in the renderer.
-    ActorBodyState body;
+    PlayerBodyState body;
     std::uint32_t lastWorldTransformCaptureTick = 0xFFFFFFFFu;
     glm::vec3 previousProceduralVelocity{0.0f};
     float proceduralTime = 0.0f;
@@ -700,7 +582,10 @@ public:
     // global config fallback). Owned by AvatarAnimationRegistry.
     const AvatarAnimationSet* animationSet = nullptr;
     // Per-avatar rig + movement capability (resolved with the animation set).
-    AvatarRig rig;
+    // Stored as an immutable shared value; see avatarRig()/setAvatarRig().
+    const AvatarRig& avatarRig() const;
+    void setAvatarRig(const AvatarRig& rig);
+    void clearAvatarRig();
     // Model-root Z offset (model frame) from the rig; 0 = none.
     float avatarRootOffsetZ = 0.0f;
     // Roll avatars use a frictionless contact response so a rolling ball keeps
@@ -854,6 +739,7 @@ public:
     std::string mCharacterName = "DefaultGuy";
     std::string mAvatarName;
     std::string mRenderModelKey;
+    std::shared_ptr<const AvatarRig> mAvatarRig;
     bool avatarAtlasUvs = false;
     bool avatarAtlasFinalizeAttempted = false;
     struct AvatarInstance* avatarInstance = nullptr;
@@ -881,7 +767,7 @@ public:
     bool weaponAimDownSights = false;
 
     // Runtime debug data populated by collision solver, consumed by debug visuals
-    WeaponCollisionRuntimeDebug weaponCollisionDebug;
+    PlayerWeaponCollisionDebug weaponCollisionDebug;
 
     // -------- Combat --------
     void takeDamage(int damage, const glm::vec3& knockbackDir = glm::vec3(0),
@@ -891,7 +777,7 @@ public:
                         const glm::vec3& incomingDirection);
 
     // -------- Chat Bubble State --------
-    ActorChatState chatState;
+    PlayerChatState chatState;
 
     // -------- Typing Indicator State --------
     bool isTyping = false;
@@ -906,10 +792,14 @@ public:
     // -------- Per-part color tints (from avatar.json colors) --------
     std::vector<glm::vec3> outfitPartColors;
 
+    PlayerVipStateHandle m_vip;
+
     // -------- Cosmetics (loaded GLB attachments) --------
-    std::vector<CosmeticSlot> mCosmetics;
-    const std::vector<CosmeticSlot>& getCosmetics() const { return mCosmetics; }
-    void setCosmetics(const std::vector<CosmeticSlot>& c) { mCosmetics = c; }
+    // Immutable shared vector: Player copies share until setCosmetics replaces it.
+    std::shared_ptr<const std::vector<CosmeticSlot>> mCosmetics;
+    const std::vector<CosmeticSlot>& getCosmetics() const;
+    void setCosmetics(const std::vector<CosmeticSlot>& c);
+    void clearCosmetics();
 };
 
 // Bounded animation state-selection diagnostics. Off by default; the terminal

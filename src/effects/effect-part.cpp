@@ -8,6 +8,7 @@
 */
 #if defined(MIMITA_GAME_DLL)
 
+#include "combat/weapon-definition.h"
 #include "hot-reload/game-api.h"
 
 #include <algorithm>
@@ -89,7 +90,6 @@ MIMITA_GAME_EXPORT bool MIMITA_GAME_CALL GetGameAPI(
 #include "combat/actor-preset-weapons.h"
 #include "combat/shot-profiler.h"
 #include "combat/weapon-registry.h"
-#include "combat/weapon-types.h"
 #include "config/size-scaling-config.h"
 #include "config/weapon-tracers-config.h"
 #include "config/impact-decals-config.h"
@@ -100,7 +100,6 @@ MIMITA_GAME_EXPORT bool MIMITA_GAME_CALL GetGameAPI(
 #include "effects/muzzle-flash-config.h"
 #include "render/dynamic-light.h"
 #include "render/dynamic-light-config.h"
-#include "config.h"
 #include "replay/replay.h"
 #include "hot-reload/hot-reload-system.h"
 #include "perf/perf-spike.h"
